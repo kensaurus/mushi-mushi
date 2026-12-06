@@ -33,7 +33,6 @@
 import { END_USER_REPORT_SOURCES, isActivationCandidate } from './activation.ts'
 import { isNonRealReport } from './first-report.ts'
 import { isLocalDevUrl } from './report-origin.ts'
-import { GOAL_IDS, type GoalId } from './goal-steps.ts'
 
 /** custom_metadata.source values a person produces about their own app. */
 export const OWN_REPORT_SOURCES: ReadonlySet<string> = new Set(['admin_file'])
@@ -145,8 +144,6 @@ export interface SignupToA1 {
   signedUpAt: string
   /** When A1 was reached (ISO), or null. */
   a1At: string | null
-  /** The owner's starting point (ADR 0128), validated; 'none' when unset or unknown. */
-  goal?: GoalId | 'none'
 }
 
 export interface A1MedianSummary {
@@ -172,21 +169,4 @@ export function summarizeSignupToA1(rows: readonly SignupToA1[]): A1MedianSummar
     median = Math.round(median * 10) / 10
   }
   return { accounts: rows.length, reachedA1: minutes.length, medianMinutes: median }
-}
-
-/** One starting point's share of the sign-up -> A1 measure (ADR 0128 decision 8). */
-export interface A1GoalSummary extends A1MedianSummary {
-  goal: GoalId | 'none'
-}
-
-/**
- * The same median per starting point, for the goals that have accounts, in GOAL_IDS order and
- * 'none' last. A row without a goal counts as 'none'. The headline summary is unchanged.
- */
-export function summarizeSignupToA1ByGoal(rows: readonly SignupToA1[]): A1GoalSummary[] {
-  const order: ReadonlyArray<GoalId | 'none'> = [...GOAL_IDS, 'none']
-  return order
-    .map((goal) => ({ goal, rows: rows.filter((r) => (r.goal ?? 'none') === goal) }))
-    .filter((g) => g.rows.length > 0)
-    .map((g) => ({ goal: g.goal, ...summarizeSignupToA1(g.rows) }))
 }

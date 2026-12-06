@@ -6,7 +6,8 @@
  *          leaves A1 to the reports.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { loadActivationSteps, loadSignupToA1Summary } from '../../supabase/functions/_shared/activation-steps-load.ts'
+import { loadActivationSteps } from '../../supabase/functions/_shared/activation-steps-load.ts'
+import { loadSignupToA1Summary } from '../../supabase/functions/_shared/signup-to-a1-load.ts'
 
 type Call = { table: string; ops: unknown[][] }
 type TableResult = { data: unknown[]; error?: { message: string } | null }

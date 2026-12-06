@@ -12,9 +12,9 @@ import {
   isOutsideReport,
   isOwnReport,
   summarizeSignupToA1,
-  summarizeSignupToA1ByGoal,
   type StepReportRow,
 } from '../../supabase/functions/_shared/activation-steps.ts'
+import { summarizeSignupToA1ByGoal } from '../../supabase/functions/_shared/signup-to-a1-load.ts'
 
 const MEMBERS = new Set(['owner-1'])
 const T = (m: number) => new Date(Date.UTC(2026, 10, 30, 12, m)).toISOString()

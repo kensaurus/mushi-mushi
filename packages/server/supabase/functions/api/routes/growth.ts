@@ -25,7 +25,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { requireOperator } from '../../_shared/operator-gate.ts';
-import { loadSignupToA1Summary } from '../../_shared/activation-steps-load.ts';
+import { loadSignupToA1Summary } from '../../_shared/signup-to-a1-load.ts';
 
 const DEFAULT_WEEKS = 8;
 const MAX_WEEKS = 52;

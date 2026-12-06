@@ -1,8 +1,8 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/activation-steps-load.ts
  * PURPOSE: Read the rows behind the A1-A3 activation steps
- *          (activation-steps.ts) for one organization, and the operator's
- *          median minutes from sign-up to A1 for new accounts.
+ *          (activation-steps.ts) for one organization. The operator's median from sign-up
+ *          to A1 is in signup-to-a1-load.ts, which only api-more bundles.
  *
  * Each step is a small "earliest matching row" read, ordered and limited on
  * the server, so a busy account is never cut short by a row cap. The rows are
@@ -15,16 +15,10 @@ import { END_USER_REPORT_SOURCES } from './activation.ts'
 import {
   computeActivationSteps,
   OWN_REPORT_SOURCES,
-  summarizeSignupToA1,
-  summarizeSignupToA1ByGoal,
-  type A1GoalSummary,
-  type A1MedianSummary,
   type ActivationSteps,
-  type SignupToA1,
   type StepReportRow,
 } from './activation-steps.ts'
 import { NOT_FIRST_REPORT_SOURCES } from './first-report.ts'
-import { parseGoal, type GoalId } from './goal-steps.ts'
 import { combineOrGroups } from './report-list-filters.ts'
 import { LOCAL_DEV_URL_PATTERN, reportOriginFilter } from './report-origin.ts'
 import { SAMPLE_REPORT_OR_FILTER } from './sample-report.ts'
@@ -59,7 +53,7 @@ function selfProjectId(): string | null {
   return env?.get('MUSHI_SELF_PROJECT_ID')?.trim() || null
 }
 
-function must<T extends { error: { message: string } | null }>(res: T, what: string): T {
+export function must<T extends { error: { message: string } | null }>(res: T, what: string): T {
   if (res.error) throw new Error(`activation steps: ${what} read failed: ${res.error.message}`)
   return res
 }
@@ -152,58 +146,4 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
   // A failed count only costs the explanation, never the steps.
   const own = allReports.error ? 0 : allReports.count ?? 0
   return !steps.a2.done && own > 0 ? { ...steps, a2OwnReports: own } : steps
-}
-
-/** Accounts read for the operator median; Growth only looks back 30 days. */
-const MAX_NEW_ACCOUNTS = 200
-const ACCOUNT_CONCURRENCY = 8
-
-/**
- * Median minutes from sign-up to A1 for accounts (personal organizations)
- * created in the last `windowDays`, operators left out as in the company
- * funnel. Sign-up is the owner's auth created_at, else the organization's.
- */
-export async function loadSignupToA1Summary(
-  db: Db,
-  now: Date,
-  windowDays = 30,
-): Promise<A1MedianSummary & { windowDays: number; byGoal: A1GoalSummary[] }> {
-  const since = new Date(now.getTime() - windowDays * 86_400_000).toISOString()
-  const [orgsRes, operatorsRes] = await Promise.all([
-    db
-      .from('organizations')
-      .select('id, owner_id, created_at')
-      .eq('is_personal', true)
-      .gte('created_at', since)
-      .order('created_at', { ascending: true })
-      .limit(MAX_NEW_ACCOUNTS),
-    db.from('operator_users').select('user_id'),
-  ])
-  must(orgsRes, 'organizations')
-  must(operatorsRes, 'operators')
-  const operators = new Set(((operatorsRes.data ?? []) as Array<{ user_id: string }>).map((o) => o.user_id))
-  const orgs = ((orgsRes.data ?? []) as Array<{ id: string; owner_id: string | null; created_at: string }>).filter(
-    (o) => !(o.owner_id && operators.has(o.owner_id)),
-  )
-
-  const rows: SignupToA1[] = []
-  for (let i = 0; i < orgs.length; i += ACCOUNT_CONCURRENCY) {
-    const batch = await Promise.all(
-      orgs.slice(i, i + ACCOUNT_CONCURRENCY).map(async (o): Promise<SignupToA1> => {
-        let signedUpAt = o.created_at
-        let goal: GoalId | 'none' = 'none'
-        if (o.owner_id) {
-          const { data } = await db.auth.admin.getUserById(o.owner_id)
-          if (data?.user?.created_at) signedUpAt = data.user.created_at
-          // ADR 0128: the owner's starting point, a preference the person wrote; read, never trusted.
-          const picked = (data?.user?.user_metadata as { mushi_goal?: { id?: unknown } } | undefined)?.mushi_goal
-          goal = parseGoal(picked?.id) ?? 'none'
-        }
-        const steps = await loadActivationSteps(db, o.id)
-        return { signedUpAt, a1At: steps.a1.at, goal }
-      }),
-    )
-    rows.push(...batch)
-  }
-  return { ...summarizeSignupToA1(rows), windowDays, byGoal: summarizeSignupToA1ByGoal(rows) }
 }
