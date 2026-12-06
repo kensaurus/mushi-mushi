@@ -74,7 +74,8 @@ export interface PrCheckInput {
    * the app; then `scan` is its last Security scan's policy list, or null.
    * Absent, the check has no Policies item (today's behaviour).
    */
-  policyScan?: { scan: PolicyScan | null }
+  /** `scanWithoutRefsAt`: the newest database scan, when it predates policy references (S-r8-5). */
+  policyScan?: { scan: PolicyScan | null; scanWithoutRefsAt?: string | null }
   /**
    * Release flag pr_check_migration_safety is on for the app: a Migrations
    * item (migration-safety.ts). Absent or false: no item (today's behaviour).
@@ -256,7 +257,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     factsItem(files, input.headDate),
     foldedItem(input.folded ?? []),
   ]
-  if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date()) })
+  if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date(), { scanWithoutRefsAt: input.policyScan.scanWithoutRefsAt ?? null }) })
   if (input.migrationSafety) checks.push({ id: 'migrations', ...migrationSafetyItem(files) })
   if (input.testWeakening) checks.push({ id: 'tests', ...testWeakeningItem(files, input.testWeakening.agentPr) })
   if (input.apiContract) checks.push({ id: 'api_contract', ...apiContractItem(files, input.apiContract) })

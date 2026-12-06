@@ -386,7 +386,7 @@ async function apiContractFor(db: SupabaseClient, row: Pick<PrCheckRow, 'project
  * scan's policy list, read only when the flag is on for this app and a SQL
  * file changes a permission. Undefined = the flag is off (no Policies item).
  */
-async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[]): Promise<{ scan: PolicyScan | null } | undefined> {
+async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[]): Promise<{ scan: PolicyScan | null; scanWithoutRefsAt?: string | null } | undefined> {
   if (!(await releaseFlagOn(db, projectId, 'rls_blast_radius'))) return undefined
   if (privilegeChanges(files).length === 0) return { scan: null }
   const { data, error } = await db
@@ -400,7 +400,9 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
   if (error || !data) return { scan: null }
   const run = data as { finished_at: string | null; summary: { policyRefs?: unknown } | null }
   const refs = run.summary?.policyRefs
-  if (!run.finished_at || !Array.isArray(refs)) return { scan: null }
+  if (!run.finished_at) return { scan: null }
+  // A scan made before policy references were recorded: say so, not "no scan" (sieve S-r8-5).
+  if (!Array.isArray(refs)) return { scan: null, scanWithoutRefsAt: run.finished_at }
   return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at } }
 }
 
