@@ -104,9 +104,13 @@ describe('migration 20261208140000', () => {
 
 describe('the disagreements badge reads the guarded table', () => {
   it('judge.ts and dashboard.ts count classification_agreed = false on classification_evaluations, never the archive', () => {
+    // Since release 7.2 both count through one reader (_shared/judge-review.ts).
+    const reader = readFileSync(resolve(fnRoot, '_shared/judge-review.ts'), 'utf8')
+    expect(reader).toMatch(/from\('classification_evaluations'\)[\s\S]{0,300}\.eq\('classification_agreed', false\)/)
+    expect(reader).not.toContain('classification_evaluations_archive')
     for (const file of ['api/routes/judge.ts', 'api/routes/dashboard.ts']) {
       const src = readFileSync(resolve(fnRoot, file), 'utf8')
-      expect(src, file).toMatch(/from\('classification_evaluations'\)[\s\S]{0,200}\.eq\('classification_agreed', false\)/)
+      expect(src, file).toContain('readSubstantiveDisagreements(')
       expect(src, file).not.toContain('classification_evaluations_archive')
     }
   })
