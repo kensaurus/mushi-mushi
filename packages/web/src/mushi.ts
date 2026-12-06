@@ -1791,7 +1791,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         code.includes('FORBIDDEN') ||
         code === 'feature_not_in_plan';
       if (isKeyRejected || (isRateLimited && !isQuota)) {
-        log.warn('Report rejected — queued for retry', { reportId: finalReport.id, error: result.error });
+        log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
         await offlineQueue.enqueue(finalReport);
         emit('report:failed', { reportId: finalReport.id, error: result.error });
         pendingScreenshot = null;

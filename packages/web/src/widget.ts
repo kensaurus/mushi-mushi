@@ -2273,7 +2273,6 @@ export class MushiWidget {
       this.drafts = {};
       // An outcome already known (e.g. a revoked key) shows at once: never "Sent" first (UW-KEY).
       this.lastSubmitFailureKind = settled?.failureKind;
-      this.lastSubmitQueuedOffline = Boolean(settled?.queuedOffline);
       this.render();
       if (!settled?.failureKind) this.announce(this.rc.ui.sent);
       void outcomeP.then((outcome) => {
