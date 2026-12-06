@@ -218,6 +218,11 @@ export function onlyPinnedActionBumps(files: readonly PrCheckFile[]): boolean {
     const after = actions(added)
     if (before.some((a) => a === null) || after.some((a) => a === null)) return false
     if ([...before].sort().join('\n') !== [...after].sort().join('\n')) return false
+    // A new major version (`# v4.8.0` to `# v6.3.0`) can change what the action does: a person looks
+    // (mushi-mushi #1350, setup-java). A version comment missing on either side is not a known minor bump.
+    const majors = (lines: string[]) => new Map(lines.map((l) => [PINNED_USES.exec(l)?.[1] ?? '', /#\s*v?(\d+)(?:\.\d+)*\b/.exec(l)?.[1] ?? null]))
+    const was = majors(removed)
+    for (const [action, major] of majors(added)) if (major === null || was.get(action) === null || major !== was.get(action)) return false
   }
   return true
 }

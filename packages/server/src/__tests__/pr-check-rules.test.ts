@@ -532,6 +532,33 @@ describe('content facts (ADR 0116)', () => {
     })
 
     // #1411 (pr_checks 89e8f1d0): 4 of 9 facts were CSS values.
+    // Re-sample of 41 holds (lead 2026-12-07): facts were right 11 of 15 times.
+    it("an i18n plural form's own number is grammar, not a fact (yen-yen #698, help-her-take-photo #434)", () => {
+      expect(factChanges([edit('src/i18n/home.ja.ts', ["  receiptsReady_other: '添付待ちのレシート {{count}}件',"], ["  receiptsReady_other: '添付待ちのレシート {{count}}件',", "  receiptsReady_one: '添付待ちのレシート 1件',"])])).toEqual([])
+      expect(factChanges([edit('src/i18n/peopleCopy.ts', ['  shotTogether: "{n} photos together",'], ['  shotTogether: "{n} photos together",', "  shotTogetherOne: 'Shot together 1 time',"])])).toEqual([])
+      // A plural key with a different number, or any other key, still says a fact.
+      expect(factChanges([edit('src/i18n/plans.ts', ['  seats_one: "1 seat included",'], ['  seats_one: "3 seats included",'])])[0]).toBeDefined()
+    })
+
+    it('a digit inside a name (FSRS-6, GPT-4) is not an amount (glot.it #1710)', () => {
+      expect(factChanges([edit('app/features/landing.tsx', ['  Visual pitch training, FSRS-6 word bank, AI chat,'], ['  Visual pitch training, a word bank that brings each word back (FSRS-6),'])])).toEqual([])
+      expect(factChanges([edit('src/locales/en/app.json', ['  "model": "Runs on GPT-4 users love"'], ['  "model": "Runs on our model"'])])).toEqual([])
+      expect(factChanges([edit('src/locales/en/app.json', ['  "trial": "Free for 6 weeks"'], ['  "trial": "Free for a while"'])])[0]).toBeDefined()
+    })
+
+    it('a unit word put on the same number is not a change (yen-yen #704)', () => {
+      expect(factChanges([edit('src/i18n/en.ts', ["  shortCount: '{{count}}/7',"], ["  shortCount: '{{count}}/7 days',"])])).toEqual([])
+      // A different number with a unit is a change.
+      expect(factChanges([edit('src/i18n/en.ts', ["  shortCount: '{{count}}/7',"], ["  shortCount: '{{count}}/14 days',"])])[0]).toBeDefined()
+    })
+
+    it('a style value given as an expression, and a local let in a plan-named file, are not facts (help-her-take-photo #434, yen-yen #705)', () => {
+      expect(factChanges([edit('app/event/album.tsx', ["  <View style={[styles.cell, { width: columns === 3 ? '33.333%' : '50%' }]}>"], ['  <View style={[styles.cell, { width: `${100 / columns}%` }]}>'])])).toEqual([])
+      expect(factChanges([edit('apps/mobile/lib/plan-bills-ahead.ts', ['  let sum = 0'], ['  let total = 1'])])).toEqual([])
+      // An exported constant in a plan file still is.
+      expect(factChanges([edit('src/plans.ts', ['export const MAX_SEATS = 5'], ['export const MAX_SEATS = 8'])])[0]).toMatchObject({ why: 'plan' })
+    })
+
     it('positions, transforms and SVG geometry are styling, not facts (mushi-mushi #1411)', () => {
       expect(factChanges([edit('src/components/billing/UsageBar.tsx', ["        style={{ left: '80%' }}"], ['        style={{ left: pct }}'])])).toEqual([])
       expect(factChanges([edit('src/components/flow/Edge.tsx', ['  <stop offset="0%" stopColor={src} />', '  <stop offset="100%" stopColor={dst} />'], ['  <stop stopColor={src} />'])])).toEqual([])

@@ -740,13 +740,26 @@ const FACT_RES: ReadonlyArray<RegExp> = [
   /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{4}年\d{1,2}月(?:\d{1,2}日)?/g,
   new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b`, 'gi'),
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
-  /\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+  // A digit inside a name ("FSRS-6 word bank", "GPT-4 users") is not an amount (glot.it #1710).
+  /(?<![A-Za-z][-.])\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
 ]
+
+/**
+ * An i18n plural form's key (`receiptsReady_one`, `groupA11yOne`, `count_two`): its own number ("1件",
+ * "1 time") is grammar, not a fact (yen-yen #698, help-her-take-photo #434).
+ */
+const PLURAL_KEY = /^\s*["']?[\w$-]*?(?:_(zero|one|two)|(Zero|One|Two))["']?\s*[:=]/
+const PLURAL_NUMBER: Record<string, string> = { zero: '0', one: '1', two: '2' }
 
 /** Pure: the facts written in one line, normalised ("$ 9" and "$9" are one fact). */
 export function factsIn(line: string): string[] {
   const out: string[] = []
   for (const re of FACT_RES) for (const m of line.matchAll(re)) out.push(m[0].replace(/\s+/g, '').toLowerCase())
+  const plural = PLURAL_KEY.exec(line)
+  if (plural) {
+    const n = PLURAL_NUMBER[(plural[1] ?? plural[2] ?? '').toLowerCase()]!
+    return out.filter((x) => (/^\d[\d,.]*/.exec(x)?.[0] ?? '') !== n)
+  }
   return out
 }
 
@@ -871,6 +884,8 @@ function withoutStyling(line: string): string {
     .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix|translate[XYZ3d]*|scale[XYZ3d]*|rotate[XYZ3d]*|skew[XY]?|matrix3?d?|perspective)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
     // A position, size or transform set as a style property (`left: '80%'`, `transform: '…'`), one per line in a style object (#1411).
     .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
+    // …or as an expression (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
+    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*[^,;}\n]*%[^,;}\n]*/g, ' ')
     // SVG geometry attributes (`<stop offset="0%">`, `x1="50%"`) (#1411).
     .replace(/\b(?:offset|x|y|x1|x2|y1|y2|cx|cy|fx|fy|r|rx|ry|dx|dy|width|height|stopOpacity|stop-opacity|opacity)\s*=\s*(["'])[^"']*\1/g, ' ')
 }
@@ -886,7 +901,9 @@ function wordsOf(text: string): string {
 }
 
 /** A plan or limit line that sets a value (`reports: 50`, `{ free: 1 }`, `const VAT = 0.1`), not arithmetic (`(n ?? 0) + 5`). */
-const CONFIG_VALUE = /(?:^\s*|[{,]\s*)["']?[\w$-]+["']?\s*[:=]\s*-?\d|^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+(?:\s*:\s*[^=]+)?\s*=\s*-?\d/
+// A declaration counts only as an exported or SCREAMING_CASE constant (`export const VAT = 0.1`,
+// `const MAX_SEATS = 5`); a local `let sum = 0` is code (yen-yen #705).
+const CONFIG_VALUE = /(?:^\s*|[{,]\s*)["']?(?!(?:let|var|const)\b)[\w$-]+["']?\s*[:=]\s*-?\d|^\s*(?:export\s+(?:const|let|var)\s+[\w$]+|const\s+[A-Z][A-Z0-9_]*)(?:\s*:\s*[^=]+)?\s*=\s*-?\d/
 
 /**
  * What a moved fact travels in: each string of a line long enough to be a sentence (20+ characters),
@@ -1012,6 +1029,18 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
         for (const x of fb) if (!fa.includes(x) && !gone.includes(x)) gone.push(x)
         for (const x of fa) if (!fb.includes(x) && !fresh.includes(x)) fresh.push(x)
       }
+      // A unit word put on (or taken off) the same number is not a new fact: `'{{count}}/7'` to
+      // `'{{count}}/7 days'` (yen-yen #704). A different number with a unit still is one.
+      // Bare numbers only: not a price, a percentage or a number already carrying a unit.
+      const numbersIn = (lines: readonly string[]) => new Set(lines.flatMap((l) => l.match(/(?<![\w.$€£¥₹฿₩])\d[\d,.]*(?![\d.%\w]|\s?%)/g) ?? []))
+      const numBefore = numbersIn(before)
+      const numAfter = numbersIn(after.map((a) => a.text))
+      const unitOnly = (x: string, other: ReadonlySet<string>) => {
+        const m = /^(\d[\d,.]*)[a-z぀-ヿ一-鿿]+$/.exec(x)
+        return m !== null && other.has(m[1]!)
+      }
+      for (let i = fresh.length - 1; i >= 0; i--) if (unitOnly(fresh[i]!, numBefore)) fresh.splice(i, 1)
+      for (let i = gone.length - 1; i >= 0; i--) if (unitOnly(gone[i]!, numAfter)) gone.splice(i, 1)
       const textChanged = wordsOf(before.join('\n')) !== wordsOf(after.map((a) => a.text).join('\n'))
       const holds = legal
         ? textChanged

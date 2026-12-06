@@ -41,7 +41,7 @@ const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string> } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string>; pulls?: Record<number, string> } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
@@ -51,7 +51,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
       return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true, ...(opts.headDate ? { headDate: opts.headDate } : {}) }
     },
     readFile: async (_t: string, _r: string, path: string) => opts.contents?.[path] ?? null,
-    readPull: async () => (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
+    readPull: async (_t: string, _r: string, n: number) => (opts.pulls?.[n] !== undefined ? { open: false, draft: true, headSha: HEAD, headRef: 'draft', baseRef: 'master', title: 'draft', author: 'kenji', fromFork: false, body: opts.pulls[n] } : null) ?? (opts.pull === undefined ? { open: true, draft: false, headSha: HEAD, headRef: 'wip/console-design', baseRef: 'master', title: 'console design', author: 'kenji', fromFork: false } : (opts.pull as never)),
     createCheck: async (_t, _r, body) => { calls.push({ op: 'create', body }); return { id: 555 } },
     updateCheck: async (_t, _r, _id, body) => { calls.push({ op: 'update', body }); return { ok: true } },
   }
@@ -59,7 +59,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string; pr_number?: number | null; created_at?: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -376,6 +376,43 @@ Mushi report: ${R2}
     expect(item.detail).toContain('aaaaaaaa')
     expect(await run(0, '2026-12-05T11:00:00Z')).toMatchObject({ outcome: 'pass' })
     expect(await run(1, null)).toMatchObject({ outcome: 'pass' })
+  })
+
+  // Re-sample of 41 holds (lead 2026-12-07): folded fixes were right 4 of 9 times.
+  describe('false holds from the re-sample', () => {
+    const pull = (body: string) => ({ open: true, draft: false, headSha: HEAD, body })
+    const folded_ = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string; label: string }>).find((c) => c.id === 'folded_fixes')!
+
+    it('a hold on an older attempt of the same report is not the shipped fix (the-wanting-mind #505)', async () => {
+      const data = { attempts: [{ id: 'new', report_id: R1, pr_number: null, created_at: '2026-11-30' }, { id: 'old', report_id: R1, pr_number: 202, created_at: '2026-10-20' }], reviews: [{ fix_attempt_id: 'old', verdict: 'hold' }] }
+      const [row] = await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ pull: pull(`Mushi report: ${R1}`) }).gh), ev)
+      expect(folded_(row)).toMatchObject({ status: 'not_checked' })
+      // The PR that names the held attempt's own PR ships that attempt: it still holds.
+      const [named] = await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ pull: pull(`Folds #202.\nMushi report: ${R1}`) }).gh), ev)
+      expect(folded_(named)).toMatchObject({ status: 'fail' })
+    })
+
+    it("a resolution named by the member's PR number counts (the-wanting-mind #506, lets-talk #344, help-her-take-photo #433)", async () => {
+      const data = { attempts: [{ id: 'm', report_id: R1, pr_number: 495 }], reviews: [{ fix_attempt_id: 'm', verdict: 'hold' }] }
+      const run = async (body: string) => folded_((await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ pull: pull(`Mushi report: ${R1}\n${body}`) }).gh), ev))[0])
+      expect(await run('| #495: author links 404 (Mushi review: Hold) | kept | correction commits a1b2c3 |')).toMatchObject({ status: 'pass' })
+      expect(await run('| #495 heat badge | yes | Addresses Mushi review must-fix 1 and 2. |')).toMatchObject({ status: 'pass' })
+      expect(await run('| Report | #495 change | Verdict |')).toMatchObject({ status: 'pass' })
+      // The member named without a word about its review, or another PR named with one, is no resolution.
+      expect(await run('Folds #495 into this batch.')).toMatchObject({ status: 'fail' })
+      expect(await run('| #496: other change (Mushi review: Hold) | kept |')).toMatchObject({ status: 'fail' })
+    })
+
+    it('reads the description of a draft fold this one points to (glot.it #1710)', async () => {
+      const data = { attempts: [{ id: 'm', report_id: R1, pr_number: 1705 }], reviews: [{ fix_attempt_id: 'm', verdict: 'hold' }] }
+      const body = `Mushi report: ${R1}\n| merges + corrections | Everything from draft #1709. See #1709 for the per-member review table. |`
+      const draft = `Resolved 3f2c1a9e: must-fix 1 was overruled by the lead; must-fix 2 is done in 5a7eb60.`
+      const [row] = await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ pull: pull(body), pulls: { 1709: draft } }).gh), ev)
+      expect(folded_(row)).toMatchObject({ status: 'pass' })
+      // Without that draft's resolution it still holds.
+      const [bare] = await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ pull: pull(body), pulls: { 1709: 'No resolution here.' } }).gh), ev)
+      expect(folded_(bare)).toMatchObject({ status: 'fail' })
+    })
   })
 
   it('passes once the description says how it was resolved', async () => {
