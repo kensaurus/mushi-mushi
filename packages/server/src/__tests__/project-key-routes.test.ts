@@ -222,6 +222,49 @@ describe('DELETE-style revoke reports a no-op (QA bug 260)', () => {
   })
 })
 
+// User-walk 2026-12-06: the Revoke dialog had nowhere to say why; the audit row only named the key.
+describe('DELETE revoke keeps the optional reason in the audit row', () => {
+  async function revoke(json: () => Promise<unknown>) {
+    ops = []
+    let handlers: Handler[] | null = null
+    const app = {
+      delete: (p: string, ...h: Handler[]) => { if (p === '/v1/admin/projects/:id/keys/:keyId') handlers = h },
+      get: () => {}, put: () => {}, patch: () => {}, post: () => {},
+    }
+    keys.registerProjectKeysRoutes(app as never)
+    selectResults = { project_api_keys: { id: KEY_ID, key_prefix: 'mushi_ab12', label: 'CI' } }
+    const c: Ctx = {
+      req: { param: (k) => (k === 'id' ? PID : k === 'keyId' ? KEY_ID : undefined), json, text: async () => '', header: () => undefined, query: () => undefined, url: '', path: '' },
+      get: (k) => (k === 'userId' ? 'user-a' : undefined),
+      set: () => {},
+      json: (b, status = 200) => ({ body: b, status }),
+    }
+    const hs = handlers as unknown as Handler[]
+    const res = (await hs[hs.length - 1](c)) as { status: number }
+    const audit = ops.find((o) => o.table === 'audit_logs' && o.op === 'insert')
+    const revoked = ops.find((o) => o.table === 'project_api_keys' && o.op === 'update')
+    return { res, metadata: (audit?.payload as { metadata?: Record<string, unknown> } | undefined)?.metadata, revoked }
+  }
+
+  it('saves the reason, cleaned and capped, with the key it names', async () => {
+    const { res, metadata, revoked } = await revoke(async () => ({ reason: '  Leaked in a CI log' + String.fromCharCode(7) + ' (#412)  ' }))
+    expect(res.status).toBe(200)
+    expect(revoked).toBeDefined()
+    expect(metadata).toMatchObject({ key_prefix: 'mushi_ab12', label: 'CI', reason: 'Leaked in a CI log  (#412)' })
+    const long = await revoke(async () => ({ reason: 'x'.repeat(800) }))
+    expect((long.metadata?.reason as string).length).toBe(500)
+  })
+
+  it('still revokes with no body or a blank reason, and stores no reason', async () => {
+    const none = await revoke(async () => { throw new SyntaxError('Unexpected end of JSON input') })
+    expect(none.res.status).toBe(200)
+    expect(none.revoked).toBeDefined()
+    expect(none.metadata).not.toHaveProperty('reason')
+    const blank = await revoke(async () => ({ reason: '   ' }))
+    expect(blank.metadata).not.toHaveProperty('reason')
+  })
+})
+
 describe('POST /sync-ci-secrets (QA bug 30)', () => {
   it('when GitHub refuses the write, the old ci-auto key stays active', async () => {
     gh.mode = 'forbidden'
