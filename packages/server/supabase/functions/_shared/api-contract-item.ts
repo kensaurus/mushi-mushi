@@ -38,7 +38,7 @@ export type ApiContractState =
 /** OpenAPI or Swagger specs, and server code under an api, routes, handlers or controllers folder. */
 const SPEC_FILE = /(?:^|\/)(?:openapi|swagger)[^/]*\.(?:ya?ml|json)$/i
 const API_CODE = /(?:^|\/)(?:api|apis|routes?|handlers?|controllers?|endpoints?)\/(?:.+\/)?[^/]+\.(?:[cm]?[jt]s|py|go|rb|php)$/i
-const TEST_PATH = /(?:^|\/)(?:__tests__|__mocks__|tests?|e2e|fixtures)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i
+const TEST_PATH = /(?:(?:^|\/)(?:__tests__|__mocks__|tests?|e2e|fixtures)\/|\.(?:test|spec)\.[cm]?[jt]sx?$)/i
 
 /** How far back a spec-drift run still means "this app has a spec check in CI". */
 export const SPEC_CHECK_WINDOW_DAYS = 30
