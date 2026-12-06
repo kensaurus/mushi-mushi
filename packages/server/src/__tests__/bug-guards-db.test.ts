@@ -19,10 +19,10 @@ import {
   loadLiveGuards,
   recordGuardsForShippedFix,
   recordRecentRecurrences,
-  recordRecurrence,
   recordShippedGuards,
   retireGuard,
 } from '../../supabase/functions/_shared/bug-guards-db.ts'
+import { recordRecurrence } from '../../supabase/functions/_shared/bug-guards-recurrence.ts'
 
 const P = 'proj-1'
 const R = 'rep-1'

@@ -40,7 +40,6 @@ import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerBugGuardRoutes } from '../api/routes/bug-guards.ts'
-import { registerAnomaliesRoutes } from '../api/routes/anomalies.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
@@ -88,8 +87,6 @@ registerAiProbeRoutes(app)
 registerQualityGateRoutes(app)
 // Bug guards (ADR 0129): coverage, a report's guards, retire one, the guard policy.
 registerBugGuardRoutes(app)
-// Anomalies and metric series, from api for its upload budget (release 12, 2026-12-07).
-registerAnomaliesRoutes(app)
 // Fix selected together (ADR 0111): several findings, one pull request.
 registerFixTogetherRoutes(app)
 

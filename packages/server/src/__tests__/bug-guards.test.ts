@@ -316,7 +316,7 @@ describe('UI guards: the recorded path in the fix packet', () => {
   ]
 
   it('keeps pages, clicks and failed requests as paths, never query values or logs', async () => {
-    const { timelineSteps } = await import('../../supabase/functions/_shared/bug-guards.ts')
+    const { timelineSteps } = await import('../../supabase/functions/_shared/repro-timeline.ts')
     expect(timelineSteps(timeline)).toEqual(['Open /drafts', 'Click the button "Open sheet"', 'POST /v1/drafts failed (500)', 'Click a button'])
     expect(timelineSteps('not a list')).toEqual([])
   })

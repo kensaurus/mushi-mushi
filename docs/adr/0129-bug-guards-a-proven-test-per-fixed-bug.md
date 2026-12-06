@@ -185,9 +185,8 @@ quality gate holds today. A person merging from the console is unchanged (0083).
 - **MCP `get_bug_guards`** is a follow-up: the routes exist, and the tool joins the catalog in a later
   release.
 - The routes live in `api-more`. api keeps at least 20,480 bytes of upload headroom: what api loads of this
-  ADR is two small pure modules (the ship rule and the recorded-path steps), and the anomalies route group
-  moved to `api-more` to make room (measured on the branch: api 4,513,552 of 4,540,000 bytes, 26,448
-  left; master 81154771b had 21,004).
+  ADR is two small pure modules (the ship rule and the recorded-path steps); the registry and the
+  recurrence run in fix-verifier, never in api.
 
 ### 7. Rollout
 - Four ring-0 flags: `bug_guard_registry`, `pr_check_bug_guards`, `fix_guard_gate`,

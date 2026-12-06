@@ -188,7 +188,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'guard_recurrence_link',
-    description: "When a fixed bug comes back by the same Sentry or CloudWatch issue or the same error, Mushi reopens it, marks its guard test as too lax, and records the recurrence on the fix. A report that only reads alike is shown as a possible regression, never reopened.",
+    description: "When a fixed bug comes back by the same Sentry issue or CloudWatch alarm, Mushi marks its guard test as too lax and records the recurrence on the fix; the same error in a new report is shown as a possible regression, never reopened. A merge or release never marks a security or AI scan finding fixed while the scan still finds it: it reads Merged, not live yet.",
     stage: 'ring0',
     added: '2026-12-07',
     removeBy: '2027-01-06',

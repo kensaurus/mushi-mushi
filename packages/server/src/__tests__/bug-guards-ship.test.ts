@@ -30,7 +30,7 @@ vi.mock('../../supabase/functions/_shared/ai-scan/invoke.ts', () => ({ invokeAiS
 import { finalizeFixMerge } from '../../supabase/functions/_shared/fix-merge.ts'
 import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import { findingState } from '../../supabase/functions/_shared/security-check/read.ts'
-import { mergedFixOf, shipLeavesOpen } from '../../supabase/functions/_shared/bug-guards.ts'
+import { mergedFixOf, shipLeavesOpen } from '../../supabase/functions/_shared/bug-guards-ship.ts'
 
 const REPORT = '57c9cffe-c863-4253-8aa9-251249ab687f'
 const ATTEMPT = { id: 'e3253254-5e6c-4e45-b4d8-ce07e57b635c', project_id: 'proj-yen', report_id: REPORT, agent: 'mushi_drift', branch: 'mushi/record-live-objects', commit_sha: 'abc1234', pr_url: 'https://github.com/kensaurus/yen-yen/pull/686', pr_number: 686, merged_at: null }

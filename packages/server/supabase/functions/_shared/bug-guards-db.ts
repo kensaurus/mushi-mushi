@@ -44,7 +44,6 @@ import { releaseFlagOn } from './rollout.ts'
 const log = rootLog.child('bug-guards')
 
 export { BUG_GUARD_FLAGS } from './bug-guards-ship.ts'
-export { recordRecurrence } from './bug-guards-recurrence.ts'
 import { recordRecurrence } from './bug-guards-recurrence.ts'
 
 /** The most live guards Mushi check reads for one repository. */

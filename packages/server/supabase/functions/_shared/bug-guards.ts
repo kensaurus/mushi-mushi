@@ -21,8 +21,6 @@
  */
 
 import { ASSERTION, code, diffLines, SKIP_MARKERS } from './test-weakening.ts'
-export { mergedFixOf, shipLeavesOpen, withMergedFix } from './bug-guards-ship.ts'
-export { timelineSteps } from './repro-timeline.ts'
 
 export type GuardSource = 'ci_verify' | 'local_red_green' | 'retro_verify' | 'backfill'
 export type GuardState = 'active' | 'lax_suspect' | 'retired'
