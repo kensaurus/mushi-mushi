@@ -107,3 +107,28 @@ describe('rememberStartingPointFlag', () => {
     expect(JSON.parse(window.localStorage.getItem('mushi:starting-point-apps')!)).toEqual({ p1: true, p2: false })
   })
 })
+
+// ADR 0128 rollout: the preview walk is for dev builds only. A production build (DEV false) never
+// asks the question or follows the answer because of `?starting-point=preview`.
+describe('startingPointPreview', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    window.sessionStorage.clear()
+  })
+
+  it('turns on for the session in a dev build', async () => {
+    vi.stubEnv('DEV', true)
+    const { startingPointPreview } = await import('./startingPoint')
+    expect(startingPointPreview('?starting-point=preview')).toBe(true)
+    expect(startingPointPreview('')).toBe(true)
+  })
+
+  it('is ignored by a production build, even with the param and a session left from dev', async () => {
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('PROD', true)
+    window.sessionStorage.setItem('mushi:starting-point-preview', '1')
+    const { startingPointPreview } = await import('./startingPoint')
+    expect(startingPointPreview('?starting-point=preview')).toBe(false)
+    expect(startingPointPreview('')).toBe(false)
+  })
+})
