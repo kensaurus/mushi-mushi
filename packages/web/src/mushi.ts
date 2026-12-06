@@ -1779,12 +1779,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // A revoked or changed key (UW-KEY): the report is kept in the offline queue, which retries
       // with a growing wait until the page has a valid key. It used to be dropped and shown as a
       // quota or billing problem.
+      // Every server key error (INVALID_API_KEY, MISSING_API_KEY) is a 401.
       const isKeyRejected =
         result.error?.status === 401 ||
         code === 'HTTP_401' ||
-        code.includes('UNAUTHORIZED') ||
-        code.includes('INVALID_API_KEY') ||
-        code.includes('MISSING_API_KEY');
+        code.includes('INVALID_API_KEY');
       const isQuota =
         code === 'HTTP_403' ||
         code.includes('QUOTA') ||
