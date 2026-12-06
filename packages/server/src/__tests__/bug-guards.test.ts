@@ -25,6 +25,7 @@ import {
   type LiveGuard,
 } from '../../supabase/functions/_shared/bug-guards.ts'
 import { evaluatePrCheck } from '../../supabase/functions/_shared/pr-check.ts'
+import { readVerifyCheck } from '../../supabase/functions/_shared/fix-verify.ts'
 import { evaluateQuality, QUALITY_POLICY_DEFAULTS } from '../../supabase/functions/_shared/quality-gate.ts'
 
 const R1 = '11111111-2222-4333-8444-555555555555'
@@ -274,5 +275,19 @@ describe('the quality gate reads the guard check (flag fix_guard_gate)', () => {
     const none = evaluateQuality({ ...base, guard: guardProofCheck({ status: 'fail', evidence: { verdict: 'no_test' } }, 'require', { workflowInstalled: true }) })
     expect(none.verdict).not.toBe('ship')
     expect(none.reasons.join(' ')).toContain('nothing will stop this bug coming back')
+  })
+})
+
+describe('verify result → gate evidence → guard (reason_checked)', () => {
+  const text = (extra: Record<string, unknown>) =>
+    JSON.stringify({ schema: 1, head_sha: 'bbbbbbb2', base_sha: 'aaaaaaa1', tests: ['src/draft.test.ts'], head: 'pass', base: 'fail', verdict: 'fail_to_pass', ...extra })
+
+  it('an action that judged the base run gives a guard proven by an assertion; an older one by exit code only', () => {
+    const judged = readVerifyCheck({ status: 'completed', output: { text: text({ reason_checked: true }) } }, 'bbbbbbb2')
+    expect(judged.evidence).toMatchObject({ reasonChecked: true })
+    expect(provenTests([{ head_sha: 'bbbbbbb2', gates: [judged] }])?.reasonChecked).toBe(true)
+    const older = readVerifyCheck({ status: 'completed', output: { text: text({}) } }, 'bbbbbbb2')
+    expect(older.status).toBe('pass')
+    expect(provenTests([{ head_sha: 'bbbbbbb2', gates: [older] }])?.reasonChecked).toBe(false)
   })
 })
