@@ -7,7 +7,9 @@
  *     field keeps its outline;
  *   - no scroll inside the panel: the page or the drawer scrolls, never a box in it;
  *   - mono only for code: `font-mono` only on <code>, <kbd>, <pre> or <samp>;
- *   - a popover is at most 360 px wide (a drawer or modal passes `maxWidthPx: null`).
+ *   - a popover is at most 360 px wide (a drawer or modal passes `maxWidthPx: null`);
+ *   - on a phone every control is at least 40 px tall (`min-h-10` or more, plain or `max-sm:` /
+ *     `pointer-coarse:`), so a thumb can hit it (lead 2026-12-06, the 390 px re-check).
  *
  * Test-only (excluded from knip's production project, like comprehension.ts).
  */
@@ -29,6 +31,9 @@ function widthPx(classes: string[]): number | null {
   return null
 }
 
+const CONTROLS = 'button, a[href], input, select, textarea, [role="option"], [role="tab"]'
+const PHONE_TAP = /^(?:(?:max-sm|pointer-coarse):)?(?:min-h|h)-(?:1[0-9]|[2-9][0-9])$/
+
 const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
 
 /** Every break of the overlay rules, as readable lines; [] when the panel keeps them. */
@@ -46,6 +51,7 @@ export function overlayProblems(panel: Element, opts: { maxWidthPx?: number | nu
     if (!FIELD_TAGS.has(el.tagName) && cls.some((c) => FULL_BORDER.test(c))) out.push(`box inside the panel: ${name}`)
     if (cls.some((c) => INNER_SCROLL.test(c))) out.push(`scroll inside the panel: ${name}`)
     if (cls.includes('font-mono') && !CODE_TAGS.has(el.tagName)) out.push(`mono outside code: ${name}`)
+    if (el.matches(CONTROLS) && !el.closest('[role="menu"]') && !cls.some((c) => PHONE_TAP.test(c))) out.push(`small tap target on a phone: ${name}`)
   }
   return out
 }

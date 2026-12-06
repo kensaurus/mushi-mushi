@@ -100,7 +100,7 @@ const HEADLINE_PACKAGES: ReadonlySet<string> = new Set(['core', 'web', 'react', 
 /** Every published package lives on npm under the org (the popover lists a few). */
 const ALL_PACKAGES_HREF = 'https://www.npmjs.com/org/mushi-mushi'
 
-const LINK = 'text-accent-foreground hover:text-accent hover:underline underline-offset-2'
+const LINK = 'text-accent-foreground hover:text-accent hover:underline underline-offset-2 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center'
 
 /** The rows the popover shows (lead 2026-12-06: 23 packages was noise; the server is internal). */
 function shownPackageRows(latestWeb: string, latestRn: string, appPackage: string) {
@@ -347,7 +347,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           <button
             type="button"
             onClick={handleReadFull}
-            className={`text-xs font-medium ${whatsNew.hasUnread ? 'text-accent-foreground hover:text-accent' : 'text-fg-secondary hover:text-fg'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 rounded-sm`}
+            className={`text-xs font-medium max-sm:inline-flex max-sm:min-h-10 max-sm:items-center ${whatsNew.hasUnread ? 'text-accent-foreground hover:text-accent' : 'text-fg-secondary hover:text-fg'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 rounded-sm`}
             data-testid="version-whats-new"
           >
             What&apos;s new{whatsNew.unreadCount > 0 ? ` · ${whatsNew.unreadCount} unread` : ''} <span aria-hidden>→</span>
@@ -358,7 +358,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
               {shownPackageRows(latestWeb, latestRn, chip.packageName).map((row) => (
                 <div key={row.name} className="flex items-baseline justify-between gap-2 py-0.5 text-2xs" title={row.hint}>
                   <dt className="min-w-0 truncate">
-                    <a href={row.href} target="_blank" rel="noreferrer noopener" className="text-fg-secondary hover:text-fg hover:underline">
+                    <a href={row.href} target="_blank" rel="noreferrer noopener" className="text-fg-secondary hover:text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                       {row.name}
                     </a>
                   </dt>

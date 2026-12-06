@@ -64,4 +64,10 @@ describe('Shortcuts modal', () => {
     const rows = [...document.querySelectorAll('[data-testid="hotkey-row"]')].map((r) => r.querySelector('dt')!.textContent)
     expect(rows).toEqual(['Toggle focus mode'])
   })
+
+  // The 390 px re-check (lead 2026-12-06): the search field is a 40 px target on a phone.
+  it('gives the search field a phone-sized target', async () => {
+    await open()
+    expect(document.querySelector('input[type="search"]')!.className).toContain('max-sm:min-h-10')
+  })
 })

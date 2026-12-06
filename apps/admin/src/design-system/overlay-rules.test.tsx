@@ -82,8 +82,14 @@ describe('overlay rules checker', () => {
     ])
   })
 
+  it('flags a control a thumb cannot hit on a phone (under 40 px), but not one inside a menu', () => {
+    expect(overlayProblems(html('<div class="w-80"><a href="/x">Open</a><button class="min-h-9 max-sm:min-h-10">Ok</button><ul role="menu"><button>Hide</button></ul></div>'))).toEqual([
+      'small tap target on a phone: a "Open"',
+    ])
+  })
+
   it('passes a plain panel; a one-side rule is a divider, a field keeps its outline', () => {
-    expect(overlayProblems(html('<div class="w-[22.5rem]"><p class="border-t">Admin</p><input class="rounded-sm border" /></div>'))).toEqual([])
+    expect(overlayProblems(html('<div class="w-[22.5rem]"><p class="border-t">Admin</p><input class="rounded-sm border max-sm:min-h-10" /></div>'))).toEqual([])
   })
 })
 

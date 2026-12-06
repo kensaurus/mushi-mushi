@@ -379,7 +379,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
                     aria-selected={active}
                     onClick={() => setFilter(f.id)}
                     title={f.hint}
-                    className={`border-b-2 pb-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                    className={`border-b-2 pb-0.5 max-sm:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
                       active ? 'border-brand font-medium text-fg' : 'border-transparent text-fg-muted hover:text-fg'
                     }`}
                   >
@@ -395,7 +395,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Find a fix or PR"
-                className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1 text-2xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
+                className="w-full max-sm:min-h-10 rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1 text-2xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
               />
             </label>
           </div>
@@ -501,7 +501,7 @@ function FixRow({
         {/* New since you last looked: the title is bold, not a second dot beside the state's (shots 2026-12-06). */}
         <Link
           to={fixDeepLinkPath(group.fixId)}
-          className={`min-w-0 flex-1 truncate text-fg hover:underline ${isNew ? 'font-semibold' : 'font-medium'}`}
+          className={`min-w-0 flex-1 truncate text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center ${isNew ? 'font-semibold' : 'font-medium'}`}
           title={fixTitle(latest)}
           data-new={isNew || undefined}
         >
@@ -520,15 +520,15 @@ function FixRow({
           type="button"
           onClick={onToggle}
           aria-expanded={expanded}
-          className="hover:text-fg focus-visible:outline-none focus-visible:underline"
+          className="hover:text-fg focus-visible:outline-none focus-visible:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center"
         >
           {events.length} {events.length === 1 ? 'event' : 'events'} {expanded ? '▴' : '▾'}
         </button>
         {/* Actions show on hover or focus, so a row stays one name and one state. */}
-        <span className="ml-auto flex shrink-0 gap-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" data-testid="activity-fix-actions">
-          <Link to={fixDeepLinkPath(group.fixId)} className="hover:text-fg hover:underline">Open fix</Link>
+        <span className="ml-auto flex shrink-0 gap-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100" data-testid="activity-fix-actions">
+          <Link to={fixDeepLinkPath(group.fixId)} className="hover:text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">Open fix</Link>
           {latest.pr_url && (
-            <a href={latest.pr_url} target="_blank" rel="noreferrer noopener" className="hover:text-fg hover:underline">
+            <a href={latest.pr_url} target="_blank" rel="noreferrer noopener" className="hover:text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
               Open PR #{latest.pr_number ?? ''}
             </a>
           )}

@@ -168,7 +168,7 @@ export function HotkeysModal({ open, onClose }: Props) {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search shortcuts (e.g. inbox, focus, K)…"
               autoFocus
-              className="w-full bg-surface-raised border border-edge-subtle rounded-sm px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40"
+              className="w-full max-sm:min-h-10 bg-surface-raised border border-edge-subtle rounded-sm px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40"
             />
           </label>
           {search.trim() ? (
@@ -181,7 +181,7 @@ export function HotkeysModal({ open, onClose }: Props) {
         {filteredGroups.length === 0 && (
           <p className="text-xs text-fg-muted">
             Nothing matches &ldquo;{search}&rdquo;.{' '}
-            <button type="button" onClick={() => setSearch('')} className={LINK_ACCENT}>
+            <button type="button" onClick={() => setSearch('')} className={`${LINK_ACCENT} max-sm:inline-flex max-sm:min-h-10 max-sm:items-center`}>
               Clear search
             </button>
           </p>

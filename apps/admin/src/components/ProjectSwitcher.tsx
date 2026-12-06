@@ -629,7 +629,7 @@ export function ProjectSwitcher() {
                 onClick={pickAll}
                 data-testid="project-switcher-all-apps"
                 title="Combined on pages that can (like CI runners). Other pages keep showing one app."
-                className={`flex w-full min-h-9 items-center gap-2 px-2.5 py-2 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity ${
+                className={`flex w-full min-h-9 max-sm:min-h-10 items-center gap-2 px-2.5 py-2 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity ${
                   allApps ? 'text-fg' : 'text-fg-secondary'
                 }`}
               >
@@ -649,7 +649,7 @@ export function ProjectSwitcher() {
                 placeholder="Find an app"
                 aria-label="Find an app"
                 data-testid="project-switcher-search"
-                className="w-full rounded-sm border border-edge-subtle bg-surface-root px-2 py-1 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                className="max-sm:min-h-10 w-full rounded-sm border border-edge-subtle bg-surface-root px-2 py-1 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               />
             </div>
           )}
@@ -701,7 +701,7 @@ export function ProjectSwitcher() {
                     aria-selected={isActive}
                     onClick={() => pick(p.project_id)}
                     data-testid="project-switcher-row"
-                    className={`flex w-full min-h-9 items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity ${
+                    className={`flex w-full min-h-9 max-sm:min-h-10 items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity ${
                       isActive ? 'text-fg' : 'text-fg-secondary'
                     }`}
                   >
@@ -732,7 +732,7 @@ export function ProjectSwitcher() {
                       onClick={() => pickInTeam(p.id, team.id)}
                       title={`Switches to the ${team.name} team`}
                       data-testid="project-switcher-row"
-                      className="flex w-full min-h-9 items-center gap-2 px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity"
+                      className="flex w-full min-h-9 max-sm:min-h-10 items-center gap-2 px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity"
                     >
                       <ProjectFavicon project_id={p.id} project_name={p.name} project_slug="" size={16} />
                       <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
@@ -752,7 +752,7 @@ export function ProjectSwitcher() {
             <Link
               to="/projects"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center justify-between gap-1.5 px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
+              className="flex w-full max-sm:min-h-10 items-center justify-between gap-1.5 px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
             >
               <span>Manage apps</span>
               <span aria-hidden className="text-fg-faint">→</span>
@@ -798,7 +798,7 @@ export function ProjectSwitcher() {
               <button
                 type="button"
                 onClick={() => setCreating(true)}
-                className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-xs text-brand hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
+                className="flex w-full max-sm:min-h-10 items-center gap-1.5 px-2.5 py-1.5 text-left text-xs text-brand hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
               >
                 <span aria-hidden className="text-sm leading-none">+</span>
                 <span>New app</span>
