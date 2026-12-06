@@ -337,9 +337,18 @@ export async function finalizeFixMerge(
 
   let resolveExternal = false;
   if (report && report.status !== 'fixed' && report.status !== 'dismissed') {
+    // Every close this path makes says how and by which PR, so a wrong close can be traced
+    // (2026-12-06: three closes had fixed_at and nothing else). A console merge is a person's.
     const { error } = await db
       .from('reports')
-      .update({ status: 'fixed', fixed_at: now, updated_at: now })
+      .update({
+        status: 'fixed',
+        fixed_at: now,
+        updated_at: now,
+        closed_via: meta.actorUserId ? 'person' : 'automatic',
+        fix_pr_url: meta.shippedVia?.url ?? meta.prUrl,
+        ...(attempt.branch ? { fix_branch: attempt.branch } : {}),
+      })
       .eq('id', attempt.report_id)
       .eq('project_id', attempt.project_id);
     if (!error) {
