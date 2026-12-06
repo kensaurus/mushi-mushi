@@ -148,6 +148,25 @@ export interface ReportForLiterals {
   console_logs?: unknown
   custom_metadata?: unknown
   environment?: unknown
+  /** The SDK's network log: a failed request's path names the handler and the code that calls it. */
+  network_logs?: unknown
+}
+
+/**
+ * The paths of a report's failed requests (status 400 or more), most frequent first, as route
+ * literals (`/api/posts`). user-walk 2026-12-06: a fixer answered "the supplied code does not
+ * include the frontend file or symbols that load /api/posts" four times while the report's
+ * network log held 30 failed /api/posts calls that were never searched.
+ */
+export function failedRequestRoutes(networkLogs: unknown, max = 2): string[] {
+  if (!Array.isArray(networkLogs)) return []
+  const counts = new Map<string, number>()
+  for (const l of networkLogs as Array<Record<string, unknown> | null>) {
+    if (!l || typeof l !== 'object' || !(Number(l.status) >= 400) || typeof l.url !== 'string') continue
+    const route = routeLiteral(l.url)
+    if (route) counts.set(route, (counts.get(route) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([r]) => r)
 }
 
 export interface ReportLiterals {
@@ -185,6 +204,8 @@ export function extractReportLiterals(report: ReportForLiterals): ReportLiterals
 
   const ordered: string[] = [
     ...quotedStrings(`${summary}\n${description}\n${logText}\n${culprit}`),
+    // The requests that failed, right after what the reporter quoted (the UI text).
+    ...failedRequestRoutes(report.network_logs),
     ...tokens(`${summary}\n${description.split('\n')[0] ?? ''}\n${logText}`),
     ...tokens(culprit),
     ...tokens(description),

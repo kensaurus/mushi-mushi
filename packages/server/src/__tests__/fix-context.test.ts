@@ -12,6 +12,7 @@ import {
   buildFullFileContext,
   enclosingBlock,
   extractReportLiterals,
+  failedRequestRoutes,
   globRoot,
   isBundledPath,
   isLocaleFile,
@@ -109,6 +110,39 @@ describe('isBundledPath', () => {
     'keeps %s',
     (p) => expect(isBundledPath(p)).toBe(false),
   )
+})
+
+// user-walk 2026-12-06 (HIGH-1): four fixes on one app answered "the supplied code does not include
+// the frontend file or symbols that load /api/posts"; the report quoted the label and its network
+// log held the failing /api/posts calls, and neither reached code search.
+describe("the report's UI text and failed requests are searched", () => {
+  const report = {
+    summary: 'Settings rows never finish loading',
+    description: 'Every account row says "counting bookings..." forever.',
+    network_logs: [
+      ...Array.from({ length: 30 }, () => ({ method: 'GET', url: 'https://studio.example/api/posts?limit=50', status: 500 })),
+      { method: 'GET', url: 'https://studio.example/api/connections', status: 500 },
+      { method: 'GET', url: 'https://studio.example/api/ok', status: 200 },
+    ],
+  }
+
+  it('literals carry the quoted label, then the failed request paths, most frequent first', () => {
+    const { literals } = extractReportLiterals(report)
+    expect(literals.slice(0, 3)).toEqual(['counting bookings...', '/api/posts', '/api/connections'])
+    expect(literals).not.toContain('/api/ok')
+    expect(failedRequestRoutes([{ url: '/api/ok', status: 200 }, null, 'x'])).toEqual([])
+  })
+
+  it('the file holding only the label ranks first, so the packet carries it', () => {
+    const { literals } = extractReportLiterals(report)
+    const ranked = rankContextCandidates({
+      literalHits: new Map([['ui/js/x.js', [literals[0]!]], ['server/routes/posts.py', [literals[1]!]]]),
+      framePaths: [],
+      rag: [{ filePath: 'server/app.py', preview: 'app = Flask(__name__)', similarity: 0.8 }],
+    })
+    expect(ranked.map((c) => c.path).slice(0, 2)).toEqual(expect.arrayContaining(['ui/js/x.js', 'server/routes/posts.py']))
+    expect(ranked.findIndex((c) => c.path === 'ui/js/x.js')).toBeLessThan(ranked.findIndex((c) => c.path === 'server/app.py'))
+  })
 })
 
 describe('rankContextCandidates', () => {
