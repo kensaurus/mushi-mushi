@@ -10,7 +10,20 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, mutate: { ok: true } as unknown }))
+const state = vi.hoisted(() => ({
+  calls: [] as Array<{ path: string; method?: string; body: unknown }>,
+  mutate: { ok: true } as unknown,
+  // The app's fix agent (GET .../fix-agent), and the paths the dialog read.
+  agent: 'claude_code' as string | null,
+  reads: [] as Array<string | null>,
+}))
+
+vi.mock('../../lib/usePageData', () => ({
+  usePageData: (path: string | null) => {
+    state.reads.push(path)
+    return { data: path && state.agent ? { agent: state.agent } : null, loading: false, error: null, reload: () => {} }
+  },
+}))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -32,6 +45,8 @@ let root: Root
 beforeEach(() => {
   state.calls = []
   state.mutate = { ok: true }
+  state.agent = 'claude_code'
+  state.reads = []
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -161,5 +176,38 @@ describe('where the redo runs', () => {
   it('says nothing about where when the server does not say (an older server, or an unknown agent)', async () => {
     expect(await line({ via: 'cloud', lane: null })).toBe('Pull request #1435 closed. Redoing it with your changes for 1 finding.')
     expect(await line({ via: 'cloud', lane: null, agent: 'some_new_agent' })).toBe('Pull request #1435 closed. Redoing it with your changes for 1 finding.')
+  })
+})
+
+// Copy honesty (2026-12-07): the dialog's cloud choice said "Mushi cloud" on an app whose fix agent is
+// Cursor. It names the app's own agent now, read only once the dialog opens (a list renders one per row).
+describe('AskForChanges cloud choice', () => {
+  it('reads the fix agent only once the dialog is open', async () => {
+    await render(OPEN)
+    expect(state.reads.every((p) => p === null)).toBe(true)
+    await click(q('fix-ask-for-changes'))
+    expect(state.reads).toContain('/v1/admin/projects/p1/fix-agent')
+  })
+
+  it('names Cursor when the app fixes with the Cursor Cloud agent', async () => {
+    state.agent = 'cursor_cloud'
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    expect(q('fix-ask-cloud-label')!.textContent).toBe('Cursor')
+    expect(document.body.textContent).toContain('The worker that made it (Cursor if none did)')
+  })
+
+  it("names Mushi cloud for Mushi Mushi's own fix worker", async () => {
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    expect(q('fix-ask-cloud-label')!.textContent).toBe('Mushi cloud')
+  })
+
+  it('uses a neutral name when the agent is not known', async () => {
+    state.agent = null
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    expect(q('fix-ask-cloud-label')!.textContent).toBe('Cloud agent')
+    expect(document.body.textContent).toContain("The worker that made it (the app's cloud agent if none did)")
   })
 })

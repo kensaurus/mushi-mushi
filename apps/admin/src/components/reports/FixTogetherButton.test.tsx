@@ -15,12 +15,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
   lanes: null as unknown,
+  // The app's fix agent (GET .../fix-agent): the server always resolves one; claude_code is the default.
+  agent: 'claude_code' as string | null,
   calls: [] as Array<{ path: string; body: string | undefined }>,
   answer: null as unknown,
 }))
 
 vi.mock('../../lib/usePageData', () => ({
-  usePageData: () => ({ data: state.lanes, loading: false, error: null, reload: () => {} }),
+  usePageData: (path: string | null) => ({
+    data: path?.endsWith('/fix-agent') ? (state.agent ? { agent: state.agent } : null) : state.lanes,
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
 }))
 vi.mock('../../lib/supabase', () => ({
   apiFetchMutate: async (path: string, init?: { body?: string }) => {
@@ -39,6 +46,7 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   state.calls = []
+  state.agent = 'claude_code'
   state.lanes = {
     hosts: [
       { id: 'h1', mine: true, revoked: false, canFixTogether: true },
@@ -121,5 +129,30 @@ describe('the result words', () => {
   it('numbers the pull requests when there are several', () => {
     const rows = fixTogetherRows({ ...base, groups: [{ leadReportId: 'a', reportIds: ['a', 'b'] }, { leadReportId: 'c', reportIds: ['c'] }] }, (id) => id)
     expect(rows.map((r) => r.detail)).toEqual(['Pull request 1 of 2, with 1 other finding.', 'Pull request 1 of 2, with 1 other finding.', 'Pull request 2 of 2, on its own.'])
+  })
+})
+
+// Copy honesty (2026-12-07): the picker's cloud choice said "Mushi cloud" on an app whose fix agent is
+// Cursor. It names the app's own agent now, from the same field and label as the result line.
+describe('FixTogetherButton cloud choice', () => {
+  const cloudLabel = async () => {
+    await mount(['r1', 'r2'])
+    await act(async () => q('[data-testid="bulk-fix-together"]')!.click())
+    return q('[data-testid="fix-together-cloud-label"]')?.textContent ?? null
+  }
+
+  it('names Cursor when the app fixes with the Cursor Cloud agent', async () => {
+    state.agent = 'cursor_cloud'
+    expect(await cloudLabel()).toBe('Cursor')
+  })
+
+  it("names Mushi cloud for Mushi Mushi's own fix worker", async () => {
+    state.agent = 'claude_code'
+    expect(await cloudLabel()).toBe('Mushi cloud')
+  })
+
+  it('uses a neutral name when the agent is not known yet', async () => {
+    state.agent = null
+    expect(await cloudLabel()).toBe('Cloud agent')
   })
 })

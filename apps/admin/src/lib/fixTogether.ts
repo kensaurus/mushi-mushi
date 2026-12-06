@@ -77,10 +77,25 @@ const CLOUD_RUNNER: Readonly<Record<string, string>> = {
   github_cloud_agent: "GitHub Copilot's coding agent",
 }
 
+/** Where a cloud fix runs for this agent, in plain words; null for an unknown agent or none. */
+export function cloudAgentLabel(agent: string | null | undefined): string | null {
+  return agent ? CLOUD_RUNNER[agent] ?? null : null
+}
+
+/** The app's fix agent (GET /v1/admin/projects/:id/fix-agent), read before a fix starts. */
+export function fixAgentPath(projectId: string): string {
+  return `/v1/admin/projects/${encodeURIComponent(projectId)}/fix-agent`
+}
+
+/** The cloud choice in a "who fixes it" picker: the app's agent, or a neutral name when unknown. */
+export function cloudChoiceLabel(agent: string | null | undefined): string {
+  return cloudAgentLabel(agent) ?? 'Cloud agent'
+}
+
 /** Who fixes them, in plain words. Null when the server did not say (an older server). @internal Exported for tests. */
 export function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane' | 'agent'>): string | null {
   if (r.via === 'worker') return r.lane ? `your worker lane ${r.lane.name}` : null
-  return r.agent ? CLOUD_RUNNER[r.agent] ?? null : null
+  return cloudAgentLabel(r.agent)
 }
 
 /** ", on <where>" or nothing. */

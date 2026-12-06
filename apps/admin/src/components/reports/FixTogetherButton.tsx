@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/reports/FixTogetherButton.tsx
  * PURPOSE: "Fix selected together" (ADR 0111) on the Bugs bulk bar: the
  *          selected findings go into ONE pull request. The dialog asks one
- *          thing (who fixes them: your worker lane, or Mushi cloud), then
+ *          thing (who fixes them: your worker lane, or the app's cloud agent), then
  *          turns into the result: what went in, what was skipped and why,
  *          and what happens next. One main action per step.
  */
@@ -15,6 +15,8 @@ import { usePageData } from '../../lib/usePageData'
 import { LANES_PATH, myLanesFor, type WorkLanesData } from '../../lib/workers'
 import {
   FIX_TOGETHER_MAX,
+  cloudChoiceLabel,
+  fixAgentPath,
   fixTogetherHeadline,
   fixTogetherNext,
   fixTogetherRows,
@@ -58,6 +60,9 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
   const lanesPage = usePageData<WorkLanesData>(`${LANES_PATH}?projectId=${encodeURIComponent(projectId)}`, { scope: 'project' })
   const hosts = new Map((lanesPage.data?.hosts ?? []).map((h) => [h.id, h]))
   const lanes = myLanesFor(lanesPage.data, projectId)
+  // The cloud choice names the app's own fix agent (Cursor, Mushi cloud, …), the one the server will use.
+  const agentPage = usePageData<{ agent?: string | null }>(fixAgentPath(projectId), { scope: 'project' })
+  const cloudLabel = cloudChoiceLabel(agentPage.data?.agent)
   const ready = lanes.filter((l) => hosts.get(l.hostId)?.canFixTogether)
   const [choice, setChoice] = useState<string | null>(null)
   const picked = choice ?? (ready[0]?.id ?? 'cloud')
@@ -151,7 +156,7 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
           })}
           <label className="flex items-center gap-2">
             <input type="radio" name="fix-together-who" checked={picked === 'cloud'} disabled={busy} onChange={() => setChoice('cloud')} />
-            <span className="text-fg">Mushi cloud</span>
+            <span className="text-fg" data-testid="fix-together-cloud-label">{cloudLabel}</span>
           </label>
         </fieldset>
         {error && <p className="text-danger" role="alert" data-testid="fix-together-error">{error}</p>}
