@@ -1,20 +1,32 @@
 /**
  * skill-sync — Syncs SKILL.md files from allowlisted GitHub repos into
- * the agent_skills catalog. Runs on cron daily and on manual trigger.
+ * the agent_skills catalog. Runs daily from pg_cron and on manual trigger.
  *
  * Auth:    requireServiceRoleAuth (internal only — cron + api/routes/skills.ts trigger)
- * Trigger: pg_cron daily + POST /v1/admin/skills/sources/:id/sync
+ * Trigger: pg_cron `mushi-skill-sync-daily` at 02:50 UTC (every enabled source;
+ *          migration 20261207130000_skill_sources_sync_metadata.sql)
+ *          + POST /v1/admin/skills/sources/:id/sync (console Sync now / Full re-sync)
  *
  * What it does:
  *   1. For each enabled skill_source row (optionally scoped to one source_id):
- *      a. Fetch the GitHub API repo tree at the configured ref.
- *      b. Find all skills/<name>/SKILL.md paths.
- *      c. Fetch each file, parse YAML frontmatter (name/description/license).
- *      d. Compute SHA-256 content hash; skip if unchanged.
- *      e. Parse chain_slugs from workflow bundle bodies (Read ~/.cursor/skills/<x>/SKILL.md lines).
- *      f. Embed the description via OpenAI text-embedding-3-small.
- *      g. Upsert into agent_skills.
- *   2. Update skill_sources.last_synced_at / last_synced_count / last_sync_error.
+ *      a. Resolve the ref to a commit id. When it equals last_synced_sha and the
+ *         last sync was clean (and this is not a full re-sync), record the check
+ *         and stop: nothing in the repo changed.
+ *      b. Fetch the repo tree at that commit; find skills/<name>/SKILL.md and
+ *         skills-cursor/<name>/SKILL.md paths.
+ *      c. Read the pack version (root package.json `version`) and its family
+ *         index (docs/SKILLS.md, else skills/<x>/references/index.md) for each
+ *         skill's category; a slug the index does not list falls back to its
+ *         prefix (_shared/skill-pack-meta.ts).
+ *      d. Fetch each file, parse YAML frontmatter (name/description/license).
+ *      e. Compute SHA-256 content hash; skip if unchanged (and same category).
+ *      f. Parse chain_slugs from workflow bundle bodies (Read ~/.cursor/skills/<x>/SKILL.md lines).
+ *      g. Embed the description via OpenAI text-embedding-3-small.
+ *      h. Upsert into agent_skills.
+ *   2. Update skill_sources: last_synced_at / _count / _sha / _version,
+ *      last_sync_stats (total, synced, unchanged, skipped, failed) and
+ *      last_sync_error, which names files GitHub would not return (rate limit
+ *      included). Rows that synced are kept when others fail.
  *   3. Log to pipeline_runs for observability.
  *
  * Security:
@@ -30,7 +42,19 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { createEmbedding } from '../_shared/embeddings.ts'
 import { scanForSecrets } from '../_shared/secret-scan.ts'
-import { capSkillDescription, categoryFromSlug, parseChainSlugs, parseFrontmatter } from '../_shared/skill-frontmatter.ts'
+import { capSkillDescription, parseChainSlugs, parseFrontmatter } from '../_shared/skill-frontmatter.ts'
+import {
+  canSkipUnchangedCommit,
+  categoryFor,
+  categoryMap,
+  describeSyncFailures,
+  emptySyncStats,
+  packIndexCandidates,
+  parseCommitSha,
+  parsePackVersion,
+  parseSkillIndex,
+  type SkillSyncStats,
+} from '../_shared/skill-pack-meta.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -63,6 +87,8 @@ interface SkillSource {
   repo_slug: string
   ref: string
   enabled: boolean
+  last_synced_sha?: string | null
+  last_sync_error?: string | null
 }
 
 // ── SHA-256 content hash ──────────────────────────────────────────────────────
@@ -101,12 +127,32 @@ interface GitHubTreeItem {
   url: string
 }
 
+/** GitHub's "rate limit exceeded" hint for a failed read, or ''. */
+function rateLimitHint(res: Response): string {
+  return (res.status === 403 || res.status === 429) && res.headers.get('X-RateLimit-Remaining') === '0'
+    ? ' — GitHub rate limit exceeded; set GITHUB_TOKEN on the edge function'
+    : ''
+}
+
+/** The commit a branch or tag points at, so the tree and the record agree. */
+async function fetchCommitSha(repoSlug: string, ref: string): Promise<string> {
+  const url = `https://api.github.com/repos/${repoSlug}/commits/${encodeURIComponent(ref)}`
+  const res = await fetch(url, { headers: githubHeaders() })
+  if (!res.ok) {
+    const msg = await res.text().catch(() => String(res.status))
+    throw new Error(`GitHub commit lookup failed for ${repoSlug}@${ref}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 200)}`)
+  }
+  const sha = parseCommitSha(((await res.json()) as { sha?: unknown }).sha)
+  if (!sha) throw new Error(`GitHub returned no commit id for ${repoSlug}@${ref}`)
+  return sha
+}
+
 async function fetchRepoTree(repoSlug: string, ref: string): Promise<GitHubTreeItem[]> {
   const url = `https://api.github.com/repos/${repoSlug}/git/trees/${ref}?recursive=1`
   const res = await fetch(url, { headers: githubHeaders() })
   if (!res.ok) {
     const msg = await res.text().catch(() => String(res.status))
-    throw new Error(`GitHub tree fetch failed for ${repoSlug}@${ref}: ${res.status} — ${msg.slice(0, 200)}`)
+    throw new Error(`GitHub tree fetch failed for ${repoSlug}@${ref}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 200)}`)
   }
   const data = (await res.json()) as { tree?: GitHubTreeItem[]; truncated?: boolean }
   if (data.truncated) {
@@ -119,12 +165,8 @@ async function fetchBlobContent(repoSlug: string, sha: string): Promise<string> 
   const url = `https://api.github.com/repos/${repoSlug}/git/blobs/${sha}`
   const res = await fetch(url, { headers: githubHeaders() })
   if (!res.ok) {
-    const remaining = res.headers.get('X-RateLimit-Remaining')
     const msg = await res.text().catch(() => String(res.status))
-    const rateHint = res.status === 403 && remaining === '0'
-      ? ' — GitHub rate limit exceeded; set GITHUB_TOKEN on the edge function'
-      : ''
-    throw new Error(`GitHub blob fetch failed ${repoSlug}@${sha.slice(0, 8)}: ${res.status}${rateHint} — ${msg.slice(0, 120)}`)
+    throw new Error(`GitHub blob fetch failed ${repoSlug}@${sha.slice(0, 8)}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 120)}`)
   }
   const data = (await res.json()) as { content?: string; encoding?: string }
   if (data.encoding !== 'base64' || !data.content) {
@@ -138,12 +180,8 @@ async function fetchFileContent(repoSlug: string, ref: string, path: string, blo
   const url = `https://api.github.com/repos/${repoSlug}/contents/${path}?ref=${ref}`
   const res = await fetch(url, { headers: githubHeaders() })
   if (!res.ok) {
-    const remaining = res.headers.get('X-RateLimit-Remaining')
     const msg = await res.text().catch(() => String(res.status))
-    const rateHint = res.status === 403 && remaining === '0'
-      ? ' — GitHub rate limit exceeded; set GITHUB_TOKEN on the edge function'
-      : ''
-    throw new Error(`GitHub file fetch failed ${repoSlug}/${path}@${ref}: ${res.status}${rateHint} — ${msg.slice(0, 120)}`)
+    throw new Error(`GitHub file fetch failed ${repoSlug}/${path}@${ref}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 120)}`)
   }
   const data = (await res.json()) as { content?: string; encoding?: string }
   if (data.encoding !== 'base64' || !data.content) {
@@ -153,12 +191,18 @@ async function fetchFileContent(repoSlug: string, ref: string, path: string, blo
 }
 
 // ── Parse a single SKILL.md file ──────────────────────────────────────────────
+/**
+ * The parsed skill, or null when the file is read but not stored (no
+ * frontmatter, a missing field, a secret). A file GitHub will not return
+ * throws, so the sync counts it as failed rather than skipped.
+ */
 async function parseSkillFile(
   repoSlug: string,
   ref: string,
   path: string,
   blobSha?: string,
   knownSlugs?: ReadonlySet<string>,
+  categories: ReadonlyMap<string, string> | null = null,
 ): Promise<ParsedSkill | null> {
   // Extract slug from path: skills/<slug>/SKILL.md or skills-cursor/<slug>/SKILL.md
   const pathParts = path.split('/')
@@ -166,13 +210,7 @@ async function parseSkillFile(
   const slug = pathParts[pathParts.length - 2]
   if (!slug || slug.length > 64) return null
 
-  let rawContent: string
-  try {
-    rawContent = await fetchFileContent(repoSlug, ref, path, blobSha)
-  } catch (err) {
-    log.warn('Failed to fetch SKILL.md — skipping', { path, err: String(err) })
-    return null
-  }
+  const rawContent = await fetchFileContent(repoSlug, ref, path, blobSha)
 
   // Security: skip files containing secret patterns. One shared scan
   // (_shared/secret-scan.ts) for every text Mushi stores or feeds to an LLM.
@@ -208,7 +246,7 @@ async function parseSkillFile(
 
   return {
     slug: canonicalSlug,
-    category: categoryFromSlug(canonicalSlug),
+    category: categoryFor(canonicalSlug, categories),
     frontmatter: {
       name: frontmatter.name,
       description,
@@ -224,21 +262,61 @@ async function parseSkillFile(
 /** Skills fetched and embedded at once; GitHub and OpenAI both take this easily. */
 const SYNC_CONCURRENCY = 6
 
+// ── Pack details (version + family index) ────────────────────────────────────
+/**
+ * The pack version (root package.json) and slug → category from the pack's
+ * own index. Neither is required: a repo without them still syncs, with
+ * categories from the slug prefix. A read that fails adds to `reasons`.
+ */
+async function readPackDetails(
+  repoSlug: string,
+  tree: GitHubTreeItem[],
+  reasons: string[],
+): Promise<{ version: string | null; categories: Map<string, string> | null }> {
+  const byPath = new Map(tree.filter((i) => i.type === 'blob').map((i) => [i.path, i]))
+  let version: string | null = null
+  const pkg = byPath.get('package.json')
+  if (pkg) {
+    try {
+      version = parsePackVersion(await fetchBlobContent(repoSlug, pkg.sha))
+    } catch (err) {
+      reasons.push(`package.json: ${String(err)}`)
+    }
+  }
+  let categories: Map<string, string> | null = null
+  for (const path of packIndexCandidates([...byPath.keys()])) {
+    try {
+      const families = parseSkillIndex(await fetchBlobContent(repoSlug, byPath.get(path)!.sha))
+      if (families.length > 0) {
+        categories = categoryMap(families)
+        break
+      }
+    } catch (err) {
+      reasons.push(`${path}: ${String(err)}`)
+    }
+  }
+  return { version, categories }
+}
+
 // ── Sync one source ───────────────────────────────────────────────────────────
 async function syncSource(
   db: ReturnType<typeof getServiceClient>,
   source: SkillSource,
   force = false,
-): Promise<{ synced: number; skipped: number; errors: number }> {
+): Promise<SkillSyncStats> {
   const slog = log.child('source', { sourceId: source.id, repo: source.repo_slug, ref: source.ref })
   slog.info('Starting sync')
 
-  const stats = { synced: 0, skipped: 0, errors: 0 }
-
-  // Fetch tree
+  // Resolve the ref first: the tree, the version and the record all describe
+  // that one commit, even if the branch moves while the sync runs.
+  let commitSha: string
   let tree: GitHubTreeItem[]
   try {
-    tree = await fetchRepoTree(source.repo_slug, source.ref)
+    commitSha = await fetchCommitSha(source.repo_slug, source.ref)
+    if (canSkipUnchangedCommit(source, commitSha, force)) {
+      return await recordUnchangedCommit(db, source, slog)
+    }
+    tree = await fetchRepoTree(source.repo_slug, commitSha)
   } catch (err) {
     slog.error('Failed to fetch repo tree', { err: String(err) })
     throw err
@@ -252,22 +330,38 @@ async function syncSource(
       item.path.endsWith('/SKILL.md') &&
       (item.path.startsWith('skills/') || item.path.startsWith('skills-cursor/')),
   )
+  const stats = emptySyncStats(skillItems.length)
+  /** Why files failed, first few only, for last_sync_error. */
+  const reasons: string[] = []
+  const noteFailure = (what: string, err: unknown) => {
+    stats.failed++
+    if (reasons.length < 3) reasons.push(`${what}: ${String(err)}`.slice(0, 240))
+  }
 
   // Every skill in this repo, so a chain only names skills that exist.
   const knownSlugs = new Set(skillItems.map((item) => item.path.split('/').slice(-2, -1)[0]))
 
   slog.info('Found SKILL.md files', { count: skillItems.length, hasGithubToken: Boolean(Deno.env.get('GITHUB_TOKEN')) })
 
+  const packReasons: string[] = []
+  const pack = await readPackDetails(source.repo_slug, tree, packReasons)
+  slog.info('Pack details', { version: pack.version, indexed: pack.categories?.size ?? 0 })
+
   // Fetch existing content hashes for change detection
   const { data: existingSkills } = await db
     .from('agent_skills')
-    .select('id, slug, content_hash, description')
+    .select('id, slug, content_hash, description, category')
     .eq('source_id', source.id)
 
   const existingBySlug = new Map(
     (existingSkills ?? []).map((s) => [
       s.slug as string,
-      { id: s.id as string, hash: s.content_hash as string, description: s.description as string | null },
+      {
+        id: s.id as string,
+        hash: s.content_hash as string,
+        description: s.description as string | null,
+        category: s.category as string | null,
+      },
     ]),
   )
   // Skills stored without a vector still need one even when unchanged.
@@ -287,17 +381,26 @@ async function syncSource(
   // and stopped a third of the way through.
   const syncOne = async (item: GitHubTreeItem): Promise<void> => {
     const path = item.path
+    let skill: ParsedSkill | null
     try {
-      const skill = await parseSkillFile(source.repo_slug, source.ref, path, item.sha, knownSlugs)
+      skill = await parseSkillFile(source.repo_slug, commitSha, path, item.sha, knownSlugs, pack.categories)
+    } catch (err) {
+      slog.warn('Failed to fetch SKILL.md', { path, err: String(err) })
+      noteFailure(path, err)
+      return
+    }
+    try {
       if (!skill) {
         stats.skipped++
         return
       }
 
+      // Unchanged file and same family: nothing to write. A family the pack's
+      // index moved still rewrites the row.
       const existing = existingBySlug.get(skill.slug)
-      if (!force && existing?.hash === skill.contentHash) {
+      if (!force && existing?.hash === skill.contentHash && existing.category === skill.category) {
         slog.debug('No change — skipping', { slug: skill.slug })
-        stats.skipped++
+        stats.unchanged++
         return
       }
 
@@ -337,14 +440,14 @@ async function syncSource(
 
       if (error) {
         slog.error('Upsert failed', { slug: skill.slug, error: error.message })
-        stats.errors++
+        noteFailure(skill.slug, error.message)
       } else {
         slog.debug('Upserted', { slug: skill.slug })
         stats.synced++
       }
     } catch (err) {
       slog.error('Error processing skill', { path, err: String(err) })
-      stats.errors++
+      noteFailure(path, err)
     }
   }
 
@@ -362,16 +465,47 @@ async function syncSource(
     .eq('source_id', source.id)
     .eq('is_active', true)
 
-  await db
+  const { error: recordErr } = await db
     .from('skill_sources')
     .update({
       last_synced_at: new Date().toISOString(),
       last_synced_count: catalogCount ?? stats.synced,
-      last_sync_error: stats.errors > 0 ? `${stats.errors} errors during sync` : null,
+      // A sync with failures also writes last_sync_error, so the next run
+      // retries this commit instead of skipping it (canSkipUnchangedCommit).
+      last_synced_sha: commitSha,
+      last_synced_version: pack.version,
+      last_sync_stats: stats,
+      last_sync_error: describeSyncFailures(stats, [...reasons, ...packReasons]),
     })
     .eq('id', source.id)
+  if (recordErr) {
+    // Without this the sync looks fine and last_synced_at silently stops moving.
+    slog.error('Could not record the sync on skill_sources', { error: recordErr.message })
+    throw new Error(`Synced, but could not record it: ${recordErr.message}`)
+  }
 
-  slog.info('Sync complete', stats)
+  slog.info('Sync complete', { ...stats, commit: commitSha.slice(0, 7), version: pack.version })
+  return stats
+}
+
+/** Same commit as the last clean sync: record the check, change nothing else. */
+async function recordUnchangedCommit(
+  db: ReturnType<typeof getServiceClient>,
+  source: SkillSource,
+  slog: typeof log,
+): Promise<SkillSyncStats> {
+  const { count } = await db
+    .from('agent_skills')
+    .select('id', { count: 'exact', head: true })
+    .eq('source_id', source.id)
+    .eq('is_active', true)
+  const stats = { ...emptySyncStats(count ?? 0), unchanged: count ?? 0 }
+  const { error } = await db
+    .from('skill_sources')
+    .update({ last_synced_at: new Date().toISOString(), last_synced_count: count ?? 0, last_sync_stats: stats })
+    .eq('id', source.id)
+  if (error) throw new Error(`Could not record the sync: ${error.message}`)
+  slog.info('Commit unchanged since the last sync — nothing to fetch', { commit: source.last_synced_sha })
   return stats
 }
 
@@ -425,14 +559,18 @@ Deno.serve(withSentry(async (req: Request): Promise<Response> => {
     })
   }
 
-  const totals = { synced: 0, skipped: 0, errors: 0 }
+  // `errors` stays for callers that read it (CLI `mushi skills sync`):
+  // failed files plus sources that could not sync at all.
+  const totals = { synced: 0, unchanged: 0, skipped: 0, failed: 0, errors: 0 }
 
   for (const source of sources as SkillSource[]) {
     try {
       const stats = await syncSource(db, source, body.force ?? false)
       totals.synced += stats.synced
+      totals.unchanged += stats.unchanged
       totals.skipped += stats.skipped
-      totals.errors += stats.errors
+      totals.failed += stats.failed
+      totals.errors += stats.failed
     } catch (err) {
       log.error('Source sync failed', { sourceId: source.id, err: String(err) })
       totals.errors++

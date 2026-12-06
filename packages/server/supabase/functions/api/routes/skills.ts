@@ -5,6 +5,8 @@
  *   GET    /v1/admin/skills                          — list skill catalog (paginated, filterable by category/search)
  *   GET    /v1/admin/skills/:slug                    — get single skill with full body
  *   GET    /v1/admin/skills/sources                  — list skill sources for project
+ *                                                       (`include=shared`: also the sources other
+ *                                                       apps own that feed the shared catalog)
  *   POST   /v1/admin/skills/sources                  — add a new skill source
  *   POST   /v1/admin/skills/sources/:id/sync         — trigger sync for a single source
  *   DELETE /v1/admin/skills/sources/:id              — remove a source and retire its skills
@@ -36,6 +38,7 @@ import {
   projectSkillSourceIds,
   readAllPages,
 } from '../../_shared/skill-catalog.ts'
+import { shapeSharedSource, type SharedSourceRow } from '../../_shared/skill-source-view.ts'
 import { unwrapUpstreamError } from '../../_shared/upstream-error.ts'
 import { stopCursorAgentLatestRun, type CursorStopOutcome } from '../../_shared/agent-adapters.ts'
 import { loadReportDisplayTitles } from '../../_shared/report-display-title.ts'
@@ -100,6 +103,81 @@ async function assertRunAccess(
   }
 
   return { ok: true, projectId: run.project_id as string }
+}
+
+/** Most active rows read per source for its counts (one per skill). */
+const SOURCE_FACTS_CAP = 5000
+
+/** Active skills, families and chain-starting skills one source holds. */
+async function sourceFacts(sourceId: string): Promise<{ catalog_count: number; families_count: number; chains_count: number }> {
+  const { rows } = await readAllPages<{ category: string | null; chain_slugs: string[] | null }>(
+    (from, to) =>
+      db()
+        .from('agent_skills')
+        .select('category, chain_slugs')
+        .eq('source_id', sourceId)
+        .eq('is_active', true)
+        .order('id', { ascending: true })
+        .range(from, to),
+    SOURCE_FACTS_CAP,
+  )
+  return {
+    catalog_count: rows.length,
+    families_count: new Set(rows.map((r) => r.category ?? 'other')).size,
+    chains_count: rows.filter((r) => (r.chain_slugs?.length ?? 0) > 0).length,
+  }
+}
+
+/**
+ * Sources other apps own whose skills are in the shared catalog, shaped by
+ * _shared/skill-source-view.ts: the repo only for the same team or a caller
+ * who can open the owner app, aggregate facts for everyone else.
+ */
+async function sharedSourcesFor(
+  c: Context<{ Variables: Variables }>,
+  projectId: string,
+): Promise<Array<Record<string, unknown>>> {
+  const { data: others } = await db()
+    .from('skill_sources')
+    .select('*')
+    .neq('project_id', projectId)
+    .order('created_at', { ascending: true })
+  const rows = (others ?? []) as SharedSourceRow[]
+  if (rows.length === 0) return []
+
+  const ownerIds = [...new Set(rows.map((r) => r.project_id))]
+  const [{ data: owners }, { data: current }, accessible] = await Promise.all([
+    db().from('projects').select('id, name, organization_id').in('id', ownerIds),
+    db().from('projects').select('organization_id').eq('id', projectId).maybeSingle(),
+    callerProjectIds(c),
+  ])
+  const ownerById = new Map(
+    ((owners ?? []) as Array<{ id: string; name: string | null; organization_id: string | null }>).map((o) => [o.id, o]),
+  )
+  const viewer = {
+    currentOrgId: ((current as { organization_id?: string | null } | null)?.organization_id) ?? null,
+    accessibleProjectIds: new Set(accessible),
+  }
+
+  const shaped = await Promise.all(
+    rows.map(async (src) => {
+      const facts = await sourceFacts(src.id)
+      // Only sources that actually feed the catalog.
+      if (facts.catalog_count === 0) return null
+      return shapeSharedSource(src, facts, viewer, ownerById.get(src.project_id) ?? null)
+    }),
+  )
+  return shaped.filter((s): s is Record<string, unknown> => s !== null)
+}
+
+/** Apps the caller can open: the key's own app, or every app the user can. */
+async function callerProjectIds(c: Context<{ Variables: Variables }>): Promise<string[]> {
+  if (c.get('authMethod') === 'apiKey') {
+    const bound = c.get('projectId') as string | undefined
+    return bound ? [bound] : []
+  }
+  const userId = c.get('userId') as string | undefined
+  return userId ? await accessibleProjectIds(db(), userId) : []
 }
 
 export function registerSkillsRoutes(parent: Hono<{ Variables: Variables }>) {
@@ -293,16 +371,13 @@ function skillsRoutes() {
 
     const sources = data ?? []
     const withCounts = await Promise.all(
-      sources.map(async (src) => {
-        const { count } = await db()
-          .from('agent_skills')
-          .select('id', { count: 'exact', head: true })
-          .eq('source_id', src.id as string)
-          .eq('is_active', true)
-        return { ...src, catalog_count: count ?? 0 }
-      }),
+      sources.map(async (src) => ({ ...src, shared: false, ...(await sourceFacts(src.id as string)) })),
     )
-    return c.json({ ok: true, data: withCounts })
+    // Opt-in, so `mushi skills sync` (which syncs every listed id) and older
+    // consoles keep seeing only the app's own sources.
+    if (c.req.query('include') !== 'shared') return c.json({ ok: true, data: withCounts })
+    const shared = await sharedSourcesFor(c, projectId)
+    return c.json({ ok: true, data: [...withCounts, ...shared] })
   })
 
   r.post('/sources', async (c) => {
