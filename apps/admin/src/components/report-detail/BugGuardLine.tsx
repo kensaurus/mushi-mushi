@@ -1,0 +1,55 @@
+/**
+ * The report page's bug guard line (ADR 0129): the test that guards this bug, how it was proven,
+ * or that it looks too lax, and "Feature removed" for an owner or admin, with a reason.
+ */
+import { useState } from 'react'
+import { Btn } from '../ui'
+import { apiFetchMutate } from '../../lib/supabase'
+import { usePageData } from '../../lib/usePageData'
+import { useToast } from '../../lib/toast'
+import { guardLine, type GuardRow } from '../../lib/bugGuards'
+
+export function BugGuardLine({ projectId, reportId }: { projectId: string | null; reportId: string }) {
+  const path = projectId ? `/v1/admin/projects/${projectId}/reports/${reportId}/guards` : null
+  const { data, reload } = usePageData<{ guards: GuardRow[] }>(path)
+  const toast = useToast()
+  const [retiring, setRetiring] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  if (!projectId || !data || data.guards.length === 0) return null
+  const retire = async (guardId: string) => {
+    const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/guards/${guardId}/retire`, { method: 'POST', body: JSON.stringify({ reason, featureRemoved: true }) })
+    if (!res.ok) {
+      toast.error('The guard was not removed. Only an owner or admin can remove one, with a reason.')
+      return
+    }
+    setRetiring(null)
+    setReason('')
+    toast.success('Guard removed: the feature is gone.')
+    reload()
+  }
+  return (
+    <div className="space-y-1 text-sm" data-testid="bug-guard-line">
+      {data.guards.map((g) => (
+        <div key={g.id} className="flex flex-wrap items-center gap-2">
+          <span>{guardLine(g)}</span>
+          {g.state !== 'retired' && retiring !== g.id && (
+            <Btn size="sm" variant="ghost" onClick={() => setRetiring(g.id)}>
+              Feature removed
+            </Btn>
+          )}
+          {retiring === g.id && (
+            <>
+              <input aria-label="What was removed" className="min-w-48 rounded border px-2 py-1 text-sm" placeholder="What was removed" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Btn size="sm" disabled={reason.trim().length < 3} onClick={() => void retire(g.id)}>
+                Remove the guard
+              </Btn>
+              <Btn size="sm" variant="ghost" onClick={() => setRetiring(null)}>
+                Cancel
+              </Btn>
+            </>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}

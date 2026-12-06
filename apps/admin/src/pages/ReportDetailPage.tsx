@@ -105,6 +105,7 @@ import { UnifiedTimelineCard } from '../components/report-detail/UnifiedTimeline
 import { ReportPipelineStrip } from '../components/report-detail/ReportPipelineStrip'
 import { ReportRelatedFooter } from '../components/report-detail/ReportRelatedFooter'
 import { RegressionChain } from '../components/report-detail/RegressionChain'
+import { BugGuardLine } from '../components/report-detail/BugGuardLine'
 import { DiagnosisFixHero, Stage2AbsentNote } from '../components/report-detail/DiagnosisFixHero'
 import { GenerateTestButton } from '../components/report-detail/GenerateTestButton'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
@@ -785,6 +786,9 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} />
 
       <RegressionChain report={report} className="mb-3" />
+
+      {/* ADR 0129: the test that guards this bug, or that it looks too lax. */}
+      <BugGuardLine projectId={report.project_id ?? null} reportId={report.id} />
 
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the
