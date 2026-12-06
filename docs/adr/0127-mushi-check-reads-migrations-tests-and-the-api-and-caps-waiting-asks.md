@@ -1,4 +1,4 @@
-# 0126. Mushi check reads migrations, tests and the API, and Mushi caps the fixes that wait on a person
+# 0127. Mushi check reads migrations, tests and the API, and Mushi caps the fixes that wait on a person
 
 Status: Accepted (2026-12-06). The owner approved Phase 1 of the determinism research and its
 tighten-only defaults on 2026-12-05 (`status/determinism-research.md`, "Phase 1 build list"); the
