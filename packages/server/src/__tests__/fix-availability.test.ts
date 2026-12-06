@@ -1,0 +1,50 @@
+/**
+ * J5 (user-walk 2026-12-06): one rule for "a fix still runs when someone presses Fix it", shared by
+ * Home's Needs you, the setup gap and Spend credits (who-fixes).
+ */
+import { describe, expect, it } from 'vitest'
+import { fixerRunsOnRequest, readFixerOnRequest } from '../../supabase/functions/_shared/fix-availability.ts'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+
+const P = '2000000b-0000-4000-8000-000000000000'
+
+describe('fixerRunsOnRequest', () => {
+  it("Mushi Mushi's fixer or GitHub's agent runs on request with a repo and fixes allowed", () => {
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'claude_code' }, true)).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'auto', autofix_agent: 'github_cloud_agent' }, true)).toBe(true)
+    // An unset agent is Mushi Mushi's own fixer; legacy names map to it.
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request' }, true)).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'rest_fix_worker' }, true)).toBe(true)
+  })
+
+  it('needs a key-free agent, a repo, and fixes not limited to diagnosis', () => {
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true)).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'claude_code' }, false)).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_mode: 'diagnose_only', autofix_agent: 'claude_code' }, true)).toBe(false)
+    // Before the mode column: autofix_enabled false is diagnose-only.
+    expect(fixerRunsOnRequest({ autofix_enabled: false, autofix_agent: 'claude_code' }, true)).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_enabled: true, autofix_agent: 'claude_code' }, true)).toBe(true)
+  })
+})
+
+describe('readFixerOnRequest', () => {
+  it('reads the settings and the repo (project_repos or the legacy URL)', async () => {
+    const withRepo = makeFakeDb({
+      project_settings: [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'claude_code', github_repo_url: null }],
+      project_repos: [{ project_id: P, repo_url: 'https://github.com/example/app' }],
+    })
+    expect(await readFixerOnRequest(withRepo as never, P)).toBe(true)
+    const legacyUrl = makeFakeDb({
+      project_settings: [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'claude_code', github_repo_url: 'https://github.com/example/app' }],
+      project_repos: [],
+    })
+    expect(await readFixerOnRequest(legacyUrl as never, P)).toBe(true)
+    const noRepo = makeFakeDb({ project_settings: [{ project_id: P, autofix_mode: 'on_request', autofix_agent: 'claude_code' }], project_repos: [] })
+    expect(await readFixerOnRequest(noRepo as never, P)).toBe(false)
+  })
+
+  it('a failed read is unknown (undefined), never a guess', async () => {
+    const failing = makeFakeDb({ project_settings: [], project_repos: [] }, { failRead: (t) => (t === 'project_repos' ? 'timeout' : null) })
+    expect(await readFixerOnRequest(failing as never, P)).toBeUndefined()
+  })
+})

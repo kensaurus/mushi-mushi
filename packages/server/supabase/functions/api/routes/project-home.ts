@@ -92,6 +92,7 @@ import type { FixQueue } from '../../_shared/fix-queue.ts'
 import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
 import { tagRootCauses } from '../../_shared/pipeline-view.ts'
+import { readFixerOnRequest } from '../../_shared/fix-availability.ts'
 import { readWorkerFlags } from './work-status.ts'
 import { flagsForProject, type WorkerFlag } from '../../_shared/work-flags.ts'
 import { combineOrGroups, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
@@ -334,6 +335,8 @@ export async function readProjectHome(
   const activationP = project.organization_id
     ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
     : null
+  // J5: a fix still runs when someone presses Fix it (the rule Spend credits uses too).
+  const fixerOnRequestP = settle(within(readFixerOnRequest(db, id), 'fix availability', depMs))
   // Open automatic safety stops (ADR 0092): Needs you's first row.
   const safetyStopsP = settle(
     rows<{ id: string; scope: string; message: string }>(
@@ -721,6 +724,7 @@ export async function readProjectHome(
   const fixFirstItems = checks ? buildFixFirst(attachAffects(checks, (stages ?? []).flatMap((s) => s.groups))) : []
   const sdkFreshness = access.ok ? access.value.sdk : null
   const safetyStops = await safetyStopsP
+  const fixerOnRequest = await fixerOnRequestP
   const needsYouItems = buildNeedsYou({
     projectId: id,
     health,
@@ -735,6 +739,7 @@ export async function readProjectHome(
     cleanupWaiting: cleanupWaiting?.ok ? cleanupWaiting.value : null,
     placementWaiting: placementWaiting?.ok ? placementWaiting.value : null,
     safetyStops: safetyStops.ok ? safetyStops.value : null,
+    fixerOnRequest: fixerOnRequest.ok ? fixerOnRequest.value : undefined,
   })
   // The live row names each key and its repair. The stored check would repeat it.
   const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)

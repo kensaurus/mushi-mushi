@@ -57,6 +57,7 @@ import {
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { readDispatchers, type DispatcherProject } from './pipeline.ts'
 import { enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
+import { readFixerOnRequest } from '../../_shared/fix-availability.ts'
 
 const slog = log.child('setup-gaps')
 
@@ -274,8 +275,12 @@ function followupGap(db: Db, project: DispatcherProject): Promise<SetupGap> {
 }
 
 async function dispatchGap(db: Db, project: DispatcherProject, now: Date, deps: SetupGapsDeps, credits: AgentCreditsState | null): Promise<SetupGap> {
-  const list = await within(deps.readDispatchers(db, [project.id], [project], now), 'auto-fix setting').catch(() => null)
-  return autofixKeyGap({ projectId: project.id, dispatcher: list?.find((d) => d.projectId === project.id) ?? null, credits })
+  const [list, fixerOnRequest] = await Promise.all([
+    within(deps.readDispatchers(db, [project.id], [project], now), 'auto-fix setting').catch(() => null),
+    // J5: the rule Spend credits and Home share; a failed read keeps the old wording.
+    within(readFixerOnRequest(db as never, project.id), 'fix availability').catch(() => undefined),
+  ])
+  return autofixKeyGap({ projectId: project.id, dispatcher: list?.find((d) => d.projectId === project.id) ?? null, credits, fixerOnRequest })
 }
 
 async function deployEventsGap(db: Db, projectId: string, now: Date): Promise<SetupGap> {

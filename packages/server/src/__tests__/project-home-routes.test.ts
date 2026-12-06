@@ -201,6 +201,24 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect((await app.call('GET', '/v1/admin/projects/:id/home')).status).toBe(404)
   })
 
+  // J5 (user-walk 2026-12-06): Home said "automatic fixes are stopped" while Spend credits said the
+  // app can be fixed now, when you ask. One rule (fix-availability.ts) decides both.
+  it('no "automatic fixes are stopped" row while a fixer runs on request; a Cursor-only app keeps it', async () => {
+    const noAgent = {
+      id: 'autofix_no_agent', stage: 'review', tone: 'stuck', label: '1 app: auto-fix is on but has no Cursor key to start fixes', count: 1, oldestAt: null, actions: [], settings: null,
+      items: [{ id: P, projectId: P, reportId: null, title: 'glot.it', repo: null, prNumber: null, prUrl: null, queueId: null, since: ago(48), lastError: 'Automatic fixes are stopped. No Cursor key can start fixes.', lastEventAt: null, lastEventLabel: null, failingChecks: [], review: null, blocked: {}, repairs: ['Add a Cursor key that can open the repo.'] }],
+    }
+    const readPipeline = async () => ({ stages: [{ id: 'review', label: 'Reviewed', count: 1, stuck: 1, oldestAt: null, groups: [noAgent] }], trains: [] })
+    const ids = async (agent: string) => {
+      const { app, db } = setup({ readPipeline })
+      db.tables.project_settings = [{ project_id: P, autofix_mode: 'auto', autofix_enabled: true, autofix_agent: agent, github_repo_url: null }]
+      const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+      return (d.needsYou.data as Array<{ id: string }>).map((n) => n.id)
+    }
+    expect(await ids('claude_code')).not.toContain('pipeline_autofix_no_agent')
+    expect(await ids('cursor_cloud')).toContain('pipeline_autofix_no_agent')
+  })
+
   it('returns every section with exact counts and plain links', async () => {
     const { app } = setup()
     const res = await app.call('GET', '/v1/admin/projects/:id/home')

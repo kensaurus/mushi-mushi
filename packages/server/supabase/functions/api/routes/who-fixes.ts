@@ -37,6 +37,7 @@ import { canReach, loadCursorReach } from '../../_shared/cursor-repo-reach.ts'
 import { checkCursorKey, checkCursorKeyRef, type CursorKeyAnswer } from '../../_shared/cursor-key-check.ts'
 import { keyOwnerFilter, keyOwnerForProject, ownerUserColumnReady, rowScope, withOwnerUserColumn } from '../../_shared/byok-scope.ts'
 import { effectiveAutofixMode, type AutofixMode } from '../../_shared/autofix-mode.ts'
+import { fixerRunsOnRequest } from '../../_shared/fix-availability.ts'
 import { keyProjects } from '../../_shared/spend-down-db.ts'
 import { spendDownWindow, type SpendDownKey } from '../../_shared/spend-down.ts'
 import {
@@ -81,6 +82,8 @@ interface AppView {
   name: string
   mode: AutofixMode
   hasRepo: boolean
+  /** A person's Fix it starts a fix now without a Cursor key (fix-availability.ts; Home uses the same rule). */
+  fixerOnRequest: boolean
   /** What a cloud fix runs (project_settings.autofix_agent). */
   cloudAgent: 'cursor_cloud' | 'claude_code' | 'github_cloud_agent' | 'other'
   cursor: CursorStep[]
@@ -232,6 +235,7 @@ export function registerWhoFixesRoutes(app: Hono<{ Variables: Variables }>): voi
           name: p.name,
           mode: effectiveAutofixMode(s),
           hasRepo: !!repoUrl,
+          fixerOnRequest: fixerRunsOnRequest(s, !!repoUrl),
           cloudAgent: CLOUD_AGENTS.has(agent) ? (agent as AppView['cloudAgent']) : agent === 'rest_fix_worker' || agent === 'llm' ? 'claude_code' : 'other',
           cursor,
           cursorFixer,
