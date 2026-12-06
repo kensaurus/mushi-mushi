@@ -81,7 +81,7 @@ const KENSAURUS_ORG_NODE = {
     'https://kensaur.us/glot-it/',
     'https://kensaur.us/yen-yen/',
     'https://kensaur.us/the-wanting-mind/',
-    'https://kensaur.us/help-her-take-photo/',
+    'https://kensaur.us/cheezu/',
     'https://solo-boss.kensaur.us/',
     'https://tsumagoi.kensaur.us/',
     'https://talk.kensaur.us/',
