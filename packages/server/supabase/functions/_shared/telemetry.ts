@@ -206,7 +206,8 @@ export function logLlmInvocation(
   // but the caller didn't supply a trace id. Throttled visibility via the
   // log-child; we can't hard-fail without losing the cost data for ops
   // stages that legitimately pre-date Langfuse.
-  if (!rec.langfuseTraceId && Deno.env.get('LANGFUSE_PUBLIC_KEY')) {
+  // A worker's shadow run has no Langfuse trace by design (the local answer is compared, not traced).
+  if (!rec.langfuseTraceId && rec.runMode !== 'shadow' && Deno.env.get('LANGFUSE_PUBLIC_KEY')) {
     log.warn('LLM invocation missing langfuse_trace_id — trace linkage degrades to 0 for this call', {
       functionName: rec.functionName,
       stage: rec.stage ?? null,

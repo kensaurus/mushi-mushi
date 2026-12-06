@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-06 · **1075** routes.
+> Generated: 2026-12-06 · **1078** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -11,12 +11,12 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `adminOrApiKey` | 276 |
 | `apiKeyAuth` | 62 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 545 |
+| `jwtAuth` | 547 |
 | `jwtOrApiKey` | 1 |
 | `public` | 63 |
 | `requireAuth` | 40 |
 | `requireAuthOrApiKey` | 14 |
-| `unknown` | 71 |
+| `unknown` | 72 |
 
 ## Routes by path
 
@@ -160,8 +160,10 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/content-quality/:id/resolve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/content-quality.ts` |
 | GET | `/v1/admin/content-quality/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/content-quality.ts` |
 | GET | `/v1/admin/costs` | `requireAuth` | `packages/server/supabase/functions/api/routes/costs.ts` |
+| PUT | `/v1/admin/costs/ai-task-policies` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-stages.ts` |
 | POST | `/v1/admin/costs/price-override` | `requireAuth` | `packages/server/supabase/functions/api/routes/costs.ts` |
 | GET | `/v1/admin/costs/reconciliation` | `requireAuth` | `packages/server/supabase/functions/api/routes/costs.ts` |
+| GET | `/v1/admin/costs/stages` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-stages.ts` |
 | GET | `/v1/admin/costs/stats` | `requireAuth` | `packages/server/supabase/functions/api/routes/costs.ts` |
 | GET | `/v1/admin/costs/summary` | `requireAuth` | `packages/server/supabase/functions/api/routes/costs.ts` |
 | GET | `/v1/admin/dashboard` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/dashboard.ts` |
@@ -1096,4 +1098,5 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/worker/claims/:id/recheck` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/worker/claims/:id/renew` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/worker/heartbeat` | `unknown` | `packages/server/supabase/functions/api/routes/work-heartbeat.ts` |
+| POST | `/v1/worker/infer/:id/result` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/worker/revoke` | `unknown` | `packages/server/supabase/functions/api/routes/work.ts` |

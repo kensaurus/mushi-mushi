@@ -127,12 +127,16 @@ const handler = async (req: Request): Promise<Response> => {
     const synthetic = await sweepSyntheticAccounts(db as unknown as CleanupDb, new Date(), (msg, ctx) => rlog.warn(msg, ctx))
     // Free Production Check reports after 90 days.
     const productionChecks = await sweepProductionChecks(db, new Date())
+    // Local models P0: shadow answers after 90 days, unanswered shadow jobs after a day.
+    const localShadow = await sweepLocalShadow(db, new Date())
     // Review attention past 90 days becomes daily counts; old GitHub logins on decisions are cleared (ADR 0124).
     const fixAttention = await rollUpFixAttention(db)
 
     await cron.finish({
-      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted,
+      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
       metadata: {
+        local_shadow_results_deleted: localShadow.results,
+        local_shadow_jobs_deleted: localShadow.jobs,
         llm_traces_deleted: traces.deleted,
         llm_invocations_default_deleted: opsLogs.llm_invocations,
         fix_events_deleted: opsLogs.fix_events,
@@ -1030,4 +1034,28 @@ export async function rollUpFixAttention(
     rlog.warn('fix attention rollup failed', { err: String(err).slice(0, 200) })
     return { events_rolled_up: 0, logins_cleared: 0, error: 'rollup_failed' }
   }
+}
+
+/** Shadow answers are kept 90 days (ADR draft, local models P0). */
+export const LOCAL_SHADOW_RETENTION_DAYS = 90
+/** A shadow job no worker answered within a day is dropped. */
+const LOCAL_SHADOW_JOB_TTL_DAYS = 1
+
+/**
+ * Local models P0: delete shadow answers older than 90 days and shadow jobs no
+ * worker took within a day. Both tables are small and indexed on created_at;
+ * a failure is logged and counted as nothing deleted.
+ */
+export async function sweepLocalShadow(db: ReturnType<typeof getServiceClient>, now: Date): Promise<{ results: number; jobs: number }> {
+  const day = 24 * 60 * 60 * 1000
+  const out = { results: 0, jobs: 0 }
+  const resultsCutoff = new Date(now.getTime() - LOCAL_SHADOW_RETENTION_DAYS * day).toISOString()
+  const jobsCutoff = new Date(now.getTime() - LOCAL_SHADOW_JOB_TTL_DAYS * day).toISOString()
+  const r = await db.from('ai_shadow_results').delete({ count: 'exact' }).lt('created_at', resultsCutoff)
+  if (r.error) rlog.warn('ai_shadow_results sweep failed', { err: r.error.message })
+  else out.results = r.count ?? 0
+  const j = await db.from('ai_infer_jobs').delete({ count: 'exact' }).lt('created_at', jobsCutoff)
+  if (j.error) rlog.warn('ai_infer_jobs sweep failed', { err: j.error.message })
+  else out.jobs = j.count ?? 0
+  return out
 }

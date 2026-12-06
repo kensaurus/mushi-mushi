@@ -49,6 +49,8 @@ const SITES: Site[] = [
   { file: 'work.ts', handler: 'async function mintWorkerKey', change: ".from('project_api_keys')\n    .insert(" },
   { file: 'work.ts', handler: 'async function deleteHost', change: ".from('work_hosts').update(" },
   { file: 'work.ts', handler: 'async function setHostLanesPaused', change: ".from('work_lanes')\n      .update({ paused" },
+  // Local models P0 (release 9): which small AI tasks a local model may shadow.
+  { file: 'ai-stages.ts', handler: "app.put('/v1/admin/costs/ai-task-policies'", change: ".from('project_settings').update(" },
   // ADR 0109: who pays on a worker (order, caps, stops of its Cursor accounts).
   { file: 'work-status.ts', handler: 'async function setAccountRouting', change: ".from('work_hosts').update(" },
   { file: 'byok-usage-meter.ts', handler: "'/v1/admin/byok/keys/:keyId/usage-meter'", change: ".from('byok_keys')" },
