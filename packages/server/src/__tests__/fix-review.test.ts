@@ -501,7 +501,10 @@ describe('a combined fix is reviewed per report', () => {
 
   it('the prompt carries every report, numbered, and asks for one result per report', () => {
     const prompt = buildReviewPrompt({
-      ...baseInput(),
+      pr: { title: 'fix: settings page', body: 'Fixes three reports.', agent: 'cursor_cloud', branch: 'bugfix/x', headSha: 'abcdef1234' },
+      ci: 'passed',
+      diff: buildReviewDiff([file('src/settings.ts', 200)], { complete: true }),
+      scrub: (t: string) => t,
       report: report('The save button stays disabled'),
       otherReports: [report('The page title is cut off'), report('The help link opens a blank tab')],
     })

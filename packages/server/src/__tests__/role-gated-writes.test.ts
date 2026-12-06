@@ -252,15 +252,16 @@ describe('manual run of any scheduled job', () => {
     { jobname: 'mushi-library-modernizer-weekly', schedule: '0 3 * * 1', target: 'library-modernizer', last_cron_at: null, last_cron_status: null, last_cron_message: null },
     { jobname: 'mushi-pipeline-recovery', schedule: '*/5 * * * *', target: null, last_cron_at: null, last_cron_status: null, last_cron_message: null },
   ]
-  const env = (globalThis as { Deno: { env: { get: (k: string) => string | undefined } } }).Deno.env
+  const env = () => (globalThis as { Deno: { env: { get: (k: string) => string | undefined } } }).Deno.env
   let restore: (k: string) => string | undefined
   beforeEach(() => {
-    restore = env.get
-    env.get = (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? OPERATOR : undefined)
+    restore = env().get
+    const e = env()
+    e.get = (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? OPERATOR : undefined)
     db.rpc = ((fn: string) => Promise.resolve({ data: fn === 'mushi_scheduled_jobs' ? catalog : null, error: null })) as never
   })
   afterEach(() => {
-    env.get = restore
+    env().get = restore
   })
 
   it('an app owner gets 403 and nothing runs; the operator runs it by its short name, audited', async () => {

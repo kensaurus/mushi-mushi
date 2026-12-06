@@ -193,7 +193,7 @@ describe('test files and commands', () => {
 
   // A TypeScript node:test file run by `tsx … --test` (or `node --import tsx --test`) failed under
   // plain `node --test`, so the check said "the test fails with the fix" for a loader problem.
-  it('keeps the script's tsx runner and its flags for a TypeScript node:test file', () => {
+  it("keeps the script's tsx runner and its flags for a TypeScript node:test file", () => {
     const wt = repo()
     mkdirSync(join(wt, 'components'))
     mkdirSync(join(wt, 'node_modules/tsx/dist'), { recursive: true })
