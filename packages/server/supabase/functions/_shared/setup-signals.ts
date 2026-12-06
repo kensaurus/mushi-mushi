@@ -23,6 +23,7 @@ import type { getServiceClient } from './db.ts'
 import { isOperatorUser } from './operator-gate.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 import { SAMPLE_REPORT_OR_FILTER } from './sample-report.ts'
+import { latestRevokedSeen } from './revoked-key.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -333,6 +334,8 @@ export interface ProjectSetupSignals extends IntegrationSignals {
   hasKey: boolean
   /** Freshest heartbeat across the project's active keys. */
   heartbeat: SdkHeartbeat | null
+  /** Last use of a revoked SDK key the app still sends (UW-KEY); null when none or unreadable. */
+  revokedKeySeenAt?: string | null
   hasSdk: boolean
   reportCount: number
   fixCount: number
@@ -414,6 +417,19 @@ export async function loadProjectSetupSignals(
     loadIntegrationSignals(db, projectIds),
     loadProjectCounts(db, projectIds),
   ])
+  // UW-KEY: revoked SDK keys an app still sends. Read on its own, after the rest, so a database
+  // before 20261208120000 (no such column) only loses this line.
+  const revokedRows = await Promise.resolve()
+    .then(() =>
+      db
+        .from('project_api_keys')
+        .select('project_id, scopes, revoked_seen_at')
+        .in('project_id', projectIds)
+        .eq('is_active', false)
+        .not('revoked_seen_at', 'is', null),
+    )
+    .then((r) => (r.error ? [] : ((r.data ?? []) as Array<{ project_id: string; scopes?: string[] | null; revoked_seen_at?: string | null }>)))
+    .catch(() => [])
 
   type KeyRow = {
     project_id: string
@@ -440,6 +456,7 @@ export async function loadProjectSetupSignals(
       ...(integrationSignals.get(pid) ?? { hasGithub: false, hasSentry: false, hasByok: false, hasSlack: false }),
       hasKey: keys.length > 0,
       heartbeat,
+      revokedKeySeenAt: latestRevokedSeen(revokedRows.filter((k) => k.project_id === pid && isSdkKey(k.scopes))),
       // Only an SDK-key check-in. A report with a platform (test reports,
       // site audits) or a repo-scan observation marked apps that had never
       // checked in as set up (lets-talk, mushi-demo: "4/4 setup", 2026-10-26).

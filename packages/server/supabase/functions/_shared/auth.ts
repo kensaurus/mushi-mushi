@@ -14,6 +14,7 @@ import { emitFunnelStep, funnelStepMemo } from './funnel-steps.ts'
 import { createTtlCache } from './ttl-cache.ts'
 import { mfaDenial } from './mfa-policy.ts'
 import { requestBucketDenial } from './request-bucket-gate.ts'
+import { noteRevokedKeyUse } from './revoked-key.ts'
 
 export interface ProjectContext {
   projectId: string
@@ -753,6 +754,9 @@ export async function apiKeyAuth(c: Context, next: Next) {
   const keyRow = await lookupActiveKeyRow(keyHash)
   if (keyRow === 'unavailable') return authError(c, 'AUTH_UNAVAILABLE', KEY_CHECK_UNAVAILABLE, 503)
   if (!keyRow) {
+    // An app still sending a revoked key (UW-KEY): Home says so instead of "never used".
+    const stamp = noteRevokedKeyUse(db as never, keyHash)
+    if (stamp) keepAlive(stamp)
     return authError(c, 'INVALID_API_KEY', 'Invalid or revoked API key')
   }
 

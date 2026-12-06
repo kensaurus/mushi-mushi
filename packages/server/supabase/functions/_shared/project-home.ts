@@ -15,6 +15,7 @@
  */
 
 import type { PipelineStage } from './pipeline-view.ts'
+import { revokedKeyInUse } from './revoked-key.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
@@ -190,6 +191,8 @@ export function errorsSignal(input: ErrorsInput): HealthSignal {
 export interface SdkInput {
   sdkKeys: number
   lastSeenAt: string | null
+  /** Last use of a revoked SDK key (UW-KEY), when the app still sends one. */
+  revokedSeenAt?: string | null
   now: Date
   sdkHref: string
 }
@@ -197,6 +200,12 @@ export interface SdkInput {
 export function sdkSignal(input: SdkInput): HealthSignal {
   const base = { id: 'sdk' as const, label: 'SDK sending', href: input.sdkHref }
   const connect = { label: 'Set up the SDK', to: input.sdkHref }
+  // UW-KEY: the app still sends a key that was revoked or replaced. Said before "Never checked
+  // in" or "Quiet", which read as "add the report button" while the button was there all along.
+  const revokedAt = revokedKeyInUse({ revokedSeenAt: input.revokedSeenAt, lastSeenAt: input.lastSeenAt, now: input.now.getTime() })
+  if (revokedAt) {
+    return { ...base, status: 'ok', light: 'bad', headline: 'A revoked key is still in use', detail: 'Your app still sends a key that was revoked or replaced, so its reports are refused. Put the new key in your app and deploy it.', at: revokedAt, connect }
+  }
   if (input.sdkKeys === 0) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'No SDK key', detail: 'Create an SDK key and add the widget to your app.', at: null, connect }
   }

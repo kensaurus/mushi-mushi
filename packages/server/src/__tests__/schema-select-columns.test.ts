@@ -45,6 +45,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     columns: ['unsandboxed_decision', 'unsandboxed_reason', 'unsandboxed_decided_by', 'unsandboxed_decided_at'],
   },
   fix_reviews: { migration: '20261207150200_fix_reviews_members', columns: ['members'] },
+  project_api_keys: { migration: '20261208120000_project_api_keys_revoked_seen_at', columns: ['revoked_seen_at'] },
 }
 
 

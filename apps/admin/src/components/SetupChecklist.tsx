@@ -341,13 +341,26 @@ function WizardChecklist({ project, requiredDone, pct, nextRequiredId, adminEndp
  * Tone drives both color and copy so the single signal that matters most —
  * "is your SDK actually reaching this backend?" — is visible at a glance.
  */
-function buildSdkDiagnostic(
+/** @internal Exported for tests. */
+export function buildSdkDiagnostic(
   step: SetupStep,
   adminEndpointHost: string | null | undefined,
 ): { tone: 'ok' | 'warn' | 'info'; lines: string[] } | null {
   if (step.id !== 'sdk_installed' || !step.diagnostic) return null
   const { last_sdk_seen_at, last_sdk_origin, last_sdk_endpoint_host, last_sdk_user_agent } =
     step.diagnostic
+
+  // UW-KEY: the app still sends a key that was revoked or replaced. Its reports are refused, so
+  // "never been used" (and "add the report button") was the wrong advice.
+  const revokedAt = step.diagnostic.revoked_key_seen_at
+  if (revokedAt) {
+    return {
+      tone: 'warn',
+      lines: [
+        `A revoked key is still in use (last seen ${formatRelativeTime(revokedAt) ?? 'recently'}). Put the new key in your app and deploy it; reports sent meanwhile wait on the device.`,
+      ],
+    }
+  }
 
   if (!last_sdk_seen_at) {
     if (step.complete) return null
