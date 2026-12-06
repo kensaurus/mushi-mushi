@@ -185,6 +185,35 @@
       ]
     },
     {
+      "id": "2026-12-08-combined-reviews-and-job-retries",
+      "date": "2026-12-08",
+      "title": "Combined fixes are reviewed per report; a job with no answer tries again",
+      "summary": "A pull request that fixes several reports together is now reviewed against each of them. A scheduled job that got no answer runs once more at the next check, and reads OK again once it answers. You can dismiss many reports at once as the same as another report.",
+      "upgrade": {
+        "change": "Everyone: the AI review of a combined fix lists each report as fixed, not fixed or made worse. A report the pull request leaves untouched sends it back (Fix first) instead of calling the rest scope creep. Health: a job whose call got no answer, and that never started, is called once more about 10 minutes later; it is never called twice when it did start. The local red-green check runs a TypeScript node:test file with its package.json script's tsx or loader. Self-hosters: apply 20261207150000 and 20261207150100 before deploying the edge functions; the Mushi operator (MUSHI_OPERATOR_USER_IDS) can run any job that calls an edge function from Health.",
+        "default": "safer",
+        "turnOff": "A combined fix can still be merged by a person after a Fix first. Turn a job's schedule off in the database to stop its retries."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "AI review: a combined fix is judged against every report it carries, one result per report, so the other reports' changes no longer read as scope creep."
+        },
+        {
+          "tone": "fix",
+          "text": "Health: \"No answer within the time limit\" clears at the next check once the job answers again, and a job with no answer is tried once more."
+        },
+        {
+          "tone": "feature",
+          "text": "Bugs: dismiss many reports at once as the same as another report; each is grouped under it, so its reporters follow that report."
+        },
+        {
+          "tone": "fix",
+          "text": "Red-green: a TypeScript test run by tsx in your package.json no longer reads \"fails with the fix\" because it could not load."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-close-reason-on-pr",
       "date": "2026-12-07",
       "title": "Closing a fix PR can say why on GitHub",
