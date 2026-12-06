@@ -710,7 +710,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           onPromote={() => void promoteSignal.promote(report.id)}
           promoteBusy={promoteSignal.busyId === report.id}
           decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload }}
-          onReopen={closed ? () => void onTriage({ status: 'reopened' }) : undefined}
+          onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
         />
       ) : (
         <PagePosture

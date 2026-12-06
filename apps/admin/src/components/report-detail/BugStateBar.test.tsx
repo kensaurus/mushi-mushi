@@ -239,6 +239,24 @@ describe('BugStateBar', () => {
     const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Reopen' && b !== q('bug-state-reopen'))!
     act(() => confirm.click())
     expect(onReopen).toHaveBeenCalledTimes(1)
+    expect(onReopen).toHaveBeenCalledWith(undefined)
+  })
+
+  // user-walk 2026-12-06: the reason for reopening had to go in a separate triage note.
+  it('Reopen takes an optional reason, sent with the reopen', () => {
+    const onReopen = vi.fn()
+    const closed: BugState = { state: 'closed', label: 'Closed', line: 'Fixed.', action: { kind: 'none', label: '' }, fix_offered: false }
+    render(closed, { onReopen })
+    act(() => (q('bug-state-reopen') as HTMLButtonElement).click())
+    const box = document.body.querySelector('[data-testid="bug-state-reopen-reason"]') as HTMLTextAreaElement
+    expect(box).not.toBeNull()
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, '  Closed by a batch that did not list it  ')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Reopen' && b !== q('bug-state-reopen'))!
+    act(() => confirm.click())
+    expect(onReopen).toHaveBeenCalledWith('Closed by a batch that did not list it')
   })
 
   // P-SBC2 (live walk 2026-12-04): the line said "or close the bug" with no button beside it.

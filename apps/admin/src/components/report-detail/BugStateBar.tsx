@@ -28,6 +28,7 @@ import { useState } from 'react'
 import { Btn, Badge } from '../ui'
 import { IconCopy } from '../icons'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { Textarea } from '../ui/forms'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
@@ -60,8 +61,11 @@ interface Props {
    * Queue row's three decision buttons sit here too (R19), for this report.
    */
   decide?: { reportId: string; projectId: string | null; onDone: () => void }
-  /** The bug is closed: Reopen is its one button (R18). Reopening tells the reporter, so it asks first. */
-  onReopen?: () => void
+  /**
+   * The bug is closed: Reopen is its one button (R18). Reopening tells the reporter, so it asks first.
+   * The optional reason is kept as a team note with the reopen, never sent to the reporter.
+   */
+  onReopen?: (reason?: string) => void
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -134,8 +138,9 @@ export function BugStateBar(props: Props) {
   )
 }
 
-function ReopenButton({ onReopen }: { onReopen: () => void }) {
+function ReopenButton({ onReopen }: { onReopen: (reason?: string) => void }) {
   const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState('')
   return (
     <>
       <Btn size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-reopen">
@@ -149,9 +154,19 @@ function ReopenButton({ onReopen }: { onReopen: () => void }) {
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false)
-            onReopen()
+            onReopen(reason.trim() || undefined)
+            setReason('')
           }}
-        />
+        >
+          <Textarea
+            label="Why (optional, a team note)"
+            value={reason}
+            onChange={(e) => setReason(e.currentTarget.value)}
+            maxLength={4000}
+            rows={2}
+            data-testid="bug-state-reopen-reason"
+          />
+        </ConfirmDialog>
       ) : null}
     </>
   )
