@@ -86,6 +86,8 @@ import {
 import { readPipeline, type DispatcherProject } from './pipeline.ts'
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
 import { canApprove } from '../../_shared/approvals.ts'
+import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
+import { PLACEMENT_ACTIONS } from '../../_shared/ci-placement.ts'
 import type { FixQueue } from '../../_shared/fix-queue.ts'
 import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
@@ -347,6 +349,13 @@ export async function readProjectHome(
   const approvalsWaitingP = canApprove(role)
     ? settle(count('approvals', db.from('approvals').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('status', 'pending').gt('expires_at', new Date().toISOString())))
     : null
+  // F7: the other queues where a key asked and a person decides (connector actions, ADR 0051):
+  // repo clean-ups (Pull requests) and CI runner changes (CI). Owners and admins approve them.
+  const ownerOrAdmin = role === 'owner' || role === 'admin'
+  const pendingActions = (actions: readonly string[]) =>
+    settle(count('connector_actions', db.from('connector_actions').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('status', 'pending_approval').in('action', [...actions])))
+  const cleanupWaitingP = ownerOrAdmin ? pendingActions(HOUSEKEEPING_ACTIONS) : null
+  const placementWaitingP = ownerOrAdmin ? pendingActions(PLACEMENT_ACTIONS) : null
   const lessonsWaitingP = role === 'owner' || role === 'admin'
     ? settle(count('lessons', db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', id).is('retired_at', null).is('approved_at', null)))
     : null
@@ -612,10 +621,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting, approvalsWaiting] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting, approvalsWaiting, cleanupWaiting, placementWaiting] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP, approvalsWaitingP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP, approvalsWaitingP, cleanupWaitingP, placementWaitingP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -723,6 +732,8 @@ export async function readProjectHome(
     fixQueue: fixQueue?.ok ? fixQueue.value : null,
     lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
     approvalsWaiting: approvalsWaiting?.ok ? approvalsWaiting.value : null,
+    cleanupWaiting: cleanupWaiting?.ok ? cleanupWaiting.value : null,
+    placementWaiting: placementWaiting?.ok ? placementWaiting.value : null,
     safetyStops: safetyStops.ok ? safetyStops.value : null,
   })
   // The live row names each key and its repair. The stored check would repeat it.

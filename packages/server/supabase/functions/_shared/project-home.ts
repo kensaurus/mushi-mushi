@@ -444,6 +444,10 @@ export interface NeedsYouInput {
   lessonsWaiting?: number | null
   /** Pending, unexpired approval requests (ADR 0088) the caller may decide. */
   approvalsWaiting?: number | null
+  /** Repo clean-up requests (connector actions) waiting for an owner's or admin's OK. */
+  cleanupWaiting?: number | null
+  /** CI runner changes (connector actions) waiting for an owner's or admin's OK. */
+  placementWaiting?: number | null
   /**
    * Open automatic safety stops (ADR 0092), oldest first. Always the first
    * row: nothing new starts until an owner or admin resets them.
@@ -574,6 +578,24 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       count: input.approvalsWaiting,
       text: approvalsWaitingSentence(input.approvalsWaiting),
       action: { label: 'Review requests', to: `/approvals?project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
+  if (input.cleanupWaiting && input.cleanupWaiting > 0) {
+    items.push({
+      id: 'cleanup_waiting',
+      impact: 66,
+      count: input.cleanupWaiting,
+      text: `${plural(input.cleanupWaiting, 'repo clean-up')} ${input.cleanupWaiting === 1 ? 'waits' : 'wait'} for your OK.`,
+      action: { label: 'Review clean-ups', to: `/fixes?view=prs&project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
+  if (input.placementWaiting && input.placementWaiting > 0) {
+    items.push({
+      id: 'placement_waiting',
+      impact: 64,
+      count: input.placementWaiting,
+      text: `${plural(input.placementWaiting, 'CI runner change')} ${input.placementWaiting === 1 ? 'waits' : 'wait'} for your OK.`,
+      action: { label: 'Review changes', to: `/ci?project=${encodeURIComponent(input.projectId)}` },
     })
   }
   if (input.lessonsWaiting && input.lessonsWaiting > 0) {

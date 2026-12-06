@@ -273,6 +273,15 @@ describe('buildNeedsYou', () => {
     expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: null, pipeline: null, sdk: null, approvalsWaiting: 0 })).toEqual([])
   })
 
+  // F7: repo clean-ups and CI runner changes are the other queues a person decides.
+  it('lists repo clean-ups and CI runner changes waiting for an OK, each with its own page', () => {
+    const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: null, pipeline: null, sdk: null, cleanupWaiting: 1, placementWaiting: 2 })
+    expect(items.map((i) => [i.id, i.text, i.action.to])).toEqual([
+      ['cleanup_waiting', '1 repo clean-up waits for your OK.', '/fixes?view=prs&project=p1'],
+      ['placement_waiting', '2 CI runner changes wait for your OK.', '/ci?project=p1'],
+    ])
+  })
+
   it('ignores a signal whose read failed', () => {
     expect(buildNeedsYou({ projectId: 'p', health: [sig('site', 'bad', 'error')], criticalWaiting: null, pipeline: null, sdk: null })).toEqual([])
   })
