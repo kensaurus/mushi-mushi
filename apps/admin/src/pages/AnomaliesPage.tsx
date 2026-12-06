@@ -373,7 +373,7 @@ export function AnomaliesPage() {
           tabs come once a number arrives, or once you open Metrics from that state (round 3:
           Summary / Spikes / Metrics and an explainer sat under the empty state). */}
       {!ux.hideTabs && (stats.metricPointCount > 0 || activeTab !== 'overview') && (
-      <SegmentedControl<AnomaliesTabId>
+      <SegmentedControl<AnomaliesTabId> appearance="tabs"
         size="sm"
         scrollable
         ariaLabel="Anomalies sections"

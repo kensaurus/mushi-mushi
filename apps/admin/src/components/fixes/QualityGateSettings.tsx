@@ -194,7 +194,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   }
 
   return (
-    <div className="space-y-1 text-2xs" data-testid="quality-gate-settings">
+    <div className="space-y-1 text-2xs" id="quality-gate" data-testid="quality-gate-settings">
       {freezes.map((f) => (
         <div key={f.id} role="status" className="space-y-1" data-testid="release-freeze">
           <p className="flex flex-wrap items-center gap-1 text-fg-secondary">

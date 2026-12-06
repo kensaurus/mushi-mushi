@@ -19,6 +19,7 @@ import { fanoutMemo } from '../_shared/request-memo.ts';
 import { NEW_BUCKET_STATUSES } from '../_shared/report-list-filters.ts';
 import { boundKeyTargetsOtherProject } from '../_shared/bound-key.ts';
 import { keyAllowsProject } from '../_shared/key-project-scope.ts';
+import { inWriteRequest } from '../_shared/request-write-scope.ts';
 import { createTtlCache } from '../_shared/ttl-cache.ts';
 import {
   type ApiErrorCode,
@@ -313,7 +314,10 @@ export async function enumerateAccessibleProjectIds(
  * rather than reading as "no access", so a DB outage is not a 403.
  *
  * An allowed answer is kept per worker for PROJECT_ACCESS_CACHE_MS (see
- * projectAccessCache). A refusal and a failed read are never kept.
+ * projectAccessCache). A refusal and a failed read are never kept. A request
+ * that changes something (request-write-scope.ts) never uses a kept answer:
+ * it reads afresh, so a removed member or a lowered role takes effect on
+ * writes at once.
  */
 export async function userCanAccessProject(
   db: ReturnType<typeof getServiceClient>,
@@ -324,10 +328,12 @@ export async function userCanAccessProject(
   // Checked on every call, before the cache: the limit belongs to the request.
   if (!keyAllowsProject(userId, projectId)) return { allowed: false, role: null };
   const cacheKey = `${userId}:${projectId}`;
-  const hit = projectAccessCache.get(cacheKey);
+  const hit = inWriteRequest() ? undefined : projectAccessCache.get(cacheKey);
   if (hit) return { ...hit.value };
   const answer = await readProjectAccess(db, userId, projectId);
+  // A fresh refusal also drops a kept "allowed", so reads on this worker follow it too.
   if (answer.allowed) projectAccessCache.set(cacheKey, { ...answer });
+  else projectAccessCache.delete(cacheKey);
   return answer;
 }
 
@@ -340,9 +346,10 @@ type ProjectAccess = { allowed: boolean; role: 'owner' | 'admin' | 'member' | 'v
  * project_members) on every console and worker request: about 12.6k of each
  * a day on 2026-11-28; since 2026-11-29 a miss is one `project_access_role`
  * RPC. The TTL stays 30 s: an in-memory invalidation on revoke would reach
- * only the worker that handled it. Security cost, on purpose: removing a member or
- * lowering a role reaches a worker that already answered "allowed" within
- * 30 s (a worker lives at most 400 s). A refusal is not kept, so a new
+ * only the worker that handled it. Reads only: removing a member or lowering
+ * a role reaches a worker that already answered "allowed" within 30 s for
+ * reads (a worker lives at most 400 s); a changing request never uses a kept
+ * answer (request-write-scope.ts). A refusal is not kept, so a new
  * member gets in at once.
  */
 const PROJECT_ACCESS_CACHE_MS = 30_000;
@@ -465,7 +472,7 @@ export async function callerCanAccessProjects(
       out.set(projectId, { allowed: false, role: null });
       continue;
     }
-    const hit = projectAccessCache.get(`${userId}:${projectId}`);
+    const hit = inWriteRequest() ? undefined : projectAccessCache.get(`${userId}:${projectId}`);
     if (hit) out.set(projectId, { ...hit.value });
     else misses.push(projectId);
   }
@@ -474,6 +481,7 @@ export async function callerCanAccessProjects(
   for (const [projectId, answer] of read) {
     out.set(projectId, answer);
     if (answer.allowed) projectAccessCache.set(`${userId}:${projectId}`, { ...answer });
+    else projectAccessCache.delete(`${userId}:${projectId}`);
   }
   return out;
 }

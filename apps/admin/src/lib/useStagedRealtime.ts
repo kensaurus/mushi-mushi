@@ -38,6 +38,8 @@ interface UseStagedRealtimeOptions {
   enabled?: boolean
   /** Collapse UPDATE/DELETE bursts into one reload. */
   debounceMs?: number
+  /** Only this app's rows (`project_id=eq.<id>`); null listens to every row the caller may see. */
+  projectId?: string | null
 }
 
 export interface StagedRealtime {
@@ -53,6 +55,7 @@ export function useStagedRealtime({
   shouldAutoApply,
   enabled = true,
   debounceMs = 500,
+  projectId = null,
 }: UseStagedRealtimeOptions): StagedRealtime {
   const [stagedCount, setStagedCount] = useState(0)
   const [channelState, setChannelState] = useState<RealtimeChannelState>('idle')
@@ -90,6 +93,7 @@ export function useStagedRealtime({
       return
     }
     const tableList = tablesKey ? tablesKey.split(',') : []
+    const filter = projectId ? { filter: `project_id=eq.${projectId}` } : {}
     const statuses = new Map<string, string>()
     const recompute = () => {
       const arr = Array.from(statuses.values())
@@ -105,13 +109,13 @@ export function useStagedRealtime({
       const uid = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-      const channelName = `mushi-staged:${table}:${uid}`
+      const channelName = `mushi-staged:${table}:${projectId ?? 'all'}:${uid}`
       const ch = supabase
         .channel(channelName)
         // INSERTs → stage unless the page says "user is not mid-triage".
         .on(
           'postgres_changes' as never,
-          { event: 'INSERT', schema: 'public', table } as never,
+          { event: 'INSERT', schema: 'public', table, ...filter } as never,
           () => {
             if (gateRef.current?.() === true) {
               applyRef.current()
@@ -123,12 +127,12 @@ export function useStagedRealtime({
         // UPDATE / DELETE → auto-reload (debounced).
         .on(
           'postgres_changes' as never,
-          { event: 'UPDATE', schema: 'public', table } as never,
+          { event: 'UPDATE', schema: 'public', table, ...filter } as never,
           () => fireDebounced(),
         )
         .on(
           'postgres_changes' as never,
-          { event: 'DELETE', schema: 'public', table } as never,
+          { event: 'DELETE', schema: 'public', table, ...filter } as never,
           () => fireDebounced(),
         )
         .subscribe((status) => {
@@ -153,7 +157,7 @@ export function useStagedRealtime({
       for (const ch of channels) supabase.removeChannel(ch)
       setChannelState('idle')
     }
-  }, [enabled, tablesKey, fireDebounced])
+  }, [enabled, tablesKey, fireDebounced, projectId])
 
   return { stagedCount, apply, discard, channelState }
 }

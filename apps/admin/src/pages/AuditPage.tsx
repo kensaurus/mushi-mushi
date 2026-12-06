@@ -898,7 +898,7 @@ export function AuditPage() {
         ]}
       />
 
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setActiveTab}
         options={tabOptions}

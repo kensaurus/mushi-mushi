@@ -148,6 +148,25 @@ export interface ReportForLiterals {
   console_logs?: unknown
   custom_metadata?: unknown
   environment?: unknown
+  /** The SDK's network log: a failed request's path names the handler and the code that calls it. */
+  network_logs?: unknown
+}
+
+/**
+ * The paths of a report's failed requests (status 400 or more), most frequent first, as route
+ * literals (`/api/posts`). user-walk 2026-12-06: a fixer answered "the supplied code does not
+ * include the frontend file or symbols that load /api/posts" four times while the report's
+ * network log held 30 failed /api/posts calls that were never searched.
+ */
+export function failedRequestRoutes(networkLogs: unknown, max = 2): string[] {
+  if (!Array.isArray(networkLogs)) return []
+  const counts = new Map<string, number>()
+  for (const l of networkLogs as Array<Record<string, unknown> | null>) {
+    if (!l || typeof l !== 'object' || !(Number(l.status) >= 400) || typeof l.url !== 'string') continue
+    const route = routeLiteral(l.url)
+    if (route) counts.set(route, (counts.get(route) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([r]) => r)
 }
 
 export interface ReportLiterals {
@@ -185,6 +204,8 @@ export function extractReportLiterals(report: ReportForLiterals): ReportLiterals
 
   const ordered: string[] = [
     ...quotedStrings(`${summary}\n${description}\n${logText}\n${culprit}`),
+    // The requests that failed, right after what the reporter quoted (the UI text).
+    ...failedRequestRoutes(report.network_logs),
     ...tokens(`${summary}\n${description.split('\n')[0] ?? ''}\n${logText}`),
     ...tokens(culprit),
     ...tokens(description),
@@ -618,17 +639,89 @@ function renderPreview(c: ContextCandidate, why: string): string | null {
   ].join('\n')
 }
 
-/** Windows of ±radius lines around each line containing a verified literal. */
-function renderExcerpt(c: ContextCandidate, lines: readonly string[], verified: readonly string[], radius: number, maxBytes: number, why: string): string | null {
+/** The longest enclosing function an excerpt shows whole (lines and bytes). */
+export const ENCLOSING_MAX_LINES = 200
+export const ENCLOSING_MAX_BYTES = 8_000
+
+// A line that starts a function, method or class in the languages the index holds (JS/TS, Python,
+// Go, Rust, Swift, Kotlin, Java, Dart, Ruby, PHP). A heuristic: when nothing matches, the excerpt
+// keeps its ±radius window.
+const DECLARATION_RE =
+  /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\b|class\b|def\s|fn\s|func\s|fun\s|(?:public|private|protected|internal|static|override|final)\s|(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)|(?!(?:if|for|while|switch|catch|with|else|return|await|new)\b)[\w$]+\s*\([^)]*\)\s*\{\s*$)/
+
+const indentOf = (l: string) => l.length - l.trimStart().length
+/** A line's braces, without the text of strings and line comments. */
+function braceDelta(line: string): number {
+  const code = line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""').replace(/\/\/.*$/, '').replace(/#.*$/, (m) => (/^#\s*(include|define)/.test(m) ? m : ''))
+  let d = 0
+  for (const ch of code) d += ch === '{' ? 1 : ch === '}' ? -1 : 0
+  return d
+}
+
+/**
+ * @internal Exported for tests only. The lines [start, end] of the function or class around
+ * `anchor`, found by the nearest declaration above it (at the anchor's indentation or less) and
+ * its matching close: braces, or for an indented language the next line back at the
+ * declaration's indentation. Null when none is found or it is over the caps.
+ */
+export function enclosingBlock(lines: readonly string[], anchor: number, maxLines = ENCLOSING_MAX_LINES, maxBytes = ENCLOSING_MAX_BYTES): [number, number] | null {
+  const anchorIndent = lines[anchor]?.trim() ? indentOf(lines[anchor]!) : Number.MAX_SAFE_INTEGER
+  let start = -1
+  for (let i = anchor; i >= Math.max(0, anchor - maxLines); i--) {
+    const l = lines[i]!
+    if (l.trim() && DECLARATION_RE.test(l) && indentOf(l) <= anchorIndent) {
+      start = i
+      break
+    }
+  }
+  if (start < 0) return null
+  let end = -1
+  if (lines.slice(start, Math.min(lines.length, start + 3)).some((l) => l.includes('{'))) {
+    let depth = 0
+    let opened = false
+    for (let i = start; i < Math.min(lines.length, start + maxLines); i++) {
+      depth += braceDelta(lines[i]!)
+      if (depth > 0) opened = true
+      if (opened && depth <= 0) {
+        end = i
+        break
+      }
+    }
+  } else {
+    const base = indentOf(lines[start]!)
+    for (let i = start + 1; i < Math.min(lines.length, start + maxLines + 1); i++) {
+      if (lines[i]!.trim() && indentOf(lines[i]!) <= base) {
+        end = i - 1
+        break
+      }
+      if (i === lines.length - 1) end = i
+    }
+  }
+  if (end < anchor || end - start + 1 > maxLines) return null
+  if (utf8Bytes(lines.slice(start, end + 1).join('\n')) > maxBytes) return null
+  return [start, end]
+}
+
+/**
+ * Windows around each line containing a verified literal (or, with `chunkAnchors`, each index
+ * chunk the search matched): the whole enclosing function when it fits the caps, else ±radius
+ * lines. A window cut through a function made the agent refuse ("the retry branch is truncated").
+ */
+function renderExcerpt(c: ContextCandidate, lines: readonly string[], verified: readonly string[], radius: number, maxBytes: number, why: string, chunkAnchors: readonly number[] = []): string | null {
   const anchors: number[] = []
   lines.forEach((l, i) => {
     if (verified.some((lit) => l.includes(lit))) anchors.push(i)
   })
+  const fromChunks = anchors.length === 0
+  if (fromChunks) anchors.push(...chunkAnchors.filter((a) => a >= 0 && a < lines.length))
   if (anchors.length === 0) return null
+  const ranges = anchors.map((a) => ({ a, block: enclosingBlock(lines, a) }))
+  // A search chunk alone is shown this way only when it lands in a function; else its preview.
+  if (fromChunks && ranges.every((r) => !r.block)) return null
   const windows: Array<[number, number]> = []
-  for (const a of anchors) {
-    const lo = Math.max(0, a - radius)
-    const hi = Math.min(lines.length - 1, a + radius)
+  for (const { a, block } of ranges.sort((x, y) => (x.block?.[0] ?? x.a - radius) - (y.block?.[0] ?? y.a - radius))) {
+    const lo = block ? block[0] : Math.max(0, a - radius)
+    const hi = block ? block[1] : Math.min(lines.length - 1, a + radius)
     const last = windows[windows.length - 1]
     if (last && lo <= last[1] + 1) last[1] = Math.max(last[1], hi)
     else windows.push([lo, hi])
@@ -645,7 +738,7 @@ function renderExcerpt(c: ContextCandidate, lines: readonly string[], verified: 
     used += block.length
   }
   return [
-    `--- ${c.path} (excerpt only, lines ${shownRanges.join(', ')} of ${lines.length}; ${why}${describeSignals(c, verified)}. Edits are allowed only for text shown here) ---`,
+    `--- ${c.path} (excerpt only, lines ${shownRanges.join(', ')} of ${lines.length}${ranges.some((r) => r.block) ? ', each hit shown with its whole function' : ''}; ${why}${describeSignals(c, verified)}. Edits are allowed only for text shown here) ---`,
     parts.join('\n…\n'),
   ].join('\n')
 }
@@ -701,7 +794,11 @@ export async function buildFullFileContext(
   let totalBytes = repoMapBytes + playbookBytes
 
   const fallback = (c: ContextCandidate, why: string, lines?: string[], verified: string[] = []) => {
-    const excerpt = lines ? renderExcerpt(c, lines, verified, radius, Math.min(maxFileBytes, 20_000), why) : null
+    // A search hit without a literal (RAG) anchors on the middle of each index chunk it matched.
+    const chunkAnchors = c.previews
+      .filter((p) => p.lineStart != null)
+      .map((p) => Math.floor(((p.lineStart ?? 1) + (p.lineEnd ?? p.lineStart ?? 1)) / 2) - 1)
+    const excerpt = lines ? renderExcerpt(c, lines, verified, radius, Math.min(maxFileBytes, 20_000), why, chunkAnchors) : null
     if (excerpt) {
       blocks.push(excerpt)
       outcomes.push({ path: c.path, shown: 'excerpt', reason: why })

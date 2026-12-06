@@ -22,25 +22,36 @@ interface Props {
   'data-testid'?: string
 }
 
-export function SendToWorkerButton({ projectId, reportIds, lanes: given, size = 'sm', 'data-testid': testId = 'send-to-worker' }: Props) {
+/**
+ * The lanes a report can go to and the send itself, for a button or a row's menu (the /fixes row
+ * shows one action and puts "Send to my worker" in its menu, owner 2026-12-06).
+ */
+export function useSendToWorker(projectId: string, reportIds: string[], given?: WorkerLane[]) {
   const page = usePageData<WorkLanesData>(given ? null : `${LANES_PATH}?projectId=${encodeURIComponent(projectId)}`, { scope: 'project' })
   const lanes = given ?? myLanesFor(page.data, projectId)
-  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const unique = [...new Set(reportIds)]
   const ids = unique.slice(0, QUEUE_REQUEST_MAX)
   const leftOut = unique.length - ids.length
-  if (lanes.length === 0 || ids.length === 0) return null
-
   const send = async (lane: WorkerLane) => {
     setBusy(true)
-    setOpen(false)
     const res = await putQueue(lane.id, ids, 'top')
     setBusy(false)
     if (!res.ok) return toast.error(res.message)
     const rest = leftOut > 0 ? ` Sent the first ${ids.length}; send the other ${leftOut} next.` : ''
     toast.success(`Lane ${lane.name}: ${res.message} It starts on them after what it is working on now.${rest}`)
+  }
+  return { lanes: ids.length === 0 ? [] : lanes, ids, busy, send }
+}
+
+export function SendToWorkerButton({ projectId, reportIds, lanes: given, size = 'sm', 'data-testid': testId = 'send-to-worker' }: Props) {
+  const { lanes, ids, busy, send: sendTo } = useSendToWorker(projectId, reportIds, given)
+  const [open, setOpen] = useState(false)
+  if (lanes.length === 0) return null
+  const send = async (lane: WorkerLane) => {
+    setOpen(false)
+    await sendTo(lane)
   }
   const label = `Send to my worker${ids.length > 1 ? ` (${ids.length})` : ''}`
 

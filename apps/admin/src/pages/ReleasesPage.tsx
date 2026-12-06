@@ -651,10 +651,11 @@ export function ReleasesPage() {
     isValidating: listValidating,
   } = usePageData<Release[]>(listPath, { deps: [activeProjectId, activeTab] })
 
-  useRealtimeReload(['releases', 'release_credits'], () => {
+  // release_credits has no project_id column: it stays unfiltered (housekeeping P1.10).
+  useRealtimeReload(['releases', { table: 'release_credits' }], () => {
     reloadStats()
     reloadList()
-  })
+  }, { projectId: activeProjectId })
 
   const allReleases = listRows(data)
   const drafts = allReleases.filter((r) => r.status === 'draft')
@@ -826,7 +827,7 @@ export function ReleasesPage() {
       )}
 
       {!ux.hideTabs && (
-      <SegmentedControl<ReleasesTabId>
+      <SegmentedControl<ReleasesTabId> appearance="tabs"
         size="sm"
         scrollable
         ariaLabel="Releases sections"

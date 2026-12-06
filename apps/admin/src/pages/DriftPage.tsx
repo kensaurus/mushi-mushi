@@ -497,7 +497,7 @@ export function DriftPage() {
       />
 
       {!ux.hideTabs && showDriftTabs(stats.snapshotCount, activeTab) && (
-      <SegmentedControl<DriftTabId>
+      <SegmentedControl<DriftTabId> appearance="tabs"
         size="sm"
         ariaLabel="Drift sections"
         value={activeTab}

@@ -237,7 +237,7 @@ export function StoragePage() {
     usageQuery.reload()
   }, [reloadStats, settingsQuery, projectsQuery, usageQuery])
 
-  useRealtimeReload(['project_storage_settings'], reloadAll)
+  useRealtimeReload(['project_storage_settings'], reloadAll, { projectId: activeProjectId })
 
   const setActiveTab = useCallback(
     (id: StorageTabId) => {
@@ -848,7 +848,7 @@ export function StoragePage() {
         ]}
       />
 
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setActiveTab}
         options={tabOptions}

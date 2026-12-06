@@ -71,6 +71,11 @@ export interface HealthSignal {
   /** Where the number came from. */
   href: string
   connect: ConnectHint | null
+  /**
+   * The site light only (J7): `suggest` offers "No live site" (every SDK check-in was local);
+   * `none` means the owner said there is no live site, and offers to undo it.
+   */
+  liveSite?: 'suggest' | 'none'
 }
 
 const HOUR = 3600_000
@@ -101,11 +106,21 @@ export interface SiteInput {
   /** Median synthetic check latency over the last 24 h; null when none ran. */
   medianLatencyMs: number | null
   now: Date
+  /** The owner marked the app as having no live site (projects.no_live_site, J7). */
+  noLiveSite?: boolean
+  /** Every SDK check-in so far came from a local address: suggest the choice, never assume it. */
+  looksLocal?: boolean
 }
 
 export function siteSignal(input: SiteInput): HealthSignal {
   const base = { id: 'site' as const, label: 'Site up', href: SITE_WATCH_HREF }
   const w = input.watch
+  if (input.noLiveSite && !w) {
+    return { ...base, status: 'ok', light: 'off', headline: 'Not applicable', detail: 'This app has no live site (your choice).', at: null, connect: null, liveSite: 'none' }
+  }
+  if (!w && input.looksLocal) {
+    return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Looks like a local app. Mark it as having no live site?', at: null, connect: SITE_WATCH_CONNECT, liveSite: 'suggest' }
+  }
   if (!w) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Mushi is not checking your live site yet.', at: null, connect: SITE_WATCH_CONNECT }
   }
@@ -152,6 +167,11 @@ export interface ErrorsInput {
   fromUsersToday?: number
   /** The SDK has checked in at least once. */
   sdkSeen?: boolean
+  /**
+   * Days the app has existed (J8a). Under RISING_MIN_HISTORY_DAYS there is no baseline, so
+   * nothing is "rising": a 5-hour-old app read "8 new, rising" against 0 last week.
+   */
+  historyDays?: number
 }
 
 /**
@@ -172,6 +192,9 @@ function sourceNote(input: ErrorsInput): string | null {
   return `${other} from Sentry, alarms or Mushi Mushi checks · ${users}.`
 }
 
+/** A week of history before today's count can be called rising (J8a, user-walk 2026-12-06). */
+export const RISING_MIN_HISTORY_DAYS = 7
+
 export function errorsSignal(input: ErrorsInput): HealthSignal {
   const base = { id: 'errors' as const, label: 'Errors today', href: '/reports?days=1' }
   if (!input.everConnected) {
@@ -182,7 +205,8 @@ export function errorsSignal(input: ErrorsInput): HealthSignal {
   if (input.criticalToday > 0) {
     return { ...base, href: '/reports?days=1&severity=critical', status: 'ok', light: 'bad', headline: `${input.criticalToday} critical`, detail: `${plural(input.today, 'new report')} today; ${before}`, at: input.latestAt, connect: null }
   }
-  if (input.today >= 5 && input.today >= 2 * input.yesterday) {
+  const baseline = input.historyDays === undefined || input.historyDays >= RISING_MIN_HISTORY_DAYS
+  if (baseline && input.today >= 5 && input.today >= 2 * input.yesterday) {
     return { ...base, status: 'ok', light: 'warn', headline: `${input.today} new, rising`, detail: `Up from ${input.yesterday} yesterday.`, at: input.latestAt, connect: null }
   }
   return { ...base, status: 'ok', light: 'good', headline: input.today === 0 ? 'None new' : `${input.today} new`, detail: before, at: input.latestAt, connect: null }
@@ -325,6 +349,8 @@ export interface Station {
   count: number
   /** Of `count`, stuck (needs a person or is waiting too long). */
   stuck: number
+  /** Of `count`, fix runs that failed: not stuck work (J8b). */
+  failed: number
 }
 
 /** The pipeline stages each station adds up, in the pipeline's own order. */
@@ -344,14 +370,25 @@ const STATION_STAGES: Array<{ id: StationId; label: string; stages: string[] }> 
   { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 
-export function buildStations(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck'>[]): Station[] {
+/**
+ * `noLiveSite`: the owner said the app has no live site (projects.no_live_site, J7). Nothing is ever
+ * deployed, so "Merged, not deployed yet" would count every merged fix as waiting for a deploy that
+ * never comes (F4). The deploy step is then not a step: one "Fixes merged" station, never stuck.
+ */
+export function buildStations(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck' | 'failed'>[], opts: { noLiveSite?: boolean } = {}): Station[] {
   const byId = new Map(stages.map((s) => [s.id as string, s]))
-  return STATION_STAGES.map((st) => ({
+  const stations = STATION_STAGES.map((st) => ({
     id: st.id,
     label: st.label,
     count: st.stages.reduce((n, id) => n + (byId.get(id)?.count ?? 0), 0),
     stuck: st.stages.reduce((n, id) => n + (byId.get(id)?.stuck ?? 0), 0),
+    failed: st.stages.reduce((n, id) => n + (byId.get(id)?.failed ?? 0), 0),
   }))
+  if (!opts.noLiveSite) return stations
+  const deployed = stations.find((s) => s.id === 'deployed')?.count ?? 0
+  return stations
+    .filter((s) => s.id !== 'deployed')
+    .map((s) => (s.id === 'merged' ? { ...s, label: 'Fixes merged (no live site)', count: s.count + deployed, stuck: 0, failed: 0 } : s))
 }
 
 export interface TrainRowLite {
@@ -442,11 +479,26 @@ export interface NeedsYouInput {
    * read none of them. Counted only for owners and admins, who can approve.
    */
   lessonsWaiting?: number | null
+  /** Pending, unexpired approval requests (ADR 0088) the caller may decide. */
+  approvalsWaiting?: number | null
+  /** A fixer still runs on request (J5): no "automatic fixes are stopped" row while one does. */
+  /** The app has no live site (projects.no_live_site, J7): a merged fix is never waiting for a deploy (F4). */
+  noLiveSite?: boolean
+  fixerOnRequest?: boolean
+  /** Repo clean-up requests (connector actions) waiting for an owner's or admin's OK. */
+  cleanupWaiting?: number | null
+  /** CI runner changes (connector actions) waiting for an owner's or admin's OK. */
+  placementWaiting?: number | null
   /**
    * Open automatic safety stops (ADR 0092), oldest first. Always the first
    * row: nothing new starts until an owner or admin resets them.
    */
   safetyStops?: ReadonlyArray<{ id: string; scope: string; message: string }> | null
+}
+
+/** One sentence for approval requests waiting (ADR 0088). */
+export function approvalsWaitingSentence(n: number): string {
+  return `${plural(n, 'request')} from an agent or script ${n === 1 ? 'waits' : 'wait'} for your OK.`
 }
 
 /** One sentence for lessons waiting, the same on Home and the Lessons page. */
@@ -529,11 +581,15 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const shown = new Set((input.fixFirst ?? []).map((f) => f.id))
   for (const stage of input.pipeline ?? []) {
     for (const g of stage.groups) {
-      if (g.tone !== 'stuck' || g.count === 0) continue
+      // A failed fix run needs a person too (J8b: its own tone, not stuck work).
+      if ((g.tone !== 'stuck' && g.tone !== 'failed') || g.count === 0) continue
+      if (g.id === 'not_deployed' && input.noLiveSite) continue
       if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
       // A live outage names each key and its repair. The pipeline group link
       // only said a fix might not start, and listed every possible key problem.
+      // J5: with a fixer on request nothing is stopped; Health keeps the quiet line.
+      if (g.id === 'autofix_no_agent' && input.fixerOnRequest) continue
       if (g.id === 'autofix_no_agent') {
         const mine = g.items.find((i) => i.projectId === input.projectId)
         if (mine?.repairs && mine.repairs.length > 0 && mine.lastError) {
@@ -558,6 +614,34 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
     items.push({ id: `worker_${f.id}`, impact: workerImpact(f), text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
+  }
+  if (input.approvalsWaiting && input.approvalsWaiting > 0) {
+    // Above lessons: an agent or a script is stopped until a person answers (ADR 0088).
+    items.push({
+      id: 'approvals_waiting',
+      impact: 72,
+      count: input.approvalsWaiting,
+      text: approvalsWaitingSentence(input.approvalsWaiting),
+      action: { label: 'Review requests', to: `/approvals?project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
+  if (input.cleanupWaiting && input.cleanupWaiting > 0) {
+    items.push({
+      id: 'cleanup_waiting',
+      impact: 66,
+      count: input.cleanupWaiting,
+      text: `${plural(input.cleanupWaiting, 'repo clean-up')} ${input.cleanupWaiting === 1 ? 'waits' : 'wait'} for your OK.`,
+      action: { label: 'Review clean-ups', to: `/fixes?view=prs&project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
+  if (input.placementWaiting && input.placementWaiting > 0) {
+    items.push({
+      id: 'placement_waiting',
+      impact: 64,
+      count: input.placementWaiting,
+      text: `${plural(input.placementWaiting, 'CI runner change')} ${input.placementWaiting === 1 ? 'waits' : 'wait'} for your OK.`,
+      action: { label: 'Review changes', to: `/ci?project=${encodeURIComponent(input.projectId)}` },
+    })
   }
   if (input.lessonsWaiting && input.lessonsWaiting > 0) {
     items.push({

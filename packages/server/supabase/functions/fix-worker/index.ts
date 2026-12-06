@@ -229,6 +229,7 @@ import { personAnswerBlock } from '../_shared/person-answer.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
+import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
@@ -481,15 +482,8 @@ Deno.serve(
     // normalize onto the runnable set below.
     const rawOverride = ((dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {})
       .agent_override;
-    const normalizeAgent = (a: string | null): string | null => {
-      if (!a || a === 'auto') return null;
-      if (a === 'rest_worker') return 'rest_fix_worker';
-      return a;
-    };
-    const requestedAgent =
-      normalizeAgent(typeof rawOverride === 'string' ? rawOverride : null) ??
-      normalizeAgent((requestedSettings?.autofix_agent as string | null) ?? null) ??
-      'claude_code';
+    // The app's choice is set in the console (fix-agent.ts); one rule for both (fix-agent-choice.ts).
+    const requestedAgent = resolveRequestedAgent(rawOverride, requestedSettings?.autofix_agent);
 
     // Agents the fix-worker can actually execute today. 'claude_code' is the
     // migration default and maps to the LLM path (Anthropic primary, OpenAI

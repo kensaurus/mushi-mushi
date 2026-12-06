@@ -10,7 +10,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   attributeIndexPath,
   buildFullFileContext,
+  enclosingBlock,
   extractReportLiterals,
+  failedRequestRoutes,
   globRoot,
   isBundledPath,
   isLocaleFile,
@@ -108,6 +110,39 @@ describe('isBundledPath', () => {
     'keeps %s',
     (p) => expect(isBundledPath(p)).toBe(false),
   )
+})
+
+// user-walk 2026-12-06 (HIGH-1): four fixes on one app answered "the supplied code does not include
+// the frontend file or symbols that load /api/posts"; the report quoted the label and its network
+// log held the failing /api/posts calls, and neither reached code search.
+describe("the report's UI text and failed requests are searched", () => {
+  const report = {
+    summary: 'Settings rows never finish loading',
+    description: 'Every account row says "counting bookings..." forever.',
+    network_logs: [
+      ...Array.from({ length: 30 }, () => ({ method: 'GET', url: 'https://studio.example/api/posts?limit=50', status: 500 })),
+      { method: 'GET', url: 'https://studio.example/api/connections', status: 500 },
+      { method: 'GET', url: 'https://studio.example/api/ok', status: 200 },
+    ],
+  }
+
+  it('literals carry the quoted label, then the failed request paths, most frequent first', () => {
+    const { literals } = extractReportLiterals(report)
+    expect(literals.slice(0, 3)).toEqual(['counting bookings...', '/api/posts', '/api/connections'])
+    expect(literals).not.toContain('/api/ok')
+    expect(failedRequestRoutes([{ url: '/api/ok', status: 200 }, null, 'x'])).toEqual([])
+  })
+
+  it('the file holding only the label ranks first, so the packet carries it', () => {
+    const { literals } = extractReportLiterals(report)
+    const ranked = rankContextCandidates({
+      literalHits: new Map([['ui/js/x.js', [literals[0]!]], ['server/routes/posts.py', [literals[1]!]]]),
+      framePaths: [],
+      rag: [{ filePath: 'server/app.py', preview: 'app = Flask(__name__)', similarity: 0.8 }],
+    })
+    expect(ranked.map((c) => c.path).slice(0, 2)).toEqual(expect.arrayContaining(['ui/js/x.js', 'server/routes/posts.py']))
+    expect(ranked.findIndex((c) => c.path === 'ui/js/x.js')).toBeLessThan(ranked.findIndex((c) => c.path === 'server/app.py'))
+  })
 })
 
 describe('rankContextCandidates', () => {
@@ -262,6 +297,56 @@ describe('buildFullFileContext', () => {
     expect(ctx.text).toMatch(/\(excerpt only, lines 1999-2003 of 4001; file is \d+ KB, over the 20 KB per-file cap; contains `ota:manifest-504`/)
     expect(ctx.text).toContain("2001 | throw new Error('ota:manifest-504')")
     expect(ctx.text).not.toContain('(full file')
+  })
+
+  // A fix refused with "the retry branch is truncated": the excerpt showed ±30 lines around the hit,
+  // cutting the function in half. The hit now comes with its whole enclosing function.
+  const longFile = () => {
+    const out = fileOf(279).split('\n').filter(Boolean)
+    out.push('async function loadPosting() {') // line 280
+    for (let i = 0; i < 19; i++) out.push(`  const step${i} = await step(${i})`)
+    out.push("  const res = await fetch('/api/posts/plan')") // line 300: the hit
+    for (let i = 0; i < 40; i++) out.push(`  render(${i})`)
+    out.push('  if (failed) {') // line 341
+    out.push('    setTimeout(() => loadPosting(), 4000) // the retry branch')
+    out.push('  }')
+    out.push('}') // line 344
+    return `${out.join('\n')}\n${fileOf(1000, 'tail')}`
+  }
+
+  it('shows an oversized file\'s hit with its whole enclosing function, not a window cut through it', async () => {
+    const ctx = await buildFullFileContext(
+      [cand('server/ui/js/editor.js', { literals: ['/api/posts/plan'] })],
+      async () => ({ kind: 'exists', contents: longFile() }),
+      { maxFileBytes: 5_000 },
+    )
+    expect(ctx.outcomes[0]).toMatchObject({ shown: 'excerpt' })
+    expect(ctx.text).toMatch(/\(excerpt only, lines 280-344 of 1344, each hit shown with its whole function;/)
+    expect(ctx.text).toContain('280 | async function loadPosting() {')
+    expect(ctx.text).toContain('342 |     setTimeout(() => loadPosting(), 4000) // the retry branch')
+    expect(ctx.text).toContain('344 | }')
+    expect(ctx.text).not.toContain('345 | tail 1')
+  })
+
+  it('a search chunk with no literal in an oversized file shows its whole function too', async () => {
+    const ctx = await buildFullFileContext(
+      [cand('server/ui/js/editor.js', { ragSimilarity: 0.81, previews: [{ text: 'render(1)', lineStart: 302, lineEnd: 304 }] })],
+      async () => ({ kind: 'exists', contents: longFile() }),
+      { maxFileBytes: 5_000 },
+    )
+    expect(ctx.outcomes[0]).toMatchObject({ shown: 'excerpt' })
+    expect(ctx.text).toContain('280 | async function loadPosting() {')
+    expect(ctx.text).toContain('// the retry branch')
+  })
+
+  it('enclosingBlock: braces, an indented language, and the caps', () => {
+    const js = ['const a = 1', 'function f(x) {', '  if (x) {', '    return "}"', '  }', '  return 2', '}', 'const b = 2']
+    expect(enclosingBlock(js, 3)).toEqual([1, 6])
+    const py = ['import os', 'def f(x):', '    if x:', '        return 1', '    return 2', '', 'def g():', '    pass']
+    expect(enclosingBlock(py, 3)).toEqual([1, 5])
+    expect(enclosingBlock(['a', 'b', 'c'], 1)).toBeNull()
+    const long = ['function big() {', ...Array.from({ length: 300 }, () => '  x()'), '}']
+    expect(enclosingBlock(long, 150)).toBeNull()
   })
 
   it('applies the total cap: files past it fall back to their labelled preview', async () => {

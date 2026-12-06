@@ -736,7 +736,7 @@ export function OrganizationSettingsPage() {
         ]}
       />
 
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={activeTab}
         onChange={setTab}
         options={tabOptions}

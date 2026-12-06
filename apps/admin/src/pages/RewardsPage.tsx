@@ -123,7 +123,7 @@ export function RewardsPage() {
       <PageHeaderBar
         title="Tester rewards"
         icon={<IconRewards />}
-        description="Incentivize users to report bugs, explore your app, and give feedback — earn points, tier badges, and perks."
+        description="Reward people for reporting bugs, exploring and giving feedback: points, tiers and perks."
         helpTitle="About tester rewards"
         helpWhatIsIt="The Rewards program tracks user activity via the Mushi Mushi SDK, awards points for SDK events (screen views, session time, bug reports), and promotes users through tiers as they accumulate points. Each tier can carry perks — Pro access, monetary payouts, or host-defined credits applied via webhook."
         helpUseCases={[

@@ -331,6 +331,18 @@ describe('buildPipeline', () => {
     }
   })
 
+  // J8b: a fix run that ended without a PR is failed, not stuck work ("1 stuck... all stuck" on Home).
+  it('a failed fix run is its own tone, counted as failed and never as stuck; a stalled run is still stuck', () => {
+    const failed = attempt({ id: 'a1', report_id: 'r-a1', status: 'failed', pr_url: null, pr_number: null, pr_state: null, commit_sha: null, created_at: '2026-10-25T00:00:00Z', completed_at: '2026-10-25T00:00:00Z', failure_category: 'needs_human' })
+    const stalled = attempt({ id: 'a2', report_id: 'r-a2', status: 'running', pr_url: null, pr_number: null, pr_state: null, commit_sha: null, created_at: '2026-10-20T00:00:00Z', completed_at: null })
+    const stages = run({ attempts: [failed, stalled], reviews: [], actionFacts: { cloud: new Map(), prior: new Map(), roundHeads: new Map(), rerunRefused: new Set() } })
+    expect(group(stages, 'agent_failed_person')?.group.tone).toBe('failed')
+    expect(group(stages, 'agent_slow')?.group.tone).toBe('stuck')
+    const pr = stages.find((s) => s.id === 'pr')!
+    expect(pr.failed).toBe(1)
+    expect(pr.stuck).toBe(1)
+  })
+
   it('an agent verdict stays listed past 7 days while its report is open; an agent error does not', () => {
     const old = (id: string, category: string | null, report_id: string) =>
       attempt({ id, report_id, status: 'failed', pr_url: null, pr_number: null, pr_state: null, commit_sha: null, created_at: '2026-10-01T00:00:00Z', completed_at: '2026-10-01T00:00:00Z', failure_category: category })
@@ -715,7 +727,9 @@ describe('waiting reports by cause', () => {
     const stages = run({ reports: [rep('r1', 'classified')], attempts: [failed], reviews: [] })
     expect(group(stages, 'agent_failed_person')?.group.count).toBe(1)
     expect(group(stages, 'no_fix_old')).toBeNull()
-    expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(1)
+    // Counted once: as a failed fix run (J8b), not stuck, and not again as waiting.
+    expect(stages.reduce((n, s) => n + s.stuck + (s.failed ?? 0), 0)).toBe(1)
+    expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(0)
   })
 
   it('open revert PRs Mushi opened are their own stuck group, one item per PR, with Close them', () => {

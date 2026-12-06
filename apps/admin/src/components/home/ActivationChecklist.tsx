@@ -26,7 +26,7 @@ export function ActivationChecklist({ view, quiet = false }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3" data-testid="home-first-steps">
         <ol className="min-w-0 space-y-1">
           {view.rows.map((row) => (
-            <li key={row.id} className="flex items-center gap-2 text-sm" data-testid={`home-first-step-${row.id}`} data-done={row.done}>
+            <li key={row.id} className="flex flex-wrap items-center gap-x-2 text-sm" data-testid={`home-first-step-${row.id}`} data-done={row.done}>
               <span
                 aria-hidden
                 className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
@@ -37,6 +37,11 @@ export function ActivationChecklist({ view, quiet = false }: Props) {
               </span>
               <span className={row.done ? 'text-fg-muted line-through' : 'text-fg'}>{row.label}</span>
               <span className="sr-only">{row.done ? '(done)' : '(not done yet)'}</span>
+              {row.why ? (
+                <p className="basis-full pl-6 text-2xs text-fg-muted" data-testid={`home-first-step-${row.id}-why`}>
+                  {row.why}
+                </p>
+              ) : null}
             </li>
           ))}
         </ol>

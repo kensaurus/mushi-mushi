@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/skills/SkillsStatsTypes.ts
  */
 
-export type SkillsTopPriority =
+type SkillsTopPriority =
   | 'no_project'
   | 'empty_catalog'
   | 'failed_runs'

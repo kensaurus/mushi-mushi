@@ -183,6 +183,17 @@ export function listsMushiReport(body: string | null | undefined, reportId: stri
   return mushiReportIds(body).includes(reportId.toLowerCase())
 }
 
+/**
+ * The PR body lists its reports explicitly and this one is not among them. Only a full-uuid
+ * `Mushi report:` line counts as listing: an 8-character id in a sentence ("stay open: ed7a85ba")
+ * neither lists nor ships a report.
+ */
+export function leftOutOfList(body: string | null | undefined, reportId: string | null | undefined): boolean {
+  if (!reportId || !UUID_RE.test(reportId)) return false
+  const listed = mushiReportIds(body)
+  return listed.length > 0 && !listed.includes(reportId.toLowerCase())
+}
+
 /** Every report id a PR body lists (see listsMushiReport), lowercase, each once. */
 export function mushiReportIds(body: string | null | undefined): string[] {
   const ids = new Set<string>()
@@ -209,6 +220,8 @@ export function prReference(title: string, body: string | null, n: number, repor
   const replaced = new RegExp(`\\b(supersed\\w*|replac\\w*|revert\\w*|closes|closed|close|instead of)\\b[^\\n]{0,60}?#${num}(?!\\d)`, 'i')
   if (replaced.test(text)) return 'replaced'
   if (byReport) return 'listed'
+  // It lists its reports and not this one: naming the fix PR's number does not ship this member.
+  if (leftOutOfList(body, reportId)) return null
   // The release convention: "(#1210, #1211, #1214)" in the title.
   for (const m of title.matchAll(/\(([^()]*)\)/g)) {
     if (/#\d+/.test(m[1]) && ref.test(m[1])) return 'listed'
@@ -243,6 +256,10 @@ export function findShippingRelease(
     if (opts.defaultBranch && release.baseRef !== opts.defaultBranch) continue
     if (isRevertTitle(release.title)) continue
     if (Number.isFinite(created) && Date.parse(release.mergedAt) < created) continue
+    // A release that lists its reports ("Mushi report: <uuid>" lines) ships those and no others:
+    // carrying a combined fix PR's commits, or naming its number, does not ship a member it leaves
+    // out (glot #1710, 2026-12-06: 3 members it said "stay open" were closed as fixed).
+    if (leftOutOfList(release.body, fix.reportId)) continue
     if (fix.headSha && release.commitShas?.includes(fix.headSha)) return { release, evidence: 'commit', overlap: null }
     const ref = prReference(release.title, release.body, fix.number, fix.reportId)
     if (ref === 'replaced') continue

@@ -20,7 +20,7 @@ import type { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
-import { deciderFromConsole, type Decider } from '../../_shared/fix-decisions.ts'
+import { deciderFromConsoleSignals, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -50,17 +50,17 @@ export interface FixMergeRequest {
   mode: 'act' | 'ask'
   /** For 'ask': the key that asked. */
   key?: { id: string | null; prefix: string | null; via: string | null }
-  /** The console said it runs under browser automation (navigator.webdriver). ADR 0124. */
-  automated?: boolean
+  /** What the console's request says about its browser (ADR 0124; every signal since release 9). */
+  consoleSignals?: ConsoleSignals
 }
 
 /**
  * Who decided this merge (ADR 0124): a console user (an automated console is
  * not a person), or an automated client when an API key asked for it.
  */
-export function mergeDeciderOf(req: Pick<FixMergeRequest, 'authMethod' | 'userId' | 'automated'>): Decider {
+export function mergeDeciderOf(req: Pick<FixMergeRequest, 'authMethod' | 'userId' | 'consoleSignals'>): Decider {
   return req.authMethod === 'jwt'
-    ? deciderFromConsole(req.userId, req.automated === true)
+    ? deciderFromConsoleSignals(req.userId, req.consoleSignals ?? { declared: false, reported: null, userAgent: null })
     : { kind: 'external', evidence: 'console_automation', userId: req.userId }
 }
 

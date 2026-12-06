@@ -34,7 +34,7 @@ export function RewardsTabNav({ active, onChange, hideTabs = false }: Props) {
 
   if (!wide) {
     return (
-      <SegmentedControl<RewardsTabId>
+      <SegmentedControl<RewardsTabId> appearance="tabs"
         ariaLabel="Rewards sections"
         value={active}
         options={options}
@@ -47,7 +47,7 @@ export function RewardsTabNav({ active, onChange, hideTabs = false }: Props) {
 
   return (
     <div ref={fade.ref} className={`-mx-1 min-w-0 overflow-x-auto pb-1 scroll-smooth [scrollbar-width:thin] ${fade.className}`} data-more={fade.more ? 'true' : undefined}>
-      <SegmentedControl<RewardsTabId>
+      <SegmentedControl<RewardsTabId> appearance="tabs"
         ariaLabel="Rewards sections"
         value={active}
         options={options}

@@ -20,6 +20,8 @@ import { useMediaQuery } from '../../lib/useMediaQuery'
 import { StatusMark, StatusPill } from '../signal/StatusMark'
 import { cloudAccounts, accountStateLine, workerLogins, whoFixesRows, type WhoFixesData } from '../../lib/whoFixes'
 import type { WorkLanesData } from '../../lib/workers'
+import { useActiveProjectId } from '../ProjectSwitcher'
+import { FixAgentChoice } from '../settings/FixAgentChoice'
 
 interface Props {
   data: WhoFixesData
@@ -39,6 +41,7 @@ const linkClass = 'font-medium text-brand underline underline-offset-2 max-sm:in
 
 export function WhoFixesSection({ data, lanes, now }: Props) {
   const phone = useMediaQuery('(max-width: 639.98px)')
+  const activeProjectId = useActiveProjectId()
   const rows = whoFixesRows(data, lanes, now.getTime())
   const keys = cloudAccounts(data)
   const logins = workerLogins(lanes)
@@ -52,12 +55,22 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
         : `Every app can be fixed now (${rows.length}).`}
     </p>
   )
+  // user-walk 2026-12-06: this page said the Cursor key pays "when you press Fix it" while listing
+  // only Mushi Mushi's fixer, and nothing could change which agent writes the fix.
+  const activeName = rows.find((r) => r.projectId === activeProjectId)?.name
+  const agentChoice = activeProjectId && activeName ? (
+    <section className="space-y-1" aria-labelledby="who-fixes-agent-title" data-testid="who-fixes-agent">
+      <h4 id="who-fixes-agent-title" className="text-xs font-medium text-fg">Who writes {activeName}&rsquo;s fixes</h4>
+      <FixAgentChoice projectId={activeProjectId} />
+    </section>
+  ) : null
   const caption = 'pb-1 text-2xs font-semibold tracking-wide text-fg-muted uppercase'
 
   if (phone) {
     return (
       <div className="space-y-4 text-xs" data-testid="who-fixes">
         {status}
+        {agentChoice}
         <section aria-labelledby="who-fixes-accounts-title">
           <h4 id="who-fixes-accounts-title" className={caption}>Accounts that pay</h4>
           <ul className="divide-y divide-rule-subtle border-t border-rule" data-testid="who-fixes-accounts">
@@ -148,6 +161,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
   return (
     <div className="space-y-4" data-testid="who-fixes">
       {status}
+      {agentChoice}
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-160 text-left text-xs" data-testid="who-fixes-accounts">

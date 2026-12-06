@@ -385,7 +385,7 @@ export function PipelinePage() {
       {/* A local worker that stopped doing useful work is loud here too: the Workers tab is not the default. */}
       {tab === 'pipeline' && <WorkerFlagsStrip flags={workerFlags} workersHref={workersHref} />}
 
-      <SegmentedControl<Tab> value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="md" className="self-start" />
+      <SegmentedControl<Tab> appearance="tabs" value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="md" className="self-start" />
 
       {tab === 'workers' && <WorkersPanel projectId={scope === 'project' ? projectId : null} now={now} />}
 

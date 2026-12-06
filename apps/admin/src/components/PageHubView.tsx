@@ -12,8 +12,6 @@ import { Loading, SegmentedControl } from './ui'
 import { LockedHubView } from './LockedHubView'
 import { PageHeaderTabsProvider } from './PageHeaderTabs'
 import { useEntitlements } from '../lib/useEntitlements'
-import { useEdgeFade } from '../lib/useEdgeFade'
-import { useMediaQuery } from '../lib/useMediaQuery'
 import { hubRedirectTarget, lockedHubView, resolveHubView, visibleViews, type PageHub } from '../lib/pageHubs'
 
 export function PageHubView({ hub, render }: { hub: PageHub; render: Record<string, () => ReactNode> }) {
@@ -26,12 +24,6 @@ export function PageHubView({ hub, render }: { hub: PageHub; render: Record<stri
   const locked = entitlements.loading ? null : lockedHubView(hub, requested, entitlements)
   const view = locked ? locked.id : resolveHubView(hub, requested, entitlements)
   const options = locked ? hub.views.filter((v) => v === locked || views.includes(v)) : views
-  // Phone: the view picker scrolls with a fade at the edge, never a raw scrollbar (fresh-eyes 2026-11-18).
-  const fade = useEdgeFade<HTMLDivElement>(options.length)
-  // Phone: the views wrap onto a second row; the scroll strip still showed a native scrollbar
-  // and cut "Storag" at the edge (2026-11-19).
-  const wide = useMediaQuery('(min-width: 640px)', true)
-
   const select = (id: string) => {
     const next = new URLSearchParams(searchParams)
     // One view's filters (Fixes: `status`, `tab`) mean something else in the next.
@@ -41,26 +33,16 @@ export function PageHubView({ hub, render }: { hub: PageHub; render: Record<stri
     setSearchParams(next, { replace: true })
   }
 
+  // Underline tabs, like every page's sections (owner 2026-12-06: /fixes still had the boxed
+  // track). One row that swipes on a phone.
   const tabs =
-    options.length < 2 ? null : wide ? (
-      <div ref={fade.ref} className={`max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`}>
-        <SegmentedControl<string>
-          value={view}
-          options={options.map((v) => ({ id: v.id, label: v.label }))}
-          onChange={select}
-          ariaLabel={hub.title}
-          size="sm"
-          scrollable
-        />
-      </div>
-    ) : (
+    options.length < 2 ? null : (
       <SegmentedControl<string>
+        appearance="tabs"
         value={view}
         options={options.map((v) => ({ id: v.id, label: v.label }))}
         onChange={select}
         ariaLabel={hub.title}
-        size="sm"
-        wrap
       />
     )
 

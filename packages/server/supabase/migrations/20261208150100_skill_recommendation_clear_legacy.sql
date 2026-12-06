@@ -8,8 +8,10 @@
 -- a vector match (_shared/skill-recommend.ts). This keeps each old pick and clears it:
 --   recommended_skills_meta := {"path": "legacy_keyword", "skills": <old value>}
 --   recommended_skills      := []
--- Only rows with a non-empty array and NO meta (decided before the sieve) are
--- touched; a row the sieve already decided has a meta and is left alone. The
+-- Only the keyword map's defaults are touched (lead, 2026-12-06): a non-empty array, NO meta
+-- (decided before the sieve), and every pick's rationale starts with "Default recommendation for "
+-- (546 rows on 2026-12-06). A pick with its own rationale (an earlier vector match) stays shown,
+-- and a row the sieve already decided has a meta and is left alone. The
 -- precision view (skill_recommendation_outcomes) reads path = 'vector' only, so
 -- the old picks never count as recommendations either way.
 --
@@ -32,7 +34,9 @@
 -- Verify after apply:
 --   select count(*) from public.reports
 --    where recommended_skills_meta is null
---      and jsonb_typeof(recommended_skills) = 'array' and recommended_skills <> '[]'::jsonb;  -- 0
+--      and jsonb_typeof(recommended_skills) = 'array' and recommended_skills <> '[]'::jsonb
+--      and not exists (select 1 from jsonb_array_elements(recommended_skills) e
+--                       where coalesce(e ->> 'rationale', '') not like 'Default recommendation for %');  -- 0
 --   select count(*) from public.reports
 --    where recommended_skills_meta ->> 'path' = 'legacy_keyword';                         -- the before count
 -- =============================================================================
@@ -51,8 +55,12 @@ begin
     from public.reports
    where recommended_skills_meta is null
      and jsonb_typeof(recommended_skills) = 'array'
-     and recommended_skills <> '[]'::jsonb;
-  raise notice 'skill picks before the sieve, still shown: %', v_before;
+     and recommended_skills <> '[]'::jsonb
+     and not exists (
+       select 1 from jsonb_array_elements(recommended_skills) e
+        where coalesce(e ->> 'rationale', '') not like 'Default recommendation for %'
+     );
+  raise notice 'keyword-map default picks before the sieve, still shown: %', v_before;
 
   loop
     with todo as (
@@ -61,6 +69,10 @@ begin
        where recommended_skills_meta is null
          and jsonb_typeof(recommended_skills) = 'array'
          and recommended_skills <> '[]'::jsonb
+         and not exists (
+           select 1 from jsonb_array_elements(recommended_skills) e
+            where coalesce(e ->> 'rationale', '') not like 'Default recommendation for %'
+         )
        order by id
        limit 500
     )
@@ -78,9 +90,13 @@ begin
     from public.reports
    where recommended_skills_meta is null
      and jsonb_typeof(recommended_skills) = 'array'
-     and recommended_skills <> '[]'::jsonb;
+     and recommended_skills <> '[]'::jsonb
+     and not exists (
+       select 1 from jsonb_array_elements(recommended_skills) e
+        where coalesce(e ->> 'rationale', '') not like 'Default recommendation for %'
+     );
   select count(*) into v_legacy
     from public.reports
    where recommended_skills_meta ->> 'path' = 'legacy_keyword';
-  raise notice 'cleared now: %, still shown: %, kept as legacy_keyword in total: %', v_total, v_left, v_legacy;
+  raise notice 'cleared now: %, defaults still shown: %, kept as legacy_keyword in total: %', v_total, v_left, v_legacy;
 end $$;

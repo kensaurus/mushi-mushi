@@ -62,13 +62,21 @@ async function click(el: Element | null) {
     ;(el as HTMLElement).click()
   })
 }
+/** Opens the row's ⋯ menu (everything but the one recommended action lives there). */
+async function openMore() {
+  await click(q('fixes-queue-more'))
+}
 
 describe('AgentVerdictChoices', () => {
-  it('offers the decision on the row, closing as not a code bug only after asking', async () => {
+  // Owner 2026-12-06 (button hierarchy): one recommended action on the row, by the row's state; the
+  // rest in ⋯ with the destructive one last.
+  it('offers ONE recommended action, the rest in ⋯ with "Not a code bug" last; closing only after asking', async () => {
     const done = await render('needs_human')
-    const buttons = [...q('fixes-queue-decide')!.querySelectorAll('button')].map((b) => b.textContent)
-    expect(buttons).toEqual(['Not a code bug', 'It is fixed: close', 'Answer and try again'])
+    const buttons = [...q('fixes-queue-decide')!.querySelectorAll(':scope > button, :scope > span > button')].map((b) => b.textContent)
+    expect(buttons).toEqual(['Answer and try again', '⋯'])
     expect(q('fixes-queue-decide-worker')).toBeNull()
+    await openMore()
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(['It is fixed: close', 'Not a code bug'])
     await click(q('fixes-queue-decide-dismissed'))
     expect(document.body.textContent).toContain('tells its reporter')
     expect(state.calls).toEqual([])
@@ -105,6 +113,7 @@ describe('AgentVerdictChoices', () => {
   it('a commit on the default branch opens the close with the commit as the evidence', async () => {
     state.check = { state: 'on_default', message: 'Commit 9af682825 is on the default branch of acme/app.', commitUrl: 'https://github.com/acme/app/commit/9af682825', closeNote: 'commit 9af682825 on the default branch of acme/app' }
     await render('already_fixed', vi.fn(), true)
+    await openMore()
     await click(q('fixes-queue-check-commit'))
     expect(q('fixes-queue-check-result')?.textContent).toContain('is on the default branch of acme/app')
     expect((q('fixed-how') as HTMLInputElement).value).toBe('commit 9af682825 on the default branch of acme/app')
@@ -115,6 +124,7 @@ describe('AgentVerdictChoices', () => {
   it('a commit it cannot confirm says why and closes nothing', async () => {
     state.check = { state: 'no_github', message: 'No GitHub repository is connected to this app.', commitUrl: null, closeNote: null }
     await render('already_fixed', vi.fn(), true)
+    await openMore()
     await click(q('fixes-queue-check-commit'))
     expect(q('fixes-queue-check-result')?.textContent).toBe('No GitHub repository is connected to this app.')
     expect(q('fixed-how')).toBeNull()
@@ -123,9 +133,16 @@ describe('AgentVerdictChoices', () => {
 
   it('"Check this commit" only on an already-fixed verdict on the report page', async () => {
     await render('already_fixed')
+    await openMore()
     expect(q('fixes-queue-check-commit')).toBeNull()
+    await openMore()
     await render('needs_human', vi.fn(), true)
+    await openMore()
     expect(q('fixes-queue-check-commit')).toBeNull()
+    await openMore()
+    await render('already_fixed', vi.fn(), true)
+    await openMore()
+    expect(q('fixes-queue-check-commit')).not.toBeNull()
   })
 
   // Live 2026-12-05: the agent asked for an approved version and a test path; the row had nowhere to answer.

@@ -53,7 +53,7 @@ export function ApprovalsPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-approvals">
       <PageHeaderBar
         title="Waiting for your OK"
-        description="A coding agent or script asked Mushi to merge a fix or start one. Nothing happens until you approve it here."
+        description="Merges and fixes an agent asked for. Nothing happens until you approve it here."
         helpTitle="About approvals"
         helpWhatIsIt="An API key can ask Mushi to merge a fix's pull request or to start a fix. It cannot make it happen: a project member approves or declines each request here."
         helpUseCases={[

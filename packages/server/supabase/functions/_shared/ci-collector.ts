@@ -53,6 +53,7 @@ import {
   listRunsByStatus,
   pullRequestDocsOnly,
   listRunsUpdatedSince,
+  latestCompletedRunOn,
   repoFullName,
   runnerRowsFromList,
   type CiGithub,
@@ -125,11 +126,13 @@ interface RepoBinding {
   projectId: string
   repo: string
   installationId: number | null
+  /** project_repos.default_branch; null when not recorded (read as main). */
+  defaultBranch?: string | null
 }
 
 /** Every distinct (project, owner/repo) bound in project_repos, optionally only some projects. */
 export async function boundRepos(db: Db, projectIds?: readonly string[]): Promise<RepoBinding[]> {
-  let q = db.from('project_repos').select('project_id, repo_url, github_app_installation_id')
+  let q = db.from('project_repos').select('project_id, repo_url, github_app_installation_id, default_branch')
   if (projectIds) {
     if (projectIds.length === 0) return []
     q = q.in('project_id', projectIds)
@@ -138,14 +141,14 @@ export async function boundRepos(db: Db, projectIds?: readonly string[]): Promis
   if (error) throw new Error(`project_repos read failed: ${error.message}`)
   const seen = new Set<string>()
   const out: RepoBinding[] = []
-  for (const r of (data ?? []) as Array<{ project_id: string; repo_url: string | null; github_app_installation_id: unknown }>) {
+  for (const r of (data ?? []) as Array<{ project_id: string; repo_url: string | null; github_app_installation_id: unknown; default_branch?: string | null }>) {
     const repo = repoFullName(r.repo_url)
     if (!repo) continue
     const key = `${r.project_id}|${repo.toLowerCase()}`
     if (seen.has(key)) continue
     seen.add(key)
     const inst = Number(r.github_app_installation_id)
-    out.push({ projectId: r.project_id, repo, installationId: Number.isSafeInteger(inst) && inst > 0 ? inst : null })
+    out.push({ projectId: r.project_id, repo, installationId: Number.isSafeInteger(inst) && inst > 0 ? inst : null, defaultBranch: r.default_branch ?? null })
   }
   return out
 }
@@ -209,6 +212,16 @@ async function collectRepo(
     if (res.status !== 200 || !res.body) return { jobs: 'unknown', stored: 0, error: `runs ${res.status}` }
     jobsState = 'ok'
     runs = res.body
+    // J4 (user-walk 2026-12-06): the first time a repo is collected, its default branch's last
+    // result may be older than the 2-hour window (a run 9 h before the repo was connected), and
+    // Home said "No CI run on main in the last 30 days". One extra call reads it.
+    const branch = binding.defaultBranch || 'main'
+    const firstTime = !prior?.checkedAt
+    const hasBranchResult = runs.some((r) => r.status === 'completed' && r.head_branch === branch)
+    if (firstTime && !hasBranchResult && gh.budget.remaining > 0) {
+      const last = await latestCompletedRunOn(gh, binding.repo, branch)
+      if (last.status === 200 && last.body && !runs.some((r) => r.id === last.body!.id)) runs = [...runs, last.body]
+    }
   } else {
     const seen = new Set<number>()
     for (const status of ['queued', 'in_progress', 'completed'] as const) {

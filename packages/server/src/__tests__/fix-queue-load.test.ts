@@ -6,13 +6,23 @@
  *          Now an unmerged attempt from before the window whose bug is still open is read too;
  *          a decided one (merged, fixed, dismissed) keeps the 30-day limit.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as typeof globalThis & { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno ??= {
   env: { get: (key: string) => process.env[key] },
 }
 
-const { loadFixQueue } = await import('../../supabase/functions/_shared/fix-queue-load.ts')
+const routeState = vi.hoisted(() => ({ db: null as unknown, ids: [] as string[] }))
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => routeState.db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
+  jwtAuth: async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+    c.set('userId', 'u1')
+    await next()
+  },
+}))
+vi.mock('../../supabase/functions/api/shared.ts', () => ({ enumerateAccessibleProjectIds: async () => routeState.ids }))
+
+const { loadFixQueue, loadFixQueues } = await import('../../supabase/functions/_shared/fix-queue-load.ts')
 
 type Row = Record<string, unknown>
 
@@ -186,5 +196,50 @@ describe('loadFixQueue: one row per combined pull request (release flag needs_yo
     const q = await loadFixQueue(fakeDb(combinedTables(1)), P, { now: NOW })
     expect(q.counts.needs_you).toBe(3)
     expect(q.needs_you.filter((r) => r.from_person).map((r) => r.report_id)).toEqual([M2])
+  })
+})
+
+// r9 (lead): the app switcher shows each app's Needs-you count, from one batch with the sidebar's rule.
+describe('loadFixQueues and GET /v1/admin/needs-you/counts', () => {
+  const Q = '10000000-0000-4000-8000-000000000002'
+  const twoApps = () => {
+    const t = tables()
+    const moved = (r: Row) => ({ ...r, id: String(r.id).replace(/^2/, '4'), project_id: Q })
+    const movedAttempt = (a: Row) => ({ ...a, id: String(a.id).replace(/^3/, '5'), report_id: String(a.report_id).replace(/^2/, '4'), project_id: Q })
+    // App Q: the same open, failed fix twice over, so its count differs from P's.
+    const extra = { ...t.reports[0]!, id: '40000000-0000-4000-8000-000000000009', project_id: Q }
+    const extraAttempt = { ...t.fix_attempts[0]!, id: '50000000-0000-4000-8000-000000000009', report_id: extra.id, project_id: Q }
+    return {
+      ...t,
+      reports: [...t.reports, ...t.reports.map(moved), extra],
+      fix_attempts: [...t.fix_attempts, ...t.fix_attempts.map(movedAttempt), extraAttempt],
+      projects: [...t.projects, { id: Q, organization_id: ORG }],
+    }
+  }
+
+  it("each app's count from the batch equals its own queue's (what the sidebar and nav-meta read)", async () => {
+    const db = fakeDb(twoApps())
+    const batch = await loadFixQueues(db, [P, Q], { now: NOW, countsOnly: true })
+    const p = await loadFixQueue(db, P, { now: NOW, countsOnly: true })
+    const q = await loadFixQueue(db, Q, { now: NOW, countsOnly: true })
+    expect(batch.get(P)!.counts.needs_you).toBe(p.counts.needs_you)
+    expect(batch.get(Q)!.counts.needs_you).toBe(q.counts.needs_you)
+    expect([p.counts.needs_you, q.counts.needs_you]).toEqual([1, 2])
+  })
+
+  it('the route returns every accessible app with its count', async () => {
+    const { Hono } = await import('hono')
+    const { registerNeedsYouCountsRoutes } = await import('../../supabase/functions/api/routes/needs-you-counts.ts')
+    const app = new Hono()
+    registerNeedsYouCountsRoutes(app as never)
+    routeState.db = fakeDb(twoApps())
+    routeState.ids = [P, Q]
+    const res = await app.request('/v1/admin/needs-you/counts')
+    const body = (await res.json()) as { data: { counts: Record<string, number> } }
+    expect(res.status).toBe(200)
+    // NOW is fixed in the loader tests; the route uses the real clock, so compare with the loader at that clock.
+    const p = await loadFixQueue(fakeDb(twoApps()), P, { countsOnly: true })
+    const q = await loadFixQueue(fakeDb(twoApps()), Q, { countsOnly: true })
+    expect(body.data.counts).toEqual({ [P]: p.counts.needs_you, [Q]: q.counts.needs_you })
   })
 })

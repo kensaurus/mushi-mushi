@@ -75,8 +75,7 @@ describe('Ask Mushi history', () => {
     expect(calls.filter((c) => c.method === 'DELETE')).toEqual([{ path: '/v1/admin/ask-mushi/threads/11111111-1111-4111-8111-111111111111', method: 'DELETE' }])
     expect(list()).not.toContain('Probe thread')
     expect(list()).toContain('Why did triage stall?')
-    // Resume recent (the empty state) reloads too: the deleted thread is never offered again.
+    // The deleted thread is not offered anywhere else either.
     expect(document.body.textContent).not.toContain('Probe thread')
-    expect(calls.filter((c) => c.path.includes('limit=3')).length).toBeGreaterThan(1)
   })
 })

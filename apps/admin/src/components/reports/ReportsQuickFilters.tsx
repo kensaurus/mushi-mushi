@@ -65,7 +65,8 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
     void load()
   }, [load])
 
-  useRealtimeReload(['reports'], load, { debounceMs: 1000 })
+  // useActiveProjectSignal is the open app's id ('' when none), with no router needed.
+  useRealtimeReload(['reports'], load, { debounceMs: 1000, projectId: scope === 'project' ? activeProjectSignal || null : null })
 
   const sevScope = severityChipScope(status, stats)
 

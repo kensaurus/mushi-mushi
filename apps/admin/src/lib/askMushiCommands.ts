@@ -17,8 +17,10 @@ import type { AskMushiIntent } from './askMushiTypes'
 type SlashEffect =
   /** Prepend an instruction to the user's text and submit. */
   | { kind: 'prepend'; text: string; intent?: AskMushiIntent }
-  /** Locally clear the conversation (start a new thread). */
-  | { kind: 'local'; action: 'clear' | 'help' }
+  /** A local action: start a new thread, list the commands, or open past threads. */
+  | { kind: 'local'; action: 'clear' | 'help' | 'history' }
+  /** One of the page's own actions (reload, export…), offered in the "/" menu (owner 2026-12-06). */
+  | { kind: 'page'; run: () => void }
 
 export interface SlashCommand {
   /** Token typed by the user, including the leading slash. */
@@ -105,6 +107,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     effect: { kind: 'local', action: 'clear' },
   },
   {
+    command: '/history',
+    label: 'Past chats',
+    hint: 'Open your earlier threads on this page.',
+    aliases: ['threads', 'resume', 'recent'],
+    effect: { kind: 'local', action: 'history' },
+  },
+  {
     command: '/help',
     label: 'List commands',
     hint: 'Show every slash command without sending a message.',
@@ -142,12 +151,27 @@ export function detectComposerToken(text: string, caret: number): ComposerToken 
  * Aliases match too — e.g. `summarise` matches `/tldr`. Used by the cmdk
  * popover; cmdk does its own fuzzy ranking on top.
  */
-export function filterSlashCommands(query: string): SlashCommand[] {
+export function filterSlashCommands(query: string, pageCommands: readonly SlashCommand[] = []): SlashCommand[] {
   const q = query.trim().toLowerCase().replace(/^\//, '')
-  if (q.length === 0) return [...SLASH_COMMANDS]
-  return SLASH_COMMANDS.filter((c) => {
+  // The page's own actions come first: they are what this page can do right now.
+  const all = [...pageCommands, ...SLASH_COMMANDS]
+  if (q.length === 0) return all
+  return all.filter((c) => {
     const naked = c.command.replace(/^\//, '')
     if (naked.includes(q)) return true
     return (c.aliases ?? []).some((a) => a.toLowerCase().includes(q))
   })
+}
+
+/** A page action (Ask Mushi context) as a "/" command: `/reload-reports` runs it, nothing is sent. */
+export function pageActionCommands(
+  actions: ReadonlyArray<{ id: string; label: string; hint?: string; run: () => void }>,
+): SlashCommand[] {
+  return actions.map((a) => ({
+    command: `/${a.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || a.id}`,
+    label: a.label,
+    hint: a.hint ?? 'Runs on this page. Nothing is sent to the AI.',
+    aliases: [a.id],
+    effect: { kind: 'page', run: a.run },
+  }))
 }

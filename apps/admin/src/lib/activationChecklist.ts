@@ -16,6 +16,8 @@ export interface ActivationStepsPayload {
   a3: { done: boolean; at: string | null }
   complete: boolean
   next: ActivationStepId | null
+  /** While A2 is open: the account's bug-button reports, all its own (server, J6). */
+  a2OwnReports?: number
 }
 
 interface StepCopy {
@@ -34,7 +36,7 @@ const STEPS: readonly StepCopy[] = [
 ]
 
 export interface ActivationChecklistView {
-  rows: Array<{ id: ActivationStepId; label: string; done: boolean }>
+  rows: Array<{ id: ActivationStepId; label: string; done: boolean; why?: string }>
   doneCount: number
   /** The one action: the next open step's. */
   next: { id: ActivationStepId; label: string; to: string }
@@ -45,12 +47,22 @@ export interface ActivationChecklistView {
  * server, a failed read), all three done, or another "do this next" already
  * on the page.
  */
+/**
+ * Why an open step is still open when it looks done (J6, user-walk 2026-12-06): eight reports in,
+ * yet "Get a bug report from one of your users" not done. They were the owner's own.
+ */
+function whyNotDone(id: ActivationStepId, steps: ActivationStepsPayload): string | undefined {
+  if (id !== 'a2' || steps.a2?.done || !steps.a2OwnReports) return undefined
+  const n = steps.a2OwnReports
+  return `Your ${n === 1 ? 'report' : `${n} reports`} came from you or from localhost, so ${n === 1 ? 'it does not' : "they don't"} count. Share the app and ask someone to tap the bug button.`
+}
+
 export function activationChecklist(
   steps: ActivationStepsPayload | null | undefined,
   opts: { otherNextStepShown: boolean },
 ): ActivationChecklistView | null {
   if (!steps || steps.complete || opts.otherNextStepShown) return null
-  const rows = STEPS.map((s) => ({ id: s.id, label: s.label, done: Boolean(steps[s.id]?.done) }))
+  const rows = STEPS.map((s) => ({ id: s.id, label: s.label, done: Boolean(steps[s.id]?.done), why: whyNotDone(s.id, steps) }))
   const nextCopy = STEPS.find((s) => s.id === steps.next) ?? STEPS.find((s) => !steps[s.id]?.done)
   if (!nextCopy) return null
   return {

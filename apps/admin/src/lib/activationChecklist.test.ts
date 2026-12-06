@@ -49,3 +49,25 @@ describe('activationChecklist', () => {
     expect(activationChecklist(undefined, { otherNextStepShown: false })).toBeNull()
   })
 })
+
+// J6 (user-walk 2026-12-06): 8 reports in, yet "Get a bug report from one of your users" open.
+describe('why a first step is still open', () => {
+  const a2Open: ActivationStepsPayload = {
+    a1: { done: true, at: '2026-12-06T00:00:00Z' },
+    a2: { done: false, at: null },
+    a3: { done: false, at: null },
+    complete: false,
+    next: 'a2',
+  }
+  it('says the reports were the owner\'s own, with the count', () => {
+    const view = activationChecklist({ ...a2Open, a2OwnReports: 8 }, { otherNextStepShown: false })!
+    expect(view.rows.find((r) => r.id === 'a2')!.why).toBe(
+      "Your 8 reports came from you or from localhost, so they don't count. Share the app and ask someone to tap the bug button.",
+    )
+  })
+  it('says nothing when there are no reports, or the step is done', () => {
+    expect(activationChecklist(a2Open, { otherNextStepShown: false })!.rows.find((r) => r.id === 'a2')!.why).toBeUndefined()
+    const a2Done = { ...a2Open, a2: { done: true, at: '2026-12-06T01:00:00Z' }, next: 'a3' as const, a2OwnReports: 8 }
+    expect(activationChecklist(a2Done, { otherNextStepShown: false })!.rows.find((r) => r.id === 'a2')!.why).toBeUndefined()
+  })
+})

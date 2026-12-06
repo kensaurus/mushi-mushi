@@ -18,6 +18,173 @@
       ]
     },
     {
+      "id": "2026-12-10-who-writes-fixes",
+      "date": "2026-12-10",
+      "title": "Choose who writes an app's fixes",
+      "summary": "Settings and Spend credits now choose the coding agent that writes an app's fixes: Mushi Mushi's fixer, Cursor or GitHub's agent. Fixers also search the code for the requests that failed in a report.",
+      "upgrade": {
+        "change": "Settings > General > Fixes (once fixes are on) and Spend credits have \"Who writes the fixes\" (owners and admins; audited). Start a fix and Answer and try again use it; a Retry can still pick its own agent. A stop where the agent said it needs a person can now be retried with another agent. The Cursor card on Integrations reads connected when a Cursor key in AI keys serves the app. Home no longer says an app has no Cursor key when its key fixes when asked. Fixers search the code for the paths of a report's failed requests, the AI review sees them, and Before and After shows when a merged PR merged.",
+        "default": "unchanged",
+        "turnOff": "Pick Mushi Mushi's fixer again in Settings > General > Fixes; nothing else changes until you choose."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Choose who writes an app's fixes on Settings or Spend credits."
+        },
+        {
+          "tone": "fix",
+          "text": "A \"needs a person\" stop can be retried with another agent."
+        },
+        {
+          "tone": "fix",
+          "text": "The Cursor card and Home read the Cursor key in AI keys."
+        },
+        {
+          "tone": "fix",
+          "text": "Fixers search for the report's failed requests; the AI review sees them."
+        },
+        {
+          "tone": "fix",
+          "text": "Before and After shows when a merged PR merged, not when it opened."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-10-only-listed-reports-close",
+      "date": "2026-12-10",
+      "title": "A batch closes only the reports it lists",
+      "summary": "A pull request that lists its reports with \"Mushi report: <id>\" lines now closes only those. You can say why when you reopen a bug, and mark a bug as waiting on the owner so Mushi stops retrying it.",
+      "upgrade": {
+        "change": "A merged pull request with \"Mushi report: <id>\" lines closes only the reports on those lines: carrying a combined fix's commits, naming its number, or mentioning a short report id in a sentence no longer closes a report it leaves out. Every report closed when a fix ships now records how it closed and which pull request shipped it. Reopen asks for an optional reason, kept as a team note. A new \"Waiting on the owner\" control on a report stops automatic fixes and lane pickups for that one bug until you clear it.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: a pull request without \"Mushi report:\" lines is read as before, and \"Waiting on the owner\" is only set by a person."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A batch pull request closes only the reports it lists on \"Mushi report:\" lines."
+        },
+        {
+          "tone": "feature",
+          "text": "Reopen takes an optional reason; a bug can wait on the owner without retries."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-10-outside-fix-prs",
+      "date": "2026-12-10",
+      "title": "Your own pull request can be a report's fix",
+      "summary": "A pull request you open yourself, from Copy fix prompt or by hand, now links to its report when its description has the line \"Mushi report: <id>\". Fix agents also see the whole function around a hit in a long file.",
+      "upgrade": {
+        "change": "Copy fix prompt now asks for the line \"Mushi report: <id>\" (it said \"Fixes Mushi report <id>\", which never linked). For apps in early access, a pull request from a branch of the same repository with that line, for an open report that has no fix running, becomes the report's fix: Mushi follows its checks and merge, and the report closes as fixed when it ships. Pull requests from forks are never linked. Fix agents now get each hit in a long file with its whole enclosing function (up to 200 lines), not 30 lines either side.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: your pull requests stay unlinked, as before."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Copy fix prompt asks for the exact line that links a pull request to its report."
+        },
+        {
+          "tone": "feature",
+          "text": "Early access: a pull request you open yourself with \"Mushi report: <id>\" becomes that report's fix."
+        },
+        {
+          "tone": "fix",
+          "text": "Fix agents see the whole function around a hit in a long file, so a fix no longer stops at \"the code is cut off\"."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-10-load-freeze-heavy-actions",
+      "date": "2026-12-10",
+      "title": "Heavy actions pause during a load freeze",
+      "summary": "While the Mushi operator's load freeze is on, Scan now, the Supabase data check, Retry indexing now and the bulk re-runs of diagnosis say \"Paused while Mushi is under a load freeze\" and start nothing. The repo scan also reads your files in small batches instead of all at once.",
+      "upgrade": {
+        "change": "Self-hosters: while automation_switches.load_frozen is on, POST …/ai-scan/scan, …/security-check/scan and …/verify, …/codebase/sweep, /v1/admin/queue/flush-queued and /v1/admin/queue/recover answer 423 LOAD_FROZEN. If the switch cannot be read they run as before. The GitHub repo scan reads at most 40 files or 2 MB at a time; its findings are unchanged.",
+        "default": "safer",
+        "turnOff": "Lift the load freeze in Health > Safety stops (operator only)."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Scans, checks, re-indexing and bulk re-runs wait while the load freeze is on, and say why."
+        },
+        {
+          "tone": "fix",
+          "text": "The repo scan holds one small batch of file text at a time."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-10-failed-not-stuck",
+      "date": "2026-12-10",
+      "title": "A failed fix reads failed, and an app with no live site has no deploy step",
+      "summary": "Release stations on Home and Fixes say \"N failed\" for a fix run that ended without a pull request, instead of counting it as stuck. An app marked as having no live site shows one \"Fixes merged\" station, with no \"not deployed yet\" count.",
+      "upgrade": {
+        "change": "A fix run that ended without a PR (an agent error or verdict) now counts as failed, not stuck, on Home and Fixes; it still shows in Needs you. For an app marked \"No live site\", Release shows Fixes merged (no live site) and Needs you no longer asks about merged fixes that were never deployed.",
+        "default": "unchanged",
+        "turnOff": "Mark the app as having a live site on Home to show the deploy step again."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Release stations say \"N failed\" for failed fix runs, apart from stuck work."
+        },
+        {
+          "tone": "fix",
+          "text": "An app with no live site has no \"Merged, not deployed yet\" count."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-setup-gaps-counted",
+      "date": "2026-12-09",
+      "title": "Mushi's check says plainly when your app's setup kept it from checking, and counts it",
+      "summary": "When a pull request changes screens and no serve command is set, or changes database permissions and there is no recent Security scan, Mushi's check now says \"Not checked\", why, and links to the setup step. Mushi also counts, per app, how often screens and policies were really checked, so a setup gap stays visible.",
+      "upgrade": {
+        "change": "Ships to apps that chose \"Get Mushi changes first\". With no serve command, the Screens item read \"not set up\" and the check could read OK; it now reads \"Screens not compared: no serve command set for this app\", links to the setting, and leaves the check Neutral. With no recent Security scan, the Policies item linked nowhere and stopped a merge in Block; it now links to Security and leaves the check Neutral, so this setup gap no longer blocks a merge by itself. A hold, a failed or timed-out capture, a fork, a scan Mushi could not read and an incomplete file list still block. Other apps see no change.",
+        "default": "opt-in",
+        "turnOff": "Set a serve command (Fixes, All attempts, Fix screens) and run a Security scan so both are checked, or set the app back from \"Get Mushi changes first\" in Settings."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A missing serve command no longer lets Mushi's check read OK: it says Not checked, why, and links to the setting."
+        },
+        {
+          "tone": "feature",
+          "text": "Screens and policies coverage: Mushi counts per app how many pull requests had their screens and permission changes really checked."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-mushi-check-false-alarms",
+      "date": "2026-12-09",
+      "title": "Fewer false holds from the Mushi check",
+      "summary": "Five holds the Mushi check gave on a release that were not real problems no longer fire, and each still fires on the real thing.",
+      "upgrade": {
+        "change": "Design rules: a control removed whole, or a name on a plain div or span wrapper, is not a lost screen-reader name. Destructive actions: SQL words inside a pattern handed to RegExp are not SQL that runs. Content facts: class names and comments in code are not facts. Policies: grants only to the service role, and changes to objects the same pull request creates, need no scan; a scan made before policy references were recorded says so instead of 'no scan'.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: each rule still holds the real case (a name taken off a kept button, SQL sent to the database, a changed price, a revoke from signed-in users on an existing table)."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Mushi check, Design rules: removing a whole control, or a name on a plain wrapper, is no longer read as a lost screen-reader name."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check, Destructive actions and Content facts: SQL words in a RegExp pattern, class names and code comments no longer hold a pull request."
+        },
+        {
+          "tone": "fix",
+          "text": "Mushi check, Policies: service-role grants and objects new in the pull request pass; an old scan without policy references is named as such."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-image-probe-shapes",
       "date": "2026-12-09",
       "title": "The image probe sees every way a reply can show an image",
@@ -39,6 +206,27 @@
         {
           "tone": "fix",
           "text": "The image probes go first, and a probe stopped by the app's own quota (HTTP 402 or 429) says so."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-fold-quality",
+      "date": "2026-12-09",
+      "title": "A pull request that folds in Mushi fixes gets their quality check",
+      "summary": "When a pull request carries several Mushi fixes (its description lists them as \"Mushi report\" lines), Mushi's check now holds it while any of those fixes failed Mushi's quality check and no owner approved it, the same check each fix gets when it merges on its own.",
+      "upgrade": {
+        "change": "Ships to apps that chose \"Get Mushi changes first\": the Folded fixes item of Mushi's check says Needs you while a folded fix's quality check said hold or asked a person and nobody approved it. A \"Resolved\" line in the description does not clear it; an owner's approval does. Other apps see no change.",
+        "default": "safer",
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings, approve the fix's quality check with a reason, or press Override with a reason on the pull request's check."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Folded fixes: a fix the quality check held stops the pull request that folds it in until an owner approves it, so fixes merged together are checked like fixes merged one by one."
+        },
+        {
+          "tone": "fix",
+          "text": "Who decided a fix: a decision made in a console driven by a browser automation tool, or one whose browser signals conflict, is never counted as a person's."
         }
       ]
     },

@@ -106,7 +106,10 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
         .limit(1)
     : Promise.resolve({ data: [] as unknown[], error: null })
 
-  const [ownSources, ownLocal, ownMember, outside, merged, viewed] = await Promise.all([
+  // J6: every bug-button report, for "your N reports came from you or from localhost" while A2 is open.
+  const allReportsQ = db.from('reports').select('id', { count: 'exact', head: true }).in('project_id', projectIds).in('source', [...END_USER_REPORT_SOURCES])
+
+  const [ownSources, ownLocal, ownMember, outside, merged, viewed, allReports] = await Promise.all([
     diagnosed().in('custom_metadata->>source', [...OWN_REPORT_SOURCES]).order('created_at', { ascending: true }).limit(STEP_ROWS),
     diagnosed()
       .in('source', [...END_USER_REPORT_SOURCES])
@@ -127,6 +130,7 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
       .order('shipped_at', { ascending: true })
       .limit(1),
     checkViewed,
+    allReportsQ,
   ])
   must(ownSources, 'own reports')
   must(ownLocal, 'local reports')
@@ -134,7 +138,7 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
   must(outside, 'outside reports')
   must(merged, 'merged fixes')
 
-  return computeActivationSteps({
+  const steps = computeActivationSteps({
     ownReports: [...toRows(ownSources.data, true), ...toRows(ownLocal.data, true), ...toRows(ownMember.data, true)],
     outsideReports: toRows(outside.data, false),
     firstMergedAt: ((merged.data ?? []) as Array<{ merged_at: string | null }>)[0]?.merged_at ?? null,
@@ -142,6 +146,9 @@ export async function loadActivationSteps(db: Db, organizationId: string): Promi
     // Optional signal: a failed read leaves A1 to the reports, never fails Home.
     ownCheckViewedAt: viewed.error ? null : (((viewed.data ?? []) as Array<{ ts: string | null }>)[0]?.ts ?? null),
   })
+  // A failed count only costs the explanation, never the steps.
+  const own = allReports.error ? 0 : allReports.count ?? 0
+  return !steps.a2.done && own > 0 ? { ...steps, a2OwnReports: own } : steps
 }
 
 /** Accounts read for the operator median; Growth only looks back 30 days. */

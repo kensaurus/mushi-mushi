@@ -305,19 +305,6 @@ export function exploreTabOverlay(
   return { posture: 'clear', metric: 'Ready' }
 }
 
-/** Skills pipeline mode overlay. */
-export function skillsModeOverlay(
-  modeId: string,
-  stats: { activeRuns: number; failedRuns: number; awaitingCheckin: number; topPriority: string },
-): WorkflowStageOverlay {
-  if (modeId === 'cloud') {
-    if (stats.failedRuns > 0) return { posture: 'danger', metric: `${stats.failedRuns} failed` }
-    if (stats.activeRuns > 0) return { posture: 'info', metric: `${stats.activeRuns} running` }
-    if (stats.awaitingCheckin > 0) return { posture: 'open', metric: `${stats.awaitingCheckin} waiting` }
-  }
-  return { posture: 'clear', metric: 'Ready' }
-}
-
 /** Rewards economy concept overlay — static unless economy has open config gaps. */
 export function rewardsConceptOverlay(
   conceptId: string,

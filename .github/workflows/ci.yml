@@ -383,10 +383,10 @@ jobs:
       # docs/execplans/knip-baseline/. Lower them as findings are paid down;
       # never raise them to get a red run green.
       - name: Check dead code (knip, production)
-        run: pnpm exec knip --production --max-issues 40
+        run: pnpm exec knip --production --max-issues 35
 
       - name: Check dead code (knip, default + config hints)
-        run: pnpm exec knip --max-issues 29 --treat-config-hints-as-errors
+        run: pnpm exec knip --max-issues 24 --treat-config-hints-as-errors
 
       - name: Check debug residue and suppression ratchet
         # console.(log|debug|warn), @ts-ignore/@ts-expect-error, eslint-disable
@@ -551,6 +551,12 @@ jobs:
         # Annotate the offending line with `-- migration-check: allow-destructive`
         # (with a comment explaining why) to bypass the gate intentionally.
         run: node scripts/check-destructive-migrations.mjs
+
+      - name: Check dropped columns say how their storage comes back
+        # DROP COLUMN frees nothing until rows are rewritten: the 2026-11-11 drop of
+        # project_codebase_files.embedding left 825 MB of TOAST behind for weeks.
+        # Every DROP COLUMN after 2026-12-06 needs a `-- reclaim: <how>` line.
+        run: node scripts/check-dropped-column-reclaim.mjs
 
       - name: Check JSX unicode escapes
         # Regression guard for the 2026-04-23 InboxPage bug: a `\uXXXX`

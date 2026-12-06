@@ -4,7 +4,7 @@
  *          URL-driven tabs (Overview / Breakdown / Raw log).
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { usePageCopy } from '../lib/copy'
@@ -12,7 +12,6 @@ import { useCostUx, resolveQuickCostTab } from '../lib/costModeUx'
 import { useQuickstartLandingTab } from '../lib/useQuickstartTab'
 import { usePageData } from '../lib/usePageData'
 import { usePublishPageContext } from '../lib/pageContext'
-import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { NextStep } from '../components/NextStep'
 import { PageLoadError } from '../components/PageLoadError'
@@ -127,7 +126,12 @@ export function CostPage() {
     reloadSummary()
   }, [reloadStats, reloadSummary])
 
-  useRealtimeReload(['llm_invocations'], reloadAll)
+  // Every model call wrote a realtime event to every open Spend page (P1.10, prod on Small
+  // compute). Spend is read, not watched: it refreshes when you come back to the tab.
+  useEffect(() => {
+    window.addEventListener('focus', reloadAll)
+    return () => window.removeEventListener('focus', reloadAll)
+  }, [reloadAll])
 
   const setActive = useCallback(
     (id: CostTabId) => {
@@ -335,7 +339,7 @@ export function CostPage() {
       />
 
       {!ux.hideTabs && (
-      <SegmentedControl
+      <SegmentedControl appearance="tabs"
         value={active}
         onChange={setActive}
         options={tabOptions}

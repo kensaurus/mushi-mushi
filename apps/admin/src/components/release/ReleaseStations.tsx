@@ -28,6 +28,17 @@ function stuckLabel(s: Pick<ReleaseStation, 'count' | 'stuck'>): string {
   return s.stuck >= s.count ? 'all stuck' : `${s.stuck} stuck`
 }
 
+/** A fix run that ended without a PR is failed, not stuck work (J8b): its own word beside "stuck". */
+function failedLabel(n: number): string {
+  return `${n} failed`
+}
+
+/** "2 stuck · 1 failed", or one of them, or nothing. */
+function attentionLabel(s: Pick<ReleaseStation, 'count' | 'stuck' | 'failed'>): string {
+  const failed = s.failed ?? 0
+  return [s.stuck > 0 ? stuckLabel(s) : null, failed > 0 ? failedLabel(failed) : null].filter(Boolean).join(' · ')
+}
+
 /**
  * `stuckHref`: where a station with stuck items opens ("What's stuck", lib/stuckCauses.ts
  * stuckViewHref), so "3 stuck" lands on the causes and their one-click fixes.
@@ -35,17 +46,19 @@ function stuckLabel(s: Pick<ReleaseStation, 'count' | 'stuck'>): string {
 export function ReleaseStations({ stations, href, stuckHref, testId = 'home-release-stations' }: { stations: ReleaseStation[]; href: string; stuckHref?: string; testId?: string }) {
   return (
     <ol className="flex flex-wrap gap-x-5 gap-y-1.5" aria-label="Fixes on their way to a release" data-testid={testId}>
-      {stations.map((s) => (
+      {stations.map((s) => {
+        const attention = attentionLabel(s)
+        return (
         // One line per station (2026-11-16, owner: keep it dense): the count,
         // then the name and how many are stuck. The tall circles-on-a-track
         // took 80px for five numbers. Stations wrap on narrow screens.
         <li key={s.id} className="flex items-center gap-1.5">
           <Link
             to={s.stuck > 0 && stuckHref ? stuckHref : href}
-            aria-label={`${s.label}: ${s.count}${s.stuck ? `, ${stuckLabel(s)}` : ''}`}
+            aria-label={`${s.label}: ${s.count}${attention ? `, ${attention}` : ''}`}
             // An outlined number on the panel colour; the edge and ink carry the state, never a tint (ADR 0077).
             className={`flex h-6 min-w-6 max-sm:h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${
-              s.stuck > 0
+              attention
                 ? 'border-danger-edge text-danger-foreground'
                 : s.count === 0
                   ? 'border-edge-subtle text-fg-faint'
@@ -58,10 +71,11 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
           </Link>
           <span className="leading-tight">
             <span className="block whitespace-nowrap text-2xs font-medium text-fg-secondary">{s.label}</span>
-            {s.stuck > 0 && <span className="block whitespace-nowrap text-2xs font-semibold text-danger-foreground">{stuckLabel(s)}</span>}
+            {attention && <span className="block whitespace-nowrap text-2xs font-semibold text-danger-foreground">{attention}</span>}
           </span>
         </li>
-      ))}
+        )
+      })}
     </ol>
   )
 }

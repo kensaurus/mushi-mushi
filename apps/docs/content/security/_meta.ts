@@ -1,5 +1,6 @@
 export default {
   index: 'Overview',
+  trust: 'Trust',
   'for-teams': 'Security for teams',
   'what-leaves-the-browser': 'What leaves the browser',
   identity: 'Sign-in and roles',

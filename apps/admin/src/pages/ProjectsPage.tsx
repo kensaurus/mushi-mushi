@@ -688,7 +688,7 @@ export function ProjectsPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl
+        <SegmentedControl appearance="tabs"
           value={activeTab}
           onChange={setTab}
           options={tabOptions}

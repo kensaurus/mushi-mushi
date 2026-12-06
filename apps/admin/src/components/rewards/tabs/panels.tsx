@@ -190,7 +190,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
   useRealtimeReload(
     ['end_user_activity', 'end_user_points'],
     () => { reload(); reloadFeed() },
-    { debounceMs: 2_000 },
+    { debounceMs: 2_000, projectId },
   )
 
   if (loading) return <TableSkeleton rows={3} />

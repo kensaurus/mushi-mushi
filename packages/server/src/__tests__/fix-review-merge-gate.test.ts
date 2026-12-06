@@ -955,6 +955,29 @@ describe('a service merge of a PR that weakens tests (ADR 0083)', () => {
     expect(out).toMatchObject({ ok: false, code: 'MEMBER_REFUSED', refused: [{ prNumber: 195 }] })
     expect(mocks.merge).not.toHaveBeenCalled()
   })
+
+  it('refuses a train whose head CI failed or is still running, though something tested it, and merges it once green', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ verdict: 'merge' })] })
+    const { gatedTrainMerge } = await import('../../supabase/functions/_shared/gated-merge.ts')
+    const train = {
+      projectId: P,
+      token: 'gh-token',
+      ref: { owner: 'acme', repo: 'app' },
+      trainPr: 300,
+      trainHeadSha: 'trainsha',
+      members: [{ prNumber: 195, fixAttemptId: FIX, headSha: 'sha1' }],
+    } as never
+    mocks.checks.mockResolvedValue({ runs: [{ name: 'test', status: 'completed', conclusion: 'failure' }], statuses: [] })
+    expect(await gatedTrainMerge(db as never, train)).toMatchObject({ ok: false, code: 'CI_FAILED', refused: [] })
+    mocks.checks.mockResolvedValue({ runs: [{ name: 'test', status: 'in_progress', conclusion: null }], statuses: [] })
+    expect(await gatedTrainMerge(db as never, train)).toMatchObject({ ok: false, code: 'CI_PENDING', refused: [] })
+    expect(mocks.merge).not.toHaveBeenCalled()
+    expect(mocks.checks.mock.calls.every((c) => c[2] === 'trainsha')).toBe(true)
+    mocks.checks.mockResolvedValue(GREEN_CI)
+    expect(await gatedTrainMerge(db as never, train)).toMatchObject({ ok: true })
+    expect(mocks.merge).toHaveBeenCalledTimes(1)
+    expect(mocks.merge.mock.calls[0][3]).toMatchObject({ sha: 'trainsha' })
+  })
 })
 
 describe('every merge through gated-merge records the merged head for the regression watch (ADR 0035)', () => {

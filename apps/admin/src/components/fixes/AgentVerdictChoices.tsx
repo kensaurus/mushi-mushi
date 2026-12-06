@@ -28,7 +28,8 @@
 import { useState } from 'react'
 import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { SendToWorkerButton } from '../pipeline/SendToWorkerButton'
+import { useSendToWorker } from '../pipeline/SendToWorkerButton'
+import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FixedHowField } from '../reports/FixedHowField'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
@@ -38,6 +39,11 @@ type Close = 'fixed' | 'dismissed'
 
 /** Verdicts where the agent waits on a fact or a choice from a person, so an answer can move it on. */
 const ANSWERABLE: ReadonlySet<string> = new Set(['needs_human', 'not_actionable'])
+
+type RowAction = 'answer' | 'fixed' | 'dismissed'
+const ACTION_LABEL: Record<RowAction, string> = { answer: 'Answer and try again', fixed: 'It is fixed: close', dismissed: 'Not a code bug' }
+/** Intent of the recommended action (tonal): answer = caution, fixed = positive, not a bug = neutral. */
+const RECOMMENDED_VARIANT: Record<RowAction, 'caution' | 'success' | 'tonal'> = { answer: 'caution', fixed: 'success', dismissed: 'tonal' }
 /** The server's PERSON_ANSWER_MAX (person-answer.ts). */
 const ANSWER_MAX = 1500
 
@@ -100,8 +106,15 @@ export function AgentVerdictChoices({
   const [answering, setAnswering] = useState(false)
   const [answer, setAnswer] = useState('')
   const answerable = ANSWERABLE.has(verdict) && projectId !== null
-  // "Already fixed" leads with closing it as fixed; every other answer with "Not a code bug".
-  const order: Close[] = verdict === 'already_fixed' ? ['fixed', 'dismissed'] : ['dismissed', 'fixed']
+  // The row's one recommended action, from its state: the agent asked a question, so answer it;
+  // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
+  const recommended: RowAction = answerable ? 'answer' : verdict === 'already_fixed' ? 'fixed' : 'dismissed'
+  const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
+  const runAction = (action: RowAction) => {
+    if (action === 'answer') return setAnswering(true)
+    if (action === 'fixed' && check?.state !== 'on_default') setFixedHow('')
+    setAsking(action)
+  }
 
   const close = async (status: Close) => {
     setBusy(true)
@@ -148,33 +161,39 @@ export function AgentVerdictChoices({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" data-testid="fixes-queue-decide">
-      {order.map((status, i) => (
-        <Btn
-          key={status}
-          size="sm"
-          variant={i === 0 && lead ? 'primary' : 'ghost'}
-          disabled={busy}
-          onClick={() => {
-            if (status === 'fixed' && check?.state !== 'on_default') setFixedHow('')
-            setAsking(status)
-          }}
-          data-testid={`fixes-queue-decide-${status}`}
-        >
-          {ASK[status].title}
-        </Btn>
-      ))}
-      {checkCommit && verdict === 'already_fixed' ? (
-        <Btn size="sm" variant="ghost" loading={checking} disabled={busy || checking} onClick={() => void runCheck()} data-testid="fixes-queue-check-commit">
-          Check this commit
-        </Btn>
-      ) : null}
-      {answerable ? (
-        <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setAnswering(true)} data-testid="fixes-queue-answer">
-          Answer and try again
-        </Btn>
-      ) : null}
-      {projectId && <SendToWorkerButton projectId={projectId} reportIds={[reportId]} data-testid="fixes-queue-decide-worker" />}
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="fixes-queue-decide" data-action-row="">
+      {/* One recommended action per row, styled by its intent; the rest in ⋯, destructive last in
+          red (owner 2026-12-06; Primer DataTable: "Do not pull out more than 1 action"). */}
+      <Btn
+        size="sm"
+        variant={lead ? 'primary' : RECOMMENDED_VARIANT[recommended]}
+        disabled={busy}
+        onClick={() => runAction(recommended)}
+        data-testid={recommended === 'answer' ? 'fixes-queue-answer' : `fixes-queue-decide-${recommended}`}
+      >
+        {ACTION_LABEL[recommended]}
+      </Btn>
+      <MoreActionsMenu
+        label={`Report ${reportId.slice(0, 8)}`}
+        testId="fixes-queue-more"
+        actions={[
+          ...(recommended !== 'answer' && answerable ? [{ key: 'answer', label: ACTION_LABEL.answer, onSelect: () => runAction('answer'), disabled: busy, testId: 'fixes-queue-answer' }] : []),
+          ...(recommended !== 'fixed' ? [{ key: 'fixed', label: ACTION_LABEL.fixed, onSelect: () => runAction('fixed'), disabled: busy, testId: 'fixes-queue-decide-fixed' }] : []),
+          ...(checkCommit && verdict === 'already_fixed'
+            ? [{ key: 'check', label: 'Check this commit', onSelect: () => void runCheck(), busy: checking, disabled: busy, testId: 'fixes-queue-check-commit' }]
+            : []),
+          ...worker.lanes.map((l) => ({
+            key: `lane-${l.id}`,
+            label: worker.lanes.length === 1 ? 'Send to my worker' : `Send to my worker: ${l.name}`,
+            onSelect: () => void worker.send(l),
+            busy: worker.busy,
+            disabled: busy,
+            title: `Fix next on lane ${l.name}: top of its queue`,
+            testId: worker.lanes.length === 1 ? 'fixes-queue-decide-worker' : `fixes-queue-decide-worker-lane-${l.id}`,
+          })),
+          ...(recommended !== 'dismissed' ? [{ key: 'dismissed', label: ACTION_LABEL.dismissed, onSelect: () => runAction('dismissed'), disabled: busy, danger: true, testId: 'fixes-queue-decide-dismissed' }] : []),
+        ]}
+      />
       {check ? (
         <p className={`basis-full text-xs ${check.state === 'on_default' ? 'text-ok' : 'text-fg-secondary'}`} role="status" data-testid="fixes-queue-check-result">
           {check.message}

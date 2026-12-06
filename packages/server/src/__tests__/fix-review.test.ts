@@ -17,6 +17,7 @@ import {
   commentSafe,
   modelDisplayName,
   describeCi,
+  failedRequestLines,
   fenceUntrusted,
   formatReviewComment,
   isGeneratedFile,
@@ -254,6 +255,24 @@ describe('prompt: untrusted data stays data', () => {
     expect(prompt).toContain('</bug_report_text>')
     expect(prompt).toContain('[BLOCKED_INSTRUCTION]')
     expect(prompt).toContain('<bug_report trust="untrusted">')
+  })
+
+  // F2 (user-walk 2026-12-06): the review said the summary "invents HTTP 500 errors" while the
+  // report's network log held 30 of them; it never saw the log.
+  it("carries the report's failed requests as evidence, capped, and skips the ones that worked", () => {
+    const logs = [
+      ...Array.from({ length: 30 }, (_, i) => ({ method: 'GET', url: `/api/posts?page=${i}`, status: 500 })),
+      { method: 'GET', url: '/api/ok', status: 200 },
+    ]
+    const lines = failedRequestLines(logs)
+    expect(lines).toHaveLength(10)
+    expect(lines[0]).toBe('GET /api/posts?page=0 -> 500')
+    expect(failedRequestLines([{ method: 'GET', url: '/api/ok', status: 200 }, 'junk', null])).toEqual([])
+    const prompt = buildReviewPrompt({ ...baseInput(), report: { ...baseInput().report, failedRequests: lines } })
+    expect(prompt).toContain('Failed requests the reporter')
+    expect(prompt).toContain('GET /api/posts?page=0 -> 500')
+    expect(prompt).not.toContain('/api/ok')
+    expect(buildReviewPrompt(baseInput())).not.toContain('Failed requests the reporter')
   })
 
   it('shows invisible characters in the diff instead of deleting them', () => {

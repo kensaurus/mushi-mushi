@@ -55,7 +55,9 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
   const judge = report.judge_eval ?? null
   // Never "merged" unless it merged: a fix closed by hand with no PR has no PR state to show.
   const prState = fix.pr_state ?? (fix.merged_at ? 'merged' : fix.pr_url ? 'open' : null)
-  const closedAt = fix.completed_at ?? fix.check_run_updated_at ?? null
+  // A merged PR's After time is its merge (F3, user-walk 2026-12-06: "After: 3 hours ago, PR merged"
+  // for a merge made minutes earlier; completed_at is when the agent finished and opened the PR).
+  const closedAt = (prState === 'merged' ? fix.merged_at ?? fix.shipped_at : null) ?? fix.completed_at ?? fix.check_run_updated_at ?? null
 
   return (
     <section

@@ -44,6 +44,7 @@ import { runStatusTransitionSideEffects } from '../../_shared/report-transition.
 import { assertPublicKey } from '../../_shared/security-check/probe.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts'
 import type { Variables } from '../types.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -66,6 +67,8 @@ export interface SecurityRouteDeps {
   now: () => Date
   /** Reports with a fix on the way and no PR yet (fix-in-flight.ts); omitted = the real read. */
   beingFixed?: BeingFixed
+  /** The platform load freeze (load-freeze-gate.ts); omitted = the cached read. */
+  loadFrozen?: () => Promise<boolean | null>
 }
 
 export const defaultSecurityRouteDeps: SecurityRouteDeps = {
@@ -189,6 +192,9 @@ async function startCheck(c: Context, deps: SecurityRouteDeps, reportId: string 
   if (access instanceof Response) return access
   const viewer = denyViewerWrite(c, access.role, 'start a security check')
   if (viewer) return viewer
+  // A full check of the database, also when it verifies one finding: refused under a load freeze.
+  const frozen = await loadFreezeRefusal(c, deps.loadFrozen)
+  if (frozen) return frozen
   if (await securityTablesMissing(db)) return jsonError(c, 'NOT_SET_UP', 'The security check is not set up on this server yet.', 503)
   if (reportId) {
     const { data: r } = await db.from('reports').select('id, source').eq('id', reportId).eq('project_id', access.projectId).maybeSingle()

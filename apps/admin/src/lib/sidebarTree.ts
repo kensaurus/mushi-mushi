@@ -124,9 +124,15 @@ export function morePages(viewer: SidebarViewer, pinnedLabIds: ReadonlySet<strin
   // Lab is on.
   const core = new Set(BUILDER_CORE_NAV_PATHS)
   const inSidebar = (path: string) => core.has(path) || pinned.has(path)
+  // A Lab marked hiddenWhenOff has no row while it is off (housekeeping 2026-12-06): URL, ⌘K and
+  // Settings › Labs still open it.
+  const hiddenWhileOff = new Set(
+    LAB_FEATURES.filter((f) => f.hiddenWhenOff && !pinnedLabIds.has(f.id)).flatMap((f) => f.paths),
+  )
   const placeable = (e: NavRegistryEntry) =>
     e.inSidebar !== false &&
     !inSidebar(e.path) &&
+    !hiddenWhileOff.has(e.path) &&
     !FOOTER_NAV_PATHS.includes(e.path) &&
     visibleToViewer(e, viewer)
   // A sub-page whose page is in the sidebar is listed under it there (Layout).

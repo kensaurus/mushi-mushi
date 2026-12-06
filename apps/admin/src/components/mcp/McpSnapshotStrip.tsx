@@ -70,6 +70,9 @@ export function McpSnapshotStrip({ stats, statsFetchedAt, statsValidating, statL
       : null
   // No "133 Tools" tile: the Catalog tab carries that count (round-3 review 2026-11-19).
   const metrics = mcpSnapshotMetrics(connected, stats.neverConnectedCount > 0 ? idle : null)
+  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
+  // the page's empty state comes first.
+  if (!(stats.activeKeyCount > 0 || stats.connectedKeyCount > 0 || stats.lastSeenAt != null || stats.endpointMismatch)) return null
   return (
     <PageStatus
       ariaLabel="Editor agents status"

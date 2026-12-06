@@ -162,7 +162,8 @@ this browser only; it is never sent to the SDK or end users.
 How the console looks in this browser: theme (system, dark, light), density, table rows
 and focus mode (Ctrl/Cmd + . toggles it, Esc exits). The same controls open from your name
 at the foot of the sidebar. Below them, choose which extra pages (Labs) stay in the
-sidebar. Every other page is under **More pages** in the sidebar. `?tab=labs` links still
+sidebar. Every other page is under **More pages**, except a few rarely used Labs, which have no
+sidebar row until you switch them on here (they still open from ⌘K). `?tab=labs` links still
 open this tab.
 
 ---

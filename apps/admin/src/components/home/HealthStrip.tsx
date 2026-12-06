@@ -8,20 +8,28 @@
 
 import { isSdkSetupHref } from '../../lib/homeSetupFocus'
 import { Link } from 'react-router-dom'
-import { Btn, Card, PanelHeader, RelativeTime, Skeleton } from '../ui'
+import { Btn, PanelHeader, RelativeTime } from '../ui'
 import { LIGHT_WORD, type HealthSignal, type HomeSection } from '../../lib/projectHome'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
 import { healthDisplayTone } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
 import { homeConnectHref } from '../../lib/homeConnectHref'
 import { DayBars } from '../charts/DayBars'
+import { useState } from 'react'
+import { apiFetchMutate } from '../../lib/supabase'
 
 export function HealthStrip({
   section,
   hideSetupConnect = false,
   reportsDaily,
+  projectId = null,
+  onChanged,
 }: {
   section: HomeSection<HealthSignal[]>
+  /** The open app, for the site light's "No live site" choice (J7). */
+  projectId?: string | null
+  /** Re-reads Home after that choice. */
+  onChanged?: () => void
   /** The setup checklist shows the report-button step: tiles keep their status, not a second button for it. */
   hideSetupConnect?: boolean
   /** Bug reports per day, oldest first, ending today (Home's week series): drawn beside "Bugs today". */
@@ -40,6 +48,8 @@ export function HealthStrip({
                 <HealthTile
                   signal={hideSetupConnect && isSdkSetupHref(s.connect?.to) ? { ...s, connect: null } : s}
                   daily={s.id === 'errors' && reportsDaily && reportsDaily.length > 1 ? reportsDaily : null}
+                  projectId={projectId}
+                  onChanged={onChanged}
                 />
               </li>
             ))}
@@ -97,7 +107,17 @@ export function showHealthDetail(s: Pick<HealthSignal, 'light' | 'detail'>): boo
   return !!s.detail && (s.light === 'bad' || s.light === 'warn')
 }
 
-function HealthTile({ signal: server, daily }: { signal: HealthSignal; daily: readonly number[] | null }) {
+function HealthTile({
+  signal: server,
+  daily,
+  projectId = null,
+  onChanged,
+}: {
+  signal: HealthSignal
+  daily: readonly number[] | null
+  projectId?: string | null
+  onChanged?: () => void
+}) {
   const s: HealthSignal = {
     ...server,
     label: PLAIN_LABEL[server.id] ?? server.label,
@@ -135,6 +155,9 @@ function HealthTile({ signal: server, daily }: { signal: HealthSignal; daily: re
             {healthAtLabel(s.id)} <RelativeTime value={s.at} />
           </span>
         )}
+        {s.liveSite && projectId ? (
+          <LiveSiteChoice projectId={projectId} noLiveSite={s.liveSite === 'suggest'} label={s.liveSite === 'suggest' ? 'No live site' : 'It has a live site'} onChanged={onChanged} />
+        ) : null}
         {s.connect && (
           <Btn size="sm" variant="link" to={homeConnectHref(s.connect)}>
             {s.connect.label}
@@ -145,18 +168,32 @@ function HealthTile({ signal: server, daily }: { signal: HealthSignal; daily: re
   )
 }
 
-export function HealthStripSkeleton() {
+/**
+ * The owner's explicit choice (J7): an app with no live site (a local or desktop app) stops being
+ * asked to turn on the live-site watch. Home only suggests it; the owner decides, and can undo it.
+ */
+function LiveSiteChoice({ projectId, noLiveSite, label, onChanged }: { projectId: string; noLiveSite: boolean; label: string; onChanged?: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
   return (
-    <Card>
-      <PanelHeader title="Health" uppercase={false} level="section" as="h2" />
-      <div className="divide-y divide-rule-subtle">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex min-h-8 items-center gap-3 py-1">
-            <Skeleton className="h-3 w-28" />
-            <Skeleton className="h-4 w-40" />
-          </div>
-        ))}
-      </div>
-    </Card>
+    <Btn
+      size="sm"
+      variant="link"
+      loading={busy}
+      title={failed ? 'Could not save. Try again.' : undefined}
+      data-testid="home-health-site-choice"
+      onClick={async () => {
+        setBusy(true)
+        const res = await apiFetchMutate(`/v1/admin/projects/${encodeURIComponent(projectId)}/home/live-site`, {
+          method: 'POST',
+          body: JSON.stringify({ noLiveSite }),
+        })
+        setBusy(false)
+        setFailed(!res.ok)
+        if (res.ok) onChanged?.()
+      }}
+    >
+      {label}
+    </Btn>
   )
 }

@@ -62,3 +62,15 @@ export const mobileNavBelowAppChromeClass = [
   topBelowAppChromeClass,
 ].join(' ')
 
+
+/**
+ * Underline tabs (owner 2026-12-06: every page's section tabs look like batch 2's TabbedSubNav,
+ * not a boxed segmented track). TabbedSubNav (links) and SegmentedControl appearance="tabs"
+ * (buttons) share these, so the two never drift.
+ */
+export const TAB_STRIP_CLASS =
+  'flex min-w-0 max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-edge [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+export const TAB_CLASS =
+  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2 -mb-px text-xs font-medium border-b-2 rounded-t-sm motion-safe:transition-[transform,opacity] motion-safe:duration-[var(--duration-fast,200ms)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50'
+export const TAB_ACTIVE_CLASS = 'border-brand text-fg shadow-brand-glow-sm'
+export const TAB_IDLE_CLASS = 'border-transparent text-fg-muted hover:text-fg hover:bg-surface-overlay/50'

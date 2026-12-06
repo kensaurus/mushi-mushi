@@ -35,7 +35,12 @@ import type { FixAttempt } from './types'
 import { stuckViewHref } from '../../lib/stuckView'
 
 /** Causes a new run repeats: the agent's own verdict that this is not a code change. */
-const RETRY_REPEATS = new Set(['needs_human', 'already_fixed', 'not_actionable', 'wrong_repo'])
+const RETRY_REPEATS = new Set(['already_fixed', 'not_actionable', 'wrong_repo'])
+/**
+ * "Needs a person": the same agent gives the same answer, but another one may not (user-walk
+ * 2026-12-06: the fixer could not see the front end, Cursor fixed it). Retry it with the other agent.
+ */
+const RETRY_WITH_ANOTHER = 'needs_human'
 
 /** Where a cause is fixed when it is a setting, not a retry. */
 function causeFix(cause: string, agentsOut: boolean): { label: string; to: string } | null {
@@ -80,6 +85,8 @@ interface StoppedReason {
   retryable: FixAttempt[]
   /** Why there is no Retry, and what to do instead, when there is none. */
   noRetry: string | null
+  /** The retry should go to another agent than the one that answered (needs_human). */
+  otherAgent: boolean
   fix: { label: string; to: string } | null
 }
 
@@ -95,8 +102,9 @@ function stoppedReasons(fixes: FixAttempt[], agentsOut: boolean, pipelineHref: s
     .map(([cause, list]) => {
       const keyFix = causeFix(cause, agentsOut)
       const repeats = RETRY_REPEATS.has(cause)
-      const retryable = repeats || keyFix ? [] : list.filter((f) => f.retryable === true)
-      const step = retryable.length === 0 ? nextStep(cause, pipelineHref) : null
+      // needs_human is never retryable for automation (the same agent repeats); a person may send it to another.
+      const retryable = repeats || keyFix ? [] : cause === RETRY_WITH_ANOTHER ? list : list.filter((f) => f.retryable === true)
+      const step = retryable.length === 0 || cause === RETRY_WITH_ANOTHER ? nextStep(cause, pipelineHref) : null
       const noRetry =
         cause === AGENT_OUT_OF_USAGE_BUCKET && agentsOut
           ? "A retry goes to the same account, which is out of credits. Fix them with Claude Code on your own computer, or wait until the credits come back."
@@ -107,7 +115,7 @@ function stoppedReasons(fixes: FixAttempt[], agentsOut: boolean, pipelineHref: s
               : retryable.length === 0
                 ? 'No retry is offered for these. Show them to see each one’s reason.'
                 : null
-      return { cause, label: fixCauseLabel(cause), fixes: list, retryable, noRetry, fix: keyFix ?? step?.link ?? null }
+      return { cause, label: fixCauseLabel(cause), fixes: list, retryable, noRetry, fix: keyFix ?? step?.link ?? null, otherAgent: cause === RETRY_WITH_ANOTHER && retryable.length > 0 }
     })
     .sort((a, b) => b.fixes.length - a.fixes.length)
 }
@@ -226,7 +234,7 @@ interface StoppedProps {
   /** Narrow the list to one cause. */
   onShowCause: (cause: string) => void
   /** Open the retry confirm for these reports. */
-  onRetry: (fixes: FixAttempt[], label: string) => void
+  onRetry: (fixes: FixAttempt[], label: string, otherAgent?: boolean) => void
   /** The fix agents are out of credits now (lib/agentCredits.ts): no Retry for the refused runs. */
   agentsOut?: boolean
 }
@@ -256,18 +264,20 @@ export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onSh
             >
               {r.label}
             </button>
-            {r.retryable.length > 0 ? (
+            {r.retryable.length > 0 && (
               <Btn
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => onRetry(r.retryable, r.label)}
-                title="Runs a coding agent again on each report; spends LLM budget. You confirm first."
+                onClick={() => onRetry(r.retryable, r.label, r.otherAgent)}
+                title={r.otherAgent ? 'Sends each report to another coding agent than the one that answered; spends LLM budget. You confirm first.' : 'Runs a coding agent again on each report; spends LLM budget. You confirm first.'}
                 data-testid={`fixes-stopped-${r.cause}-retry`}
               >
-                Retry {r.retryable.length}
+                {r.otherAgent ? `Retry ${r.retryable.length} with another agent` : `Retry ${r.retryable.length}`}
               </Btn>
-            ) : (
+            )}
+            {/* A needs-a-person stop keeps its guidance beside the retry with another agent. */}
+            {(r.retryable.length === 0 || r.otherAgent) && (
               <span className="basis-full pl-24 text-2xs text-fg-muted sm:basis-auto sm:pl-0" data-testid={`fixes-stopped-${r.cause}-no-retry`}>
                 {r.noRetry}
                 {r.fix && (

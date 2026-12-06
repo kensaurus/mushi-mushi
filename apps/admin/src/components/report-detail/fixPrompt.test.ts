@@ -111,8 +111,17 @@ describe('buildFixPrompt (REPORT B15: editor-neutral, works without MCP)', () =>
 
   it('ends with acceptance criteria and the PR step referencing the report', () => {
     expect(prompt).toContain('## Done when')
-    expect(prompt).toContain(`Fixes Mushi report ${ID}`)
+    expect(prompt).toContain(`"Mushi report: ${ID}"`)
     expect(prompt.trimEnd().endsWith('instead of guessing.')).toBe(true)
+  })
+
+  // The merge linker (server release-ship.ts mushiReportIds) reads only a `Mushi report: <id>` line;
+  // a PR written from "Fixes Mushi report <id>" never linked back to its report.
+  it('asks for the exact line the merge linker reads, alone on its line', () => {
+    const asked = /"(Mushi report: [^"]+)"/.exec(prompt)?.[1]
+    expect(asked).toBe(`Mushi report: ${ID}`)
+    expect(/^\s*(?:[-*+]\s+)?`?\s*Mushi report:\s*(\S+?)`?\s*$/i.test(asked!)).toBe(true)
+    expect(prompt).not.toMatch(/Fixes Mushi report/)
   })
 
   it('fences user text as data and defuses fences inside it', () => {
@@ -138,7 +147,7 @@ describe('buildFixPrompt (REPORT B15: editor-neutral, works without MCP)', () =>
     })
     const out = buildFixPrompt(huge)
     expect(out.length).toBeLessThanOrEqual(FIX_PROMPT_MAX_CHARS)
-    expect(out).toContain(`Fixes Mushi report ${ID}`)
+    expect(out).toContain(`"Mushi report: ${ID}"`)
     expect(out).toContain('## Why it broke')
   })
 
@@ -156,7 +165,7 @@ describe('buildFixPrompt (REPORT B15: editor-neutral, works without MCP)', () =>
     const short = buildUrlFixPrompt(wide)
     expect(encodeURIComponent(short).length).toBeLessThanOrEqual(FIX_PROMPT_URL_MAX_ENCODED)
     expect(short).not.toContain('## Relevant code')
-    expect(short).toContain(`Fixes Mushi report ${ID}`)
+    expect(short).toContain(`"Mushi report: ${ID}"`)
     expect(encodeURIComponent(buildUrlFixPrompt(report())).length).toBeLessThanOrEqual(FIX_PROMPT_URL_MAX_ENCODED)
   })
 
@@ -197,7 +206,7 @@ describe('buildFixPrompt (REPORT B15: editor-neutral, works without MCP)', () =>
     expect(out).toContain('I tap Log in and nothing happens.')
     expect(out).toContain('Not diagnosed yet. Reproduce it first')
     expect(out).not.toContain('## Likely files')
-    expect(out).toContain(`Fixes Mushi report ${ID}`)
+    expect(out).toContain(`"Mushi report: ${ID}"`)
   })
 })
 

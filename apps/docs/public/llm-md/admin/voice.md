@@ -9,7 +9,7 @@ description: Report a bug by voice from the Mushi Mushi console. Say what is wro
 
 # Voice reports
 
-**Route:** `/voice` (sidebar: **Voice reports**, under Bugs; the feature is also called voice intake)
+**Route:** `/voice` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar; the feature is also called voice intake)
 
 > **Scenario:** You are away from your desk and something is broken. You say what
 > is wrong, read back the transcript the console shows you, tap Confirm, and a

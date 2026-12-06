@@ -58,6 +58,9 @@ export function JudgeSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
     hint: 'Grades where the second model disagreed with the diagnosis. Review these before merging their fixes.',
     to: judgeLinks.disagree,
   }
+  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
+  // the page's empty state comes first.
+  if (!(stats.totalEvaluations > 0 || stats.ungradedReports > 0 || (stats.recentEvaluations ?? 0) > 0)) return null
   return (
     <PageStatus
       ariaLabel="Triage grading status"

@@ -97,6 +97,10 @@ describe('apiErrorMessage', () => {
     expect(apiErrorMessage({ code: 'RATE_LIMITED', message: 'rate' }, 'x')).toMatch(/Too many requests/)
   })
 
+  it('says a heavy action is paused by the load freeze', () => {
+    expect(apiErrorMessage({ code: 'LOAD_FROZEN', message: 'frozen' }, 'x')).toMatch(/^Paused while Mushi is under a load freeze/)
+  })
+
   it('keeps a validation message written for people', () => {
     expect(apiErrorMessage({ code: 'VALIDATION_ERROR', message: 'target_url: Invalid url' }, 'x')).toBe('target_url: Invalid url')
   })

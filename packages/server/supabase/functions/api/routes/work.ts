@@ -124,6 +124,7 @@ import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
 import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
+import { waitingOnOwner } from '../../_shared/waiting-on-owner.ts'
 import { askCapForLane } from '../../_shared/ask-cap-db.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
@@ -600,7 +601,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   // The agent gave the same no-PR answer twice in a row: a person decides now
   // (repeated-verdict.ts). A person can still queue it; the queue is theirs.
   const rest = onePerGroup(
-    ranked.filter((r) => !queuedIds.has(r.id) && !elsewhere.ids.has(r.id) && free(r.id) && !looping.has(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && !inLocalCooldown(attempts.get(r.id) ?? [], now) && !repeatedAgentVerdict(attempts.get(r.id) ?? [])),
+    ranked.filter((r) => !queuedIds.has(r.id) && !elsewhere.ids.has(r.id) && free(r.id) && !looping.has(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && !inLocalCooldown(attempts.get(r.id) ?? [], now) && !repeatedAgentVerdict(attempts.get(r.id) ?? []) && !waitingOnOwner(r.custom_metadata as Record<string, unknown> | null)),
     busyGroups,
   )
   return [...queuedReports.map((r) => ({ ...r, fromQueue: true })), ...rest.map((r) => ({ ...r, fromQueue: false }))]

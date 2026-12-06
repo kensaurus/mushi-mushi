@@ -231,3 +231,13 @@ export function withSavedCursorModel(view: ConnectionView, savedModel: string | 
   if (view.state !== 'not_connected' || !savedModel) return view
   return { ...view, detail: `Model saved: ${savedModel}. This app has no Cursor key yet, so no Cursor agent starts.` }
 }
+
+/**
+ * user-walk 2026-12-06: the Cursor card said "Not connected" and asked for a key again while
+ * Settings > AI keys held a verified key that reaches the repo, and Cursor fixed a report on it.
+ * With such a key (its own, its team's or its owner's) the card reads connected, on that key.
+ */
+export function withAiKeysCursorKey(view: ConnectionView, hasAiKey: boolean): ConnectionView {
+  if (view.state !== 'not_connected' || !hasAiKey) return view
+  return { state: 'working', label: 'Connected', detail: 'Uses the Cursor key in Settings > AI keys. No key is needed here.' }
+}

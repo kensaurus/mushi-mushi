@@ -34,6 +34,8 @@ export interface HealthSignal {
   at: string | null
   href: string
   connect: ConnectHint | null
+  /** Site light only (J7): `suggest` offers "No live site"; `none` means the owner chose it. */
+  liveSite?: 'suggest' | 'none'
 }
 
 export type Platform = 'web' | 'ios' | 'android'

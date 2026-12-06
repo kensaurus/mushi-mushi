@@ -45,6 +45,7 @@ import { tokenReport, type LlmRow } from '../../_shared/ai-scan/token-report.ts'
 import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts'
 import type { Variables } from '../types.ts'
 import { owaspIds2026 } from '../../_shared/ai-scan/owasp.ts'
 
@@ -72,6 +73,8 @@ export interface AiScanRouteDeps {
   now: () => Date
   /** Reports with a fix on the way and no PR yet (fix-in-flight.ts); omitted = the real read. */
   beingFixed?: (db: Db, projectId: string, reportIds: readonly string[], now: Date) => Promise<Set<string>>
+  /** The platform load freeze (load-freeze-gate.ts); omitted = the cached read. */
+  loadFrozen?: () => Promise<boolean | null>
 }
 
 export const defaultAiScanRouteDeps: AiScanRouteDeps = {
@@ -220,6 +223,8 @@ async function startScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
   if (a instanceof Response) return a
   const viewer = denyViewerWrite(c, a.role, 'start an AI and agents scan')
   if (viewer) return viewer
+  const frozen = await loadFreezeRefusal(c, deps.loadFrozen)
+  if (frozen) return frozen
   const body = (await c.req.json().catch(() => ({}))) as { reportId?: unknown }
   const reportId = typeof body?.reportId === 'string' ? body.reportId : null
   if (reportId !== null) {

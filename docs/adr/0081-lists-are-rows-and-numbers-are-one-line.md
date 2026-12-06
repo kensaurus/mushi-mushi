@@ -11,6 +11,12 @@ and its desktop target floor (28 px → 32 px). 0078's type scale (14 px body,
 stand. [0077](0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md) stands.
 Partly superseded 2026-12-02 by [0099](0099-the-console-is-flat-ruled-and-dense.md):
 decision 1's one `Card` per list (the rows now sit under the section's rule).
+Superseded in part 2026-12-06: zero-only strips hide until data, per the owner's sieve
+rule ("we should not make mushi a garbage collector"). A page's number line whose numbers are
+all zero renders nothing, so the page's empty state comes first (Cost, Compliance, All users,
+Triage grading, Notifications, MCP, AI prompts). Lines that carry facts other than counts
+(Billing's plan and seats, SSO's plan and domains, notifications that are off) stay.
+Pinned by `apps/admin/src/components/ui/snapshot-strips.test.tsx`.
 Date: 2026-12-02
 
 Related:

@@ -31,6 +31,9 @@ interface Props {
 export function PromptLabSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, testSummary = null, recommendation, onAction }: Props) {
   // No grade is a dash in the tile: the sentence says "no grades" once (2026-11-19: 4 times).
   const best = stats.bestScore != null ? `${Math.round(stats.bestScore * 100)}%` : '—'
+  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
+  // the page's empty state comes first.
+  if (!(stats.activePrompts > 0 || stats.candidatePrompts > 0 || stats.bestScore != null || testSummary != null)) return null
   return (
     <PageStatus
       ariaLabel="AI prompts status"

@@ -33,7 +33,7 @@ const files = sourceFiles(SRC).map((p) => ({ path: relative(SRC, p).split(sep).j
 const read = (path: string) => files.find((f) => f.path === path)!.source
 
 /** The modules that make up the help panel and its body. */
-const HELP_MODULES = new Set(['components/ui/help-popover.tsx', 'components/ui/page-help.tsx', 'components/PageHelpPanel.tsx', 'components/HelpSection.tsx'])
+const HELP_MODULES = new Set(['components/ui/help-popover.tsx', 'components/ui/page-help.tsx', 'components/HelpSection.tsx'])
 
 /** Outside the console shell: no page header, so its help stays on the screen. */
 const STANDALONE: Record<string, string> = {

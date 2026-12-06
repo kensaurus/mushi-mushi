@@ -95,7 +95,7 @@ describe('FixWithAgentPanel', () => {
     expect(copied).toContain('Lesson length is wrong on the home page')
     expect(copied).toContain('The minutes prop is out of sync.')
     expect(copied).toContain('Read lesson.estimatedMinutes.')
-    expect(copied).toContain('Fixes Mushi report c0e99783-a48f-43bf-9fd9-84708dec1a3c')
+    expect(copied).toContain('"Mushi report: c0e99783-a48f-43bf-9fd9-84708dec1a3c"')
     expect(copied).not.toContain('get_fix_context')
   })
 

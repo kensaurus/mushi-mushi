@@ -67,7 +67,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'setup_gap_off_pr',
-    description: "When your app has not said how it is served, Mushi check no longer marks each pull request's screens Not checked for it: the screens item reads not set up, and the one setup step is listed in the Mushi check settings.",
+    description: "A gap in your app's setup is not a problem with the pull request: with no serve command set, or no recent Security scan when the change touches permissions, that item of Mushi check says Not checked, why, and links to the setup step. It never reads OK, it does not stop a merge, and it counts in the app's screens and policies coverage.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
@@ -118,6 +118,20 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     name: 'ask_cap_and_source_floor',
     description: "Mushi drafts a fix on its own only while fewer than 2 of the fixes it started on its own wait for you, across your apps, and never for a source whose fixes rarely ship (Sentry, library upgrades, AI scans). Your own reports, security findings and Fix it are never held.",
     // Counts only asks opened on or after `added` (ask-cap-db.ts), so the backlog before it never holds an app.
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'outside_fix_pr_adopt',
+    description: 'A same-repo pull request with "Mushi report: <id>" for an open report with no fix running becomes its fix.',
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'pr_check_fold_quality',
+    description: "Mushi's check on a pull request that folds in Mushi fixes holds it while any folded fix's quality check said hold or asked a person and no owner approved it, the same check a fix gets when it merges on its own.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',

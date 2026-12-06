@@ -25,7 +25,6 @@ import { registerPublicRoutes } from './routes/public.ts';
 import { registerQueryFixesRepoRoutes } from './routes/query-fixes-repo.ts';
 import { registerReportsDashboardRoutes } from './routes/reports-dashboard.ts';
 import { registerSettingsResearchRoutes } from './routes/settings-research.ts';
-import { registerSchemaRoutes } from './routes/schemas.ts';
 import { registerEraseSubjectRoutes } from './routes/erase-subject.ts';
 import { registerCliAuthRoutes } from './routes/cli-auth.ts';
 import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
@@ -38,7 +37,6 @@ import { registerDriftRoutes } from './routes/drift.ts';
 import { registerExperimentsRoutes } from './routes/experiments.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
-import { registerCommunityRoutes } from './routes/community.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
@@ -54,7 +52,6 @@ import { registerBootstrapRoutes } from './routes/bootstrap.ts';
 import { registerIdentitySecretRoutes } from './routes/identity-secret.ts';
 import { registerSessionRoutes } from './routes/sessions.ts';
 import { registerEventRoutes } from './routes/events.ts';
-import { registerGrowthRoutes } from './routes/growth.ts';
 import { forwardPageView } from './page-view-forward.ts';
 import { registerEventsAdminRoutes } from './routes/events-admin.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
@@ -841,7 +838,9 @@ forwardToApiExt([
   '/v1/admin/tester-redemptions/*',
   '/v1/webhooks/tremendous',
 ]);
-registerCommunityRoutes(app);
+// community.ts (the tester program: leaderboard, reports across apps, links, reputation): api-more
+// since 2026-12-06 (api upload budget, release 9).
+forwardToApiMore(['/v1/public/tester-leaderboard', '/v1/tester/cross-app-reports', '/v1/tester/link-reporter', '/v1/tester/magic-link', '/v1/tester/reputation']);
 // published-apps.ts (marketplace listing, admin only): served by api-ext (api size budget, 2026-11-17).
 forwardToApiExt([
   '/v1/admin/published-apps/:projectId',
@@ -1031,7 +1030,8 @@ registerBootstrapRoutes(app);
 registerIdentitySecretRoutes(app);
 registerSessionRoutes(app);
 registerEventRoutes(app);
-registerGrowthRoutes(app);
+// growth.ts (the growth funnel): api-more since release 9 (api upload budget).
+forwardToApiMore(['/v1/admin/growth/funnel']);
 // Daily GTM scorecard and the cookieless landing page-view beacon
 // (landing-visits.ts in api-ext; api only hashes the visitor IP into the
 // beacon's rate-limit bucket, page-view-forward.ts).
@@ -1040,6 +1040,10 @@ app.post('/v1/public/page-view', forwardPageView);
 registerEventsAdminRoutes(app);
 registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
+// needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9), served by api-more.
+forwardToApiMore(['/v1/admin/needs-you/counts']);
+// fix-agent.ts: who writes an app's fixes (user-walk, r9), served by api-more.
+forwardToApiMore(['/v1/admin/projects/:id/fix-agent']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);
@@ -1112,7 +1116,7 @@ forwardToApiMore(['/v1/admin/projects/:id/supabase-token/reuse']);
 // sdk-health.ts: SDK problems and their fix tasks; deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.
-forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail']);
+forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail', '/v1/admin/projects/:id/home/live-site']);
 // journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by
 // api-loop since 2026-12-01, when api-ext neared its upload budget.
 forwardToApiLoop(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);
@@ -1143,7 +1147,8 @@ forwardToApiLoop([
   '/v1/openapi.json',
 ]);
 
-registerSchemaRoutes(app);
+// schemas.ts (the public JSON schemas): api-more since release 9 (api upload budget).
+forwardToApiMore(['/v1/schemas', '/v1/schemas/:name']);
 
 function isStatusZeroRangeError(err: unknown): err is RangeError {
   return (

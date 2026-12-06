@@ -300,15 +300,9 @@ export function SkillPipelinesPage() {
         title="Agent skills"
 
         helpTitle="About agent skills"
-        helpWhatIsIt="Browse the kenji skills catalog, attach skills to bug reports, and run handoff or cloud pipeline steps with live status."
-        helpUseCases={[
-          'Run audit-uiux-design-system or other skills against a report',
-          'Track pipeline step runs in real time via React Flow',
-          `Sync skill sources from GitHub repos like ${DEFAULT_SKILL_SOURCE}`,
-        ]}
-        helpHowToUse="Pick Catalog to browse skills, Pipelines to watch runs, or Sources to sync repos. Start a handoff run from a skill card with a report ID."
-        // The longer guide sits in the help panel, never under the page (owner 2026-12-06).
-        helpExtra={<SkillsPipelineGuide topPriority={skillsStats.topPriority} stats={skillsStats} />}
+        helpWhatIsIt="Skills are step-by-step workflows (SKILL.md files) a coding agent follows on one bug. Catalog lists them, Pipeline Runs shows each run, Sources syncs them from GitHub."
+        // The "How" is the guide below; no "When to use it" list (it repeated the tabs).
+        helpExtra={<SkillsPipelineGuide />}
       >
         {/* The snapshot strip carries the freshness; only show it here when the strip is hidden (fresh-eyes 2026-11-18: "now" twice). */}
         {projectId && (ux.hideSkillsSnapshot || skillsIdle(skillsStats)) ? (
@@ -555,7 +549,7 @@ function SkillDetailPanel({
   }
 
   return (
-    <SurfacePanel className="w-full lg:w-80 flex-shrink-0 rounded-xl p-4 flex flex-col gap-3">
+    <SurfacePanel className="w-full lg:w-80 flex-shrink-0 pt-4 flex flex-col gap-3">
       {body}
     </SurfacePanel>
   )
@@ -1455,7 +1449,7 @@ function RunDetail({
   // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
   return (
     // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-    <SurfacePanel className="w-full lg:w-[560px] flex-shrink-0 rounded-xl flex flex-col overflow-hidden p-0">
+    <SurfacePanel className="w-full lg:w-[560px] flex-shrink-0 flex flex-col overflow-hidden p-0">
       {panelBody}
     </SurfacePanel>
   )
@@ -1608,7 +1602,7 @@ function SourcesTab({
           isValidating={statsValidating}
         />
       ) : null}
-      <SurfacePanel className="rounded-xl p-4 flex flex-col gap-3">
+      <SurfacePanel className="pt-4 flex flex-col gap-3">
         <p className="text-sm font-semibold text-fg">Add skill source</p>
         <p className="text-xs text-fg-muted">Any GitHub repo containing <code className="font-mono">skills/*/SKILL.md</code> (skills.sh-compatible).</p>
         {/* Wraps at 390: the button spilled out of the card and the page scrolled sideways. */}
@@ -1654,7 +1648,7 @@ function SourcesTab({
         </p>
       ) : sources.length === 0 ? null : (
         sources.map((src) => (
-          <SurfacePanel key={src.id} className="rounded-xl p-4 flex items-start gap-3">
+          <SurfacePanel key={src.id} className="py-4 flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-fg">{src.repo_slug}</p>
               <p className="text-2xs text-fg-muted">

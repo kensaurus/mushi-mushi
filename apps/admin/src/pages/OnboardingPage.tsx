@@ -196,7 +196,9 @@ export function OnboardingPage() {
     invalidateTimeToFirstDiagnosis()
   }, [reloadStats, setup])
 
-  useRealtimeReload(['projects', 'project_api_keys', 'reports', 'fix_attempts'], reloadAll)
+  // The app's own rows once there is one (P1.10); `projects` stays unfiltered (it has no
+  // project_id) so a new app still shows up.
+  useRealtimeReload([{ table: 'projects' }, 'project_api_keys', 'reports', 'fix_attempts'], reloadAll, { projectId: activeProjectId })
 
   const setActiveTab = useCallback(
     (id: OnboardingTabId) => {
@@ -728,7 +730,7 @@ export function OnboardingPage() {
       )}
 
       {!ux.hideOverviewTab || tabOptions.length > 1 ? (
-        <SegmentedControl
+        <SegmentedControl appearance="tabs"
           value={effectiveTab}
           onChange={setActiveTab}
           options={tabOptions}

@@ -650,6 +650,9 @@ function crossAppDdl(f: PrCheckFile, added: Set<number>, newSide: Map<number, st
     if (/^\s*(\/\/|\*|#)/.test(l)) continue
     const m = DDL_IN_STRING.exec(l)
     if (!m) continue
+    // A string handed to RegExp is a pattern that reads SQL, not SQL that runs (sieve S-r8-2: a
+    // migration-safety rule's `new RegExp(\`^drop table …\`)`), also when `RegExp(` ends the line above.
+    if (/\bRegExp\s*\([^)]*$/.test(l.slice(0, m.index)) || /\bRegExp\s*\(\s*$/.test((newSide.get(n - 1) ?? '').trimEnd())) continue
     hits.push({
       rule: 'cross-app-ddl',
       file: f.filename,
@@ -787,6 +790,56 @@ function autoDateBump(before: readonly string[], after: readonly string[], fresh
 
 const SHOWN = (l: string) => cut(l).slice(0, 140)
 
+/** One class token: utility classes with variants and arbitrary values (`min-[1400px]:w-auto`, `h-8`). */
+const CLASS_TOKEN = /^(?:[a-z0-9-]+(?:\[[^\]\s]+\])?:)*!?-?[a-z][a-z0-9]*(?:-[a-z0-9.]+|-\[[^\]\s]+\]|\/[\d.]+)*$/i
+
+/**
+ * Pure: the line with its class-name strings blanked (sieve S-r8-3). A quoted string whose every
+ * word is a class token (`'relative h-8 w-8 min-[1400px]:w-auto'`) styles the page: its numbers
+ * ("8 min") are not facts. Copy with a word that is not a class token ("Save 8 min") stays.
+ * @internal Exported for tests.
+ */
+export function withoutClassStrings(line: string): string {
+  return line.replace(/(['"`])([^'"`]*)\1/g, (whole, _q: string, body: string) => {
+    const words = body.trim().split(/\s+/).filter(Boolean)
+    return words.length >= 2 && words.every((w) => CLASS_TOKEN.test(w)) && words.some((w) => w.includes('-')) ? '""' : whole
+  })
+}
+
+/**
+ * Pure: each line of one run with its block comments removed, `/* … *\/` and JSX `{/* … *\/}`
+ * that span lines included (sieve S-r8-3: the tail line of a JSX comment carried a date). A run
+ * that starts inside a comment is seen by its first `*\/` with no `/*` before it.
+ * @internal Exported for tests.
+ */
+export function withoutBlockComments(lines: readonly string[]): string[] {
+  let open = false
+  return lines.map((line) => {
+    let out = ''
+    let rest = line
+    if (!open) {
+      const end = rest.indexOf('*/')
+      const start = rest.indexOf('/*')
+      if (end >= 0 && (start < 0 || end < start)) rest = rest.slice(end + 2).replace(/^\s*\}/, '')
+    }
+    while (rest.length) {
+      if (open) {
+        const end = rest.indexOf('*/')
+        if (end < 0) { rest = ''; break }
+        open = false
+        rest = rest.slice(end + 2).replace(/^\s*\}/, '')
+        continue
+      }
+      const start = rest.indexOf('/*')
+      if (start < 0) { out += rest; break }
+      out += rest.slice(0, start).replace(/\{\s*$/, '')
+      open = true
+      rest = rest.slice(start + 2)
+    }
+    return out
+  })
+}
+
 /**
  * The content facts a change rewrites, file by file and hunk by hunk: a fact
  * removed from a hunk and not written back the same, or (in legal, plan and
@@ -807,6 +860,7 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
     const copy = !legal && !legalCode && !plan && COPY_PATH.test(f.filename)
     const screen = !legal && !legalCode && !plan && !copy && isScreenCode(f.filename)
     if (!legal && !legalCode && !plan && !copy && !screen) continue
+    const codeFile = CODE_FILE.test(f.filename)
     // Walk hunk by hunk: removed and added lines of one hunk are one edit.
     let n = 0
     let removed: string[] = []
@@ -814,8 +868,18 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
     const flush = () => {
       if (removed.length === 0 && added.length === 0) return
       const code = (l: string) => /^\s*(\/\/|\*|\/\*|#)/.test(l) || MODULE_LINE.test(l)
-      const before = removed.filter((l) => !code(l))
-      const after = added.filter((a) => !code(a.text))
+      // In code, comments and class-name strings are not copy (sieve S-r8-3): read the rest.
+      const strip = (lines: string[]) =>
+        codeFile ? withoutBlockComments(lines).map(withoutClassStrings) : lines
+      const keptBefore = removed.filter((l) => !code(l))
+      const keptAfter = added.filter((a) => !code(a.text))
+      const strippedBefore = strip(keptBefore)
+      const strippedAfter = strip(keptAfter.map((a) => a.text))
+      const shownBefore = new Map(strippedBefore.map((s, i) => [s, keptBefore[i]!]))
+      const before = strippedBefore.filter((l) => l.trim().length > 0)
+      const after = keptAfter.map((a, i) => ({ n: a.n, text: strippedAfter[i]! })).filter((a) => a.text.trim().length > 0)
+      const original = (l: string) => shownBefore.get(l) ?? l
+      const originalAfter = new Map(keptAfter.map((a, i) => [strippedAfter[i]!, a.text]))
       // In plan and limit configuration every number is a fact (`reports: 50`).
       const read = (l: string) => (plan || legalCode ? [...factsIn(l), ...(l.match(/\b\d[\d,._]*\b/g) ?? [])] : factsIn(l))
       const factsBefore = before.flatMap(read)
@@ -838,8 +902,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
         out.push({
           file: f.filename,
           line: firstAdded,
-          before: SHOWN(before.find((l) => read(l).length > 0) ?? before[0] ?? '(nothing)'),
-          after: SHOWN(after.find((a) => read(a.text).length > 0)?.text ?? after[0]?.text ?? '(removed)'),
+          before: SHOWN(original(before.find((l) => read(l).length > 0) ?? before[0] ?? '(nothing)')),
+          after: SHOWN((() => { const t = after.find((a) => read(a.text).length > 0)?.text ?? after[0]?.text; return t === undefined ? '(removed)' : originalAfter.get(t) ?? t })()),
           facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
           why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
           ...(!legal && !plan && autoDateBump(before, after.map((a) => a.text), fresh, opts.headDate) ? { auto: true } : {}),

@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 261 pages, generated from llms.txt. @internal Exported for tests. */
+/** 263 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -1195,6 +1195,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "What Mushi Mushi collects, why, who processes it, how long it is kept, and how to exercise your rights under GDPR and Japan's APPI.",
   },
   {
+    title: "Sub-processors",
+    url: docUrl("/legal/subprocessors"),
+    route: "/legal/subprocessors",
+    markdown: "legal/subprocessors.md",
+    keywords: ["legal", "subprocessors", "sub-processors"],
+    headings: ["Sub-processors of your data", "Exceptions", "Services you connect yourself", "Where Mushi Mushi is the controller"],
+    excerpt: "Who processes Mushi Mushi customer data, what each receives, where, on what transfer safeguard, and their own certifications.",
+  },
+  {
     title: "Terms of Service",
     url: docUrl("/legal/terms"),
     route: "/legal/terms",
@@ -2183,6 +2192,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["security", "soc2", "soc", "readiness"],
     headings: ["Automated controls", "Audit dashboard", "Generating evidence manually", "Data retention policies", "DSAR (Data Subject Access Request)"],
     excerpt: "Mushi Mushi's SOC 2 readiness, not certification. Nightly evidence checks for RLS, retention, the audit log, DSAR lag and integrations, plus backups.",
+  },
+  {
+    title: "Trust",
+    url: docUrl("/security/trust"),
+    route: "/security/trust",
+    markdown: "security/trust.md",
+    keywords: ["security", "trust"],
+    headings: ["Not done yet", "Legal documents", "Controls in place", "Sub-processors and their certifications", "Policies", "Security questionnaires"],
+    excerpt: "Follows the SOC 2 Trust Services Criteria; no independent SOC 2 audit yet. The controls in place, sub-processors, and what is not done yet.",
   },
   {
     title: "What leaves the browser",

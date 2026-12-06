@@ -43,9 +43,11 @@ export type PrScreens =
   | { state: 'none'; why: string }
   /**
    * The app has not set how it is served (release flag setup_gap_off_pr): an app-level setup step,
-   * listed once in its Mushi check settings. The item reads not needed for this PR, with the step.
+   * not a finding on this PR. The item is an advisory Not checked that says why and links to the
+   * setting (neutral on GitHub, never OK), and it counts in the app's screens coverage (ADR 0116
+   * Block promotion, lead 2026-12-06). An incomplete file list keeps it a blocking Not checked.
    */
-  | { state: 'setup'; why: string }
+  | { state: 'setup'; why: string; settingsUrl: string }
 
 /** A fix this pull request folds in ("Mushi report: <id>" lines), with its latest AI review. */
 export interface FoldedFix {
@@ -54,6 +56,12 @@ export interface FoldedFix {
   verdict: 'merge' | 'hold' | 'fix_first' | null
   /** The pull request says how the review's concern was resolved (a "Resolved <id>: …" line). */
   explained: boolean
+  /**
+   * Release flag pr_check_fold_quality (S-D, audit-pipeline Critical #1): the quality gate's stored
+   * verdict (ADR 0102) on the report's newest checked fix head, and whether an owner approved it.
+   * Absent = the flag is off (today's behaviour); null = no quality verdict was stored.
+   */
+  quality?: { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean } | null
 }
 
 export interface PrCheckInput {
@@ -74,7 +82,8 @@ export interface PrCheckInput {
    * the app; then `scan` is its last Security scan's policy list, or null.
    * Absent, the check has no Policies item (today's behaviour).
    */
-  policyScan?: { scan: PolicyScan | null }
+  /** `scanWithoutRefsAt`: the newest database scan, when it predates policy references (S-r8-5). */
+  policyScan?: { scan: PolicyScan | null; scanWithoutRefsAt?: string | null; setupUrl?: string }
   /**
    * Release flag pr_check_migration_safety is on for the app: a Migrations
    * item (migration-safety.ts). Absent or false: no item (today's behaviour).
@@ -187,6 +196,18 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
   const open = folded.filter((f) => (f.verdict === 'hold' || f.verdict === 'fix_first') && !f.explained)
   const unread = folded.filter((f) => f.verdict === null)
   const short = (id: string) => id.slice(0, 8)
+  // S-D: a fold carries its members past Mushi's quality gate unless the fold itself checks them.
+  // A member the gate held needs an owner's approval (ADR 0102); a "Resolved" line is not enough.
+  const qualityHeld = folded.filter((f) => f.quality && f.quality.verdict !== 'ship' && !f.quality.approved)
+  if (qualityHeld.length > 0) {
+    const first = qualityHeld[0]!
+    return {
+      id: 'folded_fixes',
+      status: 'fail',
+      label: `Folded fixes: ${qualityHeld.length} of ${folded.length} the quality gate held`,
+      detail: `The quality gate ${first.quality!.verdict === 'hold' ? 'held' : 'asked a person about'} the fix for report ${short(first.reportId)}${qualityHeld.length > 1 ? ` and ${qualityHeld.length - 1} more` : ''}, and no owner approved it. Approve it in Mushi with a reason, or leave it out of this pull request.`,
+    }
+  }
   if (open.length > 0) {
     return {
       id: 'folded_fixes',
@@ -203,6 +224,23 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
 
 const SCREEN_CODE = /\.(tsx|jsx|vue|svelte|astro|html|mdx)$/i
 const SERVER_CODE = /\.([cm]?[jt]sx?|py|go|rb|php)$/i
+
+/**
+ * The Policies item. With a setup link (release flag setup_gap_off_pr), a permission change Mushi
+ * could not check only because the app has no recent Security scan is a setup gap, not a finding:
+ * an advisory Not checked that links to the scan and counts in policies coverage (lead 2026-12-06).
+ */
+function policiesItem(files: readonly PrCheckFile[], p: NonNullable<PrCheckInput['policyScan']>, now: Date): PrCheckItem {
+  const item: PrCheckItem = { id: 'policies', ...blastRadiusItem(files, p.scan, now, { scanWithoutRefsAt: p.scanWithoutRefsAt ?? null }) }
+  if (item.status !== 'not_checked' || !p.setupUrl) return item
+  return {
+    ...item,
+    advisory: true,
+    label: p.scanWithoutRefsAt ? 'Policies: not checked (scan predates policy references)' : 'Policies: not checked (no Security scan)',
+    detail: `${item.detail} Scan it in Mushi (Security, Scan now): ${p.setupUrl}`,
+    evidence: { ...(item.evidence ?? {}), setup: 'security_scan' },
+  }
+}
 
 export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   const { files, policy } = input
@@ -230,8 +268,17 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
         detail: `Screens not compared (timed out): the side-by-side look at ${waits.map((n) => n.path).slice(0, 3).join(', ')} did not finish within 3 hours of the capture. This does not hold the change or stop its merge; press Check again to compare.`,
       }
     }
+  } else if (input.screens.state === 'setup' && input.filesComplete) {
+    screens = {
+      id: 'screens',
+      status: 'not_checked',
+      advisory: true,
+      label: 'Screens: not compared (no serve command set)',
+      detail: `Screens not compared: no serve command set for this app. Set how your app is served in Mushi (Fixes, All attempts, Fix screens): ${input.screens.settingsUrl}`,
+      evidence: { setup: 'serve_command' },
+    }
   } else if (input.screens.state === 'setup') {
-    screens = { id: 'screens', status: 'not_needed', label: 'Screens: not set up for this app', detail: input.screens.why, evidence: { setup: 'serve_command' } }
+    screens = { id: 'screens', status: 'not_checked', label: 'Screens: not compared', detail: input.screens.why, evidence: { setup: 'serve_command' } }
   } else if (input.screens.state === 'waiting') {
     screens = { id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: input.screens.note }
   } else {
@@ -256,7 +303,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     factsItem(files, input.headDate),
     foldedItem(input.folded ?? []),
   ]
-  if (input.policyScan) checks.push({ id: 'policies', ...blastRadiusItem(files, input.policyScan.scan, input.now ?? new Date()) })
+  if (input.policyScan) checks.push(policiesItem(files, input.policyScan, input.now ?? new Date()))
   if (input.migrationSafety) checks.push({ id: 'migrations', ...migrationSafetyItem(files) })
   if (input.testWeakening) checks.push({ id: 'tests', ...testWeakeningItem(files, input.testWeakening.agentPr) })
   if (input.apiContract) checks.push({ id: 'api_contract', ...apiContractItem(files, input.apiContract) })
@@ -386,4 +433,48 @@ export function waitingOutput(
   after = 'The result replaces this when both sides are scored. If no worker takes it within 3 hours, it says Not checked and why.',
 ): { title: string; summary: string } {
   return { title: cut(`Checking: ${note}`, 120), summary: `${note}\n\n${after}` }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Coverage: how often an item was really checked, per app
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface ItemCoverage {
+  /** Finished checks where the item had something to check. */
+  touched: number
+  /** It was compared: pass or hold. */
+  compared: number
+  /** Not checked because of the app's setup (no serve command, no Security scan). */
+  unconfigured: number
+  /** Not checked for any other reason (capture failed, timed out, fork, file list incomplete). */
+  notCompared: number
+}
+
+type CoverageRow = { status?: string | null; ui_touched?: boolean | null; checks?: unknown }
+
+function itemCoverage(rows: ReadonlyArray<CoverageRow>, id: 'screens' | 'policies', touched: (r: CoverageRow) => boolean): ItemCoverage {
+  const out: ItemCoverage = { touched: 0, compared: 0, unconfigured: 0, notCompared: 0 }
+  for (const r of rows) {
+    if (r.status !== 'done' || !touched(r)) continue
+    const c = (Array.isArray(r.checks) ? r.checks : []).find((x) => (x as { id?: unknown }).id === id) as { status?: string; evidence?: { setup?: unknown } } | undefined
+    if (!c || c.status === 'not_needed') continue
+    out.touched++
+    if (c.status === 'pass' || c.status === 'fail') out.compared++
+    else if (typeof c.evidence?.setup === 'string') out.unconfigured++
+    else out.notCompared++
+  }
+  return out
+}
+
+/**
+ * Screens coverage of an app's finished checks that touched a screen, so a setup gap can't hide
+ * behind advisory items (ADR 0116 Block promotion, lead 2026-12-06).
+ */
+export function screensCoverage(rows: ReadonlyArray<CoverageRow>): ItemCoverage {
+  return itemCoverage(rows, 'screens', (r) => r.ui_touched === true)
+}
+
+/** Policies coverage of an app's finished checks whose SQL changed a permission. */
+export function policiesCoverage(rows: ReadonlyArray<CoverageRow>): ItemCoverage {
+  return itemCoverage(rows, 'policies', () => true)
 }

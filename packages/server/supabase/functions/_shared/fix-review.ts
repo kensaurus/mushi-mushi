@@ -472,6 +472,21 @@ export interface ReviewReportContext {
   reproductionSteps: string[] | null
   rootCause: string | null
   suggestedFix: string | null
+  /**
+   * The failed requests the reporter's browser recorded ("GET /api/posts -> 500"), from
+   * failedRequestLines. Without them the review called real 500s in the summary invented (F2).
+   */
+  failedRequests?: readonly string[] | null
+}
+
+/** At most `max` failed requests (status 400 or more) of a report's network log, one line each. */
+export function failedRequestLines(networkLogs: unknown, max = 10): string[] {
+  if (!Array.isArray(networkLogs)) return []
+  const one = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').slice(0, n)
+  return (networkLogs as Array<Record<string, unknown>>)
+    .filter((l) => l && typeof l === 'object' && Number(l.status) >= 400)
+    .slice(0, max)
+    .map((l) => `${one(l.method, 10) || 'GET'} ${one(l.url, 300)} -> ${one(l.status, 5)}`)
 }
 
 export interface ReviewPromptInput {
@@ -509,6 +524,8 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     if (steps) out.push('', 'Reproduction steps:', scrub(steps, Math.round(3000 * share)))
     if (report.rootCause) out.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, Math.round(2000 * share)))
     if (report.suggestedFix) out.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(2000 * share)))
+    const failed = (report.failedRequests ?? []).slice(0, 10)
+    if (failed.length) out.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), Math.round(1500 * share)))
     return out
   }
   const reportLines = all.length > 1

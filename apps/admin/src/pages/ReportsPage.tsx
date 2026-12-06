@@ -261,15 +261,18 @@ export function ReportsPage() {
   // a separate, eager reload because those updates touch rows the user
   // is already looking at — there's no scroll-position cost to applying
   // them.
+  // One app: listen to its rows only, not every app's writes (housekeeping P1.10). All apps: every row.
+  const realtimeProjectId = allApps ? null : activeProjectId
   const reportsStaged = useStagedRealtime({
     tables: ['reports'],
+    projectId: realtimeProjectId,
     onApply: reload,
     shouldAutoApply: () =>
       selected.size === 0 &&
       cursor === 0 &&
       (typeof window === 'undefined' || window.scrollY < 10),
   })
-  const { channelState: fixChannelState } = useRealtimeReload(['fix_attempts'], reload)
+  const { channelState: fixChannelState } = useRealtimeReload(['fix_attempts'], reload, { projectId: realtimeProjectId })
   // Prefer the reports channel state for the freshness pill — if that drops
   // the UI is stale even if fix_attempts is still live.
   const channelState =

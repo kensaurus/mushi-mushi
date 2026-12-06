@@ -510,7 +510,7 @@ export interface TrainMember {
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE' | 'MUSHI_CHECK'; message: string; refused: TrainRefusal[] }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'CI_FAILED' | 'CI_PENDING' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE' | 'MUSHI_CHECK'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -520,11 +520,12 @@ export type GatedTrainOutcome =
  * merged in, no hold on any review of it, no pending first review. The train
  * PR merges with a merge commit (so GitHub marks each member PR merged),
  * pinned to the train head CI passed; each member's merged head is recorded
- * for the regression watch.
+ * for the regression watch. The train head itself gets the CI check every
+ * other merge gets (ADR 0088): passed, not only tested.
  */
 export async function gatedTrainMerge(
   db: SupabaseClient,
-  input: { projectId: string; token: string; ref: GithubRepoRef; trainPr: number; trainHeadSha: string; members: TrainMember[]; commitTitle?: string; mergeMethod?: 'merge' | 'squash' },
+  input: { projectId: string; token: string; ref: GithubRepoRef; trainPr: number; trainHeadSha: string; members: TrainMember[]; commitTitle?: string; mergeMethod?: 'merge' | 'squash'; /** The train PR's base branch, so its required checks are the ones that hold. */ baseRef?: string | null },
 ): Promise<GatedTrainOutcome> {
   // A train is Mushi merging on its own (ADR 0092).
   const safety = await safetyCheck(db, input.projectId, 'merge_auto')
@@ -582,6 +583,9 @@ export async function gatedTrainMerge(
   }
   const untested = await untestedRefusal(db, input.token, input.ref, input.projectId, input.trainHeadSha)
   if (untested) return { ok: false, code: untested.code, message: untested.message, refused: [] }
+  // Tested is not green: a failed or running check on the train head refuses it too. A service caller never overrides.
+  const ci = await ciRefusal(db, input.token, input.ref, input.projectId, input.trainHeadSha, input.baseRef ?? null)
+  if (ci) return { ok: false, code: ci.code as 'NO_CI' | 'CI_FAILED' | 'CI_PENDING' | 'GITHUB_READ_FAILED', message: ci.message, refused: [] }
   // ADR 0116: the train PR itself: no CI or workflow change merged on its own, and its Mushi check in block mode.
   const mushi = await mushiCheckMergeRefusals(db, {
     projectId: input.projectId,

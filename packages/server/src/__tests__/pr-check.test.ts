@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, overrideCarries, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, overrideCarries, policiesCoverage, screensCoverage, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
 import { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow, parseQualityPolicyPatch } from '../../supabase/functions/_shared/quality-gate.ts'
 import { DEFAULT_SCREEN_FLOOR, pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
 import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
@@ -196,6 +196,23 @@ describe('rules every pull request gets (ADR 0116)', () => {
     // Never reviewed: nobody checked it, so not a pass.
     expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: null, explained: false }]).outcome).toBe('not_checked')
   })
+
+  // S-D (audit-pipeline Critical #1, pr_check_fold_quality): a fold is checked like its members.
+  it('a folded fix the quality gate held, or asked a person about, holds the fold until an owner approves it; a Resolved line does not clear it', () => {
+    const files = [added('README.md', ['x'])]
+    const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+    const fold = (quality: { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean } | null | undefined) =>
+      evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded: [{ reportId: id, verdict: 'merge', explained: true, ...(quality === undefined ? {} : { quality }) }] })
+    const held = fold({ verdict: 'hold', approved: false })
+    expect(held.outcome).toBe('hold')
+    expect(held.checks.find((c) => c.id === 'folded_fixes')).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 1 the quality gate held' })
+    expect(fold({ verdict: 'needs_you', approved: false }).outcome).toBe('hold')
+    expect(fold({ verdict: 'hold', approved: true }).outcome).toBe('pass')
+    expect(fold({ verdict: 'ship', approved: false }).outcome).toBe('pass')
+    // No stored verdict, or the flag off (no quality field): the AI review decides, as before.
+    expect(fold(null).outcome).toBe('pass')
+    expect(fold(undefined).outcome).toBe('pass')
+  })
 })
 
 describe('the screens floor on upgrade (migration 20261205300000)', () => {
@@ -242,5 +259,44 @@ describe('overrideCarries: only line-level holds with byte-identical lines carry
   })
   it('the stored reason names the head once, however often it carries', () => {
     expect(carriedOverrideReason('c'.repeat(40), carriedOverrideReason('b'.repeat(40), 'checked'))).toBe('Carried from ccccccc: checked')
+  })
+})
+
+// ADR 0116 Block promotion (lead 2026-12-06): a setup gap is advisory, says why, links, is never OK and is counted.
+describe('setup gaps: advisory, linked, never OK, counted', () => {
+  const ui = [added('apps/admin/src/pages/Home.tsx', ['<p>Hi</p>'])]
+  const setup: PrScreens = { state: 'setup', why: 'n/a', settingsUrl: 'https://mushi.example/fixes?view=attempts&project=p1#quality-gate' }
+
+  it('no serve command: screens Not checked with the exact reason and the setting link, advisory (neutral in Block), never OK', () => {
+    const r = run(ui, setup)
+    const s = r.checks.find((c) => c.id === 'screens')!
+    expect(s).toMatchObject({ status: 'not_checked', advisory: true, label: 'Screens: not compared (no serve command set)', evidence: { setup: 'serve_command' } })
+    expect(s.detail.startsWith('Screens not compared: no serve command set for this app.')).toBe(true)
+    expect(s.detail).toContain('https://mushi.example/fixes?view=attempts&project=p1#quality-gate')
+    expect(r.outcome).toBe('not_checked')
+    expect(checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' }).conclusion).toBe('neutral')
+  })
+
+  it('an incomplete file list keeps it a blocking Not checked; a hold next to it still blocks', () => {
+    const partial = run(ui, setup, false)
+    expect(partial.checks.find((c) => c.id === 'screens')!.advisory).toBeUndefined()
+    expect(checkRunOutput(partial, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' }).conclusion).toBe('action_required')
+    const held = run([...ui, added('.github/workflows/ci.yml', ['on: push'])], setup)
+    expect(held.outcome).toBe('hold')
+    expect(checkRunOutput(held, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' }).conclusion).not.toBe('neutral')
+  })
+
+  it('screensCoverage and policiesCoverage count compared, setup gaps and other not-compared items', () => {
+    const row = (ui_touched: boolean, ...checks: Array<Record<string, unknown>>) => ({ status: 'done', ui_touched, checks })
+    const rows = [
+      row(true, { id: 'screens', status: 'pass' }, { id: 'policies', status: 'fail' }),
+      row(true, { id: 'screens', status: 'fail' }, { id: 'policies', status: 'not_needed' }),
+      row(true, { id: 'screens', status: 'not_checked', advisory: true, evidence: { setup: 'serve_command' } }, { id: 'policies', status: 'not_checked', evidence: { setup: 'security_scan' } }),
+      row(true, { id: 'screens', status: 'not_checked' }, { id: 'policies', status: 'not_checked' }),
+      row(false, { id: 'screens', status: 'not_needed' }),
+      { status: 'running', ui_touched: true, checks: [{ id: 'screens', status: 'pass' }] },
+    ]
+    expect(screensCoverage(rows)).toEqual({ touched: 4, compared: 2, unconfigured: 1, notCompared: 1 })
+    expect(policiesCoverage(rows)).toEqual({ touched: 3, compared: 1, unconfigured: 1, notCompared: 1 })
   })
 })

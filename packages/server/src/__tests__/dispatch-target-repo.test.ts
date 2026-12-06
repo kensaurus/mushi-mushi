@@ -95,12 +95,12 @@ class FakeApp {
   routes: Array<{ method: string; path: string; handlers: Handler[] }> = []
   get(path: string, ...handlers: Handler[]) { this.routes.push({ method: 'GET', path, handlers }) }
   post(path: string, ...handlers: Handler[]) { this.routes.push({ method: 'POST', path, handlers }) }
-  async post$(path: string, body: unknown, extraVars: Record<string, unknown> = {}): Promise<Res> {
+  async post$(path: string, body: unknown, extraVars: Record<string, unknown> = {}, headers: Record<string, string> = {}): Promise<Res> {
     const route = this.routes.find((r) => r.method === 'POST' && r.path === path)
     if (!route) throw new Error(`no route POST ${path}`)
     const vars: Record<string, unknown> = { userId: USER, authMethod: 'jwt', requestId: 'req-1', ...extraVars }
     const c = {
-      req: { json: async () => body, header: () => undefined, param: () => undefined, query: () => undefined },
+      req: { json: async () => body, header: (k: string) => headers[k], param: () => undefined, query: () => undefined },
       get: (k: string) => vars[k],
       set: (k: string, v: unknown) => { vars[k] = v },
       json: (b: unknown, status = 200) => ({ body: b, status }),
@@ -148,6 +148,19 @@ describe('POST /v1/admin/fixes/dispatch targetRepoId', () => {
       target_repo_url: 'https://github.com/acme/solo-boss-cloud_backend',
     })
     expect(state.invoked).toEqual([jobs[0].id])
+  })
+
+  // r9 (lead 2026-12-06): a Fix it from an automated console is never recorded as a person's.
+  it('keeps who decided on the job when the console is headless or declares automation', async () => {
+    const headless = setup()
+    await headless.app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT }, {}, { 'User-Agent': 'Mozilla/5.0 HeadlessChrome/131.0' })
+    expect(headless.db.table('fix_dispatch_jobs')[0].dispatch_metadata).toMatchObject({ decided_by: { kind: 'external', evidence: 'console_unverified' } })
+    const declared = setup()
+    await declared.app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, automated: true })
+    expect(declared.db.table('fix_dispatch_jobs')[0].dispatch_metadata).toMatchObject({ decided_by: { kind: 'external', evidence: 'console_automation' } })
+    const person = setup()
+    await person.app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT }, {}, { 'User-Agent': 'Mozilla/5.0 Chrome/131.0' })
+    expect(person.db.table('fix_dispatch_jobs')[0].dispatch_metadata).not.toHaveProperty('decided_by')
   })
 
   it("rejects another project's repo id with 400 and queues nothing", async () => {

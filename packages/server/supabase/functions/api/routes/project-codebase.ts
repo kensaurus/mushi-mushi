@@ -43,6 +43,7 @@ const HEAT_ID_CHUNK = 100
 const HEAT_MAX_ROW_PAGES = 100
 import { projectOrgRow } from '../../_shared/project-org.ts';
 import { codeMapReadiness } from '../../_shared/code-map-status.ts';
+import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts';
 
 /** The project_repos columns the codebase stats read. */
 interface CodebaseRepoRow {
@@ -209,6 +210,8 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     if (access.role === 'viewer') {
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot re-run indexing' } }, 403);
     }
+    const frozen = await loadFreezeRefusal(c);
+    if (frozen) return frozen;
 
     const { data: repo } = await db
       .from('project_repos')

@@ -331,14 +331,16 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
     ref,
     trainPr: train.pr_number!,
     trainHeadSha: head!,
+    baseRef: train.base_ref,
     members: train.members.map(({ fixAttemptId, prNumber, headSha }) => ({ fixAttemptId, prNumber, headSha })),
     commitTitle: pr.title ?? undefined,
   })
   if (!outcome.ok) {
     if (outcome.code === 'REVIEW_UNAVAILABLE') return 'testing'
-    // Nothing tested the train head, its checks could not be read, a rollback froze the repo,
+    // Nothing tested the train head, its CI failed or is still running at merge time (the next
+    // tick sees a red train), its checks could not be read, a rollback froze the repo,
     // or the quality gate could not run (ADR 0102): wait, never rebuild.
-    if (outcome.code === 'NO_CI' || outcome.code === 'GITHUB_READ_FAILED' || outcome.code === 'RELEASE_FROZEN' || outcome.code === 'QUALITY_UNAVAILABLE') {
+    if (outcome.code === 'NO_CI' || outcome.code === 'CI_FAILED' || outcome.code === 'CI_PENDING' || outcome.code === 'GITHUB_READ_FAILED' || outcome.code === 'RELEASE_FROZEN' || outcome.code === 'QUALITY_UNAVAILABLE') {
       await db.from('release_trains').update({ updated_at: now, detail: outcome.message }).eq('id', train.id)
       return 'testing'
     }

@@ -79,6 +79,9 @@ export function ComplianceSnapshotStrip({
       to: complianceLinks.cluster,
     },
   ])
+  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
+  // the page's empty state comes first.
+  if (!(stats.controlsTotal > 0 || stats.openDsars > 0 || stats.legalHoldCount > 0 || stats.policiesCount > 0)) return null
   return (
     <StatLineSection
       title={sectionTitle}

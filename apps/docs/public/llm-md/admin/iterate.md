@@ -12,7 +12,7 @@ robots:
 
 # Improvement runs
 
-**Route:** `/iterate` (sidebar: More pages → Fix → Improvement runs; formerly Iterate. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/iterate` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar; formerly Iterate)
 
 > **Scenario:** Your app's UX scores have been declining in session recordings. You
 > suspect the onboarding flow has friction but don't know where. Instead of spending

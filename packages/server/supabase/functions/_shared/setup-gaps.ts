@@ -295,6 +295,11 @@ export interface DispatchInput {
   dispatcher: { autofixOn: boolean; server: { agentKeys: number; offKeys: number; offKeyList?: OffKey[] } } | null
   /** Whether the fix agents have credits (agent-credits.ts); absent when not read. */
   credits?: AgentCreditsState | null
+  /**
+   * A fixer still runs when someone presses Fix it (Mushi Mushi's fixer, Spend credits' "when
+   * you ask"). Set by the shared fix-availability rule (fix-together, J5); absent = unknown.
+   */
+  fixerOnRequest?: boolean
 }
 
 export function autofixKeyGap(input: DispatchInput): SetupGap {
@@ -315,6 +320,19 @@ export function autofixKeyGap(input: DispatchInput): SetupGap {
         `On your computer, in your app's folder, run: ${CLAUDE_WORK_COMMAND}`,
         `For the pull requests waiting on review fixes, run there: ${CLAUDE_FOLLOWUPS_COMMAND}`,
       ],
+    }
+  }
+  if (d.server.agentKeys === 0 && input.fixerOnRequest) {
+    // J5 (user-walk 2026-12-06): Home said "automatic fixes are stopped" while Spend credits said
+    // the app can be fixed now, when you ask. Both are true; only automatic fixes wait for a key,
+    // so it is one quiet line, not an alert.
+    return {
+      ...base,
+      status: 'ok',
+      // F1: the app has a Cursor key that starts fixes when asked, only not automatically.
+      summary: d.server.offKeys > 0
+        ? 'Fixes run when you press Fix it, on your Cursor key. For automatic fixes, let that key start them on Spend credits.'
+        : 'Fixes run when you press Fix it. Add a Cursor key for automatic fixes.',
     }
   }
   if (d.server.agentKeys === 0) {

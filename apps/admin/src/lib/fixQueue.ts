@@ -68,3 +68,15 @@ const DONE_PREVIEW = 3
 export function queueRowsShown<T>(section: 'needs_you' | 'working' | 'done', rows: readonly T[], expanded: boolean): readonly T[] {
   return section === 'done' && !expanded ? rows.slice(0, DONE_PREVIEW) : rows
 }
+
+/**
+ * A Needs-you row says what kind of decision it is, not "Needs you" again under the "Needs you"
+ * heading (lead review 2026-12-06): the agent asked a question, thinks it is already fixed, or
+ * found no code bug. Other rows keep the server's state label.
+ */
+export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'agent_verdict'>): string {
+  if (state.state !== 'needs_you' || !state.agent_verdict) return state.label
+  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return 'Question'
+  if (state.agent_verdict === 'already_fixed') return 'Maybe fixed'
+  return 'No code bug'
+}

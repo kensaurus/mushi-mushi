@@ -12,6 +12,10 @@ const NONE: ReadonlySet<string> = new Set()
 const FOOTER_NAV_PATHS = ['/feedback']
 
 const registryPaths = new Set(NAV_REGISTRY.map((e) => e.path))
+// Pages whose Lab hides them while it is off (housekeeping 2026-12-06): their place is Settings › Labs.
+const HIDDEN_LAB_PATHS = new Set(LAB_FEATURES.filter((f) => f.hiddenWhenOff).flatMap((f) => f.paths))
+// More pages may only shrink. Lower it when a page merges away; never raise it without an ADR.
+const MORE_PAGES_CEILING = 36
 const morePaths = (viewer = EVERYONE, pinned = NONE) =>
   new Set(morePagePaths(morePages(viewer, pinned)))
 
@@ -22,7 +26,7 @@ describe('every page has a place in the sidebar', () => {
     const more = morePaths()
     const missing = NAV_REGISTRY.filter((e) => e.inSidebar !== false)
       .map((e) => e.path)
-      .filter((p) => !BUILDER_CORE_NAV_PATHS.includes(p) && !more.has(p) && !FOOTER_NAV_PATHS.includes(p))
+      .filter((p) => !BUILDER_CORE_NAV_PATHS.includes(p) && !more.has(p) && !FOOTER_NAV_PATHS.includes(p) && !HIDDEN_LAB_PATHS.has(p))
     expect(missing).toEqual([])
   })
 
@@ -89,6 +93,9 @@ describe('every page has a place in the sidebar', () => {
       '/inbox',
       // A one-time Slack account-link landing, reached only from a link Slack sends (ADR 0093).
       '/slack/link',
+      // Retired from the nav 2026-12-06 (no use in 90+ days). The page still opens at its URL for one
+      // release, then its code goes and the URL redirects (housekeeping P2.6).
+      '/experiments', '/marketplace', '/feature-board',
     ])
     const bases = [...registryPaths].map((p) => p.split('?')[0] as string)
     const orphans = routes.filter(
@@ -101,7 +108,7 @@ describe('every page has a place in the sidebar', () => {
 describe('More pages', () => {
   it('holds the pages that used to be reachable only by search', () => {
     const more = morePaths()
-    for (const p of ['/credits', '/feature-board', '/onboarding', '/users']) expect(more.has(p), p).toBe(true)
+    for (const p of ['/credits', '/onboarding', '/users']) expect(more.has(p), p).toBe(true)
   })
 
   it('leaves operator and super-admin pages out for a normal user', () => {
@@ -115,7 +122,7 @@ describe('More pages', () => {
     const more = morePaths(USER)
     const missing = NAV_REGISTRY.filter((e) => e.inSidebar !== false && !e.operatorOnly && !e.superAdmin)
       .map((e) => e.path)
-      .filter((p) => !BUILDER_CORE_NAV_PATHS.includes(p) && !more.has(p) && !FOOTER_NAV_PATHS.includes(p))
+      .filter((p) => !BUILDER_CORE_NAV_PATHS.includes(p) && !more.has(p) && !FOOTER_NAV_PATHS.includes(p) && !HIDDEN_LAB_PATHS.has(p))
     expect(missing).toEqual([])
     // The top-level pages that left the sidebar are under More pages until their Lab is on (ADR 0069).
     for (const p of ['/team', '/checks', '/portfolio', '/integrations/config', '/journeys']) expect(more.has(p), p).toBe(true)
@@ -139,6 +146,41 @@ describe('More pages', () => {
     const lab = LAB_FEATURES.find((f) => f.id === 'releases')!
     expect(morePaths().has(lab.paths[0]!)).toBe(true)
     expect(morePaths(EVERYONE, new Set([lab.id])).has(lab.paths[0]!)).toBe(false)
+  })
+})
+
+describe('Labs that stay hidden while off (housekeeping 2026-12-06)', () => {
+  const hidden = LAB_FEATURES.filter((f) => f.hiddenWhenOff)
+
+  it('hides the pages with no use in 60+ days while their Lab is off, for every viewer', () => {
+    // Only pages with no use and no count that asks for a person: a hidden page can't show a sidebar badge.
+    expect(hidden.map((f) => f.id).sort()).toEqual(['improvement-runs', 'voice-reports'])
+    for (const viewer of [EVERYONE, USER]) {
+      const more = morePaths(viewer)
+      for (const f of hidden) for (const p of f.paths) expect(more.has(p), p).toBe(false)
+    }
+  })
+
+  it('gives each hidden page a registry entry, so URL and ⌘K still open it', () => {
+    for (const f of hidden) for (const p of f.paths) expect(registryPaths.has(p), p).toBe(true)
+  })
+
+  it('a pinned hidden Lab shows in the Labs group, not under More pages', () => {
+    const voice = LAB_FEATURES.find((f) => f.id === 'voice-reports')!
+    expect(morePaths(EVERYONE, new Set([voice.id])).has('/voice')).toBe(false)
+    expect(morePaths(EVERYONE).has('/voice')).toBe(false)
+  })
+
+  it('keeps the retired pages out of the registry and the Labs', () => {
+    for (const p of ['/experiments', '/marketplace', '/feature-board']) {
+      expect(registryPaths.has(p), p).toBe(false)
+      expect(LAB_FEATURES.some((f) => f.paths.includes(p)), p).toBe(false)
+    }
+  })
+
+  it('More pages only shrinks', () => {
+    const n = morePagePaths(morePages(EVERYONE, NONE)).length
+    expect(n, `More pages has ${n} rows`).toBeLessThanOrEqual(MORE_PAGES_CEILING)
   })
 })
 

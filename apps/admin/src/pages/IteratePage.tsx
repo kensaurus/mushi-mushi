@@ -135,7 +135,8 @@ export function IteratePage() {
     reloadRuns()
   }, [reloadStats, reloadRuns])
 
-  useRealtimeReload(['pdca_runs', 'pdca_iterations'], reloadAll)
+  // pdca_iterations has no project_id column: it stays unfiltered (housekeeping P1.10).
+  useRealtimeReload(['pdca_runs', { table: 'pdca_iterations' }], reloadAll, { projectId: activeProjectId })
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   useEffect(() => {
@@ -369,7 +370,7 @@ export function IteratePage() {
       />
 
       {!ux.hideTabs && !noRunsFirstStep && (
-      <SegmentedControl<IterateTabId>
+      <SegmentedControl<IterateTabId> appearance="tabs"
         size="sm"
         scrollable
         ariaLabel="Improvement run sections"

@@ -11,7 +11,6 @@ import {
   projectsHealthOverlay,
   promptLabStageOverlay,
   qaProviderOverlay,
-  skillsModeOverlay,
 } from './guideLiveOverlay'
 
 describe('guideLiveOverlay', () => {
@@ -145,17 +144,6 @@ describe('guideLiveOverlay', () => {
     })
     expect(overlay.posture).toBe('warn')
     expect(overlay.metric).toBe('2 failing')
-  })
-
-  it('skillsModeOverlay shows failed runs', () => {
-    const overlay = skillsModeOverlay('cloud', {
-      activeRuns: 0,
-      failedRuns: 1,
-      awaitingCheckin: 0,
-      topPriority: 'failed_runs',
-    })
-    expect(overlay.posture).toBe('danger')
-    expect(overlay.metric).toBe('1 failed')
   })
 
   it('complianceConceptOverlay flags failing controls', () => {

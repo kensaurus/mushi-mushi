@@ -52,6 +52,7 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { enqueueFixReview, loadFixReview, loadFixReviewRow } from '../../_shared/fix-review-db.ts';
 import { attachCombinedAttempts, leadAttemptId, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
 import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
+import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
@@ -1080,7 +1081,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       overrideReason,
       confirmedVia,
       mode,
-      automated: body.automated === true,
+      consoleSignals: consoleSignalsOf(body, c.req.header('User-Agent')),
       key: {
         id: (c.get('apiKeyId') as string | undefined) ?? null,
         prefix: (c.get('apiKeyPrefix') as string | undefined) ?? null,
@@ -1684,6 +1685,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         | 'failed';
       fix_attempt_id: string;
       report_id: string;
+      /** The report's human title, so the Activity drawer never names a fix by its branch. */
+      report_title: string | null;
       branch: string | null;
       pr_url: string | null;
       pr_number: number | null;
@@ -1720,12 +1723,22 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       }
     }
 
+    // One read for every report's title (owner 2026-12-06: a fix reads as its bug, not
+    // "bugfix/MUSHI-<uuid>"). A failed read only costs the titles; the feed still loads.
+    const titleByReport = new Map<string, string | null>();
+    const reportIds = [...new Set((fixes ?? []).map((f) => f.report_id as string).filter(Boolean))];
+    if (reportIds.length > 0) {
+      const { data: reportRows } = await db.from('reports').select('id, summary, description').in('id', reportIds);
+      for (const r of reportRows ?? []) titleByReport.set(r.id as string, reportTitle(r));
+    }
+
     const events: RepoActivityEvent[] = [];
     for (const f of fixes ?? []) {
       const firstOfAttempt = events.length;
       const base = {
         fix_attempt_id: f.id,
         report_id: f.report_id,
+        report_title: titleByReport.get(f.report_id as string) ?? null,
         branch: f.branch,
         pr_url: f.pr_url,
         pr_number: f.pr_number,

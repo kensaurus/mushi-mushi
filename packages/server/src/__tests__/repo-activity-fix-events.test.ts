@@ -56,6 +56,7 @@ beforeAll(async () => {
         check_run_updated_at: '2026-10-01T00:06:00Z',
       },
     ],
+    reports: [{ id: 'r1', project_id: P, summary: 'Checkout button does nothing on Safari', description: null }],
     fix_events: [
       { id: 'e1', project_id: P, fix_attempt_id: F, kind: 'ci_started', status: 'pending', label: 'CI started', detail: null, at: '2026-10-01T00:05:30Z' },
       { id: 'e2', project_id: P, fix_attempt_id: F, kind: 'ci_resolved', status: 'fail', label: 'CI failure (stored)', detail: null, at: '2026-10-01T00:07:00Z' },
@@ -76,6 +77,12 @@ describe('GET /v1/admin/repo/activity', () => {
     expect(ci[0]!.fix_attempt_id).toBe(F)
     // Stages with no stored row are still synthesized.
     expect(kinds).toEqual(expect.arrayContaining(['dispatched', 'branch', 'commit', 'pr_opened', 'completed']))
+  })
+
+  it('names every event by its report title, not its branch', async () => {
+    const res = await app.request(`/v1/admin/repo/activity?project_id=${P}`)
+    const { data } = (await res.json()) as { data: { events: Array<{ report_title: string | null }> } }
+    expect(new Set(data.events.map((e) => e.report_title))).toEqual(new Set(['Checkout button does nothing on Safari']))
   })
 
   it('a gateway 525 with an empty fix_events body is a 503 with the request id, not a reported 500', async () => {

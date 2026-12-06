@@ -6,7 +6,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { Section, Skeleton } from '../ui'
+import { Section } from '../ui'
 import type { ActivityLine, HomeSection } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 
@@ -34,13 +34,3 @@ export function ActivityCard({ section }: { section: HomeSection<ActivityLine[]>
   )
 }
 
-export function ActivitySkeleton() {
-  return (
-    <Section title="Recent activity">
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-    </Section>
-  )
-}

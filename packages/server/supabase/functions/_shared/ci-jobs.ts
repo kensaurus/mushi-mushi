@@ -160,6 +160,15 @@ export async function listRunsUpdatedSince(gh: CiGithub, repo: string, sinceIso:
   }
 }
 
+/**
+ * The newest finished run on one branch (one call). The collector reads the default branch's
+ * result this way the first time it sees a repo, when its 2-hour window holds none (J4).
+ */
+export async function latestCompletedRunOn(gh: CiGithub, repo: string, branch: string): Promise<GhResult<GhRun | null>> {
+  const res = await ghRequest<{ workflow_runs?: GhRun[] }>(gh, runsPath(repo, { branch, status: 'completed', per_page: '1' }))
+  return { status: res.status, body: res.body ? (res.body.workflow_runs ?? [])[0] ?? null : null }
+}
+
 /** Runs in one state (`queued`, `in_progress`, `completed`), newest first. */
 export async function listRunsByStatus(gh: CiGithub, repo: string, status: 'queued' | 'in_progress' | 'completed', perPage = 20): Promise<GhResult<GhRun[]>> {
   const res = await ghRequest<{ workflow_runs?: GhRun[] }>(gh, runsPath(repo, { status, per_page: String(perPage) }))

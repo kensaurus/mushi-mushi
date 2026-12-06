@@ -71,7 +71,7 @@ import { RERUN_REFUSED_DEDUPE_PREFIX } from '../../_shared/ci-jobs.ts';
 import { closeFixPullRequest, closePullRequest, commentOnPull } from '../../_shared/fix-close.ts';
 import { findFoldingPr } from '../../_shared/fix-release-ship.ts';
 import { ShipGithub } from '../../_shared/release-ship-github.ts';
-import { deciderFromConsole, type Decider } from '../../_shared/fix-decisions.ts';
+import { consoleSignalsOf, deciderFromConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   buildDispatchers,
   buildPipeline,
@@ -1068,7 +1068,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     const results: ActionResult[] = [];
     const author = 'Mushi console';
     // Who closes (ADR 0124): this person, unless the console runs under browser automation.
-    const decider = deciderFromConsole(userId, (body as { automated?: unknown }).automated === true);
+    const decider = deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent')));
     for (const id of fixIds) {
       const a = ((attempts ?? []) as AttemptForAction[]).find((x) => x.id === id);
       if (!a) {

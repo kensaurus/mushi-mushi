@@ -289,7 +289,7 @@ export function ExperimentsPage() {
       {/* Tabs sit under the heading on every tab, above the status: an empty state above them
           moved the strip down on History/Experiments (2026-11-19). */}
       {!ux.hideTabs && (
-      <SegmentedControl<ExperimentsTabId>
+      <SegmentedControl<ExperimentsTabId> appearance="tabs"
         size="sm"
         scrollable
         ariaLabel="Experiments sections"

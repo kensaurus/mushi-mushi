@@ -48,4 +48,19 @@ describe('ReleaseStations', () => {
     expect(container.textContent).not.toMatch(/need you/)
     expect(container.querySelector('a')?.getAttribute('aria-label')).toBe('Drafted: 39, all stuck')
   })
+
+  // J8b: a fix run that ended without a PR is failed, its own word, never "stuck".
+  it('says "failed" for failed fix runs, apart from stuck ones', () => {
+    const withFailed: ReleaseStation[] = [
+      { id: 'fix', label: 'Being written or reviewed', count: 1, stuck: 0, failed: 1 },
+      { id: 'ci', label: 'CI', count: 3, stuck: 1, failed: 2 },
+    ]
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(ReleaseStations, { stations: withFailed, href: '/fixes' })))
+    })
+    const items = Array.from(container.querySelectorAll('li')).map((li) => li.textContent)
+    expect(items[0]).toBe('1Being written or reviewed1 failed')
+    expect(items[0]).not.toMatch(/stuck/)
+    expect(items[1]).toBe('3CI1 stuck · 2 failed')
+  })
 })

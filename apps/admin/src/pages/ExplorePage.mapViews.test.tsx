@@ -186,11 +186,11 @@ describe('Explore map controls on a phone', () => {
  */
 describe('Explore Index section', () => {
   const sectionRadios = () =>
-    [...container.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="Explore sections"] [role="radio"]')]
+    [...container.querySelectorAll<HTMLElement>('[role="tablist"][aria-label="Explore sections"] [role="tab"]')]
 
   it('selects Index in the switcher when Index is open', async () => {
     await renderAt('/explore?tab=index&project=p1')
-    const checked = sectionRadios().filter((r) => r.getAttribute('aria-checked') === 'true')
+    const checked = sectionRadios().filter((r) => r.getAttribute('aria-selected') === 'true')
     expect(checked.map((r) => r.textContent?.trim())).toEqual(['Index'])
   })
 

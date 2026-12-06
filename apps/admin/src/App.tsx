@@ -27,6 +27,7 @@ import { OfflineBanner } from './components/OfflineBanner'
 import { NewVersionBanner } from './components/NewVersionBanner'
 import { useSessionWatcher } from './lib/sessionWatcher'
 import { initMushiSelf } from './lib/mushi-self'
+import { recordRouteView } from './lib/routeViews'
 import { setupCopilotRedirectTarget } from './lib/setupCopilotView'
 
 // SentryRoutes = Routes (no wrapper).
@@ -294,6 +295,17 @@ function MushiSelfMount() {
   return null
 }
 
+/** One `route_viewed` per console page per day, signed-in people only (lib/routeViews.ts). */
+function RouteViewTracker() {
+  const { session } = useAuth()
+  const { pathname } = useLocation()
+  const signedIn = Boolean(session)
+  useEffect(() => {
+    if (signedIn) recordRouteView(pathname)
+  }, [pathname, signedIn])
+  return null
+}
+
 export function App() {
   if (envStatus.mode === 'self-hosted' && !envStatus.ready) {
     return <SetupGatePage env={envStatus} />
@@ -308,6 +320,7 @@ export function App() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ResilienceLayer />
       <MushiSelfMount />
+      <RouteViewTracker />
       <UpgradePromptHost />
       <TwoStepRequiredHost />
       <PasswordRecoveryGate>

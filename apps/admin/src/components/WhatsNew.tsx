@@ -120,6 +120,8 @@ export function useWhatsNew() {
 
   const newest = entries[0]?.date ?? null
   const hasUnread = Boolean(newest && (!lastSeen || newest > lastSeen))
+  // Entries newer than the last one seen: the version popover says "What's new · 3 unread".
+  const unreadCount = hasUnread ? entries.filter((e) => !lastSeen || e.date > lastSeen).length : 0
 
   const openPanel = useCallback(() => {
     setOpen(true)
@@ -131,7 +133,7 @@ export function useWhatsNew() {
 
   const closePanel = useCallback(() => setOpen(false), [])
 
-  return { entries, hasUnread, open, openPanel, closePanel, newest }
+  return { entries, hasUnread, unreadCount, open, openPanel, closePanel, newest }
 }
 
 export function WhatsNewModal({

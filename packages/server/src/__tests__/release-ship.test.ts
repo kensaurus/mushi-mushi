@@ -145,3 +145,37 @@ describe('findShippingRelease', () => {
     expect(findShippingRelease(FIX, [later, first])?.release.number).toBe(1217)
   })
 })
+
+// 2026-12-06: a batch PR listed 8 reports with "Mushi report:" lines and named 3 more in a sentence
+// ("Not listed, so they stay open: ed7a85ba, …"). It carried the combined fix PRs' commits and named
+// them ("the fold #1709 (#1705 + #1706)"), and all 11 reports were closed as fixed.
+describe('a release that lists its reports ships only those', () => {
+  const LISTED = '11111111-2222-4333-8444-555555555555'
+  const LEFT_OUT = 'ed7a85ba-0000-4000-8000-000000000001'
+  const body = [
+    'batch: the fold #1709 (#1705 + #1706) minus two changes',
+    '',
+    `Mushi report: ${LISTED}`,
+    '',
+    `Not listed, so they stay open: ${LEFT_OUT.slice(0, 8)} (held for a native read). #170`,
+    '',
+    '| #1705, #1706 merges + 7 correction commits | everything from #1709 |',
+  ].join('\n')
+  const batch = release({ number: 1710, title: 'fix: batch (fold #1709)', body, commitShas: [FIX_SHA] })
+  const member = (reportId: string) => ({ number: 1706, headSha: FIX_SHA, createdAt: '2026-11-20T09:00:00Z', reportId })
+
+  it('a member named only by an 8-character id in a sentence is not shipped, by commit or by name', () => {
+    expect(findShippingRelease(member(LEFT_OUT), [batch], { defaultBranch: 'master' })).toBeNull()
+    expect(prReference(batch.title, batch.body, 1706, LEFT_OUT)).toBeNull()
+  })
+
+  it('a member on a "Mushi report:" line is shipped', () => {
+    expect(findShippingRelease(member(LISTED), [batch], { defaultBranch: 'master' })).toMatchObject({ evidence: 'commit', release: { number: 1710 } })
+    expect(prReference(batch.title, batch.body, 1706, LISTED)).toBe('listed')
+  })
+
+  it('a release with no "Mushi report:" lines keeps the old rules (commit, number)', () => {
+    const plain = release({ number: 1710, body: '| #1705, #1706 merges |', commitShas: [FIX_SHA] })
+    expect(findShippingRelease(member(LEFT_OUT), [plain], { defaultBranch: 'master' })).toMatchObject({ evidence: 'commit' })
+  })
+})

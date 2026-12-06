@@ -52,9 +52,13 @@ export interface AskMushiComposerProps {
   placeholder?: string
   /** Page-contributed @-mention hints. */
   mentionables?: PageMentionable[]
+  /** The page's own actions as "/" commands, listed first (owner 2026-12-06). */
+  pageCommands?: readonly SlashCommand[]
 }
 
 const MAX_ROWS = 8
+
+const NO_PAGE_COMMANDS: readonly SlashCommand[] = []
 
 /** The forwarded ref is the composer's own `<textarea>`, so the sidebar can
  *  focus it when the drawer opens. */
@@ -66,6 +70,7 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
   disabled = false,
   placeholder,
   mentionables = [],
+  pageCommands = NO_PAGE_COMMANDS,
 }, ref) {
   const taRef = useRef<HTMLTextAreaElement | null>(null)
   // The textarea always renders, and the handle is set after it mounts.
@@ -82,6 +87,8 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
     ta.style.height = 'auto'
     const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 18
     const max = lineHeight * MAX_ROWS + 12
+    // Not laid out yet (a drawer still closing in, a static render): keep `auto`, never 0 px.
+    if (ta.scrollHeight === 0) return
     ta.style.height = `${Math.min(ta.scrollHeight, max)}px`
   }, [value])
 
@@ -139,8 +146,8 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
 
   const slashItems = useMemo(() => {
     if (!popover || popover.kind !== 'slash') return [] as SlashCommand[]
-    return filterSlashCommands(popover.query).slice(0, 8)
-  }, [popover])
+    return filterSlashCommands(popover.query, pageCommands).slice(0, 8)
+  }, [popover, pageCommands])
 
   const mentionItems = useMemo(() => {
     if (!popover || popover.kind !== 'mention') return [] as MentionResult[]
@@ -232,7 +239,8 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
   }
 
   return (
-    <div ref={wrapRef} className="relative px-3 py-2 border-t border-edge/60">
+    // No rule of its own: the drawer footer already draws the one hairline above the composer.
+    <div ref={wrapRef} className="relative px-3 py-2">
       {popover && (popover.kind === 'slash' ? slashItems.length > 0 : mentionItems.length > 0 || mentionLoading) && (
         <div
           className="absolute bottom-full left-3 right-3 mb-2 rounded-md border border-edge bg-surface-raised shadow-raised overflow-hidden"

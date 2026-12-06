@@ -79,6 +79,7 @@ import {
   STAGE2_TITLE_MAX,
 } from '../_shared/classify-stage2-schema.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
+import { readIndexedFiles } from '../_shared/diagnose-again.ts';
 
 // Stage 2's output shape lives in _shared/classify-stage2-schema.ts. Its
 // length-capped fields CLAMP instead of throwing: a single over-long string
@@ -472,10 +473,14 @@ Deno.serve(
       // Degrade LOUDLY: when code grounding is unavailable the diagnosis
       // quality drops — record why on the span, in the prompt, and (below)
       // on the report row so the console can surface it to the user.
+      // J3: how many files the index held, so the report page can offer a new diagnosis
+      // once the index has grown a lot (diagnose-again.ts).
+      const indexedFiles = await readIndexedFiles(db, projectId);
       const codeContextStatus = {
         status: ragResult.reason,
         fileCount: codeFiles.length,
         ...(ragResult.detail ? { detail: ragResult.detail } : {}),
+        ...(indexedFiles != null ? { indexedFiles } : {}),
       };
       ragSpan.end({ fileCount: codeFiles.length, reason: ragResult.reason });
       const ontologyContext =
