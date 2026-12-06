@@ -31,25 +31,6 @@ interface FixSummary {
   openPrs: number
 }
 
-export interface IntegrationStatus {
-  kind: string
-  /** Worst latest probe status across the projects in scope. */
-  lastStatus: string | null
-  lastAt: string | null
-  /** ok / total probes over the window; null when not counted. */
-  uptime: number | null
-  /** Server classification (_shared/integration-health-rollup.ts): down = red, anything not ok = amber. */
-  severity?: 'ok' | 'red' | 'amber'
-}
-
-export interface ActivityItem {
-  kind: 'report' | 'fix'
-  id: string
-  label: string
-  meta: string | null
-  at: string
-}
-
 interface TriageItem {
   id: string
   summary: string

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { PortfolioCard, PortfolioFindingsResponse } from '../../lib/portfolioTypes'
 import {
   appProblemList,
-  budgetText,
   appUrgency,
   cardStatusChips,
   findingGroupTitle,
@@ -16,7 +15,6 @@ import {
   releaseText,
   sdkLabel,
   sortPortfolioCards,
-  spendText,
   splitPublicDemo,
 } from './portfolioView'
 
@@ -135,8 +133,6 @@ describe('radarStateMeta', () => {
       openReports: 3,
       radar: { checkedAt: '2026-10-02T00:00:00Z', status: 'pass', open: { error: 0, warn: 0, info: 0 }, unchecked: 0, errored: 0 },
     })
-    expect(spendText(unread)).toBe('Could not read')
-    expect(budgetText(unread)).toBe('Could not read')
     expect(releaseText(unread)).toBe('Could not read')
     expect(openReportsText(unread)).toBe('3+')
     expect(kindLabel(unread)).toBe('Kind: could not read')
@@ -144,8 +140,6 @@ describe('radarStateMeta', () => {
     expect(radarLabel(unread.radar, unread.unreadable).tone).not.toBe('ok')
 
     const read = card({ spend: { llmUsd30d: 1.5, llmCalls30d: 3, partial: true, autofixCapUsd: 2, monthlyLlmBudgetUsd: null, capsKnown: true } })
-    expect(spendText(read)).toBe('at least $1.50')
-    expect(budgetText(read)).toBe('Not set')
     expect(releaseText(read)).toBe('None yet')
     expect(openReportsText(read)).toBe('0')
   })

@@ -57,7 +57,7 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
-/** Pure: which banner to show. Exported for tests. */
+/** @internal Exported for tests only. Pure: which banner to show. */
 export function settingsBannerPriority(
   stats: SettingsStats,
   keySummary: KeySummary | null | undefined,
