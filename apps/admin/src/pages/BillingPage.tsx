@@ -303,7 +303,6 @@ export function BillingPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <BillingSnapshotStrip
                 stats={stats}

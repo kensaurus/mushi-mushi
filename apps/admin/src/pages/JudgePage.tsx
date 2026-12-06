@@ -746,7 +746,6 @@ export function JudgePage() {
             },
             {
               priority: POSTURE_PRIORITY.heroOrSnapshot,
-              show: true,
               children: (
                 <JudgeSnapshotStrip
                   stats={stats}

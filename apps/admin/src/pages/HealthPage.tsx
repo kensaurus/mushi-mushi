@@ -443,7 +443,6 @@ function HealthPageContent() {
   const byFunction = llm.byFunction ?? {}
   const byModel = llm.byModel ?? {}
   const fnNames = Object.keys(byFunction).sort()
-  const showStrip = true
   const jobMarks = jobSummary ? jobSummary.marks : cronStates.map(({ job, state }) => ({ job, tone: state.tone, label: state.label }))
   const recommendedAction = (() => {
     if (llm.totalCalls === 0) {
@@ -512,7 +511,7 @@ function HealthPageContent() {
           {
             priority: POSTURE_PRIORITY.status,
             // The status sentence below says the same thing; the banner stands in only when it is hidden.
-            show: isHealthStatusBannerCritical(stats) && (!showStrip || !stats.hasAnyProject),
+            show: isHealthStatusBannerCritical(stats) && !stats.hasAnyProject,
             children: (
               <HealthStatusBanner
                 stats={stats}
@@ -524,7 +523,6 @@ function HealthPageContent() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: showStrip,
             children: (
               <HealthSnapshotStrip
                 stats={stats}

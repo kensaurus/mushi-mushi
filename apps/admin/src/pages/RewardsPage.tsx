@@ -83,8 +83,7 @@ export function RewardsPage() {
   // "Off" is the page status's own sentence; its button rides there instead of a second banner.
   const offInStatus = rewardsEnabled && rewardsStats.topPriority === 'project_disabled' && enableRewards != null
   // A healthy program is said by the status line; the banner is for what needs you.
-  const showStatus = true
-  const showBanner = !offInStatus && !(showStatus && rewardsEnabled && rewardsStats.topPriority === 'healthy')
+  const showBanner = !offInStatus && !(rewardsEnabled && rewardsStats.topPriority === 'healthy')
 
   // Off is said once, by the status line, with its one button: no "Off for this app" chip
   // beside it and no second switch card on Settings (2026-11-18: said 3-4 times per tab).
@@ -93,7 +92,7 @@ export function RewardsPage() {
     projectId: rewardsStats.projectId,
     projectEnabled: rewardsStats.projectRewardsEnabled,
   })
-  const showHeaderChip = !(offInStatus && showStatus)
+  const showHeaderChip = !offInStatus
 
   const showHobbyInline =
     !rewardsEnabled && rewardsStats.organizationId != null && rewardsStats.topPriority !== 'no_org'
@@ -146,7 +145,6 @@ export function RewardsPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: showStatus,
             children: (
               <RewardsSnapshotStrip
                 stats={rewardsStats}
@@ -196,7 +194,7 @@ export function RewardsPage() {
           {active === 'sandbox' && <SandboxSimulatorTab />}
           {active === 'settings' && (
             <>
-              {!(offInStatus && showStatus) && (
+              {!offInStatus && (
               <ProjectRewardsSwitch
                 projectId={rewardsStats.projectId}
                 projectName={rewardsStats.projectName}

@@ -288,7 +288,6 @@ export function CostPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <CostSnapshotStrip
                 stats={stats}

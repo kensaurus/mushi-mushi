@@ -284,7 +284,6 @@ export function NotificationsPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <NotificationsSnapshotStrip
                 stats={stats}

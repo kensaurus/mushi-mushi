@@ -305,7 +305,6 @@ export function DriftPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <DriftSnapshotStrip
                 stats={stats}

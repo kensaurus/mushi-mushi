@@ -104,11 +104,6 @@ function repoSlug(url: string | null): string | null {
   return url.replace(/^https?:\/\/(www\.)?github\.com\//, '').replace(/\.git$/, '')
 }
 
-function SectionDescription({ children, when = true }: { children: React.ReactNode; when?: boolean }) {
-  if (!when) return null
-  return <p className="mb-3 text-xs text-fg-muted">{children}</p>
-}
-
 function resolveProjectFallback(opts: {
   pending: boolean
   missing: boolean
@@ -152,19 +147,14 @@ function isNativeProject(project: ProjectRow | null): boolean {
 
 function NativeCiSection({
   project,
-  showSectionDescriptions,
 }: {
   project: ProjectRow | null
-  showSectionDescriptions: boolean
 }) {
   if (!project || !isNativeProject(project)) return null
 
   return (
     <div id="connect-native-ci" className="scroll-mt-chrome">
       <Section title="Native app CI secrets">
-        <SectionDescription when={showSectionDescriptions}>
-          Detects missing compile-time env vars and can sync them to GitHub Actions.
-        </SectionDescription>
         <SdkNativeConnectivityCard projectId={project.id} projectSlug={project.slug} />
       </Section>
     </div>
@@ -173,7 +163,6 @@ function NativeCiSection({
 
 export function ConnectPage() {
   const copy = usePageCopy('/connect')
-  const showSectionDescriptions = false
   usePublishPageContext({
     route: '/connect',
     title: 'Connect',
@@ -277,9 +266,6 @@ export function ConnectPage() {
   const body: Record<StepKey, ReactNode> = {
     sdk: (
       <>
-        <SectionDescription when={showSectionDescriptions}>
-          Add the Mushi Mushi SDK to your app so users can report bugs in one tap.
-        </SectionDescription>
         {project && isExpoReporterNeverConnected(project) ? (
           <HelpBanner
             tone="warn"
@@ -334,9 +320,6 @@ export function ConnectPage() {
     ),
     github: (
       <>
-        <SectionDescription when={showSectionDescriptions}>
-          Connect your repository to enable one-click upgrade PRs and autofix.
-        </SectionDescription>
         <GithubConnectionCard projectId={activeProjectId} preflight={preflight} fallbackRepoUrl={fallbackGithubRepoUrl} />
       </>
     ),
@@ -437,10 +420,10 @@ export function ConnectPage() {
       </ol>
 
       {project && sdkCheckedIn ? (
-        <SdkUpkeep project={project} preflight={preflight} showSectionDescriptions={showSectionDescriptions} />
+        <SdkUpkeep project={project} preflight={preflight} />
       ) : null}
 
-      <NativeCiSection project={project} showSectionDescriptions={showSectionDescriptions} />
+      <NativeCiSection project={project} />
     </div>
   )
 }
@@ -453,11 +436,9 @@ export function ConnectPage() {
 function SdkUpkeep({
   project,
   preflight,
-  showSectionDescriptions,
 }: {
   project: ProjectRow
   preflight: ReturnType<typeof useDispatchPreflight>
-  showSectionDescriptions: boolean
 }) {
   const [details, setDetails] = useState(false)
   const health = usePageData<SdkHealthPayload>(`/v1/admin/projects/${project.id}/sdk-health`)
@@ -500,18 +481,11 @@ function SdkUpkeep({
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
       <div id="connect-update" className="scroll-mt-chrome min-w-0">
         <Section title="Update center">
-          <SectionDescription when={showSectionDescriptions}>
-            Keep the Mushi Mushi SDK up to date in your connected repository. A one-click PR bumps only
-            @mushi-mushi/* version strings — you review and merge.
-          </SectionDescription>
           <UpdateCenter project={project} preflight={preflight} />
         </Section>
       </div>
       <div id={SDK_HEALTH_ANCHOR} className="scroll-mt-chrome min-w-0">
         <Section title="SDK health">
-          <SectionDescription when={showSectionDescriptions}>
-            Problems that stop bug reports from arriving, each with a fix.
-          </SectionDescription>
           <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} bare />
         </Section>
       </div>

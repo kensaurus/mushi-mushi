@@ -345,7 +345,6 @@ export function McpPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <McpSnapshotStrip
                 stats={stats}

@@ -977,7 +977,6 @@ export function FixesPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <FixesSnapshotStrip
                 stats={snapshotStats}

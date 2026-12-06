@@ -264,7 +264,6 @@ export function AnomaliesPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <AnomaliesSnapshotStrip
                 stats={stats}

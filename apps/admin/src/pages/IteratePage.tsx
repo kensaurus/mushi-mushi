@@ -320,7 +320,6 @@ export function IteratePage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: true,
             children: (
               <IterateSnapshotStrip
                 stats={stats}
