@@ -79,6 +79,7 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({
 let auth: typeof import('../../supabase/functions/_shared/auth.ts')
 let shared: typeof import('../../supabase/functions/api/shared.ts')
 let keyScope: typeof import('../../supabase/functions/_shared/key-project-scope.ts')
+let writeScope: typeof import('../../supabase/functions/_shared/request-write-scope.ts')
 let github: typeof import('../../supabase/functions/_shared/github.ts')
 let settings: typeof import('../../supabase/functions/_shared/integration-settings.ts')
 
@@ -87,6 +88,7 @@ beforeAll(async () => {
   auth = await import('../../supabase/functions/_shared/auth.ts')
   shared = await import('../../supabase/functions/api/shared.ts')
   keyScope = await import('../../supabase/functions/_shared/key-project-scope.ts')
+  writeScope = await import('../../supabase/functions/_shared/request-write-scope.ts')
   github = await import('../../supabase/functions/_shared/github.ts')
   settings = await import('../../supabase/functions/_shared/integration-settings.ts')
 })
@@ -243,6 +245,43 @@ describe('project access cache', () => {
     expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'admin' })
   })
 
+  it('a changing request reads afresh: a removed member is refused at once, and the kept answer is dropped', async () => {
+    const db = makeFakeDb({
+      projects: [{ id: P, owner_id: 'someone-else', organization_id: ORG }],
+      organization_members: [{ organization_id: ORG, user_id: 'u-removed', role: 'member' }],
+      project_members: [],
+    })
+    // A read keeps the allowed answer.
+    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
+    db.table('organization_members').splice(0)
+    // Within 30 s a read may still be served from the kept answer...
+    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
+    // ...but a write never is.
+    const write = await writeScope.runForRequestMethod('PATCH', () => shared.userCanAccessProject(db as never, 'u-removed', P))
+    expect(write).toEqual({ allowed: false, role: null })
+    // The fresh refusal dropped the kept answer, so reads on this worker follow it too.
+    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: false, role: null })
+  })
+
+  it('a lowered role takes effect on the next write, for the several-apps check too', async () => {
+    const db = makeFakeDb({
+      projects: [{ id: P, owner_id: 'someone-else', organization_id: ORG }],
+      organization_members: [{ organization_id: ORG, user_id: 'u-lowered', role: 'admin' }],
+      project_members: [],
+    })
+    const ctx = { get: () => undefined }
+    expect((await shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])).get(P)).toEqual({ allowed: true, role: 'admin' })
+    db.table('organization_members')[0]!.role = 'viewer'
+    expect((await shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])).get(P)).toEqual({ allowed: true, role: 'admin' })
+    const write = await writeScope.runForRequestMethod('POST', () => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))
+    expect(write.get(P)).toEqual({ allowed: true, role: 'viewer' })
+  })
+
+  it('only GET, HEAD and OPTIONS count as reads', () => {
+    for (const m of ['GET', 'head', 'OPTIONS']) expect(writeScope.isWriteMethod(m)).toBe(false)
+    for (const m of ['POST', 'PATCH', 'PUT', 'DELETE', 'post']) expect(writeScope.isWriteMethod(m)).toBe(true)
+  })
+
   it("still applies an account key's project limit on a cached answer", async () => {
     const db = accessDb('owner')
     expect((await shared.userCanAccessProject(db as never, 'u1', P)).allowed).toBe(true)
@@ -272,6 +311,20 @@ describe('org member activity touch', () => {
     vi.setSystemTime(Date.now() + 1_001)
     await auth.jwtAuth(consoleCtx(ORG) as never, next)
     expect(touches()).toBe(3)
+  })
+
+  it('runs a changing console request inside the write scope, and a read outside it', async () => {
+    const seen: boolean[] = []
+    const next = vi.fn(async () => {
+      seen.push(writeScope.inWriteRequest())
+    })
+    const post = consoleCtx(ORG)
+    await auth.jwtAuth(post as never, next)
+    const get = consoleCtx(ORG)
+    ;(get.req as { method: string }).method = 'GET'
+    await auth.jwtAuth(get as never, next)
+    expect(seen).toEqual([true, false])
+    expect(writeScope.inWriteRequest()).toBe(false)
   })
 
   it('sends the next touch at once after a failed one', async () => {

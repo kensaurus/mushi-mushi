@@ -15,6 +15,7 @@ import { createTtlCache } from './ttl-cache.ts'
 import { mfaDenial } from './mfa-policy.ts'
 import { requestBucketDenial } from './request-bucket-gate.ts'
 import { noteRevokedKeyUse } from './revoked-key.ts'
+import { runForRequestMethod } from './request-write-scope.ts'
 
 export interface ProjectContext {
   projectId: string
@@ -815,7 +816,8 @@ export async function apiKeyAuth(c: Context, next: Next) {
     apiKeyId: keyRow.id,
     apiKeyPrefix: keyRow.key_prefix ?? undefined,
   })
-  await next()
+  // A changing request checks project access afresh (request-write-scope.ts).
+  await runForRequestMethod(c.req.method, () => next())
 }
 
 /**
@@ -954,7 +956,7 @@ export async function jwtAuth(c: Context, next: Next) {
     c.set('userEmail', preVerified.email ?? undefined)
     c.set('authMethod', 'jwt')
     applyLogContext(c, { authMethod: 'jwt', userId: preVerified.id })
-    await next()
+    await runForRequestMethod(c.req.method, () => next())
     return
   }
 
@@ -1004,7 +1006,8 @@ export async function jwtAuth(c: Context, next: Next) {
     recordOrgMemberActivity({ db, orgId: activeOrgId, userId: user.id })
   }
 
-  await next()
+  // A changing request checks project access afresh (request-write-scope.ts).
+  await runForRequestMethod(c.req.method, () => next())
 }
 
 /**
@@ -1061,10 +1064,10 @@ async function runAfterApiKey(c: Context, next: Next): Promise<void> {
   const allowed = c.get('keyAllowedProjectIds') as string[] | null | undefined
   const ownerId = c.get('userId') as string | undefined
   if (allowed && ownerId) {
-    await runWithKeyProjectScope(ownerId, allowed, () => next())
+    await runWithKeyProjectScope(ownerId, allowed, () => runForRequestMethod(c.req.method, () => next()))
     return
   }
-  await next()
+  await runForRequestMethod(c.req.method, () => next())
 }
 
 export function adminOrApiKey(options: AdminOrApiKeyOptions = {}) {
