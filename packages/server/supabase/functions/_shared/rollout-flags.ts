@@ -129,4 +129,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
+  {
+    name: 'pr_check_fold_quality',
+    description: "Mushi's check on a pull request that folds in Mushi fixes holds it while any folded fix's quality check said hold or asked a person and no owner approved it, the same check a fix gets when it merges on its own.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
 ]

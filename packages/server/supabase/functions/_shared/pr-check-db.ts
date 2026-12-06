@@ -208,12 +208,40 @@ async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string,
   const latest = new Map<string, string>()
   for (const r of (reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
   const lines = body.split('\n').filter((l) => /resolv|resolution|addressed/i.test(l) && !/^\s*(?:[-*+]\s+)?`?\s*Mushi report:/i.test(l))
+  const quality = await foldQualityOf(db, row.project_id, allAttempts)
   return ids.map((id) => {
     // The report's newest attempt that was reviewed: the fix the batch carries.
     const verdict = (attemptsOf.get(id) ?? []).map((a) => latest.get(a)).find((v) => v != null) ?? null
     const explained = lines.some((l) => l.toLowerCase().includes(id) || l.toLowerCase().includes(id.slice(0, 8)))
-    return { reportId: id, verdict: verdict === 'merge' || verdict === 'hold' || verdict === 'fix_first' ? verdict : null, explained }
+    const fix: FoldedFix = { reportId: id, verdict: verdict === 'merge' || verdict === 'hold' || verdict === 'fix_first' ? verdict : null, explained }
+    // The report's newest attempt the quality gate checked (S-D); absent while the flag is off.
+    if (quality) fix.quality = (attemptsOf.get(id) ?? []).map((a) => quality.get(a)).find((q) => q != null) ?? null
+    return fix
   })
+}
+
+/**
+ * Release flag pr_check_fold_quality (S-D, audit-pipeline Critical #1): each folded attempt's newest
+ * stored quality verdict (ADR 0102), and whether an owner approved it. Undefined = the flag is off.
+ * An unreadable table reads as no verdict (the item then says what the AI review said, as before).
+ */
+async function foldQualityOf(db: SupabaseClient, projectId: string, attemptIds: readonly string[]): Promise<Map<string, { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean }> | undefined> {
+  if (!(await releaseFlagOn(db, projectId, 'pr_check_fold_quality').catch(() => false))) return undefined
+  const out = new Map<string, { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean }>()
+  if (attemptIds.length === 0) return out
+  const { data, error } = await db
+    .from('fix_quality_checks')
+    .select('fix_attempt_id, verdict, approved_at, evaluated_at')
+    .in('fix_attempt_id', [...attemptIds])
+    .order('evaluated_at', { ascending: false })
+    .limit(600)
+  if (error) return out
+  for (const r of (data ?? []) as Array<{ fix_attempt_id: string; verdict: string; approved_at: string | null }>) {
+    if (out.has(r.fix_attempt_id)) continue
+    if (r.verdict !== 'ship' && r.verdict !== 'hold' && r.verdict !== 'needs_you') continue
+    out.set(r.fix_attempt_id, { verdict: r.verdict, approved: r.approved_at != null })
+  }
+  return out
 }
 
 /** The Mushi fix whose pull request this is (the lead of a combined fix), or null. */

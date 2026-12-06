@@ -196,6 +196,23 @@ describe('rules every pull request gets (ADR 0116)', () => {
     // Never reviewed: nobody checked it, so not a pass.
     expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: null, explained: false }]).outcome).toBe('not_checked')
   })
+
+  // S-D (audit-pipeline Critical #1, pr_check_fold_quality): a fold is checked like its members.
+  it('a folded fix the quality gate held, or asked a person about, holds the fold until an owner approves it; a Resolved line does not clear it', () => {
+    const files = [added('README.md', ['x'])]
+    const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+    const fold = (quality: { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean } | null | undefined) =>
+      evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded: [{ reportId: id, verdict: 'merge', explained: true, ...(quality === undefined ? {} : { quality }) }] })
+    const held = fold({ verdict: 'hold', approved: false })
+    expect(held.outcome).toBe('hold')
+    expect(held.checks.find((c) => c.id === 'folded_fixes')).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 1 the quality gate held' })
+    expect(fold({ verdict: 'needs_you', approved: false }).outcome).toBe('hold')
+    expect(fold({ verdict: 'hold', approved: true }).outcome).toBe('pass')
+    expect(fold({ verdict: 'ship', approved: false }).outcome).toBe('pass')
+    // No stored verdict, or the flag off (no quality field): the AI review decides, as before.
+    expect(fold(null).outcome).toBe('pass')
+    expect(fold(undefined).outcome).toBe('pass')
+  })
 })
 
 describe('the screens floor on upgrade (migration 20261205300000)', () => {

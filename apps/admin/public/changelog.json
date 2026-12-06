@@ -76,6 +76,27 @@
       ]
     },
     {
+      "id": "2026-12-09-fold-quality",
+      "date": "2026-12-09",
+      "title": "A pull request that folds in Mushi fixes gets their quality check",
+      "summary": "When a pull request carries several Mushi fixes (its description lists them as \"Mushi report\" lines), Mushi's check now holds it while any of those fixes failed Mushi's quality check and no owner approved it, the same check each fix gets when it merges on its own.",
+      "upgrade": {
+        "change": "Ships to apps that chose \"Get Mushi changes first\": the Folded fixes item of Mushi's check says Needs you while a folded fix's quality check said hold or asked a person and nobody approved it. A \"Resolved\" line in the description does not clear it; an owner's approval does. Other apps see no change.",
+        "default": "safer",
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings, approve the fix's quality check with a reason, or press Override with a reason on the pull request's check."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Folded fixes: a fix the quality check held stops the pull request that folds it in until an owner approves it, so fixes merged together are checked like fixes merged one by one."
+        },
+        {
+          "tone": "fix",
+          "text": "Who decided a fix: a decision made in a console driven by a browser automation tool, or one whose browser signals conflict, is never counted as a person's."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-console-consistency",
       "date": "2026-12-09",
       "title": "One way to read every console page",

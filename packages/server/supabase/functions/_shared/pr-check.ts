@@ -54,6 +54,12 @@ export interface FoldedFix {
   verdict: 'merge' | 'hold' | 'fix_first' | null
   /** The pull request says how the review's concern was resolved (a "Resolved <id>: …" line). */
   explained: boolean
+  /**
+   * Release flag pr_check_fold_quality (S-D, audit-pipeline Critical #1): the quality gate's stored
+   * verdict (ADR 0102) on the report's newest checked fix head, and whether an owner approved it.
+   * Absent = the flag is off (today's behaviour); null = no quality verdict was stored.
+   */
+  quality?: { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean } | null
 }
 
 export interface PrCheckInput {
@@ -188,6 +194,18 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
   const open = folded.filter((f) => (f.verdict === 'hold' || f.verdict === 'fix_first') && !f.explained)
   const unread = folded.filter((f) => f.verdict === null)
   const short = (id: string) => id.slice(0, 8)
+  // S-D: a fold carries its members past Mushi's quality gate unless the fold itself checks them.
+  // A member the gate held needs an owner's approval (ADR 0102); a "Resolved" line is not enough.
+  const qualityHeld = folded.filter((f) => f.quality && f.quality.verdict !== 'ship' && !f.quality.approved)
+  if (qualityHeld.length > 0) {
+    const first = qualityHeld[0]!
+    return {
+      id: 'folded_fixes',
+      status: 'fail',
+      label: `Folded fixes: ${qualityHeld.length} of ${folded.length} the quality gate held`,
+      detail: `The quality gate ${first.quality!.verdict === 'hold' ? 'held' : 'asked a person about'} the fix for report ${short(first.reportId)}${qualityHeld.length > 1 ? ` and ${qualityHeld.length - 1} more` : ''}, and no owner approved it. Approve it in Mushi with a reason, or leave it out of this pull request.`,
+    }
+  }
   if (open.length > 0) {
     return {
       id: 'folded_fixes',

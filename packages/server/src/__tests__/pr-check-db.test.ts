@@ -56,7 +56,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -88,6 +88,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     }
     if (q.table === 'fix_attempts' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'report_id')) return { data: opts.folded?.attempts ?? [] }
     if (q.table === 'fix_reviews') return { data: opts.folded?.reviews ?? [] }
+    if (q.table === 'fix_quality_checks') return { data: opts.quality ?? [] }
     if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
     if (q.table === 'work_lanes') return { data: [] }
     if (q.table === 'work_hosts') return { data: [] }
@@ -281,6 +282,23 @@ Mushi report: ${R2}
     const [row] = await startPrCheck(d.db, deps(gh), ev)
     expect(row).toMatchObject({ status: 'done', outcome: 'hold' })
     expect((row!.reasons as string[])[0]).toContain('Resolved 3f2c1a9e')
+  })
+
+  // S-D (audit-pipeline Critical #1): fold PRs carried ~90% of fix code past the quality gate.
+  it("in ring 0 a fold holds while a member's quality gate held it unapproved, even when its AI review said merge; an approval clears it; ring 1 is unchanged", async () => {
+    const body = `Mushi report: ${R1}\nMushi report: ${R2}\nResolved 3f2c1a9e: reworded the copy and re-tested.`
+    const run = async (ring: 0 | 1, approvedAt: string | null) => {
+      const d = fakeDb({ folded, ring, quality: [{ fix_attempt_id: 'fa-2', verdict: 'hold', approved_at: approvedAt, evaluated_at: '2026-12-05T10:00:00Z' }] })
+      const [row] = await startPrCheck(d.db, deps(fakeGithub({ pull: { open: true, draft: false, headSha: HEAD, body } }).gh), ev)
+      return row!
+    }
+    const held = await run(0, null)
+    expect(held).toMatchObject({ status: 'done', outcome: 'hold' })
+    const item = (held.checks as Array<{ id: string; status: string; label: string; detail: string }>).find((c) => c.id === 'folded_fixes')!
+    expect(item).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 2 the quality gate held' })
+    expect(item.detail).toContain('aaaaaaaa')
+    expect(await run(0, '2026-12-05T11:00:00Z')).toMatchObject({ outcome: 'pass' })
+    expect(await run(1, null)).toMatchObject({ outcome: 'pass' })
   })
 
   it('passes once the description says how it was resolved', async () => {
