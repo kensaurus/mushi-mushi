@@ -27,7 +27,7 @@ vi.mock('../lib/useCreateProject', () => ({
   PLANS_HREF: '/billing',
   // Creating calls back with the app and its one-time key, as the server answers (projects-crud).
   useCreateProject: (opts: { onCreated?: (p: unknown) => void }) => ({
-    create: vi.fn(async (name: string) => opts.onCreated?.({ id: 'new-app', slug: 'new-app', name, apiKey: 'mushi_live_key_abcdef0123456789', keyPrefix: 'mushi_live_k', apiKeyId: 'k1' })),
+    create: vi.fn(async (name: string) => opts.onCreated?.({ id: 'new-app', slug: 'new-app', name, apiKey: 'test-key-for-the-reveal-panel', keyPrefix: 'test-key-for', apiKeyId: 'k1' })),
     creating: false,
     error: null,
   }),
@@ -143,7 +143,7 @@ describe('app switcher overlay', () => {
     await act(async () => input.form!.requestSubmit())
     const success = document.querySelector('[data-testid="project-created-success"]')
     expect(success).not.toBeNull()
-    expect(success!.textContent).toContain('mushi_live_key_abcdef0123456789')
+    expect(success!.textContent).toContain('test-key-for-the-reveal-panel')
   })
 
   it('closes on Esc and gives focus back to the chip', async () => {
