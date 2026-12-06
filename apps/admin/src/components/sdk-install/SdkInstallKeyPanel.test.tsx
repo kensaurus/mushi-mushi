@@ -81,6 +81,20 @@ describe('SdkInstallKeyPanel rotation', () => {
     await flush()
   }
 
+  // UW-6 (user-walk 2026-12-06): "No key yet" flashed while the key list was still loading.
+  it('says "No key yet" only once the key list has loaded', async () => {
+    let answer: (v: unknown) => void = () => {}
+    api.apiFetch.mockImplementation(() => new Promise((r) => { answer = r }))
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(SdkInstallKeyPanel, { projectId: PROJECT, onRotatedKeyChange: () => {}, onError: () => {} })))
+    })
+    await flush()
+    expect(document.body.textContent).not.toContain('No key yet')
+    await act(async () => answer({ ok: true, data: { projects: [{ id: PROJECT, api_keys: [] }] } }))
+    await flush()
+    expect(document.body.textContent).toContain('No key yet')
+  })
+
   // "Mint SDK key" was jargon, and the card told people to look for
   // "mushi_xxx" (first-time user test, 2026-10-28).
   it('makes a key with a plain-named button and hands it to the snippet', async () => {
