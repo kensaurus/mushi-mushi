@@ -113,7 +113,7 @@ describe('FixTogetherButton', () => {
 })
 
 describe('the result words', () => {
-  const base = { via: 'cloud' as const, lane: null, skipped: [], splitReason: null, notStarted: [] }
+  const base = { via: 'cloud' as const, lane: null, agent: 'claude_code', skipped: [], splitReason: null, notStarted: [] }
   it('counts pull requests and findings, never fixes', () => {
     expect(fixTogetherHeadline({ ...base, groups: [{ leadReportId: 'a', reportIds: ['a', 'b', 'c', 'd'] }, { leadReportId: 'e', reportIds: ['e', 'f', 'g'] }] })).toBe('2 pull requests for 7 findings, on Mushi cloud.')
     expect(fixTogetherHeadline({ ...base, groups: [], notStarted: [{ reportIds: ['a'], reason: 'x' }] })).toBe('Nothing started. See why below.')

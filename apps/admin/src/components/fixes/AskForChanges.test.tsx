@@ -21,7 +21,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
 }))
 
 import { AskForChanges, canAskForChanges } from './AskForChanges'
-import { fixRedoHeadline } from '../../lib/fixTogether'
+import { fixRedoHeadline, startFixRedo } from '../../lib/fixTogether'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -119,12 +119,47 @@ describe('AskForChanges', () => {
   })
 
   it('says what closed and what started', () => {
-    const base = { via: 'worker' as const, lane: { id: 'l1', name: 'solo-boss' }, skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } }
+    const base = { via: 'worker' as const, lane: { id: 'l1', name: 'solo-boss' }, agent: null, skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } }
     expect(fixRedoHeadline({ ...base, groups: [{ leadReportId: 'r1', reportIds: ['r1', 'r2', 'r3'] }] })).toBe(
       'Pull request #1435 closed. Redoing it with your changes for 3 findings, on your worker lane solo-boss.',
     )
     expect(fixRedoHeadline({ ...base, groups: [], notStarted: [{ reportIds: ['r1'], reason: 'It could not be queued. Try again.' }] })).toBe(
       'Pull request #1435 closed. Nothing started again: It could not be queued. Try again.',
     )
+  })
+})
+
+// Copy honesty (2026-12-07): a redo on an app whose fix agent is Cursor said "on Mushi cloud". The
+// line names the runner the server says the new fix uses, and says nothing about where when it
+// does not know.
+describe('where the redo runs', () => {
+  const redo = (data: Record<string, unknown>) => {
+    state.mutate = { ok: true, data: { groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url }, ...data } }
+    return startFixRedo('p1', 'f1', 'Keep it smaller.', { via: 'cloud' })
+  }
+  const line = async (data: Record<string, unknown>) => {
+    const res = await redo(data)
+    if (!res.ok) throw new Error(res.message)
+    return fixRedoHeadline(res.data)
+  }
+
+  it('names Cursor when the app fixes with the Cursor Cloud agent', async () => {
+    expect(await line({ via: 'cloud', lane: null, agent: 'cursor_cloud' })).toBe(
+      'Pull request #1435 closed. Redoing it with your changes for 1 finding, on Cursor.',
+    )
+  })
+  it("names Mushi cloud for Mushi Mushi's own fix worker", async () => {
+    expect(await line({ via: 'cloud', lane: null, agent: 'claude_code' })).toBe(
+      'Pull request #1435 closed. Redoing it with your changes for 1 finding, on Mushi cloud.',
+    )
+  })
+  it('names the worker lane for a fix on your own machine', async () => {
+    expect(await line({ via: 'worker', lane: { id: 'l1', name: 'solo-boss' }, agent: null })).toBe(
+      'Pull request #1435 closed. Redoing it with your changes for 1 finding, on your worker lane solo-boss.',
+    )
+  })
+  it('says nothing about where when the server does not say (an older server, or an unknown agent)', async () => {
+    expect(await line({ via: 'cloud', lane: null })).toBe('Pull request #1435 closed. Redoing it with your changes for 1 finding.')
+    expect(await line({ via: 'cloud', lane: null, agent: 'some_new_agent' })).toBe('Pull request #1435 closed. Redoing it with your changes for 1 finding.')
   })
 })
