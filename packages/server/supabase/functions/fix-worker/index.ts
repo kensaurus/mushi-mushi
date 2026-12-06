@@ -228,6 +228,7 @@ import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede
 import { personAnswerBlock } from '../_shared/person-answer.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
+import { codeMapGapReason } from '../_shared/code-map-status.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
@@ -1092,7 +1093,10 @@ ${
             : ragSkipReasonMessage(ragResult.reason, ragResult.detail);
         // Since #474 the web search is opt-in; say so instead of failing
         // silently where it used to fill the gap.
-        const reason = webSearchOff ? `${codeReason} ${WEB_SEARCH_OFF_HINT}` : codeReason;
+        const searchReason = webSearchOff ? `${codeReason} ${WEB_SEARCH_OFF_HINT}` : codeReason;
+        // UW-IDX: when the index covers only part of the repository, say so; that is usually why.
+        const gap = await codeMapGapFor(db, dispatch.project_id);
+        const reason = gap ? `${searchReason} ${gap}` : searchReason;
         log.warn('Fix skipped: no grounding context available', {
           reportId: dispatch.report_id,
           codeFiles: codeFiles.length,
@@ -2963,6 +2967,26 @@ async function blockFixAttempt(
 }
 
 /**
+ * The code map gap for a project's primary repository (code-map-status.ts), or null when it is
+ * covered, unmeasured or unreadable. One indexed single-row read; never throws.
+ */
+async function codeMapGapFor(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<string | null> {
+  try {
+    const { data } = await db
+      .from('project_repos')
+      .select('index_files_indexed, index_files_eligible, index_coverage_state')
+      .eq('project_id', projectId)
+      .eq('is_primary', true)
+      .maybeSingle();
+    const row = data as { index_files_indexed: number | null; index_files_eligible: number | null; index_coverage_state: string | null } | null;
+    if (!row || row.index_files_indexed == null || row.index_files_eligible == null || !row.index_coverage_state) return null;
+    return codeMapGapReason({ indexed_files: row.index_files_indexed, eligible_files: row.index_files_eligible, state: row.index_coverage_state }, null);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The fix model returned no files: it could not find the cause in the code it
  * was shown. That is a `needs_human` verdict like a cloud agent's (ADR 0076),
  * not a failure: no PR, the report waits for a person, and the verdict
@@ -2979,7 +3003,9 @@ async function recordNoChangeVerdict(
   fields: Record<string, unknown>,
 ): Promise<Response> {
   const reason = fix.rationale.replace(/\s+/g, ' ').trim().slice(0, 400);
-  const error = noPrErrorText({ category: 'needs_human', reason });
+  // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
+  const gap = await codeMapGapFor(db, dispatch.project_id);
+  const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });
   await completeAttempt(db, fixAttemptId, {
     ...fields,
     status: 'failed',

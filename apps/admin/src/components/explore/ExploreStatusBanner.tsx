@@ -128,6 +128,22 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
     )
   }
 
+  // UW-IDX: part of the repository is indexed; the line says how much ("41 of 372 code files").
+  if (stats.topPriority === 'partial') {
+    return (
+      <StatusBannerShell
+        tone="warn"
+        title={plainBanner ? 'Code map is partial' : `Atlas partly indexed on ${projectLabel}`}
+        subtitle={stats.topPriorityLabel}
+        action={
+          stats.topPriorityTo ? (
+            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
+          ) : null
+        }
+      />
+    )
+  }
+
   if (stats.topPriority === 'stale') {
     return (
       <StatusBannerShell
