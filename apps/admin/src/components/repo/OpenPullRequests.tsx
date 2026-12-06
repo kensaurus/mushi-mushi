@@ -34,6 +34,7 @@ import { fixDeepLinkPath } from '../../lib/fixDeepLink'
 import { reviewTone, type FixReviewState } from '../../lib/fixReview'
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
+import { AskForChanges } from '../fixes/AskForChanges'
 import { MushiCheckLine } from './MushiCheckLine'
 import { mushiCheckBlocker, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
 
@@ -250,6 +251,18 @@ export function OpenPullRequests({
   )
 }
 
+/** The fix an open Mushi fix PR belongs to, in the shape "Ask for changes" reads: the list holds open PRs only. */
+function askForChangesFix(projectId: string, pr: OpenPullRequest, fixId: string) {
+  return {
+    id: fixId,
+    project_id: projectId,
+    pr_url: pr.url,
+    pr_number: pr.number,
+    pr_state: pr.draft ? ('draft' as const) : ('open' as const),
+    merged_at: null,
+  }
+}
+
 function OpenPullRequestRow({
   projectId,
   pr,
@@ -341,6 +354,10 @@ function OpenPullRequestRow({
             <Btn size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
               Merge
             </Btn>
+          )}
+          {/* A review path beside Merge (user walk 2026-12-06): the same dialog as the fix panel, for a Mushi fix PR. */}
+          {!merged && pr.review?.fixId && (
+            <AskForChanges fix={askForChangesFix(projectId, pr, pr.review.fixId)} onDone={onMerged} />
           )}
         </span>
       </div>
