@@ -28,27 +28,35 @@ export interface LabFeature {
   paths: readonly string[]
   /** Group heading in Settings › Labs. */
   group: 'bugs' | 'fixing' | 'checks' | 'team' | 'automation' | 'operator'
+  /**
+   * True: while this Lab is off its page has no row in the sidebar at all (not even under More pages); it
+   * still opens by URL, from ⌘K and from Settings › Labs. Housekeeping 2026-12-06: these pages had little or
+   * no use in 30–90 days, and NN/g measured hidden navigation at about half the use of visible navigation, so
+   * a long More pages list only buried the pages people do use (ADR 0075 §3, amended).
+   */
+  hiddenWhenOff?: boolean
 }
 
 export const LAB_FEATURES: readonly LabFeature[] = [
   { id: 'bug-clusters', label: 'Bug clusters', description: 'Bugs grouped by shared cause, so one fix can close several reports.', paths: ['/graph'], group: 'bugs' },
-  { id: 'voice-reports', label: 'Voice reports', description: 'File a bug or a fix request by talking, from your phone or the console.', paths: ['/voice'], group: 'bugs' },
-  { id: 'spam-abuse', label: 'Spam & abuse', description: 'Devices and tokens that flood the queue or game tester rewards.', paths: ['/anti-gaming'], group: 'bugs' },
-  { id: 'ci-runners', label: 'CI runners', description: 'Where your tests run, how long they wait for a machine, and what slows your fixes down.', paths: ['/ci'], group: 'fixing' },
-  { id: 'code-map', label: 'Code map', description: 'A map of your indexed repository you can ask questions about.', paths: ['/explore'], group: 'fixing' },
+  { id: 'voice-reports', label: 'Voice reports', description: 'File a bug or a fix request by talking, from your phone or the console.', paths: ['/voice'], group: 'bugs', hiddenWhenOff: true },
+  { id: 'spam-abuse', label: 'Spam & abuse', description: 'Devices and tokens that flood the queue or game tester rewards.', paths: ['/anti-gaming'], group: 'bugs', hiddenWhenOff: true },
+  { id: 'ci-runners', label: 'CI runners', description: 'Where your tests run, how long they wait for a machine, and what slows your fixes down.', paths: ['/ci'], group: 'fixing', hiddenWhenOff: true },
+  { id: 'code-map', label: 'Code map', description: 'A map of your indexed repository you can ask questions about.', paths: ['/explore'], group: 'fixing', hiddenWhenOff: true },
   { id: 'ux-runs', label: 'UX runs', description: 'A coding agent works through your screens; you see what improved.', paths: ['/ux-runs'], group: 'fixing' },
-  { id: 'improvement-runs', label: 'Improvement runs', description: 'One AI drafts a change and a second AI critiques it until it passes.', paths: ['/iterate'], group: 'fixing' },
+  { id: 'improvement-runs', label: 'Improvement runs', description: 'One AI drafts a change and a second AI critiques it until it passes.', paths: ['/iterate'], group: 'fixing', hiddenWhenOff: true },
   { id: 'editor-agents', label: 'Editor agents', description: 'Status and catalog of the MCP connection your editor uses.', paths: ['/mcp'], group: 'automation' },
   { id: 'agent-skills', label: 'Agent skills', description: 'Browse agent skills and run skill pipelines on a report.', paths: ['/skills'], group: 'automation' },
   { id: 'ai-prompts', label: 'AI prompts', description: 'Edit and compare the prompts that turn reports into fixes.', paths: ['/prompt-lab'], group: 'checks' },
-  { id: 'experiments', label: 'Experiments', description: 'A/B experiments on your app with winner detection.', paths: ['/experiments'], group: 'checks' },
-  { id: 'research', label: 'Research', description: 'Web research attached to a report, through your Firecrawl key.', paths: ['/research'], group: 'checks' },
+  { id: 'content-checks', label: 'Content checks', description: 'Review AI-written or user-submitted content flagged as wrong or low quality.', paths: ['/content'], group: 'checks', hiddenWhenOff: true },
+  { id: 'fullstack-audit', label: 'Full-stack audit', description: 'One audit across your front end, API and database, with a fix prompt per finding.', paths: ['/fullstack-audit'], group: 'checks', hiddenWhenOff: true },
+  { id: 'first-user-test', label: 'First-time user test', description: 'An AI that has never seen your app tries to sign up and use it, and shows where it gets stuck.', paths: ['/first-user-test', '/personas'], group: 'checks', hiddenWhenOff: true },
+  { id: 'research', label: 'Research', description: 'Web research attached to a report, through your Firecrawl key.', paths: ['/research'], group: 'checks', hiddenWhenOff: true },
   { id: 'releases', label: 'Releases', description: 'Draft and publish release notes from merged fixes.', paths: ['/releases'], group: 'team' },
   { id: 'ops', label: 'Ops', description: "Payments, releases and alerts from every app in one feed, and your team's own Slack bot.", paths: ['/ops'], group: 'team' },
   { id: 'reporter-updates', label: 'Reporter updates', description: 'Messages your bug reporters see in the widget.', paths: ['/notifications'], group: 'team' },
-  { id: 'plugins', label: 'Plugins', description: 'Send Mushi Mushi events to PagerDuty, Linear, Zapier or your own endpoint.', paths: ['/marketplace'], group: 'automation' },
   { id: 'processing-jobs', label: 'Processing jobs', description: 'The triage and fix job queue, with retries and dead letters.', paths: ['/queue'], group: 'automation' },
-  { id: 'tester-rewards', label: 'Tester rewards', description: 'Points, tiers and payouts for people who report bugs.', paths: ['/rewards'], group: 'team' },
+  { id: 'tester-rewards', label: 'Tester rewards', description: 'Points, tiers and payouts for people who report bugs.', paths: ['/rewards'], group: 'team', hiddenWhenOff: true },
   { id: 'sql-query', label: 'SQL query', description: 'Ask your Mushi Mushi data a question in plain words or SQL.', paths: ['/query'], group: 'team' },
   // ADR 0069: these left the sidebar's five pages. Each one still opens by URL, ⌘K and in-page links.
   // ADR 0075 batch 2: To-do, Pull requests, Pipeline and Timeline are views of Fixes now, not Labs.

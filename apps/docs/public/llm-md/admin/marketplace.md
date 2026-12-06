@@ -9,7 +9,7 @@ description: The Plugins page in the Mushi Mushi console installs outbound plugi
 
 # Plugins
 
-**Route:** `/marketplace` (sidebar: **Account → Plugins**)
+**Route:** `/marketplace` (no longer in the sidebar or ⌘K since 2026-12-06: it had no use in 90 days. The page still opens at this URL for one release)
 
 The Plugins page lets you install outbound plugins that receive signed webhook events
 from Mushi Mushi, for example when a report is classified or a fix is requested. The

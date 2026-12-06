@@ -151,3 +151,24 @@ owner delegated the call ("be autonomous … fix any weird uiux").
   clear. Totals left the sidebar, and so did the reporters' own unread
   updates. Above 99 a count becomes a dot that keeps the exact number in its
   label.
+
+## Amendment 2026-12-06: More pages lists only pages people use
+
+The housekeeping audit (2026-12-06) found about 30 rows under More pages. The
+console recorded no page views, so the audit read each page's own data
+instead. Several pages had had no new rows for 60 to 200 days. NN/g measured
+hidden desktop navigation at 27% use, against 48–50% for visible navigation
+(<https://www.nngroup.com/articles/hamburger-menus/>), so a long hidden list
+mostly buries the pages people do open.
+
+- A Lab can be marked `hiddenWhenOff` (`lib/labs.ts`). While it is off, its
+  page has no row in the sidebar, not even under More pages. It still opens
+  by URL, from ⌘K and from Settings › Labs.
+- Ten pages start that way: Voice reports, Spam & abuse, CI runners, Code map,
+  Improvement runs, Research, Tester rewards, Content checks, Full-stack audit
+  and First-time user test (with Personas).
+- Experiments, Plugins and Feature requests left the registry and the Labs.
+  Their pages still open at their old URLs for one release. After that their
+  code goes and the URLs redirect.
+- `sidebarTree.test.ts` caps the number of More pages rows. The cap may only
+  go down.
