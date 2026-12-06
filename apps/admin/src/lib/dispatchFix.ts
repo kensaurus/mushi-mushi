@@ -214,7 +214,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
     }
   }, [poll])
 
-  const dispatch = useCallback(async (options?: { agentOverride?: string; targetRepoId?: string }) => {
+  const dispatch = useCallback(async (options?: { agentOverride?: string; targetRepoId?: string; instructions?: string }) => {
     cancelled.current = false
     reachedTerminal.current = false
     setState({ status: 'queueing' })
@@ -229,6 +229,8 @@ export function useDispatchFix(reportId: string, projectId: string) {
           // project_repos.id of the repo the PR opens against; omitted, the
           // server uses the project's primary repo.
           ...(options?.targetRepoId ? { targetRepoId: options.targetRepoId } : {}),
+          // "Start a fix" instructions: the agent reads them as what a person asked for.
+          ...(options?.instructions ? { instructions: options.instructions } : {}),
         }),
       },
     )

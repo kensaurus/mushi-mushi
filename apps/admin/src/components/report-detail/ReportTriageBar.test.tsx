@@ -162,6 +162,35 @@ describe('ReportTriageBar Repo select', () => {
   })
 })
 
+// User-walk 2026-12-06: "Start a fix" had nowhere to say what the person wanted.
+describe('Start a fix instructions', () => {
+  it('sends what the person typed with the fix, and nothing when it is left empty', async () => {
+    const onDispatch = vi.fn()
+    await render(choice([FRONTEND], 'repo-front'), onDispatch)
+    await act(async () => buttonByText('Start a fix')?.click())
+    const field = document.body.querySelector('[data-testid="dispatch-instructions"]') as HTMLTextAreaElement
+    expect(field).not.toBeNull()
+    expect(field.value).toBe('')
+    expect(field.maxLength).toBe(1000)
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      set.call(field, '  Keep the public API.  ')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
+    await act(async () => Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
+    expect(onDispatch).toHaveBeenCalledWith('Keep the public API.')
+
+    // Opened again: the field starts empty and an empty field sends no note.
+    await act(async () => buttonByText('Start a fix')?.click())
+    const again = document.body.querySelector('[data-testid="dispatch-instructions"]') as HTMLTextAreaElement
+    expect(again.value).toBe('')
+    const dialog2 = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
+    await act(async () => Array.from(dialog2!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
+    expect(onDispatch).toHaveBeenLastCalledWith(undefined)
+  })
+})
+
 describe('ReportTriageBar dispatch gate (#19)', () => {
   it('is disabled with the reason when preflight fails, and never dispatches', async () => {
     const onDispatch = vi.fn()
