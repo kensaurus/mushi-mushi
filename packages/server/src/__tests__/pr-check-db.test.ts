@@ -56,7 +56,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -90,8 +90,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'fix_reviews') return { data: opts.folded?.reviews ?? [] }
     if (q.table === 'fix_quality_checks') return { data: opts.quality ?? [] }
     if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
-    if (q.table === 'work_lanes') return { data: [] }
-    if (q.table === 'work_hosts') return { data: [] }
+    if (q.table === 'work_lanes') return { data: opts.lanes ?? [] }
+    if (q.table === 'work_hosts') return { data: opts.hosts ?? [] }
     if (q.table === 'ux_runs' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: opts.capture ? { id: 'run-1', ...opts.capture } : null }
     if (q.table === 'ux_runs') return { data: [] }
     return { data: null }
@@ -228,6 +228,22 @@ describe('startPrCheck', () => {
     expect(row).toMatchObject({ status: 'waiting', outcome: 'not_checked', screens_run_id: 'run-1', ui_touched: true })
     expect(calls.at(-1)!.body).toMatchObject({ status: 'in_progress' })
     expect(String((calls.at(-1)!.body!.output as { title: string }).title)).toContain('Waiting for a worker of this app that serves branches')
+  })
+
+  // yen-yen 2026-12-06: the lane's stop time passed, its computer still said hello, and three
+  // captures waited 3 hours for a worker that would never take them.
+  it('a computer that still says hello but whose lane is stopped, paused or draining is not a worker capturing', async () => {
+    const files = [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }]
+    const hosts = [{ id: 'h1', takes: ['screens_branch'] }]
+    const title = (calls: Array<{ body?: Record<string, unknown> }>) => String((calls.at(-1)!.body!.output as { title: string }).title)
+    for (const lane of [{ stop_at: '2026-12-01T00:00:00Z' }, { paused: true }, { drain: true }]) {
+      const g = fakeGithub({ files })
+      await startPrCheck(fakeDb({ serve: 'npm run dev', lanes: [{ host_id: 'h1', paused: false, drain: false, stop_at: null, ...lane }], hosts }).db, deps(g.gh), ev)
+      expect(title(g.calls)).toContain('Waiting for a worker of this app that serves branches')
+    }
+    const live = fakeGithub({ files })
+    await startPrCheck(fakeDb({ serve: 'npm run dev', lanes: [{ host_id: 'h1', paused: false, drain: false, stop_at: '2099-01-01T00:00:00Z' }], hosts }).db, deps(live.gh), ev)
+    expect(title(live.calls)).toContain('A worker of this app is capturing')
   })
 
   it("a Mushi fix's PR shares its fix's capture: one worker run per head, never two", async () => {

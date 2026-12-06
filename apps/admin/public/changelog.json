@@ -173,6 +173,10 @@
         {
           "tone": "feature",
           "text": "Screens and policies coverage: Mushi counts per app how many pull requests had their screens and permission changes really checked."
+        },
+        {
+          "tone": "fix",
+          "text": "Screens: a worker whose lane is stopped, paused or draining no longer counts as capturing, so Mushi check says it is waiting for a worker instead of promising a capture that never comes."
         }
       ]
     },

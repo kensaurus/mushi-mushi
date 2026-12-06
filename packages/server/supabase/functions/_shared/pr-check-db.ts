@@ -260,9 +260,13 @@ async function fixOfPr(db: SupabaseClient, row: Pick<PrCheckRow, 'project_id' | 
 }
 
 /** Is a worker of this app online that serves branches in its sandbox? */
-async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Date): Promise<boolean> {
-  const { data: lanes } = await db.from('work_lanes').select('host_id').eq('project_id', projectId).limit(50)
-  const hostIds = [...new Set(((lanes ?? []) as Array<{ host_id: string }>).map((l) => l.host_id))]
+export async function branchWorkerOnline(db: SupabaseClient, projectId: string, now: Date): Promise<boolean> {
+  const { data: lanes } = await db.from('work_lanes').select('host_id, paused, drain, stop_at').eq('project_id', projectId).limit(50)
+  // A lane that is paused, draining or past its stop time takes no capture, even while its
+  // computer still says hello (yen-yen 2026-12-06: stop_at 04:00, three captures timed out).
+  const runnable = ((lanes ?? []) as Array<{ host_id: string; paused?: boolean | null; drain?: boolean | null; stop_at?: string | null }>)
+    .filter((l) => !l.paused && !l.drain && !(l.stop_at && Date.parse(l.stop_at) <= now.getTime()))
+  const hostIds = [...new Set(runnable.map((l) => l.host_id))]
   if (hostIds.length === 0) return false
   const since = new Date(now.getTime() - 10 * 60_000).toISOString()
   const { data: hosts } = await db.from('work_hosts').select('id, takes').in('id', hostIds).is('revoked_at', null).gte('last_heartbeat_at', since)
