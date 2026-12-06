@@ -60,6 +60,7 @@ import { safeFetch } from '../_shared/inventory-guards.ts'
 import { monitorScrapeBody } from '../_shared/monitor-url.ts'
 import { qaContentFailures } from '../_shared/qa-story-assertions.ts'
 import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
+import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
 
 declare const Deno: {
@@ -770,6 +771,11 @@ Deno.serve(
             summary: `Rate limited: max ${MAX_CONCURRENT_PER_PROJECT} concurrent stories per project.`,
             error_message: 'rate_limited',
           })
+          continue
+        }
+
+        // A story only the CLI can run gets one skipped run a day, not one per tick.
+        if (edgeCannotRun(story.browser_provider) && (await skippedAlreadyToday(db, story.id, now))) {
           continue
         }
 
