@@ -8,6 +8,8 @@
  *   - which step a handoff check-in applies to (QA 105).
  */
 
+import { DEFAULT_SKILL_SOURCE } from './skillSource'
+
 export type SkillsTab = 'catalog' | 'pipelines' | 'sources'
 
 export function resolveSkillsTab(value: string | null | undefined): SkillsTab {
@@ -95,7 +97,7 @@ export function skillSourcesEmptyLine(catalogTotal: number): string {
     const n = catalogTotal.toLocaleString('en-US')
     return `This app has no repos of its own. The catalog's ${n} ${catalogTotal === 1 ? 'skill is' : 'skills are'} shared; add a repo above to bring in yours.`
   }
-  return 'No skill sources yet. Add kensaurus/skills above, then sync it to fill the catalog.'
+  return `No skill sources yet. Add ${DEFAULT_SKILL_SOURCE} above, then sync it to fill the catalog.`
 }
 
 /** Nothing running, waiting or failed: the runs card below says so once. */

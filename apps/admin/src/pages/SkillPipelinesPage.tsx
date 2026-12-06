@@ -34,6 +34,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
+import { DEFAULT_SKILL_SOURCE } from '../lib/skillSource'
 import { IconSkills, IconQueue, IconGithub, IconClose } from '../components/icons'
 import { ReactFlow, Background, Controls, useNodesState, useEdgesState } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -268,7 +269,7 @@ export function SkillPipelinesPage() {
       {
         id: 'open-sources',
         label: 'Manage skill sources',
-        hint: 'Add or sync GitHub repos like kensaurus/skills',
+        hint: `Add or sync GitHub repos like ${DEFAULT_SKILL_SOURCE}`,
         run: () => setTab('sources'),
       },
     ],
@@ -284,7 +285,7 @@ export function SkillPipelinesPage() {
         helpUseCases={[
           'Run audit-uiux-design-system or other skills against a report',
           'Track pipeline step runs in real time via React Flow',
-          'Sync skill sources from GitHub repos like kensaurus/skills',
+          `Sync skill sources from GitHub repos like ${DEFAULT_SKILL_SOURCE}`,
         ]}
         helpHowToUse="Pick Catalog to browse skills, Pipelines to watch runs, or Sources to sync repos. Start a handoff run from a skill card with a report ID."
       >
@@ -1767,7 +1768,7 @@ function EmptySkills({ onGoToSources }: { onGoToSources: () => void }) {
       <p className="text-sm text-fg-muted">Your skill catalog is empty.</p>
       <p className="text-xs text-fg-muted max-w-sm">
         Add a GitHub source and sync it to load skills.{' '}
-        <code className="font-mono text-brand">kensaurus/skills</code> is a good first one.
+        <code className="font-mono text-brand">{DEFAULT_SKILL_SOURCE}</code> is a good first one.
       </p>
       <Btn type="button" variant="primary" size="sm" onClick={onGoToSources}>
         Go to Sources

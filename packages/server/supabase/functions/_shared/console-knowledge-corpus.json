@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-04T05:02:04.165Z",
+  "generatedAt": "2026-12-06T00:32:45.821Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -114,10 +114,10 @@
       "doc_path": "pages/skills.md",
       "section": "main",
       "title": "Agent skills",
-      "body": "# Agent skills\n\nBrowse agent skills, track the runs that use them, and sync skill sources.\n\nRoute: /skills\nSection: Start\n\nKeywords: skills, skill pipelines, skill catalog, kenji skills, handoff, catalog, cursor-kenji\n\nUse this page when the user asks about: skills, skill pipelines, skill catalog, kenji skills, handoff, catalog",
+      "body": "# Agent skills\n\nBrowse agent skills, track the runs that use them, and sync skill sources.\n\nRoute: /skills\nSection: Start\n\nKeywords: skills, skill pipelines, skill catalog, kenji skills, handoff, catalog, kensaurus/skills\n\nUse this page when the user asks about: skills, skill pipelines, skill catalog, kenji skills, handoff, catalog",
       "route_path": "/skills",
       "kind": "page",
-      "content_hash": "ace53986183da4ae22b938926ee2286da3d036935be53b359dbcc0442a55c3f1"
+      "content_hash": "1753312706c80bb2e728d747e83480e63494fde1d00cea7069db570ca3b61e13"
     },
     {
       "doc_path": "pages/dashboard.md",
@@ -726,10 +726,10 @@
       "doc_path": "pages/skills--tab-catalog.md",
       "section": "main",
       "title": "Skill catalog",
-      "body": "# Skill catalog\n\nBrowse the agent skills catalog by category.\n\nRoute: /skills?tab=catalog\nSection: Start\n\nKeywords: catalog, skill catalog, cursor-kenji, kenji skills\n\nUse this page when the user asks about: catalog, skill catalog, cursor-kenji, kenji skills",
+      "body": "# Skill catalog\n\nBrowse the agent skills catalog by category.\n\nRoute: /skills?tab=catalog\nSection: Start\n\nKeywords: catalog, skill catalog, kensaurus/skills, kenji skills\n\nUse this page when the user asks about: catalog, skill catalog, kensaurus/skills, kenji skills",
       "route_path": "/skills",
       "kind": "page",
-      "content_hash": "ebb220b33e9ac04b342c16df1dc70c13cff6b7f9bfa544fcb6ea07b87f9cd9be"
+      "content_hash": "9f72f3ae7d5b2fd76ae5f3fd848df9d20323de0de6c108cacc72ad7512f4dd40"
     },
     {
       "doc_path": "pages/skills--tab-pipelines.md",
@@ -744,10 +744,10 @@
       "doc_path": "pages/skills--tab-sources.md",
       "section": "main",
       "title": "Skill sources",
-      "body": "# Skill sources\n\nAdd GitHub repos (e.g. kensaurus/skills) and sync SKILL.md files.\n\nRoute: /skills?tab=sources\nSection: Start\n\nKeywords: skill sources, skill sync, skills.sh, kenji skills, cursor-kenji\n\nUse this page when the user asks about: skill sources, skill sync, skills.sh, kenji skills, cursor-kenji",
+      "body": "# Skill sources\n\nAdd GitHub repos (e.g. kensaurus/skills) and sync SKILL.md files.\n\nRoute: /skills?tab=sources\nSection: Start\n\nKeywords: skill sources, skill sync, skills.sh, kenji skills, kensaurus/skills\n\nUse this page when the user asks about: skill sources, skill sync, skills.sh, kenji skills, kensaurus/skills",
       "route_path": "/skills",
       "kind": "page",
-      "content_hash": "eef6aea6af4addb008c379d886165805d9cac5402f0a23c485753521c7fcc3f9"
+      "content_hash": "c169b8f08a77c5333155aaf504ae2bb3e6b1bd43d8f0286a51835ea5fcd3ca4c"
     }
   ]
 }
