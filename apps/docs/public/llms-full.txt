@@ -7923,17 +7923,17 @@ within the brakes below).
 
 - Mushi Mushi works only in repositories you connect, through the Mushi Mushi GitHub
   App or a token you give it, and only with the permissions you granted.
-- A fix goes to a new branch and opens as a **draft** pull request. It never
-  pushes to your default branch.
+- A fix goes to a new branch and opens as a **draft** pull request. Changes reach
+  your default branch only by merging a pull request.
 - Your branch protection and required checks apply to its pull requests like any
   other.
 
 ## Merging is a person's decision
 
 - Mushi Mushi never approves its own pull request.
-- It merges only when a project member clicks **Merge** in the console, or when
-  that member turned on **Decide for me** for the app. Decide for me is off by
-  default.
+- It merges only when a project member asks it to (**Merge** in the console, the
+  CLI or an MCP tool), or when a member turned on **Decide for me** for the app.
+  Decide for me is off by default.
 - Even with Decide for me on, changes to the database, CI workflows,
   dependencies, agent instructions, sign-in or payments, and deploy config always
   wait for a person.
@@ -7950,25 +7950,26 @@ When an app is set to draft fixes on its own, Mushi Mushi stops starting new one
 | Your branch is red | **7** of the last **10** runs of a workflow on your default branch failed, within the last **7** days. |
 | The diagnosis is not confident | A guess never starts an agent; it waits for you. |
 
-Every stop is shown on the bug with the reason, and you can still start a fix by
-hand.
+Each stop records its reason, and you can still start a fix by hand.
 
 ## What leaves your machine
 
 - Report text, screenshots and logs go to the model that writes the diagnosis.
-  Mushi Mushi asks its model routes not to train on your data, and offers
-  zero-retention routes as an option.
+  Mushi Mushi asks its model routes not to train on your data. Zero-retention
+  routing is an option for your own OpenRouter key.
 - When you connect a repository, the coding agent you chose (for example Cursor)
   reads the code it needs to make the fix, under that vendor's terms.
-- Report text is treated as untrusted. Instructions inside a bug report are not
-  followed.
+- Report text is treated as untrusted data: the models that read it are told not
+  to follow instructions inside it, and the agent PR review reports any such
+  instructions it finds in a change.
 
 ## Undo
 
-- Close the pull request on GitHub, or press **Close** on the fix in the console.
+- Close the pull request on GitHub.
 - A merged fix can be reverted from the console with **Revert this fix**: Mushi
   Mushi opens a revert pull request that you merge like any other.
-- To stop everything for an app at once, set **Fixes** back to **Diagnose only**.
+- To stop new fixes for an app, set **Fixes** back to **Diagnose only**. To stop
+  queued merges, turn off **Decide for me**.
 
 ## Report a problem
 
@@ -27775,7 +27776,7 @@ instead.
 
 ### Signed up from a free check
 
-If you signed up with **Keep watching this site** on a [free check](/check) report,
+If you signed up with **Save this report to a free account** on a [free check](/check) report,
 the first run opens on **Your site, checked**: that report's problems, worst first
 (at most five), each with a prompt to copy into your editor or AI builder. The app
 name is filled in from the checked address. The report holds only what any visitor

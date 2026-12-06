@@ -59,14 +59,16 @@ export const CHECK_NEXT = {
 const CONSOLE_SIGNUP = 'https://mushi.kensaur.us/signup'
 
 /**
- * "Keep watching this site": sign up with this report attached, so the new
+ * "Save this report to a free account": sign up with this report attached, so the new
  * account opens on the person's own site (ADR 0075 §10, A1 = your own app).
  * The id is already the report's public link, so carrying it grants nothing
  * new. `privacy` is the line shown under the button (what is kept, how long).
  */
 export function checkClaim(id: string): { label: string; href: string; ctaId: string; privacy: string } {
   return {
-    label: 'Keep watching this site (free account)',
+    // It saves the report into the account; it does not start watching the
+    // site (no site watch is created), so the label promises only that.
+    label: 'Save this report to a free account',
     href: `${CONSOLE_SIGNUP}?src=check-result&check=${encodeURIComponent(id)}`,
     ctaId: 'check_next_claim',
     privacy:

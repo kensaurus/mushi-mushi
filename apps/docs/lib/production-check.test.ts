@@ -96,7 +96,7 @@ describe('prompts for an AI builder', () => {
     expect(allFindingsPrompt('https://a.app', [])).toBe('')
   })
 
-  it('reads the landing box’s cached mark, and sends people on to the no-code guide first', () => {
+  it('reads the landing box’s cached mark, and lists the no-code guide before the editor quickstart', () => {
     expect(cachedFromSearch(`?id=${ID}&cached=1`)).toBe(true)
     expect(cachedFromSearch(`?id=${ID}`)).toBe(false)
     expect(cachedFromSearch('?cached=true')).toBe(false)
@@ -107,10 +107,13 @@ describe('prompts for an AI builder', () => {
     expect(JSON.stringify(CHECK_NEXT)).not.toMatch(/install/i)
   })
 
-  it('offers to keep watching the site: sign-up carries the report and says what is kept', () => {
+  it('offers to save the report to a free account: sign-up carries it and says what is kept', () => {
     const claim = checkClaim(ID)
     expect(claim.href).toBe(`https://mushi.kensaur.us/signup?src=check-result&check=${ID}`)
     expect(claim.ctaId).toBe('check_next_claim')
+    // A promise the product keeps: the account shows the report; nothing watches the site.
+    expect(claim.label).toBe('Save this report to a free account')
+    expect(claim.label.toLowerCase()).not.toMatch(/watch|monitor/)
     // D5: what is stored and for how long, in the line under the button.
     expect(claim.privacy).toContain('deleted 90 days after the check')
     expect(claim.privacy).toContain('only what any visitor of your site can see')
