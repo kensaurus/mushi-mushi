@@ -127,7 +127,6 @@
   "components/timeline/ScreenHistory.tsx": 2,
   "components/ux-runs/UxScorecardView.tsx": 2,
   "components/ux-runs/UxSurfaceDetail.tsx": 3,
-  "components/VersionBadge.tsx": 3,
   "components/workflow/WorkflowStageRow.tsx": 1,
   "lib/toast.tsx": 1,
   "pages/AuditPage.tsx": 1,

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../pipeline/SendToWorkerButton', () => ({
   SendToWorkerButton: ({ 'data-testid': id }: { 'data-testid'?: string }) => createElement('button', { 'data-testid': id }, 'Send to my worker'),
+  useSendToWorker: () => ({ lanes: [{ id: 'l1', name: 'glot' }], ids: ['r1'], busy: false, send: vi.fn() }),
 }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
@@ -190,7 +191,8 @@ describe('BugStateBar', () => {
   })
 
   // Re-check 2026-12-01 (R19): "Your decision" had only "Read the notes"; the Queue row had the decision.
-  it('"Your decision" shows the Queue row\'s three decision buttons and quotes the agent', () => {
+  // Owner 2026-12-06 (button hierarchy): the Queue row's decision is one recommended action and ⋯.
+  it('"Your decision" shows one recommended action, the rest in ⋯, and quotes the agent', () => {
     const decision: BugState = {
       state: 'needs_you',
       label: 'Your decision',
@@ -204,6 +206,7 @@ describe('BugStateBar', () => {
     expect(q('bug-state-action')).toBeNull()
     expect(container.textContent).not.toContain('Read the notes')
     expect(q('fixes-queue-decide-fixed')?.textContent).toBe('It is fixed: close')
+    act(() => (q('fixes-queue-more') as HTMLButtonElement).click())
     expect(q('fixes-queue-decide-dismissed')?.textContent).toBe('Not a code bug')
     expect(q('fixes-queue-decide-worker')?.textContent).toBe('Send to my worker')
     expect(q('bug-state-agent-reason')?.textContent).toContain('The guard in save.ts already handles an empty list.')
@@ -221,6 +224,7 @@ describe('BugStateBar', () => {
     }
     render(quoted, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
     expect(q('bug-state-agent-reason')).toBeNull()
+    act(() => (q('fixes-queue-more') as HTMLButtonElement).click())
     expect(q('fixes-queue-decide-dismissed')).not.toBeNull()
   })
 

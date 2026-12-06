@@ -154,7 +154,9 @@ describe('Manage apps app panel toolbar', () => {
     const text = bar.textContent ?? ''
     expect(text).toContain('Open bugs')
     expect(text).toContain('Settings')
-    expect(text).toContain('More')
+    // The More menu is a borderless ⋯ named for screen readers (owner 2026-12-06, button hierarchy).
+    expect(text).toContain('⋯')
+    expect(bar.querySelector('[aria-label$="more actions"]')).not.toBeNull()
     for (const moved of ['Make key', 'Delete', 'Rename', 'Test report', 'Integrations']) expect(text).not.toContain(moved)
     expect(bar.querySelector('select')).toBeNull()
     expect(host.querySelector('[data-testid="mint-key-p0"]')).not.toBeNull()
