@@ -29,9 +29,9 @@
       "id": "2026-12-08-pr-check-guards",
       "date": "2026-12-08",
       "title": "Mushi check reads migrations, tests and your API; fewer fixes wait on you",
-      "summary": "Mushi check can now hold a pull request whose migration takes access away or drops data, whose tests were weakened by a Mushi fix, or whose API change breaks clients. Mushi can also hold back fixes it would start on its own while enough of them already wait for you.",
+      "summary": "Mushi check can now hold a pull request whose migration takes access away or drops data, whose tests were weakened by a Mushi fix, or whose API change breaks clients. Fixes Mushi starts on its own now wait while 2 of them already wait for your OK.",
       "upgrade": {
-        "change": "Four changes ship to apps that chose \"Get Mushi changes first\": Mushi check gets Migrations, Tests and API contract items, each of which can say Needs you. The limit on fixes Mushi starts on its own (at most 2 waiting for you, none for sources whose fixes rarely ship) ships switched off. Other apps see no change.",
+        "change": "These ship to apps that chose \"Get Mushi changes first\". Mushi check gets Migrations, Tests and API contract items, each of which can say Needs you. Mushi drafts a fix on its own only while fewer than 2 of the fixes it started on its own since 6 December wait for your OK, and never for sources whose fixes rarely ship (Sentry, library upgrades, AI scans, skill runs). Your own reports, security findings and Fix it are never held. Other apps see no change.",
         "default": "safer",
         "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings, or press Override with a reason on one pull request's check."
       },
@@ -51,6 +51,14 @@
         {
           "tone": "fix",
           "text": "mcp-ci spec-drift posts its result for the pull request's head commit, so Mushi check can match it."
+        },
+        {
+          "tone": "fix",
+          "text": "The AI and agents scan now flags Mushi's own MCP server as a server that reads strangers' text, reaches private data and can change things, and says what Mushi does about it. Add ?read_only=1 to its URL where an agent only reads."
+        },
+        {
+          "tone": "fix",
+          "text": "AI findings cite the OWASP Top 10 for LLM Applications 2026 (for example LLM03:2026 Excessive Agency, which was LLM06 in 2025). Findings from before show their 2026 id too."
         }
       ]
     },
