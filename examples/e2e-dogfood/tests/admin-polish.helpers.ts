@@ -19,6 +19,7 @@
  */
 
 import type { APIRequestContext, Page, Route } from '@playwright/test'
+import { takeToken } from './live-guard'
 
 export const ADMIN_URL = (process.env.MUSHI_ADMIN_URL ?? 'http://localhost:6464').replace(/\/$/, '')
 
@@ -85,6 +86,7 @@ let cachedSession: { at: number; session: ConsoleSession } | null = null
  */
 async function fetchConsoleSession(request: APIRequestContext): Promise<ConsoleSession> {
   if (cachedSession && Date.now() - cachedSession.at < 10 * 60_000) return cachedSession.session
+  await takeToken()
   const res = await request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
     data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },

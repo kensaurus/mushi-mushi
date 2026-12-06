@@ -51,10 +51,11 @@ import {
 import { proxyToFunction } from '../../_shared/edge-proxy.ts';
 import { DEPLOY_INFO } from '../../_shared/deploy-info.ts';
 import { instanceMode } from '../../_shared/instance-mode.ts';
+import { healthSignals } from '../../_shared/health-signals.ts';
 
 export function registerPreRegionDiscoveryRoutes(app: Hono<{ Variables: Variables }>): void {
-  // Pure liveness ping — intentionally NEVER touches the DB or checks
-  // secrets. Uptime monitors, `scripts/smoke-prod-flow.mjs`, and the MCP
+  // Liveness ping — it never waits on the DB for its verdict or checks
+  // secrets (the two load signals below are cached and time-boxed). Uptime monitors, `scripts/smoke-prod-flow.mjs`, and the MCP
   // `diagnose_setup` tool's `endpoint_health` probe (mcp/index.ts) all treat
   // a 200 here as "the edge function is deployed and routing works" — none
   // of them expect it to reflect downstream Postgres health, so changing its
@@ -75,8 +76,13 @@ export function registerPreRegionDiscoveryRoutes(app: Hono<{ Variables: Variable
     region: currentRegion(),
     hosting_region: Deno.env.get('SB_REGION') ?? null,
   });
-  app.get('/health', (c) => c.json(health()));
-  app.get('/v1/health', (c) => c.json(health()));
+  // loadFreeze + dbMemory (_shared/health-signals.ts): the operator's load freeze and the
+  // database memory level, each cached 60 s per isolate and time-boxed to 2 s, so this stays a
+  // liveness ping (status 'ok' whatever they say). null = could not be read. The e2e suite
+  // refuses a production target unless loadFreeze is false and dbMemory is 'ok'.
+  const healthWithSignals = async () => ({ ...health(), ...(await healthSignals()) });
+  app.get('/health', async (c) => c.json(await healthWithSignals()));
+  app.get('/v1/health', async (c) => c.json(await healthWithSignals()));
 
   // Readiness check — Kubernetes-style liveness/readiness split. Answers "can
   // this instance actually serve a real request right now", not just "is the

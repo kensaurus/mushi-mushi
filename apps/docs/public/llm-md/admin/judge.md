@@ -24,6 +24,11 @@ and a **Review 7** button. An older server without the window says "so far", all
 Beside it: **Agreed** as a bar against the 80% target, the disagreements still to review,
 and the reports ready to grade.
 
+The count to review, the page's badge and the Triage grading card on Checks count only
+disagreements that ask a person, in the last 14 days: a wrong category, an overconfident
+diagnosis, noise, or a severity off by 2 or more steps (low against high). Nits (a vague
+repro, a wrong or missing component, a severity one step off) stay in the weekly grade only.
+
 Under it, **How often the grader agrees** draws one bar per week for 12 weeks against a
 dashed 80% target line (green at or over it, amber under, red under 60%). **Worst
 disagreements, last 14 days** lists the 3 lowest-graded disagreements as review rows.

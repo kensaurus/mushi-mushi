@@ -46,6 +46,13 @@ The **Needs you** count is the same number Home and the sidebar badge show. Mach
 guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.
 
+Inside **Needs you**, pull requests to review come first, then failed fixes, then
+decisions. Within each, the more severe bug comes first, and at the same severity a
+report a person wrote (someone using your app, or your team) comes before one a check
+or an agent filed; then the newest. For apps in early access ("Get Mushi changes
+first"), a pull request that fixes several reports together is one row, "N fixes in
+this PR", and the count counts it once.
+
 ### The other tabs
 
 | Tab | What it shows | Old address (still works) |
@@ -495,7 +502,12 @@ The switch has three settings, and a change asks why (audited):
 - **Block:** a held or unchecked commit cannot merge from the console, and on
   GitHub wherever **Mushi check** is a required check. An owner or admin can
   **Override…** one commit with a reason; the reason is kept in the audit log
-  and shown on GitHub. A new commit is checked again.
+  and shown on GitHub. A new commit is checked again. For early-access apps
+  (release flag `override_carry_forward`), the override carries to a new commit
+  only when every line the check flagged is exactly the same as before (a
+  rebase or a refresh from main); the check then says "Carried from" and the
+  earlier commit. Any changed line, or a screen, CI or folded-fix hold, waits
+  for a person again.
 - **Report only:** every pull request is checked and shown; nothing waits.
 - **Off** (the default).
 
@@ -508,7 +520,11 @@ A pull request that was open before you turned it on shows **Check this pull
 request now**. The panel lists what the check still needs, with the place to
 fix each: the Mushi GitHub App's **Checks: Read and write** permission, adding
 **Mushi check** to the repository's required checks, a serve command, a worker
-that serves branches (`mushi work` 0.46.0 or newer, with the sandbox).
+that serves branches (`mushi work` 0.46.0 or newer, with the sandbox). For
+early-access apps (release flag `setup_gap_off_pr`), a missing serve command
+is only that one setup step: a pull request's screens item reads **Screens:
+not set up for this app** instead of Not checked, so it no longer waits on
+every pull request for the same reason. Other apps keep Not checked.
 
 ### Prerequisites
 

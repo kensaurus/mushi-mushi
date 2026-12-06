@@ -2226,7 +2226,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/self-hosting/environment",
     markdown: "self-hosting/environment.md",
     keywords: ["self-hosting", "self", "hosting", "environment", "variables"],
-    headings: ["Set by the platform", "Function secrets", "Core (selfhost up sets these)", "AI keys (optional; one turns on the plain-English diagnosis and fix…", "Operator notices and Slack routing (optional)", "Discord triage feed (optional)", "Code index (optional)", "Public diagram pages (optional)"],
+    headings: ["Set by the platform", "Function secrets", "Core (selfhost up sets these)", "AI keys (optional; one turns on the plain-English diagnosis and fix…", "Operator notices and Slack routing (optional)", "Per-caller request bucket (optional, determinism T2)", "Discord triage feed (optional)", "Code index (optional)"],
     excerpt: "Every environment variable a self-hosted Mushi Mushi reads, where to set it, and whether it is required. Generated from the .env.example templates.",
   },
   {

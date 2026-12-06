@@ -38,6 +38,11 @@ export interface FixPacketContext {
   /** Report UUID — embedded so no substitution is needed downstream. */
   id: string
   summary: string | null
+  /**
+   * What the reporter wrote, in full (capped at DESCRIPTION_MAX). `summary` is
+   * the classifier's short clip; without this the agent saw only that clip.
+   */
+  description?: string | null
   severity: string | null
   category: string | null
   component: string | null
@@ -77,6 +82,9 @@ const DEFAULT_MAX_TOTAL = 40_000
 /** Below this Stage-2 confidence we hedge instead of asserting a root cause. */
 const LOW_CONFIDENCE = 0.7
 
+/** Characters of the reporter's own text kept (same cap as fix-context.ts). */
+const DESCRIPTION_MAX = 4_000
+
 /** Characters of the fenced diagnosis; the cut happens inside the fence. */
 const DIAG_MAX = 16_000
 
@@ -107,6 +115,14 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
     conf != null ? `Diagnosis confidence: ${(conf * 100).toFixed(0)}%` : null,
   ].filter((x): x is string => Boolean(x))
   if (meta.length > 0) diag.push(meta.join('\n'))
+
+  // The summary is a ~200-character clip ending in "…"; the reporter's own
+  // text often holds the part an agent needs ("Done when: …").
+  const description = ctx.description?.trim() ?? ''
+  if (description && description !== ctx.summary?.trim()) {
+    const kept = description.length > DESCRIPTION_MAX ? `${description.slice(0, DESCRIPTION_MAX)}…` : description
+    diag.push(`What the reporter wrote:\n${kept}`)
+  }
 
   if (isConfident && ctx.rootCause) {
     diag.push(`Most likely cause:\n${ctx.rootCause}`)
@@ -217,6 +233,7 @@ export function fixPacketContextFromReport(
   return {
     id: String(row.id ?? ''),
     summary: (row.summary as string | null) ?? null,
+    description: (row.description as string | null) ?? null,
     severity: (row.severity as string | null) ?? null,
     category: (row.category as string | null) ?? null,
     component: (row.component as string | null) ?? null,

@@ -323,8 +323,15 @@ export function buildLocalPrompt(p: PromptInput): string {
     `Root cause (Mushi's diagnosis): ${p.rootCause ?? '(none)'}`,
     `Reproduction: ${(p.reproductionSteps ?? []).map((s, i) => `${i + 1}. ${s}`).join(' ') || '(none)'}`,
   ].join('\n')
+  // A server from before 2026-12-06 built the packet without the reporter's
+  // text (only the summary's ~200-character clip): add it here, once.
+  const description = p.description?.trim() ?? ''
+  const withText =
+    packet && description && !packet.includes('What the reporter wrote:') && description !== p.summary?.trim()
+      ? `${packet}\n\nWhat the reporter wrote:\n${description.length > 4_000 ? `${description.slice(0, 4_000)}…` : description}`
+      : packet
   const report = (max: number): string =>
-    packet ? untrustedBlock('bug_report', packet, { max, kind: 'code' }) : untrustedBlock('bug_report', fields, { max })
+    withText ? untrustedBlock('bug_report', withText, { max, kind: 'code' }) : untrustedBlock('bug_report', fields, { max })
   const room = Math.max(0, PROMPT_MAX_CHARS - LOCAL_PROMPT_TAIL.length)
   // The earlier attempts are bounded where they are built (3 attempts, capped
   // fields); they may use up to half the prompt, cut after a whole attempt.

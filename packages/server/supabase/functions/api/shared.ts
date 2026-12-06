@@ -804,6 +804,54 @@ export async function canAccessReportProject(
   return access.allowed;
 }
 
+/**
+ * The 404 a report read answers when the report is missing or
+ * canAccessReportProject refused it, worded so the caller can act. Before
+ * 2026-12-06 every case said "Report not found": an agent on an account
+ * connection that named one of its projects got that for a report in
+ * another of its projects, and read the AI review from GitHub instead.
+ * - The report is in another project the caller can reach (an account key
+ *   whose request named a different project): REPORT_IN_OTHER_PROJECT, with
+ *   that project's id, since the caller can already open it.
+ * - An account key limited to some projects: says the search covered only
+ *   those, the same words whether or not the report exists anywhere else.
+ * - Anything else: "Report not found".
+ * `reportProjectId` is null when no report has that id.
+ */
+export async function reportNotFoundResponse(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  reportProjectId: string | null,
+): Promise<Response> {
+  const notFound = (code: string, message: string, extra: Record<string, unknown> = {}) =>
+    c.json({ ok: false, error: { code, message, ...extra } }, 404);
+  const accountKey =
+    c.get('authMethod') === 'apiKey' && Boolean(c.get('isOrgScopedKey')) && !c.get('projectId');
+  if (!accountKey) return notFound('NOT_FOUND', 'Report not found');
+  const pinned = requestedProjectId(c);
+  if (reportProjectId && pinned && pinned !== reportProjectId) {
+    // accessibleProjectIds honours a key's project limit (key-project-scope.ts).
+    const reachable = await accessibleProjectIds(db, userId);
+    if (reachable.includes(reportProjectId)) {
+      return notFound(
+        'REPORT_IN_OTHER_PROJECT',
+        `This report is in another of your projects (${reportProjectId}), not the one this request named (${pinned}). Ask again with projectId ${reportProjectId}.`,
+        { projectId: reportProjectId },
+      );
+    }
+  }
+  const limit = c.get('keyAllowedProjectIds');
+  if (Array.isArray(limit)) {
+    const n = limit.length;
+    return notFound(
+      'NOT_FOUND',
+      `Report not found in the ${n} ${n === 1 ? 'project' : 'projects'} this connection was given. If it is in another of your projects, connect again and include that project, or choose All my projects.`,
+    );
+  }
+  return notFound('NOT_FOUND', 'Report not found');
+}
+
 /** Explicit 403 when a named-resource route targets a project outside API-key scope. */
 export function assertCallerProjectScope(c: Context, projectId: string): Response | null {
   if (c.get('authMethod') !== 'apiKey') return null;
