@@ -17,6 +17,16 @@
  * No imports: vitest loads this file directly.
  */
 
+/**
+ * The skills repo Mushi suggests as a project's first skill source: the kenji
+ * skills pack. The one place the server names it; everything that suggests a
+ * repo reads this. The console keeps its own copy in
+ * apps/admin/src/lib/skillSource.ts (its tsconfig cannot import this file),
+ * and apps/admin/src/lib/skillSource.test.ts fails when the two differ.
+ * Nothing seeds it: a project adds it from the Sources tab.
+ */
+export const DEFAULT_SKILL_SOURCE = 'kensaurus/skills'
+
 export interface SkillRowLike {
   slug: string
   source_id?: string | null

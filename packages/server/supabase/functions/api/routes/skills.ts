@@ -30,6 +30,7 @@ import { getRelevantCode } from '../../_shared/rag.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
 import { dispatchPluginEvent } from '../../_shared/plugins.ts'
 import {
+  DEFAULT_SKILL_SOURCE,
   dedupeSkillsBySlug,
   findActiveSkillBySlug,
   projectSkillSourceIds,
@@ -187,7 +188,7 @@ function skillsRoutes() {
 
     if ((catalogTotal ?? 0) === 0) {
       topPriority = 'empty_catalog'
-      topPriorityLabel = 'Skill catalog is empty — add a GitHub source and sync (try kensaurus/skills).'
+      topPriorityLabel = `Skill catalog is empty — add a GitHub source and sync (try ${DEFAULT_SKILL_SOURCE}).`
       topPriorityTo = scoped('/skills?tab=sources')
     } else if (failedRuns > 0) {
       topPriority = 'failed_runs'
