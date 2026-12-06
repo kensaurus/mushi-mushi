@@ -97,7 +97,7 @@ export function healthBadgeLabel(
     case 'quiet':
       return null
     case 'ok':
-      return 'Healthy'
+      return 'OK'
   }
 }
 

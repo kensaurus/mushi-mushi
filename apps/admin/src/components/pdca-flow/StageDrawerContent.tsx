@@ -634,7 +634,7 @@ function ActDrawer({
                   />
                   <span className="text-fg capitalize flex-1">{i.kind.replace(/_/g, ' ')}</span>
                   <span className="text-fg-faint">
-                    {severity === 'ok' ? 'Healthy' : severity === 'red' ? 'Failing' : 'Degraded'}
+                    {severity === 'ok' ? 'Working' : 'Needs attention'}
                   </span>
                   {i.lastAt && (
                     <span className="text-fg-faint tabular-nums">

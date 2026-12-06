@@ -258,6 +258,12 @@ health row on Home, a worker, a stage) says one of these, through `StatusWord`
 mark's colour and the count's words ("2 serious"), never a fifth word. A link says where it
 goes ("Set it up", "Open Fixes").
 
+Enforced in code (2026-12-06): `apps/admin/src/design-system/status-words.test.ts` fails on a
+string literal that is exactly a retired word ("Healthy", "Failing", "Passing", "Degraded",
+"Partly checked", "Having trouble", "Broken", ...). A file keeps one only where the word names a
+set of items or a fact, not a state ("Failing" tests as a filter), listed there with its reason;
+the list only shrinks.
+
 #### A page must read: the comprehension guard (2026-12-05)
 
 The owner, 2026-12-05: "many uiux is not making any sense". Function tests passed while one

@@ -70,7 +70,7 @@ type UsageTone = 'ok' | 'warn' | 'danger' | 'muted'
 
 interface UsageHeadline {
   tone: UsageTone
-  /** Short label for the right-aligned chip ("Healthy" / "Approaching quota" / "Over quota"). */
+  /** Short label for the right-aligned chip ("Within quota" / "Approaching quota" / "Over quota"). */
   chipLabel: string
   /** Long-form sentence under the bar. Plan-aware. `null` => suppress (no signal yet). */
   narrative: string | null
@@ -170,7 +170,7 @@ function buildUsageHeadline(
   }
   return {
     tone: 'ok',
-    chipLabel: pct != null ? `${pct}% used` : 'Healthy',
+    chipLabel: pct != null ? `${pct}% used` : 'Within quota',
     narrative: pct === 0 || pct == null ? 'Plenty of headroom this period.' : null,
   }
 }

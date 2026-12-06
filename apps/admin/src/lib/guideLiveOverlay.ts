@@ -102,7 +102,7 @@ export function healthProbeOverlay(
     }
     return stats.errorRatePct > 0
       ? { posture: 'ok', metric: `${stats.errorRatePct}% err` }
-      : { posture: 'clear', metric: 'Healthy' }
+      : { posture: 'clear', metric: 'OK' }
   }
   if (tabId === 'cron') {
     if (stats.cronErrorCount > 0) {

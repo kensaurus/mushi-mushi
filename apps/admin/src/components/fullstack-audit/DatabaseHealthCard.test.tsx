@@ -60,7 +60,7 @@ describe('DatabaseHealthCard', () => {
     state.data = { projectRef: 'jghcferpoaqntpfqvayf', sharedWith: ['lets-talk', 'the-wanting-mind'], health: HEALTH }
     render()
     const text = container.textContent ?? ''
-    expect(text).toContain('Needs a fix')
+    expect(text).toContain('Needs you')
     expect(text).toContain('shared with lets-talk, the-wanting-mind')
     expect(text).toContain('1.9 GB of 10 GB recommended (Micro, 1 GB memory, about $10/mo)')
     expect(text).toContain('18 of 60 connections in use')
