@@ -15,6 +15,7 @@ import {
   setupStepCounts,
 } from '../../_shared/setup-steps.ts';
 import { buildSetupResponse } from './activation-setup-builder.ts';
+import { releaseFlagStage } from '../../_shared/rollout.ts';
 
 export function registerOnboardingSetupRoutes(app: Hono<{ Variables: Variables }>): void {
   // =================================================================================
@@ -243,7 +244,12 @@ export function registerOnboardingSetupRoutes(app: Hono<{ Variables: Variables }
     // The same builder as the `setup` block of /v1/admin/activation, over the
     // one step list in _shared/setup-steps.ts: the two used to carry their own
     // copies and disagreed on whether the SDK step is required.
-    const data = await buildSetupResponse(db, userId, adminHost, accessibleIds);
+    const [setup, startingPointStage] = await Promise.all([
+      buildSetupResponse(db, userId, adminHost, accessibleIds),
+      // ADR 0128: a new account has no app, so no ring; its first-run question waits for everyone.
+      releaseFlagStage(db as never, 'starting_point').catch(() => null),
+    ]);
+    const data = { ...setup, starting_point_everyone: startingPointStage === 'everyone' };
     const tEnd = performance.now();
     c.header(
       'Server-Timing',

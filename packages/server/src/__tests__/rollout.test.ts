@@ -6,7 +6,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest'
-import { flagOn, parseRing, releaseFlagOn, resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
+import { flagOn, parseRing, releaseFlagOn, releaseFlagStage, resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
 
 const P = '11111111-1111-4111-8111-111111111111'
@@ -76,5 +76,23 @@ describe('releaseFlagOn', () => {
       expect(f.description.length).toBeGreaterThan(20)
       expect((Date.parse(f.removeBy) - Date.parse(f.added)) / 86_400_000).toBeLessThanOrEqual(30)
     }
+  })
+})
+
+// ADR 0128: a new account has no app and so no ring; its first-run question reads the stage alone.
+describe('releaseFlagStage', () => {
+  beforeEach(() => resetRolloutCache())
+
+  it('starting_point ships at ring0, and the operator override wins', async () => {
+    expect(RELEASE_FLAGS.find((f) => f.name === 'starting_point')?.stage).toBe('ring0')
+    expect(await releaseFlagStage(db({}), 'starting_point')).toBe('ring0')
+    resetRolloutCache()
+    expect(await releaseFlagStage(db({ overrides: [{ name: 'starting_point', stage: 'everyone' }] }), 'starting_point')).toBe('everyone')
+  })
+
+  it('an unknown flag is null; an unread override keeps only everyone', async () => {
+    expect(await releaseFlagStage(db({}), 'no_such_flag')).toBeNull()
+    resetRolloutCache()
+    expect(await releaseFlagStage(db({ flagsError: true }), 'starting_point')).toBeNull()
   })
 })

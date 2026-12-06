@@ -193,4 +193,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-07',
     removeBy: '2027-01-06',
   },
+  {
+    name: 'starting_point',
+    description: "Home's first steps follow the starting point the person picked (web app, pull request checks, mobile, coding agent, own server, or just looking), Connect's steps come in that order, and the click-through tour is gone (ADR 0128).",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-05',
+  },
 ]

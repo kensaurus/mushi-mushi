@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   accessible: [] as string[],
   roles: {} as Record<string, string>,
   params: {} as Record<string, string>,
+  query: {} as Record<string, string>,
   firecrawl: null as null | { key: string; source: 'byok' | 'env' },
   background: [] as string[],
   captures: [] as string[],
@@ -99,7 +100,7 @@ class FakeApp {
     const headers: Record<string, string> = {}
     const c = {
       header: (k: string, v: string) => { headers[k] = v },
-      req: { json: async () => ({}), param: (k: string) => state.params[k], header: () => undefined, query: () => undefined },
+      req: { json: async () => ({}), param: (k: string) => state.params[k], header: () => undefined, query: (k: string) => state.query[k] },
       get: (k: string) => vars[k],
       set: (k: string, v: unknown) => { vars[k] = v },
       json: (b: unknown, status = 200) => ({ body: b, status, headers }),
@@ -158,6 +159,9 @@ function setup(opts: {
   /** Replace the pipeline read (e.g. a slow or hanging one). */
   readPipeline?: (...args: unknown[]) => Promise<unknown>
   sectionMs?: number
+  /** ADR 0128: the starting_point flag for this app, and the goal steps' signal read. */
+  startingPointOn?: boolean
+  goalSignals?: (...args: unknown[]) => Promise<unknown>
 } = {}) {
   const db: FakeDb = makeFakeDb(seed(), {
     failRead: (t) => (opts.noThumbTable && t === 'project_home_thumbnails' ? { code: '42P01', message: 'relation "project_home_thumbnails" does not exist' } : opts.failRead?.(t) ?? null),
@@ -170,6 +174,7 @@ function setup(opts: {
   state.accessible = [P]
   state.roles = {}
   state.params = { id: P }
+  state.query = {}
   state.background = []
   state.captures = []
   state.pipelineFails = false
@@ -188,6 +193,8 @@ function setup(opts: {
     lookupUser: async () => ({ name: 'Kenji', avatarUrl: 'https://avatars.githubusercontent.com/u/1' }),
     ...(opts.workerFlags ? { workerFlags: opts.workerFlags as never } : {}),
     ...(opts.healthChecks ? { healthChecks: opts.healthChecks as never } : {}),
+    ...(opts.startingPointOn !== undefined ? { startingPointOn: async () => opts.startingPointOn! } : {}),
+    ...(opts.goalSignals ? { goalSignals: opts.goalSignals as never } : {}),
   })
   return { app, db }
 }
@@ -470,5 +477,69 @@ describe('POST /v1/admin/projects/:id/home/thumbnail', () => {
     const second = await app.call('POST', '/v1/admin/projects/:id/home/thumbnail')
     expect(second.status).toBe(429)
     expect(state.captures).toEqual(['https://glot.it'])
+  })
+})
+
+// ADR 0128: Home's First steps follow the starting point the caller picked, only for an app in the
+// starting_point ring, and only for a goal the server knows.
+describe('GET /v1/admin/projects/:id/home: starting point', () => {
+  const signals = {
+    activation: null,
+    sdkInstalled: true,
+    githubConnected: true,
+    prCheckOn: true,
+    prCheckPostedAt: null,
+    prCheckScreens: false,
+    prCheckBlock: false,
+    nativeOriginAt: null,
+    mcpOkAt: null,
+    mcpFixContextAt: null,
+    byokKey: false,
+    workerSeenAt: null,
+  }
+
+  it('off for the app: no goal steps, even with a goal', async () => {
+    const read = vi.fn(async () => signals)
+    const { app } = setup({ startingPointOn: false, goalSignals: read })
+    state.query = { goal: 'pr_check' }
+    const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    expect(d.startingPoint).toBe(false)
+    expect(d.firstSteps).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it("on with ?goal=pr_check: that goal's rows, next is the first open required one", async () => {
+    const read = vi.fn(async (..._a: unknown[]) => signals)
+    const { app } = setup({ startingPointOn: true, goalSignals: read })
+    state.query = { goal: 'pr_check' }
+    const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    expect(d.startingPoint).toBe(true)
+    expect(d.firstSteps.goal).toBe('pr_check')
+    expect(d.firstSteps.rows.map((r: { id: string }) => r.id)).toEqual(['github', 'check_on', 'check_posted', 'check_screens', 'check_block'])
+    expect(d.firstSteps.next).toBe('check_posted')
+    expect(d.firstSteps.complete).toBe(false)
+    // Home's own SDK signal and the app's key ids reach the loader; only the goal's reads run.
+    expect(read.mock.calls[0]![1]).toMatchObject({ projectId: P, sdkInstalled: true })
+    expect(read.mock.calls[0]![2]).toBe('pr_check')
+  })
+
+  it('on with no goal or an unknown one: no goal steps (the A1-A3 rows stay)', async () => {
+    const read = vi.fn(async () => signals)
+    const { app } = setup({ startingPointOn: true, goalSignals: read })
+    for (const q of [{}, { goal: 'admin' }]) {
+      state.query = q
+      const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+      expect(d.startingPoint).toBe(true)
+      expect(d.firstSteps).toBeNull()
+    }
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('a failed signal read leaves no goal steps and Home still answers', async () => {
+    const { app } = setup({ startingPointOn: true, goalSignals: async () => { throw new Error('pr_checks: timeout') } })
+    state.query = { goal: 'agent' }
+    const res = await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(res.status).toBe(200)
+    expect(res.body.data!.firstSteps).toBeNull()
   })
 })
