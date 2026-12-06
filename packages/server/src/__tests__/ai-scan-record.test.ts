@@ -243,6 +243,57 @@ describe('GitHub reader', () => {
     expect((report.custom_metadata as { resolution: { proof: string } }).resolution.proof).toBe(`A re-scan (the connected GitHub repo at fffffff) read ${file} again and no longer finds it.`)
   })
 
+  // G-2 (2026-12-06): a scan of a big repo held every picked file's text at once. It now reads,
+  // scans and drops one bounded batch at a time.
+  it('cuts the picked paths into batches of at most N files and B bytes; one big file is its own batch', () => {
+    const sizes: Record<string, number> = { a: 40, b: 40, c: 40, big: 500, d: 10 }
+    expect(gh.scanBatches(['a', 'b', 'c', 'big', 'd'], (p) => sizes[p], { files: 2, bytes: 100 })).toEqual([['a', 'b'], ['c'], ['big'], ['d']])
+    expect(gh.scanBatches([], () => 0, gh.AI_SCAN_BATCH)).toEqual([])
+  })
+
+  it('a big repo is read in bounded batches: never more than the budget of files or bytes in one read', async () => {
+    const entries = [
+      { path: 'AGENTS.md', size: 30_000 },
+      ...Array.from({ length: 120 }, (_, i) => ({ path: `src/api/f${String(i).padStart(3, '0')}.ts`, size: 30_000 })),
+    ]
+    const reads: string[][] = []
+    const out = await gh.runGithubAiScan(seed() as never, P, 'manual', {
+      now: () => NOW,
+      resolveRepo: async () => ({ ok: true, repo: {} as never }),
+      getDefaultHead: async () => ({ branch: 'main', sha: 'f'.repeat(40) }),
+      listTree: async () => ({ entries, truncated: false }),
+      readBlobs: async (_r, _s, paths) => { reads.push([...paths]); return new Map(paths.map((p) => [p, 'export const x = 1'])) },
+      batch: { files: 10, bytes: 100_000 },
+    })
+    expect(out.status).toBe('done')
+    expect(reads.length).toBeGreaterThan(1)
+    for (const batch of reads) {
+      expect(batch.length).toBeLessThanOrEqual(10)
+      expect(batch.length * 30_000).toBeLessThanOrEqual(100_000)
+    }
+    expect(reads.flat()).toHaveLength(121)
+    if (out.status === 'done') expect(out.summary.complete).toEqual({ agent_rules: true, mcp_config: true, llm_calls: true })
+  })
+
+  it('a scan in batches finds exactly what one scan of every file finds, skills across batches included', async () => {
+    const files = [
+      INJECTION,
+      UNPINNED,
+      { path: '.claude/skills/a/SKILL.md', text: '---\nname: dup\ndescription: one\n---\nDo a.' },
+      { path: '.claude/skills/b/SKILL.md', text: '---\nname: dup\ndescription: two\n---\nDo b.' },
+      { path: '.claude/skills/c/helper.md', text: 'no SKILL.md in this folder' },
+      { path: '.claude/skills/d/SKILL.md', text: '---\nname: lonely\n---\nNo description.' },
+      { path: 'src/ai/ask.ts', text: "const key = import.meta.env.VITE_OPENAI_API_KEY\nawait fetch('https://api.openai.com/v1/chat/completions')" },
+    ]
+    const byPath = new Map(files.map((f) => [f.path, f.text]))
+    const whole = scanAiFiles(files)
+    // One file per batch: every cross-file skill rule has to span batches.
+    const batched = await gh.scanInBatches(files.map((f) => [f.path]), async (paths) => new Map(paths.map((p) => [p, byPath.get(p) ?? null])))
+    expect(batched.result).toEqual(whole)
+    expect(whole.findings.some((f) => f.ruleId === 'skill_duplicate')).toBe(true)
+    expect(whole.findings.filter((f) => f.ruleId === 'skill_broken')).toHaveLength(2)
+  })
+
   it('says why when no repo is connected', async () => {
     const out = await gh.runGithubAiScan(seed() as never, P, 'manual', {
       now: () => NOW,
