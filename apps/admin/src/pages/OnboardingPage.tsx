@@ -63,6 +63,7 @@ import { useAuth } from '../lib/auth'
 import { signupCheckIdOf } from '../lib/signupAttribution'
 import { loadClaimedCheck, suggestedAppName } from '../lib/claimedCheck'
 import { ClaimedCheckCard } from '../components/onboarding/ClaimedCheckCard'
+import { IsItLiveCard } from '../components/onboarding/IsItLiveCard'
 import { IconChat, IconBolt } from '../components/icons'
 import { askMushiPanel } from '../lib/useAskMushiPanel'
 import { PageLoadError } from '../components/PageLoadError'
@@ -609,6 +610,7 @@ export function OnboardingPage() {
           setupProgress={firstRunProgress}
         />
       )}
+      {project ? <IsItLiveCard projectId={project.project_id} quietUntilSeen /> : null}
       <p className="text-2xs text-fg-faint">
         Prefer the full checklist (keys, integrations, every optional step)?{' '}
         <Btn
@@ -873,6 +875,7 @@ export function OnboardingPage() {
 
       {effectiveTab === 'verify' && (
         <>
+      {project && <IsItLiveCard projectId={project.project_id} />}
       {project && <TimeToFirstDiagnosisCard hasApiKey={stats.hasApiKey} onOpenSdk={() => setActiveTab('sdk')} />}
 
       {project && nextRequired?.id === 'api_key_generated' && (

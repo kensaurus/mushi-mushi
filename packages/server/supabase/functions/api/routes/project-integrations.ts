@@ -19,6 +19,7 @@ import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
 // can be unit-tested under CI's permission-less `deno test`.
 import { buildDryRunResult, type DispatchReadiness } from './dispatch-dry-run.ts';
 import { loadIntegrationSignals } from '../../_shared/setup-signals.ts';
+import { sdkLiveVerdict, type SdkOriginRow } from '../../_shared/sdk-live.ts';
 
 /**
  * Console test reports per user per hour. Each one runs the real Stage-1
@@ -396,6 +397,30 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
       },
       201,
     );
+  });
+
+  // "Is it live?" (onboarding): where this app's SDK keys have checked in, as
+  // one verdict (_shared/sdk-live.ts). One indexed read of at most 50 rows; the
+  // console asks on load and on "Check again", never on a timer.
+  app.get('/v1/admin/projects/:id/sdk-live', jwtAuth, async (c) => {
+    const projectId = c.req.param('id')!;
+    const userId = c.get('userId') as string;
+    if (!UUID_RE.test(projectId)) {
+      return c.json({ ok: false, error: { code: 'INVALID_PROJECT_ID', message: 'Project id must be a UUID' } }, 400);
+    }
+    const db = getServiceClient();
+    const access = await callerCanAccessProject(c, db, userId, projectId);
+    if (!access.allowed) {
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404);
+    }
+    const { data, error } = await db
+      .from('project_api_key_origins')
+      .select('origin_kind, origin_sample, last_seen_at')
+      .eq('project_id', projectId)
+      .order('last_seen_at', { ascending: false })
+      .limit(50);
+    if (error) return dbError(c, error);
+    return c.json({ ok: true, data: sdkLiveVerdict((data ?? []) as SdkOriginRow[]) });
   });
 
   // Activation funnel step `diagnosis_viewed`: the console's first-diagnosis
