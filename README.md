@@ -59,7 +59,7 @@ flowchart LR
 
 1. **Capture.** A user taps the widget. Mushi Mushi records a screenshot, the route, their note, and the last console and network events.
 2. **Diagnose.** Mushi Mushi writes the root cause in plain English with a fix prompt. Twenty reports of the same broken button become one row.
-3. **Fix.** Your editor reads the diagnosis over MCP and makes the fix with its own model. If you prefer, an agent opens a **draft** PR that you review like any other. On hosted Mushi Mushi the built-in fixer needs no key of your own; Cursor's agents need your Cursor key; or run fixes on your own computer with the Mushi Mushi worker. With your own Anthropic or OpenAI key, a second AI (Claude Opus, or GPT on an OpenAI key) reviews each agent PR first. Mushi Mushi will not merge a PR it says to hold unless you override it in the console and give a reason.
+3. **Fix.** Your editor reads the diagnosis over MCP and makes the fix with its own model. If you prefer, an agent opens a **draft** PR that you review like any other. Each app chooses who writes its fixes: Mushi Mushi's fixer (on hosted Mushi Mushi it needs no key of your own), Cursor (your Cursor key) or GitHub's coding agent; or run fixes on your own computer with the Mushi Mushi worker. With your own Anthropic or OpenAI key, a second AI (Claude Opus, or GPT on an OpenAI key) reviews each agent PR first. Mushi Mushi will not merge a PR it says to hold unless you override it in the console and give a reason.
 
 It catches the bugs that never throw an error: the pay button hidden under the keyboard, the Save button tapped twice because nothing happened, the dashboard that takes 12 seconds.
 
@@ -177,7 +177,7 @@ claude mcp add --transport http mushi https://kensaur.us/mushi-mushi/hosted-mcp/
 
 Other editors: the [Connect page](https://kensaur.us/mushi-mushi/docs/connect), or `npx mushi-mushi setup --ide cursor` (or `--ide claude`). Ask it: *"Get the latest Mushi Mushi report and fix it."*
 
-No SDK for your stack? [File a report with one curl](https://kensaur.us/mushi-mushi/docs/quickstart/http-api) ([OpenAPI spec](https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json)).
+No SDK for your stack? [File a report with one curl](https://kensaur.us/mushi-mushi/docs/quickstart/http-api) ([OpenAPI spec](https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json)). Every route an API key can call, generated from the code: [REST API reference](https://kensaur.us/mushi-mushi/docs/reference/rest-api). Every MCP tool with its parameters: [MCP tools reference](https://kensaur.us/mushi-mushi/docs/sdks/mcp-tools).
 
 Building in Lovable, Bolt or Replit, with no terminal? Paste one script tag through your prompt instead: [Mushi Mushi in Lovable or Bolt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt), [in Replit](https://kensaur.us/mushi-mushi/docs/quickstart/replit).
 
@@ -271,6 +271,11 @@ Most bugs never get reported. People just leave. So beyond the reports people se
 | [Playbooks in rounds](https://kensaur.us/mushi-mushi/docs/what-it-does#skill-runs) | Runs a playbook such as "make it accessible" on part of your app, one fix PR per round, five rounds at most | Your own Cursor key, or the Mushi Mushi worker |
 | [Store reviews](https://kensaur.us/mushi-mushi/docs/what-it-does#store-reviews) | Turns low-star App Store and Google Play reviews into bug reports | Your store accounts connected |
 | [Phone reports](https://kensaur.us/mushi-mushi/docs/what-it-does#voice) | Say or type a bug into Telegram, Slack or an iPhone shortcut | One of those connected from the console |
+| [Mushi check on every pull request](https://kensaur.us/mushi-mushi/docs/admin/fixes#mushi-check-on-every-pull-request) | A GitHub check on every pull request of your repo, not only Mushi Mushi's: it compares the screens before and after, and flags design rules, destructive actions, CI changes, migrations that drop data and weakened tests. It holds only what needs you | Your GitHub repo connected with the Mushi Mushi GitHub App |
+| [Security check for Supabase apps](https://kensaur.us/mushi-mushi/docs/admin/security) | Tests what your app's public key can read on your own Supabase project, opens a migration PR to close it, and tests again to prove it closed | Your Supabase project connected with your own access token |
+| [AI and agents scan](https://kensaur.us/mushi-mushi/docs/admin/security#ai-and-agents) | Reads your repo for risky agent setups, MCP servers and model calls; `mushi security scan` runs the same rules on your computer | Your GitHub repo, or the CLI |
+| [Endpoint probes](https://kensaur.us/mushi-mushi/docs/admin/security#endpoint-probes) | Sends test prompts to your app's AI endpoint, such as hidden instructions, and shows which ones it followed | Proof that you own the host, and your consent in the console |
+| [Screens](https://kensaur.us/mushi-mushi/docs/admin/screens) | Every screen of your app in one place, scored, so you can see what looks wrong and whether last week's fixes helped | Your site's address and a Firecrawl key, a capture workflow or the worker for signed-in pages, or a folder of screenshots |
 
 A "fix first" review can go back to the agent with its findings, at most twice per PR. That is off by default and uses your organization's Cursor key ([agent PR review](https://kensaur.us/mushi-mushi/docs/concepts/agent-pr-review), [CI runners](https://kensaur.us/mushi-mushi/docs/operating/ci-runners)). Every feature, with what it solves: [what else it does](https://kensaur.us/mushi-mushi/docs/what-it-does).
 
@@ -320,6 +325,7 @@ Guides: [Self-hosting quickstart](https://kensaur.us/mushi-mushi/docs/self-hosti
 | Knowledge graph | SQL adjacency everywhere. Apache AGE only where the extension is installed (not managed Supabase) |
 | Inventory and QA gates | Behind the `inventory_v2` plan flag; reachable from Checks |
 | Multi-region | Hosted data is in one region, Tokyo; there is no region choice. Self-host for another region. Active/active write replication is not automated |
+| Heavy work under load | When the hosted database is under strain, the operator can turn on a load freeze: scans, indexing retries and bulk re-runs pause and say so until it lifts ([safety stops](https://kensaur.us/mushi-mushi/docs/admin/safety-stops#load-freeze)) |
 
 <sub>Repo at a glance (run `pnpm docs-stats`): ~810K TS lines · ~3,400 source files · 45 workspace / 37 npm packages · 83 edge functions · 702 SQL migrations · 19 pipeline agents. Full tour: [`docs/SCREENSHOTS.md`](./docs/SCREENSHOTS.md).</sub>
 

@@ -69,6 +69,25 @@ Owners and admins can pause four things for one app, with a reason:
 The Mushi operator has the same four switches for every app on the platform.
 A platform switch wins over an app's own.
 
+### Widget on your sites and early access
+
+Two more controls on this page are off until you turn them on, each saved with a
+reason:
+
+- **Turn the widget off** stops the Mushi Mushi widget on your sites, for every SDK
+  version or only the one at fault. Use it if a release ever misbehaves on your site.
+- **Get Mushi changes first** gives the app early access to changes in how Mushi
+  Mushi holds, merges or reverts fixes. Apps without it get those changes later.
+
+### Load freeze
+
+The Mushi operator can freeze heavy work when the hosted database is under strain.
+While it is on, **Scan now** (Security), the Supabase data check, **Retry indexing
+now** and the bulk diagnosis re-runs say "Paused while Mushi is under a load
+freeze" and start nothing. Through the API they answer `423 LOAD_FROZEN`. If the
+switch cannot be read, they run as before. `GET /health` reports `loadFreeze`.
+Self-hosters turn it on and off here, under the `load_frozen` automation switch.
+
 ## Resetting a stop
 
 Open **Health → Safety stops**, read why it stopped, fix the cause, then write a

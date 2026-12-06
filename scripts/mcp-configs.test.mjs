@@ -300,3 +300,20 @@ describe('Claude Code plugin subagent', () => {
     for (const tool of named) assert.ok(known.has(tool), `${tool} is not an MCP tool`)
   })
 })
+
+// The MCP default toolset changed to the `core` preset on 2026-11-30; the README and
+// llms-install.md kept saying the old five groups for a week. They must name the
+// default the code uses (packages/mcp/src/feature-groups.ts DEFAULT_FEATURE_GROUPS).
+describe('MCP default toolset prose', () => {
+  const groups = readFileSync(resolve(ROOT, 'packages/mcp/src/feature-groups.ts'), 'utf8')
+  const defaults = [.../DEFAULT_FEATURE_GROUPS[^=]*=\s*\[([^\]]*)\]/.exec(groups)[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1])
+
+  for (const rel of ['packages/mcp/README.md', 'llms-install.md']) {
+    it(`${rel} names the default the code uses`, () => {
+      const text = readFileSync(resolve(ROOT, rel), 'utf8')
+      assert.deepEqual(defaults, ['core'], 'update this test and the prose together when the default changes')
+      assert.match(text, /`core` preset/)
+      assert.doesNotMatch(text, /lean default: `triage`|lists its\s+default groups \(triage/)
+    })
+  }
+})
