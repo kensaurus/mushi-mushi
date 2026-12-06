@@ -109,7 +109,7 @@ export function McpPage() {
     statsQuery.reload()
   }, [projectsQuery, statsQuery])
 
-  useRealtimeReload(['project_api_keys'], reloadAll)
+  useRealtimeReload(['project_api_keys'], reloadAll, { projectId: activeProjectId })
 
   const setTab = useCallback(
     (tab: McpTabId) => {

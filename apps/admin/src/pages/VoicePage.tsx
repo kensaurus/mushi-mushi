@@ -82,7 +82,7 @@ export function VoicePage() {
   const { data: settings } = usePageData<VoiceProjectSettings>(activeProjectId ? '/v1/admin/settings' : null, {
     deps: [activeProjectId],
   }) // error-handled-by-parent
-  useRealtimeReload(['voice_intake_sessions'], reload, { enabled: Boolean(activeProjectId) })
+  useRealtimeReload(['voice_intake_sessions'], reload, { enabled: Boolean(activeProjectId), projectId: activeProjectId })
 
   // Off unless the project turned it on: the column defaults to false and a
   // project with no settings row gets `{}`, which the intake refuses too.

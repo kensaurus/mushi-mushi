@@ -145,7 +145,7 @@ export function MarketplacePage() {
     dispatchQuery.reload()
   }, [catalogQuery, installedQuery, statsQuery, dispatchQuery])
 
-  useRealtimeReload(['project_plugins', 'plugin_dispatch_log'], reloadAll)
+  useRealtimeReload(['project_plugins', 'plugin_dispatch_log'], reloadAll, { projectId: activeProjectId })
 
   const setTab = useCallback(
     (tab: MarketplaceTabId) => {

@@ -130,7 +130,7 @@ export function ResearchPage() {
     loadHistory()
   }, [reloadStats, loadHistory])
 
-  useRealtimeReload(['research_sessions', 'research_snippets'], reloadAll)
+  useRealtimeReload(['research_sessions', 'research_snippets'], reloadAll, { projectId: activeProjectId })
 
   const setActiveTab = useCallback(
     (tab: ResearchTabId) => {

@@ -200,7 +200,7 @@ function SettingsPageBody({
     reloadStats();
   }, [reloadStats]);
 
-  useRealtimeReload(['project_settings'], reloadAll);
+  useRealtimeReload(['project_settings'], reloadAll, { projectId: activeProjectId });
 
   const setActive = useCallback(
     (id: SettingsTabId) => {

@@ -170,6 +170,7 @@ export function IntelligencePage() {
   useRealtimeReload(
     ['intelligence_reports', 'intelligence_generation_jobs', 'modernization_findings'],
     reloadAll,
+    { projectId: activeProjectId },
   )
 
   const reports = reportsPayload?.reports ?? []

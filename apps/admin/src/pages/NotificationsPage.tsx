@@ -140,7 +140,7 @@ export function NotificationsPage() {
     reloadStats()
   }, [reload, reloadStats])
 
-  useRealtimeReload(['reporter_notifications', 'project_settings'], reloadAll)
+  useRealtimeReload(['reporter_notifications', 'project_settings'], reloadAll, { projectId: activeProjectId })
 
   const notifications = data?.notifications ?? []
   const unreadCount = stats.unread
