@@ -39,6 +39,7 @@ import { CostSnapshotStrip } from '../components/cost/CostSnapshotStrip'
 import { CostReadout } from '../components/cost/CostReadout'
 import { CostUnpricedPanel } from '../components/cost/CostUnpricedPanel'
 import { CostVendorCheck } from '../components/cost/CostVendorCheck'
+import { AiStagesPanel } from '../components/cost/AiStagesPanel'
 import {
   EMPTY_COST_STATS,
   type CostStats,
@@ -59,6 +60,11 @@ const TABS: Array<{ id: CostTabId; label: string; description: string }> = [
     id: 'breakdown',
     label: 'Breakdown',
     description: 'Roll up spend by edge function (operation) and provider model.',
+  },
+  {
+    id: 'stages',
+    label: 'AI stages',
+    description: 'Which model runs each AI task, where, at what cost and speed, and how a local model compares.',
   },
   {
     id: 'log',
@@ -437,6 +443,8 @@ export function CostPage() {
           </div>
           </div>
         )}
+
+        {active === 'stages' && activeProjectId && <AiStagesPanel projectId={activeProjectId} />}
 
         {active === 'log' && activeProjectId && (
           <Section title="Invocation log">

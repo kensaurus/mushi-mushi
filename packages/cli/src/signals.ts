@@ -57,13 +57,57 @@ export function interruptedBy(): NodeJS.Signals | null {
   return interrupted
 }
 
+/** What `exitBySignal` needs from the process; tests pass fakes. */
+interface SignalExitIO {
+  platform: NodeJS.Platform
+  pid: number
+  removeAllListeners: (signal: NodeJS.Signals) => void
+  kill: (pid: number, signal: NodeJS.Signals) => void
+  exit: (code: number) => void
+}
+
+const processExitIO: SignalExitIO = {
+  platform: process.platform,
+  pid: process.pid,
+  removeAllListeners: (signal) => {
+    process.removeAllListeners(signal)
+  },
+  kill: (pid, signal) => {
+    process.kill(pid, signal)
+  },
+  exit: (code) => process.exit(code),
+}
+
+/**
+ * @internal Exported for tests only. End the process the way the signal
+ * would have: drop the listeners and raise the signal again, so the kernel's
+ * default action ends it. `process.exit` waits for libuv's threadpool
+ * threads, and one blocked in a system call (a DNS lookup that hangs, a
+ * read of a pipe nobody writes) keeps the process alive: an idle
+ * `mushi work --daemon` outlived systemd's 90 s stop timeout that way and
+ * was killed (2026-12-06). Windows has no POSIX signals, so it exits with
+ * `code`; `process.exit` is also the fallback if the process is still here.
+ */
+export function exitBySignal(signal: NodeJS.Signals, code: number, io: SignalExitIO = processExitIO): void {
+  if (io.platform !== 'win32') {
+    io.removeAllListeners(signal)
+    try {
+      io.kill(io.pid, signal)
+    } catch {
+      // Fall through to the exit below.
+    }
+  }
+  io.exit(code)
+}
+
 /**
  * @internal Exported for tests only. Abort in-flight requests, give the
- * registered cleanups their time, then exit with 128 + the signal number.
+ * registered cleanups their time, then end the process with the signal
+ * (exit status 128 + the signal number: 130 for SIGINT, 143 for SIGTERM).
  */
 export async function handleInterrupt(
   signal: NodeJS.Signals,
-  exit: (code: number) => void = (code) => process.exit(code),
+  exit: (code: number) => void = (code) => exitBySignal(signal, code),
   budgetMs = INTERRUPT_CLEANUP_MS,
 ): Promise<void> {
   // Per POSIX, exit code = 128 + signal number. Common shells branch

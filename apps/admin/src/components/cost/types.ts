@@ -4,7 +4,7 @@
 
 import type { CostTopPriority } from '../../lib/costExplainer'
 
-export type CostTabId = 'overview' | 'breakdown' | 'log'
+export type CostTabId = 'overview' | 'breakdown' | 'stages' | 'log'
 
 export interface CostStats {
   projectId: string | null

@@ -31,6 +31,7 @@ import { LOCAL_AGENTS, type LocalAgent } from '../commands/work-agents.js'
 import { parseCaptureTarget, validateCaptureConfig, type CaptureConfig, type BranchCaptureTarget, type CaptureTarget, type WebCaptureTarget } from './capture-protocol.js'
 import { parseAllowHosts, parsePassEnv, parseSandboxSetting, type SandboxSetting } from './sandbox.js'
 import { parseCursorAccounts, type CursorAccountConfig, type RoutingPolicy } from './cursor-accounts.js'
+import { parseInferTarget, validateLocalModels, type InferTarget, type LocalModelsConfig } from './infer.js'
 
 /** fix and followups (ADR 0048); conflicts (ADR 0049), audit (ADR 0050) and skill (ADR 0042 amendment). */
 const LANE_MODES = ['fix', 'followups', 'conflicts', 'audit', 'skill'] as const
@@ -275,6 +276,7 @@ type ParsedClaim = { agent: LocalAgent | null } & (
   | { kind: 'audit'; id: string; model: string | null; audit: { reviewModel: string | null; findingsLeft: number; recheck: boolean; propose: boolean } }
   | { kind: 'fresh_eyes'; id: string; model: string | null; freshEyes: FreshEyesTarget }
   | { kind: 'capture'; id: string; model: string | null; capture: CaptureTarget | WebCaptureTarget | BranchCaptureTarget }
+  | { kind: 'infer'; id: string; model: string | null; infer: InferTarget }
 )
 
 const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
@@ -366,6 +368,12 @@ export function parseClaim(raw: unknown): Parsed<ParsedClaim> {
     if (!t.ok) return t
     return { ok: true, value: { agent, kind: 'capture', id: c.id, model, capture: t.value } }
   }
+  if (kind === 'infer') {
+    // A shadow run on this machine's local model (local models P0): a task, a tag, two prompts and a schema.
+    const t = parseInferTarget(c.infer)
+    if (!t.ok) return t
+    return { ok: true, value: { agent, kind: 'infer', id: c.id, model, infer: t.value } }
+  }
   return { ok: false, message: `unknown claim kind "${String(kind).slice(0, 20)}"` }
 }
 
@@ -421,6 +429,13 @@ export interface WorkerConfig {
    * e-mails and meter readings.
    */
   cursorAccounts?: CursorAccountConfig[]
+  /**
+   * This machine's own model server (local models P0): an OpenAI-compatible
+   * base URL (loopback unless `allowNetwork`) and the tags it serves. With it
+   * the daemon takes the app's shadow runs (`local_infer`). Local only: the
+   * server never learns the address.
+   */
+  localModels?: LocalModelsConfig
   lanes: LocalLane[]
 }
 
@@ -453,6 +468,7 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err))
   }
+  const localModels = c.localModels === undefined ? undefined : validateLocalModels(c.localModels)
   if (!Array.isArray(c.lanes) || c.lanes.length === 0) fail('list at least one lane')
   if ((c.lanes as unknown[]).length > 20) fail('at most 20 lanes')
   const names = new Set<string>()
@@ -488,6 +504,7 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
     ...(passEnv.length ? { sandboxPassEnv: passEnv } : {}),
     ...(c.cursorApiKey === true ? { cursorApiKey: true } : {}),
     ...(cursorAccounts.length ? { cursorAccounts } : {}),
+    ...(localModels ? { localModels } : {}),
     lanes,
   }
 }

@@ -431,6 +431,11 @@ verify_jwt = false
 [functions.security-check]
 verify_jwt = false
 
+# model-registry-sync is invoked by pg_cron (mushi-model-registry-sync, 04:17 UTC)
+# with the internal caller token; requireServiceRoleAuth inside (local models P0).
+[functions.model-registry-sync]
+verify_jwt = false
+
 # 2026-09-22: the thirteen internal functions below were still deployed with
 # the platform default verify_jwt = true, so the gateway rejected the internal
 # caller token before requireServiceRoleAuth ran: anomaly-detector 401'd on

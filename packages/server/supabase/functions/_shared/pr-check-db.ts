@@ -45,6 +45,14 @@ export const PR_CHECK_HEAD_FILES = 40
 const PR_CHECK_MAX_ITEMS = 12
 /** A file larger than this is not read whole. */
 const PR_CHECK_HEAD_BYTES = 300_000
+/** Added files whose diff GitHub left out, read whole at the head commit instead. */
+const PR_CHECK_FILL_FILES = 20
+
+/** Pure: the diff of a new file, built from its text (every line added). @internal Exported for tests. */
+export function addedFilePatch(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n')
+  return [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n')
+}
 /** A check still "running" after this (the function died mid-way) is started again by the sweep. */
 const RUNNING_STALE_MS = 15 * 60_000
 
@@ -363,14 +371,15 @@ async function ruleItemsFor(
   db: SupabaseClient,
   row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number' | 'head_sha'>,
   files: readonly PrCheckFile[],
-): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory'>> {
-  const [migrationSafety, tests, api, rulesAdvisory] = await Promise.all([
+): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote'>> {
+  const [migrationSafety, tests, api, rulesAdvisory, deletedCopyNote] = await Promise.all([
     releaseFlagOn(db, row.project_id, 'pr_check_migration_safety').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_test_weakening').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_api_contract').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_rules_advisory').catch(() => false),
+    releaseFlagOn(db, row.project_id, 'pr_check_deleted_copy_note').catch(() => false),
   ])
-  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory'> = { migrationSafety, rulesAdvisory }
+  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote'> = { migrationSafety, rulesAdvisory, deletedCopyNote }
   if (tests) out.testWeakening = { agentPr: (await fixOfPr(db, row).catch(() => null)) !== null }
   if (api) out.apiContract = await apiContractFor(db, row, files)
   return out
@@ -463,9 +472,20 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
   const listed = await gh.listFiles(token, row.repo, row.pr_number, row.base_ref ? { baseRef: row.base_ref, headSha: row.head_sha } : undefined)
   if (!listed) return null
   let read = 0
+  let filled = 0
   const files: PrCheckFile[] = []
   for (const f of listed.files) {
     let head: string | null = null
+    // GitHub leaves the diff out of a large change's listing. A file the change adds is all new, so
+    // its diff is the file itself, read at the head commit (#1411: two new migrations went unchecked).
+    if (f.patch === null && f.status === 'added' && filled < PR_CHECK_FILL_FILES) {
+      filled++
+      const text = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
+      if (text !== null && text.length <= PR_CHECK_HEAD_BYTES) {
+        files.push({ filename: f.filename, status: f.status, patch: addedFilePatch(text), head: isScreenCode(f.filename) ? text : null })
+        continue
+      }
+    }
     if (f.patch !== null && f.status !== 'removed' && isScreenCode(f.filename) && read < PR_CHECK_HEAD_FILES) {
       read++
       head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)

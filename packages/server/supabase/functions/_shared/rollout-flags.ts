@@ -73,6 +73,13 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'pr_check_deleted_copy_note',
+    description: "When a pull request deletes a whole screen or copy file (a feature removed), the facts in its words are listed as a note in Mushi check, not held. Legal and plan files deleted whole still hold.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'pr_check_rules_advisory',
     description: "Mushi check's design rules, destructive actions and easy-to-understand findings, and a CI change that only bumps pinned action versions, are shown and counted but never hold a pull request, until a new sample shows those rules are right far more often than not.",
     stage: 'ring0',
@@ -139,6 +146,14 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
     name: 'pr_check_fold_quality',
     description: "Mushi's check on a pull request that folds in Mushi fixes holds it while any folded fix's quality check said hold or asked a person and no owner approved it, the same check a fix gets when it merges on its own.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'local_model_shadow',
+    description: 'Your worker tries a local model on a small AI task you picked, to compare only.',
+    // Needs both the ring and a per-app policy (project_settings.ai_task_policies); an empty policy runs nothing.
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',

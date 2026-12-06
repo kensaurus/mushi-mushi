@@ -149,6 +149,30 @@ describe('design rules', () => {
 
   // ADR 0116 Block promotion (lead 2026-12-06): each case below is the shape of a hold an independent
   // sample of 40 found wrong. Design rules held wrongly 8 times out of 8.
+  // #1411 (pr_checks 89e8f1d0): a section's aria-labelledby went with the heading it pointed to.
+  it('a11y: aria-labelledby removed together with the element it points to loses nothing (mushi-mushi #1411)', () => {
+    const both = [
+      '@@ -40,8 +40,3 @@ export function OverviewPage() {',
+      '   <div className="page">',
+      '-      <section aria-labelledby="overview-needs-attention">',
+      '-        <h3',
+      '-          id="overview-needs-attention"',
+      '-        >Needs attention</h3>',
+      '+      <Panel>',
+      '         {items}',
+      '-      </section>',
+      '+      </Panel>',
+      '   </div>',
+    ].join('\n')
+    expect(designRuleHits([{ filename: 'apps/admin/src/pages/OverviewPage.tsx', patch: both }], P)).toEqual([])
+    // The heading stays (its id is kept or added back): the section lost its name.
+    const kept = both.replace('-          id="overview-needs-attention"', '           id="overview-needs-attention"').replace('-        <h3', '         <h3').replace('-        >Needs attention</h3>', '         >Needs attention</h3>')
+    expect(designRuleHits([{ filename: 'apps/admin/src/pages/OverviewPage.tsx', patch: kept }], P).map((h) => h.rule)).toEqual(['a11y-name-removed'])
+    // The heading is rewritten with the same id: it is still on the page, so the section lost its name.
+    const moved = both.replace('+      <Panel>', '+      <Panel>\n+        <Heading\n+          id="overview-needs-attention"\n+        />')
+    expect(designRuleHits([{ filename: 'apps/admin/src/pages/OverviewPage.tsx', patch: moved }], P).map((h) => h.rule)).toEqual(['a11y-name-removed'])
+  })
+
   describe('false holds from the hold sample', () => {
     it('hex: an issue reference or a hex inside a comment is not a colour (mushi-mushi #1400, yen-yen #705)', () => {
       const hits = designRuleHits([

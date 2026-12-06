@@ -72,6 +72,7 @@ import { registerPipelineRoutes } from '../api/routes/pipeline.ts'
 import { registerReportSentryRoutes } from '../api/routes/report-sentry.ts'
 import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
 import { registerSentryPolicyRoutes } from '../api/routes/sentry-policy.ts'
+import { registerRecipeChangeRoutes } from '../api/routes/recipe-changes.ts'
 import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
@@ -153,6 +154,9 @@ registerMcpConnectionRoutes(app)
 // Sentry issue import and Sentry intake settings (ADR 0076), moved from api-loop for its size budget (2026-12-04).
 registerSentryImportRoutes(app)
 registerSentryPolicyRoutes(app)
+// Recipe change jobs, portfolio changes, org releases and connector actions (recipe-changes.ts),
+// moved from api for its upload budget (release 11).
+registerRecipeChangeRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

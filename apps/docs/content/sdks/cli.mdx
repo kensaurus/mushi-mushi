@@ -532,6 +532,37 @@ each account stops. They can also stop one account, or all of them. Each
 change is written to the audit log first. Use either `cursorAccount` (one
 signed-in account) or `cursorAccounts` (one key per account), not both.
 
+#### A local model on the worker
+
+A worker can try a local model on your own small AI tasks before you trust it.
+Run a model server on the machine (Ollama, vLLM, LM Studio or llama.cpp) and
+list it in `worker.json`:
+
+```json
+{
+  "version": 1,
+  "localModels": { "baseUrl": "http://127.0.0.1:11434/v1", "models": ["qwen3:8b"] },
+  "lanes": []
+}
+```
+
+- Then, on the console's **Costs > AI stages**, an owner or admin picks which
+  of the four small tasks a local model shadows: the quick check, classify,
+  the cluster check or the weekly digest. Fixes, PR reviews and the judge
+  always stay on the cloud model.
+- After the cloud model has decided, the worker runs the same prompt on the
+  local model and sends the answer back. Mushi only compares the two on
+  category and severity. The local answer is never used.
+- Reports from security sources, and reports the cloud model rated critical or
+  high, are never sent.
+- The server never sends an address, a path or a command. The worker answers
+  only for apps it has a lane for: the same report text its fix lanes already
+  receive. It stays on your machine and your model server.
+- The address must be this machine unless you add `"allowNetwork": true`. For a
+  server with a key (vLLM `--api-key`), set `"apiKeyEnv": "LOCAL_LLM_KEY"`, the
+  name of the variable that holds it, never the key.
+- Local calls show as $0 on the Costs page: electricity is not counted.
+
 Operator guide (service, logs, moving existing lanes): [Local workers](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/local-workers.md).
 
 ### `mushi verify`

@@ -47,6 +47,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   fix_reviews: { migration: '20261207150200_fix_reviews_members', columns: ['members'] },
   project_api_keys: { migration: '20261208120000_project_api_keys_revoked_seen_at', columns: ['revoked_seen_at'] },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
+  project_settings: { migration: '20261209300100_local_model_shadow', columns: ['ai_task_policies'] },
 }
 
 
@@ -363,6 +364,8 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   // classification_evaluations.classification_agreed, but every agreed id through .in() outgrows
   // the URL: it needs a project filter and a join or RPC, not a rename.
   judge_results: 'missing table; labelled_judge_only needs a designed read',
+  // Local models P0 (migration 20261209300100): created by this branch; drop once the snapshot is refreshed after its deploy.
+  ai_infer_jobs: 'new table in 20261209300100_local_model_shadow',
 }
 
 describe('Edge Function selects name columns that exist', () => {

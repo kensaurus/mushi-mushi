@@ -415,6 +415,11 @@ jobs:
       - name: Check MCP catalog count
         run: pnpm check:catalog-count
 
+      - name: Check MCP tools doc
+        # mcp-tools.mdx is generated from packages/mcp/dist/catalog.js (built above).
+        # Run `pnpm gen:mcp-tools-doc` and commit when this fails.
+        run: pnpm check:mcp-tools-doc
+
       - name: Check console / MCP / CLI surface parity
         # Every API route the admin console calls needs an MCP tool, a `mushi`
         # command, or an explicit reason in scripts/surface-parity.json.
@@ -460,6 +465,11 @@ jobs:
       - name: Check API route manifest
         run: pnpm check:route-manifest
 
+      - name: Check fix-error titles and error codes match their catalogs
+        # The two parts of `check:drift` no other step runs: humanizeFixError titles
+        # (console vs server) and the error-code registry vs OpenAPI vs the docs catalog.
+        run: pnpm check:humanize-parity && pnpm check:error-codes
+
       - name: Check README stats are in sync
         # Regression guard: root README at-a-glance badges (migrations, edge
         # functions, npm packages, etc.) must match scripts/lib/docs-stats.mjs.
@@ -493,6 +503,11 @@ jobs:
         # and used to leave the twins stale, so `pnpm build` dirtied them.
         # Run `pnpm gen:llms-docs` and commit when this fails.
         run: pnpm check:llms-docs
+
+      - name: Check llms.txt and public JSON schemas are fresh
+        # llms.txt lists every docs page; apps/docs/public/schemas mirrors the schema
+        # sources. Run `pnpm gen:llms-txt` / `pnpm sync:public-schemas` and commit.
+        run: node scripts/gen-llms-txt.mjs --check && pnpm check:public-schemas
 
       - name: Check Flutter PII pattern sync
         # Regression guard for production-readiness audit item #16: the

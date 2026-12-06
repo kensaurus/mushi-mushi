@@ -41,7 +41,6 @@ import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
-import { registerRecipeChangeRoutes } from './routes/recipe-changes.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
 import { registerPortfolioFunnelRoutes } from './routes/portfolio-funnel.ts';
@@ -914,7 +913,20 @@ forwardToApiExt([
   '/v1/admin/orgs/:orgId/accounts/:id',
   '/v1/admin/orgs/:orgId/domains/:id',
 ]);
-registerRecipeChangeRoutes(app);
+// recipe-changes.ts (recipe change jobs, portfolio changes, org releases, connector actions):
+// served by api-ext (release 11, api upload budget). Exact paths, like the forwards around it.
+forwardToApiExt([
+  '/v1/admin/projects/:id/recipe/changes',
+  '/v1/admin/projects/:id/recipe/sources',
+  '/v1/admin/projects/:id/recipe/changes/:jobId',
+  '/v1/admin/projects/:id/recipe/changes/:jobId/stream',
+  '/v1/admin/orgs/:orgId/portfolio/changes',
+  '/v1/admin/orgs/:orgId/releases',
+  '/v1/admin/orgs/:orgId/connector-actions',
+  '/v1/admin/orgs/:orgId/connector-actions/:actionId/approve',
+  '/v1/admin/orgs/:orgId/connector-actions/:actionId/reject',
+  '/v1/admin/orgs/:orgId/connector-actions/:actionId/execute',
+]);
 // Store review (store-ops.ts): served by api-loop (api size budget, 2026-11-30).
 forwardToApiLoop(['/v1/admin/projects/:id/store', '/v1/admin/projects/:id/store/review']);
 // Where dismissed bugs and signals went (bug-trail.ts): served by api-loop (api size budget, 2026-12-02).
