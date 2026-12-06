@@ -268,7 +268,7 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
           </h3>
           {info && <p className="text-xs text-fg-secondary">{checksLine(gateLabel(g.gate), info.checks)}</p>}
         </div>
-        <span className="flex shrink-0 flex-wrap items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs" data-testid="gate-check-counts">
             <StatusWord state={word} />
             {reason && <span className="font-semibold text-fg-secondary">{reason}</span>}
