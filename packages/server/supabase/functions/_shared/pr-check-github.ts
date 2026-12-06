@@ -53,14 +53,19 @@ export function filesFromCompare(
 }
 
 /**
- * Pure: the head commit's committer date from a compare answer, only when the answer lists every
- * commit (GitHub lists at most 250, oldest first, so the last one is the head only then).
+ * Pure: the committer date of the PR's last authored commit from a compare answer, only when the
+ * answer lists every commit (GitHub lists at most 250, oldest first, so the last one is the head
+ * only then). A merge commit (two or more parents) is skipped: a refresh from the base branch
+ * authors nothing, and its later date turned a date stamp set with the change into a hold
+ * (date_stamp_autopass). Undefined when every listed commit is a merge.
  */
 export function headCommitDate(body: unknown): string | undefined {
   const b = body as { total_commits?: unknown; commits?: unknown } | null
   if (!Array.isArray(b?.commits) || b.commits.length === 0) return undefined
   if (typeof b.total_commits !== 'number' || b.total_commits !== b.commits.length) return undefined
-  const date = (b.commits[b.commits.length - 1] as { commit?: { committer?: { date?: unknown } } } | null)?.commit?.committer?.date
+  type Listed = { parents?: unknown; commit?: { committer?: { date?: unknown } } } | null
+  const authored = [...(b.commits as Listed[])].reverse().find((c) => !(Array.isArray(c?.parents) && c.parents.length > 1))
+  const date = authored?.commit?.committer?.date
   return typeof date === 'string' && Number.isFinite(Date.parse(date)) ? date : undefined
 }
 

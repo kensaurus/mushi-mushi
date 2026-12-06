@@ -382,6 +382,26 @@ describe('an override carries to a new head with the same flagged lines', () => 
     expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'failure' })
   })
+
+  // The case the carry is for: a person overrode a hold, then merged the base branch into the PR.
+  // The new head is a merge commit whose own diff (against its stored base sha) also lists the base
+  // branch's files; the check reads base_ref...head, so only the PR's lines are compared.
+  it("a refresh merge from main: main's files never enter, the overridden lines carry", async () => {
+    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls, ranges } = fakeGithub()
+    const prFiles = ddl(4, 'drop policy if exists ${o} on public.t;')
+    const mainFiles = [{ filename: 'supabase/migrations/20261207_main_only.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+drop table if exists public.audit_old;' }]
+    gh.listFiles = async (_t, _r, _n, range) => {
+      ranges.push(range)
+      return { files: range ? prFiles : [...prFiles, ...mainFiles], complete: true }
+    }
+    const [row] = await startPrCheck(d.db, deps(gh), { ...ev, headSha: 'c'.repeat(40) })
+    expect(ranges.at(-1)).toEqual({ baseRef: 'master', headSha: 'c'.repeat(40) })
+    expect(row).toMatchObject({ outcome: 'hold', override_by: 'u1', override_reason: 'Carried from bbbbbbb: Scoped to this app, checked by hand' })
+    expect(JSON.stringify(row!.checks)).not.toContain('main_only')
+    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
+  })
 })
 
 describe('prCheckBlocksMerge (the console Merge button)', () => {
