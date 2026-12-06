@@ -525,8 +525,7 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     if (report.rootCause) out.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, Math.round(2000 * share)))
     if (report.suggestedFix) out.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(2000 * share)))
     const failed = (report.failedRequests ?? []).slice(0, 10)
-    if (failed.length) out.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('
-'), Math.round(1500 * share)))
+    if (failed.length) out.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), Math.round(1500 * share)))
     return out
   }
   const reportLines = all.length > 1
