@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-sample-data-close",
+      "date": "2026-12-11",
+      "title": "Close a sample report as \"Sample data\"",
+      "summary": "The sample bug a new app starts with, a \"Send a test report\" report and the demo reports can be closed as Sample data from the report page. Nobody is told.",
+      "upgrade": {
+        "change": "Why close it? on a sample report now offers Sample data (nobody is told). It is only offered, and only accepted, on a report Mushi marked as a sample; lists and the bulk bar don't offer it.",
+        "default": "unchanged",
+        "turnOff": "Nothing to turn off: the other reasons are unchanged."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Sample reports close as Sample data, without telling anyone."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-pr-check-precision",
       "date": "2026-12-09",
       "title": "Mushi's check holds far less often for things that are not problems",
