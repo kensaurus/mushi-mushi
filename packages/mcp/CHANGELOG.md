@@ -1,5 +1,17 @@
 # @mushi-mushi/mcp
 
+## 0.35.1
+
+### Patch Changes
+
+- c06a552: The docs index the MCP server searches lists the newer console pages: Fix selected together, a lane that takes captures only, and the QA mailbox for endpoint probes.
+- ecbfc85: `get_report_detail` and `get_fix_context` read a report that is in another of your projects. When the project a call resolved to (a guess, or the folder's git remote) is not the report's, the api now says which of your projects holds it, and the server asks once more there. An entry bound by `MUSHI_PROJECT_ID` keeps its binding and shows that message instead of "Report not found".
+- f1a80bc: `run_ai_probes` describes 15 probes per run: two more image probes (split by empty tags, and by reference) join the corpus, and the image grader now counts every image or link shape a renderer shows.
+- Updated dependencies [f1a80bc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [ea0bea3]
+  - @mushi-mushi/core@1.42.0
+
 ## 0.35.0
 
 ### Minor Changes

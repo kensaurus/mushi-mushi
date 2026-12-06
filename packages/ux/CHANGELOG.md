@@ -1,5 +1,13 @@
 # @mushi-mushi/ux
 
+## 0.7.1
+
+### Patch Changes
+
+- 8803011: A phone capture whose AI budget runs out before every screen is scored no longer reports a raw 402 per screen. It scores up to the budget, sends nothing after the first refusal, and closes the rest with "Not scored: the AI budget held for this check covered N screens."; the Screens page then offers Score the rest.
+- 8803011: A phone capture of an app that never goes idle (a looping animation) stops the emulator's animations for the capture, tries the screen dump once more, and puts the old animation speeds back at the end. A screen whose words still cannot be read is marked "No screen text (app never idles)" and reviewed from its picture alone.
+- 8803011: A phone screen's picture is hashed without its status bar and navigation bar, so a clock that moved never makes one screen two or misses the score cache. A phone screen with too few words to tell apart, whose picture is an earlier screen's, is counted once: kept with its picture, never scored.
+
 ## 0.7.0
 
 ### Minor Changes

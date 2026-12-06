@@ -1,5 +1,28 @@
 # create-mushi-mushi
 
+## 0.6.24
+
+### Patch Changes
+
+- Updated dependencies [f1a80bc]
+- Updated dependencies [ea0bea3]
+- Updated dependencies [8803011]
+- Updated dependencies [ea0bea3]
+- Updated dependencies [8803011]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [ecbfc85]
+- Updated dependencies [f1a80bc]
+- Updated dependencies [ea0bea3]
+- Updated dependencies [0aa4edc]
+- Updated dependencies [460efc2]
+- Updated dependencies [c06a552]
+  - @mushi-mushi/cli@0.47.0
+
 ## 0.6.23
 
 ### Patch Changes
