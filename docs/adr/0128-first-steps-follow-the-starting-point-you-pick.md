@@ -62,7 +62,7 @@ Date: 2026-12-07
    - when the wizard lets go (`pr_check`: once GitHub is connected);
    - the order of Connect's three steps (`agent`: editor first; `pr_check`: GitHub first);
    - the default install tab (`mobile`, when nothing is detected);
-   - one docs link per row;
+   - one link to the goal's guide in the docs, under its steps;
    - the empty-state sentence on Bugs, Pull requests and Editor agents.
 
    The sidebar, More pages, ⌘K, and every page and URL stay the same for every answer. An answer
@@ -109,7 +109,9 @@ Date: 2026-12-07
      applies only to ring-0 apps: the rows, the Home order, Connect's order, the empty states and
      the tour's removal. Every other app keeps today's A1–A3 rows and the tour.
    - A new account has no app, so it has no ring. It sees the question only once the flag
-     reaches `everyone`. Before that, operator accounts see it so the first run can be walked.
+     reaches `everyone`. Before that, operator accounts see it so the first run can be walked. On a
+     dev build only, `?starting-point=preview` lets a fresh test account walk it for one session;
+     production builds ignore it.
    - The flag's removeBy is ≤ 30 days.
    - **Promotion from ring0 to everyone** (lead, 2026-12-07) needs all three:
      1. An operator walks all six goals end to end, with screenshots. The walk uses a local build
