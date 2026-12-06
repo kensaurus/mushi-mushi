@@ -66,7 +66,9 @@ describe('AntiGamingStatusBanner actions', () => {
       root.render(createElement(MemoryRouter, null, createElement(AntiGamingStatusBanner, { stats: stats({ topPriority: 'waiting', totalReports: 4 }) })))
     })
     const row = container.querySelector('[data-testid="anti-gaming-not-checked"]')
-    expect(row?.textContent).toContain('Not checked yet')
+    expect(row?.textContent).toContain('Not checked')
+    // A check says the four words (consistency pass 2026-12-06), not the connection word "Not checked yet".
+    expect(row?.textContent).not.toContain('Not checked yet')
     expect(row?.textContent).toContain('4 reports arrived')
     expect(row?.innerHTML).not.toMatch(/text-danger|text-brand|bg-brand/)
   })

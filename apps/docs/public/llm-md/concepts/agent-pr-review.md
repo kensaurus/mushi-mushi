@@ -17,6 +17,9 @@ nobody asked for. Before you merge one, Mushi Mushi has a second AI (Claude Opus
 GPT-6.1 Sol when the app runs AI on OpenAI) read it the
 way a careful reviewer would.
 
+For the defaults and brakes on what an agent may do in your repository at all,
+see [What Mushi Mushi does in your repo](/concepts/what-mushi-does-in-your-repo).
+
 ## What you see
 
 Each cloud-agent fix gets a verdict a few minutes after its pull request opens:

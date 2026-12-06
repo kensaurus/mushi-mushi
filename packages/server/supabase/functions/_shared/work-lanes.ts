@@ -203,15 +203,17 @@ export function hostRunsSandboxed(status: unknown): boolean {
 }
 
 /**
- * THE rule for whether a machine may run coding agents (release 5, back-compat): its heartbeat
- * reports a known sandbox state that runs agents. "bwrap" runs them in the sandbox; "off" is the
- * owner's explicit `"sandbox": "off"` and keeps working, with a warning in the console. "none"
- * (no working sandbox under "auto") is refused: that daemon keeps every lane out itself. A
- * missing state (an older CLI) and any word this server does not know are refused too.
+ * THE rule for whether a machine may run coding agents: its heartbeat reports a known sandbox
+ * state that runs agents. "bwrap" runs them in the sandbox. "off" is the worker config's explicit
+ * `"sandbox": "off"`: from release 8 it runs code only when the machine's owner allowed that on the
+ * Workers page, with a reason that went to the audit log (`unsandboxedDecision` 'allowed'); until
+ * then it counts as "none" (release 5 kept it working with only a console warning). "none" (no
+ * working sandbox under "auto") is refused: that daemon keeps every lane out itself. A missing
+ * state (an older CLI) and any word this server does not know are refused too.
  */
-export function hostMayRunCode(status: unknown): boolean {
+export function hostMayRunCode(status: unknown, unsandboxedDecision?: string | null): boolean {
   const state = hostSandboxState(status)
-  return state === 'bwrap' || state === 'off'
+  return state === 'bwrap' || (state === 'off' && unsandboxedDecision === 'allowed')
 }
 
 /**
@@ -226,6 +228,9 @@ export function laneTakesCodeWork(lane: { paused?: boolean | null; drain?: boole
 /** Why a lane on a machine that may run no code (hostMayRunCode) may not start taking code work, with the step that fits the machine. */
 export function sandboxRequiredRefusal(hostname: string | null | undefined, status: unknown): string {
   const name = hostname || 'That machine'
+  if (hostSandboxState(status) === 'off') {
+    return `${name} has its sandbox turned off ("sandbox": "off"), so its lanes take captures only. Its owner can allow code work without a sandbox on the Workers page (with a reason), or turn the sandbox on with the worker setting "sandbox": "auto".`
+  }
   const step =
     hostSandboxState(status) === 'none'
       ? 'Install bubblewrap on that machine so the worker can sandbox its agents'
@@ -248,12 +253,12 @@ export type CodeWorkRefusal = { kind: 'captures_only' | 'sandbox_required'; reas
  */
 export function codeWorkRefusal(
   lane: { min_severity?: string | null },
-  host: { hostname?: string | null; status?: unknown } | null | undefined,
+  host: { hostname?: string | null; status?: unknown; unsandboxed_decision?: string | null } | null | undefined,
 ): CodeWorkRefusal | null {
   if (takesCapturesOnly(lane.min_severity)) {
     return { kind: 'captures_only', reason: 'This lane takes captures and first-time user tests only, never code work: no fix, conflict, audit or review follow-up.' }
   }
-  if (!hostMayRunCode(host?.status)) return { kind: 'sandbox_required', reason: sandboxRequiredRefusal(host?.hostname, host?.status) }
+  if (!hostMayRunCode(host?.status, host?.unsandboxed_decision)) return { kind: 'sandbox_required', reason: sandboxRequiredRefusal(host?.hostname, host?.status) }
   return null
 }
 
@@ -264,7 +269,7 @@ const NO_CODE_LANE_REFUSAL: CodeWorkRefusal = { kind: 'captures_only', reason: '
  * its lanes for that app (the one lane it named, when it named one). In the claim's order: no lane,
  * or only "Captures only" lanes, refuse first; then a machine that may run no code.
  */
-export function hostFollowupRefusal(host: { hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }): CodeWorkRefusal | null {
+export function hostFollowupRefusal(host: { hostname?: string | null; status?: unknown; unsandboxed_decision?: string | null; lanes: ReadonlyArray<{ min_severity?: string | null }> }): CodeWorkRefusal | null {
   if (host.lanes.length === 0) return NO_CODE_LANE_REFUSAL
   const codeLane = host.lanes.find((l) => !takesCapturesOnly(l.min_severity))
   return codeWorkRefusal(codeLane ?? host.lanes[0]!, host)
@@ -278,7 +283,7 @@ export function hostFollowupRefusal(host: { hostname?: string | null; status?: u
  * with no worker machine (a person, a plain CLI key) is not a worker: null.
  */
 export function workerFollowupRefusal(
-  hosts: ReadonlyArray<{ hostname?: string | null; status?: unknown; lanes: ReadonlyArray<{ min_severity?: string | null }> }>,
+  hosts: ReadonlyArray<{ hostname?: string | null; status?: unknown; unsandboxed_decision?: string | null; lanes: ReadonlyArray<{ min_severity?: string | null }> }>,
 ): CodeWorkRefusal | null {
   if (hosts.length === 0) return null
   const refusals = hosts.map(hostFollowupRefusal)

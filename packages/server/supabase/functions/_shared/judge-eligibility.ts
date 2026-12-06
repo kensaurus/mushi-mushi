@@ -32,6 +32,13 @@ interface JudgeableFilter<T> {
  * console test report and the marketing seed are fixtures
  * (`NON_REAL_REPORT_SOURCES`), not the app's users.
  *
+ * Only reports Stage 2 diagnosed (F-J1, 2026-12-06). The judge's rubric grades
+ * the component, the reproduction steps and the severity, which only Stage 2
+ * writes. Reports with a Stage 1 label alone (bulk code-audit findings, most
+ * Sentry and widget reports since late October) were graded against fields
+ * that never existed: 53 of 1,648 agreed (3%), against 306 of 520 (59%) where
+ * Stage 2 ran. That is what made the judge read as "1.7% agreement".
+ *
  * Every count of "what the judge can grade" goes through this, so the
  * dashboard, the run button and judge-batch agree.
  */
@@ -41,7 +48,7 @@ export function onlyJudgeable<T extends JudgeableFilter<T>>(query: T): T {
   const fixtures = [...NON_REAL_REPORT_SOURCES].join(',')
   return query
     .not('reporter_token_hash', 'like', 'cron:%')
-    .or('stage1_classification.not.is.null,stage2_analysis.not.is.null')
+    .not('stage2_analysis', 'is', null)
     .or(`custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${fixtures})`)
 }
 

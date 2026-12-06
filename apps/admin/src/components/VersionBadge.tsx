@@ -478,6 +478,10 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
             title="New release notes"
           />
         )}
+        {/* A text trigger with a chevron, like the team and app switchers (owner 2026-12-06). */}
+        <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="shrink-0 text-fg-muted">
+          <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
 
       {open && (

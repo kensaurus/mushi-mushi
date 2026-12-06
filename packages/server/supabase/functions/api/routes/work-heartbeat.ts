@@ -72,6 +72,10 @@ export interface HostRow {
   revoked_at: string | null
   /** Claim kinds beyond its lanes' modes the daemon runs (fresh_eyes). */
   takes: string[] | null
+  /** The owner's audited decision on code work without a sandbox (migration 20261207150000). */
+  unsandboxed_decision?: string | null
+  unsandboxed_reason?: string | null
+  unsandboxed_decided_at?: string | null
 }
 
 export interface LaneRow {
@@ -96,7 +100,7 @@ export interface LaneRow {
   agent?: string | null
 }
 
-export const HOST_COLUMNS = 'id, owner_user_id, api_key_id, host_id, hostname, platform, mushi_version, last_heartbeat_at, status, guards, revoked_at, takes'
+export const HOST_COLUMNS = 'id, owner_user_id, api_key_id, host_id, hostname, platform, mushi_version, last_heartbeat_at, status, guards, revoked_at, takes, unsandboxed_decision, unsandboxed_reason, unsandboxed_decided_at'
 export const LANE_COLUMNS = 'id, host_id, project_id, name, model, mode, concurrency, paused, stop_at, drain, prune_own, review_model, min_severity, repo, status, last_seen_at'
 /** LANE_COLUMNS with the lane's agent (ADR 0080, migration 20261201210000_lane_agent). */
 export const LANE_COLUMNS_WITH_AGENT = `${LANE_COLUMNS}, agent`

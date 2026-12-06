@@ -668,7 +668,10 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
         </p>
       )}
       {f.state === 'merged_not_live' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
-      {f.migration && (
+      {/* G7 (2026-12-06): on a shared database scanned before Mushi could sort objects by app, the
+          proposed migration listed other apps' objects as "keep" blocks; pasted or read by an agent,
+          it would write their policies into this repo. It is not offered until a scan sorts them. */}
+      {f.migration && !driftReadOnly && (
         <details className="mt-2 text-sm">
           {/* Options only: said in the summary, not as a paragraph repeated on every such finding (2026-12-05). */}
           <summary className="cursor-pointer text-fg-secondary">
@@ -685,6 +688,9 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
       {objects.length > 0 && driftReadOnly && (
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
+          <p className="mt-1 text-fg-secondary" data-testid="security-drift-shared-rescan">
+            Press Scan now to sort them by app; until then Mushi proposes no migration for them.
+          </p>
           <Details className="mt-1" summary={`See the ${objectsWord(objects.length)}`}>
             <DriftList objects={objects} />
           </Details>

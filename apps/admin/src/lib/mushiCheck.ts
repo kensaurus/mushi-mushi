@@ -16,7 +16,7 @@ type MushiCheckOutcome = 'pass' | 'hold' | 'not_checked'
 export type MushiCheckMode = 'off' | 'warn' | 'block'
 
 interface MushiCheckItem {
-  id: 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies'
+  id: 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies' | 'migrations' | 'tests' | 'api_contract'
   status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
   label: string
   detail: string
@@ -55,6 +55,8 @@ interface MushiCheckSetup {
   repos: Array<{ repo: string; app: boolean; canPostChecks: boolean; required: boolean | null; rulesUrl: string | null; branch: string | null }>
   serveCommand: boolean
   branchWorker: boolean
+  /** An API spec check (mcp-ci spec-drift) posted a result in the last 30 days; null when not read. Release 8. */
+  apiSpec?: boolean | null
 }
 
 export interface MushiCheckList {

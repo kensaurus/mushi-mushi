@@ -334,6 +334,16 @@ export async function apiFetch<T>(
   }
 
   const promise = doFetch<T>(path, options, method)
+  if (scope === 'project') {
+    // The gate checks a project's team once per project. If the team changed since (another
+    // tab, or this one), the API answers PROJECT_NOT_FOUND: forget that check, so the next
+    // request (Retry) resolves the team again instead of failing the same way (UW-3).
+    promise
+      .then((value) => {
+        if (!value.ok && value.error?.code === 'PROJECT_NOT_FOUND') tenantGate = null
+      })
+      .catch(() => {})
+  }
   if (cacheKey) {
     inFlight.set(cacheKey, promise as Promise<ApiResult<unknown>>)
     promise

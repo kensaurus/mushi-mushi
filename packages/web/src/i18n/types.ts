@@ -268,6 +268,8 @@ export interface MushiLocale {
       rateLimitedHint: string;
       quotaBlocked: string;
       quotaBlockedHint: string;
+      /** The app's report key was revoked or changed: the report is kept and retried (UW-KEY). */
+      keyRejectedHint: string;
       permanentFailed: string;
       permanentFailedHint: string;
       retrying: string;

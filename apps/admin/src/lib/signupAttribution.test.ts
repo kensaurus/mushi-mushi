@@ -21,6 +21,7 @@ import {
   completeSignupAttribution,
   readSignupMetaFromSearch,
   readStashedSignupMeta,
+  signupCheckIdOf,
   stashSignupMeta,
 } from './signupAttribution'
 
@@ -116,6 +117,30 @@ describe('loop ref shape', () => {
     for (const bad of ['abc12', 'f'.repeat(65), 'A1B2C3', 'hn', 'widget', 'glot.it', '']) {
       expect(loopRefOf(bad), bad).toBeUndefined()
     }
+  })
+})
+
+describe('free-check claim (?check=)', () => {
+  const ID = '0b7f4c1e-5d2a-4e8b-9c3f-1a2b3c4d5e6f'
+
+  it('carries a check report id from the signup URL into the metadata', () => {
+    expect(readSignupMetaFromSearch(new URLSearchParams(`?src=check-result&check=${ID.toUpperCase()}`))).toEqual({
+      signup_src: 'check-result',
+      signup_track: 'console',
+      signup_check_id: ID,
+    })
+  })
+
+  it('drops anything that is not a report id', () => {
+    for (const bad of ['', 'abc', `${ID}x`, 'javascript:alert(1)', '../../etc']) {
+      expect(readSignupMetaFromSearch(new URLSearchParams({ check: bad })).signup_check_id).toBeUndefined()
+    }
+  })
+
+  it('reads it back from the user, or null', () => {
+    expect(signupCheckIdOf({ user_metadata: { signup_check_id: ID } })).toBe(ID)
+    expect(signupCheckIdOf({ user_metadata: { signup_check_id: 'nope' } })).toBeNull()
+    expect(signupCheckIdOf(null)).toBeNull()
   })
 })
 

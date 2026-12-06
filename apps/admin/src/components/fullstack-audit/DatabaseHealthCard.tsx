@@ -65,9 +65,10 @@ function bytes(n: number): string {
 }
 
 const GRADE: Record<Grade, { label: string; tone: BadgeTone }> = {
-  good: { label: 'Healthy', tone: 'ok' },
-  watch: { label: 'Worth a look', tone: 'warn' },
-  act: { label: 'Needs a fix', tone: 'danger' },
+  // The console's check words (lib/statusWords.ts); the tone says how serious.
+  good: { label: 'OK', tone: 'ok' },
+  watch: { label: 'Needs you', tone: 'warn' },
+  act: { label: 'Needs you', tone: 'danger' },
 }
 
 const LEVEL_TONE: Record<DbIssue['level'], BadgeTone> = { ERROR: 'danger', WARN: 'warn', INFO: 'neutral' }

@@ -42,14 +42,14 @@ export function storageVerdict(stats: StorageStats): StorageVerdict {
     case 'failing':
       return {
         tone: 'danger',
-        chip: 'Failing',
+        chip: 'Needs attention',
         sentence: `${app}'s ${provider} bucket failed its last check, so screenshots may not be saved.`,
         action: 'reprobe',
       }
     case 'degraded':
       return {
         tone: 'warn',
-        chip: 'Having trouble',
+        chip: 'Needs attention',
         sentence: `${app}'s ${provider} bucket saved screenshots, but recent checks reported errors.`,
         action: 'reprobe',
       }

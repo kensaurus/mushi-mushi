@@ -121,6 +121,7 @@ const HOLD: AgentPrReviewRaw = {
   scope_creep: true,
   needs_human_decision: null,
   fixes_report: true,
+  members: [],
   risk: 'high',
   summary: 'The PR fixes the crash but deletes the resume-lesson feature and ignores the learner level.',
   verdict: 'fix_first',
@@ -146,6 +147,9 @@ interface Script {
   stillOpen?: unknown[]
   /** The byok_keys row of the app's resolved key. */
   keyRow?: unknown
+  /** A combined fix (ADR 0111): the member attempts and their reports. */
+  members?: Array<{ report_id: string }>
+  memberReports?: unknown[]
 }
 
 function scripted(s: Script = {}) {
@@ -171,6 +175,7 @@ function scripted(s: Script = {}) {
     }
     if (q.table === 'byok_keys') return { data: s.keyRow ?? null }
     if (q.table === 'fix_attempts' && q.op === 'select') {
+      if (hasFilter(q, 'eq', 'combined_into')) return { data: s.members ?? [] }
       if (hasFilter(q, 'in', 'pr_state') && !hasFilter(q, 'in', 'agent')) return { data: s.stillOpen ?? [] }
       if (hasFilter(q, 'in', 'agent')) {
         // Honour .range() like PostgREST, so backfill paging is exercised.
@@ -181,6 +186,7 @@ function scripted(s: Script = {}) {
       return { data: 'attempt' in s ? s.attempt : ATTEMPT }
     }
     if (q.table === 'project_settings') return { data: 'settings' in s ? s.settings : { agent_pr_review_enabled: true } }
+    if (q.table === 'reports' && hasFilter(q, 'in', 'id')) return { data: s.memberReports ?? [] }
     if (q.table === 'reports') {
       return {
         data: {
@@ -410,6 +416,34 @@ describe('a completed review', () => {
     expect(prompt).toContain("Mushi's diagnosis of the likely cause:")
     expect(prompt).toContain('-export function ResumeBanner() {}')
     expect(payloads(queries).some((u) => u.status === 'completed')).toBe(true)
+  })
+})
+
+describe('a combined fix (ADR 0111) is reviewed against every report', () => {
+  it('sends each member report, numbers them, and stores one result per report', async () => {
+    const { db, queries } = scripted({
+      members: [{ report_id: 'rep-2' }, { report_id: 'rep-3' }],
+      memberReports: [
+        { id: 'rep-3', summary: 'The help link opens a blank tab', description: 'Help goes nowhere.', category: 'bug', severity: 'low' },
+        { id: 'rep-2', summary: 'The page title is cut off', description: 'Title overflows.', category: 'bug', severity: 'low' },
+      ],
+    })
+    let prompt = ''
+    const object = { ...HOLD, findings: [], removes_behavior: [], scope_creep: false, risk: 'low', fixes_report: false, verdict: 'merge', members: [1, 2, 3].map((report) => ({ report, outcome: 'fixed', note: 'Addressed.' })) }
+    const summary = await runAgentPrReview(db, {}, deps({ callModel: async (input) => { prompt = input.prompt; return { object: object as AgentPrReviewRaw, usage: { promptTokens: 1, completionTokens: 1 } } } }))
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
+    expect(prompt).toContain('Report 1 of 3:')
+    expect(prompt.indexOf('The page title is cut off')).toBeLessThan(prompt.indexOf('The help link opens a blank tab'))
+    const done = payloads(queries).find((u) => u.status === 'completed')!
+    expect(done.fixes_report).toBe(true)
+    expect((done.members as Array<{ report_id: string; outcome: string }>).map((m) => m.report_id)).toEqual([REPORT, 'rep-2', 'rep-3'])
+  })
+
+  it('a single fix sends one report and stores no members', async () => {
+    const { db, queries } = scripted()
+    await runAgentPrReview(db, {}, deps())
+    const done = payloads(queries).find((u) => u.status === 'completed')!
+    expect(done.members).toBeNull()
   })
 })
 

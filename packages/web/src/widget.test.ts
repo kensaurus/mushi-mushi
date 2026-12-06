@@ -1682,6 +1682,49 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     w2.destroy();
   });
 
+  // A real keystroke is composed: it leaves the shadow root retargeted to the host <div>, so a
+  // host app's "is the user typing in a field?" check fails and its shortcuts fire. Seen live
+  // (2026-12-06): typing "500" in the report box sent the host to its section 5 and lost the "5".
+  it('keys typed in the panel never reach the host page, and Escape / Ctrl+Enter still work', () => {
+    const seen: string[] = [];
+    const hostShortcut = (e: KeyboardEvent) => seen.push(`${e.type}:${e.key}`);
+    for (const t of ['keydown', 'keypress', 'keyup'] as const) document.addEventListener(t, hostShortcut);
+    const type = (target: Element, k: string, init: KeyboardEventInit = {}) => {
+      for (const t of ['keydown', 'keypress', 'keyup'] as const) {
+        target.dispatchEvent(new KeyboardEvent(t, { key: k, bubbles: true, composed: true, cancelable: true, ...init }));
+      }
+    };
+    try {
+      const onSubmit = vi.fn();
+      const w = new MushiWidget({}, { ...noopCallbacks, onSubmit });
+      w.mount();
+      w.open();
+      const ta = q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!;
+      for (const k of ['5', '0', '0', '?', 'j', ' ']) type(ta, k);
+      type(q(w, '.mushi-tile[data-category="bug"]')!, '1');
+      expect(seen).toEqual([]);
+      // The widget's own keys still work, and stay inside too.
+      ta.value = 'Checkout button is greyed out';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      type(ta, 'Enter', { ctrlKey: true });
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      w.destroy();
+
+      const w2 = new MushiWidget({}, noopCallbacks);
+      w2.mount();
+      w2.open();
+      type(q(w2, 'textarea.mushi-textarea')!, 'Escape');
+      expect(w2.getIsOpen()).toBe(false);
+      expect(seen).toEqual([]);
+      // Keys typed in the page itself are untouched.
+      type(document.body, '5');
+      expect(seen).toEqual(['keydown:5', 'keypress:5', 'keyup:5']);
+      w2.destroy();
+    } finally {
+      for (const t of ['keydown', 'keypress', 'keyup'] as const) document.removeEventListener(t, hostShortcut);
+    }
+  });
+
   it('type chips are a roving radiogroup: one Tab stop, arrows move the selection', () => {
     const w = new MushiWidget({}, noopCallbacks);
     w.mount();

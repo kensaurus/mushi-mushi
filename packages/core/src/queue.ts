@@ -56,6 +56,9 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
 
   let syncCleanup: (() => void) | null = null;
   let flushInterval: ReturnType<typeof setInterval> | null = null;
+  // A rejected key (401): wait this long before the next pass, doubling to 30 min (UW-KEY).
+  let keyWait = 0;
+  let keyRetryAt = 0;
   let backendType: StorageBackend | null = null;
   // C5: flush() re-entrancy latch. `inFlight` is the pass currently running;
   // `followUp` is the single pass queued behind it for callers that arrived
@@ -399,6 +402,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
   // One delivery pass. Never call this directly — go through flush(), which
   // serialises passes so two of them can't drain the same rows (C5).
   async function runFlush(client: MushiApiClient): Promise<{ sent: number; failed: number }> {
+    if (Date.now() < keyRetryAt) return { sent: 0, failed: 0 };
     const { backend, rows: storedRows } = await readRows();
     let rows = storedRows;
 
@@ -439,6 +443,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
       const result = await client.submitReport(report);
 
       if (result.ok) {
+        keyWait = 0;
         await removeRow(backend, rowId);
         sent++;
         continue;
@@ -461,8 +466,17 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
         break;
       }
 
+      // A revoked or changed key (401): every row fails the same way until the page has a valid
+      // key, so keep them all (no attempt charged), stop the pass and wait longer each time. It
+      // used to drop them: a key rotation silently lost every report sent meanwhile (UW-KEY).
+      if (result.error?.status === 401 || result.error?.code === 'HTTP_401') {
+        keyWait = Math.min(keyWait * 2 || 60_000, 1_800_000);
+        keyRetryAt = Date.now() + keyWait;
+        break;
+      }
+
       // Permanent failures are dropped, never retried:
-      // - 401/403: a rejected or mis-scoped key never succeeds on retry
+      // - 403: a mis-scoped key never succeeds on retry
       //   (api-client and the live submit paths already drop these instead of
       //   queueing). The server's code (INVALID_API_KEY, INSUFFICIENT_SCOPE, …)
       //   replaces HTTP_4xx, so match the status as well.
@@ -474,9 +488,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
       // unminified bundle keeps in-expression comments and ships them (size-limit).
       const permanent =
         result.error?.code === 'HTTP_400' ||
-        result.error?.status === 401 ||
         result.error?.status === 403 ||
-        result.error?.code === 'HTTP_401' ||
         result.error?.code === 'HTTP_403' ||
         result.error?.code === 'HTTP_413' ||
         result.error?.code === 'HTTP_422' ||

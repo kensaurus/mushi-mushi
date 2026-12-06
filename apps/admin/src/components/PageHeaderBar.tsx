@@ -9,7 +9,7 @@
  *
  *   When helpTitle/helpWhatIsIt are supplied, a "How this page works" button
  *   at the header's right edge opens them as a popover. They are also
- *   registered with Layout's `<RoutePageHelp />`, which shows them expanded
+ *   opened in the help panel (Drawer, 2026-12-06); the old under-page RoutePageHelp showed them expanded
  *   under the content only while the page is empty (a PageFirstStep card is
  *   on screen) or the user keeps tips open.
  *
@@ -105,10 +105,12 @@ export interface PageHeaderBarProps {
   helpHowToUse?: string
   helpFlowPath?: string
   /**
-   * The "Related:" links under the page (Layout's RoutePageHelp). Leave
-   * undefined for the route's registry links; pass [] to show none.
+   * Related pages, listed in the help panel. Leave undefined for the route's registry links;
+   * pass [] to show none.
    */
   helpRelatedLinks?: PageFlowLink[]
+  /** The page's longer guide, shown in the help panel under How to use it (never under the page). */
+  helpExtra?: ReactNode
   /** Force-override help panel open state. Leave undefined for collapsed by default. */
   helpDefaultOpen?: boolean
   /** When true, suppresses the subtitle line — use when the page renders its
@@ -136,6 +138,7 @@ export function PageHeaderBar({
   helpHowToUse,
   helpFlowPath,
   helpRelatedLinks,
+  helpExtra,
   helpDefaultOpen,
   withPageHero = false,
 }: PageHeaderBarProps) {
@@ -226,12 +229,14 @@ export function PageHeaderBar({
                 </>
               )}
             </h2>
+            {/* Copy link: an icon button beside the title (owner 2026-12-06); its words are the tooltip. */}
+            {showCopyLink && <CopyViewLinkButton />}
           </div>
         </div>
 
         {/* Right-side slot: the page's actions. "How this page works" sits at the edge (P2,
             console journeys 2026-10-27): the explainer no longer takes a row of the page. */}
-        {(children || showCopyLink || hasHelp) && (
+        {(children || hasHelp) && (
           // Phone (2026-11-18 fresh-eyes): the actions take the full row, left to right, with
           // help and the link pinned to its end, instead of a right-aligned stack that wrapped
           // into ragged rows ("now" alone, then ?/link on a third line).
@@ -245,9 +250,10 @@ export function PageHeaderBar({
                   useCases={helpUseCases}
                   howToUse={helpHowToUse}
                   flowPath={helpFlowPath}
+                  relatedLinks={helpRelatedLinks}
+                  extra={helpExtra}
                 />
               ) : null}
-              {showCopyLink && <CopyViewLinkButton />}
             </span>
           </div>
         )}

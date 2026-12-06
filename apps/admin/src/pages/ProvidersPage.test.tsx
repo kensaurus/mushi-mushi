@@ -378,7 +378,7 @@ describe('ProvidersPage tabs', () => {
   it('opens on Routes: one status line, a card per routed provider, the matrix and folded chains', async () => {
     await render()
     const line = q('[data-testid="routes-status-line"]')!
-    expect(line.textContent).toBe('OpenAI down · Anthropic healthy · OpenRouter no health check yet · 1 open incident')
+    expect(line.textContent).toBe('OpenAI down · Anthropic working · OpenRouter not checked yet · 1 open incident')
     expect(line.getAttribute('data-tone')).toBe('danger')
     expect([...container.querySelectorAll('[data-testid^="provider-card-"]')].map((c) => c.getAttribute('data-testid'))).toEqual([
       'provider-card-openai',

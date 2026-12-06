@@ -21,6 +21,7 @@ const P = '1000000f-0000-4000-8000-000000000001'
 const P2 = '1000000f-0000-4000-8000-000000000002'
 const R1 = '2000000f-0000-4000-8000-000000000001'
 const R2 = '2000000f-0000-4000-8000-000000000002'
+const R3 = '2000000f-0000-4000-8000-000000000003'
 const R9 = '2000000f-0000-4000-8000-000000000009'
 const USERS = {
   owner: '3000000f-0000-4000-8000-000000000001',
@@ -73,7 +74,8 @@ beforeEach(() => {
     {
       projects: [{ id: P, name: 'App', owner_id: USERS.owner, organization_id: null }, { id: P2, name: 'Other', owner_id: USERS.owner, organization_id: null }],
       project_members: (['admin', 'member', 'viewer'] as const).flatMap((role) => [P, P2].map((project_id) => ({ project_id, user_id: USERS[role], role }))),
-      reports: [report(R1), report(R2), report(R9, P2)],
+      reports: [report(R1), report(R2), report(R3), report(R9, P2)],
+      report_groups: [],
       report_bulk_mutations: [],
       report_comments: [],
       work_claims: [],
@@ -196,5 +198,36 @@ describe('undoCannotReverse', () => {
     const lines = undoCannotReverse({ ...base, closedReason: 'spam', stoppedRuns: 1 })
     expect(lines.join(' ')).not.toMatch(/reporters/)
     expect(lines.join(' ')).toMatch(/1 running fix was stopped/)
+  })
+})
+
+// "Same as another report" for many at once (2026-12-06): the bulk dismiss groups each under
+// the report they duplicate, as the single-report close does, so the reporters follow it.
+describe('bulk dismiss as the same as another report', () => {
+  const row = (id: string) => db.table('reports').find((r) => r.id === id)!
+
+  it('groups each under that report, closes them as duplicates, keeps it open, and audits the link', async () => {
+    const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R1, R2, R3], action: 'dismiss', duplicate_of: R3, projectId: P })
+    expect(res.status).toBe(200)
+    expect([status(R1), status(R2), status(R3)]).toEqual(['dismissed', 'dismissed', 'classified'])
+    expect([row(R1).closed_reason, row(R2).closed_reason]).toEqual(['duplicate', 'duplicate'])
+    const group = db.table('report_groups')[0]!
+    expect(group.canonical_report_id).toBe(R3)
+    expect([row(R1).report_group_id, row(R2).report_group_id, row(R3).report_group_id]).toEqual([group.id, group.id, group.id])
+    expect(res.json.data?.skipped).toEqual([{ id: R3, reason: 'This is the report the others are the same as: it stays open.' }])
+    expect(res.json.data?.message).toContain('as the same as report 2000000f')
+    expect(triageAudits()[0]!.metadata).toMatchObject({ duplicate_of: R3, ids: [R1, R2] })
+  })
+
+  it('a report in another app, or a duplicate with no report named, changes nothing', async () => {
+    const other = await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'dismiss', duplicate_of: R9, projectId: P })
+    expect([other.status, other.json.error?.code]).toEqual([400, 'VALIDATION_ERROR'])
+    const unnamed = await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'dismiss', reason: 'duplicate', projectId: P })
+    expect([unnamed.status, unnamed.json.error?.code]).toEqual([400, 'INVALID_VALUE'])
+    const notDismiss = await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'close_fixed', duplicate_of: R2, projectId: P })
+    expect([notDismiss.status, notDismiss.json.error?.code]).toEqual([400, 'INVALID_INPUT'])
+    expect(status(R1)).toBe('classified')
+    expect(row(R1).report_group_id ?? null).toBeNull()
+    expect(triageAudits()).toEqual([])
   })
 })

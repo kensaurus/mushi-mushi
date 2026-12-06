@@ -20,7 +20,7 @@ describe('storageVerdict', () => {
 
   it("does not count this app's own failing bucket as another app's", () => {
     const v = storageVerdict(stats({ activeProjectConfigured: true, activeProjectProvider: 's3', activeProjectHealthStatus: 'failing', failingCount: 1 }))
-    expect(v).toMatchObject({ tone: 'danger', chip: 'Failing', action: 'reprobe' })
+    expect(v).toMatchObject({ tone: 'danger', chip: 'Needs attention', action: 'reprobe' })
     expect(v.sentence).not.toMatch(/other app/)
   })
 

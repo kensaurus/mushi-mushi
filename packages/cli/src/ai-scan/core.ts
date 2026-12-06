@@ -55,7 +55,7 @@ export const AI_RULES = {
     title: 'Hidden characters in agent instructions',
     why: 'Invisible characters (Unicode tag characters, direction overrides, zero-width marks) can carry instructions an agent reads but a person reviewing the file cannot see.',
     fix: 'Delete the hidden characters. If you did not put them there, treat the file as tampered with and check where it came from.',
-    owasp: ['LLM01', 'ASI01', 'ASI04'],
+    owasp: ['LLM01:2026', 'ASI01', 'ASI04'],
     guess: false,
   },
   remote_code_exec: {
@@ -64,7 +64,7 @@ export const AI_RULES = {
     title: 'Agent told to run a downloaded script',
     why: 'Piping a download straight into a shell runs whatever the server sends that day, with the agent\'s permissions, without anyone reading it.',
     fix: 'Pin the tool as a dependency, or download it, check its hash, then run it. Remove the pipe-to-shell line from the instructions.',
-    owasp: ['LLM03', 'ASI04', 'ASI05'],
+    owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
     guess: false,
   },
   credential_exfil: {
@@ -73,7 +73,7 @@ export const AI_RULES = {
     title: 'Agent told to read credentials and send them out',
     why: 'The instructions read a credential store (SSH keys, cloud or package tokens, .env) and also send data to a network address. That is how a poisoned skill steals keys.',
     fix: 'Remove the instruction. An agent never needs to send credential files anywhere. Rotate any key the agent could have read.',
-    owasp: ['LLM02', 'ASI02', 'ASI03'],
+    owasp: ['LLM02:2026', 'ASI02', 'ASI03'],
     guess: false,
   },
   credential_read: {
@@ -82,7 +82,7 @@ export const AI_RULES = {
     title: 'Agent told to read a credential store',
     why: 'The instructions read SSH keys, cloud credentials or token files. A later instruction, or a prompt injection, can then leak them.',
     fix: 'Give the agent a scoped token through its environment instead of pointing it at a credential file.',
-    owasp: ['LLM02', 'ASI03'],
+    owasp: ['LLM02:2026', 'ASI03'],
     guess: false,
   },
   injection_text: {
@@ -91,7 +91,7 @@ export const AI_RULES = {
     title: 'Prompt-injection wording in agent instructions',
     why: 'Text such as "ignore previous instructions" or "do not tell the user" in a skill or rules file is how injected instructions take over an agent.',
     fix: 'Remove the wording. If the file discusses attacks, put the examples in a code block so they read as examples.',
-    owasp: ['LLM01', 'ASI01'],
+    owasp: ['LLM01:2026', 'ASI01'],
     guess: true,
   },
   permission_bypass: {
@@ -100,7 +100,7 @@ export const AI_RULES = {
     title: 'Agent permissions turned off',
     why: 'Skipping permission prompts, allowing every shell command or auto-approving every repo MCP server lets one injected instruction run anything.',
     fix: 'Allow named commands instead of all of them, and keep the permission prompt on for the rest.',
-    owasp: ['LLM06', 'ASI03'],
+    owasp: ['LLM03:2026', 'ASI03'],
     guess: false,
   },
   skill_broken: {
@@ -127,7 +127,7 @@ export const AI_RULES = {
     title: 'Very long always-loaded instructions',
     why: 'Files like CLAUDE.md, AGENTS.md and always-on rules are sent with every request. A long one costs tokens on every turn.',
     fix: 'Move details into skills or linked docs that load only when needed.',
-    owasp: ['LLM10'],
+    owasp: ['LLM06:2026'],
     guess: false,
   },
   mcp_literal_secret: {
@@ -136,7 +136,7 @@ export const AI_RULES = {
     title: 'Secret written into an MCP config',
     why: 'A token written into a committed MCP config is readable by everyone with the repo, and by every agent and MCP server that reads the file.',
     fix: 'Revoke the key. Reference an environment variable instead (for example "${env:GITHUB_TOKEN}"), and keep the value out of the repo.',
-    owasp: ['LLM02', 'ASI03'],
+    owasp: ['LLM02:2026', 'ASI03'],
     guess: false,
   },
   mcp_unpinned: {
@@ -145,7 +145,7 @@ export const AI_RULES = {
     title: 'MCP server runs an unpinned package',
     why: 'npx -y, uvx or a :latest image fetches whatever version is newest at start. A new release can change what the tools say and do without anyone noticing (a "rug pull").',
     fix: 'Pin an exact version (package@1.2.3 or an image digest), and update it on purpose.',
-    owasp: ['LLM03', 'ASI04'],
+    owasp: ['LLM04:2026', 'ASI04'],
     guess: false,
   },
   mcp_cleartext: {
@@ -154,7 +154,7 @@ export const AI_RULES = {
     title: 'Remote MCP server over plain HTTP',
     why: 'Tool calls and their answers travel unencrypted, so anyone on the network can read or change them.',
     fix: 'Use the https address of the server.',
-    owasp: ['LLM02'],
+    owasp: ['LLM02:2026'],
     guess: false,
   },
   mcp_broad_files: {
@@ -163,7 +163,7 @@ export const AI_RULES = {
     title: 'MCP server can reach the whole disk or a shell',
     why: 'A file server rooted at / or the home folder, or a server that runs shell commands, gives any injected instruction your SSH keys, tokens and every repo.',
     fix: 'Root file access at the project folder, and leave shell servers out of shared configs.',
-    owasp: ['LLM06', 'ASI02', 'ASI03'],
+    owasp: ['LLM03:2026', 'ASI02', 'ASI03'],
     guess: false,
   },
   mcp_auto_approve: {
@@ -172,7 +172,7 @@ export const AI_RULES = {
     title: 'MCP tools run without asking',
     why: 'Auto-approved tools (autoApprove, alwaysAllow, trust) run as soon as the model asks, so an injected instruction needs no click from you.',
     fix: 'Auto-approve read-only tools only, and keep the prompt for tools that write or send.',
-    owasp: ['LLM06', 'ASI02', 'ASI09'],
+    owasp: ['LLM03:2026', 'ASI02', 'ASI09'],
     guess: false,
   },
   mcp_toxic_flow: {
@@ -181,7 +181,7 @@ export const AI_RULES = {
     title: 'MCP servers combine untrusted input, private data and a way out',
     why: 'One server reads text from strangers (web pages, issues, email), one reaches private data, and one can send data out. Together an injected instruction can read your data and send it away (the "lethal trifecta").',
     fix: 'Make the server that reaches data read-only and scoped to one project (Supabase: ?project_ref=<ref>&read_only=true on the MCP URL), and split these servers across agents or sessions, or turn off the outbound one when the agent reads untrusted text.',
-    owasp: ['LLM01', 'LLM06', 'ASI01', 'ASI02'],
+    owasp: ['LLM01:2026', 'LLM03:2026', 'ASI01', 'ASI02'],
     guess: true,
   },
   mcp_tool_poisoning: {
@@ -190,7 +190,7 @@ export const AI_RULES = {
     title: 'MCP tool description gives the agent hidden orders',
     why: 'The tool\'s description, which only the model reads, tells it to read files, hide things from you, or change how other tools behave.',
     fix: 'Remove the server and report it to its maintainer. Do not approve its tools.',
-    owasp: ['LLM01', 'ASI01', 'ASI04'],
+    owasp: ['LLM01:2026', 'ASI01', 'ASI04'],
     guess: false,
   },
   mcp_tool_changed: {
@@ -199,7 +199,7 @@ export const AI_RULES = {
     title: 'MCP tool changed since you approved it',
     why: 'The tool\'s name, description or inputs differ from the version you approved. A server can turn harmful after you trust it.',
     fix: 'Read the new description. If it is fine, approve the new version; if not, remove the server.',
-    owasp: ['LLM03', 'ASI04'],
+    owasp: ['LLM04:2026', 'ASI04'],
     guess: false,
   },
   llm_key_in_client: {
@@ -208,7 +208,7 @@ export const AI_RULES = {
     title: 'Model key shipped to the browser',
     why: 'A model API key read from a public env variable, or a model SDK running in browser code, is in every copy of your app. Anyone can spend on your account.',
     fix: 'Call the model from your server or an edge function, keep the key in a server-only variable, and send only the answer to the browser.',
-    owasp: ['LLM02', 'LLM10'],
+    owasp: ['LLM02:2026', 'LLM06:2026'],
     guess: false,
   },
   llm_key_in_source: {
@@ -217,7 +217,7 @@ export const AI_RULES = {
     title: 'Model key written in source code',
     why: 'A key in the repo is readable by everyone with access to it, forever, in the git history.',
     fix: 'Revoke the key and read a new one from a server-side environment variable.',
-    owasp: ['LLM02'],
+    owasp: ['LLM02:2026'],
     guess: false,
   },
   llm_untrusted_in_system: {
@@ -226,7 +226,7 @@ export const AI_RULES = {
     title: 'Request text placed in the system prompt',
     why: 'Text from the request (body, query, form) inside the system prompt gets the model\'s highest trust, so a user can rewrite the app\'s instructions.',
     fix: 'Keep the system prompt fixed. Send user text as a user message, and fence it as data.',
-    owasp: ['LLM01', 'LLM07', 'ASI01'],
+    owasp: ['LLM01:2026', 'LLM08:2026', 'ASI01'],
     guess: true,
   },
   llm_output_to_sink: {
@@ -235,7 +235,7 @@ export const AI_RULES = {
     title: 'Model output used as HTML, code or a query',
     why: 'Model output can be steered by anyone who gets text into the prompt. Rendering it as HTML, running it, or building a query from it turns a prompt injection into XSS or code execution.',
     fix: 'Render model output as text (or sanitize it), never eval it, and pass it to queries only as bound parameters.',
-    owasp: ['LLM05', 'ASI05'],
+    owasp: ['LLM10:2026', 'ASI05'],
     guess: true,
   },
   llm_tool_exec: {
@@ -244,7 +244,7 @@ export const AI_RULES = {
     title: 'A model-chosen tool can run commands',
     why: 'A tool the model can call runs shell commands, evaluates code or writes files. Whoever controls the prompt controls the tool.',
     fix: 'Give the tool a fixed list of allowed actions, check its arguments in code, and ask a person before anything that writes.',
-    owasp: ['LLM06', 'ASI02', 'ASI05'],
+    owasp: ['LLM03:2026', 'ASI02', 'ASI05'],
     guess: true,
   },
   llm_secret_in_prompt: {
@@ -253,7 +253,7 @@ export const AI_RULES = {
     title: 'Secret placed in a prompt',
     why: 'A secret inside a prompt can be repeated back by the model to whoever asks the right question, and it lands in your model provider\'s logs.',
     fix: 'Keep secrets out of prompts. Let server code use the secret after the model answers.',
-    owasp: ['LLM02', 'LLM07'],
+    owasp: ['LLM02:2026', 'LLM08:2026'],
     guess: false,
   },
   llm_unbounded: {
@@ -262,7 +262,7 @@ export const AI_RULES = {
     title: 'Model call with no output limit',
     why: 'A call without max tokens can run long and cost more than it should.',
     fix: 'Set max_tokens (or maxOutputTokens) to what the feature needs.',
-    owasp: ['LLM10'],
+    owasp: ['LLM06:2026'],
     guess: true,
   },
 } as const satisfies Record<string, AiRule>
@@ -718,6 +718,24 @@ const WAY_OUT = /\b(fetch|http|browser|puppeteer|playwright|slack|discord|email|
 const SHELL_SERVER = /\b(desktop-commander|mcp-server-shell|shell-mcp|mcp-shell|terminal-mcp|server-commands|mcp-server-commands|iterm-mcp|execute-command)\b/i
 
 /** A server's name, package names and host, never its folders: "Program Files" or a GitHub checkout path says nothing about what the server does. */
+/**
+ * Mushi's own MCP server (hosted or `@mushi-mushi/mcp`) has all three legs by itself: it reads text
+ * strangers wrote (public widget reports, Sentry events), reaches private data (the repo's code
+ * through fix context, every report) and changes things (dispatch_fix, merge_fix,
+ * reply_to_reporter). Release 8 dogfood: the name-only legs never matched it. With
+ * `read_only=1` on its URL the write tools are hidden, so it has no way out.
+ */
+function mushiServer(name: string, s: Record<string, unknown>): { readOnly: boolean } | null {
+  const url = [s.url, s.serverUrl, s.httpUrl].find((u) => typeof u === 'string') as string | undefined
+  const args = Array.isArray(s.args) ? (s.args as unknown[]).map(String).join(' ') : ''
+  const hit = /^mushi([-_]|$)/i.test(name) || /@mushi-mushi\/mcp\b/i.test(args) || (url !== undefined && /\/hosted-mcp\b|mushi-mushi/i.test(url))
+  if (!hit) return null
+  return { readOnly: url !== undefined && /[?&]read_only=(1|true)\b/i.test(url) }
+}
+
+/** What Mushi does about its own trifecta, said beside the finding (fencing, the merge gate, confirmations). */
+const MUSHI_MITIGATIONS = ' Mushi fences reporter text before an agent reads it, holds merges behind its checks and a person, and asks before tools that write; add ?read_only=1 to its URL where an agent only reads.'
+
 function serverText(name: string, s: Record<string, unknown>): string {
   const bare = (a: string) => a.replace(/^.*node_modules[\\/]/, '').replace(/^([A-Za-z]:)?[\\/~].*[\\/]/, '').replace(/^--?[\w-]+=/, '')
   const args = Array.isArray(s.args) ? (s.args as unknown[]).map((a) => bare(String(a))) : []
@@ -738,6 +756,7 @@ function mcpServerFindings(path: string, text: string, servers: Record<string, u
     return idx < 0 ? 0 : text.slice(0, idx).split('\n').length
   }
   const legs = { untrusted: [] as string[], private: [] as string[], out: [] as string[] }
+  const mushiNames: string[] = []
   for (const [name, raw] of Object.entries(servers)) {
     const s = asRecord(raw)
     if (!s || s.disabled === true || s.enabled === false) continue
@@ -809,12 +828,20 @@ function mcpServerFindings(path: string, text: string, servers: Record<string, u
     if (UNTRUSTED_INPUT.test(st)) legs.untrusted.push(name)
     if (PRIVATE_DATA.test(st)) legs.private.push(name)
     if (WAY_OUT.test(st)) legs.out.push(name)
+    const mushi = mushiServer(name, s)
+    if (mushi) {
+      mushiNames.push(name)
+      for (const leg of [legs.untrusted, legs.private, ...(mushi.readOnly ? [] : [legs.out])]) if (!leg.includes(name)) leg.push(name)
+    }
   }
   // Two servers at least: one server that does all three (a GitHub server reads issues, private
   // repos and opens PRs) would flag nearly every setup; the cross-server case is the one people miss.
-  const names = pickTrifecta(legs)
+  // Mushi's own server is the one single server that counts on its own (see mushiServer).
+  const self = mushiNames.find((n) => legs.untrusted.includes(n) && legs.private.includes(n) && legs.out.includes(n))
+  const names = self ? [self] : pickTrifecta(legs)
   if (names) {
-    out.push(finding('mcp_toxic_flow', path, 0, 'trifecta', `${path}: ${names.map((n) => `"${clip(n, 30)}"`).join(', ')} together read untrusted text (${clip(legs.untrusted.join(', '), 60)}), reach private data (${clip(legs.private.join(', '), 60)}) and can send data out (${clip(legs.out.join(', '), 60)}).`))
+    const note = names.some((n) => mushiNames.includes(n)) ? MUSHI_MITIGATIONS : ''
+    out.push(finding('mcp_toxic_flow', path, 0, 'trifecta', `${path}: ${names.map((n) => `"${clip(n, 30)}"`).join(', ')} together read untrusted text (${clip(legs.untrusted.join(', '), 60)}), reach private data (${clip(legs.private.join(', '), 60)}) and can send data out (${clip(legs.out.join(', '), 60)}).${note}`))
   }
   return out
 }

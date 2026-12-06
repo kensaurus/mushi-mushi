@@ -73,6 +73,11 @@ export interface WorkerHost {
   canFixTogether?: boolean
   /** Who pays (ADR 0109): the order, caps and stops its owner set for its Cursor accounts; null until set. Meters: status.accounts. */
   accountRouting?: AccountRouting | null
+  /**
+   * Code work without a sandbox (release 8): its owner's audited decision for a "sandbox": "off"
+   * machine. Null (or absent, an older server) = not decided: "off" takes captures only.
+   */
+  unsandboxed?: { decision: 'allowed' | 'refused'; reason: string | null; decidedAt: string | null } | null
 }
 
 /** The coding agents a worker runs (ADR 0080). */
@@ -580,6 +585,25 @@ export async function patchHostGuards(hostId: string, guards: Partial<HostGuards
     body: JSON.stringify(guards),
   })
   return res.ok ? { ok: true, message: 'Saved. The worker picks it up within a minute.' } : fail(res)
+}
+
+/**
+ * Allow or refuse code work without a sandbox on a "sandbox": "off" machine (release 8): its owner,
+ * an owner or admin of every app it serves; the reason goes to the audit log server-side.
+ */
+export async function setHostUnsandboxed(hostId: string, allow: boolean, reason: string): Promise<WriteResult> {
+  const res = await apiFetch<{ id: string; mayRunCode: boolean }>(`/v1/admin/work/hosts/${encodeURIComponent(hostId)}/unsandboxed`, {
+    method: 'POST',
+    scope: 'enumeration',
+    body: JSON.stringify({ allow, reason }),
+  })
+  if (!res.ok) return fail(res)
+  return {
+    ok: true,
+    message: allow
+      ? 'Allowed. Its lanes take code work again at the next heartbeat, within a minute.'
+      : 'Saved. This machine takes captures only until its sandbox is on.',
+  }
 }
 
 /** Save who pays on a machine (ADR 0109): its owner only, from a console session; audited server-side. */

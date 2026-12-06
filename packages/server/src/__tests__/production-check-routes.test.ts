@@ -478,6 +478,16 @@ describe('buildReportEmail', () => {
     expect(mail.text).toContain('- No source maps published')
   })
 
+  it('the sign-up link carries the report, so the new account opens on this site (ADR 0075 §10)', () => {
+    const id = '0b7f4c1e-5d2a-4e8b-9c3f-1a2b3c4d5e6f'
+    for (const mail of [
+      buildReportEmail('shop.app', id, { findings: [finding('high', 'H1')] }),
+      buildReportEmail('ok.app', id, { findings: [] }),
+    ]) {
+      expect(mail.text).toContain(`https://mushi.kensaur.us/signup?src=check-email&check=${id}`)
+    }
+  })
+
   it('the "could not reach" email does not claim the site is down when it may only have been slow', () => {
     const slow = buildUnreachableEmail('slow.app', 'id-4', 'https://slow.app/', 'timeout')
     expect(slow.subject).toBe('We could not reach slow.app (Production Check)')

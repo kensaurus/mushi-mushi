@@ -221,19 +221,11 @@ function RelatedLinksRow({ links }: { links: PageFlowLink[] }) {
 }
 
 /**
- * The "Related:" row on its own, for a page whose help sits in the header
- * popover. It stays visible under the content: the owner could not find the
- * cross-links while they sat inside the closed help (2026-10-08).
+ * The pages related to this one, for the help panel (owner 2026-12-06: one place for page help;
+ * the "Related:" row under every page's content is gone). The page's own route is left out.
  */
-export function PageRelatedRow({ relatedLinks, flowPath }: { relatedLinks?: PageFlowLink[]; flowPath?: string }) {
-  const { pathname } = useLocation()
+export function relatedPageLinks(relatedLinks: PageFlowLink[] | undefined, flowPath: string | undefined, pathname: string): PageFlowLink[] {
   const routeKey = resolveFlowPath(flowPath ?? pathname)
-  const links = (relatedLinks ?? PAGE_FLOW_LINKS[routeKey] ?? []).filter((l) => l.to.split('#')[0] !== pathname)
-  if (links.length === 0) return null
-  return (
-    <div className="mb-3 w-full min-w-0">
-      <RelatedLinksRow links={links} />
-    </div>
-  )
+  return (relatedLinks ?? PAGE_FLOW_LINKS[routeKey] ?? []).filter((l) => l.to.split('#')[0] !== pathname)
 }
 

@@ -18,7 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
-import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckInput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
@@ -32,11 +32,17 @@ import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
 import { computeExpectation, withExpectationBlock, type Expectation } from './expectation-contract.ts'
+import { isApiPath, SPEC_CHECK_WINDOW_DAYS, type ApiContractState, type ApiFinding } from './api-contract-item.ts'
 
 const plog = log.child('pr-check')
 
 /** At most this many screen files are read whole at the head (the rest use the patch's new side). */
 export const PR_CHECK_HEAD_FILES = 40
+/**
+ * Items stored per check (pr_checks.checks). Eight always, plus Policies,
+ * Migrations, Tests and API contract when their release flags are on.
+ */
+const PR_CHECK_MAX_ITEMS = 12
 /** A file larger than this is not read whole. */
 const PR_CHECK_HEAD_BYTES = 300_000
 /** A check still "running" after this (the function died mid-way) is started again by the sweep. */
@@ -295,7 +301,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -311,8 +317,68 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       : { state: 'none', why: q.message }
   }
   const policyScan = await policyScanFor(db, row.project_id, files.files)
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result, files)
+}
+
+/**
+ * Release flags pr_check_migration_safety and pr_check_test_weakening (ADR 0122):
+ * which of the Migrations and Tests items this app's check has. A flag that
+ * cannot be read is off (today's behaviour). The Tests item holds only on a
+ * pull request a Mushi fix opened.
+ */
+async function ruleItemsFor(
+  db: SupabaseClient,
+  row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number' | 'head_sha'>,
+  files: readonly PrCheckFile[],
+): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract'>> {
+  const [migrationSafety, tests, api] = await Promise.all([
+    releaseFlagOn(db, row.project_id, 'pr_check_migration_safety').catch(() => false),
+    releaseFlagOn(db, row.project_id, 'pr_check_test_weakening').catch(() => false),
+    releaseFlagOn(db, row.project_id, 'pr_check_api_contract').catch(() => false),
+  ])
+  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract'> = { migrationSafety }
+  if (tests) out.testWeakening = { agentPr: (await fixOfPr(db, row).catch(() => null)) !== null }
+  if (api) out.apiContract = await apiContractFor(db, row, files)
+  return out
+}
+
+/**
+ * The app's spec-drift result for exactly this head (gate_runs.commit_sha), or why
+ * there is none. A run for an older commit of the same pull request is never used:
+ * it says nothing about this one. Reads nothing when no API file changed.
+ */
+async function apiContractFor(db: SupabaseClient, row: Pick<PrCheckRow, 'project_id' | 'head_sha'>, files: readonly PrCheckFile[]): Promise<ApiContractState> {
+  if (!files.some((f) => isApiPath(f.filename))) return { state: 'no_spec' }
+  const since = new Date(Date.now() - SPEC_CHECK_WINDOW_DAYS * 24 * 3600_000).toISOString()
+  const { data: runs, error } = await db
+    .from('gate_runs')
+    .select('id, commit_sha, status, started_at')
+    .eq('project_id', row.project_id)
+    .eq('gate', 'spec_drift')
+    .gte('started_at', since)
+    .order('started_at', { ascending: false })
+    .limit(50)
+  if (error) return { state: 'missing', why: 'Mushi could not read the spec check results.' }
+  const list = (runs ?? []) as Array<{ id: string; commit_sha: string | null; status: string }>
+  if (list.length === 0) return { state: 'no_spec' }
+  const mine = list.find((r) => r.commit_sha === row.head_sha)
+  if (!mine) return { state: 'missing', why: 'The spec check in CI has not posted a result for this commit yet. It compares when CI runs on it.' }
+  if (mine.status === 'running') return { state: 'missing', why: 'The spec check for this commit is still running.' }
+  if (mine.status === 'error') return { state: 'missing', why: 'The spec check for this commit failed to run.' }
+  const { data: found, error: fErr } = await db
+    .from('gate_findings')
+    .select('rule_id, message, file_path, suggested_fix')
+    .eq('gate_run_id', mine.id)
+    .eq('severity', 'error')
+    .limit(40)
+  if (fErr) return { state: 'missing', why: 'Mushi could not read the spec check findings.' }
+  const breaking: ApiFinding[] = ((found ?? []) as Array<{ rule_id: string | null; message: string; file_path: string | null; suggested_fix: { method?: string; path?: string } | null }>).map((f) => ({
+    rule: f.rule_id ?? 'spec-drift',
+    message: f.message,
+    where: f.suggested_fix?.path ? `${(f.suggested_fix.method ?? '').toUpperCase()} ${f.suggested_fix.path}`.trim() : f.file_path,
+  }))
+  return { state: 'result', breaking }
 }
 
 /**
@@ -350,7 +416,7 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
       head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
       if (head !== null && head.length > PR_CHECK_HEAD_BYTES) head = null
     }
-    files.push({ filename: f.filename, patch: f.patch, head })
+    files.push({ filename: f.filename, status: f.status, patch: f.patch, head })
   }
   return { files, complete: listed.complete, headDate: listed.headDate ?? null }
 }
@@ -381,7 +447,7 @@ async function finish(
   await patchRow(db, row.id, {
     status: 'done',
     outcome: result.outcome,
-    checks: result.checks.slice(0, 10),
+    checks: result.checks.slice(0, PR_CHECK_MAX_ITEMS),
     reasons: result.reasons.slice(0, 30),
     ui_touched: result.uiTouched,
     completed_at: now.toISOString(),
@@ -671,7 +737,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
       const policyScan = await policyScanFor(db, row.project_id, files.files)
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, pairwise, pairwiseTimedOut, now })
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {

@@ -1,0 +1,69 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * FILE: apps/admin/src/lib/toast.dedupe.test.tsx
+ * PURPOSE: The same toast on screen shows once. A link that switched teams fired
+ *          "Switched to team …" five times in a row, and five identical toasts stacked
+ *          (2026-12-06). A repeat restarts the one on screen; a different toast still shows.
+ */
+
+import { act, createElement, useEffect } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider, useToast } from './toast'
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  vi.useFakeTimers()
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.useRealTimers()
+})
+
+function Fire({ run }: { run: (t: ReturnType<typeof useToast>) => void }) {
+  const toast = useToast()
+  useEffect(() => run(toast), [run, toast])
+  return null
+}
+
+const shown = () => Array.from(document.body.querySelectorAll('[role="status"], [role="alert"]')).map((n) => n.textContent ?? '')
+
+describe('toast dedupe', () => {
+  it('five identical toasts in a row show one; a different one still shows', async () => {
+    const run = (t: ReturnType<typeof useToast>) => {
+      for (let i = 0; i < 5; i++) t.info('Switched to team Acme', 'The app in this link belongs to that team.')
+      t.info('Switched to team Acme', 'Another reason.')
+    }
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(Fire, { run }))))
+    const texts = shown()
+    expect(texts.filter((x) => x.includes('The app in this link belongs to that team.'))).toHaveLength(1)
+    expect(texts.filter((x) => x.includes('Another reason.'))).toHaveLength(1)
+  })
+
+  it('after the first one leaves, the same toast can show again', async () => {
+    let fire: (() => void) | null = null
+    const run = (t: ReturnType<typeof useToast>) => {
+      fire = () => t.success('Saved')
+      fire()
+    }
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(Fire, { run }))))
+    expect(shown().filter((x) => x.includes('Saved'))).toHaveLength(1)
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(shown().filter((x) => x.includes('Saved'))).toHaveLength(0)
+    await act(async () => fire!())
+    expect(shown().filter((x) => x.includes('Saved'))).toHaveLength(1)
+  })
+})

@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { CloseReasonSelect } from './CloseReasonSelect'
-import { closeNoteField } from '../../lib/closeReasons'
+import { closeNoteField, duplicateOfId } from '../../lib/closeReasons'
 import { closeLabel, closeResultLine, runningFixLine, type CloseAnswer } from '../../lib/closeResult'
 
 interface Props {
@@ -29,6 +29,10 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
+  const [sameAs, setSameAs] = useState('')
+  const sameAsId = duplicateOfId(sameAs, report.id)
+  // "Same as another report" closes only with the other report named (the server groups it there).
+  const duplicateBlocked = reason === 'duplicate' && !sameAsId
   const [run, setRun] = useState<{ lane: string | null } | null>(null)
 
   // A read only: whether a fix is running on it. If it fails, the result line after the close still says.
@@ -46,7 +50,12 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
     setBusy(true)
     const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${report.id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'dismissed', ...(reason ? { closed_reason: reason } : {}), ...closeNoteField(note) }),
+      body: JSON.stringify({
+        status: 'dismissed',
+        ...(reason ? { closed_reason: reason } : {}),
+        ...(reason === 'duplicate' && sameAsId ? { duplicate_of: sameAsId } : {}),
+        ...closeNoteField(note),
+      }),
     })
     setBusy(false)
     onClose()
@@ -66,6 +75,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
       confirmLabel={closeLabel('Dismiss', run)}
       tone="danger"
       loading={busy}
+      confirmDisabled={duplicateBlocked}
       onCancel={() => {
         if (!busy) onClose()
       }}
@@ -76,7 +86,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
           {runningFixLine(run)}
         </p>
       )}
-      <CloseReasonSelect value={reason} onChange={setReason} note={note} onNoteChange={setNote} />
+      <CloseReasonSelect value={reason} onChange={setReason} note={note} onNoteChange={setNote} sameAs={{ selfId: report.id, value: sameAs, onChange: setSameAs }} />
     </ConfirmDialog>
   )
 }

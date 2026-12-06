@@ -220,3 +220,14 @@ export function isMissingSentrySecret(delivery: InboundDeliveryLike | null | und
   if (!delivery || delivery.outcome === 'accepted') return false
   return /secret not configured/i.test(delivery.error_message ?? '')
 }
+
+/**
+ * G4 (2026-12-06): Cursor with a model saved but no key read "Not connected" and nothing else,
+ * so the person who just pressed Save saw no sign it worked, nor why no agent would run. The
+ * status stays Not connected (nothing runs without a key); the line says what was saved and
+ * what is missing.
+ */
+export function withSavedCursorModel(view: ConnectionView, savedModel: string | null): ConnectionView {
+  if (view.state !== 'not_connected' || !savedModel) return view
+  return { ...view, detail: `Model saved: ${savedModel}. This app has no Cursor key yet, so no Cursor agent starts.` }
+}

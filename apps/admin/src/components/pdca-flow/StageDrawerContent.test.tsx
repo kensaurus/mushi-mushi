@@ -261,7 +261,7 @@ describe('StageDrawerContent: Do, Check and Act drawers', () => {
     expect(text).not.toContain('No health checks')
     expect(text).toContain('github')
     expect(text).toContain('claude code agent')
-    expect(text).toContain('Failing')
+    expect(text).toContain('Needs attention')
     expect(api.apiFetch).not.toHaveBeenCalledWith('/v1/admin/integrations/platform')
   })
 })

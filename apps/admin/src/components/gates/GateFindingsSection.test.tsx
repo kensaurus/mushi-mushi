@@ -25,7 +25,8 @@ const { apiFetch, apiFetchMutate, toast } = vi.hoisted(() => ({
 vi.mock('../../lib/supabase', () => ({ apiFetch, apiFetchMutate }))
 vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 
-import { GateFindingsSection } from './GateFindingsSection'
+import { GateFindingsSection, checkWord } from './GateFindingsSection'
+import { comprehensionProblems } from '../../lib/comprehension'
 
 let container: HTMLDivElement
 let root: Root
@@ -55,6 +56,13 @@ function render(gate?: 'radar') {
       createElement(MemoryRouter, null, createElement(GateFindingsSection, { projectId: 'p1', gate, neverRunText: 'Never ran.' })),
     ),
   )
+}
+
+/** A check card's word and what follows it ("Not checked", "230 errors"). */
+const counts = (gate: string) => {
+  const el = container.querySelector(`[data-check="${gate}"] [data-testid="gate-check-counts"]`)!
+  const word = el.querySelector('[data-status-word]')!
+  return { state: word.getAttribute('data-status-word'), word: word.textContent?.trim(), rest: el.textContent!.replace(word.textContent!, '').trim() }
 }
 
 const button = (text: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)
@@ -100,7 +108,8 @@ describe('GateFindingsSection', () => {
     await flush()
     const text = container.textContent ?? ''
     // By severity, so a card's counts add up to the page's error / warning totals (2026-11-18).
-    expect(text).toContain('Failing · 230 errors')
+    // Run on 2 Oct: old, so it is not proof either way (consistency pass 2026-12-06), with its counts.
+    expect(counts('design_drift')).toEqual({ state: 'not_checked', word: 'Not checked', rest: '230 errors' })
     const summary = [...container.querySelectorAll('summary')].find((s) => s.textContent?.includes('findings'))
     expect(summary?.textContent).toBe('Show 50 of 230 findings')
     expect(text).not.toContain('Show the 50 findings')
@@ -129,7 +138,7 @@ describe('GateFindingsSection', () => {
     await flush()
     const summary = [...container.querySelectorAll('summary')].find((s) => s.textContent?.includes('findings') || s.textContent === 'Findings')
     expect(summary?.textContent).toBe('Show the 4 findings')
-    expect(container.textContent).toContain('Needs a look · 4 warnings')
+    expect(counts('design_drift')).toEqual({ state: 'not_checked', word: 'Not checked', rest: '4 warnings' })
     expect(container.textContent).not.toContain('more not shown')
   })
 
@@ -163,7 +172,7 @@ describe('GateFindingsSection', () => {
     const passing = container.querySelector('[data-testid="gate-checks-passing"]')
     expect(passing?.tagName).toBe('DETAILS')
     expect(passing?.hasAttribute('open')).toBe(false)
-    expect(passing?.querySelector('summary')?.textContent).toBe('1 check passing')
+    expect(passing?.querySelector('summary')?.textContent).toBe('1 check OK')
     expect(container.querySelector('[data-check="code_health"]')?.closest('details')).toBe(passing)
     // A pass from months ago is not a current pass: it keeps its card and its "run it again" note.
     const stale = [...container.querySelectorAll('h3')].find((h) => h.textContent === 'CI differs from the recipe')
@@ -518,5 +527,39 @@ describe('GateFindingsSection schema_drift', () => {
     const link = [...container.querySelectorAll('a')].find((a) => a.textContent?.includes('Open the schema findings'))
     expect(link?.getAttribute('href')).toBe('/fullstack-audit#check-schema_drift')
     expect(container.querySelector('a[href="/health?view=schema"]')).toBeNull()
+  })
+})
+
+// Consistency pass 2026-12-06: a check said "Failing", "Passing", "Needs a look" or "Could not finish",
+// and one last run two months ago still read "Passing". It now says one of the console's four words.
+describe('GateFindingsSection status words', () => {
+  it('maps each check state to OK / Needs you / Not checked', () => {
+    expect(checkWord({ status: 'fail', stale: false, open: 3 })).toBe('blocks')
+    expect(checkWord({ status: 'warn', stale: false, open: 2 })).toBe('needs_you')
+    expect(checkWord({ status: 'pass', stale: false, open: 0 })).toBe('ok')
+    expect(checkWord({ status: 'pass', stale: true, open: 0 })).toBe('not_checked')
+    expect(checkWord({ status: 'fail', stale: true, open: 3 })).toBe('not_checked')
+    expect(checkWord({ status: 'error', stale: false, open: 0 })).toBe('not_checked')
+  })
+
+  it('renders a fresh failing check as "Needs you" with its counts, and the page reads', async () => {
+    const now = new Date().toISOString()
+    apiFetch.mockResolvedValue({
+      ok: true,
+      data: {
+        runs: [
+          { id: 'r1', gate: 'design_drift', status: 'fail', summary: { phase: 'scan' }, started_at: now },
+          { id: 'r2', gate: 'crawl', status: 'fail', summary: { phase: 'scan' }, started_at: now },
+        ],
+        findings: [{ id: 'f1', gate_run_id: 'r1', severity: 'error', rule_id: 'off_token_color', message: 'Hex', file_path: 'src/A.tsx', line: 1, allowlisted: false }],
+      },
+    })
+    render()
+    await flush()
+    expect(counts('design_drift')).toEqual({ state: 'blocks', word: 'Needs you', rest: '1 error' })
+    // A failed run with nothing listed says so, never "Failing · nothing open".
+    expect(counts('crawl')).toEqual({ state: 'blocks', word: 'Needs you', rest: 'failed with no finding listed' })
+    expect(container.textContent).not.toMatch(/Failing|Passing|Needs a look/)
+    expect(comprehensionProblems(container)).toEqual([])
   })
 })

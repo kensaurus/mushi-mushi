@@ -218,7 +218,12 @@ describe('POST /v1/worker/heartbeat', () => {
     // The same machine with no working sandbox, or reporting nothing: every lane, whatever its Takes.
     expect(await lanesOf(s, { sandbox: { state: 'none' } })).toEqual({ 'glot-a': true, 'glot-b': true })
     expect(await lanesOf(s, {})).toEqual({ 'glot-a': true, 'glot-b': true })
-    // Back-compat (release 5): its owner's explicit "sandbox": "off" runs code again; only Takes decides.
+    // Release 8: an explicit "sandbox": "off" takes captures only until its owner allowed code work without a
+    // sandbox (audited, POST …/hosts/:id/unsandboxed); then only Takes decides.
+    expect(await lanesOf(s, { sandbox: { state: 'off' } })).toEqual({ 'glot-a': true, 'glot-b': true })
+    s.db.table('work_hosts')[0]!.unsandboxed_decision = 'refused'
+    expect(await lanesOf(s, { sandbox: { state: 'off' } })).toEqual({ 'glot-a': true, 'glot-b': true })
+    s.db.table('work_hosts')[0]!.unsandboxed_decision = 'allowed'
     expect(await lanesOf(s, { sandbox: { state: 'off' } })).toEqual({ 'glot-a': false, 'glot-b': true })
   })
 
@@ -330,8 +335,12 @@ describe('POST /v1/worker/claim on a machine without the sandbox', () => {
     expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(1))
   })
 
-  it('back-compat (release 5): a machine whose owner set "sandbox": "off" takes it too', async () => {
+  it('release 8: a "sandbox": "off" machine takes it only after its owner allowed code work without a sandbox', async () => {
     const s = await registered({ reports: [report(1, { severity: 'critical' })] }, { sandbox: { state: 'off', detail: 'off on purpose' } })
+    const before = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(before.body.data.claim).toBeNull()
+    expect(before.body.data.reason).toMatch(/sandbox turned off .* allow code work without a sandbox on the Workers page/)
+    s.db.table('work_hosts')[0]!.unsandboxed_decision = 'allowed'
     expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(1))
   })
 })
@@ -1109,9 +1118,13 @@ describe('lane settings: the machine\'s owner or an app owner/admin, and code wo
     const stop = await m.patch('glot-b', { stop_at: null })
     expect(stop.status).toBe(409)
     expect([m.row('glot-a').drain, m.row('glot-b').stop_at]).toEqual([true, '2026-10-26T00:00:00Z'])
-    // Back-compat (release 5): an explicit "sandbox": "off" may start code work again.
+    // Release 8: an explicit "sandbox": "off" may start code work only once its owner allowed it.
     const off = await machine({ sandbox: { state: 'off', detail: '' } })
     off.row('glot-a').paused = true
+    const undecided = await off.patch('glot-a', { paused: false })
+    expect([undecided.status, undecided.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
+    expect(undecided.body.error?.message).toMatch(/allow code work without a sandbox on the Workers page/)
+    off.db.table('work_hosts')[0]!.unsandboxed_decision = 'allowed'
     off.row('glot-b').min_severity = 'captures_only'
     expect((await off.patch('glot-a', { paused: false })).status).toBe(200)
     expect((await off.patch('glot-b', { min_severity: 'high' })).status).toBe(200)
@@ -1155,9 +1168,12 @@ describe('lane settings: the machine\'s owner or an app owner/admin, and code wo
     expect(m.db.table('work_queue').map((q) => q.lane_id)).toEqual([m.id('glot-a')])
   })
 
-  it('Move all takes a target lane on a machine whose owner set "sandbox": "off" (back-compat)', async () => {
+  it('Move all takes a target lane on a "sandbox": "off" machine only once its owner allowed it (release 8)', async () => {
     const m = await machine({ sandbox: { state: 'off', detail: '' } })
     m.db.table('work_queue').push({ id: 'q1', lane_id: m.id('glot-a'), project_id: P1, report_id: R(1), position: 0, source: 'console', added_by: null, created_at: '2026-10-27T00:00:00Z' })
+    const refused = await m.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: m.id('glot-a') }, body: { toLaneId: m.id('glot-b') }, vars: jwt() })
+    expect([refused.status, refused.body.error?.code]).toEqual([409, 'SANDBOX_REQUIRED'])
+    m.db.table('work_hosts')[0]!.unsandboxed_decision = 'allowed'
     const res = await m.app.call('POST', '/v1/admin/work/lanes/:id/queue/move-all', { params: { id: m.id('glot-a') }, body: { toLaneId: m.id('glot-b') }, vars: jwt() })
     expect(res.status).toBe(200)
     expect(res.body.data.moved).toBe(1)
@@ -1190,10 +1206,13 @@ describe('pause or resume all: whose lanes and the sandbox', () => {
     expect([lane('cap').paused, lane('code').paused]).toEqual([false, true])
   })
 
-  it('resume all resumes a code lane on a machine whose owner set "sandbox": "off" (back-compat)', async () => {
+  it('resume all resumes a code lane on a "sandbox": "off" machine only once its owner allowed it (release 8)', async () => {
     const s = setup({}, { [P1]: 'member' })
     await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'code', projectId: P1, status: {} }], [], { sandbox: { state: 'off', detail: '' } }) })
     s.db.table('work_lanes')[0]!.paused = true
+    const before = await s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: s.db.table('work_hosts')[0]!.id as string }, body: { paused: false }, vars: { authMethod: 'jwt' } })
+    expect(before.body.data.skipped).toEqual([expect.objectContaining({ name: 'code', reason: expect.stringMatching(/sandbox turned off/) })])
+    s.db.table('work_hosts')[0]!.unsandboxed_decision = 'allowed'
     const hostId = s.db.table('work_hosts')[0]!.id as string
     const res = await s.app.call('POST', '/v1/admin/work/hosts/:id/lanes', { params: { id: hostId }, body: { paused: false }, vars: { authMethod: 'jwt' } })
     expect(res.body.data.changed.map((l: { name: string }) => l.name)).toEqual(['code'])
@@ -1439,5 +1458,64 @@ describe('Ask for changes on a local worker', () => {
     const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
     await s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id: claim.id }, body: { outcome: 'failed', failureKind: 'infra' } })
     expect(s.db.table('work_queue').map((q) => [q.report_id, q.combined_report_ids, q.person_answer])).toEqual([[R(1), [R(2)], asked]])
+  })
+})
+
+// Release 8 (N25): code work without a sandbox needs its owner's audited decision.
+describe('POST /v1/admin/work/hosts/:id/unsandboxed', () => {
+  async function offMachine(roles: Record<string, string | null> = { [P1]: 'owner' }) {
+    const s = setup({ reports: [report(1, { severity: 'critical' })] }, roles)
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }], [], { sandbox: { state: 'off', detail: '' } }) })
+    const laneId = (hb.body.data.lanes as Array<{ id: string }>)[0]!.id
+    const host = s.db.table('work_hosts')[0]!
+    s.db.table('project_api_keys').push({ id: host.api_key_id, allowed_project_ids: [P1], is_active: true })
+    const decide = (body: unknown, userId = 'u1') => s.app.call('POST', '/v1/admin/work/hosts/:id/unsandboxed', { params: { id: host.id as string }, body, vars: { authMethod: 'jwt', userId } })
+    const audits = () => s.db.table('audit_logs').filter((a) => a.resource_type === 'work_host')
+    const claim = () => s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    return { ...s, host, decide, audits, claim }
+  }
+
+  it('without a decision the machine claims nothing; its owner allows it with a reason, audited first, and it claims', async () => {
+    const m = await offMachine()
+    expect((await m.claim()).body.data.claim).toBeNull()
+    const res = await m.decide({ allow: true, reason: 'Throwaway VM with no other keys' })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ unsandboxed: { decision: 'allowed', reason: 'Throwaway VM with no other keys' }, mayRunCode: true })
+    expect(m.host).toMatchObject({ unsandboxed_decision: 'allowed', unsandboxed_reason: 'Throwaway VM with no other keys', unsandboxed_decided_by: 'u1' })
+    expect(m.audits()).toEqual([expect.objectContaining({ project_id: P1, actor_id: 'u1', action: 'settings.updated', resource_id: m.host.id, metadata: expect.objectContaining({ setting: 'unsandboxed_code_work', decision: 'allowed', reason: 'Throwaway VM with no other keys' }) })])
+    expect((await m.claim()).body.data.claim.report.id).toBe(R(1))
+  })
+
+  it('refusing is recorded the same way and keeps captures only', async () => {
+    const m = await offMachine()
+    expect((await m.decide({ allow: false, reason: 'Not on this laptop' })).status).toBe(200)
+    expect(m.host.unsandboxed_decision).toBe('refused')
+    expect(m.audits()).toHaveLength(1)
+    expect((await m.claim()).body.data.claim).toBeNull()
+  })
+
+  it('needs a reason; another user, and an owner who is only a member of an app it serves, cannot decide', async () => {
+    const m = await offMachine()
+    expect((await m.decide({ allow: true })).status).toBe(400)
+    expect((await m.decide({ allow: true, reason: '   ' })).status).toBe(400)
+    expect((await m.decide({ allow: true, reason: 'x'.repeat(501) })).status).toBe(400)
+    expect((await m.decide({ allow: true, reason: 'mine now' }, 'u2')).status).toBe(404)
+    const member = await offMachine({ [P1]: 'member' })
+    const res = await member.decide({ allow: true, reason: 'my own machine' })
+    expect([res.status, res.body.error?.code]).toEqual([403, 'FORBIDDEN'])
+    for (const x of [m, member]) {
+      expect(x.host.unsandboxed_decision ?? null).toBeNull()
+      expect(x.audits()).toHaveLength(0)
+    }
+  })
+
+  it('no audit row, no change', async () => {
+    const m = await offMachine()
+    const from = m.db.from.bind(m.db)
+    ;(m.db as unknown as { from: unknown }).from = (table: string) =>
+      table === 'audit_logs' ? { insert: async () => ({ data: null, error: { code: '57P01', message: 'down' } }) } : from(table)
+    const res = await m.decide({ allow: true, reason: 'VM' })
+    expect([res.status, res.body.error?.code]).toEqual([503, 'AUDIT_UNAVAILABLE'])
+    expect(m.host.unsandboxed_decision ?? null).toBeNull()
   })
 })

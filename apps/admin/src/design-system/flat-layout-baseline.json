@@ -61,7 +61,6 @@
   "components/iterate/PdcaRunTable.tsx": 1,
   "components/journeys/JourneyCanvas.tsx": 1,
   "components/journeys/JourneyFindings.tsx": 1,
-  "components/Layout.tsx": 1,
   "components/lessons/LessonRuleRows.tsx": 1,
   "components/mcp/McpAccountKeysList.tsx": 1,
   "components/mcp/McpCatalogPanel.tsx": 2,

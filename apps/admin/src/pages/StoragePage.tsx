@@ -79,10 +79,11 @@ interface StorageUsageRow {
 
 /** Bucket state as a drawn mark: unknown is hollow "Not checked", never a ✓. */
 const HEALTH_STATUS: Record<StorageSetting['health_status'], { status: RunStatus; label: string }> = {
-  unknown: { status: 'idle', label: 'Not checked' },
+  // A bucket is a connection: ConnectionStatus' words (docs/DESIGN-SYSTEM.md).
+  unknown: { status: 'idle', label: 'Not checked yet' },
   healthy: { status: 'passed', label: 'Working' },
-  degraded: { status: 'waiting', label: 'Having trouble' },
-  failing: { status: 'failed', label: 'Failing' },
+  degraded: { status: 'waiting', label: 'Needs attention' },
+  failing: { status: 'failed', label: 'Needs attention' },
 }
 
 const PROVIDER_LABEL: Record<Provider, string> = {

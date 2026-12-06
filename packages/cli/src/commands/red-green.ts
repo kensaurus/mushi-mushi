@@ -57,7 +57,24 @@ interface Group {
 }
 
 type JsKind = 'vitest' | 'jest'
-type Runner = { kind: JsKind; bin: string; cwd: string } | { kind: 'node-test'; cwd: string }
+/**
+ * `pre`: the script's own arguments before its file list (`--import tsx --test`, `--tsconfig x
+ * --test`), kept so a TypeScript test runs under the loader its script names. `tsx`: the tsx
+ * CLI, when the script runs `tsx … --test`.
+ */
+type Runner = { kind: JsKind; bin: string; cwd: string } | { kind: 'node-test'; cwd: string; pre?: string[]; tsx?: string }
+
+/** The tsx CLI under node_modules from `dir` up to the worktree. */
+function tsxCli(wt: string, dir: string): string | null {
+  for (let d = dir; ; d = dirname(d)) {
+    const cli = join(d, 'node_modules/tsx/dist/cli.mjs')
+    if (existsSync(cli)) return cli
+    if (relative(wt, d) === '' || dirname(d) === d) return null
+  }
+}
+
+/** A TypeScript or JSX file plain `node --test` cannot load (it strips types from .ts only). */
+const NEEDS_LOADER = /\.[cm]?tsx$|\.jsx$/
 
 const RUNNER_BINS = [['vitest', 'node_modules/vitest/vitest.mjs'], ['jest', 'node_modules/jest/bin/jest.js']] as const
 
@@ -78,7 +95,7 @@ function jsRunner(wt: string, dir: string, only?: JsKind): { kind: JsKind; bin: 
  * `node --test` guard tests beside a vitest app names them in a script; the
  * package's main runner would not even pick them up.
  */
-function scriptRunner(wt: string, file: string): Runner | null {
+function scriptRunner(wt: string, file: string): Runner | 'unrunnable' | null {
   const abs = join(wt, file)
   for (let d = dirname(abs); ; d = dirname(d)) {
     const pkg = join(d, 'package.json')
@@ -95,7 +112,21 @@ function scriptRunner(wt: string, file: string): Runner | null {
         for (const segment of script.split(/&&|\|\||;/)) {
           const tokens = segment.trim().split(/\s+/).map((t) => t.replace(/^['"]|['"]$/g, '').replace(/^\.\//, '').replace(/\/$/, ''))
           if (!tokens.some((t) => t !== '' && (t === rel || rel.startsWith(`${t}/`)))) continue
-          if (/(^|\s)node(\.exe)?\s(.*\s)?--test(\s|=|$)/.test(segment)) return { kind: 'node-test', cwd: d }
+          // The script's own flags up to its first test path: a loader (--import tsx) or a
+          // tsconfig must stay, or a TypeScript test fails for a reason that is not the fix.
+          const firstPath = tokens.findIndex((t) => isTestFile(t) || t === rel || rel.startsWith(`${t}/`))
+          const flagsAfter = (i: number) => tokens.slice(i + 1, firstPath < 0 ? undefined : firstPath)
+          const nodeAt = tokens.findIndex((t) => t === 'node' || t === 'node.exe')
+          if (nodeAt >= 0 && /(^|\s)node(\.exe)?\s(.*\s)?--test(\s|=|$)/.test(segment)) {
+            const pre = flagsAfter(nodeAt)
+            return pre.length === 1 && pre[0] === '--test' ? { kind: 'node-test', cwd: d } : { kind: 'node-test', cwd: d, pre }
+          }
+          const tsxAt = tokens.findIndex((t) => t === 'tsx')
+          if (tsxAt >= 0 && /(^|\s)tsx\s(.*\s)?--test(\s|=|$)/.test(segment)) {
+            const cli = tsxCli(wt, d)
+            // Running it without tsx would fail for a reason that is not the fix: say no runner.
+            return cli ? { kind: 'node-test', cwd: d, pre: flagsAfter(tsxAt), tsx: cli } : 'unrunnable'
+          }
           for (const kind of ['vitest', 'jest'] as const) {
             if (!new RegExp(`\\b${kind}\\b`).test(segment)) continue
             const r = jsRunner(wt, d, kind)
@@ -106,6 +137,16 @@ function scriptRunner(wt: string, file: string): Runner | null {
     }
     if (relative(wt, d) === '' || dirname(d) === d) return null
   }
+}
+
+/**
+ * A node:test file no script names: plain `node --test`, or tsx for a .tsx/.jsx file (node
+ * cannot load those); null when that needs tsx and the package has none.
+ */
+function nodeTestFor(wt: string, dir: string, file: string): Runner | null {
+  if (!NEEDS_LOADER.test(file)) return { kind: 'node-test', cwd: dir }
+  const cli = tsxCli(wt, dir)
+  return cli ? { kind: 'node-test', cwd: dir, pre: ['--test'], tsx: cli } : null
 }
 
 /** A file written for Node's own runner (`import … from 'node:test'`). */
@@ -160,15 +201,17 @@ export function testCommands(wt: string, tests: readonly string[], node = proces
     }
     const dir = packageDir(wt, t)
     const found = jsRunner(wt, dir)
-    const runner: Runner | null =
-      scriptRunner(wt, t) ?? (importsNodeTest(join(wt, t)) ? { kind: 'node-test', cwd: dir } : found ? { ...found, cwd: dir } : null)
+    const fromScript = scriptRunner(wt, t)
+    if (fromScript === 'unrunnable') return null
+    const runner: Runner | null = fromScript ?? (importsNodeTest(join(wt, t)) ? nodeTestFor(wt, dir, t) : found ? { ...found, cwd: dir } : null)
     if (!runner) return null
-    const key = `${runner.kind}:${runner.cwd}`
+    const pre = runner.kind === 'node-test' ? runner.pre ?? ['--test'] : []
+    const key = `${runner.kind}:${runner.cwd}:${runner.kind === 'node-test' ? `${runner.tsx ?? 'node'} ${pre.join(' ')}` : ''}`
     const g = groups.get(key) ?? {
       cmd: node,
-      args: runner.kind === 'node-test' ? ['--test'] : runner.kind === 'vitest' ? [runner.bin, 'run'] : [runner.bin],
+      args: runner.kind === 'node-test' ? (runner.tsx ? [runner.tsx, ...pre] : pre) : runner.kind === 'vitest' ? [runner.bin, 'run'] : [runner.bin],
       cwd: runner.cwd,
-      label: runner.kind === 'node-test' ? 'node --test' : runner.kind === 'vitest' ? 'vitest run' : 'jest',
+      label: runner.kind === 'node-test' ? `${runner.tsx ? 'tsx' : 'node'} ${pre.join(' ')}` : runner.kind === 'vitest' ? 'vitest run' : 'jest',
       files: [],
     }
     g.files.push(relative(runner.cwd, join(wt, t)).replace(/\\/g, '/'))

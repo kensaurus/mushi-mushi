@@ -25,6 +25,8 @@ export type ExploreTopPriority =
   | 'error'
   | 'empty'
   | 'ready'
+  /** Some of the repository is indexed, or coverage was never measured (UW-IDX): never "ready". */
+  | 'partial'
   | 'stale'
 
 export interface ExploreStats {

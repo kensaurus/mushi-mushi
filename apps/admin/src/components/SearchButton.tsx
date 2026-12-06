@@ -31,8 +31,9 @@ export function SearchButton() {
       type="button"
       onClick={open}
       aria-label="Search"
-      // max-sm: 40 px on phones (28 px at 390 CSS px, live walk 2026-12-01); desktop unchanged.
-      className="inline-flex items-center justify-center gap-1.5 h-7 w-8 max-sm:h-10 max-sm:w-10 xl:w-auto xl:min-w-36 rounded-sm border border-edge-subtle bg-surface-raised/50 px-0 xl:px-2 text-xs text-fg-muted hover:text-fg hover:border-edge motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"
+      // max-sm: 40 px on phones (28 px at 390 CSS px, live walk 2026-12-01). No box (owner 2026-12-06):
+      // a borderless trigger like the rest of the header; the keycaps say it is search.
+      className="inline-flex items-center justify-center gap-1.5 h-7 w-8 max-sm:h-10 max-sm:w-10 xl:w-auto xl:min-w-36 xl:justify-start rounded-sm px-0 xl:px-2 text-xs text-fg-muted hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"
     >
       <svg
         viewBox="0 0 24 24"

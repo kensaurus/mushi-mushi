@@ -8,7 +8,10 @@
  *            - the digest hour and the time zone it (and quiet hours) use;
  *            - quiet hours: non-urgent alerts wait until they end;
  *            - escalation: an urgent alert nobody acknowledged gets one
- *              reply that mentions someone, after N minutes.
+ *              reply that mentions someone, after N minutes;
+ *            - comes back after it resolved: within the window it reopens its
+ *              own message instead of posting a new one (ADR 0120 pt 2; G1,
+ *              2026-12-06: the API took it, the console had no field).
  *          "Run a test incident" shows the rules working in the team's own
  *          Slack: one message, edited in place, then resolved.
  *
@@ -33,6 +36,19 @@ const ESCALATE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: '120', label: 'After 2 hours' },
 ]
 
+/** A resolved alert that happens again within this many minutes reopens its own message. */
+const REOPEN_OPTIONS: ReadonlyArray<{ value: number; label: string; words: string }> = [
+  { value: 0, label: 'Post a new message', words: '' },
+  { value: 60, label: 'Reopen its message within 1 hour', words: '1 hour' },
+  { value: 360, label: 'Reopen its message within 6 hours', words: '6 hours' },
+  { value: 1440, label: 'Reopen its message within 1 day', words: '1 day' },
+]
+
+/** "6 hours", or minutes for a window set outside the console. */
+function reopenWords(min: number): string {
+  return REOPEN_OPTIONS.find((o) => o.value === min)?.words || `${min} min`
+}
+
 /** "09:00". */
 function hh(h: number): string {
   return `${String(h).padStart(2, '0')}:00`
@@ -45,7 +61,10 @@ export function rulesSummary(r: Rules): string {
     r.warnDelivery === 'digest' ? `warnings in a digest at ${hh(r.digestHour)}` : 'warnings posted at once',
   ]
   if (r.quietStartHour != null && r.quietEndHour != null && r.quietStartHour !== r.quietEndHour) parts.push(`quiet ${hh(r.quietStartHour)}–${hh(r.quietEndHour)}`)
-  parts.push(r.escalateAfterMin ? `unacknowledged urgent alerts escalate after ${r.escalateAfterMin} min` : 'no escalation')
+  // G3 (2026-12-06): the line said when, not to whom.
+  const to = r.escalateTo === 'channel' ? '@channel' : r.escalateTo && r.escalateTo !== 'here' ? 'a person' : '@here'
+  parts.push(r.escalateAfterMin ? `unacknowledged urgent alerts escalate to ${to} after ${r.escalateAfterMin} min` : 'no escalation')
+  parts.push(r.reopenWindowMin > 0 ? `an alert back within ${reopenWords(r.reopenWindowMin)} of resolving reopens its message` : 'an alert that comes back is a new message')
   return `${parts.join(' · ')} (${r.timezone})`
 }
 
@@ -174,6 +193,22 @@ export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules
             <option value="member">A person…</option>
           </SelectField>
         </div>
+        <SelectField
+          label="When a resolved alert happens again"
+          value={String(draft.reopenWindowMin)}
+          onChange={(e) => set('reopenWindowMin', Number(e.target.value))}
+          disabled={disabled}
+          data-testid="ops-reopen-window"
+        >
+          {REOPEN_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+          {!REOPEN_OPTIONS.some((o) => o.value === draft.reopenWindowMin) && (
+            <option value={draft.reopenWindowMin}>Reopen its message within {draft.reopenWindowMin} min</option>
+          )}
+        </SelectField>
         {escalateTarget === 'member' && draft.escalateAfterMin != null && (
           <Input
             label="Their Slack member id"

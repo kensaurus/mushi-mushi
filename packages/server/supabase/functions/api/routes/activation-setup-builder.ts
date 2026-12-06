@@ -11,6 +11,7 @@ import type { getServiceClient } from '../../_shared/db.ts';
 import { ownedProjectIds } from '../shared.ts';
 import { loadProjectSetupSignals, type ProjectSetupSignals } from '../../_shared/setup-signals.ts';
 import { evaluateSetupSteps, requiredSetupProgress, type EvaluatedSetupStep } from '../../_shared/setup-steps.ts';
+import { revokedKeyInUse } from '../../_shared/revoked-key.ts';
 
 export const SetupResponseSchema = {
   async parseAsync<T>(value: T): Promise<T> {
@@ -30,6 +31,8 @@ interface SdkDiagnostic {
   last_sdk_user_agent: string | null;
   last_sdk_endpoint_host: string | null;
   last_sdk_key_label: string | null;
+  /** UW-KEY: when the app last sent a revoked SDK key, if that is news (revokedKeyInUse). */
+  revoked_key_seen_at: string | null;
 }
 
 /** One project's checklist. Exported for the step-list agreement test. */
@@ -60,6 +63,7 @@ export function buildSetupProject(
               last_sdk_user_agent: heartbeat?.last_seen_user_agent ?? null,
               last_sdk_endpoint_host: heartbeat?.last_seen_endpoint_host ?? null,
               last_sdk_key_label: heartbeat?.key_label ?? null,
+              revoked_key_seen_at: revokedKeyInUse({ revokedSeenAt: sig?.revokedKeySeenAt, lastSeenAt: heartbeat?.last_seen_at, now: Date.now() }),
             },
           }
         : step,

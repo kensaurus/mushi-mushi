@@ -1776,32 +1776,35 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     } else {
       const code = result.error?.code ?? '';
       const isRateLimited = code === 'HTTP_429' || code.includes('RATE_LIMIT');
-      const isAuth =
+      // A revoked or changed key (UW-KEY): the report is kept in the offline queue, which retries
+      // with a growing wait until the page has a valid key. It used to be dropped and shown as a
+      // quota or billing problem.
+      // Every server key error (INVALID_API_KEY, MISSING_API_KEY) is a 401.
+      const isKeyRejected =
+        result.error?.status === 401 ||
         code === 'HTTP_401' ||
-        code.includes('UNAUTHORIZED') ||
-        code.includes('INVALID_API_KEY') ||
-        code.includes('MISSING_API_KEY');
+        code.includes('INVALID_API_KEY');
       const isQuota =
         code === 'HTTP_403' ||
         code.includes('QUOTA') ||
         code.includes('FORBIDDEN') ||
         code === 'feature_not_in_plan';
-      if (isAuth || isQuota) {
+      if (isKeyRejected || (isRateLimited && !isQuota)) {
+        log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
+        await offlineQueue.enqueue(finalReport);
+        emit('report:failed', { reportId: finalReport.id, error: result.error });
+        pendingScreenshot = null;
+        pendingElement = null;
+        pendingProactiveTrigger = null;
+        return { reportId: null, queuedOffline: true, failureKind: isKeyRejected ? 'key_rejected' : 'rate_limited' };
+      }
+      if (isQuota) {
         log.warn('Report rejected — credentials/quota', { reportId: finalReport.id, error: result.error });
         emit('report:failed', { reportId: finalReport.id, error: result.error });
         pendingScreenshot = null;
         pendingElement = null;
         pendingProactiveTrigger = null;
         return { reportId: null, queuedOffline: false, failureKind: 'quota' };
-      }
-      if (isRateLimited) {
-        log.warn('Report rate-limited — queued for retry', { reportId: finalReport.id, error: result.error });
-        await offlineQueue.enqueue(finalReport);
-        emit('report:failed', { reportId: finalReport.id, error: result.error });
-        pendingScreenshot = null;
-        pendingElement = null;
-        pendingProactiveTrigger = null;
-        return { reportId: null, queuedOffline: true, failureKind: 'rate_limited' };
       }
       log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
       await offlineQueue.enqueue(finalReport);

@@ -30,6 +30,10 @@ export function AutofixModePanel() {
   const projectId = useActiveProjectId()
   const toast = useToast()
   const [mode, setMode] = useState<AutofixMode | null>(null)
+  // P-AF1 (2026-12-05 live on glot): an app nobody set has no stored position. It used to show the
+  // position Mushi falls back to as if chosen, and a click on it did nothing. Now nothing is
+  // selected, the row says so, and a click on any position saves it.
+  const [chosen, setChosen] = useState(false)
   const [canChange, setCanChange] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -41,6 +45,7 @@ export function AutofixModePanel() {
     // An older server sends only the switch. A position nobody chose is the safe one (ADR 0121):
     // on means "when I ask", never "on their own".
     setMode(isAutofixMode(m) ? m : res.data.autofix_enabled ? 'on_request' : 'diagnose_only')
+    setChosen(isAutofixMode(m))
     setCanChange(res.data.can_toggle === true)
   }, [projectId])
 
@@ -49,9 +54,11 @@ export function AutofixModePanel() {
   }, [load])
 
   async function choose(next: AutofixMode) {
-    if (!projectId || saving || next === mode) return
+    if (!projectId || saving || (chosen && next === mode)) return
     const previous = mode
+    const wasChosen = chosen
     setMode(next)
+    setChosen(true)
     setSaving(true)
     const res = await apiFetch(`/v1/admin/projects/${projectId}/autofix/toggle`, {
       method: 'POST',
@@ -60,6 +67,7 @@ export function AutofixModePanel() {
     setSaving(false)
     if (!res.ok) {
       setMode(previous)
+      setChosen(wasChosen)
       toast.error('Not saved', res.error?.code === 'FORBIDDEN' ? 'Only a project owner or admin can change this.' : res.error?.message)
       return
     }
@@ -70,15 +78,25 @@ export function AutofixModePanel() {
 
   return (
     <SettingsList id="autofix-mode" title="Fixes" description="Nothing merges without you, in any setting.">
-      <SettingsRow title="What Mushi Mushi does with a bug" purpose={autofixModeHelp(mode)}>
+      <SettingsRow
+        title="What Mushi Mushi does with a bug"
+        purpose={chosen ? autofixModeHelp(mode) : 'Not chosen yet.'}
+      >
         <SegmentedControl<AutofixMode>
           ariaLabel="What Mushi Mushi does with a bug"
-          value={mode}
+          // Nothing selected until a position is stored (no option matches '').
+          value={chosen ? mode : ('' as AutofixMode)}
           options={AUTOFIX_MODE_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
           onChange={(next) => void choose(next)}
           disabled={!canChange || saving}
           wrap
         />
+        {!chosen && (
+          <p className="text-xs text-fg-muted" data-testid="autofix-not-chosen">
+            Until you pick, Mushi Mushi works as &ldquo;{AUTOFIX_MODE_OPTIONS.find((o) => o.id === mode)!.label}&rdquo;:{' '}
+            {autofixModeHelp(mode)}
+          </p>
+        )}
         {!canChange && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}
       </SettingsRow>
     </SettingsList>

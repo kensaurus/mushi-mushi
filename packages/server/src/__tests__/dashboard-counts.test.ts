@@ -71,9 +71,10 @@ function report(i: number, p: Partial<Row>): Row {
     description: null,
     created_at: iso(DAY),
     judge_evaluated_at: '2026-10-01T00:00:00Z',
-    // NOT NULL in prod; the judge-eligible count also needs classifier output.
+    // NOT NULL in prod; the judge-eligible count also needs Stage 2's diagnosis (F-J1).
     reporter_token_hash: `rk1_${i}`,
     stage1_classification: { category: 'bug' },
+    stage2_analysis: { component: 'Checkout' },
     ...p,
   }
 }
@@ -414,7 +415,9 @@ describe('/v1/admin/dashboard', () => {
       report(3, { status: 'classified' }),
       report(4, { status: 'new', judge_evaluated_at: null }),
       // A cron-filed notice the classifier never labelled: nothing to grade.
-      report(5, { status: 'classified', judge_evaluated_at: null, reporter_token_hash: 'cron:library-modernizer', stage1_classification: null }),
+      report(5, { status: 'classified', judge_evaluated_at: null, reporter_token_hash: 'cron:library-modernizer', stage1_classification: null, stage2_analysis: null }),
+      // A Stage 1 label alone: the judge has no component or steps to grade (F-J1).
+      report(6, { status: 'classified', judge_evaluated_at: null, stage2_analysis: null }),
     ])
     const { body } = await get('/v1/admin/dashboard')
     const check = body.data.pdcaStages.find((s: { id: string }) => s.id === 'check')

@@ -203,7 +203,7 @@ export function diagnoseKey(
   if (age < SDK_HEALTHY_MS) {
     return {
       status: 'healthy',
-      label: 'Healthy',
+      label: 'Working',
       description: 'SDK is authenticating against this backend.',
     }
   }

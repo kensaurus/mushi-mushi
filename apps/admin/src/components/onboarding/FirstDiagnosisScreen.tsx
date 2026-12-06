@@ -6,8 +6,9 @@
  *          test-report endpoint, the screen polls the report row until the
  *          classifier has written a diagnosis, then renders it inline
  *          (title, severity, summary, root cause, link to the full report).
- *          Once the aha has landed we show the SDK install snippet and the
- *          Cursor MCP connect button underneath, plus the tour trigger.
+ *          Once the aha has landed we show ONE next step, the SDK install
+ *          snippet, plus the tour trigger. GitHub and the Cursor MCP connect
+ *          button wait for the first real report (P1.2, 2026-12-06).
  *
  *          `FirstDiagnosisInline` is the compact variant the Overview and
  *          Reports empty states embed — same machine, no install block.
@@ -301,6 +302,13 @@ interface FirstDiagnosisScreenProps {
   onDiagnosed?: (reportId: string) => void
   /** The four setup steps the sidebar and Home count, so this screen says the same number. */
   setupProgress?: { done: number; total: number }
+  /**
+   * A real report has arrived (setup step `first_report_received`, which skips the console's test
+   * report). Until then the screen asks for ONE next step, the report button; GitHub and Cursor
+   * wait (adoption research P1.2, 2026-12-06: 0 outside teams ever went live, and the drop is at
+   * install, so three asks at once cost the one that matters).
+   */
+  hasRealReport?: boolean
 }
 
 export function FirstDiagnosisScreen({
@@ -310,6 +318,7 @@ export function FirstDiagnosisScreen({
   apiKey,
   onDiagnosed,
   setupProgress,
+  hasRealReport = false,
 }: FirstDiagnosisScreenProps) {
   const { state, send, keepWaiting, retryConnection } = useFirstDiagnosis({
     projectId,
@@ -323,6 +332,9 @@ export function FirstDiagnosisScreen({
   // repository picker can take the grant, even before a diagnosis this visit.
   const [githubReturn] = useState(() => isReturningFromGithub(projectId))
   const installVisible = diagnosed || showInstall || githubReturn
+  // GitHub and Cursor come after the first real report; a return from GitHub's connect flow keeps
+  // its card so the repository picker can take the grant.
+  const connectVisible = hasRealReport || githubReturn
 
   return (
     <div className="space-y-4" data-testid="onboarding-first-diagnosis">
@@ -333,7 +345,7 @@ export function FirstDiagnosisScreen({
               {setupProgressLabel(setupProgress)}
             </SignalChip>
           ) : null}
-          <h2 className={`${setupProgress ? 'mt-1.5 ' : ''}text-base font-semibold text-fg`}>See your first diagnosis</h2>
+          <h2 className={`${setupProgress ? 'mt-1.5 ' : ''}text-base font-semibold text-fg`}>See a sample diagnosis</h2>
           <ContainedBlock tone="muted" className="mt-2">
             <p className="text-xs leading-relaxed text-fg-muted">
               See what Mushi Mushi gives you for each bug: a sample report for{' '}
@@ -414,9 +426,16 @@ export function FirstDiagnosisScreen({
             />
           </Card>
 
-          <GitHubConnectCard projectId={projectId} returnTo="onboarding" />
+          {!connectVisible && (
+            <p className="px-1 text-xs text-fg-muted" data-testid="onboarding-after-first-report">
+              After your first real report arrives, connect GitHub and your editor here so fixes can reach your code.
+            </p>
+          )}
 
-          <Card className="p-4 space-y-3">
+          {connectVisible && <GitHubConnectCard projectId={projectId} returnTo="onboarding" />}
+
+          {connectVisible && (
+          <Card className="p-4 space-y-3" data-testid="onboarding-cursor-card">
             <div>
               <h3 className="text-sm font-semibold text-fg">Pull fixes into your editor</h3>
               <p className="mt-0.5 text-xs text-fg-muted">
@@ -438,6 +457,7 @@ export function FirstDiagnosisScreen({
               <CodeValue value={CURSOR_SETUP_COMMAND} inline />
             </div>
           </Card>
+          )}
         </>
       )}
     </div>

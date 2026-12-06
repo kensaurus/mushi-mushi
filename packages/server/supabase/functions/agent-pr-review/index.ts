@@ -729,6 +729,20 @@ function reportContext(report: Record<string, unknown> | null) {
   }
 }
 
+/**
+ * The other reports of a combined fix whose lead is `leadAttemptId` (ADR 0111), oldest first.
+ * Empty for a single fix, or when the read fails (the review then judges the lead alone).
+ */
+export async function memberReports(db: SupabaseClient, leadAttemptId: string): Promise<Array<{ id: string; report: Record<string, unknown> | null }>> {
+  const { data: kids, error } = await db.from('fix_attempts').select('report_id, created_at').eq('combined_into', leadAttemptId).order('created_at', { ascending: true })
+  if (error) return []
+  const ids = [...new Set((Array.isArray(kids) ? (kids as Array<{ report_id: string | null }>) : []).map((k) => k.report_id).filter((x): x is string => !!x))].slice(0, 20)
+  if (!ids.length) return []
+  const { data: rows } = await db.from('reports').select(REPORT_COLUMNS).in('id', ids)
+  const byId = new Map((Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []).map((r) => [String(r.id), r]))
+  return ids.map((id) => ({ id, report: reportForModel(byId.get(id) ?? null) }))
+}
+
 export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewDeps = {}): Promise<ReviewOutcome> {
   const now = deps.now?.() ?? new Date()
   const nowIso = now.toISOString()
@@ -826,8 +840,11 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).maybeSingle()
     report = reportForModel((data as Record<string, unknown> | null) ?? null)
   }
+  // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.
+  const members = await memberReports(db, attempt.id)
   const prompt = buildReviewPrompt({
     report: reportContext(report),
+    otherReports: members.map((m) => reportContext(m.report)),
     pr: {
       title: details.title ?? null,
       body: details.body ?? null,
@@ -896,6 +913,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     diffTruncated: diff.truncated,
     sourceOmitted: diff.sourceOmitted.length > 0,
     fileListIncomplete: diff.fileListIncomplete,
+    ...(members.length && attempt.report_id ? { memberReportIds: [attempt.report_id, ...members.map((m) => m.id)] } : {}),
   })
   const model = servedModel(result, reviewModel)
   // The summary a person reads: chat wrapper stripped, AI tells counted and
@@ -907,7 +925,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   const tokens = extractLlmUsage(result)
   const cost = (await priceLlmCall({ model, inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens })).costUsd
 
-  const { data: saved, error: saveErr } = await ownWrite({
+  const savedFields = {
     status: 'completed',
     run_id: null,
     verdict: review.verdict,
@@ -944,7 +962,12 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     cost_usd: cost === null ? null : Math.round(cost * 10_000) / 10_000,
     reviewed_at: nowIso,
     completed_at: nowIso,
-  })
+  }
+  let write = await ownWrite({ ...savedFields, members: review.members })
+  // A database before 20261207150200 has no members column: keep the verdict, drop the detail.
+  const missingMembers = (e: { code?: string; message?: string } | null) => !!e && /members/.test(e.message ?? '') && /42703|PGRST204|column/.test(`${e.code ?? ''} ${e.message ?? ''}`)
+  if (missingMembers(write.error)) write = await ownWrite(savedFields)
+  const { data: saved, error: saveErr } = write
   if (saveErr) throw new Error(`review save failed: ${saveErr.message}`)
   // A re-queue (new push, re-run) or a newer run took the row: this verdict is
   // about a commit nobody is merging any more. Drop it; the next run decides.

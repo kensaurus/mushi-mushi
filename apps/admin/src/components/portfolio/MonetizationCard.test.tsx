@@ -77,14 +77,14 @@ describe('monetization labels', () => {
     expect(productState({ id: 'a', storeIdentifier: 'a', platform: 'Android', storeState: 'ACTIVE' }).tone).toBe('ok')
   })
 
-  it('an app with an unchecked rule is "partly checked", never "every check passed"', () => {
-    expect(appSummary({ rules: [{ ruleId: 'x', state: 'ok', reason: '' }, { ruleId: 'y', state: 'unknown', reason: '' }], findings: [] }).text).toBe('Partly checked')
+  it('an app with an unchecked rule is "not checked", never "every check passed"', () => {
+    expect(appSummary({ rules: [{ ruleId: 'x', state: 'ok', reason: '' }, { ruleId: 'y', state: 'unknown', reason: '' }], findings: [] }).text).toBe('Not checked')
     expect(appSummary({ rules: [{ ruleId: 'x', state: 'ok', reason: '' }], findings: [] }).text).toBe('Every check passed')
     // A planned rule never ran: not "Every check passed" but how many of them were checked.
     const three = ['x', 'y', 'z'].map((ruleId) => ({ ruleId, state: 'ok' as const, reason: '' }))
     expect(appSummary({ rules: three, findings: [] }, ['monetization_billing_library_outdated'])).toEqual({ text: '3 of 4 checked', tone: 'neutral' })
     expect(appStatus({ rules: three, findings: [] }, ['monetization_billing_library_outdated']).status).toBe('idle')
-    expect(appSummary({ rules: [], findings: [] }).text).toBe('Partly checked')
+    expect(appSummary({ rules: [], findings: [] }).text).toBe('Not checked')
     expect(appSummary({ rules: [{ ruleId: 'x', state: 'error', reason: '' }], findings: [] }).tone).toBe('danger')
   })
 })
@@ -142,7 +142,7 @@ describe('payments signals', () => {
     expect(productStatus({ platform: 'Android', storeState: null })).toBe('idle')
     expect(appStatus({ rules: [{ ruleId: 'x', state: 'ok', reason: '' }], findings: [] })).toEqual({ status: 'passed', label: 'Every check passed' })
     // Not fully checked is grey, never amber; products waiting in review are a warning (amber), not a failure.
-    expect(appStatus({ rules: [{ ruleId: 'x', state: 'unknown', reason: '' }], findings: [] })).toEqual({ status: 'idle', label: 'Partly checked' })
+    expect(appStatus({ rules: [{ ruleId: 'x', state: 'unknown', reason: '' }], findings: [] })).toEqual({ status: 'idle', label: 'Not checked' })
     // Round 3: products only waiting on the store's review say so, not "to fix".
     expect(appStatus({ rules: [], findings: [unready('a'), unready('b'), unready('c')] })).toEqual({ status: 'waiting', label: '3 in review' })
     expect(appStatus({ rules: [], findings: [unready('a'), unready('b', 'MISSING_METADATA')] })).toEqual({ status: 'waiting', label: '2 to fix' })

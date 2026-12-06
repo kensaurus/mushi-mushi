@@ -29,8 +29,9 @@ describe('summarizeScheduledJobs', () => {
     ]
     const s = summarizeScheduledJobs(rows)
     expect({ ok: s.ok, total: s.total, failed: s.failed }).toEqual({ ok: 75, total: 79, failed: 1 })
-    expect(s.failing).toEqual(['fix-verifier'])
-    expect(s.overdue).toEqual(['vuln-watch'])
+    // A run with no answer failed its last run; it is not "overdue" (R6-CRON, 2026-12-06).
+    expect(s.failing).toEqual(['fix-verifier', 'vuln-watch'])
+    expect(s.overdue).toEqual([])
     expect(s.neverRun).toEqual(['new-job'])
   })
 
@@ -39,6 +40,14 @@ describe('summarizeScheduledJobs', () => {
     expect(s.marks).toEqual([{ job: 'b', tone: 'danger', label: 'Needs you: The last run failed' }])
     const many = summarizeScheduledJobs(Array.from({ length: 12 }, (_, i) => row(`j${i}`, 'Needs you', 'warn')))
     expect(many.marks).toHaveLength(8)
+  })
+
+  it('only a job past its schedule is overdue', () => {
+    const late = { ...row('library-modernizer', 'Needs you', 'warn', 'Last ran 3 weeks ago; it runs every 1 week'), late: true }
+    const s = summarizeScheduledJobs([late, row('operator-digest', 'Needs you', 'warn', 'No answer within the time limit')])
+    expect(s.overdue).toEqual(['library-modernizer'])
+    expect(s.failing).toEqual(['operator-digest'])
+    expect(s.failed).toBe(0)
   })
 
   it('all OK: N of N, no marks', () => {

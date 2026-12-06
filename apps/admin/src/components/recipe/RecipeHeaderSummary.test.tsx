@@ -119,13 +119,13 @@ describe('RecipeHeaderSummary overall with risk checks', () => {
     expect(mark.textContent).toBe('Error')
     expect(mark.className).toContain('text-danger-foreground')
     expect(host.textContent).toContain('Risk checks')
-    expect(host.textContent).not.toContain('Needs attention')
+    expect(host.textContent).not.toContain('Needs you')
   })
 
   it('keeps the box chip when the risk checks are no worse, and names both', () => {
     draw({ tone: 'warn', label: 'Warning' })
     expect(host.querySelector('[data-testid="recipe-overall-risk"]')).toBeNull()
-    expect(host.textContent).toContain('Needs attention')
+    expect(host.textContent).toContain('Needs you')
     expect(host.textContent).toContain('Risk checks, Automated checks')
   })
 

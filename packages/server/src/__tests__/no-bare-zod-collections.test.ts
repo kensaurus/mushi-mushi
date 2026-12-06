@@ -39,7 +39,7 @@ const LLM_OUTPUT_ONLY: Record<string, { sites: number; why: string }> = {
   // stage2Schema: classify-report's stage-2 output.
   '_shared/classify-stage2-schema.ts': { sites: 2, why: 'classification output from the model' },
   // agentPrReviewSchema: agent-pr-review and fix-verifier review output.
-  '_shared/fix-review.ts': { sites: 2, why: 'PR review output from the model' },
+  '_shared/fix-review.ts': { sites: 3, why: 'PR review output from the model (findings, removed behaviour, per-report results), clipped by normalizeReview' },
   // fixSchema: fix-worker's structured fix output.
   '_shared/fix-schema.ts': { sites: 2, why: 'fix output from the model' },
   // visionAnalysisSchema: visual_issues and visible_text_in_image of classify-report's vision pass.

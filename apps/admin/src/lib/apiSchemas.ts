@@ -49,6 +49,8 @@ const SetupStepDiagnosticSchema = z
     last_sdk_origin: z.string().nullable(),
     last_sdk_user_agent: z.string().nullable(),
     last_sdk_endpoint_host: z.string().nullable(),
+    /** UW-KEY: the app still sends a revoked key (a server before 2026-12-06 omits it). */
+    revoked_key_seen_at: z.string().nullable().optional(),
   })
   .passthrough()
 const SetupStepSchema = z

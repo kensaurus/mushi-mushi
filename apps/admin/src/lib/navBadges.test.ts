@@ -8,7 +8,6 @@
  * `dashboard` stays the default even when `/health` does not list it.
  */
 
-import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { navSlicesForPaths, renderNavBadge } from './navBadges'
 import { keepMissingSlices, type NavCounts } from './useNavCounts'
@@ -57,11 +56,13 @@ describe('Settings badge stays put (owner walkthrough, 2026-11-17)', () => {
   const base = { ready: true, slices: EMPTY_NAV_STAT_SLICES } as unknown as NavCounts
   const failing = { byokKeysFailing: 1, byokKeysUntested: 0, byokKeysExpiring: 0 } as unknown as NavCounts['slices']['settings']
 
-  it('holds the badge place with a skeleton before the first load', () => {
-    const el = renderNavBadge('/settings', { ...base, ready: false }, { openCriticalBugs: 0 }) as ReactElement<{ 'data-testid'?: string }>
-    expect(el?.props['data-testid']).toBe('nav-badge-skeleton')
-    // A path with no slice-backed badge shows nothing while loading.
+  // Lead 2026-12-06 (owner's header review): grey skeleton pills beside nav labels read as slop. No
+  // badge element exists until its count does; once known, the badge shows.
+  it('shows nothing before the first load, and the badge once its count is known', () => {
+    expect(renderNavBadge('/settings', { ...base, ready: false }, { openCriticalBugs: 0 })).toBeNull()
     expect(renderNavBadge('/inbox', { ...base, ready: false }, { openCriticalBugs: 0 })).toBeNull()
+    const loaded = { ...base, slices: { ...EMPTY_NAV_STAT_SLICES, settings: failing } } as NavCounts
+    expect(renderNavBadge('/settings', loaded, { openCriticalBugs: 0 })).not.toBeNull()
   })
 
   it('a load for the same app that lacks the settings slice keeps its last value', () => {

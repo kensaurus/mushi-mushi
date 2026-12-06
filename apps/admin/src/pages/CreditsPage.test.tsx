@@ -408,7 +408,7 @@ describe('skill runs on /credits', () => {
     })
     const start = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Start skill run')!
     await act(async () => start.click())
-    expect(state.calls).toContainEqual({ path: '/v1/admin/projects/p3/skill-runs', method: 'POST', body: { skillSlug: 'audit-responsive', scope: 'the chat screens', rounds: 3, autoMerge: true } })
+    expect(state.calls).toContainEqual({ path: '/v1/admin/projects/p3/skill-runs', method: 'POST', body: { skillSlug: 'audit-responsive', scope: 'the chat screens', rounds: 3, autoMerge: false } })
   })
 })
 

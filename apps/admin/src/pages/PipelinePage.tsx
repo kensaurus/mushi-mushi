@@ -48,7 +48,7 @@ import { useToast } from '../lib/toast'
 import { FunnelLegend, PipelineFunnel } from '../components/pipeline/PipelineFunnel'
 import { PipelineGroups, isClosingAction, sectionOf, sectionRun } from '../components/pipeline/PipelineGroups'
 import { PipelineSkeleton } from '../components/pipeline/PipelineSkeleton'
-import { PipelineActionDialog, type PendingAction } from '../components/pipeline/PipelineActionDialog'
+import { PipelineActionDialog, type CloseListItem, type PendingAction } from '../components/pipeline/PipelineActionDialog'
 import { TrainHistory } from '../components/pipeline/TrainHistory'
 import { FixOpeners } from '../components/pipeline/FixOpeners'
 import { WorkersPanel } from '../components/pipeline/WorkersPanel'
@@ -145,6 +145,14 @@ export function PipelinePage() {
 
   const projectNames = useMemo(() => new Map((data?.projects ?? []).map((p) => [p.id, p.name])), [data])
   const stages = data?.stages ?? []
+  // A bulk Close PR lists every pull request it closes (PipelineActionDialog).
+  const closeList = useMemo<CloseListItem[]>(() => {
+    const seen = new Map<string, CloseListItem>()
+    for (const s of data?.stages ?? []) for (const g of s.groups) for (const i of g.items) {
+      if (!seen.has(i.id)) seen.set(i.id, { id: i.id, app: projectNames.get(i.projectId) ?? null, title: i.title, prUrl: i.prUrl, prNumber: i.prNumber })
+    }
+    return [...seen.values()]
+  }, [data, projectNames])
   // Every stuck group (lib/pipelineSignals.ts needsYouCount), the backlog "triaged over 3
   // days ago, no fix started" included. It counts pipeline ITEMS (PRs and reports), so it is
   // "Stuck", never "Need you": that name is the Fixes queue's bug count, and "Need you 77"
@@ -268,7 +276,7 @@ export function PipelinePage() {
   })
 
   const confirmAction = useCallback(
-    async (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean }) => {
+    async (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean; foldedInto?: string }) => {
       if (!pending) return
       const { action, key } = pending
       setBusyKey(key)
@@ -632,7 +640,7 @@ export function PipelinePage() {
       )}
 
       {pending && (
-        <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r, n, o) => void confirmAction(r, n, o)} onCancel={() => setPending(null)} />
+        <PipelineActionDialog pending={pending.action} busy={busyKey != null} closeList={closeList} onConfirm={(r, n, o) => void confirmAction(r, n, o)} onCancel={() => setPending(null)} />
       )}
       {trainAsk && (
         <ConfirmDialog

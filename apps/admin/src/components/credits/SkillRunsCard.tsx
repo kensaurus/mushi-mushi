@@ -6,8 +6,9 @@
  *          starts on the open app (?project= or the stored app) and still
  *          lists every app, so a run is not filed on whichever app is first.
  *          Each round is a pull request that AI reviews; with "merge each
- *          round when ready" an approved round goes to the merge queue, and
- *          the next round builds on it. "Run on" can pick one of your local
+ *          round when ready" (off until you turn it on) an approved round goes
+ *          to the merge queue; otherwise each round waits for you to merge it.
+ *          Either way the next round builds on the merged one. "Run on" can pick one of your local
  *          worker lanes for the app instead of the cloud (ADR 0042
  *          amendment): its rounds then wait in that lane's queue. Below,
  *          every run of the team with where it is.
@@ -59,7 +60,9 @@ export function SkillRunsCard({ projects }: Props) {
   const [skillSlug, setSkillSlug] = useState('audit-accessibility')
   const [scope, setScope] = useState('')
   const [rounds, setRounds] = useState(3)
-  const [autoMerge, setAutoMerge] = useState(true)
+  // Off until a person turns it on: a merge lands code on the app's main branch (consistency pass 2026-12-06).
+  // Off, each round waits for you to merge its pull request, then the next round starts.
+  const [autoMerge, setAutoMerge] = useState(false)
   const [busy, setBusy] = useState(false)
   // The same read as LocalWorkerModels on this page: one request for both.
   const lanesPage = usePageData<WorkLanesData>(LANES_PATH, { scope: 'enumeration' })

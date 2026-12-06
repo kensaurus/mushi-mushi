@@ -29,6 +29,7 @@ import { ACTIVE_ORG_QUERY_PARAM, getActiveOrgIdSnapshot, setActiveOrgIdSnapshot,
 import {
   PROJECT_DIRECTORY_PATH,
   TEAM_AUTO_SWITCH_EVENT,
+  claimSwitchAnnouncement,
   claimStaleLinkRecovery,
   lastTeamProject,
   listBelongsToTeam,
@@ -186,7 +187,10 @@ export function ProjectSwitcher() {
         },
         { replace: true },
       )
-      toast.info(`Switched to team ${detail.teamName}`, 'The app in this link belongs to that team.')
+      // One toast per switch: a repeat of the same switch (another tab handing the team back) is not news.
+      if (claimSwitchAnnouncement(detail)) {
+        toast.info(`Switched to team ${detail.teamName}`, 'The app in this link belongs to that team.')
+      }
     }
     window.addEventListener(TEAM_AUTO_SWITCH_EVENT, onAutoSwitch)
     return () => window.removeEventListener(TEAM_AUTO_SWITCH_EVENT, onAutoSwitch)

@@ -37,7 +37,7 @@ inputs:
     required: false
     default: 'true'
   commit-sha:
-    description: 'For command=gates and spec-drift: commit SHA the gates run against. Defaults to GITHUB_SHA.'
+    description: 'For command=gates and spec-drift: commit SHA the gates run against. Defaults to GITHUB_SHA; for spec-drift on a pull request, the pull request head SHA.'
     required: false
   pr-number:
     description: 'For command=gates and spec-drift: pull-request number, used to scope findings on the admin UI.'

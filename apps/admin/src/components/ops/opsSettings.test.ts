@@ -57,9 +57,14 @@ describe('alert rules summary (ADR 0120)', () => {
     reopenWindowMin: 360,
   }
   it('says in one line what reaches Slack and when', () => {
-    expect(rulesSummary(rules)).toBe('one release message per app per day · warnings in a digest at 09:00 · no escalation (Asia/Tokyo)')
-    expect(rulesSummary({ ...rules, releaseMode: 'each', warnDelivery: 'post', quietStartHour: 22, quietEndHour: 7, escalateAfterMin: 30 })).toBe(
-      'one message per release · warnings posted at once · quiet 22:00–07:00 · unacknowledged urgent alerts escalate after 30 min (Asia/Tokyo)',
+    expect(rulesSummary(rules)).toBe(
+      'one release message per app per day · warnings in a digest at 09:00 · no escalation · an alert back within 6 hours of resolving reopens its message (Asia/Tokyo)',
     )
+    expect(rulesSummary({ ...rules, releaseMode: 'each', warnDelivery: 'post', quietStartHour: 22, quietEndHour: 7, escalateAfterMin: 30, reopenWindowMin: 0 })).toBe(
+      'one message per release · warnings posted at once · quiet 22:00–07:00 · unacknowledged urgent alerts escalate to @here after 30 min · an alert that comes back is a new message (Asia/Tokyo)',
+    )
+    expect(rulesSummary({ ...rules, escalateAfterMin: 15, escalateTo: 'channel' })).toContain('escalate to @channel after 15 min')
+    expect(rulesSummary({ ...rules, escalateAfterMin: 15, escalateTo: 'U0123ABCD' })).toContain('escalate to a person after 15 min')
+    expect(rulesSummary({ ...rules, reopenWindowMin: 90 })).toContain('within 90 min of resolving')
   })
 })

@@ -311,7 +311,7 @@ export interface WidgetSubmitOutcome {
    * `blocked` and `throttled` mean the report was NOT sent: the widget keeps
    * the reporter's text and says so instead of showing a receipt.
    */
-  failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'permanent' | 'blocked' | 'throttled';
+  failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'key_rejected' | 'permanent' | 'blocked' | 'throttled';
   /** The report went through but its screenshot had to be shed (couldn't
    *  compress under the wire budget, or the server said PAYLOAD_TOO_LARGE).
    *  The success receipt says so instead of implying the image landed. */

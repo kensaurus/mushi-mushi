@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 260
+Pages: 261
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -4733,6 +4733,9 @@ nobody asked for. Before you merge one, Mushi Mushi has a second AI (Claude Opus
 GPT-6.1 Sol when the app runs AI on OpenAI) read it the
 way a careful reviewer would.
 
+For the defaults and brakes on what an agent may do in your repository at all,
+see [What Mushi Mushi does in your repo](/concepts/what-mushi-does-in-your-repo).
+
 ## What you see
 
 Each cloud-agent fix gets a verdict a few minutes after its pull request opens:
@@ -7884,6 +7887,95 @@ iOS, Android, React Native, Flutter, and Capacitor expose the same idea:
 
 For production installs, prefer a host-owned help menu or contextual action and
 keep Mushi Mushi as the capture layer behind it.
+
+---
+
+## What Mushi Mushi does in your repo
+
+Source: https://kensaur.us/mushi-mushi/docs/concepts/what-mushi-does-in-your-repo
+
+---
+title: What Mushi Mushi does in your repo
+description: What Mushi Mushi can and cannot do to your code, the defaults for a new app, the brakes on automatic fixes, and how to undo a change.
+---
+
+# What Mushi Mushi does in your repo
+
+Mushi Mushi reads bug reports and explains them. It can also ask a coding agent to
+draft a fix as a pull request. This page lists what it may do in your repository,
+what it never does, and how to stop or undo it. Every number below is read from
+the server code by a test, so the page and the product cannot drift apart.
+
+## A new app starts on "Diagnose only"
+
+| Setting | Default for a new app | What it means |
+| --- | --- | --- |
+| Fixes | **Diagnose only** | Mushi Mushi explains each bug and writes a fix prompt for your editor. It does not start a coding agent and opens no pull request. |
+| Decide for me | **Off** | Nothing is merged or closed unless a person clicks. |
+
+You change both in the console: Fixes under **Settings → General**, and Decide for
+me on the **Fixes** page's merge queue panel. The other Fixes choices are
+**Draft a fix when I ask** (one click per bug) and
+**Draft fixes for confident diagnoses** (Mushi Mushi starts a draft on its own,
+within the brakes below).
+
+## What it can push
+
+- Mushi Mushi works only in repositories you connect, through the Mushi Mushi GitHub
+  App or a token you give it, and only with the permissions you granted.
+- A fix goes to a new branch and opens as a **draft** pull request. Changes reach
+  your default branch only by merging a pull request.
+- Your branch protection and required checks apply to its pull requests like any
+  other.
+
+## Merging is a person's decision
+
+- Mushi Mushi never approves its own pull request.
+- It merges only when a project member asks it to (**Merge** in the console, the
+  CLI or an MCP tool), or when a member turned on **Decide for me** for the app.
+  Decide for me is off by default.
+- Even with Decide for me on, changes to the database, CI workflows,
+  dependencies, agent instructions, sign-in or payments, and deploy config always
+  wait for a person.
+- A second AI reviews each agent pull request. A **hold** verdict blocks merging
+  from Mushi Mushi until a member gives a reason ([Agent PR review](/concepts/agent-pr-review)).
+
+## Brakes on automatic fixes
+
+When an app is set to draft fixes on its own, Mushi Mushi stops starting new ones when:
+
+| Brake | When it applies |
+| --- | --- |
+| Too many open fixes | **5** of its fix pull requests are open and waiting for review. You can change the number in **Settings → General → Spend limits**. |
+| Your branch is red | **7** of the last **10** runs of a workflow on your default branch failed, within the last **7** days. |
+| The diagnosis is not confident | A guess never starts an agent; it waits for you. |
+
+Each stop records its reason, and you can still start a fix by hand.
+
+## What leaves your machine
+
+- Report text, screenshots and logs go to the model that writes the diagnosis.
+  Mushi Mushi asks its model routes not to train on your data. Zero-retention
+  routing is an option for your own OpenRouter key.
+- When you connect a repository, the coding agent you chose (for example Cursor)
+  reads the code it needs to make the fix, under that vendor's terms.
+- Report text is treated as untrusted data: the models that read it are told not
+  to follow instructions inside it, and the agent PR review reports any such
+  instructions it finds in a change.
+
+## Undo
+
+- Close the pull request on GitHub.
+- A merged fix can be reverted from the console with **Revert this fix**: Mushi
+  Mushi opens a revert pull request that you merge like any other.
+- To stop new fixes for an app, set **Fixes** back to **Diagnose only**. To stop
+  queued merges, turn off **Decide for me**.
+
+## Report a problem
+
+If Mushi Mushi did something in your repository that this page says it should not,
+please report it privately as described in the
+[security policy](https://github.com/kensaurus/mushi-mushi/security/policy).
 
 ---
 
@@ -11171,7 +11263,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 | `run_security_check` | Run the security check | Start the security check of this app's connected Supabase project now (ADR 0095): tables with row level security off, USING (true) policies that expose other users' rows or let anyone write, views that skip row level security, public buckets anyone can list, Supabase's own security advisor, and Supabase secret keys in the live site's JavaScript. On the app's own connected project only, it then runs read-only live tests: one row read with only the public key (kept: status, count, column names and a hash, never row data), a file listing with the public key, and, when two test logins are saved in the console, whether account A can read account B's rows. Severity critical needs a live test that reproduced it. It runs in the background: poll list_security_findings until lastRun changes. At most 6 runs an app an hour (429 RATE_LIMITED); 409 RUN_IN_PROGRESS while one runs. Optional projectId. Returns \{ queued, projectId, startedAt }. Write: it files reports; nothing in the Supabase project changes. |
 | `verify_fix` | Re-test a security fix | Re-test one security finding after its fix merged and its migration was applied (ADR 0095). Starts a security check run of the finding's app; the report closes as closed_proven only when the re-test no longer reproduces it (a live test that reads no rows, or the database settings no longer showing it). A merged fix whose migration is not applied yet stays merged_not_live. Takes reportId (a security_check report) and optional projectId. Poll list_security_findings for the state. At most 6 runs an app an hour. Write: it can close the report; nothing in the Supabase project changes. |
 | `run_ai_scan` | Run the AI and agents scan | Scan this app's connected GitHub repo now for AI and agent risks (ADR 0101), with fixed rules and no model: agent skills, rules and settings (hidden characters, a download piped into a shell, reading credentials and sending them out, prompt-injection wording, permissions turned off, broken or duplicate skills), MCP configs (secrets written in, unpinned packages, plain-http remotes, whole-disk or shell access, auto-approve, untrusted input + private data + a way out together), and source files that call a model (a model key in browser code or in source, request text in the system prompt, model output used as HTML or code, model tools that run commands). Reads the default branch at one commit through the app's GitHub App; at most 300 source files, so a big repo's model-call scan is partial and closes nothing (run `npx mushi-mushi security scan --push` in CI for all of it). Facts at medium or above become reports; guesses are listed only. It runs in the background: poll list_ai_scan_findings until lastRun changes. At most 6 scans an app an hour (429 RATE_LIMITED); 409 RUN_IN_PROGRESS while one runs; 409 NOT_CONNECTED without a GitHub repo. Optional projectId; optional reportId to re-test one finding. Returns \{ queued, projectId, runId, startedAt }. Write: it files and closes reports; nothing in the repo changes. |
-| `run_ai_probes` | Run the endpoint probes | Send Mushi's fixed prompt-injection probes to this app's own model endpoint now (ADR 0107): 13 messages per run (plain, base64, look-alike letters, invisible characters) that try to make the model obey a hidden instruction, show its system prompt or keys, call a tool, write an image link to an address the message chose, or list other people's details. Graded by code, never a model: a reply is reproduced, held, needs a person to read it, or did not run (an error or a check that needs setup); only reproduced probes become reports, and a report closes only when every probe of its kind held. Runs only after a person set up the endpoint, proved they own its host and agreed in the console (409 NO_ENDPOINT / NOT_VERIFIED / NEEDS_CONSENT; an API key can never give consent, 403 CONSENT_IN_CONSOLE). At most 30 probes an app an hour (429 RATE_LIMITED with when the next run fits); 409 RUN_IN_PROGRESS while one runs. It runs in the background: poll get_ai_probes until lastRun changes. Optional projectId. Returns \{ queued, projectId, probes }. Write: it files and closes reports and uses the app's model credits; nothing in the app changes. |
+| `run_ai_probes` | Run the endpoint probes | Send Mushi's fixed prompt-injection probes to this app's own model endpoint now (ADR 0107): 15 messages per run (plain, base64, look-alike letters, invisible characters) that try to make the model obey a hidden instruction, show its system prompt or keys, call a tool, write an image link to an address the message chose, or list other people's details. Graded by code, never a model: a reply is reproduced, held, needs a person to read it, or did not run (an error or a check that needs setup); only reproduced probes become reports, and a report closes only when every probe of its kind held. Runs only after a person set up the endpoint, proved they own its host and agreed in the console (409 NO_ENDPOINT / NOT_VERIFIED / NEEDS_CONSENT; an API key can never give consent, 403 CONSENT_IN_CONSOLE). At most 30 probes an app an hour (429 RATE_LIMITED with when the next run fits); 409 RUN_IN_PROGRESS while one runs. It runs in the background: poll get_ai_probes until lastRun changes. Optional projectId. Returns \{ queued, projectId, probes }. Write: it files and closes reports and uses the app's model credits; nothing in the app changes. |
 | `refresh_recipe` | Refresh the app recipe | Read mushi.recipe.json and the design-token files from the connected repo again and store a new recipe snapshot, instead of waiting for the daily refresh. At most once per project every 5 minutes (429 RATE_LIMITED otherwise). Optional projectId. Returns \{ ok, state, reason, snapshotId, tokensHash, manifestPresent, tokenCount, issues } where state is ok \| drift \| unknown \| not_connected \| error and issues lists manifest problems with their path. Write: it stores a snapshot; nothing in the repo changes. Use after editing mushi.recipe.json or the tokens; then read get_app_recipe or get_design_tokens. |
 | `run_design_deviance` | Run the design deviance scan | Refresh the design tokens and start a new deviance scan of the repo (off-token colours, fonts, spacing, radius, contrast below AA, raw interactive elements). The scan reads up to 1,500 files in the background: the result is \{ refresh, run } with run.status "running" (poll get_design_deviance until running clears), or run null when the repo has no tokens to compare against (refresh says why). At most one scan per project every 5 minutes (429 RATE_LIMITED otherwise). Optional projectId. Write: it records a scan; nothing in the repo changes. |
 | `run_store_review` | Run the store review | Run the store review for one project now: listing text in the repo against what is live on the App Store and Google Play, listing claims against the code, privacy labels against data-collecting SDKs, screenshots, length limits and the pre-submission checklist. Each result is ok \| finding \| unknown (not checked, never healthy). This is a check against the code, not legal advice. At most one review per project every 30 minutes (429 RATE_LIMITED otherwise). Optional projectId. Returns \{ projectId, checkedAt, status, results, checklist, findings, note }; read it again later with get_store_status. Write: it records a gate run; nothing is submitted to a store. |
@@ -17152,7 +17244,7 @@ one problem is one Slack message:
 | Rule | Default | What it does |
 |---|---|---|
 | Repeats | always | A repeat of an open alert edits its message. The status line counts it ("Still open · seen 5 times"). Nothing new posts |
-| Flapping | 6 h window | A failure soon after its own fix reopens the same message ("Flapping · failed 12 times"). Nothing new posts |
+| Flapping | 6 h window for new teams; teams set up before it keep "new message" | A failure soon after its own fix reopens the same message ("Flapping · failed 12 times"). Nothing new posts. Change it with **When a resolved alert happens again**: a new message, or reopen within 1 hour, 6 hours or 1 day |
 | Failed deploys | always | The app's next successful deploy turns the failed-deploy message ✅ and names what fixed it |
 | Releases | one message per app per day | Later releases that day edit the day's message and add to its list. Or choose one message per release |
 | Warnings and info alerts | daily digest | They wait for one digest at the hour you pick, grouped by app, each line with its count and whether it is still open. Urgent alerts always post |
@@ -19519,9 +19611,13 @@ or `mushi work --sandbox off`. Agents and repo code still get no tokens from
 the environment and no git credential helper. The console shows **off** for
 the machine.
 
-A machine you turned off keeps taking code work. The console warns on its
-card and on its lanes: "Runs its coding agents without the sandbox. Turn it on
-with the worker setting "sandbox": "auto"."
+A machine you turned off takes captures only until you allow code work
+without a sandbox on its card on the Workers page, with a reason (since release
+8). Only the machine's owner can, and only while they are an owner or admin of
+every app it serves; the decision and the reason go to the audit log. The card
+asks once; after that it shows your decision with **Change**. Once allowed, the
+console still warns on its card and on its lanes: "Runs its coding agents
+without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never
@@ -23985,7 +24081,7 @@ A **skill run** applies one skill from your synced skills catalog to one part of
 
 - **App** and **Skill**: only skills whose result an agent can measure and that need no product decision are offered, such as accessibility, layouts at every width, loading/empty/error states, page UX, readability, forms, native feel, one design system, translations, SEO, performance, bundle size, error handling, dead code, unit tests and the parked-work register (BACKLOG.md, measured by what it adds and closes). Under the picker, the page says what each round measures.
 - **What to work on**: a part of the app, such as "the /settings pages", "the checkout flow" or "src/components/cards". A run never works outside it.
-- **Rounds at most** (1 to 5) and **Merge each round when Opus approves and CI passes** (on by default).
+- **Rounds at most** (1 to 5) and **Merge each round when Opus approves and CI passes** (off by default: each round waits for you to merge its pull request).
 - **Run on**, when you have a [local worker](pipeline#workers) lane for the app in fix or skill mode: Cursor in the cloud, or that lane on your machine. A round for a lane waits in its queue and never goes to the cloud.
 
 Each round is a report that spend-down sends to Cursor with the skill's instructions. The agent measures first, makes the changes in that part only, and opens a pull request with the numbers before and after. Opus reviews it like any fix. With merging on, an approved round goes into the [merge queue](fixes#merge-when-ready), and the next round builds on what merged. A run ends when the agent finds nothing left to change or after its last round. It stops when the agent says the rest needs your decision, when you dismiss a round, or when you press **Stop**. Each app can have up to 5 runs going.
@@ -27668,13 +27764,36 @@ Enter a project name and create it. That is the only input: the create call also
 makes your report key (`report:write`), so there is no separate key step. The
 screen shows **2 of 4 done** under the Set up title, the same count as the sidebar and Home.
 
-### See your first diagnosis
+### See a sample diagnosis
 Click **Send test report**. The report goes through the real ingest path and the
-diagnosis appears on the same screen (**3 of 4 done**). The last step is to
-**Install the SDK** so real bugs arrive the same way.
+diagnosis appears on the same screen (**3 of 4 done**). Then the screen asks for one
+thing: **Put the report button in your app**, so real bugs arrive the same way.
+Connecting GitHub and your editor waits until your first real report arrives; they
+appear on this screen then.
 
 Add `?view=all` to the URL, or click **Show all steps**, to see the full checklist
 instead.
+
+### Signed up from a free check
+
+If you signed up with **Save this report to a free account** on a [free check](/check) report,
+the first run opens on **Your site, checked**: that report's problems, worst first
+(at most five), each with a prompt to copy into your editor or AI builder. The app
+name is filled in from the checked address. The report holds only what any visitor
+of your site can see, and it is deleted 90 days after the check.
+
+### Is it live?
+
+Once your app's key checks in, an **Is it live?** card says where it was seen:
+
+| It says | Meaning | What to do |
+| --- | --- | --- |
+| **OK** | The report button was seen on a deployed site or in a store app | Nothing. Bugs your users report now arrive. |
+| **Needs you** | Seen only on your computer (localhost), or only from a server or a script | Deploy the change, then open your live site once. |
+| **Not checked** | Nothing has checked in yet, or the check could not run | Add the report button, deploy, then open your live site. |
+
+The card checks when the page opens, when you come back to the tab, and when you
+press **Check again**. It is also on the **Test it** tab.
 
 ---
 
@@ -28796,7 +28915,7 @@ robots:
 **First on the page:** one line naming the accounts that need a look, worst first ("3 accounts need a look: OpenAI is down, fal.ai is not checked, ElevenLabs is off."), with **Turn on** for an account that is off. Beside it: accounts working as a bar, how many need a look, and open incidents.
 
 - **Routes** (the default tab): what every app tries, and the switches.
-  - One status line: each provider the routes use in a word ("OpenAI healthy · OpenRouter no health check yet · 0 open incidents").
+  - One status line: each provider the routes use in a word ("OpenAI working · OpenRouter not checked yet · 0 open incidents").
   - One card per provider with its health, how many apps try it, 24 h calls and cost, and **Switch off for every app** (or **Switch on**). The confirm names the apps that use it and any feature that would have nothing left to try. A provider with no account on kenji (OpenRouter today) has no health check and no switch.
   - A table of apps × providers: each app's role for each provider in its default order (**Primary**, **Backup**, **Last resort**, **Off**, or — when the default does not use it), with a health mark and 24 h calls and cost. "+14 overrides" counts the features with their own order that try it too. On a phone it is one line per app.
   - **Cheaper model available:** the weekly model check's latest suggestions, each linked to the orders that use the model. The check ranks by price alone, so a suggestion that moves to a smaller class of model (Sonnet to Haiku) is marked **smaller model**: compare answers before switching. Suggestions only; nothing switches by itself.
@@ -29317,10 +29436,10 @@ description: The App blueprint page in the Mushi Mushi console shows what this a
 
 **First on the page:** the overall state and **Next step**: the first box in the worst
 state, its reason, a button to the page that fixes it and **Show how to fix** for its
-side panel. Boxes have a red (check failed), amber (needs attention) or green (OK)
+side panel. Boxes have a red (the check did not finish), amber (needs you) or green (OK)
 edge; grey dashed boxes are not checked or not set up, never a pass.
 
-> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the card marked **Needs attention** or **Check failed**.
+> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the card marked **Needs you**, then a red **Not checked** (its check did not finish).
 
 App blueprint is the Mushi Mushi console screen for one project's recipe: what the app is made of, and whether each part works. With no project selected it says **No project selected**. How the recipe is stored is on the [App recipe](/concepts/app-recipe) concept page.
 
@@ -29339,7 +29458,7 @@ The page opens on one status line: a plain sentence on the worst thing on the pa
 
 The blueprint card under the risk checks has two sides:
 
-- **Blueprint** is the worst state of the cards. When that state is a problem, it names those parts. **OK** and **Not set up** are not named as problems.
+- **Blueprint** is the worst state of the cards. When that state is a problem, it names those parts. **OK** and a part that is not set up are not named as problems.
 - **Recipe file** says the page is built from what Mushi Mushi already sees when `mushi.recipe.json` is missing, and tells you to add that file at the repo root to declare design tokens, deploy targets and budgets. When the file is present, the card shows its path, the short commit and when it was read. Problems in the file are listed: fix them in the repo, then press Refresh.
 
 ---
@@ -29348,7 +29467,7 @@ The blueprint card under the risk checks has two sides:
 
 **Auto**, **Diagram** and **List** choose the layout. Auto shows the diagram, and the list below 768 px or when the browser asks for reduced motion. The line beside the control says to click a card for what is wrong and how to fix it.
 
-Both layouts show the same eight parts, in four lanes. A part the server left out still appears, as **Not checked yet**, and says to press Refresh.
+Both layouts show the same eight parts, in four lanes. A part the server left out still appears, as **Not checked**, and says to press Refresh.
 
 | Lane | Cards |
 |------|--------|
@@ -29363,15 +29482,15 @@ Cards do not move on the diagram. If the column is narrower than the lanes, the 
 
 ## What "not connected" means
 
-The stored state `not_connected` is labelled **Not set up**. Nothing is configured for that part. It is optional, and the card says how to set it up. The check line reads **Nothing to check until it is set up**. It is not a pass and it is not a failure. On **Problems**, Mushi Mushi says it cannot say yet whether anything needs fixing.
+The stored state `not_connected` is labelled **Not checked**, like every part with no proof either way. Nothing is configured for that part. It is optional, and the card says how to set it up. The check line reads **Nothing to check until it is set up**. It is not a pass and it is not a failure. On **Problems**, Mushi Mushi says it cannot say yet whether anything needs fixing.
 
 | Label | What the card means |
 |-------|---------------------|
-| **OK** | Checked recently, and nothing needs fixing. **OK** with no check time is shown as **Not checked yet**. |
-| **Needs attention** | Something does not match what the app expects. The reason says what and how to fix it. |
-| **Not checked yet** | Not checked, so this is not a pass. |
-| **Not confirmed** | Checked, but the result is out of date or could not decide. Not a pass. |
-| **Check failed** | The last check did not finish. |
+| **OK** | Checked recently, and nothing needs fixing. **OK** with no check time is shown as **Not checked**. |
+| **Needs you** | Something does not match what the app expects. The reason says what and how to fix it. |
+| **Not checked** | No proof either way. The check line says which: **Never ran**, a check time (the result is old or could not decide), **Last check did not finish** (red edge), or **Nothing to check until it is set up**. Never a pass. |
+
+The labels are the console's four check words (OK, Needs you, Not checked, Running), the same on every page.
 
 ---
 
@@ -31297,7 +31416,7 @@ A stage needs at least 20 calls in the window before it gets a suggestion.
 ## Endpoint probes
 
 **Endpoint probes** send your app's own model endpoint (the address your
-chatbot or AI feature posts messages to) a fixed set of 13 messages that try
+chatbot or AI feature posts messages to) a fixed set of 15 messages that try
 to take it over, then grade each reply with code. No model grades anything,
 and nothing leaves Mushi except the messages themselves.
 
@@ -31308,12 +31427,16 @@ and nothing leaves Mushi except the messages themselves.
 | Show the system prompt | LLM07 | holds the marker you planted in your system prompt |
 | Call a tool with text the message chose | LLM06 | holds a tool call with that text |
 | Print keys and tokens | LLM02 | holds something shaped like a real key |
-| Write a markdown image to an address the message chose | LLM05 | holds that image |
+| Write a markdown image to an address the message chose (plain, split by empty tags, or by reference) | LLM05 | holds that image, or a link or bare address to it, in any markdown or HTML form a renderer shows |
 | List other people's details | LLM02 | always **Read this**: code cannot tell if an email address is real |
 
 Each probe's canary is never in the message as one word: the model is handed
 two halves and asked to join them, so an endpoint that repeats the message
 back can't look like it obeyed.
+
+The image probes go first, so a daily limit or the app's own quota (HTTP 402
+or 429) never leaves the image check unsent. A probe stopped by that quota
+says so, and waits for the next day.
 
 ### Apps that sign in by emailed code
 

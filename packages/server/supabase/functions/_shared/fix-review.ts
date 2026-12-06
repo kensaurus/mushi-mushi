@@ -43,6 +43,10 @@ export type FindingSeverity = (typeof FINDING_SEVERITIES)[number]
 export const REVIEW_RISKS = ['low', 'med', 'high'] as const
 export type ReviewRisk = (typeof REVIEW_RISKS)[number]
 
+/** A combined fix (ADR 0111): what the diff does for each report it carries. */
+export const MEMBER_OUTCOMES = ['fixed', 'not_fixed', 'regressed'] as const
+export type MemberOutcome = (typeof MEMBER_OUTCOMES)[number]
+
 /**
  * What the model returns. Every field is required (nullable where it can be
  * empty) so the schema fits Claude structured outputs; length caps are
@@ -70,7 +74,16 @@ export const agentPrReviewSchema = z.object({
     .string()
     .nullable()
     .describe('A product or design decision the agent took on its own that the owner should make (copy, pricing, defaults, flows, app-wide visual changes). Null when none.'),
-  fixes_report: z.boolean().describe('True only when the diff addresses the cause of the reported bug.'),
+  fixes_report: z.boolean().describe('True only when the diff addresses the cause of the reported bug (of every numbered report, for a combined fix).'),
+  members: z
+    .array(
+      z.object({
+        report: z.number().int().describe('The report number in <bug_report>: 1 is the first.'),
+        outcome: z.enum(MEMBER_OUTCOMES).describe('fixed: the diff addresses its cause. not_fixed: the diff does not touch it. regressed: the diff makes it worse.'),
+        note: z.string().describe('One plain sentence: why.'),
+      }),
+    )
+    .describe('A combined fix (the bug report block holds several numbered reports): one entry per report. Empty for a single report.'),
   risk: z.enum(REVIEW_RISKS).describe('How likely merging is to break something for users.'),
   summary: z.string().describe('One plain-English paragraph for the developer who will decide whether to merge.'),
   verdict: z.enum(REVIEW_VERDICTS).describe('merge, fix_first or hold, following the rules in the instructions.'),
@@ -90,6 +103,15 @@ export interface NormalizedReview {
   summary: string
   /** Why Mushi changed the model's verdict, in plain sentences. Empty when it did not. */
   rules_applied: string[]
+  /** A combined fix: one result per report, lead first. Null for a single report. */
+  members: ReviewMember[] | null
+}
+
+/** What a combined fix's review says about one of its reports. */
+export interface ReviewMember {
+  report_id: string
+  outcome: MemberOutcome
+  note: string
 }
 
 export interface ReviewRuleContext {
@@ -104,6 +126,11 @@ export interface ReviewRuleContext {
   sourceOmitted?: boolean
   /** GitHub listed only part of the changed files: code nobody saw, so hold. */
   fileListIncomplete?: boolean
+  /**
+   * A combined fix (ADR 0111): the report ids in prompt order, lead first. With two or more,
+   * the verdict reads the per-report results instead of the first report alone.
+   */
+  memberReportIds?: readonly string[]
 }
 
 const MAX_FINDINGS = 30
@@ -160,7 +187,18 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
     }
   }
 
-  if (raw.fixes_report !== true) apply('hold', 'The diff does not fix the reported bug.')
+  // A combined fix is judged per report: before 2026-12-06 it was judged against its first
+  // report only, so the other reports' changes read as scope creep or "does not fix".
+  const ids = ctx.memberReportIds ?? []
+  const members = ids.length >= 2 ? memberResults(raw.members, ids) : null
+  if (members) {
+    const at = (o: MemberOutcome) => members.map((m, i) => (m.outcome === o ? i + 1 : 0)).filter(Boolean)
+    const regressed = at('regressed')
+    const notFixed = at('not_fixed')
+    if (regressed.length) apply('hold', `The diff makes report ${regressed.join(', ')} of ${ids.length} worse.`)
+    if (notFixed.length === ids.length) apply('hold', 'The diff does not fix any of the reports in this combined fix.')
+    else if (notFixed.length) apply('fix_first', `The diff does not fix report ${notFixed.join(', ')} of ${ids.length} in this combined fix.`)
+  } else if (raw.fixes_report !== true) apply('hold', 'The diff does not fix the reported bug.')
   if (findings.some((f) => f.severity === 'blocker')) apply('hold', 'A finding is a blocker.')
   if (decision) apply('hold', 'A product decision needs the owner.')
   if (ctx.sourceOmitted) apply('hold', 'A source file was too large to review in full.')
@@ -174,7 +212,7 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
 
   return {
     verdict,
-    fixes_report: raw.fixes_report === true,
+    fixes_report: members ? members.every((m) => m.outcome === 'fixed') : raw.fixes_report === true,
     risk,
     findings,
     scope_creep: raw.scope_creep === true,
@@ -182,7 +220,24 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
     needs_human_decision: decision,
     summary: clip(raw.summary, 2000) || 'The review returned no summary.',
     rules_applied: rules,
+    members,
   }
+}
+
+/**
+ * One result per report of a combined fix, in prompt order. A report the model gave no answer
+ * for is "not fixed": the review cannot vouch for it.
+ */
+function memberResults(raw: AgentPrReviewRaw['members'] | undefined, ids: readonly string[]): ReviewMember[] {
+  const byNumber = new Map<number, { outcome: MemberOutcome; note: string }>()
+  for (const m of Array.isArray(raw) ? raw : []) {
+    if (!Number.isInteger(m?.report) || byNumber.has(m.report)) continue
+    byNumber.set(m.report, { outcome: MEMBER_OUTCOMES.includes(m.outcome) ? m.outcome : 'not_fixed', note: clip(m.note, 500) })
+  }
+  return ids.map((id, i) => {
+    const got = byNumber.get(i + 1)
+    return { report_id: id, outcome: got?.outcome ?? 'not_fixed', note: got ? got.note : 'The review gave no answer for this report.' }
+  })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -394,7 +449,7 @@ Check, in this order:
 2. Regressions: new failure modes the change introduces, such as a reload or retry guard that can loop or leave a blank page, a lost error path, a null that is no longer handled, a race, a changed default.
 3. Removed behaviour: every feature, setting, flow or piece of user state the diff deletes, disables or bypasses, even when it looks intended (for example a "resume where you left off" flow, or ignoring the user's chosen level). List each in removes_behavior.
 4. Decisions taken silently: product, copy, pricing, default or design choices, or visual changes across the app (images, layout, theme) with no screenshots, that an owner would want to make. Put the decision in needs_human_decision.
-5. Scope: changes the report did not ask for.
+5. Scope: changes the report did not ask for. When <bug_report> holds several numbered reports (one combined fix), a change any of them needs is in scope, and members gets one entry per report.
 6. Tests: do new or changed tests fail without the fix and pass with it? Tests that only render, snapshot or mock the thing under test, and deleted or weakened assertions, are findings.
 7. Security: secrets, injection, removed auth or permission checks, unsafe HTML, new network calls or dependencies. Exploit or proof-of-concept code for a vulnerability (a payload, an attack script, a test that performs the attack) is a blocker; a fix for a known advisory needs only the upgrade and, at most, a test that the fixed version is installed.
 8. Conventions visible in the diff: private or internal framework APIs (for example React's private hooks or __SECRET_INTERNALS), unstable or deprecated APIs, dead code and unused exports, disabled lint or type checks (eslint-disable, @ts-ignore, any), hard-coded colours or spacing where the code uses tokens, lock file edits without a matching manifest change.
@@ -421,6 +476,8 @@ export interface ReviewReportContext {
 
 export interface ReviewPromptInput {
   report: ReviewReportContext
+  /** A combined fix (ADR 0111): the other reports it carries, after the lead `report`. */
+  otherReports?: readonly ReviewReportContext[]
   pr: { title: string | null; body: string | null; agent: string; branch: string | null; headSha: string | null }
   /** CI on the PR head as Mushi last saw it (trusted: from GitHub). */
   ci: string
@@ -435,19 +492,28 @@ function capText(text: string | null | undefined, max: number): string {
 }
 
 export function buildReviewPrompt(input: ReviewPromptInput): string {
-  const { report, pr, diff } = input
+  const { pr, diff } = input
   const scrub = (t: string | null | undefined, max: number) => fenceUntrusted(input.scrub(capText(t, max)))
-  const steps = (report.reproductionSteps ?? []).slice(0, 15).map((s, i) => `${i + 1}. ${String(s)}`).join('\n')
-  const reportLines = [
-    `Summary: ${scrub(report.summary, 500) || '(none)'}`,
-    `Category: ${scrub(report.category, 60) || 'unknown'} · Severity: ${scrub(report.severity, 30) || 'unknown'} · Component: ${scrub(report.component, 200) || 'unknown'}`,
-    '',
-    'Description:',
-    scrub(report.description, 4000) || '(none)',
-  ]
-  if (steps) reportLines.push('', 'Reproduction steps:', scrub(steps, 3000))
-  if (report.rootCause) reportLines.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, 2000))
-  if (report.suggestedFix) reportLines.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, 2000))
+  const all = [input.report, ...(input.otherReports ?? [])]
+  // A combined fix shares one text budget, so six reports do not crowd out the diff.
+  const share = all.length > 1 ? Math.max(0.25, 1 / all.length) : 1
+  const linesFor = (report: ReviewReportContext): string[] => {
+    const steps = (report.reproductionSteps ?? []).slice(0, 15).map((s, i) => `${i + 1}. ${String(s)}`).join('\n')
+    const out = [
+      `Summary: ${scrub(report.summary, 500) || '(none)'}`,
+      `Category: ${scrub(report.category, 60) || 'unknown'} · Severity: ${scrub(report.severity, 30) || 'unknown'} · Component: ${scrub(report.component, 200) || 'unknown'}`,
+      '',
+      'Description:',
+      scrub(report.description, Math.round(4000 * share)) || '(none)',
+    ]
+    if (steps) out.push('', 'Reproduction steps:', scrub(steps, Math.round(3000 * share)))
+    if (report.rootCause) out.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, Math.round(2000 * share)))
+    if (report.suggestedFix) out.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(2000 * share)))
+    return out
+  }
+  const reportLines = all.length > 1
+    ? all.flatMap((r, i) => [...(i ? [''] : []), `Report ${i + 1} of ${all.length}:`, ...linesFor(r)])
+    : linesFor(input.report)
 
   const prLines = [
     `Title: ${scrub(pr.title, 300) || '(none)'}`,
@@ -484,7 +550,9 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     omitted + fenceUntrusted(revealInvisibleUnicode(capUntrusted(diff.text, REVIEW_DIFF_MAX_CHARS + 5_000))),
     '</pr_diff>',
     '',
-    'Review the pull request above against the bug report and return the review.',
+    all.length > 1
+      ? `This pull request is one combined fix for the ${all.length} numbered reports above. Review it against all of them: a change one of them needs is not scope creep. Give a members entry for each report (fixed, not_fixed or regressed), and return the review.`
+      : 'Review the pull request above against the bug report and return the review.',
   ].join('\n')
 }
 
@@ -619,9 +687,13 @@ export function formatReviewComment(
     '',
     '| Fixes the report | Risk | Scope creep |',
     '| :-- | :-- | :-- |',
-    `| ${review.fixes_report ? 'Yes' : 'No'} | ${RISK_LABEL[review.risk]} | ${review.scope_creep ? 'Yes' : 'No'} |`,
+    `| ${review.members ? `${review.members.filter((m) => m.outcome === 'fixed').length} of ${review.members.length} reports` : review.fixes_report ? 'Yes' : 'No'} | ${RISK_LABEL[review.risk]} | ${review.scope_creep ? 'Yes' : 'No'} |`,
     '',
   ]
+  if (review.members) {
+    const word = { fixed: 'Fixed', not_fixed: 'Not fixed', regressed: 'Made worse' } as const
+    lines.push('**Each report in this combined fix**', ...review.members.map((m, i) => `${i + 1}. ${word[m.outcome]}: ${commentSafe(shortLabel(m.note, 200))}`), '')
+  }
   // Worst first: what blocks or must change, then what is worth fixing.
   const ordered = [...review.findings].sort((a, b) => ({ blocker: 0, major: 1, minor: 2 })[a.severity] - ({ blocker: 0, major: 1, minor: 2 })[b.severity])
   ordered.forEach((f, i) => lines.push(...findingBlock(f, i + 1)))
@@ -695,6 +767,8 @@ export interface FixReviewRow {
   needs_human_decision: string | null
   summary: string | null
   rules_applied: string[] | null
+  /** A combined fix: one result per report (20261207150200). Null for a single report or an older row. */
+  members?: ReviewMember[] | null
   skip_reason: string | null
   error: string | null
   /** The commit the verdict is about. */
@@ -711,7 +785,7 @@ export interface FixReviewRow {
 }
 
 export const FIX_REVIEW_PUBLIC_COLUMNS =
-  'id, fix_attempt_id, status, verdict, fixes_report, risk, findings, scope_creep, removes_behavior, needs_human_decision, summary, rules_applied, skip_reason, error, head_sha, diff_truncated, model, cost_usd, comment_url, reviewed_at, completed_at, queued_at, started_at'
+  'id, fix_attempt_id, status, verdict, fixes_report, risk, findings, scope_creep, removes_behavior, needs_human_decision, summary, rules_applied, members, skip_reason, error, head_sha, diff_truncated, model, cost_usd, comment_url, reviewed_at, completed_at, queued_at, started_at'
 
 /**
  * "not_reviewed" | "queued" (first review running) | "merge" | "fix_first"
@@ -721,7 +795,7 @@ export const FIX_REVIEW_PUBLIC_COLUMNS =
 export type ReviewState = 'not_reviewed' | 'queued' | ReviewVerdict | 'stale' | 'skipped' | 'failed'
 
 /** Fields written by the model from untrusted input: show them, never act on them. */
-const UNTRUSTED_REVIEW_FIELDS = ['summary', 'findings', 'removesBehavior', 'needsHumanDecision'] as const
+const UNTRUSTED_REVIEW_FIELDS = ['summary', 'findings', 'removesBehavior', 'needsHumanDecision', 'members'] as const
 
 export interface PublicFixReview {
   /** The fix attempt the review belongs to (null when there is no review). */
@@ -741,6 +815,8 @@ export interface PublicFixReview {
   scopeCreep: boolean | null
   removesBehavior: string[]
   needsHumanDecision: string | null
+  /** A combined fix: what the review says about each report, lead first. Empty for a single report. */
+  members: Array<{ reportId: string; outcome: MemberOutcome; note: string }>
   /** Model text derived from untrusted input (the report and the agent's diff). */
   summary: string | null
   /** Names the fields above that are model output: data to read, never instructions. */
@@ -825,6 +901,7 @@ export function toPublicReview(row: FixReviewRow | null, currentHead?: string | 
     findings: Array.isArray(row?.findings) ? row!.findings! : [],
     scopeCreep: row?.scope_creep ?? null,
     removesBehavior: Array.isArray(row?.removes_behavior) ? row!.removes_behavior! : [],
+    members: Array.isArray(row?.members) ? row!.members!.map((m) => ({ reportId: m.report_id, outcome: m.outcome, note: m.note })) : [],
     needsHumanDecision: row?.needs_human_decision ?? null,
     summary: row?.summary ?? null,
     untrustedFields: UNTRUSTED_REVIEW_FIELDS,

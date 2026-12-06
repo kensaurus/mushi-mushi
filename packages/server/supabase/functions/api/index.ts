@@ -25,7 +25,6 @@ import { registerPublicRoutes } from './routes/public.ts';
 import { registerQueryFixesRepoRoutes } from './routes/query-fixes-repo.ts';
 import { registerReportsDashboardRoutes } from './routes/reports-dashboard.ts';
 import { registerSettingsResearchRoutes } from './routes/settings-research.ts';
-import { registerA2ATaskRoutes } from './routes/a2a-tasks.ts';
 import { registerSchemaRoutes } from './routes/schemas.ts';
 import { registerEraseSubjectRoutes } from './routes/erase-subject.ts';
 import { registerCliAuthRoutes } from './routes/cli-auth.ts';
@@ -41,7 +40,6 @@ import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerCommunityRoutes } from './routes/community.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
-import { registerBackendRoutes } from './routes/backend.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
@@ -51,7 +49,6 @@ import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.
 import { registerPortfolioFunnelRoutes } from './routes/portfolio-funnel.ts';
 import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
 import { registerActivationRoutes } from './routes/activation.ts';
-import { registerPullRequestRoutes } from './routes/pull-requests.ts';
 import { registerUxCloudRoutes } from './routes/ux-cloud.ts';
 import { registerBootstrapRoutes } from './routes/bootstrap.ts';
 import { registerIdentitySecretRoutes } from './routes/identity-secret.ts';
@@ -864,7 +861,8 @@ forwardToApiMore([
   '/v1/admin/projects/:pid/content-quality/dismiss', '/v1/content-quality', '/v1/content-quality/callback',
 ]);
 registerFeatureBoardRoutes(app);
-registerBackendRoutes(app);
+// backend.ts (an app's backend spans, functions, logs and schema): api-more since 2026-12-06 (api upload budget, release 8).
+forwardToApiMore(['/v1/admin/projects/:id/backend-spans', '/v1/admin/projects/:id/backend/functions', '/v1/admin/projects/:id/backend/logs', '/v1/admin/projects/:id/backend/schema']);
 forwardToApiExt([
   // fullstack-audit.ts; deploy size limit, 2026-10-22.
   '/v1/admin/fullstack-audit/stats',
@@ -1025,7 +1023,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/personas/:id',
   '/v1/admin/projects/:pid/test-accounts',
 ]);
-registerPullRequestRoutes(app);
+// pull-requests.ts (open PRs, merge one): api-more since 2026-12-06 (api upload budget, release 8).
+forwardToApiMore(['/v1/admin/projects/:pid/pull-requests', '/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge']);
 // project-groups.ts (an organization's app groups): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/orgs/:orgId/project-groups', '/v1/admin/orgs/:orgId/project-groups/:gid', '/v1/admin/orgs/:orgId/project-groups/:gid/projects']);
 registerBootstrapRoutes(app);
@@ -1134,7 +1133,9 @@ forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id
 // slack-link.ts (ADR 0093): link a Slack user to your Mushi account; api-loop (api size budget).
 forwardToApiLoop(['/v1/admin/slack/link', '/v1/admin/slack/links', '/v1/admin/slack/links/:id']);
 
-registerA2ATaskRoutes(app);
+// a2a-tasks.ts (the A2A Tasks surface, its SSE subscribe included; external agents only): api-more
+// since 2026-12-06 (api upload budget, release 8). The proxy streams the body, so SSE still flows.
+forwardToApiMore(['/v1/a2a/tasks', '/v1/a2a/tasks/*']);
 
 // openapi.ts (the static OpenAPI document): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop([

@@ -194,7 +194,11 @@ export const BUDGETS = [
   // the sandboxed worker's fixes (key file and endpoint on install, committer identity, the Cursor
   // key check), per-run Cursor accounts (ADR 0109), Screens uploads in parts and the scan's Cursor
   // key shapes. Runtime code, not assets.
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 360_000, unpacked: 1_260_000 },
+  // 2026-12-06 release 8: unpacked 1,260 → 1,280 kB, packed 360 kB kept (measured 356.1 / 1,261.3 kB):
+  // red-green runs a TypeScript node:test file with its script's own loader (tsx), and the scan
+  // knows Mushi's own MCP as a toxic-flow source with the OWASP LLM 2026 ids. Runtime code; no new
+  // dependencies.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 360_000, unpacked: 1_280_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured

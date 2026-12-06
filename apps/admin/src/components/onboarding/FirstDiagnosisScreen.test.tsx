@@ -94,7 +94,7 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     vi.useRealTimers()
   })
 
-  function renderScreen(extra: { setupProgress?: { done: number; total: number } } = {}): void {
+  function renderScreen(extra: { setupProgress?: { done: number; total: number }; hasRealReport?: boolean } = {}): void {
     act(() => {
       root.render(
         createElement(
@@ -167,6 +167,35 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
       expect.objectContaining({ report_id: REPORT, surface: 'reports', sample: true }),
     )
     expect(viewedCalls()).toHaveLength(1)
+  })
+
+  // Adoption research P1.2 (2026-12-06): after the sample, the screen asked for three tasks at once
+  // (report button, GitHub, Cursor) and 0 outside teams ever went live. One next step now; GitHub
+  // and Cursor wait for the first real report. ADR 0099: one solid button.
+  const SOLID = 'bg-(image:--gradient-brand)'
+  const solids = () => [...container.querySelectorAll('button, a')].filter((b) => (b.getAttribute('class') ?? '').includes(SOLID)).map((b) => b.textContent?.trim())
+
+  it('asks for one thing at a time: Send test report, then only the report button', async () => {
+    serveDiagnosis()
+    renderScreen()
+    expect(solids()).toEqual(['Send test report'])
+    await sendAndDiagnose()
+    expect(container.querySelector('[data-testid="first-diagnosis-card"]')).toBeTruthy()
+    // The one next step is the install card (its own key button, if any, is inside it); nothing else is solid.
+    expect(solids()).toEqual([])
+    expect(container.textContent).toContain('Now get this for real bugs')
+    expect(container.textContent).not.toContain('Connect GitHub')
+    expect(container.querySelector('[data-testid="onboarding-cursor-card"]')).toBeNull()
+    expect(container.querySelector('[data-testid="onboarding-after-first-report"]')?.textContent).toContain('After your first real report')
+    expect(container.querySelector('h2')?.textContent).toBe('See a sample diagnosis')
+  })
+
+  it('offers GitHub and the editor once a real report has arrived', async () => {
+    serveDiagnosis()
+    renderScreen({ hasRealReport: true })
+    await sendAndDiagnose()
+    expect(container.querySelector('[data-testid="onboarding-cursor-card"]')).toBeTruthy()
+    expect(container.querySelector('[data-testid="onboarding-after-first-report"]')).toBeNull()
   })
 
   it('does not post before a diagnosis exists', async () => {

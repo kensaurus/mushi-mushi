@@ -42,6 +42,7 @@ const HEAT_ID_CHUNK = 100
 /** Index rows read for line counts before the first analysis: 100 pages of 1000. */
 const HEAT_MAX_ROW_PAGES = 100
 import { projectOrgRow } from '../../_shared/project-org.ts';
+import { codeMapReadiness } from '../../_shared/code-map-status.ts';
 
 /** The project_repos columns the codebase stats read. */
 interface CodebaseRepoRow {
@@ -688,6 +689,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         | 'error'
         | 'empty'
         | 'ready'
+        | 'partial'
         | 'stale',
       topPriorityLabel: null as string | null,
       topPriorityTo: null as string | null,
@@ -815,11 +817,11 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       topPriorityLabel = `${indexedFiles.toLocaleString()} files indexed but last sync was over 7 days ago — re-index before trusting answers.`
       topPriorityTo = scoped('/explore?tab=index')
     } else {
-      topPriority = 'ready'
-      topPriorityLabel = indexCoverage && indexCoverage.state !== 'complete' && indexCoverage.summary
-        ? `Partly indexed: ${indexCoverage.summary}. Answers only see those files.`
-        : `${indexedFiles.toLocaleString()} files ready · ${withEmbeddings.toLocaleString()} search chunks embedded.`
-      topPriorityTo = scoped('/explore?tab=ask')
+      // UW-IDX: "ready" only when a sweep measured the whole repository as covered.
+      const readiness = codeMapReadiness({ indexedFiles, withEmbeddings, coverage: indexCoverage, uiFiles: layers.ui ?? null })
+      topPriority = readiness.topPriority
+      topPriorityLabel = readiness.label
+      topPriorityTo = scoped(readiness.topPriority === 'ready' ? '/explore?tab=ask' : '/explore?tab=index')
     }
 
     return c.json({

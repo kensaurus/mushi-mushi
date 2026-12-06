@@ -112,6 +112,24 @@ describe('DELETE /v1/admin/projects/:id', () => {
     failing = 'organization_members'
     expect((await del({ confirm_slug: 'secret-slug' })).status).toBe(500)
   })
+  // user-walk UW-14 (2026-12-06): nothing stopped an admin deleting the public demo app.
+  it('the public demo app is refused with 409 before the audit and the delete, even with the right slug', async () => {
+    userId = 'admin'
+    db.table('mushi_runtime_config').push({ key: 'demo_project_id', value: P })
+    const res = await del({ confirm_slug: 'secret-slug' })
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('PUBLIC_DEMO_PROJECT')
+    expect(res.text).toContain('docs /connect page')
+    expect(db.table('projects').map((p) => p.id)).toContain(P)
+    expect(db.table('audit_logs')).toHaveLength(0)
+  })
+
+  it('a failed read of the demo setting refuses the delete', async () => {
+    userId = 'admin'
+    failing = 'mushi_runtime_config'
+    expect((await del({ confirm_slug: 'secret-slug' })).status).toBe(500)
+    expect(db.table('projects').map((p) => p.id)).toContain(P)
+  })
 })
 
 describe('POST /v1/admin/projects', () => {

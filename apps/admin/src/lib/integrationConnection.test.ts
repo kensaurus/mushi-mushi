@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectionFromProbe, humanizeProbeMessage, sentryConnection, isMissingSentrySecret } from './integrationConnection'
+import { connectionFromProbe, humanizeProbeMessage, sentryConnection, isMissingSentrySecret, withSavedCursorModel } from './integrationConnection'
 
 const NOW = Date.parse('2026-10-04T01:00:00Z')
 const RECENT = '2026-10-04T00:49:06Z'
@@ -178,5 +178,13 @@ describe('isMissingSentrySecret', () => {
     expect(isMissingSentrySecret({ outcome: 'accepted', created_at: RECENT, error_message: null })).toBe(false)
     expect(isMissingSentrySecret({ outcome: 'rejected_signature', created_at: RECENT, error_message: 'Invalid signature' })).toBe(false)
     expect(isMissingSentrySecret(null)).toBe(false)
+  })
+})
+
+describe('withSavedCursorModel (G4)', () => {
+  it('adds the saved model to a card with no key, and changes nothing else', () => {
+    expect(withSavedCursorModel({ state: 'not_connected' }, 'Grok 4.7')).toEqual({ state: 'not_connected', detail: 'Model saved: Grok 4.7. This app has no Cursor key yet, so no Cursor agent starts.' })
+    expect(withSavedCursorModel({ state: 'not_connected' }, null)).toEqual({ state: 'not_connected' })
+    expect(withSavedCursorModel({ state: 'working', detail: 'Verified 2h ago' }, 'Grok 4.7')).toEqual({ state: 'working', detail: 'Verified 2h ago' })
   })
 })

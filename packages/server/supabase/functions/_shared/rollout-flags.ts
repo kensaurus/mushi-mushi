@@ -87,8 +87,37 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'pr_check_migration_safety',
+    description: "Mushi's check reads the SQL a pull request adds to a migration and holds it when it drops a policy, a column or a table, takes a permission away, turns row level security off, adds a required column with no default or changes a column type. Missing lock timeouts and plain index builds are shown as notes.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
     name: 'needs_you_one_row_per_pr',
     description: 'Fixes → Needs you shows a pull request that fixes several reports together once, as "N fixes in this PR", and counts it once, instead of one row per report.',
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'pr_check_test_weakening',
+    description: "Mushi's check holds a pull request a Mushi fix opened when it deletes a test file, skips a test, removes more assertions than it adds or changes a snapshot with no code change. On anyone else's pull request these are notes.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'pr_check_api_contract',
+    description: "When a pull request changes an API route or OpenAPI spec, Mushi's check reads your CI's spec check (mcp-ci spec-drift) for that exact commit and holds the pull request when it breaks the API. With no result for the commit it says Not checked, without stopping the merge.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'ask_cap_and_source_floor',
+    description: "Mushi drafts a fix on its own only while fewer than 2 of the fixes it started on its own wait for you, across your apps, and never for a source whose fixes rarely ship (Sentry, library upgrades, AI scans). Your own reports, security findings and Fix it are never held.",
+    // Counts only asks opened on or after `added` (ask-cap-db.ts), so the backlog before it never holds an app.
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',

@@ -46,6 +46,7 @@ import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
+import { owaspIds2026 } from '../../_shared/ai-scan/owasp.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const AI_SCANS_PER_HOUR = 6
@@ -193,7 +194,7 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
         scanner: meta.scanner ?? null,
         file: meta.file ?? null,
         line: meta.line ?? null,
-        owasp: meta.owasp ?? [],
+        owasp: owaspIds2026(meta.owasp),
         state: reportState(String(r.status), resolution?.kind ?? null, { fixedAt: (r.fixed_at as string | null) ?? null, stillOpenAt }, inFlight.has(String(r.id))),
         proof: resolution?.kind === 'ai_rescan' || resolution?.kind === 'ai_probe' ? resolution.proof ?? null : null,
         updatedAt: r.updated_at,

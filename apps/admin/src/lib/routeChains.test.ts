@@ -178,8 +178,8 @@ describe('overview', () => {
     expect(glot.cells.get('anthropic')!.role).toBe('last')
   })
 
-  it('says "no health check yet" for a provider with no account, and off when every account is off', () => {
-    expect(providerHealth('openrouter', [acct('openai')])).toMatchObject({ kind: 'no_check', word: 'No health check yet', killed: false })
+  it('says "not checked yet" for a provider with no account, and off when every account is off', () => {
+    expect(providerHealth('openrouter', [acct('openai')])).toMatchObject({ kind: 'no_check', word: 'Not checked yet', killed: false })
     expect(providerHealth('anthropic', [acct('anthropic', false)])).toMatchObject({ kind: 'off', killed: true })
     expect(providerHealth('openai', [acct('openai', true, 'warn'), { ...acct('openai', true, 'down'), id: 'k2:openai' }]).kind).toBe('down')
   })
@@ -200,9 +200,9 @@ describe('overview', () => {
   it('writes the one-line status', () => {
     const accounts = [acct('openai'), acct('anthropic', false)]
     const line = routesStatusLine(['openai', 'openrouter', 'anthropic'].map((p) => providerHealth(p, accounts)), 0)
-    expect(line.text).toBe('OpenAI healthy · OpenRouter no health check yet · Anthropic off for all apps · 0 open incidents')
+    expect(line.text).toBe('OpenAI working · OpenRouter not checked yet · Anthropic off for all apps · 0 open incidents')
     expect(line.tone).toBe('warn')
-    expect(routesStatusLine([providerHealth('openai', [acct('openai')])], 1).text).toBe('OpenAI healthy · 1 open incident')
+    expect(routesStatusLine([providerHealth('openai', [acct('openai')])], 1).text).toBe('OpenAI working · 1 open incident')
     expect(routesStatusLine([providerHealth('openai', [acct('openai', true, 'down')])], 0).tone).toBe('danger')
   })
 

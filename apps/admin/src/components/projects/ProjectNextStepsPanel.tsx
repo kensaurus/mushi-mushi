@@ -25,7 +25,7 @@ import { resolveSdkDisplay } from '../../lib/sdkVersionCompare'
 type SdkDisplayKind = ReturnType<typeof resolveSdkDisplay>['kind']
 
 const VERDICT: Record<ProjectVerdictTone, { tone: SignalTone; label: string }> = {
-  ok: { tone: 'ok', label: 'Healthy' },
+  ok: { tone: 'ok', label: 'OK' },
   // "Look at it", not "Needs you": that name is the Fixes queue's bug count, and this
   // table's number is stuck reports (live walk 2026-12-01: "217 stuck" under "What needs you").
   attention: { tone: 'warn', label: 'Look at it' },

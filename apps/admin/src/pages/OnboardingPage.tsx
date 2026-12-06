@@ -58,7 +58,12 @@ import {
 } from '../components/ProjectCreatedSuccessPanel'
 import { CliSetupGuide } from '../components/CliSetupGuide'
 import { isCliSetupMode, shouldFocusCreateForm, shouldShowOnboardingCreateForm } from '../lib/onboardingCliSetup'
-import { clearStoredInstanceConfig } from '../lib/env'
+import { clearStoredInstanceConfig, RESOLVED_API_URL } from '../lib/env'
+import { useAuth } from '../lib/auth'
+import { signupCheckIdOf } from '../lib/signupAttribution'
+import { loadClaimedCheck, suggestedAppName } from '../lib/claimedCheck'
+import { ClaimedCheckCard } from '../components/onboarding/ClaimedCheckCard'
+import { IsItLiveCard } from '../components/onboarding/IsItLiveCard'
 import { IconChat, IconBolt } from '../components/icons'
 import { askMushiPanel } from '../lib/useAskMushiPanel'
 import { PageLoadError } from '../components/PageLoadError'
@@ -109,6 +114,21 @@ function isOnboardingTab(value: string | null): value is OnboardingTabId {
 /** `?tab=copilot` was the Diagnose tab's id until 2026-10-27; old links still open it. */
 function resolveTabParam(value: string | null): string | null {
   return value === 'copilot' ? 'diagnose' : value
+}
+
+/**
+ * @internal Exported for tests. What a failed read does to the page (UW-5, 2026-12-06): with nothing
+ * loaded yet it is the page (an error with Retry); with data on screen it is one stale-data line.
+ */
+export function onboardingLoadOutcome(r: { setupError: string | null; hasSetup: boolean; statsError: string | null; hasStats: boolean }):
+  | { kind: 'ok' }
+  | { kind: 'setup-error' }
+  | { kind: 'stats-error' }
+  | { kind: 'stale'; error: string } {
+  if (r.setupError && !r.hasSetup) return { kind: 'setup-error' }
+  if (r.statsError && !r.hasStats) return { kind: 'stats-error' }
+  const stale = r.setupError ?? r.statsError
+  return stale ? { kind: 'stale', error: stale } : { kind: 'ok' }
 }
 
 export function OnboardingPage() {
@@ -202,6 +222,22 @@ export function OnboardingPage() {
   const [error, setError] = useState('')
   const [createdProject, setCreatedProject] = useState<CreatedProjectInfo | null>(null)
   const createFormRef = useRef<HTMLDivElement | null>(null)
+  // The free check this account signed up from (`/signup?check=<id>`): its
+  // findings open the first run, and its address names the app (ADR 0075 §10).
+  const { user } = useAuth()
+  const signupCheckId = signupCheckIdOf(user)
+  useEffect(() => {
+    if (!signupCheckId) return
+    let alive = true
+    void loadClaimedCheck(RESOLVED_API_URL, signupCheckId).then((s) => {
+      if (!alive || s.phase !== 'ready') return
+      const name = suggestedAppName(s.check.url)
+      if (name) setProjectName((current) => current || name)
+    })
+    return () => {
+      alive = false
+    }
+  }, [signupCheckId])
 
   useEffect(() => {
     if (!setupCliMode) return
@@ -457,7 +493,12 @@ export function OnboardingPage() {
   }, [ux.hideOverviewTab, copy?.tabLabels, stats])
 
   if (setup.loading || legacySetup.loading || (statsLoading && !statsData)) return <OnboardingSkeleton />
-  if (setup.error) {
+  // UW-5 (user walk, 2026-12-06): a background refresh that failed replaced the loaded page (the
+  // sample diagnosis and the install card) with "The server took too long to answer". With data
+  // on screen, a failed refresh is one line with Retry; the page stays.
+  const load = onboardingLoadOutcome({ setupError: setup.error, hasSetup: setup.data != null, statsError, hasStats: statsData != null })
+  const refreshFailed = load.kind === 'stale' ? load.error : null
+  if (load.kind === 'setup-error' && setup.error) {
     const isNetwork =
       setup.error.includes('Failed to fetch') ||
       setup.error.includes('NETWORK_ERROR') ||
@@ -482,7 +523,7 @@ export function OnboardingPage() {
       </ErrorAlert>
     )
   }
-  if (statsError) return <PageLoadError error={statsError} resource="setup stats" onRetry={reloadAll} />
+  if (load.kind === 'stats-error' && statsError) return <PageLoadError error={statsError} resource="setup stats" onRetry={reloadAll} />
 
   // Shared by the Steps tab and first-run S1 — one form, two homes.
   const createProjectForm = (
@@ -552,6 +593,9 @@ export function OnboardingPage() {
   const firstRunProgress = { done: firstRunRail.doneCount, total: firstRunRail.steps.length }
   const firstRunWizard = (
     <div className="space-y-4" data-testid="onboarding-first-run">
+      {signupCheckId ? (
+        <ClaimedCheckCard checkId={signupCheckId} apiBase={RESOLVED_API_URL} projectId={project?.project_id} />
+      ) : null}
       {!project ? (
         <div className="space-y-4">
           <div>
@@ -584,8 +628,10 @@ export function OnboardingPage() {
           apiKey={createdProject?.apiKey ?? apiKey?.key ?? null}
           onDiagnosed={reloadAll}
           setupProgress={firstRunProgress}
+          hasRealReport={project.steps.some((s) => s.id === 'first_report_received' && s.complete)}
         />
       )}
+      {project ? <IsItLiveCard projectId={project.project_id} quietUntilSeen /> : null}
       <p className="text-2xs text-fg-faint">
         Prefer the full checklist (keys, integrations, every optional step)?{' '}
         <Btn
@@ -618,6 +664,14 @@ export function OnboardingPage() {
         helpHowToUse={copy?.help?.howToUse ?? 'Complete the required steps in order. The API key is only shown once — copy it before continuing. You can rerun the test report any time from Settings.'}
       />
 
+      {refreshFailed ? (
+        <p className="text-xs text-warn-foreground" role="status" data-testid="onboarding-refresh-failed">
+          Couldn&apos;t refresh this page just now; what you see is from a moment ago.{' '}
+          <Btn size="sm" variant="linkAccent" onClick={reloadAll}>
+            Try again
+          </Btn>
+        </p>
+      ) : null}
       {firstRun ? firstRunWizard : (
       <>
       {firstRunEligible && (
@@ -850,6 +904,7 @@ export function OnboardingPage() {
 
       {effectiveTab === 'verify' && (
         <>
+      {project && <IsItLiveCard projectId={project.project_id} />}
       {project && <TimeToFirstDiagnosisCard hasApiKey={stats.hasApiKey} onOpenSdk={() => setActiveTab('sdk')} />}
 
       {project && nextRequired?.id === 'api_key_generated' && (

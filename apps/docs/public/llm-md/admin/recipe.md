@@ -13,10 +13,10 @@ description: The App blueprint page in the Mushi Mushi console shows what this a
 
 **First on the page:** the overall state and **Next step**: the first box in the worst
 state, its reason, a button to the page that fixes it and **Show how to fix** for its
-side panel. Boxes have a red (check failed), amber (needs attention) or green (OK)
+side panel. Boxes have a red (the check did not finish), amber (needs you) or green (OK)
 edge; grey dashed boxes are not checked or not set up, never a pass.
 
-> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the card marked **Needs attention** or **Check failed**.
+> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the card marked **Needs you**, then a red **Not checked** (its check did not finish).
 
 App blueprint is the Mushi Mushi console screen for one project's recipe: what the app is made of, and whether each part works. With no project selected it says **No project selected**. How the recipe is stored is on the [App recipe](/concepts/app-recipe) concept page.
 
@@ -35,7 +35,7 @@ The page opens on one status line: a plain sentence on the worst thing on the pa
 
 The blueprint card under the risk checks has two sides:
 
-- **Blueprint** is the worst state of the cards. When that state is a problem, it names those parts. **OK** and **Not set up** are not named as problems.
+- **Blueprint** is the worst state of the cards. When that state is a problem, it names those parts. **OK** and a part that is not set up are not named as problems.
 - **Recipe file** says the page is built from what Mushi Mushi already sees when `mushi.recipe.json` is missing, and tells you to add that file at the repo root to declare design tokens, deploy targets and budgets. When the file is present, the card shows its path, the short commit and when it was read. Problems in the file are listed: fix them in the repo, then press Refresh.
 
 ---
@@ -44,7 +44,7 @@ The blueprint card under the risk checks has two sides:
 
 **Auto**, **Diagram** and **List** choose the layout. Auto shows the diagram, and the list below 768 px or when the browser asks for reduced motion. The line beside the control says to click a card for what is wrong and how to fix it.
 
-Both layouts show the same eight parts, in four lanes. A part the server left out still appears, as **Not checked yet**, and says to press Refresh.
+Both layouts show the same eight parts, in four lanes. A part the server left out still appears, as **Not checked**, and says to press Refresh.
 
 | Lane | Cards |
 |------|--------|
@@ -59,15 +59,15 @@ Cards do not move on the diagram. If the column is narrower than the lanes, the 
 
 ## What "not connected" means
 
-The stored state `not_connected` is labelled **Not set up**. Nothing is configured for that part. It is optional, and the card says how to set it up. The check line reads **Nothing to check until it is set up**. It is not a pass and it is not a failure. On **Problems**, Mushi Mushi says it cannot say yet whether anything needs fixing.
+The stored state `not_connected` is labelled **Not checked**, like every part with no proof either way. Nothing is configured for that part. It is optional, and the card says how to set it up. The check line reads **Nothing to check until it is set up**. It is not a pass and it is not a failure. On **Problems**, Mushi Mushi says it cannot say yet whether anything needs fixing.
 
 | Label | What the card means |
 |-------|---------------------|
-| **OK** | Checked recently, and nothing needs fixing. **OK** with no check time is shown as **Not checked yet**. |
-| **Needs attention** | Something does not match what the app expects. The reason says what and how to fix it. |
-| **Not checked yet** | Not checked, so this is not a pass. |
-| **Not confirmed** | Checked, but the result is out of date or could not decide. Not a pass. |
-| **Check failed** | The last check did not finish. |
+| **OK** | Checked recently, and nothing needs fixing. **OK** with no check time is shown as **Not checked**. |
+| **Needs you** | Something does not match what the app expects. The reason says what and how to fix it. |
+| **Not checked** | No proof either way. The check line says which: **Never ran**, a check time (the result is old or could not decide), **Last check did not finish** (red edge), or **Nothing to check until it is set up**. Never a pass. |
+
+The labels are the console's four check words (OK, Needs you, Not checked, Running), the same on every page.
 
 ---
 

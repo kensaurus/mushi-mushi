@@ -437,6 +437,9 @@ describe('the message: status line and ONE primary call to action', () => {
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', repeat_count: 4, last_seen_at: iso(9) })).toContain('seen 5 times')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', reopen_count: 123, repeat_count: 123 })).toContain('failed 124 times')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', resolved_at: iso(20) })).toContain('Resolved* after 20 min')
+    // G2 (2026-12-06): a repeated incident keeps its count once resolved.
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', resolved_at: iso(20), repeat_count: 4 })).toContain('Resolved* after 20 min  ·  seen 5 times')
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', resolved_at: iso(20), repeat_count: 4, reopen_count: 1 })).not.toContain('seen')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', acked_at: iso(2), acked_by: 'slack:U0ABC' })).toContain('acknowledged by <@U0ABC>')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31) })).toContain('escalated')
   })

@@ -1927,6 +1927,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       note?: unknown;
       /** The app every id belongs to. Optional while older consoles omit it; then the ids must share one app. */
       projectId?: unknown;
+      /** A dismiss as duplicates: the report every id is the same as (same app). Groups each under it. */
+      duplicate_of?: unknown;
     } | null;
     if (!body || !Array.isArray(body.ids) || body.ids.length === 0) {
       return c.json(
@@ -2004,8 +2006,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       updates.category = String(body.value);
     }
 
+    // "Same as another report" (2026-12-06): a dismiss as duplicates of one report, as the
+    // single-report close does: each is grouped under it, so the reporters follow that report.
+    const duplicateOf = typeof body.duplicate_of === 'string' ? body.duplicate_of.trim().toLowerCase() : '';
+    if (body.duplicate_of !== undefined && body.duplicate_of !== null && body.duplicate_of !== '') {
+      if (!duplicateOf || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(duplicateOf)) {
+        return c.json({ ok: false, error: { code: 'INVALID_INPUT', message: 'duplicate_of must be a report id' } }, 400);
+      }
+      if (updates.status !== 'dismissed' || (body.reason !== undefined && body.reason !== null && body.reason !== '' && body.reason !== 'duplicate')) {
+        return c.json({ ok: false, error: { code: 'INVALID_INPUT', message: 'duplicate_of goes with a dismiss whose reason is duplicate' } }, 400);
+      }
+    } else if (body.reason === 'duplicate') {
+      return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: 'A dismiss as duplicates needs duplicate_of: the report they are the same as' } }, 400);
+    }
+
     // A dismiss may carry why; any other status clears an old reason, as PATCH does.
-    const reasonVerdict = bulkClosedReason(updates.status, body.reason);
+    const reasonVerdict = duplicateOf ? ({ ok: true, value: 'duplicate' } as const) : bulkClosedReason(updates.status, body.reason);
     if (!reasonVerdict.ok) {
       return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: reasonVerdict.message } }, 400);
     }
@@ -2058,7 +2074,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         }
       }
     }
-    const allowedIds = [...beforeMap.keys()];
+    if (duplicateOf) {
+      // The report the others are the same as stays open, and must be in the same app.
+      if (beforeMap.delete(duplicateOf)) skipped.push({ id: duplicateOf, reason: 'This is the report the others are the same as: it stays open.' });
+      const { data: target } = appId
+        ? await db.from('reports').select('id').eq('id', duplicateOf).eq('project_id', appId).maybeSingle()
+        : { data: null };
+      if (!target) {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'duplicate_of is not a report in this app. Nothing was changed.' } }, 400);
+      }
+    }
+    let allowedIds = [...beforeMap.keys()];
     // Each row's status before this change, read once (the stop-on-close below compares against it).
     const statusBefore = new Map(allowedIds.map((id) => [id, String(beforeMap.get(id)?.status ?? '')]));
     if (allowedIds.length === 0) {
@@ -2085,9 +2111,24 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         count: allowedIds.length,
         ids: allowedIds,
         mutation_id: plannedMutationId,
+        ...(duplicateOf ? { duplicate_of: duplicateOf } : {}),
       },
     });
     if (refusedAudit) return refusedAudit;
+
+    // Group each under the report they are the same as; one that cannot be grouped stays open.
+    if (duplicateOf) {
+      const grouped: string[] = [];
+      for (const id of allowedIds) {
+        const g = await groupUnderReport(db as never, { projectId: appId as string, reportId: id, targetId: duplicateOf });
+        if (g.ok) grouped.push(id);
+        else failed.push({ id, reason: `Not grouped, so not closed: ${g.message}` });
+      }
+      allowedIds = grouped;
+      if (!allowedIds.length) {
+        return c.json({ ok: true, data: { updated: 0, ids: [], mutation_id: null, closed: 0, skipped, failed, stopped: null, message: 'Nothing closed: no report could be grouped under that one.' } });
+      }
+    }
 
     const { error: updErr } = await db
       .from('reports')
@@ -2172,6 +2213,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       stoppedRuns,
       cloudStopped,
     });
+    if (duplicateOf) notUndone.push(`Undo reopens them but leaves them grouped under report ${duplicateOf.slice(0, 8)}.`);
     let mutationId: string | null = null;
     const { data: mutationRow, error: mutationErr } = await db
       .from('report_bulk_mutations')
@@ -2206,8 +2248,11 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     const parts: string[] = [];
     if (action === 'close_fixed') parts.push(`Closed ${closed} as fixed.`);
-    if (skipped.length) parts.push(`Skipped ${skipped.length}: already closed.`);
-    if (failed.length) parts.push(`${failed.length} not found or not in your apps.`);
+    if (duplicateOf) parts.push(`Closed ${closed} as the same as report ${duplicateOf.slice(0, 8)}; their reporters follow that report.`);
+    const notGrouped = failed.filter((f) => f.reason.startsWith('Not grouped')).length;
+    if (skipped.length) parts.push(duplicateOf ? 'The report they are the same as stays open.' : `Skipped ${skipped.length}: already closed.`);
+    if (failed.length - notGrouped) parts.push(`${failed.length - notGrouped} not found or not in your apps.`);
+    if (notGrouped) parts.push(`${notGrouped} could not be grouped under it, so stayed open.`);
     if (noteMissing.length) parts.push(`The note was not saved on ${noteMissing.length}: add it as a team note.`);
     if (stoppedRuns) parts.push(`Stopped ${stoppedRuns === 1 ? 'the fix' : `${stoppedRuns} fixes`} running on ${stoppedLanes.join(', ') || 'a worker'}.`);
     if (cloudStopped) parts.push(`Stopped ${cloudStopped === 1 ? 'a cloud fix' : `${cloudStopped} cloud fixes`}.`);

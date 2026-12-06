@@ -33,8 +33,8 @@ const TONE_NUMBER: Record<NonNullable<PdcaNodeData['tone']>, string> = {
 }
 
 const TONE_DOT: Record<NonNullable<PdcaNodeData['tone']>, { dot: string; label: string; pulse?: boolean }> = {
-  ok: { dot: 'bg-ok', label: 'Healthy' },
-  warn: { dot: 'bg-warn', label: 'Watch' },
+  ok: { dot: 'bg-ok', label: 'OK' },
+  warn: { dot: 'bg-warn', label: 'Needs you' },
   urgent: { dot: 'bg-danger', label: 'Bottleneck', pulse: true },
 }
 

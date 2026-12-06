@@ -85,6 +85,16 @@ describe('PlanComparisonTable', () => {
     expect(onSelectPlan).toHaveBeenCalledWith('indie')
   })
 
+  // Consistency pass 2026-12-06: each plan column needs 8rem, so at 390 px the table ran 222 px
+  // past the page. The table now scrolls sideways inside its own region.
+  it('scrolls sideways inside its own region, never past the page', () => {
+    render()
+    const table = container.querySelector('[role="table"]')!
+    const scroller = table.parentElement!
+    expect(scroller.getAttribute('data-testid')).toBe('plan-comparison-scroll')
+    expect(scroller.className).toContain('overflow-x-auto')
+  })
+
   it('counts Builder (indie) as a paid plan', () => {
     expect(PAID_PLAN_IDS.has('indie')).toBe(true)
     expect(PAID_PLAN_IDS.has('free_cloud')).toBe(false)

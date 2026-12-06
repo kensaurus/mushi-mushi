@@ -168,10 +168,11 @@ async function main(): Promise<void> {
       const baseSpec = core.getInput('base-spec', { required: true })
       const headSpec = core.getInput('head-spec', { required: true })
       const failOnBreaking = core.getInput('fail-on-breaking') !== 'false'
-      const commitSha = core.getInput('commit-sha') || process.env.GITHUB_SHA || undefined
       const prNumber = core.getInput('pr-number') ? Number(core.getInput('pr-number')) : undefined
 
-      const { runSpecDrift } = await import('./spec-drift.js')
+      const { runSpecDrift, defaultCommitSha } = await import('./spec-drift.js')
+      // The pull request's head, not GitHub's test merge commit: Mushi check matches results by head.
+      const commitSha = core.getInput('commit-sha') || defaultCommitSha(process.env)
       const diffFindings = await runSpecDrift({ baseSpec, headSpec })
 
       core.info(`oasdiff found ${diffFindings.length} change(s)`)

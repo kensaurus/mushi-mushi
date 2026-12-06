@@ -1,7 +1,8 @@
 /**
  * FILE: packages/server/src/__tests__/activation-steps.test.ts
  * PURPOSE: The A1-A3 activation steps of ADR 0075 §10
- *          (_shared/activation-steps.ts): A1 your own report diagnosed, A2
+ *          (_shared/activation-steps.ts): A1 a diagnosis of your own app (amended
+ *          2026-12-08: the canned test reports no longer count), A2
  *          the first report from someone else, A3 the first merged fix; and
  *          the operator's median minutes from sign-up to A1.
  */
@@ -31,9 +32,15 @@ function row(over: Partial<StepReportRow>): StepReportRow {
 }
 
 describe('isOwnReport', () => {
-  it('counts the console test report, the mushi init test and a hand-filed report', () => {
-    for (const source of ['admin_test_report', 'cli_wizard', 'admin_file']) {
-      expect(isOwnReport(row({ source: 'api', custom_metadata: { source } }), MEMBERS)).toBe(true)
+  it('counts a hand-filed report about the app', () => {
+    expect(isOwnReport(row({ source: 'api', custom_metadata: { source: 'admin_file' } }), MEMBERS)).toBe(true)
+  })
+
+  it('never counts the canned test reports, even sent by a member (ADR 0075 section 10, 2026-12-08)', () => {
+    for (const source of ['admin_test_report', 'cli_wizard']) {
+      expect(isOwnReport(row({ source: 'api', custom_metadata: { source } }), MEMBERS)).toBe(false)
+      expect(isOwnReport(row({ custom_metadata: { source }, reporter_user_id: 'owner-1' }), MEMBERS)).toBe(false)
+      expect(isOwnReport(row({ custom_metadata: { source }, url: 'http://localhost:5173/' }), MEMBERS)).toBe(false)
     }
   })
 
@@ -83,8 +90,9 @@ describe('computeActivationSteps', () => {
 
   it('A1 needs a diagnosis; the earliest qualifying own report wins', () => {
     const own = [
-      row({ id: 'late', created_at: T(9), custom_metadata: { source: 'admin_test_report' } }),
-      row({ id: 'undiagnosed', created_at: T(1), custom_metadata: { source: 'admin_test_report' }, has_diagnosis: false }),
+      row({ id: 'late', created_at: T(9), source: 'api', custom_metadata: { source: 'admin_file' } }),
+      row({ id: 'undiagnosed', created_at: T(1), source: 'api', custom_metadata: { source: 'admin_file' }, has_diagnosis: false }),
+      row({ id: 'canned', created_at: T(2), custom_metadata: { source: 'admin_test_report' }, reporter_user_id: 'owner-1' }),
       row({ id: 'deployed', created_at: T(0) }),
       row({ id: 'early', created_at: T(4), url: 'http://localhost:8081/' }),
     ]
@@ -107,7 +115,7 @@ describe('computeActivationSteps', () => {
 
   it('all three done is complete with no next step', () => {
     const s = computeActivationSteps({
-      ownReports: [row({ custom_metadata: { source: 'cli_wizard' } })],
+      ownReports: [row({ source: 'api', custom_metadata: { source: 'admin_file' } })],
       outsideReports: [row({})],
       firstMergedAt: T(30),
       memberIds: MEMBERS,
@@ -115,6 +123,22 @@ describe('computeActivationSteps', () => {
     expect(s.a3).toEqual({ done: true, at: T(30) })
     expect(s.complete).toBe(true)
     expect(s.next).toBeNull()
+  })
+
+  it('A1 is also reached by opening the free check of your own site; the earlier of the two wins', () => {
+    const own = [row({ created_at: T(20), url: 'http://localhost:5173/' })]
+    const byCheck = computeActivationSteps({ ownReports: own, outsideReports: [], firstMergedAt: null, memberIds: MEMBERS, ownCheckViewedAt: T(3) })
+    expect(byCheck.a1).toEqual({ done: true, at: T(3) })
+    const byReport = computeActivationSteps({ ownReports: own, outsideReports: [], firstMergedAt: null, memberIds: MEMBERS, ownCheckViewedAt: T(40) })
+    expect(byReport.a1).toEqual({ done: true, at: T(20) })
+    const onlyCanned = computeActivationSteps({
+      ownReports: [row({ custom_metadata: { source: 'admin_test_report' }, reporter_user_id: 'owner-1' })],
+      outsideReports: [],
+      firstMergedAt: null,
+      memberIds: MEMBERS,
+      ownCheckViewedAt: null,
+    })
+    expect(onlyCanned.a1).toEqual({ done: false, at: null })
   })
 })
 

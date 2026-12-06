@@ -171,6 +171,8 @@ export function opsStatusLine(s: IncidentState): string {
   if (s.resolved_at) {
     parts.push(`✅ *Resolved* after ${humanSpan(Date.parse(s.resolved_at) - Date.parse(s.occurred_at))}`)
     if (reopens > 0) parts.push(`came back ${reopens} ${reopens === 1 ? 'time' : 'times'}`)
+    // G2 (2026-12-06): the open line said "seen 5 times"; resolving dropped the count.
+    else if (repeats > 0) parts.push(`seen ${repeats + 1} times`)
   } else if (reopens > 0) {
     parts.push(`🔁 *Flapping* · failed ${reopens + 1} times since ${slackWhen(s.occurred_at)}`)
     if (s.last_seen_at) parts.push(`last ${slackWhen(s.last_seen_at)}`)

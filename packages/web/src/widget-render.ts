@@ -458,7 +458,8 @@ function submitFailureLabel(ctx: WidgetRenderCtx): string | null {
     case 'rate_limited': return s.rateLimited;
     case 'quota': return s.quotaBlocked;
     case 'permanent': return s.permanentFailed;
-    case 'retrying': return s.retrying;
+    case 'retrying':
+    case 'key_rejected': return s.retrying;
   }
   return ctx.lastSubmitQueuedOffline ? s.queuedOffline : null;
 }
@@ -469,6 +470,7 @@ function receipt(ctx: WidgetRenderCtx): string {
   if (submitFailureLabel(ctx)) {
     const hint = kind === 'rate_limited' ? s.rateLimitedHint
       : kind === 'quota' ? s.quotaBlockedHint
+      : kind === 'key_rejected' ? s.keyRejectedHint
       : kind === 'permanent' ? s.permanentFailedHint
       : kind === 'retrying' ? s.retryingHint
       : s.queuedHint;

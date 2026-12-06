@@ -100,9 +100,32 @@ describe('AutofixModePanel', () => {
   })
 
   // ADR 0121: a position nobody chose is the safe one, never "on their own".
-  it('reads an older server that sends only the switch as "when I ask"', async () => {
+  it('reads an older server that sends only the switch as "when I ask", and says it is not chosen', async () => {
     state.get = { autofix_enabled: true, can_toggle: true }
     await render()
+    expect(checked()).toBeUndefined()
+    expect(container.textContent).toContain('Until you pick, Mushi Mushi works as “Draft a fix when I ask”')
+  })
+
+  // P-AF1 (live on glot 2026-12-05): a NULL position showed "Draft a fix when I ask" selected and a
+  // click on it did nothing (no save, no toast). Nothing is selected now, and the click saves.
+  it('a position nobody chose shows none selected, and a click on the fallback saves it', async () => {
+    state.get = { autofix_enabled: true, autofix_mode: null, can_toggle: true }
+    await render()
+    expect(checked()).toBeUndefined()
+    expect(container.textContent).toContain('Not chosen yet')
+    await act(async () => radios()[1]!.click())
+    expect(state.posts).toEqual([{ path: `/v1/admin/projects/${PROJECT}/autofix/toggle`, body: { mode: 'on_request' } }])
     expect(checked()).toBe('Draft a fix when I ask')
+    expect(container.textContent).not.toContain('Not chosen yet')
+  })
+
+  it('a refused first save goes back to "Not chosen yet"', async () => {
+    state.get = { autofix_enabled: false, autofix_mode: null, can_toggle: true }
+    state.postOk = false
+    await render()
+    await act(async () => radios()[0]!.click())
+    expect(checked()).toBeUndefined()
+    expect(container.textContent).toContain('Not chosen yet')
   })
 })

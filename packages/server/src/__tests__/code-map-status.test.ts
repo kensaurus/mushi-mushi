@@ -1,0 +1,112 @@
+/**
+ * UW-IDX: a new app read "Code map is ready · 3 files ready" with 41 of its 372 code files indexed
+ * and no front end; a fix then failed because the agent could not see the page it had to change.
+ * "ready" now needs a sweep that measured the repository as covered.
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { codeMapGapReason, codeMapReadiness } from '../../supabase/functions/_shared/code-map-status.ts'
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => currentDb }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
+  adminOrApiKey: () => async (_c: unknown, next: () => Promise<void>) => next(),
+  jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
+}))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+vi.mock('../../supabase/functions/api/shared.ts', () => ({
+  dbError: vi.fn(),
+  callerProjectIds: async () => [PID],
+  resolveOwnedProject: async () => ({ project: { id: PID, name: 'Studio' } }),
+  callerCanAccessProject: async () => ({ allowed: true, role: 'owner' }),
+}))
+
+const PID = '1000000a-0000-4000-8000-000000000001'
+let currentDb: unknown = null
+
+type Routes = typeof import('../../supabase/functions/api/routes/project-codebase.ts')
+let routes: Routes
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
+  routes = await import('../../supabase/functions/api/routes/project-codebase.ts')
+})
+
+/** A chain where every filter returns itself; heads give `count`, maybeSingle the row, limit the list. */
+function fakeDb(repo: Record<string, unknown>, files: Array<{ file_path: string; language: string }>, count: number) {
+  return {
+    from(table: string) {
+      let head = false
+      const result = () => (head ? { count, error: null } : { data: [], error: null })
+      const chain: Record<string, unknown> = {}
+      for (const m of ['eq', 'is', 'not', 'in', 'order']) chain[m] = () => chain
+      chain.select = (_c?: string, opts?: { head?: boolean }) => { head = !!opts?.head; return chain }
+      chain.maybeSingle = async () => ({ data: table === 'project_repos' ? repo : table === 'project_settings' ? { codebase_index_enabled: true } : null, error: null })
+      chain.limit = async () => ({ data: files, error: null })
+      chain.then = (r: (v: unknown) => void) => r(result())
+      return chain
+    },
+  }
+}
+
+async function exploreStats() {
+  let handler: ((c: unknown) => Promise<unknown>) | null = null
+  const app = {
+    get: (p: string, ...h: Array<(c: unknown, next?: () => Promise<void>) => Promise<unknown>>) => { if (p === '/v1/admin/explore/stats') handler = h[h.length - 1] as never },
+    post: () => {}, put: () => {}, patch: () => {}, delete: () => {},
+  }
+  routes.registerProjectCodebaseRoutes(app as never)
+  const c = {
+    req: { param: () => undefined, query: () => undefined, header: () => undefined, json: async () => ({}) },
+    get: (k: string) => (k === 'userId' ? 'user-a' : undefined),
+    json: (body: unknown, status = 200) => ({ body, status }),
+  }
+  const res = (await handler!(c)) as { body: { data: { topPriority: string; topPriorityLabel: string } } }
+  return res.body.data
+}
+
+const REPO = {
+  repo_url: 'https://github.com/acme/studio',
+  last_indexed_at: null,
+  last_index_error: null,
+  last_index_attempt_at: new Date().toISOString(),
+  indexing_enabled: true,
+  index_swept_at: new Date().toISOString(),
+  index_file_cap: 300,
+  index_tree_truncated: false,
+}
+const BACKEND_ONLY = [{ file_path: 'server/app.py', language: 'python' }, { file_path: 'scripts/run.mjs', language: 'javascript' }]
+
+describe('code map status (explore stats)', () => {
+  it('41 of 372 code files and no front end is partial, never ready', async () => {
+    currentDb = fakeDb({ ...REPO, index_files_indexed: 41, index_files_eligible: 372, index_coverage_state: 'filling' }, BACKEND_ONLY, 41)
+    const d = await exploreStats()
+    expect(d.topPriority).toBe('partial')
+    expect(d.topPriorityLabel).toBe('Partly indexed: 41 of 372 code files, no front end. Answers only see those files.')
+  })
+
+  it('coverage never measured is partial too', async () => {
+    currentDb = fakeDb({ ...REPO, index_files_indexed: null, index_files_eligible: null, index_coverage_state: null }, BACKEND_ONLY, 3)
+    const d = await exploreStats()
+    expect(d.topPriority).toBe('partial')
+    expect(d.topPriorityLabel).toMatch(/^Partly indexed: 3 files so far; how much of the repository that is has not been measured yet\./)
+  })
+
+  it('a covered repository is ready', async () => {
+    currentDb = fakeDb({ ...REPO, last_indexed_at: new Date().toISOString(), index_files_indexed: 372, index_files_eligible: 372, index_coverage_state: 'complete' }, [{ file_path: 'ui/js/home.js', language: 'javascript' }], 372)
+    const d = await exploreStats()
+    expect(d.topPriority).toBe('ready')
+  })
+})
+
+describe('codeMapReadiness and codeMapGapReason', () => {
+  it('complete below 90% of eligible files is still partial', () => {
+    expect(codeMapReadiness({ indexedFiles: 80, withEmbeddings: 80, coverage: { indexed_files: 80, eligible_files: 100, state: 'complete' }, uiFiles: 5 }).topPriority).toBe('partial')
+    expect(codeMapReadiness({ indexedFiles: 95, withEmbeddings: 95, coverage: { indexed_files: 95, eligible_files: 100, state: 'complete' }, uiFiles: 5 }).topPriority).toBe('ready')
+  })
+
+  it('a failed fix names the gap only when the index was partial', () => {
+    expect(codeMapGapReason({ indexed_files: 41, eligible_files: 372, state: 'filling' }, 0)).toBe(
+      'Mushi had indexed only 41 of 372 code files (no front end), so the fix agent may not have seen the code it needed. Index the rest of the repository, then try again.',
+    )
+    expect(codeMapGapReason({ indexed_files: 372, eligible_files: 372, state: 'complete' }, 3)).toBeNull()
+    expect(codeMapGapReason(null, null)).toBeNull()
+  })
+})

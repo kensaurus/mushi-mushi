@@ -7,7 +7,7 @@
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { SegmentedControl } from './forms'
+import { SEGMENT_TRACK_DEFAULT, SegmentedControl } from './forms'
 
 const OPTIONS = [
   { id: 'general', label: 'General' },
@@ -59,5 +59,22 @@ describe('SegmentedControl notes', () => {
     expect(connect).not.toContain('<SectionAnchorNav')
     expect(forms).toContain('(a selected tab beside "Add to Cursor")')
     expect(forms).not.toMatch(/Connect: "[^"]+" tab/)
+  })
+})
+
+// Consistency pass 2026-12-06: Compliance's five tabs ran past a 390 px column ("Reside…") with
+// nothing to scroll them; the default track (neither wrap nor scrollable) now wraps on a phone.
+// The real measurement is SegmentedControl.phone.browser.test.tsx.
+describe('SegmentedControl default track on a phone', () => {
+  it('wraps below sm, and keeps one row from sm up', () => {
+    const out = html()
+    expect(SEGMENT_TRACK_DEFAULT).toBe('inline-flex max-sm:flex-wrap')
+    expect(out).toContain('max-sm:flex-wrap')
+    expect(out).not.toMatch(/class="[^"]*(?<!max-sm:)flex-wrap/)
+  })
+
+  it('with a label, the label and the track may wrap too', () => {
+    const out = renderToStaticMarkup(<SegmentedControl value="general" options={OPTIONS} onChange={vi.fn()} label="Show" />)
+    expect(out.match(/max-sm:flex-wrap/g)?.length).toBe(2)
   })
 })

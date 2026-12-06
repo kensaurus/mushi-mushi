@@ -743,6 +743,10 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         />
       )}
 
+      {/* What the bug is, right under its status: the page's own heading is "Bug report", and with an
+          open fix PR the PR's blocks below pushed this title off the first screen (repo-hygiene, 2026-12-06). */}
+      <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} />
+
       {/* Where the open fix PR is stuck, its failing checks, and only the actions the server would take.
           Merge sits in the same bar: "you decide" used to offer only Re-run review and Close PR, with
           Merge further down the page and "Review & merge" linking out to GitHub (owner, 2026-10-30). */}
@@ -774,8 +778,6 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* A fix PR closed without merging because its change shipped in another PR (a batch):
           link that PR here, whatever the report's status, then "Shipped in PR #N" (F1). */}
       <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} />
-
-      <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} />
 
       <RegressionChain report={report} className="mb-3" />
 

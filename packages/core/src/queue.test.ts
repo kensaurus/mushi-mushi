@@ -79,14 +79,12 @@ describe('offline queue give-up gates', () => {
   });
 
   it.each([
-    // What api-client returns for the server's real 401/403 bodies…
-    { code: 'INVALID_API_KEY', status: 401 },
+    // What api-client returns for the server's real 403 body…
     { code: 'INSUFFICIENT_SCOPE', status: 403 },
-    // …and for a 401/403 whose body carries no code.
-    { code: 'HTTP_401', status: undefined },
+    // …and for a 403 whose body carries no code.
     { code: 'HTTP_403', status: undefined },
   ])(
-    'drops a report immediately on a credential failure ($code)',
+    'drops a report immediately on a mis-scoped key ($code)',
     async ({ code, status }) => {
       const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
       await queue.enqueue(makeReport(`cred-${code}`));
@@ -101,6 +99,41 @@ describe('offline queue give-up gates', () => {
       expect(await queue.size()).toBe(0);
     },
   );
+
+  // UW-KEY: a rotated key used to drop every report sent while the page still had the old key.
+  it.each([
+    { code: 'INVALID_API_KEY', status: 401 },
+    { code: 'HTTP_401', status: undefined },
+  ])('keeps every report on a revoked key ($code), waits, then retries', async ({ code, status }) => {
+    const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
+    await queue.enqueue(makeReport(`key-a-${code}`));
+    await queue.enqueue(makeReport(`key-b-${code}`));
+    const { client, calls } = makeClient({
+      ok: false,
+      error: { code, message: 'Invalid or revoked API key', ...(status ? { status } : {}) },
+    });
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(1_000_000);
+      await queue.flush(client);
+      // One request: the pass stops at the first rejection, and no row is charged or dropped.
+      expect(calls()).toBe(1);
+      expect(await queue.size()).toBe(2);
+      // Inside the wait, no request at all.
+      now.mockReturnValue(1_000_000 + 59_000);
+      await queue.flush(client);
+      expect(calls()).toBe(1);
+      // After it, one more try; still nothing dropped, however often it fails.
+      for (let i = 1; i <= 12; i++) {
+        now.mockReturnValue(1_000_000 + i * 1_900_000);
+        await queue.flush(client);
+      }
+      expect(calls()).toBe(13);
+      expect(await queue.size()).toBe(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
 
   it('keeps a report on a transient failure but gives up after MAX_DELIVERY_ATTEMPTS', async () => {
     const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });

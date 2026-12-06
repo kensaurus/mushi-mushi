@@ -83,22 +83,25 @@ describe('onlyJudgeable', () => {
     return { q, calls }
   }
 
-  it('drops cron-filed reports, reports the classifier never ran on, and fixtures', () => {
+  it('drops cron-filed reports, reports Stage 2 never diagnosed, and fixtures', () => {
     const { q, calls } = recorder()
     expect(onlyJudgeable(q)).toBe(q)
     expect(calls).toEqual([
       'not reporter_token_hash like cron:%',
-      'or stage1_classification.not.is.null,stage2_analysis.not.is.null',
+      'not stage2_analysis is null',
       'or custom_metadata->>source.is.null,custom_metadata->>source.not.in.(admin_test_report,mushi-marketing-seed,mushi_sample)',
     ])
   })
 
-  it('selects only the real, classifier-labelled reports (Postgres NULL semantics)', async () => {
+  it('selects only the real reports Stage 2 diagnosed (Postgres NULL semantics)', async () => {
     const s1 = { category: 'bug' }
+    const s2 = { component: 'Checkout', reproductionSteps: ['Open the cart'] }
     const db = makeFakeDb({
       reports: [
-        { id: 'user', reporter_token_hash: 'rk1_a', stage1_classification: s1, custom_metadata: null },
-        { id: 'sentry', reporter_token_hash: 'rk1_b', stage1_classification: s1, custom_metadata: { source: 'sentry_webhook' } },
+        { id: 'user', reporter_token_hash: 'rk1_a', stage1_classification: s1, stage2_analysis: s2, custom_metadata: null },
+        { id: 'sentry', reporter_token_hash: 'rk1_b', stage1_classification: s1, stage2_analysis: s2, custom_metadata: { source: 'sentry_webhook' } },
+        // F-J1: a Stage 1 label alone has no component or steps for the judge's rubric to grade.
+        { id: 'stage1-only', reporter_token_hash: 'rk1_g', stage1_classification: s1, stage2_analysis: null, custom_metadata: null },
         { id: 'stage2-only', reporter_token_hash: 'rk1_c', stage2_analysis: { x: 1 }, custom_metadata: {} },
         { id: 'modernizer', reporter_token_hash: 'cron:library-modernizer', stage1_classification: null },
         { id: 'unclassified', reporter_token_hash: 'rk1_d', stage1_classification: null, stage2_analysis: null },

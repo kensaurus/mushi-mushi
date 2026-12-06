@@ -204,7 +204,7 @@ describe('reading', () => {
       running: false,
       lastRun: { id: 'r1', summary: { sentence: 'Nothing to fix.' } },
       lastProblem: { status: 'refused', error: 'Mushi could not confirm you own api.example.com.' },
-      budget: { perHour: 30, runSize: 13, sentLastHour: 13, nextAt: null },
+      budget: { perHour: 30, runSize: 15, sentLastHour: 13, nextAt: null },
       testLoginSaved: true,
     })
   })

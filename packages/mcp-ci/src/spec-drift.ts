@@ -10,12 +10,35 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, chmodSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, chmodSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 
 const OASDIFF_VERSION = process.env.OASDIFF_VERSION ?? '1.10.18'
+
+/**
+ * The commit a spec-drift result belongs to when the workflow gives no
+ * `commit-sha`. On a pull_request event GITHUB_SHA is GitHub's test merge
+ * commit, which no pull request head ever has, so Mushi check could never
+ * match the result to the head it checks: use the pull request's head sha
+ * from the event payload instead. Any other event: GITHUB_SHA.
+ */
+export function defaultCommitSha(
+  env: Readonly<Record<string, string | undefined>>,
+  readEvent: (path: string) => string = (p) => readFileSync(p, 'utf8'),
+): string | undefined {
+  const name = env.GITHUB_EVENT_NAME ?? ''
+  if ((name === 'pull_request' || name === 'pull_request_target') && env.GITHUB_EVENT_PATH) {
+    try {
+      const head = (JSON.parse(readEvent(env.GITHUB_EVENT_PATH)) as { pull_request?: { head?: { sha?: unknown } } }).pull_request?.head?.sha
+      if (typeof head === 'string' && /^[0-9a-f]{40}$/i.test(head)) return head
+    } catch {
+      // An unreadable payload falls back to GITHUB_SHA, as before.
+    }
+  }
+  return env.GITHUB_SHA || undefined
+}
 
 const PLATFORM_MAP: Record<string, string> = {
   'linux-x64': 'linux-amd64',

@@ -111,6 +111,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismissTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const exitTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const remaining = useRef<Map<string, { startedAt: number; ms: number }>>(new Map())
+  // The same toast on screen (tone, title and text) is shown once: a repeat restarts its timer.
+  // A link that switched teams fired "Switched to team …" five times, stacked (2026-12-06).
+  const liveByKey = useRef<Map<string, string>>(new Map())
 
   const dismiss = useCallback((id: string) => {
     const dt = dismissTimers.current.get(id)
@@ -119,6 +122,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       dismissTimers.current.delete(id)
     }
     remaining.current.delete(id)
+    for (const [key, liveId] of liveByKey.current) if (liveId === id) liveByKey.current.delete(key)
     if (exitTimers.current.has(id)) return
     setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, closing: true } : t)))
     const exitTimer = setTimeout(() => {
@@ -164,6 +168,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const dur = duration ?? (normalisedTone === 'error' ? 6000 : 3500)
       const finalTitle = title ?? message ?? ''
       if (!finalTitle) return
+      const key = `${normalisedTone}|${finalTitle}|${description ?? ''}`
+      const live = liveByKey.current.get(key)
+      if (live) {
+        scheduleDismiss(live, dur)
+        return
+      }
+      liveByKey.current.set(key, id)
       setToasts((prev) => {
         const next = [
           ...prev,
@@ -194,6 +205,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       dt.clear()
       et.clear()
       remaining.current.clear()
+      liveByKey.current.clear()
     }
   }, [])
 

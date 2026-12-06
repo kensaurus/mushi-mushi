@@ -726,6 +726,10 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-drift-shared"] [title="public.execute_sql"]')!.textContent).toBe('execute_sql')
     // Accepting it as it is stays possible.
     expect(row.querySelector('[data-testid="security-accept"]')).not.toBeNull()
+    // G7 (2026-12-06): no proposed migration listing other apps' objects; Scan now sorts them.
+    expect(row.textContent).not.toContain('Proposed migration')
+    expect(row.querySelector('pre')).toBeNull()
+    expect(row.querySelector('[data-testid="security-drift-shared-rescan"]')!.textContent).toContain('Scan now')
   })
 
   it('a shared database the scan sorted by owner: only this app\'s own get tick boxes; the unclaimed are listed read-only', async () => {

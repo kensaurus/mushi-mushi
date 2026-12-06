@@ -60,3 +60,27 @@ describe('a linked StatCard', () => {
     for (const el of swap) expect(el.getAttribute('aria-hidden')).toBe('true')
   })
 })
+
+// Consistency pass 2026-12-06: Card drops horizontal padding (ADR 0099), so a plain StatCard sat flush
+// while a linked one kept its link's px-4; a strip of both did not line up (Tester home).
+describe('StatCard inset', () => {
+  it('a plain and a linked stat have the same horizontal inset, and the label fills its row', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const { MemoryRouter } = await import('react-router-dom')
+    const { StatCard } = await import('./metrics')
+    const host = document.createElement('div')
+    host.innerHTML = renderToStaticMarkup(
+      createElement(MemoryRouter, null,
+        createElement(StatCard, { label: 'Accepted', value: '0', hint: 'all-time reports' }),
+        createElement(StatCard, { label: 'Balance', value: '0 pts', hint: 'redeemable now', to: '/tester/wallet' }),
+      ),
+    )
+    const plainInset = host.querySelector('[data-testid="stat-card-inset"]')
+    const link = host.querySelector('a')
+    expect(plainInset?.className.split(/\s+/)).toContain('px-4')
+    expect(link?.className.split(/\s+/)).toContain('px-4')
+    const plainLabel = host.querySelector('span[title="Accepted"]')
+    expect(plainLabel?.className.split(/\s+/)).toContain('flex-1')
+  })
+})

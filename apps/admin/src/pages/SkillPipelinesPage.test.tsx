@@ -44,6 +44,7 @@ vi.mock('../lib/usePageData', () => ({
   },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
+vi.mock('../components/skills/SkillsRunningNow', () => ({ SkillsRunningNow: () => createElement('div', { 'data-testid': 'skills-running-now' }) }))
 vi.mock('../lib/skillsModeUx', () => ({
   useSkillsUx: () => ({
     isQuickstart: false,
@@ -79,7 +80,7 @@ vi.mock('../components/skills/SkillsStatusBanner', () => ({
     ),
 }))
 
-import { SkillPipelinesPage } from './SkillPipelinesPage'
+import { SkillPipelinesPage, skillsTabSearch } from './SkillPipelinesPage'
 
 let host: HTMLDivElement
 let root: Root
@@ -352,5 +353,45 @@ describe('SkillPipelinesPage bug picker (console journeys 2026-10-27)', () => {
     // The detail opens in a drawer below lg; it renders into document.body.
     expect(document.body.querySelector('[data-testid="report-picker-selected"]')?.textContent).toContain('0f7f2b1a')
     expect(document.body.textContent).not.toMatch(/Paste the report link|copy its ID from the URL/)
+  })
+})
+
+// Owner 2026-12-06 (/skills?tab=sources): "Last skill run" and "Run a skill on a bug" sat above every
+// tab, and the tabs were a bordered box. The running block shows on Catalog and Runs only, under
+// plain underline tabs (the console's TabbedSubNav).
+describe('SkillPipelinesPage tabs and running block', () => {
+  it('shows what is running on Catalog and Runs, not on Sources', () => {
+    render('/skills?tab=sources')
+    expect(host.querySelector('[data-testid="skills-running-now"]')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(host)
+    render('/skills?tab=catalog')
+    expect(host.querySelector('[data-testid="skills-running-now"]')).not.toBeNull()
+  })
+
+  it('the tabs are underline link tabs, the open one selected, no segmented box', () => {
+    render('/skills?tab=sources')
+    const tabs = [...host.querySelectorAll('[role="tablist"] [role="tab"]')]
+    expect(tabs.map((t) => t.textContent)).toHaveLength(3)
+    expect(tabs.find((t) => t.getAttribute('aria-selected') === 'true')?.getAttribute('href')).toContain('tab=sources')
+    expect(host.querySelector('[role="radiogroup"][aria-label="Skill pipelines sections"]')).toBeNull()
+  })
+
+  // Lead 2026-12-06: a ~70 px band sat between the tabs and the Sources content. In the page's stack
+  // the tab bar takes no margin of its own, and nothing empty stands between it and the content.
+  it('no empty band under the tabs on Sources', () => {
+    render('/skills?tab=sources')
+    const nav = host.querySelector('nav[aria-label="Skill pipelines sections"]')!
+    expect(nav.className.split(/\s+/)).not.toContain('mb-5')
+    const next = nav.nextElementSibling
+    expect(next, 'something follows the tabs').not.toBeNull()
+    expect((next!.textContent ?? '').trim().length, 'the element after the tabs is not an empty spacer').toBeGreaterThan(0)
+  })
+
+  it('a tab link keeps a skill only on Catalog and a run only on Runs', () => {
+    const prev = new URLSearchParams('tab=catalog&skill=x&run=r&project=p')
+    expect(skillsTabSearch(prev, 'sources')).toBe('tab=sources&project=p')
+    expect(skillsTabSearch(prev, 'catalog')).toBe('tab=catalog&skill=x&project=p')
+    expect(skillsTabSearch(prev, 'pipelines')).toBe('tab=pipelines&run=r&project=p')
   })
 })

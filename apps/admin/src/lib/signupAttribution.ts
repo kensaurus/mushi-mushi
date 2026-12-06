@@ -86,6 +86,13 @@ export interface SignupMeta {
   signup_first_touch_campaign?: string
   /** Console (builder) or tester signup — see {@link SignupTrack}. */
   signup_track?: SignupTrack
+  /**
+   * `?check=<id>` from a free check's "Save this report to a free account" link: the id
+   * of that public report, so onboarding opens on the person's own site
+   * (ADR 0075 §10 A1). The report is public to anyone with the id; carrying
+   * it grants nothing new.
+   */
+  signup_check_id?: string
 }
 
 const STASH_KEY = 'mushi_signup_meta'
@@ -136,6 +143,20 @@ function cleanTrack(raw: unknown): SignupTrack | undefined {
   return raw === 'console' || raw === 'tester' ? raw : undefined
 }
 
+/** Free-check report ids are UUIDs (production_checks.id); anything else is dropped. */
+const CHECK_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function cleanCheckId(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const s = raw.trim().toLowerCase()
+  return CHECK_ID_RE.test(s) ? s : undefined
+}
+
+/** The free-check report this account signed up from, if any. */
+export function signupCheckIdOf(user: Pick<User, 'user_metadata'> | null | undefined): string | null {
+  return cleanCheckId((user?.user_metadata as Record<string, unknown> | undefined)?.signup_check_id) ?? null
+}
+
 /** Drop empty keys so the auth metadata only carries what the user gave us. */
 export function compactSignupMeta(meta: SignupMeta): SignupMeta {
   const out: SignupMeta = {}
@@ -154,6 +175,8 @@ export function compactSignupMeta(meta: SignupMeta): SignupMeta {
   if (campaign) out.signup_first_touch_campaign = campaign
   const track = cleanTrack(meta.signup_track)
   if (track) out.signup_track = track
+  const checkId = cleanCheckId(meta.signup_check_id)
+  if (checkId) out.signup_check_id = checkId
   return out
 }
 
@@ -165,6 +188,7 @@ type UrlSignupMeta = Pick<
   | 'signup_first_touch_medium'
   | 'signup_first_touch_campaign'
   | 'signup_track'
+  | 'signup_check_id'
 >
 
 /**
@@ -182,6 +206,7 @@ export function readSignupMetaFromSearch(params: URLSearchParams): UrlSignupMeta
     signup_first_touch_medium: params.get('utm_medium') ?? undefined,
     signup_first_touch_campaign: params.get('utm_campaign') ?? undefined,
     signup_track: params.get('as') === 'tester' ? 'tester' : 'console',
+    signup_check_id: params.get('check') ?? undefined,
   })
 }
 
@@ -257,6 +282,7 @@ function metaFromUser(user: User): SignupMeta {
     // The tester magic-link path (auth.tsx signInAsTester) predates the
     // track stamp and marks testers with `signup_intent: 'tester'` instead.
     signup_track: cleanTrack(m.signup_track) ?? (m.signup_intent === 'tester' ? 'tester' : undefined),
+    signup_check_id: cleanCheckId(m.signup_check_id),
   })
 }
 

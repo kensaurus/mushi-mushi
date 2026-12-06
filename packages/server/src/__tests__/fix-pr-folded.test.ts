@@ -50,6 +50,8 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({
 }))
 
 import { finalizeFixClosedUnmerged, holdReportsFoldedLate, reconcileStuckFixingReports } from '../../supabase/functions/_shared/fix-merge.ts'
+import { closeFixPullRequest } from '../../supabase/functions/_shared/fix-close.ts'
+import { deciderFromConsole } from '../../supabase/functions/_shared/fix-decisions.ts'
 import { decideFixingReport, FOLD_HOLD_MS } from '../../supabase/functions/_shared/fix-loop-status.ts'
 import { findFoldingPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
 import { ShipGithub } from '../../supabase/functions/_shared/release-ship-github.ts'
@@ -191,6 +193,47 @@ describe('closing a folded fix PR', () => {
     const res = await finalizeFixClosedUnmerged(db, ATTEMPT, { prNumber: 1290, source: 'webhook', findFold: async () => null })
     expect(res.reportStatus).toBe('classified')
     expect(findQueries(queries, 'reports', 'update')[0].payload).toMatchObject({ status: 'classified' })
+  })
+
+  // The console's Close PR (fix-close.ts) never asked about a fold, so a PR closed as
+  // "Folded into #N" was recorded as rejected until the late-fold webhook repaired it.
+  it('a console close with a fold records the decision as folded, not rejected (ADR 0124)', async () => {
+    const decisions = async (findFold?: () => Promise<{ number: number; url: string } | null>) => {
+      const { db, queries } = scripted()
+      const res = await closeFixPullRequest(
+        db as never,
+        { fix: { ...ATTEMPT, report_id: REPORT }, prNumber: 1290, reason: 'Folded into the batch', author: 'A team member', now: NOW, source: 'console', ...(findFold ? { findFold } : {}) },
+        async () => true,
+      )
+      const rpc = findQueries(queries, 'record_fix_decision', 'rpc').map((q) => (q.payload as { p_decision: string }).p_decision)
+      return { res, rpc }
+    }
+    const folded = await decisions(async () => ({ number: 1300, url: `https://github.com/${REPO}/pull/1300` }))
+    expect(folded.rpc).toEqual(['folded'])
+    expect(folded.res.message).toContain('Folded into #1300')
+    const plain = await decisions()
+    expect(plain.rpc).toEqual(['rejected'])
+  })
+
+  // The person who chose "Folded into #N" decided it; fold_agent is only for a fold nobody chose.
+  it('a console fold is the console user\'s decision; the webhook\'s late fold stays fold_agent', async () => {
+    const fold = { number: 1300, url: `https://github.com/${REPO}/pull/1300` }
+    const kindOf = (queries: Parameters<typeof findQueries>[0]) =>
+      findQueries(queries, 'record_fix_decision', 'rpc').map((q) => {
+        const p = q.payload as { p_decision: string; p_kind: string; p_evidence: string; p_user: string | null; p_source: string }
+        return { decision: p.p_decision, kind: p.p_kind, evidence: p.p_evidence, user: p.p_user, source: p.p_source }
+      })
+    const consoleClose = scripted()
+    await closeFixPullRequest(
+      consoleClose.db as never,
+      { fix: { ...ATTEMPT, report_id: REPORT }, prNumber: 1290, reason: 'Folded into the batch', author: 'A team member', now: NOW, source: 'console', decider: deciderFromConsole('user-7', false), findFold: async () => fold },
+      async () => true,
+    )
+    expect(kindOf(consoleClose.queries)).toEqual([{ decision: 'folded', kind: 'person', evidence: 'console_session', user: 'user-7', source: 'console' }])
+
+    const webhook = scripted()
+    await finalizeFixClosedUnmerged(webhook.db, ATTEMPT, { prNumber: 1290, source: 'webhook', findFold: async () => fold })
+    expect(kindOf(webhook.queries)).toEqual([{ decision: 'folded', kind: 'fold_agent', evidence: 'fold_listing', user: null, source: 'webhook' }])
   })
 
   it('asks GitHub only when the report would leave Fixing', async () => {

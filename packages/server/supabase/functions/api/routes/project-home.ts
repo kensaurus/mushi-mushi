@@ -33,6 +33,7 @@ import { resolveFirecrawl } from '../../_shared/firecrawl.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
+import { latestRevokedSeen } from '../../_shared/revoked-key.ts'
 import { compareSemver, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts'
 import { fetchLatestStampedSdkReports, fetchProjectSdkObservations, resolveProjectSdkIdentity } from '../../_shared/sdk-observation.ts'
 import {
@@ -272,6 +273,13 @@ export async function readProjectHome(
   const keysP = timed('keys', settle(
     rows<KeyRow>('project_api_keys', db.from('project_api_keys').select('label, scopes, is_active, created_at, last_seen_at, last_seen_origin, last_seen_user_agent').eq('project_id', id)),
   ))
+  // UW-KEY: a revoked SDK key the app still sends. Its own read, so a database before
+  // 20261208120000 (no such column) only loses this line, never the SDK tile.
+  const revokedP = settle(
+    Promise.resolve().then(() =>
+      rows<{ scopes: string[] | null; revoked_seen_at: string | null }>('revoked keys', db.from('project_api_keys').select('scopes, revoked_seen_at').eq('project_id', id).eq('is_active', false).not('revoked_seen_at', 'is', null)),
+    ),
+  )
   const watchP = settle(
     one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null }>(
       'site_watches',
@@ -382,7 +390,9 @@ export async function readProjectHome(
       const keys = await keysP
       if (!keys.ok) return errorSignal('sdk', 'SDK sending', sdkHref, keys.error)
       const sdk = keys.value.filter((k) => k.is_active && isSdkKey(k.scopes))
-      return sdkSignal({ sdkKeys: sdk.length, lastSeenAt: latestSeen(sdk), now, sdkHref })
+      const revoked = await revokedP
+      const revokedSeenAt = revoked.ok ? latestRevokedSeen(revoked.value.filter((k) => isSdkKey(k.scopes))) : null
+      return sdkSignal({ sdkKeys: sdk.length, lastSeenAt: latestSeen(sdk), revokedSeenAt, now, sdkHref })
     })(),
     (async () => {
       const repo = await repoP

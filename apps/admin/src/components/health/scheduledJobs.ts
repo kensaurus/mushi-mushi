@@ -45,8 +45,11 @@ export function summarizeScheduledJobs(rows: ReadonlyArray<ScheduledJobRow>): Sc
     ok: rows.length - notOk.length,
     total: rows.length,
     failed: rows.filter((r) => r.word === 'Needs you' && r.tone === 'danger').length,
-    failing: rows.filter((r) => r.word === 'Needs you' && r.tone === 'danger').map((r) => r.key),
-    overdue: rows.filter((r) => r.word === 'Needs you' && r.tone !== 'danger').map((r) => r.key),
+    // R6-CRON (2026-12-06): a run that got no answer failed its last run; only a job that has not
+    // run for longer than its schedule allows (late) is overdue. Health said "3 scheduled jobs are
+    // overdue" for three that had each run on time and got no answer.
+    failing: rows.filter((r) => r.word === 'Needs you' && !r.late).map((r) => r.key),
+    overdue: rows.filter((r) => r.word === 'Needs you' && r.late).map((r) => r.key),
     neverRun: rows.filter((r) => r.word === 'Not checked').map((r) => r.key),
     marks: notOk.slice(0, MAX_MARKS).map((r) => ({ job: r.key, tone: r.tone, label: `${r.word}: ${r.reason}` })),
   }

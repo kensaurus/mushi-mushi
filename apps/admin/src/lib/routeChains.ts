@@ -158,7 +158,7 @@ type ProviderHealthKind = 'ok' | 'warn' | 'down' | 'stale' | 'unknown' | 'off' |
 export interface ProviderHealth {
   provider: string
   kind: ProviderHealthKind
-  /** Plain words: "Healthy", "Off for all apps", "No health check yet". */
+  /** Plain words: "Working", "Off for all apps", "Not checked yet". */
   word: string
   accounts: ProviderAccount[]
   /** Every account of it is switched off: the router leaves it out of every app. */
@@ -167,18 +167,19 @@ export interface ProviderHealth {
 
 const STATE_RANK: Record<ProviderState, number> = { down: 0, warn: 1, stale: 2, unknown: 3, ok: 4 }
 const HEALTH_WORD: Record<ProviderHealthKind, string> = {
-  ok: 'Healthy',
-  warn: 'Warning',
+  // A provider is a connection: ConnectionStatus' words (docs/DESIGN-SYSTEM.md); "Down" stays, an outage is a fact.
+  ok: 'Working',
+  warn: 'Needs attention',
   down: 'Down',
-  stale: 'Not checked lately',
-  unknown: 'Not checked',
+  stale: 'Not checked yet',
+  unknown: 'Not checked yet',
   off: 'Off for all apps',
-  no_check: 'No health check yet',
+  no_check: 'Not checked yet',
 }
 
 /**
  * A routed provider's health from its accounts: worst enabled account; off when every account is
- * switched off (the kill switch); "no health check yet" when kenji has no account for it at all
+ * switched off (the kill switch); "not checked yet" when kenji has no account for it at all
  * (OpenRouter, 2026-11-21), which is not the same as a failed check.
  */
 export function providerHealth(provider: string, accounts: readonly ProviderAccount[]): ProviderHealth {
@@ -329,10 +330,10 @@ export function chainStepStates(steps: readonly Pick<ChainStep, 'provider' | 'en
 
 /**
  * The page's one line: each routed provider in a word or two, then open incidents.
- * "OpenAI healthy · OpenRouter no health check yet · Anthropic off for all apps · 0 open incidents".
+ * "OpenAI working · OpenRouter not checked yet · Anthropic off for all apps · 0 open incidents".
  */
 export function routesStatusLine(health: readonly ProviderHealth[], openIncidents: number): { text: string; tone: 'ok' | 'warn' | 'danger' } {
-  const parts = health.map((h) => `${providerName(h.provider)} ${h.kind === 'ok' ? 'healthy' : h.word.charAt(0).toLowerCase() + h.word.slice(1)}`)
+  const parts = health.map((h) => `${providerName(h.provider)} ${h.word.charAt(0).toLowerCase() + h.word.slice(1)}`)
   parts.push(`${openIncidents} open incident${openIncidents === 1 ? '' : 's'}`)
   const down = health.some((h) => h.kind === 'down')
   const warn = health.some((h) => h.kind === 'warn' || h.kind === 'stale' || h.kind === 'unknown' || h.kind === 'off')

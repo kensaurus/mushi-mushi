@@ -15,8 +15,41 @@ export function isValidOrgId(value: string | null | undefined): value is string 
   return typeof value === 'string' && UUID_RE.test(value)
 }
 
+/**
+ * The team THIS tab is on, once another tab of the browser has switched the shared value.
+ *
+ * The active team lives in localStorage, which every tab shares, so a team switch in one tab
+ * used to re-scope every other tab: their next requests left with the other tab's
+ * X-Mushi-Org-Id and the page became "Project not found" (UW-3, 2026-12-06). When the other tab
+ * changes it, a tab that is on an app or a team (`?project=` or `?org=` in its URL) keeps the
+ * team it had; it follows the shared value again once it picks a team itself. A tab with neither
+ * follows the shared value as before. Per page load: a reload starts from the shared value and
+ * its URL decides from there.
+ */
+let tabOrgId: string | null = null
+
+function tabIsScoped(): boolean {
+  try {
+    const q = new URLSearchParams(window.location.search)
+    return UUID_RE.test(q.get('project') ?? '') || UUID_RE.test(q.get(ACTIVE_ORG_QUERY_PARAM) ?? '')
+  } catch {
+    return false
+  }
+}
+
+if (typeof window !== 'undefined') {
+  // Registered before any subscriber, so React reads this tab's team when it re-renders.
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (event.key !== ACTIVE_ORG_STORAGE_KEY || tabOrgId) return
+    if (isValidOrgId(event.oldValue) && event.oldValue !== event.newValue && tabIsScoped()) {
+      tabOrgId = event.oldValue
+    }
+  })
+}
+
 export function clearActiveOrg(): void {
   if (typeof window === 'undefined') return
+  tabOrgId = null
   try {
     window.localStorage.removeItem(ACTIVE_ORG_STORAGE_KEY)
   } catch {
@@ -38,6 +71,7 @@ function readStorage(): string | null {
 }
 
 export function getActiveOrgIdSnapshot(): string | null {
+  if (tabOrgId) return tabOrgId
   const raw = readStorage()
   if (!raw) return null
   if (!isValidOrgId(raw)) {
@@ -57,6 +91,8 @@ export function setActiveOrgIdSnapshot(orgId: string): void {
   // must not fire the event, or every usePageData hook cache-busts for a
   // no-op change (see the report-detail refresh-loop bug).
   if (getActiveOrgIdSnapshot() === orgId) return
+  // This tab's own choice: it becomes the shared default too (new tabs start from it).
+  if (tabOrgId) tabOrgId = orgId
   try {
     window.localStorage.setItem(ACTIVE_ORG_STORAGE_KEY, orgId)
   } catch {

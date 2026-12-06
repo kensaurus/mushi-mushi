@@ -175,7 +175,39 @@ describe('SkillRunsCard run on a local lane (ADR 0042 amendment)', () => {
       startBtn.click()
       await Promise.resolve()
     })
-    expect(mocks.startSkillRun).toHaveBeenCalledWith(GLOT, { skillSlug: 'audit-accessibility', scope: 'the /settings pages', rounds: 3, autoMerge: true, laneId: 'l-skill' })
+    expect(mocks.startSkillRun).toHaveBeenCalledWith(GLOT, { skillSlug: 'audit-accessibility', scope: 'the /settings pages', rounds: 3, autoMerge: false, laneId: 'l-skill' })
+  })
+
+  // Consistency pass 2026-12-06: a merge lands code on the app's main branch, so it is never pre-ticked.
+  it('starts with "Merge each round" off, and sends autoMerge only when a person turns it on', async () => {
+    await render(`/credits?project=${GLOT}`)
+    const merge = host.querySelector('[role="switch"]') as HTMLButtonElement
+    expect(merge.getAttribute('aria-checked')).toBe('false')
+    const startBtn = () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Start skill run')!
+    const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    // A start clears the scope, so each start types it again.
+    const typeScope = () =>
+      act(async () => {
+        const scope = host.querySelector('input') as HTMLInputElement
+        setInput.call(scope, 'the booking flow')
+        scope.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    await typeScope()
+    await act(async () => {
+      startBtn().click()
+      await Promise.resolve()
+    })
+    expect(mocks.startSkillRun).toHaveBeenLastCalledWith(GLOT, expect.objectContaining({ autoMerge: false }))
+    await act(async () => {
+      merge.click()
+    })
+    expect(merge.getAttribute('aria-checked')).toBe('true')
+    await typeScope()
+    await act(async () => {
+      startBtn().click()
+      await Promise.resolve()
+    })
+    expect(mocks.startSkillRun).toHaveBeenLastCalledWith(GLOT, expect.objectContaining({ autoMerge: true }))
   })
 
   it('shows no choice without a lane, and runs in the cloud', async () => {
