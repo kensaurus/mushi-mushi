@@ -6,7 +6,7 @@
       "title": "The Security page no longer refreshes in a loop",
       "summary": "A console page reads each of its sources at most once a second when the team or app changes under it, so a busy page can no longer flood the server.",
       "upgrade": {
-        "change": "When another tab of the same browser switches team, or anything else asks a page to refresh repeatedly, the console reads each source at most once a second and then once more with the newest choice. Refresh and Retry wait at most a quarter of a second. Before, one Security tab could read its sources about five times a second.",
+        "change": "When another tab of the same browser switches team or app, the console reads each source at most once a second and then once more with the newest choice. Refresh, Retry and a page's own refreshes still go out at once, up to four a second. Before, one Security tab could read its sources about five times a second.",
         "default": "safer",
         "turnOff": "Nothing to turn off: the newest data still arrives, at most a second later."
       },
