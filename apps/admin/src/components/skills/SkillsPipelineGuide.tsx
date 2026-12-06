@@ -8,7 +8,7 @@
 import { Link } from 'react-router-dom'
 import { SKILL_MODE_DEFINITIONS } from '../../lib/skillsExplainer'
 
-const LINK = 'text-accent-foreground hover:text-accent underline underline-offset-2'
+const LINK = 'font-medium text-fg hover:underline underline-offset-2'
 
 export function SkillsPipelineGuide() {
   return (

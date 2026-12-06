@@ -21,7 +21,6 @@ import { Link, useLocation } from 'react-router-dom'
 import { Drawer } from '../Drawer'
 import { relatedPageLinks } from './page-help'
 import { askMushiPanel, useAskMushiPanel } from '../../lib/useAskMushiPanel'
-import { LINK_ACCENT } from '../../lib/chipTone'
 import { HelpBulletList, HelpRichText } from '../HelpRichText'
 import { HelpSection } from '../HelpSection'
 import { markPageHelpRead } from '../../lib/pageHelpRead'
@@ -238,7 +237,7 @@ export function PageHelpPopover({
               <ul className="space-y-1.5">
                 {related.map((l) => (
                   <li key={l.to}>
-                    <Link to={l.to} onClick={() => setOpen(false)} className={`text-sm font-medium ${LINK_ACCENT}`}>
+                    <Link to={l.to} onClick={() => setOpen(false)} className="text-sm font-medium text-fg hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 rounded-sm">
                       {l.label}
                     </Link>
                     {flowLinkBlurb(l) ? <p className="text-2xs text-fg-muted">{flowLinkBlurb(l)}</p> : null}

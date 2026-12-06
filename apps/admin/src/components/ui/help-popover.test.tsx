@@ -112,6 +112,10 @@ describe('PageHelpPopover', () => {
     expect(panel.textContent).toContain('Run skills on bug reports.')
     expect(panel.querySelector('[data-testid="page-help-panel-guide"]')?.textContent).toBe('How to run a skill on a bug')
     expect(panel.querySelector('[data-testid="page-help-related"] a')?.getAttribute('href')).toBe('/fixes')
+    // The console's link style, not an underlined blue browser link (lead review of the shots, 2026-12-06).
+    const related = panel.querySelector('[data-testid="page-help-related"] a')!
+    expect(related.className).toContain('text-fg')
+    expect(related.className.split(/\s+/)).not.toContain('underline')
     expect(trigger().getAttribute('aria-expanded')).toBe('true')
   })
 
