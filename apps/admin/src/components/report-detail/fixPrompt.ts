@@ -387,7 +387,7 @@ export function buildFixPrompt(report: PromptReport, options: FixPromptOptions =
     '- The patch is the smallest one that fixes the root cause.',
     '',
     '## When you are done',
-    `Run the project's tests, then open a pull request whose description says "Fixes Mushi report ${report.id}".`,
+    `Run the project's tests, then open a pull request whose description has the line "Mushi report: ${report.id}". Mushi links the pull request to this report by that line.`,
     'If you are not confident the diagnosis is right, say what you checked and why instead of guessing.',
   ]
 
