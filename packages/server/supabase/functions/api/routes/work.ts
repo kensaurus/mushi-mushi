@@ -76,6 +76,7 @@ import { claimFreshEyes, endFreshEyesRun, webCaptureAccount, type FreshEyesClaim
 import { captureApkUrl, claimCapture, defaultCaptureClaimDeps, type CaptureClaimDeps } from './work-capture.ts'
 import { endCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { CAPTURE_TAKE, CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
+import { claimInferJob, LOCAL_INFER_TAKE, recordInferResult } from '../../_shared/local-infer.ts'
 import { mintSyntheticAccount } from '../../_shared/synthetic-accounts.ts'
 import { hookAccountFor } from '../../_shared/test-account-hook-io.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
@@ -809,6 +810,12 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }
   }
+  // A local model's shadow run (local models P0, release flag local_model_shadow): it runs no code
+  // and needs no clone, so it goes before the code-work gate. Only this lane's own app's jobs.
+  if ((host.takes ?? []).includes(LOCAL_INFER_TAKE)) {
+    const job = await claimInferJob(db, lane, host.id, now)
+    if (job) return c.json({ ok: true, data: { claim: { ...job, leaseUntil, model: job.infer.model } } })
+  }
   // Code work below (a fix, a conflict, an audit) only where codeWorkRefusal allows it: the same
   // rule as review follow-ups and the heartbeat's capturesOnly (2026-12-05). Captures and
   // first-time user tests above run no code. The work_claims insert trigger refuses a code claim
@@ -992,6 +999,29 @@ async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now:
       },
     },
   })
+}
+
+/**
+ * A worker's local answer to a shadow run it claimed (local models P0). The job
+ * must be held by one of this key's own hosts; the answer is checked and stored
+ * by recordInferResult and decides nothing.
+ */
+async function inferResult(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
+  const denied = workerOnly(c)
+  if (denied) return denied
+  const db = deps.getServiceClient()
+  const jobId = c.req.param('id') ?? ''
+  if (!UUID_RE.test(jobId)) return err(c, 'VALIDATION_ERROR', 'job id must be a uuid.', 400)
+  const { data: hosts, error: hostErr } = await db.from('work_hosts').select('id').eq('api_key_id', c.get('apiKeyId') as string).is('revoked_at', null)
+  if (hostErr) return err(c, 'DB_ERROR', 'Could not read the host.', 500)
+  const { data: job, error: jobErr } = await db.from('ai_infer_jobs').select('claimed_by').eq('id', jobId).maybeSingle()
+  if (jobErr) return err(c, 'DB_ERROR', 'Could not read the job.', 500)
+  const holder = (job as { claimed_by?: string | null } | null)?.claimed_by ?? null
+  const mine = ((hosts ?? []) as Array<{ id: string }>).some((h) => h.id === holder)
+  if (!holder || !mine) return err(c, 'NOT_FOUND', 'No such job for this worker; it was answered or expired.', 404)
+  const out = await recordInferResult(db as never, { jobId, hostId: holder, body: await c.req.json().catch(() => null) })
+  if (!out.ok) return err(c, out.code, out.message, out.status)
+  return c.json({ ok: true, data: { valid: out.valid, agrees: out.agrees } })
 }
 
 /** A capture claim's APK, at a fresh address (GitHub's lasts about a minute). */
@@ -2056,6 +2086,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   app.get('/v1/worker/claims/:id/recheck', deps.workerAuth, (c) => recheckRead(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/recheck', deps.workerAuth, (c) => recheckWrite(c as Ctx, deps))
   app.post('/v1/worker/revoke', deps.workerAuth, (c) => revokeSelf(c as Ctx, deps))
+  app.post('/v1/worker/infer/:id/result', deps.workerAuth, (c) => inferResult(c as Ctx, deps))
 
   app.get('/v1/admin/work/lanes', deps.adminOrApiKeyRead, (c) => listLanes(c as Ctx, deps))
   app.patch('/v1/admin/work/lanes/:id', deps.jwtAuth, (c) => patchLane(c as Ctx, deps))

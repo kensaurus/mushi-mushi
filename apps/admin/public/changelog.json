@@ -1,6 +1,35 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-pr-check-1411",
+      "date": "2026-12-06",
+      "title": "Mushi's check reads styling as styling, and checks new files GitHub sent without a diff",
+      "summary": "Three more of Mushi check's wrong findings, found on a release pull request, are fixed: CSS positions and transforms were read as facts in the copy, a section's screen-reader name was reported lost when the heading it named went too, and two new migrations were left unchecked because GitHub sent no diff for them.",
+      "upgrade": {
+        "change": "Every app: positions, sizes, transforms and SVG geometry (left: '80%', offset=\"0%\", translate(-50%)) are no longer content facts; an aria-labelledby removed together with the element it points to is no longer a lost name; a new file GitHub lists without its diff is read whole at the pull request's head and checked, instead of Not checked. Apps that chose \"Get Mushi changes first\": copy inside a screen or copy file the pull request deletes whole (a feature removed) is listed as a note, not held; legal and plan files deleted whole still hold.",
+        "default": "opt-in",
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings to hold copy in deleted files as before. The other three are fixes of wrong findings and stay on."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Content facts (facts): style positions, sizes and transforms, and SVG geometry attributes, are styling, not facts."
+        },
+        {
+          "tone": "fix",
+          "text": "Screen-reader name removed (a11y-name-removed): an aria-labelledby that goes with the heading it pointed to loses nothing."
+        },
+        {
+          "tone": "fix",
+          "text": "Migrations and every rule: a new file GitHub sent without a diff is read whole at the head commit and checked."
+        },
+        {
+          "tone": "feature",
+          "text": "Content facts: copy in a file the change deletes whole is noted, not held (early changes)."
+        }
+      ]
+    },
+    {
       "id": "2026-12-11-revoke-key-reason",
       "date": "2026-12-06",
       "title": "Say why you revoked an API key",

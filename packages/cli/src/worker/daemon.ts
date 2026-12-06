@@ -66,6 +66,7 @@ import { findCaptureSetup, runCaptureClaim } from './capture.js'
 import type { BranchCaptureTarget, CaptureTarget, WebCaptureTarget } from './capture-protocol.js'
 import { runWebCaptureClaim } from './web-capture.js'
 import { runBranchCaptureClaim } from './branch-capture.js'
+import { runInfer, type InferResult, type InferTarget } from './infer.js'
 import { createCursorLogin, spawnCursorLogin, type CursorLogin } from './cursor-login.js'
 import { createAccountRouter, type AccountRouter, type Choice, type Pool } from './cursor-accounts.js'
 import { openSandbox, type RunFn, type Sandbox, type SandboxSetting, type SandboxState } from './sandbox.js'
@@ -186,6 +187,11 @@ export interface DaemonDeps {
   branchCapture?: (t: BranchCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** The browser web and branch captures need (capture-browser.ts), read each heartbeat: the console says when it is missing. */
   browserCheck?: () => CaptureBrowserCheck
+  /**
+   * Answers a shadow run on this machine's model server (local models P0,
+   * worker.json `localModels`). Without it the daemon does not offer to take them.
+   */
+  infer?: (t: InferTarget, o: { signal?: AbortSignal }) => Promise<InferResult>
   /** Where agents and repo code run (ADR 0087). Without one no run starts: each fails at once as the machine's. */
   sandbox?: Sandbox
   /** What the heartbeat says about the sandbox: on, off on purpose, or none (and why). */
@@ -512,7 +518,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // `can`: what this daemon does when the console asks (a closed list on the server).
       // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
       // fix_together: this CLI fixes several queued reports in one pull request (ADR 0111).
-      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), ...(deps.branchCapture ? ['screens_branch'] : []), 'fix_together', 'person_answer'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), ...(deps.branchCapture ? ['screens_branch'] : []), ...(deps.infer ? ['local_infer'] : []), 'fix_together', 'person_answer'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -645,6 +651,34 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
   }
 
   /** A conflict or audit run: the same lease, counters and done call as a fix run. */
+  /** Shadow runs go to the model server one at a time, whichever lane claimed them. */
+  let inferChain: Promise<void> = Promise.resolve()
+
+  /**
+   * Answer one shadow run with the local model and post the answer. It is only
+   * compared on the server; it never ends a claim, so `done` is not called.
+   */
+  function runInferJob(lane: LaneRuntime, jobId: string, t: InferTarget): void {
+    const ask = deps.infer
+    if (!ask) return
+    say(lane, `local model shadow run: ${t.task} on ${t.model}`)
+    const run1 = inferChain.then(async () => {
+      try {
+        const r = await ask(t, {})
+        const posted = await deps.call<unknown>(`/v1/worker/infer/${jobId}/result`, { method: 'POST', body: JSON.stringify(r) })
+        if (!posted.ok) say(lane, `  → shadow answer not stored: ${posted.error.code}`)
+        else say(lane, `  → shadow ${r.error ? `answer not usable: ${r.error}` : 'answered'} (${r.latencyMs} ms)`)
+      } catch (err) {
+        say(lane, `  → shadow run failed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 160))
+      } finally {
+        deps.wake?.()
+      }
+    })
+    inferChain = run1
+    pending.add(run1)
+    void run1.finally(() => pending.delete(run1))
+  }
+
   function startJob(
     lane: LaneRuntime,
     claimId: string,
@@ -904,6 +938,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         const run = deps.capture
         const t = k.capture
         startJob(lane, k.id, 'capture', `Screens capture ${t.runId}: ${t.pages.length} screen(s) of ${t.appId}`, (signal, log) => run(t, { claimId: k.id, projectId: lane.local.projectId, repoDir: lane.local.repoDir, signal, log }))
+      } else if (k.kind === 'infer' && deps.infer) {
+        // A shadow run (local models P0): no agent, no clone, no agent slot. Never log the prompt.
+        runInferJob(lane, k.id, k.infer)
       } else {
         await giveBack(lane, k.id, `a ${k.kind} claim for a lane in ${c.mode} mode`)
         lane.nextClaimAt = now + BACKOFF_MS
@@ -1395,6 +1432,8 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     // A website's signed-in pages (ADR 0110) need the same mushi-ux a first-time user test does.
     webCapture: (t, o) => runWebCaptureClaim(t, { ...o, apiKey: key, endpoint }),
     browserCheck: () => captureBrowserCheck(),
+    // Shadow runs on this machine's own model server (local models P0); only with worker.json localModels.
+    ...(cfg.localModels ? { infer: (t: InferTarget, o: { signal?: AbortSignal }) => runInfer(t, cfg.localModels!, o) } : {}),
     // A fix's branch screens (ADR 0112): only inside bubblewrap, where the branch's code meets no secret.
     ...(sandbox?.state === 'bwrap' ? { branchCapture: (t: BranchCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => runBranchCaptureClaim(t, { ...o, apiKey: key, endpoint, sandbox }) } : {}),
     ...(capture.ok

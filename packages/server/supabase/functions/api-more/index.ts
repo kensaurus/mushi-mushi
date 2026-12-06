@@ -66,6 +66,7 @@ import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
 import { registerCommunityRoutes } from '../api/routes/community.ts'
 import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerBackendRoutes } from '../api/routes/backend.ts'
+import { registerAiStageRoutes } from '../api/routes/ai-stages.ts'
 
 ensureSentry('api-more')
 
@@ -104,6 +105,8 @@ registerOpsRoutes(app)
 registerCodebaseUnderstandRoutes(app)
 // The Costs page: moved from api at its upload budget (2026-12-05).
 registerCostsRoutes(app)
+// The Costs page's AI stage table and local-model shadow policy (local models P0, release 9).
+registerAiStageRoutes(app)
 
 // "Mushi check" on every pull request (ADR 0116).
 registerPrCheckRoutes(app)

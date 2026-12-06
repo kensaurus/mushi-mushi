@@ -210,6 +210,16 @@ on the same key. An older CLI names none: then its key gets follow-ups when any
 of its live machines may take code work. Update the CLI so each machine is
 judged on its own.
 
+## Local model shadow runs
+
+With `localModels` in `worker.json`, the worker also answers shadow runs on
+your own model server (see the CLI guide). These run no code and need no
+sandbox. Mushi sends the prompt of a quick check or a classification for an
+app the worker has a lane for, and the worker sends back only the model's JSON
+answer and its timing. The model server's address stays in `worker.json`:
+Mushi never sends one, so it cannot point the worker anywhere else. The answer
+is checked against the task's schema on the server and decides nothing.
+
 ## What it does not cover
 
 - An allowed host that accepts someone's own credential (GitHub, a registry,

@@ -1,5 +1,5 @@
 import { withPlainWriting } from '../_shared/plain-writing.ts';
-import { generateObject } from 'npm:ai@4';
+import { generateObject, zodSchema } from 'npm:ai@4';
 import { openAiProvider } from '../_shared/openai-compat.ts';
 import { z } from 'npm:zod@3';
 import { getServiceClient } from '../_shared/db.ts';
@@ -19,6 +19,7 @@ import { getPromptForStage } from '../_shared/prompt-ab.ts';
 import { buildStage2UserPrompt, stage2SentryContext, STAGE2_DEFAULT_PROMPT as SYSTEM_PROMPT } from '../_shared/stage2-prompt.ts';
 import { logLlmInvocation } from '../_shared/telemetry.ts';
 import { withLlmUsage } from '../_shared/llm-usage.ts';
+import { enqueueShadowRun } from '../_shared/local-infer.ts';
 import { withSentry, tagLangfuseTrace, reportError } from '../_shared/sentry.ts';
 import { GENERIC_ERROR_MESSAGE } from '../_shared/safe-error.ts';
 import { projectHasOwnLlmKey } from '../_shared/byok.ts';
@@ -700,6 +701,23 @@ Deno.serve(
         cacheCreationInputTokens,
         cacheReadInputTokens,
       });
+
+      // Local models P0 (release flag local_model_shadow): the app's own worker
+      // may run this same prompt on a local model later, compared only.
+      const shadow = enqueueShadowRun(db, {
+        projectId,
+        reportId,
+        task: 'classify-report:stage2',
+        report: { source: (report.source as string | null | undefined) ?? null },
+        incumbentOutput: classification as unknown as Record<string, unknown>,
+        incumbentModel: usedModel,
+        promptVersion: promptSelection.promptVersion,
+        systemPrompt: activeSystemPrompt,
+        userPrompt: prompt,
+        outputSchema: zodSchema(stage2Schema).jsonSchema as Record<string, unknown>,
+      });
+      const edgeRt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+      if (edgeRt && typeof edgeRt.waitUntil === 'function') edgeRt.waitUntil(shadow);
 
       // Apply ontology tags if present
       if (classification.bugOntologyTags?.length) {

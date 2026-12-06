@@ -31,6 +31,9 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.
   { file: 'sentry-policy', register: 'registerSentryPolicyRoutes', count: 2 },
+  // Release 11, api upload budget: recipe change jobs, portfolio changes, org releases and
+  // connector actions (the GET and POST share one path).
+  { file: 'recipe-changes', register: 'registerRecipeChangeRoutes', count: 7 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -124,7 +127,10 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // work.ts (with work-status and work-collapse) under the /v1/worker/* and /v1/admin/work/* forwards,
   // from api-loop (api-ext before 2026-12-02).
   // Release 8: + POST /v1/admin/work/hosts/:id/unsandboxed (the owner's audited decision on a sandbox-off machine).
-  { file: 'work', register: 'registerWorkRoutes', count: 16 },
+  // Release 9: + POST /v1/worker/infer/:id/result (a local model's shadow answer, local models P0).
+  { file: 'work', register: 'registerWorkRoutes', count: 17 },
+  // Release 9 (local models P0): the Costs page's AI stage table and shadow policy, under the /v1/admin/costs/* forward.
+  { file: 'ai-stages', register: 'registerAiStageRoutes', count: 2 },
   { file: 'radar', register: 'registerRadarRoutes', count: 4 },
   { file: 'migration-progress', register: 'registerMigrationProgressRoutes', count: 3 },
   // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an
@@ -215,11 +221,17 @@ describe('route groups that run in api-loop', () => {
     })
   }
 
-  it('the store and connector forwards are exact paths, so the routes api keeps beside them still reach api', () => {
+  it('the store and connector forwards are exact paths, so the org routes beside them reach their own function', () => {
     // A /store/* or /orgs/:orgId/* wildcard would swallow these.
     for (const p of loopPatterns.filter((f) => f.includes('/store') || f.includes('/orgs/'))) expect(p.endsWith('*'), p).toBe(false)
     expect(fn('api/routes/recipe-changes.ts')).toContain("'/v1/admin/orgs/:orgId/connector-actions'")
-    expect(api).toContain('registerRecipeChangeRoutes(app)')
+    // Release 11: recipe-changes.ts (connector actions included) is served by api-ext.
+    expect(forwardedToExt('/v1/admin/orgs/:orgId/connector-actions')).toBe(true)
+    // The approve, reject and execute routes are registered in a loop (a template path).
+    expect(fn('api/routes/recipe-changes.ts')).toContain("for (const verb of ['approve', 'reject', 'execute'] as const)")
+    for (const verb of ['approve', 'reject', 'execute']) {
+      expect(forwardedToExt(`/v1/admin/orgs/:orgId/connector-actions/:actionId/${verb}`), verb).toBe(true)
+    }
     expect(forwardedToLoop('/v1/admin/orgs/:orgId/connector-actions')).toBe(false)
   })
 
