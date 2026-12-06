@@ -81,7 +81,7 @@ export interface Declared {
   anyTable: Set<string>
   /** Policy name templates (`create policy "owner_select_%I" on %I`) as patterns. */
   templates: RegExp[]
-  /** Tables a file creates (name only): who made a table owns its hand-made policies (drift-owner.ts). */
+  /** Tables a file creates (drift-owner.ts). */
   tables?: Set<string>
 }
 

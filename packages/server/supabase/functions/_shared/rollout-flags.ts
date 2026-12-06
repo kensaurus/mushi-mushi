@@ -145,7 +145,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'drift_attribution_v2',
-    description: "On a Supabase project several of your apps share, each policy or function made outside migrations shows on one app only: the app whose migrations or table names made it, or, when no connected app made it, once on the first app connected to that database. A Security report whose objects move there closes as moved, never as fixed.",
+    description: 'On a Supabase project your apps share, each object made outside migrations shows on one app only: the app that made it, or the first app connected there. A report whose objects move closes as moved, not fixed.',
     stage: 'ring0',
     added: '2026-12-07',
     removeBy: '2027-01-06',
