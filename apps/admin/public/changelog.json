@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-start-a-fix-instructions",
+      "date": "2026-12-11",
+      "title": "Tell the agent what you want when you start a fix",
+      "summary": "The Start a fix confirm on a report has an optional box for instructions, up to 1,000 characters. The agent reads them with the report as what a person asked for.",
+      "upgrade": {
+        "change": "Start a fix on the report page takes optional instructions. They are kept with the fix run and put in the agent's prompt under \"What a person asked for\". They cannot widen what the agent may touch: secrets, other repositories and CI settings stay as before. Only a signed-in person can send them, never an API key.",
+        "default": "unchanged",
+        "turnOff": "Leave the box empty: the fix starts exactly as before."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Start a fix takes optional instructions for the agent."
+        }
+      ]
+    },
+    {
       "id": "2026-12-11-dependency-pr-rescan",
       "date": "2026-12-11",
       "title": "A merged dependency update checks for known holes again",
