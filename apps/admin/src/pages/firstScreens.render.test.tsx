@@ -118,3 +118,26 @@ describe('first screens a new user sees', () => {
     for (const labels of bySection.values()) expect(labels.length, `solid buttons in one section: ${labels.join(' | ')}`).toBeLessThanOrEqual(1)
   })
 })
+
+// Lead 2026-12-06: the signed-out integrations list must be there without scrolling or an animation:
+// every integration is in the page, none hidden (no hidden attribute, no opacity-0, no invisible).
+// The page scrolls inside its own <main> (the app shell clips html/body), so a viewport-tall
+// screenshot cut it off; a visitor, a crawler and this test read the whole list.
+describe('the public integrations list', () => {
+  it('renders every integration, none hidden', async () => {
+    const { INTEGRATIONS } = await import('../lib/publicIntegrations')
+    await act(async () => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/integrations'] }, createElement(PublicIntegrationsPage)))
+    })
+    const items = [...host.querySelectorAll('ul[aria-label="Inbound adapters"] > li, ul[aria-label="Outbound plugins"] > li')]
+    expect(items.length).toBe(INTEGRATIONS.length)
+    const hidden = items.filter((li) => {
+      for (let n: Element | null = li; n && n !== host; n = n.parentElement) {
+        const cls = n.getAttribute('class') ?? ''
+        if (n.hasAttribute('hidden') || /(^|\s)(opacity-0|invisible|hidden)(\s|$)/.test(cls)) return true
+      }
+      return false
+    })
+    expect(hidden).toEqual([])
+  })
+})
