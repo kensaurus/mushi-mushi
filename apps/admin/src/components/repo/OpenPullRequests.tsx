@@ -162,12 +162,15 @@ export function OpenPullRequests({
   projectId,
   onCounts,
   footer,
+  settings,
 }: {
   projectId: string
   /** `ciFailing`: listed PRs whose chip says "CI failing" (prCiChip). */
   onCounts?: (c: { open: number; mergeable: number; ciFailing: number } | null) => void
   /** One last row inside the card (the page's "No fix branches yet", round 3). */
   footer?: ReactNode
+  /** Under the header, beside the results it decides: Mushi check on pull requests (2026-12-05). */
+  settings?: ReactNode
 }) {
   const [limit, setLimit] = useState(PAGE)
   // A longer list reads CI for more PRs: give it longer than the 15 s default.
@@ -207,6 +210,7 @@ export function OpenPullRequests({
           Every open PR in this app’s repositories. Merge one here once its required checks pass; your repository’s release workflow runs on the merge.
         </p>
       </div>
+      {settings}
       {list.error && (
         <Callout tone={list.errorCode === 'GITHUB_NOT_CONNECTED' ? 'info' : 'danger'}>{list.errorMessage ?? list.error}</Callout>
       )}

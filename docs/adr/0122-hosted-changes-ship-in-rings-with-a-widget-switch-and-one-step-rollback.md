@@ -169,3 +169,15 @@ budget in `packages/web/package.json` moves from 96 kB to 96.5 kB so this safety
 It is temporary: release 7 removes at least 560 B of unused code from the core bundle and puts
 the budget back to 96 kB, recording the sizes before and after. Moving code into on-demand chunks
 to pass the budget does not count (it shrinks the measured file, not what a page downloads).
+
+Release 7 (2026-12-07): the budget is back to 96 kB. The core bundle went from 96.13 kB to 95.66 kB
+gzipped (size-limit, same build), 470 B less, by removing code nothing runs:
+- seven built-in locale strings the widget never shows, in all five languages: `widget.title`,
+  `widget.submit`, `widget.submitted`, `widget.error`, `step3.elementButton`,
+  `assistant.hubDescription` and `flows.featureRequest.label`. Their keys stay in `MushiLocale`,
+  optional and `@deprecated`, so code that sets or reads them still compiles; `getLocale()` no
+  longer returns these strings;
+- `tierColor` on the widget's internal render context, which no renderer reads.
+That is 90 B short of the 560 B planned above. The rest of the bundle that nothing reads inside the
+SDK is public API (`Mushi.diagnose`, `MushiWidget.clearAssistantTranscript`, the theme tokens the
+console preview uses) and stays. The 96 kB budget holds with 340 B to spare.

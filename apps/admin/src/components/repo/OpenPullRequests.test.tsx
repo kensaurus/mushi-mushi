@@ -257,3 +257,18 @@ describe('ready-to-merge in the status line', () => {
     expect(repoSentence({ ...stats({}), prOpen: 2, ciPassing: 2 })).toBe('2 fix PRs open, CI green on 2.')
   })
 })
+
+// One switch, one place (2026-12-05): Mushi check's setting sits in this card, under its header and above the
+// rows whose results it decides; it lived only in All attempts.
+describe('the settings slot', () => {
+  it('renders under the header, before the pull requests', () => {
+    const reload = vi.fn()
+    mocks.usePageData.mockReturnValue({ data: { pullRequests: [pr(7, [check('gate', 'success')])], repos: ['o/web'] }, loading: false, error: null, reload })
+    act(() => root.render(createElement(OpenPullRequests, { projectId: P, settings: createElement('div', { 'data-testid': 'slot' }, 'Mushi check') })))
+    const slot = host.querySelector('[data-testid="slot"]')!
+    const heading = [...host.querySelectorAll('h2')].find((h) => h.textContent === 'Open pull requests')!
+    const firstGroup = host.querySelector('section[data-testid^="open-prs-"]')!
+    expect(heading.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(slot.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})

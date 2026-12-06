@@ -132,6 +132,50 @@ export async function reserveRunBudget(
   return { ok: true, reservationId: row.reservation_id, reservedUsd: usd }
 }
 
+/**
+ * Hold `usd` more for a run that already has a reservation, open or released ("Score the
+ * rest" on the Screens page, only when the person presses it). The same rules as a new
+ * reservation: the monthly budget minus this month's spend minus every other open
+ * reservation must cover it, and one run never holds more than RESERVATION_MAX_USD in all.
+ * The reservation opens again with `usd` on top of what the run already charged.
+ */
+export async function extendRunBudget(
+  db: SupabaseClient,
+  input: { projectId: string; uxRunId: string; usd: number; now?: Date },
+  readState: (db: SupabaseClient, projectId: string, now: Date) => Promise<LlmBudgetState> = readLlmBudgetState,
+): Promise<ReserveResult> {
+  const now = input.now ?? new Date()
+  let state: LlmBudgetState
+  try {
+    state = await readState(db, input.projectId, now)
+  } catch {
+    return { ok: false, code: 'RUN_BUDGET_UNAVAILABLE', message: 'The AI budget could not be read, so nothing was scored. Try again in a minute.', status: 503 }
+  }
+  if (state.over && state.budgetUsd != null) {
+    return {
+      ok: false,
+      code: 'LLM_BUDGET_EXCEEDED',
+      message: `This app has spent $${state.spendUsd.toFixed(2)} of its $${state.budgetUsd.toFixed(2)} monthly AI budget. Raise it on the Costs page, or it resets on ${state.resetsAt.slice(0, 10)}.${unpricedEstimateNote(state)}`,
+      status: 402,
+    }
+  }
+  const headroom = budgetHeadroom(state)
+  const usd = Math.max(RESERVATION_MIN_USD, Math.min(RESERVATION_MAX_USD, cents(input.usd)))
+  const { data, error } = await db.rpc('extend_llm_run_reservation', {
+    p_project_id: input.projectId,
+    p_ux_run_id: input.uxRunId,
+    p_usd: usd,
+    p_headroom_usd: headroom,
+    p_ttl_hours: RESERVATION_TTL_HOURS.scorecard,
+  })
+  if (error) return { ok: false, code: 'RUN_BUDGET_UNAVAILABLE', message: 'More AI budget could not be held, so nothing was scored. Try again in a minute.', status: 503 }
+  const row = (Array.isArray(data) ? data[0] : data) as { ok?: boolean; reservation_id?: string | null; held_elsewhere_usd?: number | string | null } | null
+  if (!row?.ok || !row.reservation_id) {
+    return { ok: false, code: 'RUN_BUDGET_RESERVED', message: reservationRefusal({ needUsd: usd, headroomUsd: headroom ?? 0, heldElsewhereUsd: Number(row?.held_elsewhere_usd ?? 0) }), status: 402 }
+  }
+  return { ok: true, reservationId: row.reservation_id, reservedUsd: usd }
+}
+
 export type ChargeResult = 'charged' | 'none' | 'spent' | 'unavailable'
 
 /**

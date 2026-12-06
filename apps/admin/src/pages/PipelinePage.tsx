@@ -268,12 +268,12 @@ export function PipelinePage() {
   })
 
   const confirmAction = useCallback(
-    async (reason: string | undefined, note?: string) => {
+    async (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean }) => {
       if (!pending) return
       const { action, key } = pending
       setBusyKey(key)
       try {
-        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds, note)
+        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds, note, opts)
         setResults((prev) => {
           const next = new Map(prev)
           for (const r of out) next.set(r.id, r)
@@ -632,7 +632,7 @@ export function PipelinePage() {
       )}
 
       {pending && (
-        <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r, n) => void confirmAction(r, n)} onCancel={() => setPending(null)} />
+        <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r, n, o) => void confirmAction(r, n, o)} onCancel={() => setPending(null)} />
       )}
       {trainAsk && (
         <ConfirmDialog

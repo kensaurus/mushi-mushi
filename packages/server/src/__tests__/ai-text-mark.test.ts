@@ -254,6 +254,7 @@ const NO_AI_TEXT: Record<string, string> = {
   '_shared/telegram.ts': 'transport; callers pass the text',
   '_shared/web-push.ts': 'transport; payload.aiGenerated carries the marker',
   // Templates: no model-written text.
+  '_shared/fix-close.ts': 'Close PR (opt-in) posts "Closed from Mushi Mushi without merging. Reason: ..." with the reason a person typed (closeCommentBody)',
   '_shared/fix-supersede.ts': 'a fixed "superseded by #n" comment',
   '_shared/operator-digest-delivery.ts': 'the operator digest is counts and links, no model text',
   '_shared/ops-events.ts': 'ops events (payments, releases, alerts) are templates',

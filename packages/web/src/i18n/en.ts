@@ -3,13 +3,9 @@ import type { MushiLocale } from './types';
 export const en: MushiLocale = {
   widget: {
     trigger: 'Report Issue',
-    title: 'Report an Issue',
     close: 'Close',
     back: 'Back',
-    submit: 'Submit',
     submitting: 'Sending…',
-    submitted: 'Thank you! Your report has been submitted.',
-    error: 'Could not send your report. Check your connection and try again.',
     hideLauncher: 'Hide the bug button for this visit',
   },
   step1: {
@@ -58,7 +54,6 @@ export const en: MushiLocale = {
     },
     screenshotPreviewAlt: 'Preview of the screenshot that will be sent',
     screenshotSensitiveHint: 'Check the preview — remove it if any private info (balances, personal details) is visible.',
-    elementButton: 'Point at it',
     elementSelected: 'Element selected',
     elementCapturing: 'Click anything on the page…',
     elementFailed: "Couldn't select — describe it instead",
@@ -97,7 +92,6 @@ export const en: MushiLocale = {
     defaultGreeting: 'Ask about this page — I only use what you see here.',
     inputPlaceholder: 'Type your question…',
     sendAriaLabel: 'Send',
-    hubDescription: 'Get help using this app',
     thinking: 'Thinking…',
     fileReportCta: 'File a report instead',
     stillStuckCta: 'Still stuck? File a report',
@@ -178,9 +172,7 @@ export const en: MushiLocale = {
       slaDefault: 'We\'ll let you know here when there\'s news.',
       screenshotDropped: 'Sent without the screenshot — it was too large to attach.',
     },
-    featureRequest: {
-      label: 'Feature request',
-    },
+    featureRequest: {},
     betaStrip: {
       defaultMessage: '{appName} is in early development',
       contactHint: 'Questions? {email}',

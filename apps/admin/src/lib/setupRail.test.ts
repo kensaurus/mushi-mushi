@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { buildSetupRail, formatDiagnosisDuration, heartbeatSentence } from './setupRail'
+import { buildSetupRail, formatDiagnosisDuration, heartbeatSentence, setupProgressLabel } from './setupRail'
 import { ONBOARDING_TAB_IDS } from '../components/onboarding/types'
 import { plainSetupSteps, SETUP_STEP_NAMES } from './setupStepWords'
 import type { SetupProject } from './useSetupStatus'
@@ -169,5 +169,13 @@ describe('rail step lines', () => {
     const rail = buildSetupRail({ project: project({ key: true }), ttfd: { keyMintedAt: '2026-10-27T10:00:00Z' } as never, now: NOW })
     expect(rail.steps[0].detail).toBe('1h ago')
     expect(rail.steps[1].detail).toBe('2h ago')
+  })
+})
+
+describe('setupProgressLabel', () => {
+  // Under the "Set up" title the count said "Set up · 0 of 4 done" (new-developer walk 2026-12-05).
+  it('is the count alone: the page title already says Set up', () => {
+    expect(setupProgressLabel({ done: 0, total: 4 })).toBe('0 of 4 done')
+    expect(setupProgressLabel({ done: 3, total: 4 })).toBe('3 of 4 done')
   })
 })

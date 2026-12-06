@@ -21,7 +21,7 @@ import { apiFetch } from '../lib/supabase'
 import { testReportHref, useSendTestReport } from '../lib/useSendTestReport'
 import { invalidateTimeToFirstDiagnosis } from '../lib/useTimeToFirstDiagnosis'
 import { usePageData } from '../lib/usePageData'
-import { buildSetupRail } from '../lib/setupRail'
+import { buildSetupRail, setupProgressLabel } from '../lib/setupRail'
 import { SETUP_STEP_NAMES } from '../lib/setupStepWords'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Card, Btn, Input, ErrorAlert, ResultChip, type ResultChipTone, CopyButton, SegmentedControl, HelpBanner, Loading } from '../components/ui'
@@ -48,7 +48,7 @@ import { useToast } from '../lib/toast'
 import { PLAN_APP_LIMIT_TITLE, PLANS_HREF, useCreateProject } from '../lib/useCreateProject'
 import { usePageCopy } from '../lib/copy'
 import { useOnboardingUx, resolveQuickOnboardingTab } from '../lib/onboardingModeUx'
-import { restartFirstRunTour } from '../components/FirstRunTour'
+import { restartFirstRunTour, tourFooterLabel } from '../components/FirstRunTour'
 import { ConfigHelp } from '../components/ConfigHelp'
 import { FirstDiagnosisScreen } from '../components/onboarding/FirstDiagnosisScreen'
 import { MigrationsInProgressCard } from '../components/migrations/MigrationsInProgressCard'
@@ -556,7 +556,7 @@ export function OnboardingPage() {
         <div className="space-y-4">
           <div>
             <p className="text-3xs font-semibold text-fg-secondary" data-testid="onboarding-first-run-progress">
-              Set up · {firstRunProgress.done} of {firstRunProgress.total} done
+              {setupProgressLabel(firstRunProgress)}
             </p>
             <h2 className="mt-0.5 text-base font-semibold text-fg">Name your app</h2>
           </div>
@@ -1072,7 +1072,7 @@ export function OnboardingPage() {
           }}
           className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
         >
-          Restart tour
+          {tourFooterLabel()}
         </Btn>
       </p>
       ) : null}

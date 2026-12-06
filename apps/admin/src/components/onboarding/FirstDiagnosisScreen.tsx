@@ -48,6 +48,7 @@ import { ClientConnectButton } from '../ClientConnectButton'
 import { startFirstRunTour } from '../FirstRunTour'
 import { recordDiagnosisViewed, type DiagnosisSurface } from '../../lib/diagnosisViewed'
 import { firstDiagnosisGuide } from '../../lib/fieldGuide'
+import { setupProgressLabel } from '../../lib/setupRail'
 import { Mascot } from '../mascot/Mascot'
 
 const CURSOR_SETUP_COMMAND = 'npx mushi-mushi setup --ide cursor'
@@ -329,7 +330,7 @@ export function FirstDiagnosisScreen({
         <div>
           {setupProgress ? (
             <SignalChip tone="brand" className="text-3xs font-semibold">
-              Set up · {setupProgress.done} of {setupProgress.total} done
+              {setupProgressLabel(setupProgress)}
             </SignalChip>
           ) : null}
           <h2 className={`${setupProgress ? 'mt-1.5 ' : ''}text-base font-semibold text-fg`}>See your first diagnosis</h2>

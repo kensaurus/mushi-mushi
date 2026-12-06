@@ -11,6 +11,8 @@ decision 5 (StatCard tiles for a page's numbers), the first bullet of decision 7
 (Screens' big-number tiles) and the 28 px desktop target floor.
 Partly superseded 2026-12-02 by [0099](0099-the-console-is-flat-ruled-and-dense.md):
 decision 3 (raised cards with a radius and a shadow) and the 16 px section title.
+Partly superseded 2026-12-05 by [0125](0125-one-page-width-and-one-card-grid.md): decision 4
+(the 80 rem standard column and per-route caps); every page now has /ci's width.
 Date: 2026-12-01
 
 Related:

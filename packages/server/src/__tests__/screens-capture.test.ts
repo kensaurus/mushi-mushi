@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   CAPTURE_MAX_PAGES,
+  captureBudgetPages,
   captureClaimTarget,
   capturePagePlan,
   captureScreensKnown,
@@ -34,6 +35,17 @@ import {
 const P = '1a000000-0000-4000-8000-000000000000'
 const RUN = '20261201-100000-ab12'
 const NOW = new Date('2026-12-01T10:00:00Z')
+
+// g17 (hhtp 2026-12-05): no visits, so the budget held for 1 screen; the link walk took 25.
+describe("a capture's budget", () => {
+  it('holds for the screens the last capture took when that is more than the plan, at most the cap', () => {
+    expect(captureBudgetPages(1, 25)).toBe(25)
+    expect(captureBudgetPages(8, 3)).toBe(8)
+    expect(captureBudgetPages(1, null)).toBe(1)
+    expect(captureBudgetPages(1, 400)).toBe(CAPTURE_MAX_PAGES)
+    expect(captureBudgetPages(0, Number.NaN)).toBe(1)
+  })
+})
 
 describe('the plan of pages', () => {
   it('takes the launch screen, then the most visited routes once each, never a template route', () => {

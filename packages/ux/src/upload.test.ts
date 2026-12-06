@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, uploadCaptures, uploadParts } from './upload.js'
+import { BUDGET_NOT_SCORED_NOTE, budgetNotScoredNote, changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, samePictureReason, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -46,6 +46,61 @@ describe('readScreens', () => {
   it('keys screens by path, and by their own names when they share one (yen-yen facts.json, live 2026-11-30)', () => {
     const s = readScreens(captures({ '01-home': { 'settled.png': png(), 'facts.json': '{"key":"01-home","path":"/"}' }, '02-learn': { 'settled.png': png(), 'facts.json': '{"key":"02-learn","path":"/"}' }, about: { 'settled.png': png(), 'facts.json': '{"key":"x","path":"/about"}' } }))
     expect(s.map((x) => x.facts.key)).toEqual(['/01-home', '/02-learn', '/about'])
+  })
+
+  // 2026-12-05: blank yen-yen tab screens counted as distinct screens only because the clock moved.
+  it('counts two phone screens that differ only by the clock once, and never matches a screen with words on its picture alone', async () => {
+    const { PNG } = await import('pngjs')
+    const frame = (clockX: number) => {
+      const p = new PNG({ width: 90, height: 200 })
+      for (let y = 0; y < 200; y++) {
+        for (let x = 0; x < 90; x++) {
+          const i = (y * 90 + x) * 4
+          p.data[i] = p.data[i + 1] = p.data[i + 2] = y >= 2 && y <= 10 && x >= clockX && x < clockX + 25 ? 255 : 200
+          p.data[i + 3] = 255
+        }
+      }
+      return PNG.sync.write(p)
+    }
+    const blank = '<hierarchy><node text="" content-desc="" class="android.widget.FrameLayout" package="app.yenyen" bounds="[0,0][90,200]"/></hierarchy>'
+    const worded = '<hierarchy><node text="Save toward something big this year" class="android.widget.TextView" package="app.yenyen" bounds="[0,0][90,20]"/></hierarchy>'
+    const s = readScreens(
+      captures({
+        plan: { 'settled.png': frame(0), 'window.xml': blank, 'facts.json': '{"key":"/plan","path":"/plan","label":"Plan"}' },
+        budgets: { 'settled.png': frame(40), 'window.xml': blank, 'facts.json': '{"key":"/budgets","path":"/budgets","label":"Budgets"}' },
+        goals: { 'settled.png': frame(0), 'window.xml': worded, 'facts.json': '{"key":"/goals","path":"/goals","label":"Goals"}' },
+      }),
+    )
+    expect(s.map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([
+      ['/budgets', null],
+      ['/goals', null],
+      ['/plan', samePictureReason('Budgets')],
+    ])
+  })
+
+  // 2026-12-05 hhtp: an animated app never goes idle, so uiautomator writes no dump; every link that fell back to
+  // the home screen read as its own screen. The upload's platform says it is a phone check.
+  it('counts a phone screen with no dump by its picture when the upload says it is a phone check', async () => {
+    const { PNG } = await import('pngjs')
+    const frame = (clockX: number) => {
+      const p = new PNG({ width: 90, height: 200 })
+      for (let y = 0; y < 200; y++) {
+        for (let x = 0; x < 90; x++) {
+          const i = (y * 90 + x) * 4
+          p.data[i] = p.data[i + 1] = p.data[i + 2] = y >= 2 && y <= 10 && x >= clockX && x < clockX + 25 ? 255 : y >= 90 && y <= 130 && x < 45 ? 40 : 200
+          p.data[i + 3] = 255
+        }
+      }
+      return PNG.sync.write(p)
+    }
+    const dir = captures({
+      launch: { 'settled.png': frame(0), 'facts.json': '{"key":"/","path":"/","label":"Launch screen"}' },
+      camera: { 'settled.png': frame(40), 'facts.json': '{"key":"/camera","path":"/camera","label":"Camera"}' },
+    })
+    // Folders read in name order (camera, launch); the kept screen is the first by key (/).
+    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([['/camera', samePictureReason('Launch screen')], ['/', null]])
+    // Without the platform, a folder with no dump is not known to be a phone: nothing is matched.
+    expect(readScreens(dir).map((x) => x.notChecked ?? null)).toEqual([null, null])
   })
 
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {
@@ -168,6 +223,41 @@ describe('uploadCaptures', () => {
     await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
     expect(scored).toHaveLength(1)
     expect(scored[0]!.shot_hash).toMatch(/^[0-9a-f]{16}$/)
+  })
+
+  // g17, hhtp 2026-12-05: the budget held for 1 screen, the capture took 25, and 23 came back as raw 402s.
+  it("scores up to the run's budget, sends nothing after it ran out, and closes the rest with the budget's note", async () => {
+    const names = ['a', 'b', 'c', 'd', 'e']
+    const dir = captures(Object.fromEntries(names.map((n) => [n, { 'settled.png': png(), 'facts.json': JSON.stringify({ key: `/${n}`, path: `/${n}`, label: n.toUpperCase() }) }])))
+    const scoreCalls: string[] = []
+    let closing: Record<string, unknown> | null = null
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const ok = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 })
+      if (url === 'https://api.test/v1/ux/captures') return ok({ runId: '20261205-101037-33q5', reservedUsd: 0.13, uploads: names.map((n) => ({ page: `/${n}`, name: `${n}/settled.png`, signedUrl: `https://storage.test/${n}` })) })
+      if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) {
+        scoreCalls.push(String((JSON.parse(String(init.body)) as { facts: { key: string } }).facts.key))
+        if (scoreCalls.length <= 2) return ok({ score: { overall: 8 } })
+        return new Response(JSON.stringify({ ok: false, error: { code: 'RUN_BUDGET_SPENT', message: 'This check used all the AI budget held for it when it started.' } }), { status: 402 })
+      }
+      if (url.endsWith('/group')) return ok({ causes: [] })
+      if (init.method === 'PUT') closing = JSON.parse(String(init.body)) as Record<string, unknown>
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    const r = await uploadCaptures(cfg, { dir, platform: 'android', score: true, concurrency: 1, fetchImpl })
+    // Two scored, the third refused once (no retry), the last two never sent.
+    expect(scoreCalls).toEqual(['/a', '/b', '/c'])
+    expect(r.scored).toBe(2)
+    expect(r.errors).toEqual(['3 screen(s) not scored: the AI budget held for this check covered 2. Press Score the rest on the Screens page to review them.'])
+    const pages = (closing as unknown as { pages: Array<{ facts: { key: string }; error?: string }> }).pages
+    expect(pages.filter((p) => p.error).map((p) => [p.facts.key, p.error])).toEqual([
+      ['/c', budgetNotScoredNote(2)],
+      ['/d', budgetNotScoredNote(2)],
+      ['/e', budgetNotScoredNote(2)],
+    ])
+    // Word for word the server's note (UX_BUDGET_NOT_SCORED_NOTE): the Screens page reads its first words.
+    expect(budgetNotScoredNote(2)).toBe('Not scored: the AI budget held for this check covered 2 screens.')
+    expect(budgetNotScoredNote(1).startsWith(BUDGET_NOT_SCORED_NOTE)).toBe(true)
   })
 
   it('stops with the reason when the captures are not accepted', async () => {

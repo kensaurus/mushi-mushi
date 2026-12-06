@@ -3,13 +3,9 @@ import type { MushiLocale } from './types';
 export const es: MushiLocale = {
   widget: {
     trigger: 'Reportar problema',
-    title: 'Reportar un problema',
     close: 'Cerrar',
     back: 'Volver',
-    submit: 'Enviar',
     submitting: 'Enviando…',
-    submitted: '¡Gracias! Tu reporte ha sido enviado.',
-    error: 'No se pudo enviar tu reporte. Revisa tu conexión e inténtalo de nuevo.',
     hideLauncher: 'Ocultar el botón de errores durante esta visita',
   },
   step1: {
@@ -58,7 +54,6 @@ export const es: MushiLocale = {
     },
     screenshotPreviewAlt: 'Vista previa de la captura que se enviará',
     screenshotSensitiveHint: 'Revisa la vista previa — quítala si se ve información privada (saldos, datos personales).',
-    elementButton: 'Señalarlo',
     elementSelected: 'Elemento seleccionado',
     elementCapturing: 'Haz clic en cualquier elemento…',
     elementFailed: 'No se pudo seleccionar — descríbelo en su lugar',
@@ -97,7 +92,6 @@ export const es: MushiLocale = {
     defaultGreeting: 'Pregunta sobre esta página — solo uso lo que ves aquí.',
     inputPlaceholder: 'Escribe tu pregunta…',
     sendAriaLabel: 'Enviar',
-    hubDescription: 'Obtén ayuda para usar esta app',
     thinking: 'Pensando…',
     fileReportCta: 'Enviar un informe en su lugar',
     stillStuckCta: '¿Sigues atascado? Envía un informe',
@@ -178,9 +172,7 @@ export const es: MushiLocale = {
       slaDefault: 'Te avisaremos aquí cuando haya novedades.',
       screenshotDropped: 'Enviado sin la captura de pantalla — era demasiado grande para adjuntarla.',
     },
-    featureRequest: {
-      label: 'Solicitud de función',
-    },
+    featureRequest: {},
     betaStrip: {
       defaultMessage: '{appName} está en desarrollo temprano',
       contactHint: '¿Preguntas? {email}',

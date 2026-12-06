@@ -4,13 +4,9 @@ import type { MushiLocale } from './types';
 export const zh: MushiLocale = {
   widget: {
     trigger: '反馈问题',
-    title: '反馈问题',
     close: '关闭',
     back: '返回',
-    submit: '提交',
     submitting: '提交中…',
-    submitted: '谢谢！你的反馈已提交。',
-    error: '出错了，请再试一次。',
     hideLauncher: '本次访问期间隐藏反馈按钮',
   },
   step1: {
@@ -59,7 +55,6 @@ export const zh: MushiLocale = {
     },
     screenshotPreviewAlt: '将要发送的截图预览',
     screenshotSensitiveHint: '请检查预览；如有余额或个人信息，请删除截图。',
-    elementButton: '指出位置',
     elementSelected: '已选中元素',
     elementCapturing: '点击页面上的元素…',
     elementFailed: '无法选择 — 请用文字描述',
@@ -98,7 +93,6 @@ export const zh: MushiLocale = {
     defaultGreeting: '问问关于这个页面的问题 — 我只会使用页面上显示的内容。',
     inputPlaceholder: '输入你的问题…',
     sendAriaLabel: '发送',
-    hubDescription: '询问如何使用这个应用',
     thinking: '思考中…',
     fileReportCta: '改为反馈错误',
     stillStuckCta: '还没解决？反馈问题',
@@ -179,9 +173,7 @@ export const zh: MushiLocale = {
       slaDefault: '有进展时会在这里通知你。',
       screenshotDropped: '截图太大无法附上，已只发送文字反馈。',
     },
-    featureRequest: {
-      label: '功能建议',
-    },
+    featureRequest: {},
     betaStrip: {
       defaultMessage: '{appName} 还在早期开发阶段',
       contactHint: '有问题请联系 {email}',

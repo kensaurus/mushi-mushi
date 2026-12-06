@@ -24,7 +24,7 @@
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { CARD_GRID, PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePublishPageContext } from '../lib/pageContext'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -393,8 +393,11 @@ export function ChecksPage() {
         <AlertCards alerts={alerts} emptyText={null} label="Checks that need you" testIdPrefix="checks" keyLabel={(k) => labelOf.get(k) ?? k} />
 
         {open.length > 0 && (
+          // The alert cards' grid (ADR 0125): the same columns, so a lone card sits under the first
+          // card above at its width. This list went to 3 columns only from 64rem, the cards from
+          // 56rem: in between, one card sat at half width under a row of three (owner, 2026-12-05).
           <div className="@container">
-            <ul className="grid list-none grid-cols-1 gap-2 p-0 @xl:grid-cols-2 @5xl:grid-cols-3" aria-label="Checks, failing first">
+            <ul className={`${CARD_GRID} list-none p-0`} aria-label="Checks, failing first">
               {open.map((card) => (
                 <OpenCheck key={card.path} {...rowProps(card)} />
               ))}

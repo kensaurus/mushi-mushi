@@ -184,6 +184,15 @@ export function buildSetupRail(input: {
  * longer ends on "has not heard from your app yet" (owner's walk, 2026-12-01). Null when there is
  * nothing to add.
  */
+/**
+ * The count under the Set up page's own title: "2 of 4 done". The page is already called
+ * "Set up" (and the sidebar badge counts the steps left); "Set up · 0 of 4 done" under the
+ * "Set up" title said it twice (new-developer walk 2026-12-05).
+ */
+export function setupProgressLabel(p: { done: number; total: number }): string {
+  return `${p.done} of ${p.total} done`
+}
+
 export function heartbeatSentence(heartbeat: SdkHeartbeatView | null): string | null {
   if (!heartbeat) return 'Load any page of your app with the code in it. Mushi Mushi sees it here within a minute.'
   const parts: string[] = []

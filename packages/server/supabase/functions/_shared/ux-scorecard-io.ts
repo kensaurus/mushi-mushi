@@ -61,6 +61,8 @@ const Facts = z.object({
   consoleErrors: z.number().int().min(0).max(10_000),
   cls: z.number().min(0).max(100),
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
+  // A phone screen whose words could not be read (the app never idles): judged from its picture alone.
+  noText: z.literal('never_idle').optional(),
 })
 
 const Dim = z.enum(UX_DIMENSIONS)

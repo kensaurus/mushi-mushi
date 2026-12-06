@@ -8,7 +8,7 @@
 
 import { useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Textarea } from '../ui'
+import { Checkbox, Textarea } from '../ui'
 import { CloseReasonSelect } from '../reports/CloseReasonSelect'
 import { FixedHowField } from '../reports/FixedHowField'
 import { ACTION_META, type PipelineAction } from '../../lib/pipeline'
@@ -25,8 +25,11 @@ export interface PendingAction {
 interface Props {
   pending: PendingAction
   busy: boolean
-  /** `note`: the close picker's "Anything to add?" (Close only). */
-  onConfirm: (reason: string | undefined, note?: string) => void
+  /**
+   * `note`: the close picker's "Anything to add?" (Close only). `opts.commentOnPr`: Close PR only,
+   * off unless ticked: also post the reason on the pull request.
+   */
+  onConfirm: (reason: string | undefined, note?: string, opts?: { commentOnPr: boolean }) => void
   onCancel: () => void
 }
 
@@ -37,6 +40,8 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
   const isFixed = pending.action === 'mark_fixed'
   const [reason, setReason] = useState(isDismiss ? 'wont_fix' : '')
   const [note, setNote] = useState('')
+  const isClosePr = pending.action === 'close'
+  const [commentOnPr, setCommentOnPr] = useState(false)
   const n = pending.fixIds.length
   const tooShort = meta.needsReason && reason.trim().length < 3
   return (
@@ -48,7 +53,7 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
       tone={meta.variant === 'danger' ? 'danger' : 'default'}
       loading={busy}
       confirmDisabled={tooShort}
-      onConfirm={() => onConfirm(meta.needsReason || isDismiss || isFixed ? reason.trim() || undefined : undefined, isDismiss ? note.trim() || undefined : undefined)}
+      onConfirm={() => onConfirm(meta.needsReason || isDismiss || isFixed ? reason.trim() || undefined : undefined, isDismiss ? note.trim() || undefined : undefined, ...(isClosePr ? [{ commentOnPr }] : []))}
       onCancel={onCancel}
     >
       {isDismiss && <CloseReasonSelect value={reason} onChange={setReason} count={n} note={note} onNoteChange={setNote} />}
@@ -63,6 +68,13 @@ export function PipelineActionDialog({ pending, busy, onConfirm, onCancel }: Pro
           onChange={(e) => setReason(e.target.value)}
           placeholder="For example: fixed by hand in #44"
           data-testid="pipeline-action-reason"
+        />
+      )}
+      {isClosePr && (
+        <Checkbox
+          label={n > 1 ? 'Also post the reason on each pull request (anyone who can see the repo reads it)' : 'Also post the reason on the pull request (anyone who can see the repo reads it)'}
+          checked={commentOnPr}
+          onChange={setCommentOnPr}
         />
       )}
     </ConfirmDialog>

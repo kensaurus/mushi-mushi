@@ -154,7 +154,6 @@ export interface WidgetRenderCtx {
   assistantTurns: AssistantTurn[];
   assistantSending: boolean;
   assistantError: string | null;
-  tierColor: (slug: string) => string;
   resolveCustomCategory: (id: string) => MushiCustomCategory | undefined;
 }
 

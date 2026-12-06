@@ -573,6 +573,9 @@ forwardToApiMore([
   '/v1/public/diagrams/:owner/:repo',
 ]);
 
+// Screens' "Score the rest" (g17, ux-scorecard-budget.ts): served by api-more, api and api-loop are at their budgets.
+forwardToApiMore(['/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget']);
+
 // Prompt Lab governance (ADR 0089: golden-set checks, approvals, proposals, drift):
 // served by api-loop, since the golden sets and eval core don't fit api's budget.
 forwardToApiLoop([
@@ -619,6 +622,8 @@ registerApprovalsRoutes(app);
 registerOrganizationRoutes(app);
 // identity.ts (ADR 0093): team sign-in rules and SSO domain proof; api-loop (api size budget).
 forwardToApiLoop(['/v1/org/:id/security', '/v1/admin/sso/domains', '/v1/admin/sso/domains/verify', '/v1/admin/sso/domains/:domain']);
+// org-byok-keys.ts: an organization's AI keys without an app (lead, 2026-12-05); api-more (api and api-loop size budgets).
+forwardToApiMore(['/v1/org/:id/byok/keys', '/v1/org/:id/byok/keys/:keyId']);
 
 registerEnterpriseIntegrationsRoutes(app);
 
@@ -766,6 +771,9 @@ forwardToApiMore([
   '/v1/admin/projects/:id/pr-checks/run',
   '/v1/admin/pr-checks/:id/recheck',
   '/v1/admin/pr-checks/:id/override',
+  // Console views of a fix, as review attention (ADR 0124, fix-attention.ts).
+  '/v1/admin/fixes/:id/attention',
+  '/v1/admin/fixes/:id/expectation',
   // Keep the fix on a revert Mushi held for a person (ADR 0117).
   '/v1/admin/quality/held-reverts',
 ]);

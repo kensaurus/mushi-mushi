@@ -384,3 +384,35 @@ describe('GET /v1/admin/byok/keys', () => {
     expect(keys.map((k) => k.scope)).toEqual(['project', 'project', 'organization', 'universal'])
   })
 })
+
+// Lead 2026-12-05: two rows can hold one Vault secret. Removing one keeps the secret for the other,
+// and now says where the other is, naming only an organization the remover belongs to.
+describe('DELETE /v1/admin/byok/keys/:keyId when another row holds the same secret', () => {
+  const SHARED = '30000000-0000-4000-8000-0000000000aa'
+  const COPY_SEEN = '20000000-0000-4000-8000-0000000000a1'
+  const COPY_HIDDEN = '20000000-0000-4000-8000-0000000000a2'
+  const ORG_HIDDEN = '0d0d0d0d-0000-4000-8000-000000000004'
+
+  it('removes this app’s row, keeps the copies, and names the organization the remover is in', async () => {
+    keyRow(OWN_KEY).vault_secret_id = SHARED
+    db.table('byok_keys').push(
+      row(COPY_SEEN, { organization_id: ORG_OTHER }),
+      row(COPY_HIDDEN, { organization_id: ORG_HIDDEN }),
+    )
+    keyRow(COPY_SEEN).vault_secret_id = SHARED
+    keyRow(COPY_HIDDEN).vault_secret_id = SHARED
+    const res = await call('DELETE', `/v1/admin/byok/keys/${OWN_KEY}`)
+    expect(res.status).toBe(200)
+    expect(res.body.data?.alsoSavedIn).toEqual({
+      places: [{ scope: 'organization', organizationId: ORG_OTHER, organizationName: 'other', organizationSlug: null, projectName: null }],
+      hidden: 1,
+    })
+    expect(db.table('byok_keys').map((k: Record<string, unknown>) => k.id)).toEqual(expect.arrayContaining([COPY_SEEN, COPY_HIDDEN]))
+  })
+
+  it('the only row of its secret reports no other place', async () => {
+    const res = await call('DELETE', `/v1/admin/byok/keys/${OWN_KEY}`)
+    expect(res.status).toBe(200)
+    expect(res.body.data?.alsoSavedIn).toEqual({ places: [], hidden: 0 })
+  })
+})

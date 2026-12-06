@@ -107,7 +107,7 @@ import {
   summarizeRun,
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
-import { UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
+import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
@@ -375,6 +375,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       path: pageKey.slice(0, 500),
       label: (facts.label || pageKey).slice(0, 300),
       status: 'baseline',
+      // A page scored after "Score the rest" no longer says its budget ran out.
+      note: null,
       facts,
       thumbs: shotNames.length ? { scorecard: shotNames } : null,
       updated_at: new Date().toISOString(),
@@ -828,6 +830,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         ...issueCounts(issues.filter((i) => !(i as { dismissed?: boolean }).dismissed)),
         sameAs: sameAs.get(r.key) ?? null,
         notCounted: UX_DIMENSIONS.filter((d) => !counted.includes(d)),
+        // A phone screen whose words could not be read (the app never idles): reviewed from its picture alone.
+        ...(facts?.noText === 'never_idle' ? { noText: true } : {}),
       }
     })
     // A page that never finished loading is shown as such, never scored; so is a phone screen its link did not reach (ADR 0113).
@@ -841,7 +845,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE),
         notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE),
         notChecked: (p.note ?? '').startsWith(UX_NOT_CHECKED_NOTE),
-        ...(finishable && p.status === 'pending' ? { facts: p.facts, shots: uploadShotNames(p.thumbs) } : {}),
+        // The check's budget ran out before this screen: "Score the rest" sends what the upload would have.
+        budgetLeft: isBudgetLeftSurface(p),
+        ...((finishable && p.status === 'pending') || isBudgetLeftSurface(p) ? { facts: p.facts, shots: uploadShotNames(p.thumbs) } : {}),
       }))
     const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
     // A run whose pages could not be read under today's rules shows its stored scores and says so.

@@ -63,6 +63,8 @@ export interface UxScorecardRow {
   why?: Partial<Record<UxDimension, string>> | null
   /** A screen moves "better" or "worse" only by this much (the server's SCORE_MARGIN). */
   margin?: number
+  /** A phone screen whose words could not be read (the app never idles): reviewed from its picture alone. */
+  noText?: boolean
 }
 
 export interface UxScorecardCause {
@@ -296,7 +298,8 @@ export interface UxScorecardData {
   runs: UxScorecardRun[]
   rows: UxScorecardRow[]
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; facts?: unknown; shots?: string[] }>
+  /** budgetLeft: the check's AI budget ran out before this screen; "Score the rest" sends its facts and shots. */
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; budgetLeft?: boolean; facts?: unknown; shots?: string[] }>
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string

@@ -143,6 +143,31 @@ across the Mushi console, with "universal" as the default.
 - Like organization keys, universal keys write no per-project health rows
   (`byok-health` skips keys without a `project_id`).
 
+### 2026-12-07 amendment (lead): an organization's keys without an app, and dead keys
+
+- **An organization's AI keys page.** `GET` and `DELETE /v1/org/:id/byok/keys`
+  (`org-byok-keys.ts`, served by api-loop) list and remove the organization's
+  shared keys and its owners' universal keys, with no app involved. The
+  console shows them under Members, AI keys (`/org/<slug>/settings/keys`). A
+  company organization with no apps had no page for them, so a dead key there
+  could only be removed with SQL. Console users only; an app's own keys stay
+  on the app's page.
+- **Another owner's universal key, once it is dead.** "Only its owner changes
+  it" still holds for a working key. An owner or admin of an organization the
+  key serves may now remove it only when Mushi tests it at that moment and
+  the provider rejects the credential (`error_auth`, HTTP 401/403). A rate
+  limit, a network error or an unreadable secret removes nothing. The audit
+  row is written first, and the key's owner is emailed. The removal reaches
+  every organization the key served, which is harmless: a rejected key runs
+  nothing anywhere.
+- **Audit without an app.** `byok_audit_log` gains a nullable
+  `organization_id`, and `project_id` becomes nullable (one of the two is
+  always set), migration `20261207110000`.
+- **Copies of one secret.** Removing a row whose Vault secret another row
+  still holds keeps the secret (unchanged), and the answer now says where the
+  other copies are (`alsoSavedIn`). A place is named only when the person is a
+  member of its organization; every other copy is counted, never named.
+
 ## Rejected
 
 - **Grant table (key × organization).** More flexible, but every new app or

@@ -24,6 +24,8 @@ vi.mock('@sentry/react', () => ({ captureMessage: vi.fn() }))
 vi.mock('./FixGateChecklist', () => ({ FixGateChecklist: () => null }))
 // Covered by FixQualityPanel.test.tsx (ADR 0102), for the same reason.
 vi.mock('./FixQualityPanel', () => ({ FixQualityPanel: () => null }))
+// Covered by FixExpectation.test.tsx (ADR 0124); its read and its view record would share this apiFetch mock.
+vi.mock('./FixExpectation', () => ({ FixExpectation: () => null }))
 
 import { FixDetailPanel } from './FixDetailPanel'
 import { ToastProvider } from '../../lib/toast'

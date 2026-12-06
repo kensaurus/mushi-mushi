@@ -186,6 +186,17 @@ export function capturePagePlan(visits: ReadonlyArray<{ route: string | null; vi
   return [{ key: '/', path: null, label: 'Launch screen' }, ...ranked.slice(0, max - 1).map((path) => ({ key: path, path, label: routeLabel(path) }))]
 }
 
+/**
+ * Pure: how many screens a phone capture's AI budget is held for. The plan (the launch screen
+ * and the visited routes) is the floor; an app whose last capture took more screens (its own
+ * routes, opened by link) holds for that many, at most CAPTURE_MAX_PAGES. An app with no
+ * visits was held for one screen and then took 25 (hhtp 2026-12-05: 23 never scored).
+ */
+export function captureBudgetPages(planned: number, lastTaken: number | null | undefined): number {
+  const last = typeof lastTaken === 'number' && Number.isFinite(lastTaken) ? Math.floor(lastTaken) : 0
+  return Math.max(1, Math.min(CAPTURE_MAX_PAGES, Math.max(Math.floor(planned), last)))
+}
+
 /** Pure: every screen the plan could have taken: the launch screen and each visited route, once. The "M" of "N of M screens". */
 export function captureScreensKnown(visits: ReadonlyArray<{ route: string | null; visits: number }>, opts: { webBasePath?: string | null } = {}): number {
   return 1 + rankedRoutes(visits, opts.webBasePath ?? null).length

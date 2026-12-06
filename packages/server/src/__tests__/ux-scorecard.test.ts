@@ -594,6 +594,9 @@ describe('rows and wire shapes', () => {
     expect('score' in failed).toBe(false)
     expect(io.scoredPageFromRow({ path: '/queue', label: 'Processing jobs', scorecard: scored.scorecard, facts: scored.facts })?.score.overall).toBe(4)
     expect(io.scoredPageFromRow({ path: '/x', label: 'X', scorecard: null, facts: null })).toBeNull()
+    // 2026-12-05 hhtp: a phone screen whose words could not be read (the app never idles) keeps saying so.
+    expect(io.scoredPageFromRow({ path: '/queue', label: 'Processing jobs', scorecard: scored.scorecard, facts: { ...(scored.facts as object), noText: 'never_idle' } })?.facts?.noText).toBe('never_idle')
+    expect(io.UxScorecardFacts.safeParse({ ...(scored.facts as object), noText: 'sometimes' }).success).toBe(false)
   })
 
   it('a root cause files as a ux_scorecard report with its pattern key and screens', async () => {

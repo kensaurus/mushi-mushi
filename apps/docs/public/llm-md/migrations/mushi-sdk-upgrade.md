@@ -51,6 +51,12 @@ Check the CHANGELOG before bumping for:
 If you build only against the documented public API (everything under
 `/sdks/*` in these docs), most upgrades are a single version bump.
 
+## Changes within 1.x
+
+| Version | Package | What changed | What you do |
+|---------|---------|--------------|-------------|
+| 1.42 | `@mushi-mushi/web` | `getLocale()` from `@mushi-mushi/web/i18n` no longer returns seven strings the widget never showed: `widget.title`, `widget.submit`, `widget.submitted`, `widget.error`, `step3.elementButton`, `assistant.hubDescription` and `flows.featureRequest.label`. The keys stay in `MushiLocale`, optional and deprecated, so your code still compiles. The widget looks and behaves the same. | Nothing, unless your own UI read one of these strings: then keep your own copy of it. For the feature-request card's label, set `featureRequestLabel` in the widget config. |
+
 ## Migration checklist
 
 Each package ships its own CHANGELOG.md in the GitHub repo (e.g. @mushi-mushi/web). Skim the latest entry for breaking changes.</> },

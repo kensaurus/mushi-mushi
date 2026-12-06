@@ -13,6 +13,7 @@ import { CursorArtifactsGallery } from './CursorArtifactsGallery'
 import { FixErrorPanel } from './FixErrorPanel'
 import { FixGateChecklist } from './FixGateChecklist'
 import { FixQualityPanel } from './FixQualityPanel'
+import { FixExpectation } from './FixExpectation'
 import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import { isSuperseded, supersededLabel } from '../../lib/fixReportTruth'
 import { pluralizeWithCount } from '../../lib/format'
@@ -99,6 +100,7 @@ export function FixDetailPanel({
   return (
     <div className="border-t border-edge bg-surface-overlay/30 px-3 py-3 space-y-3" data-testid="fix-detail-panel">
       <FixAttemptFlow fix={fix} />
+      {fix.pr_url && <FixExpectation fixId={fix.id} />}
       <PdcaReceipt fix={fix} timeline={timeline} />
 
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-2xs text-fg-muted font-mono">

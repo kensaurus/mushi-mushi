@@ -167,15 +167,22 @@ function contentPixels(png: PNG): number {
  * 64-bit difference hash: shrink to 9×8 greyscale by box averaging, then one
  * bit per "left pixel brighter than right". Near-identical screens land
  * within a few bits of each other. Returned as 16 hex chars.
+ *
+ * `barShare` leaves that share of the height out at the top and at the bottom
+ * (a phone's status bar and navigation bar): two pictures of one screen whose
+ * clock moved hash the same (2026-12-05: 7 blank yen-yen frames hashed apart
+ * only by the clock). 0 (the default) hashes the whole picture.
  */
-export function dHash(buf: Buffer): string {
+export function dHash(buf: Buffer, barShare = 0): string {
   const png = decodePng(buf)
   const cols = 9
   const rows = 8
+  const top = Math.floor(png.height * Math.min(Math.max(barShare, 0), 0.25))
+  const height = Math.max(1, png.height - 2 * top)
   const grey: number[] = []
   for (let r = 0; r < rows; r++) {
-    const y0 = Math.floor((r * png.height) / rows)
-    const y1 = Math.max(y0 + 1, Math.floor(((r + 1) * png.height) / rows))
+    const y0 = top + Math.floor((r * height) / rows)
+    const y1 = Math.max(y0 + 1, top + Math.floor(((r + 1) * height) / rows))
     for (let c = 0; c < cols; c++) {
       const x0 = Math.floor((c * png.width) / cols)
       const x1 = Math.max(x0 + 1, Math.floor(((c + 1) * png.width) / cols))

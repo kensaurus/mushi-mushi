@@ -3,13 +3,9 @@ import type { MushiLocale } from './types';
 export const ja: MushiLocale = {
   widget: {
     trigger: '問題を報告',
-    title: '問題を報告する',
     close: '閉じる',
     back: '戻る',
-    submit: '送信',
     submitting: '送信中…',
-    submitted: 'ありがとうございます。報告を送信しました。',
-    error: '報告を送信できませんでした。接続を確認して、もう一度お試しください。',
     hideLauncher: '今回の利用中は報告ボタンを表示しない',
   },
   step1: {
@@ -58,7 +54,6 @@ export const ja: MushiLocale = {
     },
     screenshotPreviewAlt: '送信されるスクリーンショットのプレビュー',
     screenshotSensitiveHint: 'プレビューを確認してください。残高や個人情報などが写っている場合は、削除してから送信してください。',
-    elementButton: '場所を指定',
     elementSelected: '場所を指定しました',
     elementCapturing: '該当する箇所をクリックしてください…',
     elementFailed: '選択できませんでした。文章でお知らせください。',
@@ -97,7 +92,6 @@ export const ja: MushiLocale = {
     defaultGreeting: 'このページについて質問できます。回答には、いま表示されている内容だけを使います。',
     inputPlaceholder: '質問を入力…',
     sendAriaLabel: '送信',
-    hubDescription: 'このアプリの使い方を質問する',
     thinking: '考え中…',
     fileReportCta: '不具合として報告する',
     stillStuckCta: '解決しない場合は報告する',
@@ -178,9 +172,7 @@ export const ja: MushiLocale = {
       slaDefault: '進展があれば、ここでお知らせします。',
       screenshotDropped: 'スクリーンショットはサイズが大きすぎるため添付できませんでした。報告の文章のみ送信しました。',
     },
-    featureRequest: {
-      label: '機能の要望',
-    },
+    featureRequest: {},
     betaStrip: {
       defaultMessage: '{appName} は開発初期の段階です',
       contactHint: 'ご質問は {email} までお寄せください',

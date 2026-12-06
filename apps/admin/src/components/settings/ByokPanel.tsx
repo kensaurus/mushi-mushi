@@ -57,6 +57,7 @@ import { StatusPill } from '../signal/StatusMark';
 import { CursorReachLine } from './CursorReachLine';
 import { CursorUsageLine, type UsagePatch } from './CursorUsageLine';
 import { consoleDate } from '../../lib/format';
+import { keyCopiesSentence, orgAiKeysPath, type KeyCopies } from '../../lib/orgAiKeys';
 
 interface ProviderMeta {
   name: string;
@@ -385,7 +386,7 @@ export function ByokPanel() {
   async function confirmRemove() {
     if (!removeTarget) return;
     setRemoving(true);
-    const res = await apiFetch(
+    const res = await apiFetch<{ alsoSavedIn?: KeyCopies }>(
       isLegacyKey(removeTarget)
         ? `/v1/admin/byok/${removeTarget.provider_slug}`
         : `/v1/admin/byok/keys/${removeTarget.id}`,
@@ -394,10 +395,12 @@ export function ByokPanel() {
     setRemoving(false);
     setRemoveTarget(null);
     if (res.ok) {
+      // The same key may still be saved in another organization (lead, 2026-12-05): say where.
+      const copies = keyCopiesSentence(res.data?.alsoSavedIn);
       setNotice({
         scope: `provider:${removeTarget.provider_slug}`,
         ok: true,
-        message: isLegacyKey(removeTarget) ? 'Old key removed.' : 'Key removed.',
+        message: [isLegacyKey(removeTarget) ? 'Old key removed.' : 'Key removed.', copies].filter(Boolean).join(' '),
       });
       reload();
     } else {
@@ -726,6 +729,13 @@ export function ByokPanel() {
                   : "Another owner's key for all of their apps. Only they can change or remove it."
                 : 'Shared by your organization. An owner or admin can change or remove it.'}
             </p>
+          )}
+          {/* Lead 2026-12-05: an owner or admin removes another owner's key once it stops working,
+              on the organization's AI keys page (Mushi tests it there first). */}
+          {readOnly && keyScope === 'universal' && !poolKey?.movableByMe && sharing?.canManage && sharing.organizationId && (
+            <Btn size="sm" variant="link" to={orgAiKeysPath(sharing.organizationId)} data-testid="byok-org-keys-link">
+              It no longer works? Remove it in {sharing.organizationName}&apos;s AI keys
+            </Btn>
           )}
           {/* "Move to this workspace" (owner, 2026-12-01): a user-level key becomes this organization's. */}
           {poolKey && keyScope === 'universal' && poolKey.movableByMe && sharing?.canManage && (

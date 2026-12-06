@@ -13,7 +13,7 @@ import { Drawer } from '../Drawer'
 import { useAuth } from '../../lib/auth'
 import { useTesterStatus, reputationTier } from '../../lib/useTesterStatus'
 import { appChromeHeaderClass, appChromeMainClass } from '../../lib/appChrome'
-import { PAGE_SHELL_CLASS } from '../../lib/pageLayout'
+import { TESTER_SHELL_CLASS } from '../../lib/pageLayout'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { usePublishPageContext } from '../../lib/pageContext'
 import { SidebarBrandToggles } from '../SidebarBrandToggles'
@@ -53,7 +53,9 @@ function TesterMainContent() {
 
   if (!allowWithoutProfile && !loading && error && !status?.isTester) {
     return (
-      <div className={`${PAGE_SHELL_CLASS} mx-auto max-w-lg space-y-3 py-8 text-center`}>
+      // A notice, not a page: a narrow centred box. It interpolated the console's shell Record
+      // itself ("[object Object]" in the class list) until 2026-12-05.
+      <div className="mx-auto max-w-lg space-y-3 px-4 py-8 text-center">
         <p className="text-sm font-medium text-fg">Could not load your tester profile</p>
         <p className="text-xs text-fg-muted text-pretty">{error}</p>
         <button
@@ -293,7 +295,7 @@ export function TesterLayout() {
         </header>
 
         <main id="main-content" className={`min-h-0 flex-1 overflow-y-auto overscroll-y-contain bg-surface ${appChromeMainClass}`}>
-          <div className={PAGE_SHELL_CLASS.standard}>
+          <div className={TESTER_SHELL_CLASS}>
             <TesterMainContent />
           </div>
         </main>

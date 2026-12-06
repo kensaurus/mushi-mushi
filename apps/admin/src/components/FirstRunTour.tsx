@@ -131,6 +131,15 @@ export function startFirstRunTour(opts: StartTourOptions = {}) {
   }
 }
 
+/**
+ * The /onboarding footer's tour link: "Restart tour" once a tour ran to its end or was
+ * dismissed on this browser, "Start tour" before. A new developer read "Restart tour" before
+ * any tour had run (new-developer walk 2026-12-05). Both start it from the top.
+ */
+export function tourFooterLabel(): 'Start tour' | 'Restart tour' {
+  return readCompleted() ? 'Restart tour' : 'Start tour'
+}
+
 /** /onboarding footer: clear the "don't show again" flag and start over. */
 export function restartFirstRunTour(opts: StartTourOptions = {}) {
   writeCompleted(false)

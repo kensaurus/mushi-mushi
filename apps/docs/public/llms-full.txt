@@ -14523,6 +14523,12 @@ Check the CHANGELOG before bumping for:
 If you build only against the documented public API (everything under
 `/sdks/*` in these docs), most upgrades are a single version bump.
 
+## Changes within 1.x
+
+| Version | Package | What changed | What you do |
+|---------|---------|--------------|-------------|
+| 1.42 | `@mushi-mushi/web` | `getLocale()` from `@mushi-mushi/web/i18n` no longer returns seven strings the widget never showed: `widget.title`, `widget.submit`, `widget.submitted`, `widget.error`, `step3.elementButton`, `assistant.hubDescription` and `flows.featureRequest.label`. The keys stay in `MushiLocale`, optional and deprecated, so your code still compiles. The widget looks and behaves the same. | Nothing, unless your own UI read one of these strings: then keep your own copy of it. For the feature-request card's label, set `featureRequestLabel` in the widget config. |
+
 ## Migration checklist
 
 Each package ships its own CHANGELOG.md in the GitHub repo (e.g. @mushi-mushi/web). Skim the latest entry for breaking changes.</> },
@@ -18882,7 +18888,7 @@ A new key is used by **All my apps** by default: every app in every organization
 - An all-apps key reaches only organizations where you are an **owner**, never one you only administer or belong to. Only you can test, turn off, change or remove it; other members see it read-only on the apps it serves.
 - A key's row shows where it is used (**All my apps**, **All apps in …**, **This app only**). Change it with the row's **Used by** picker; the move is confirmed first and recorded in the key audit log.
 - An organization key is managed by the organization's owners and admins. Turning off or removing an organization or all-apps key affects every app that uses it, so the confirmation says so.
-- Supabase access tokens always stay with one app. When another app in the workspace already saved a token that can also read this app's Supabase project, press **Use the token saved for …** (the other app's name) on the Supabase row. Mushi checks that the token can read this app's project first and saves a copy only if it can; nobody sees the value. Only owners and admins can do it, and the audit log records it.
+- Supabase access tokens always stay with one app. When another app in the workspace already saved a token that can also read this app's Supabase project, press **Use the token saved for …** (the other app's name) on the Supabase row. Mushi checks that the token can read this app's project first and saves a copy only if it can; nobody sees the value. Only owners and admins can do it, and the audit log records it. A token saved under several apps is one choice in the list, naming every app that has it.
 - The CLI and MCP `add` commands add a key to one app; organization and all-apps keys are added in the console.
 
   Keys take effect on the **next** LLM call. No Edge Function redeploy is required. If you rotate a key, update it here — stale keys return `401` from Anthropic/OpenAI and the key shows as rejected on **Settings → AI keys**.
@@ -23557,6 +23563,13 @@ with no custom policy shows **Set a custom policy**.
 | **LLM traces** | 90 days | Shorten for cost (storage); lengthen if you need longer A/B test history |
 | **BYOK audit** | 365 days | Keep at 365 for key rotation audit trails |
 
+**Fix review records** (fixed windows, not configurable): Mushi records who decided each fix pull
+request (a person, a fold, Mushi itself, or someone else) and how much review it got: GitHub reviews
+and how long a fix's detail stayed open in the console, as a range such as "under 1 minute", never
+the exact time and never who looked. These raw review rows become daily counts after **90 days**,
+and the GitHub account name on a decision is cleared after **90 days**. The nightly sweep does both
+and skips projects on legal hold.
+
 **Place on legal hold** / **Lift legal hold**: suspends automated deletion for a project.
 Use it when you receive a litigation hold notice.
 
@@ -25604,7 +25617,8 @@ panel says who changed it last, when and why: "Paused by ke\*\*\*@example.com on
 #### Mushi check on every pull request
 
 The quality gate above judges Mushi Mushi's own fixes. **Mushi check on pull
-requests** (under the quality gate) runs the same screen and design checks on
+requests** (its switch is on **Pull requests**, above the open pull requests; All attempts
+shows its mode with a link there) runs the same screen and design checks on
 **every** pull request of the app's repositories: yours, a teammate's, a
 release batch an agent wrote. It shows on GitHub as a check named
 **Mushi check** and on each row of **Pull requests**. It runs on Mushi Mushi's
@@ -27624,7 +27638,7 @@ checklist:
 ### Name your project
 Enter a project name and create it. That is the only input: the create call also
 makes your report key (`report:write`), so there is no separate key step. The
-screen shows **Set up · 2 of 4 done**, the same count as the sidebar and Home.
+screen shows **2 of 4 done** under the Set up title, the same count as the sidebar and Home.
 
 ### See your first diagnosis
 Click **Send test report**. The report goes through the real ingest path and the
@@ -27784,8 +27798,9 @@ kept for 10 minutes; **Check again** re-checks.
 
 ## Restarting the tour
 
-Click **Restart tour** at the bottom of the page to replay the first-run tour of the
-console. It opens Home and starts the tour again. It does not reset your setup
+Click **Start tour** at the bottom of the page to take the first-run tour of the
+console (it reads **Restart tour** once you have finished or closed it). It opens Home
+and starts the tour again. It does not reset your setup
 progress or delete any projects or data.
 
 ---
@@ -27969,7 +27984,7 @@ Each group says its reason in plain words, for example "12 PRs: their own CI is 
 | **New conflict agent** | Hands a conflicted PR back to the merge queue, at most 2 agents per PR. Conflict agents are cloud agents: without one, the PR needs a person to resolve the conflict on GitHub, and the page says so with the PR link. |
 | **Mark ready** | Takes a draft out of draft so CI runs. |
 | **Queue to merge** | Puts an approved, green PR in the merge queue. |
-| **Remove from queue** / **Close PR** | Takes it out of the queue, or closes it without merging. The reason is kept as a team note on the report. |
+| **Remove from queue** / **Close PR** | Takes it out of the queue, or closes it without merging. The reason is kept as a team note on the report. Close PR can also post it on the pull request: tick "Also post the reason on the pull request" (off unless ticked; anyone who can see the repository reads it). |
 | **Not a code bug** | Closes the report with a reason and tells its reporter. Nothing runs on it again unless someone reopens it. Offered on groups of reports, such as agents that failed without a PR. |
 | **Requeue** | Puts a report back at the front of the local lane that ran it, when that lane's machine stopped the run (not the code). Mushi Mushi does this once on its own; after that the report waits here for you. It never counts against the report. |
 
@@ -29660,6 +29675,10 @@ Every open pull request in the connected repos, fix or not, grouped by what you 
 It lists the 30 most recently updated per repo; **Show more pull requests** reads 30 more,
 up to 100. Each row shows its CI: **CI passing**, **CI failing**, **CI running** or **No CI**,
 over every check on its latest commit, required or not.
+
+Above the list, **Mushi check on pull requests** sets whether Mushi Mushi checks every pull
+request: **Off**, **Report only** or **Block** (a change asks why). Each row shows its result. See
+[Mushi check on every pull request](/admin/fixes#mushi-check-on-every-pull-request).
 
 | Group | Shows |
 |-------|-------|

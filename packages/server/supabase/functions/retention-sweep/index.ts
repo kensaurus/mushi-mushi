@@ -127,6 +127,8 @@ const handler = async (req: Request): Promise<Response> => {
     const synthetic = await sweepSyntheticAccounts(db as unknown as CleanupDb, new Date(), (msg, ctx) => rlog.warn(msg, ctx))
     // Free Production Check reports after 90 days.
     const productionChecks = await sweepProductionChecks(db, new Date())
+    // Review attention past 90 days becomes daily counts; old GitHub logins on decisions are cleared (ADR 0124).
+    const fixAttention = await rollUpFixAttention(db)
 
     await cron.finish({
       rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted,
@@ -146,6 +148,8 @@ const handler = async (req: Request): Promise<Response> => {
         synthetic_accounts_deleted: synthetic.accounts_deleted,
         synthetic_cleanup_failed: synthetic.failed,
         production_checks_deleted: productionChecks.deleted,
+        fix_attention_rolled_up: fixAttention.events_rolled_up,
+        fix_decision_logins_cleared: fixAttention.logins_cleared,
       },
     })
 
@@ -164,6 +168,7 @@ const handler = async (req: Request): Promise<Response> => {
         fresh_eyes_shots: freshEyesShots,
         synthetic_accounts: synthetic,
         production_checks: productionChecks,
+        fix_attention: fixAttention,
       },
     })
   } catch (err) {
@@ -1002,4 +1007,27 @@ export async function sweepFreshEyesShots(db: ReturnType<typeof getServiceClient
 
 if (typeof Deno !== 'undefined') {
   Deno.serve(withSentry('retention-sweep', handler))
+}
+
+/**
+ * Raw review attention older than 90 days becomes daily counts, and GitHub
+ * logins on fix decisions older than that are cleared (ADR 0124). Projects on
+ * legal hold keep both (the SQL function skips them). Never throws: a failure
+ * leaves the rows for the next night.
+ */
+export async function rollUpFixAttention(
+  db: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }> },
+): Promise<{ events_rolled_up: number; logins_cleared: number; error?: string }> {
+  try {
+    const { data, error } = await db.rpc('fix_attention_rollup', { p_keep_days: 90 })
+    if (error) {
+      rlog.warn('fix attention rollup failed', { err: String(error.message ?? '').slice(0, 200) })
+      return { events_rolled_up: 0, logins_cleared: 0, error: 'rollup_failed' }
+    }
+    const d = (data ?? {}) as { events_rolled_up?: number; logins_cleared?: number }
+    return { events_rolled_up: Number(d.events_rolled_up ?? 0), logins_cleared: Number(d.logins_cleared ?? 0) }
+  } catch (err) {
+    rlog.warn('fix attention rollup failed', { err: String(err).slice(0, 200) })
+    return { events_rolled_up: 0, logins_cleared: 0, error: 'rollup_failed' }
+  }
 }

@@ -53,6 +53,7 @@ import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCa
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
+import { ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
@@ -162,7 +163,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       const label = row?.label ?? unscored?.label ?? key
       // A page that did not finish loading is shown, never scored or counted (batch 4).
       // An address that showed the site's not-found page is shown the same way (live re-score 2026-12-04).
-      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true, notChecked: !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null }
+      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true, notChecked: !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null, budgetLeft: !row && unscored?.budgetLeft === true }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
@@ -327,6 +328,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const moved = runId ? null : (data!.moved ?? null)
   // A check that finished but left pages or the grouping out says so (live re-score 2026-12-04).
   const early = stoppedEarly(run, screens.filter((s) => s.url && !s.row).length)
+  // Screens the check's AI budget ran out before (g17): one line and "Score the rest", never automatic.
+  const budgetLeft = screens.filter((s) => s.budgetLeft).length
   // A phone capture with only its launch screen says why, and what to do (live re-score 2026-12-04).
   const launch = launchOnly(run)
   // Not grouped, nothing to count: the problem tiles say so instead of 0 (hhtp 2026-12-05: "Serious
@@ -390,7 +393,17 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       ) : (
         <>
           {/* A check that stopped early says what it left out and why, with one "Check again". */}
-          {early ? (
+          {budgetLeft ? (
+            <ScreensScoreTheRest
+              projectId={projectId}
+              runId={run.local_run_id}
+              appName={appName}
+              left={budgetLeft}
+              covered={screens.filter((s) => s.row).length}
+              onDone={() => (runId ? q.reload() : set({ check: run.local_run_id }))}
+            />
+          ) : null}
+          {early && !budgetLeft ? (
             <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stopped-early">
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
                 <span className="font-medium" title={early.detail}>{early.line}</span>

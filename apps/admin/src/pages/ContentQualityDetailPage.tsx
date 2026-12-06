@@ -356,7 +356,7 @@ export function ContentQualityDetailPage() {
       )}
 
       {/* ── Body ── */}
-      <div className="flex-1 overflow-auto px-4 py-4 space-y-4 max-w-4xl w-full">
+      <div className="flex-1 overflow-auto px-4 py-4 space-y-4 w-full">
 
         {/* Quality signals — the most important section */}
         <ContainedBlock label="Quality Signals">

@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch, apiFetchMutate: vi.fn() }))
 
-import { PrCheckSettings } from './PrCheckSettings'
+import { PrCheckLink, PrCheckSettings } from './PrCheckSettings'
 import type { MushiCheckList } from '../../lib/mushiCheck'
 
 const P = '1000000f-0000-4000-8000-000000000000'
@@ -105,5 +105,41 @@ describe('PrCheckSettings', () => {
     const recent = host.querySelector('[data-testid="pr-check-recent"]')!.textContent!
     expect(recent).toContain('OK#1390 release 5 · let through by kenji: a code well')
     expect(recent).toContain('OK#1391 docs')
+    // Folded: on Pull requests each open PR shows its own result (2026-12-05).
+    const fold = host.querySelector('[data-testid="pr-check-recent"]') as HTMLDetailsElement
+    expect(fold.tagName).toBe('DETAILS')
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('Last 2 pull requests checked')
+  })
+
+  // One switch, one place (2026-12-05): it lived only under the quality gate in All attempts,
+  // while its results showed on Pull requests.
+  it('is the place All attempts links to, and points at Fix screens by a link, not "above"', async () => {
+    await render(list({ setup: { repos: [], serveCommand: false, branchWorker: false } }))
+    expect(host.querySelector('#mushi-check')).toBe(host.querySelector('[data-testid="pr-check-settings"]'))
+    const needs = host.querySelector('[data-testid="pr-check-needs"]')!
+    expect(needs.textContent).not.toContain('above')
+    expect(needs.querySelector('a')!.getAttribute('href')).toBe(`/fixes?view=attempts&project=${P}#fix-screens`)
+  })
+})
+
+describe('PrCheckLink (All attempts)', () => {
+  async function renderLink(data: MushiCheckList | null) {
+    mocks.apiFetch.mockResolvedValue(data ? { ok: true, data } : { ok: false, error: { message: 'x' } })
+    await act(async () => root.render(createElement(MemoryRouter, null, createElement(PrCheckLink, { projectId: P }))))
+  }
+
+  it('says the mode in words and links to the one switch on Pull requests', async () => {
+    await renderLink(list({ mode: 'warn' }))
+    const line = host.querySelector('[data-testid="pr-check-link"]')!
+    expect(line.textContent).toBe('Mushi check on pull requests: Report only. Change it on Pull requests')
+    expect(line.querySelector('a')!.getAttribute('href')).toBe(`/fixes?view=prs&project=${P}#mushi-check`)
+    // A line, never the switch itself.
+    expect(host.querySelector('[data-testid="pr-check-settings"]')).toBeNull()
+  })
+
+  it('says nothing when the check data does not load', async () => {
+    await renderLink(null)
+    expect(host.querySelector('[data-testid="pr-check-link"]')).toBeNull()
   })
 })

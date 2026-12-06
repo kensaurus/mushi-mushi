@@ -3,13 +3,9 @@ import type { MushiLocale } from './types';
 export const th: MushiLocale = {
   widget: {
     trigger: 'รายงานปัญหา',
-    title: 'รายงานปัญหา',
     close: 'ปิด',
     back: 'กลับ',
-    submit: 'ส่ง',
     submitting: 'กำลังส่ง…',
-    submitted: 'ขอบคุณครับ/ค่ะ! รายงานของคุณถูกส่งแล้ว',
-    error: 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง',
     hideLauncher: 'ซ่อนปุ่มแจ้งบั๊กระหว่างการเข้าชมครั้งนี้',
   },
   step1: {
@@ -58,7 +54,6 @@ export const th: MushiLocale = {
     },
     screenshotPreviewAlt: 'ตัวอย่างสกรีนช็อตที่จะถูกส่ง',
     screenshotSensitiveHint: 'ตรวจสอบตัวอย่างภาพ — หากมีข้อมูลส่วนตัว (ยอดเงิน ข้อมูลส่วนบุคคล) โปรดลบออก',
-    elementButton: 'ชี้จุดที่มีปัญหา',
     elementSelected: 'เลือกองค์ประกอบแล้ว',
     elementCapturing: 'คลิกองค์ประกอบบนหน้า…',
     elementFailed: 'ไม่สามารถเลือกได้ — โปรดอธิบายแทน',
@@ -97,7 +92,6 @@ export const th: MushiLocale = {
     defaultGreeting: 'ถามเกี่ยวกับหน้านี้ — ใช้เฉพาะสิ่งที่คุณเห็นบนหน้าจอ',
     inputPlaceholder: 'พิมพ์คำถามของคุณ…',
     sendAriaLabel: 'ส่ง',
-    hubDescription: 'ขอความช่วยเหลือในการใช้แอป',
     thinking: 'กำลังคิด…',
     fileReportCta: 'ส่งรายงานแทน',
     stillStuckCta: 'ยังแก้ไม่ได้? ส่งรายงาน',
@@ -178,9 +172,7 @@ export const th: MushiLocale = {
       slaDefault: 'เราจะแจ้งความคืบหน้าที่นี่',
       screenshotDropped: 'ส่งรายงานโดยไม่มีภาพหน้าจอ — ไฟล์ใหญ่เกินกว่าจะแนบได้',
     },
-    featureRequest: {
-      label: 'ขอฟีเจอร์',
-    },
+    featureRequest: {},
     betaStrip: {
       defaultMessage: '{appName} อยู่ระหว่างการพัฒนาช่วงต้น',
       contactHint: 'มีคำถาม? {email}',

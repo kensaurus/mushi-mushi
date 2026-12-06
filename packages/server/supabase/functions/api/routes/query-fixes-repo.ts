@@ -1053,7 +1053,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const authMethod = c.get('authMethod') as string | undefined;
     const db = getServiceClient();
 
-    let body: { mergeMethod?: unknown; override?: unknown; overrideReason?: unknown; confirmPendingReview?: unknown } = {};
+    let body: { mergeMethod?: unknown; override?: unknown; overrideReason?: unknown; confirmPendingReview?: unknown; automated?: unknown } = {};
     try {
       body = await c.req.json();
     } catch {
@@ -1080,6 +1080,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       overrideReason,
       confirmedVia,
       mode,
+      automated: body.automated === true,
       key: {
         id: (c.get('apiKeyId') as string | undefined) ?? null,
         prefix: (c.get('apiKeyPrefix') as string | undefined) ?? null,
