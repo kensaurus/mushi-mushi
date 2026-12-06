@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-no-live-site-release",
+      "date": "2026-12-07",
+      "title": "An app with no live site ends at Merged on Fixes too",
+      "summary": "On an app you marked \"No live site\", the \"On the way to a release\" stations in Fixes › Automation no longer count merged fixes as \"Merged, not deployed yet\". A merge is the end for such an app, as Home already showed.",
+      "upgrade": {
+        "change": "GET /v1/admin/pipeline also returns the release stations (stations) and whether every app in scope has no live site (noLiveSite), built by the same rule as Home. An app with no live site has no deploy station: one \"Fixes merged (no live site)\" station, never stuck. Across all apps, the deploy station stays unless every app has no live site.",
+        "default": "safer",
+        "turnOff": "Choose \"It has a live site\" on Home › Health for the app."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fixes: an app with no live site no longer shows fixes waiting for a deploy that cannot happen."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-pr-check-1411",
       "date": "2026-12-06",
       "title": "Mushi's check reads styling as styling, and checks new files GitHub sent without a diff",
