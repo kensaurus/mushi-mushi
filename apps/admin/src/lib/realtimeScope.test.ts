@@ -16,20 +16,15 @@ const SRC = join(__dirname, '..')
 
 /** Unscoped on 2026-12-06, each with the reason it is still unscoped. */
 const UNSCOPED_ALLOWED: Readonly<Record<string, string>> = {
-  'components/ActivityDrawer.tsx': 'console-design batch 3 scopes it',
-  'pages/FixesPage.tsx': 'console-design batch 3 scopes /fixes',
   'components/rewards/tabs/panels.tsx': 'ContributorsTab lists contributors across apps',
   'lib/useNavCounts.ts': 'nav counts span every app in the team',
   'pages/AuditPage.tsx': 'the team audit log spans every app',
   'pages/BillingPage.tsx': 'team billing spans every app',
   'pages/CompliancePage.tsx': 'team compliance spans every app',
-  'pages/CostPage.tsx': 'console-design batch 3 replaces it with a reload on focus',
   'pages/FeedbackPage.tsx': "the user's own support tickets",
-  'pages/OnboardingPage.tsx': 'console-design batch 3 scopes it',
   'pages/OrganizationSettingsPage.tsx': 'team members, not app rows',
   'pages/ProjectsPage.tsx': 'every app in the team',
   'pages/QueryPage.tsx': "the user's own query history",
-  'pages/RepoPage.tsx': 'console-design batch 3 scopes it',
 }
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -91,5 +86,21 @@ describe('live-refresh subscriptions are scoped to one app', () => {
     for (const f of ['pages/ReportsPage.tsx', 'components/reports/ReportsQuickFilters.tsx', 'components/inventory/DiscoveryTab.tsx']) {
       expect(now.has(f), f).toBe(false)
     }
+  })
+
+  // Folded in from design-system/realtime-scope.test.ts (console-design P1.10): the Activity drawer and
+  // the Fixes views still subscribe, each to one app's rows.
+  it('scopes the Activity drawer, the Fixes views, Repo and Onboarding, which still subscribe', () => {
+    const now = new Set(unscopedFiles())
+    for (const f of ['components/ActivityDrawer.tsx', 'pages/FixesQueuePage.tsx', 'pages/FixesPage.tsx', 'pages/RepoPage.tsx', 'pages/OnboardingPage.tsx']) {
+      const text = readFileSync(join(SRC, f), 'utf8')
+      expect(calls(text, 'useRealtimeReload').length + calls(text, 'useStagedRealtime').length, f).toBeGreaterThan(0)
+      expect(now.has(f), f).toBe(false)
+    }
+  })
+
+  it('Spend does not subscribe to every model call: it reloads on focus', () => {
+    const cost = readFileSync(join(SRC, 'pages/CostPage.tsx'), 'utf8')
+    expect(cost).not.toMatch(/useRealtimeReload\(\s*\[\s*'llm_invocations'/)
   })
 })
