@@ -27,6 +27,8 @@ export type DeciderKind = 'person' | 'fold_agent' | 'mushi_policy' | 'external'
 export type ActorEvidence =
   | 'console_session'
   | 'console_automation'
+  /** A console decision whose automation signals conflict (release 9): never counted as a person's. */
+  | 'console_unverified'
   | 'github_login'
   | 'github_bot'
   | 'mushi_app'
@@ -92,6 +94,50 @@ export function deciderFromConsole(userId: string | null | undefined, automated:
   return automated
     ? { kind: 'external', evidence: 'console_automation', userId: userId ?? null }
     : { kind: 'person', evidence: 'console_session', userId: userId ?? null }
+}
+
+/**
+ * What a console request says about the browser that sent it (release 9).
+ * navigator.webdriver alone was not enough: on 2026-12-06 an agent's browser
+ * launched with AutomationControlled off read false, and 86 agent closes were
+ * recorded as a person's.
+ */
+export interface ConsoleSignals {
+  /** The console declared automation: `automated: true` in the body. */
+  declared: boolean
+  /** `automationSignals` as the console reports them; null from a console that predates them. */
+  reported: { webdriver: boolean; headless: boolean } | null
+  /** The request's own User-Agent header. */
+  userAgent: string | null
+}
+
+/** User agents only automation sends: headless Chrome, and the drivers that name themselves. */
+const AUTOMATION_UA = /HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium|WebDriver/i
+
+/** The signals of one console request, from its body and its User-Agent header. Never throws. */
+export function consoleSignalsOf(body: unknown, userAgent: string | null | undefined): ConsoleSignals {
+  const b = (body && typeof body === 'object' ? body : {}) as { automated?: unknown; automationSignals?: unknown }
+  const s = b.automationSignals && typeof b.automationSignals === 'object' ? (b.automationSignals as { webdriver?: unknown; headless?: unknown }) : null
+  return {
+    declared: b.automated === true,
+    reported: s ? { webdriver: s.webdriver === true, headless: s.headless === true } : null,
+    userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 400) : null,
+  }
+}
+
+/**
+ * Who made a console decision, from every signal (release 9, lead 2026-12-06):
+ *   - declared automation or navigator.webdriver: an agent (console_automation);
+ *   - a headless or driver user agent while the browser says it is not driven:
+ *     the signals conflict, so the decision is unverified (console_unverified)
+ *     and never counts as a person's in the Beta trust maths;
+ *   - no automation signal: a person (console_session).
+ */
+export function deciderFromConsoleSignals(userId: string | null | undefined, s: ConsoleSignals): Decider {
+  if (s.declared || s.reported?.webdriver === true) return { kind: 'external', evidence: 'console_automation', userId: userId ?? null }
+  const headless = s.reported?.headless === true || (s.userAgent !== null && AUTOMATION_UA.test(s.userAgent))
+  if (headless) return { kind: 'external', evidence: 'console_unverified', userId: userId ?? null }
+  return { kind: 'person', evidence: 'console_session', userId: userId ?? null }
 }
 
 export interface DecisionRecord {

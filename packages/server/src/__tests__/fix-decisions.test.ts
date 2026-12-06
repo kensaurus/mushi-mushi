@@ -10,6 +10,8 @@
  *            record_fix_decision: a new decision inserts, a late one may only
  *            improve the row, and a failing record never fails the merge.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries } from './__stubs__/fake-query-recorder.ts'
 
@@ -26,7 +28,9 @@ vi.mock('../../supabase/functions/_shared/sentry-resolve-back.ts', () => ({ reso
 
 import {
   closeDecision,
+  consoleSignalsOf,
   deciderFromConsole,
+  deciderFromConsoleSignals,
   deciderFromGithub,
   mergeDecision,
   recordFixDecision,
@@ -66,6 +70,43 @@ describe('deciderFromConsole', () => {
   it('is a person for a console session, and never for an automated one', () => {
     expect(deciderFromConsole('u1', false)).toEqual({ kind: 'person', evidence: 'console_session', userId: 'u1' })
     expect(deciderFromConsole('u1', true)).toEqual({ kind: 'external', evidence: 'console_automation', userId: 'u1' })
+  })
+})
+
+// Release 9 (lead, 2026-12-06): on 2026-12-06 an agent's browser hid navigator.webdriver and 86 agent
+// closes were recorded as a person's. Every signal counts now; conflicting ones are unverified.
+describe('deciderFromConsoleSignals', () => {
+  const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
+  const HEADLESS = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.0.0 Safari/537.36'
+  const decide = (body: unknown, ua: string | null) => deciderFromConsoleSignals('u1', consoleSignalsOf(body, ua))
+
+  it('a plain browser with no signal is a person', () => {
+    expect(decide({}, CHROME)).toEqual({ kind: 'person', evidence: 'console_session', userId: 'u1' })
+  })
+
+  it('declared automation or navigator.webdriver is an agent, whatever the user agent', () => {
+    expect(decide({ automated: true }, CHROME)).toMatchObject({ kind: 'external', evidence: 'console_automation' })
+    expect(decide({ automationSignals: { webdriver: true, headless: false } }, CHROME)).toMatchObject({ kind: 'external', evidence: 'console_automation' })
+    expect(decide({ automated: true }, HEADLESS)).toMatchObject({ evidence: 'console_automation' })
+  })
+
+  it('a headless or driver user agent while the browser says it is not driven is unverified, never a person', () => {
+    expect(decide({}, HEADLESS)).toEqual({ kind: 'external', evidence: 'console_unverified', userId: 'u1' })
+    expect(decide({ automationSignals: { webdriver: false, headless: true } }, CHROME)).toMatchObject({ evidence: 'console_unverified' })
+    expect(decide({}, 'Mozilla/5.0 Playwright/1.58')).toMatchObject({ evidence: 'console_unverified' })
+  })
+
+  it('both console decision paths (Close PR and Merge) read the signals and the request User-Agent', () => {
+    const fn = (rel: string) => readFileSync(resolve(__dirname, '../../supabase/functions', rel), 'utf8')
+    expect(fn('api/routes/pipeline.ts')).toContain("deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent')))")
+    expect(fn('api/routes/query-fixes-repo.ts')).toContain("consoleSignals: consoleSignalsOf(body, c.req.header('User-Agent'))")
+    expect(fn('api/routes/fix-merge-run.ts')).toContain('deciderFromConsoleSignals(req.userId, req.consoleSignals')
+  })
+
+  it('reads only true booleans as signals, and survives junk', () => {
+    expect(consoleSignalsOf({ automated: 'yes', automationSignals: { webdriver: 'true' } }, null)).toEqual({ declared: false, reported: { webdriver: false, headless: false }, userAgent: null })
+    expect(consoleSignalsOf(null, undefined)).toEqual({ declared: false, reported: null, userAgent: null })
+    expect(decide('not an object', null)).toMatchObject({ kind: 'person' })
   })
 })
 

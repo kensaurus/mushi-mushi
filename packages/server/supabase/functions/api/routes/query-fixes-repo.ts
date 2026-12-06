@@ -52,6 +52,7 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { enqueueFixReview, loadFixReview, loadFixReviewRow } from '../../_shared/fix-review-db.ts';
 import { attachCombinedAttempts, leadAttemptId, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
 import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
+import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
@@ -1080,7 +1081,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       overrideReason,
       confirmedVia,
       mode,
-      automated: body.automated === true,
+      consoleSignals: consoleSignalsOf(body, c.req.header('User-Agent')),
       key: {
         id: (c.get('apiKeyId') as string | undefined) ?? null,
         prefix: (c.get('apiKeyPrefix') as string | undefined) ?? null,
