@@ -48,6 +48,7 @@ import { failureCause, fixCauseLabel, fixReportLabel, needsAttention, retryCandi
 import {
   RETRY_AGENT_OPTIONS,
   commonRetryAgent,
+  otherRetryAgent,
   retryAgentFor,
   retryDispatchBody,
   type RetryAgent,
@@ -1116,7 +1117,7 @@ export function FixesPage() {
                   stoppedTotal={fixesStats.failed}
                   busy={bulkBusy || retryingAll}
                   onShowCause={reviewFailedCause}
-                  onRetry={(list, label) => setRetryRequest({ kind: 'list', fixes: list, label, agent: commonRetryAgent(list.map((f) => f.agent)) })}
+                  onRetry={(list, label, otherAgent) => setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) })}
                   agentsOut={agentCredits.state?.out === true}
                 />
               )}

@@ -19,6 +19,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FixesReadyToMerge, FixesStoppedReasons } from './FixesFirstView'
 import type { FixAttempt } from './types'
+import { otherRetryAgent } from '../../lib/fixRetry'
 import type { PipelineData } from '../../lib/pipeline'
 
 let container: HTMLDivElement
@@ -124,5 +125,19 @@ describe('FixesFirstView', () => {
     expect(container.textContent).toContain('Reasons for the newest 1.')
     // Each reason's count is a bar beside its number.
     expect(container.querySelector('[data-testid="fixes-stopped-reasons"] [data-testid="bar-cell-fill"]')).not.toBeNull()
+  })
+
+  // user-walk 2026-12-06: "Retry 0" for needs_human. The same agent gives the same answer, but
+  // another one may not; the agent's other verdicts still offer no retry.
+  it('offers a needs-a-person stop a retry with another agent, never the other verdicts', async () => {
+    const human = attempt({ id: 'f2', report_id: 'r2', report_fix_state: 'failed', is_latest_attempt: true, status: 'failed', failure_category: 'needs_human', agent: 'claude_code', retryable: false } as Partial<FixAttempt> & { id: string })
+    const done = attempt({ id: 'f3', report_id: 'r3', report_fix_state: 'failed', is_latest_attempt: true, status: 'failed', failure_category: 'already_fixed', agent: 'claude_code', retryable: false } as Partial<FixAttempt> & { id: string })
+    await render([human, done], null)
+    const retry = container.querySelector('[data-testid="fixes-stopped-needs_human-retry"]')
+    expect(retry?.textContent).toBe('Retry 1 with another agent')
+    expect(container.querySelector('[data-testid="fixes-stopped-already_fixed-retry"]')).toBeNull()
+    expect(otherRetryAgent(['claude_code'])).toBe('cursor_cloud')
+    expect(otherRetryAgent(['cursor_cloud'])).toBe('claude_code')
+    expect(otherRetryAgent(['claude_code', 'cursor_cloud'])).toBe('auto')
   })
 })
