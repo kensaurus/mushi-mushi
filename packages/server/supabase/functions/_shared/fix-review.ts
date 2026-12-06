@@ -767,7 +767,7 @@ export interface FixReviewRow {
   needs_human_decision: string | null
   summary: string | null
   rules_applied: string[] | null
-  /** A combined fix: one result per report (20261207150000). Null for a single report or an older row. */
+  /** A combined fix: one result per report (20261207150200). Null for a single report or an older row. */
   members?: ReviewMember[] | null
   skip_reason: string | null
   error: string | null

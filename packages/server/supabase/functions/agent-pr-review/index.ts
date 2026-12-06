@@ -964,7 +964,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     completed_at: nowIso,
   }
   let write = await ownWrite({ ...savedFields, members: review.members })
-  // A database before 20261207150000 has no members column: keep the verdict, drop the detail.
+  // A database before 20261207150200 has no members column: keep the verdict, drop the detail.
   const missingMembers = (e: { code?: string; message?: string } | null) => !!e && /members/.test(e.message ?? '') && /42703|PGRST204|column/.test(`${e.code ?? ''} ${e.message ?? ''}`)
   if (missingMembers(write.error)) write = await ownWrite(savedFields)
   const { data: saved, error: saveErr } = write
