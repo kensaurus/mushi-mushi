@@ -109,3 +109,8 @@ test('the checked-in manifest leaves at most one route with unknown auth', () =>
   const unknown = Number(/\| `unknown` \| (\d+) \|/.exec(manifest)?.[1] ?? 0)
   assert.ok(unknown <= 1, `unknown auth rows: ${unknown}`)
 })
+
+test('an inline (c, next) middleware is not mistaken for the handler', () => {
+  const rest = " async (c, next) => {\n  if (c.req.header('X-Mushi-Api-Key')) return apiKeyAuth(c, next)\n  return jwtAuth(c, next)\n},\nasync (c) => c.json({}))"
+  assert.equal(inferAuth(rest), 'apiKeyAuth')
+})

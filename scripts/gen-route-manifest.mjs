@@ -22,7 +22,8 @@ const OUT = path.join(ROOT, 'docs/API_ROUTE_MANIFEST.generated.md')
 // any name; only the file's routers (see routersOf) are kept.
 const ROUTE_RE = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]\s*,/g
 const NEXT_ROUTE_RE = /\bapp\.(?:get|post|put|patch|delete|use|all|on)\(/
-const HANDLER_RE = /(?:async\s*)?\(\s*c\b[^)]*\)\s*=>/
+// An inline `(c, next) =>` is middleware (it can call an auth function), not the handler.
+const HANDLER_RE = /(?:async\s*)?\(\s*c\b(?![^)]*\bnext\b)[^)]*\)\s*=>/
 /** @internal Exported for tests. Every regex metacharacter, not only `$`, matches literally. */
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
