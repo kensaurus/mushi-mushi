@@ -444,6 +444,8 @@ export interface NeedsYouInput {
   lessonsWaiting?: number | null
   /** Pending, unexpired approval requests (ADR 0088) the caller may decide. */
   approvalsWaiting?: number | null
+  /** A fixer still runs on request (J5): no "automatic fixes are stopped" row while one does. */
+  fixerOnRequest?: boolean
   /** Repo clean-up requests (connector actions) waiting for an owner's or admin's OK. */
   cleanupWaiting?: number | null
   /** CI runner changes (connector actions) waiting for an owner's or admin's OK. */
@@ -545,6 +547,8 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
       // A live outage names each key and its repair. The pipeline group link
       // only said a fix might not start, and listed every possible key problem.
+      // J5: with a fixer on request nothing is stopped; Health keeps the quiet line.
+      if (g.id === 'autofix_no_agent' && input.fixerOnRequest) continue
       if (g.id === 'autofix_no_agent') {
         const mine = g.items.find((i) => i.projectId === input.projectId)
         if (mine?.repairs && mine.repairs.length > 0 && mine.lastError) {
