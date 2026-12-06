@@ -90,11 +90,17 @@ describe('loadGoalSignals', () => {
     expect(calls[1]!.ops).toEqual(expect.arrayContaining([['in', 'tool_name', ['get_fix_context', 'get_report_detail']]]))
   })
 
-  it('self_host reads model keys and the person\'s fresh, unrevoked workers', async () => {
-    const { db, calls } = makeDb({ byok_keys: { data: [{ id: 'b1' }] }, work_hosts: { data: [{ last_heartbeat_at: T }] } })
-    const s = await load(db, 'self_host')
-    expect(tables(calls)).toEqual(['byok_keys', 'work_hosts'])
+  it("self_host counts the app's, its team's and its owners' model keys, and the person's fresh, unrevoked workers", async () => {
+    const row = (provider_slug: string, status = 'active') => ({ project_id: null, organization_id: 'o1', provider_slug, status, test_status: 'passed' })
+    const keyRows = vi.fn(async () => ({ byProject: new Map(), byOrg: new Map([['o1', [row('openai')]]]), universalByOrg: new Map() }))
+    const { db, calls } = makeDb({ work_hosts: { data: [{ last_heartbeat_at: T }] } })
+    const s = await loadGoalSignals(db, input, 'self_host', { integration, keyRows: keyRows as never, now: () => NOW })
+    expect(keyRows).toHaveBeenCalledWith(db, ['p1'], ['o1'])
+    expect(tables(calls)).toEqual(['work_hosts'])
     expect(s).toMatchObject({ byokKey: true, workerSeenAt: T })
+    // A Firecrawl key, or a revoked model key, is not a model key.
+    const other = vi.fn(async () => ({ byProject: new Map([['p1', [row('firecrawl'), row('anthropic', 'revoked')]]]), byOrg: new Map(), universalByOrg: new Map() }))
+    expect((await loadGoalSignals(makeDb({}).db, input, 'self_host', { integration, keyRows: other as never, now: () => NOW })).byokKey).toBe(false)
     const w = calls.find((c) => c.table === 'work_hosts')!
     expect(w.ops).toEqual(
       expect.arrayContaining([['eq', 'owner_user_id', 'u1'], ['is', 'revoked_at', null], ['gte', 'last_heartbeat_at', '2026-11-30T12:00:00.000Z']]),

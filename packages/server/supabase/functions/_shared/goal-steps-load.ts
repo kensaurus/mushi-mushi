@@ -13,6 +13,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { ActivationSteps } from './activation-steps.ts'
 import type { GoalId, GoalSignals } from './goal-steps.ts'
 import { loadIntegrationSignals } from './setup-signals.ts'
+import { keyStatusRows } from './byok-scope.ts'
 
 type Db = SupabaseClient
 
@@ -38,6 +39,8 @@ export interface GoalSignalInput {
 export interface GoalSignalDeps {
   /** setup-signals.ts `loadIntegrationSignals` by default. */
   integration?: (db: Db, projectIds: string[]) => Promise<Map<string, { hasGithub: boolean }>>
+  /** byok-scope.ts `keyStatusRows` by default: the app's own, its team's shared and its owners' universal keys. */
+  keyRows?: typeof keyStatusRows
   now?: () => Date
 }
 
@@ -108,9 +111,10 @@ async function mcp(db: Db, input: GoalSignalInput): Promise<Pick<GoalSignals, 'm
   return { mcpOkAt: firstAt(must(ok, 'mcp calls').data, 'created_at'), mcpFixContextAt: firstAt(must(fix, 'mcp fix context').data, 'created_at') }
 }
 
-async function selfHost(db: Db, input: GoalSignalInput, now: Date): Promise<Pick<GoalSignals, 'byokKey' | 'workerSeenAt'>> {
-  const [key, worker] = await Promise.all([
-    db.from('byok_keys').select('id').eq('project_id', input.projectId).in('provider_slug', MODEL_PROVIDERS).limit(1),
+async function selfHost(db: Db, input: GoalSignalInput, now: Date, deps: GoalSignalDeps): Promise<Pick<GoalSignals, 'byokKey' | 'workerSeenAt'>> {
+  const [keys, worker] = await Promise.all([
+    // A shared or universal key works for this app too (ADR 0023, 0031), so never the app's rows alone.
+    (deps.keyRows ?? keyStatusRows)(db, [input.projectId], [input.organizationId]),
     input.userId
       ? db
           .from('work_hosts')
@@ -122,8 +126,11 @@ async function selfHost(db: Db, input: GoalSignalInput, now: Date): Promise<Pick
           .limit(1)
       : Promise.resolve({ data: [], error: null }),
   ])
+  const pid = input.projectId
+  const oid = input.organizationId
+  const usable = [...(keys.byProject.get(pid) ?? []), ...(oid ? keys.byOrg.get(oid) ?? [] : []), ...(oid ? keys.universalByOrg.get(oid) ?? [] : [])]
   return {
-    byokKey: ((must(key, 'model keys').data ?? []) as unknown[]).length > 0,
+    byokKey: usable.some((k) => MODEL_PROVIDERS.includes(k.provider_slug) && (k.status ?? 'active') === 'active'),
     workerSeenAt: firstAt(must(worker as { data: unknown; error: { message: string } | null }, 'local workers').data, 'last_heartbeat_at'),
   }
 }
@@ -148,7 +155,7 @@ export async function loadGoalSignals(db: Db, input: GoalSignalInput, goal: Goal
       Object.assign(s, await mcp(db, input))
       break
     case 'self_host':
-      Object.assign(s, await selfHost(db, input, now))
+      Object.assign(s, await selfHost(db, input, now, deps))
       break
     case 'explore':
       break
