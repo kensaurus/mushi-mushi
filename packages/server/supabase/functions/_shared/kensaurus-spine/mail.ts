@@ -312,11 +312,11 @@ export const MAIL_BRANDS: Readonly<Record<MailAppId, MailBrand>> = {
   'help-her-take-photo': {
     id: 'help-her-take-photo',
     name: 'Cheezu',
-    accent: '#F5A0B8',
-    accentInk: '#A8445F',
-    logo: 'https://kensaur.us/help-her-take-photo/assets/apple-touch-icon.png',
-    web: 'https://kensaur.us/help-her-take-photo/',
-    support: 'https://kensaur.us/help-her-take-photo/',
+    accent: '#FB5C4D',
+    accentInk: '#C8372A',
+    logo: 'https://kensaur.us/cheezu/assets/apple-touch-icon.png',
+    web: 'https://kensaur.us/cheezu/',
+    support: 'https://kensaur.us/cheezu/',
     crossLink: true,
   },
   'how-to-talk-to-girls': {
