@@ -117,5 +117,8 @@ describe('Ask Mushi drawer', () => {
     expect(css).not.toMatch(/ui-monospace/)
     expect(css).not.toMatch(/html\[data-theme='(light|dark)'\] \[data-surface='ask-mushi'\]\.ask-mushi-terminal/)
     expect(css).not.toMatch(/--am-scanline|repeating-linear-gradient/)
+    // Shots 2026-12-06: a glow behind the empty state and tinted suggestion buttons were left.
+    expect(css).not.toMatch(/radial-gradient/)
+    expect(css).not.toMatch(/\.ask-mushi-scroll button\s*\{/)
   })
 })

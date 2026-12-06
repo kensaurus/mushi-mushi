@@ -87,6 +87,8 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
     ta.style.height = 'auto'
     const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 18
     const max = lineHeight * MAX_ROWS + 12
+    // Not laid out yet (a drawer still closing in, a static render): keep `auto`, never 0 px.
+    if (ta.scrollHeight === 0) return
     ta.style.height = `${Math.min(ta.scrollHeight, max)}px`
   }, [value])
 

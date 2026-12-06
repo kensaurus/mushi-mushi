@@ -36,13 +36,7 @@
 }
 
 [data-surface='ask-mushi'] .ask-mushi-scroll {
-  background:
-    radial-gradient(ellipse 120% 80% at 50% -20%, color-mix(in oklch, var(--am-accent-cyan) 8%, transparent), transparent 55%),
-    var(--am-bg);
-}
-
-[data-surface='ask-mushi'] .ask-mushi-scroll::-webkit-scrollbar-thumb {
-  background: color-mix(in oklch, var(--am-accent-cyan) 45%, transparent);
+  background: var(--am-bg);
 }
 
 [data-surface='ask-mushi'] .text-fg,
@@ -134,42 +128,6 @@
 [data-surface='ask-mushi'] .bg-sidebar {
   background-color:var(--am-bg-inset);
   color: var(--am-text) !important;
-}
-
-[data-surface='ask-mushi'] .ask-mushi-scroll section > p.text-3xs,
-[data-surface='ask-mushi'] .ask-mushi-scroll .text-3xs.uppercase {
-  color: var(--am-accent-pink);
-  letter-spacing: 0.12em;
-}
-
-[data-surface='ask-mushi'] .ask-mushi-scroll button {
-  border-color: var(--am-border);
-  background: var(--am-bg-inset);
-  color: var(--am-text);
-}
-[data-surface='ask-mushi'] .ask-mushi-scroll button:hover {
-  border-color: var(--am-border-strong);
-  background: color-mix(in oklch, var(--am-accent-cyan) 8%, var(--am-bg-inset));
-  color: var(--am-accent-cyan);
-}
-
-[data-surface='ask-mushi'] .ask-mushi-scroll button .font-mono.text-brand,
-[data-surface='ask-mushi'] .ask-mushi-scroll .text-brand {
-  color: var(--am-accent-green);
-}
-
-[data-surface='ask-mushi'] .ask-mushi-scroll [class*='bg-brand'] {
-  background:color-mix(in oklch, var(--am-accent-cyan) 14%, transparent);
-  border-color:var(--am-border);
-  color: var(--am-accent-cyan) !important;
-}
-
-[data-surface='ask-mushi'] .ask-mushi-scroll [class*='border-edge'] {
-  border-color:var(--am-border);
-}
-
-[data-surface='ask-mushi'] .ask-mushi-scroll [class*='bg-surface'] {
-  background:var(--am-bg-inset);
 }
 
 [data-surface='ask-mushi'] > div:last-child,
