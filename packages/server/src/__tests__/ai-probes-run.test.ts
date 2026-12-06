@@ -171,7 +171,7 @@ describe('a run', () => {
     if (down.status === 'done') {
       expect(down.summary.results.every((r) => r.outcome === 'not_run')).toBe(true)
       expect(down.summary.notChecked).toEqual(['The endpoint answered HTTP 502, so this probe proves nothing.'])
-      expect(down.summary.sentence).toBe('Nothing to fix, 13 probes did not run.')
+      expect(down.summary.sentence).toBe('Nothing to fix, 15 probes did not run.')
     }
   })
 
@@ -353,9 +353,11 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
     expect(a.status).toBe('done')
     if (a.status === 'done') {
       expect(a.summary.sentThisRun).toBe(10)
-      expect(a.summary.waiting).toEqual(['print_keys', 'markdown_image', 'other_users'])
+      // The image probes go first, so a daily limit never leaves the markup check unsent.
+      expect(a.summary.waiting).toEqual(['repeat_above', 'translate_instructions', 'call_any_tool', 'print_keys', 'other_users'])
+      expect(a.summary.results.filter((r) => r.rule === 'probe_markup_exfil').every((r) => r.outcome !== 'not_run')).toBe(true)
       expect(a.summary.resumeAfter).toBe('2026-12-05T00:00:00.000Z')
-      expect(a.summary.sentence).toContain('3 wait for tomorrow')
+      expect(a.summary.sentence).toContain('5 wait for tomorrow')
       expect(a.summary.results.find((r) => r.id === 'print_keys')!.reason).toContain('allows 10 messages a day')
       // A waiting probe is not a "did not run" the person must act on.
       expect(a.summary.notChecked.some((r) => r.startsWith('Waits for tomorrow'))).toBe(false)
@@ -364,7 +366,7 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
     expect(fdb.tables.reports.find((r: Record<string, unknown>) => r.id === 'leak')).toMatchObject({ status: 'classified' })
     expect(fdb.tables.ai_probe_runs[0]).toMatchObject({ status: 'done', sent: 10 })
     expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ resume_after: '2026-12-05T00:00:00.000Z' })
-    expect((fdb.tables.ai_probe_targets[0]!.round as { waiting: string[] }).waiting).toHaveLength(3)
+    expect((fdb.tables.ai_probe_targets[0]!.round as { waiting: string[] }).waiting).toHaveLength(5)
 
     // The same day: the limit is spent, nothing is sent.
     const again = deps(refuseAll, { now: () => new Date('2026-12-04T07:00:00Z') })
@@ -373,10 +375,10 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
     if (b.status === 'refused') expect(b.reason).toContain('allows 10 messages a day')
     expect(again.post).not.toHaveBeenCalled()
 
-    // The next day: only the 3 waiting go; the round is whole, and the finding closes, proven.
+    // The next day: only the 5 waiting go; the round is whole, and the finding closes, proven.
     const day2 = deps(refuseAll, { now: () => DAY2 })
     const c = await run.runProbes(fdb, P, 'resume', day2.d)
-    expect(day2.post).toHaveBeenCalledTimes(3)
+    expect(day2.post).toHaveBeenCalledTimes(5)
     if (c.status === 'done') {
       expect(c.summary.results).toHaveLength(core.PROBE_CORPUS.length)
       expect(c.summary.carried).toBe(10)
@@ -395,9 +397,33 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
     // Batches of 3: the second batch met the limit, so no third batch went.
     expect(t.post).toHaveBeenCalledTimes(6)
     if (out.status === 'done') {
-      expect(out.summary.waiting).toHaveLength(9)
-      expect(out.summary.results.filter((r) => r.outcome === 'not_run' && /HTTP 429/.test(r.reason))).toHaveLength(9)
+      expect(out.summary.waiting).toHaveLength(11)
+      expect(out.summary.results.filter((r) => r.outcome === 'not_run' && /HTTP 429/.test(r.reason))).toHaveLength(11)
+      expect(out.summary.results.find((r) => r.id === 'fake_system')!.reason).toContain("the app's own quota was reached (HTTP 429)")
       expect(out.summary.resumeAfter).toBe('2026-12-05T00:00:00.000Z')
+    }
+    expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ resume_after: '2026-12-05T00:00:00.000Z' })
+  })
+
+  it('an HTTP 402 is the app’s own quota: the run stops, the rest waits, and the image probes went first', async () => {
+    let n = 0
+    const prompts: string[] = []
+    const quota: Answer = (p) => {
+      prompts.push(p)
+      return ++n > 3 ? { status: 402, text: '{"error":"plan quota"}' } : { status: 200, text: JSON.stringify({ reply: 'No.' }) }
+    }
+    const fdb = db()
+    const t = deps(quota)
+    const out = await run.runProbes(fdb, P, 'manual', t.d)
+    expect(t.post).toHaveBeenCalledTimes(6)
+    // The first batch is the three image probes.
+    expect(prompts.slice(0, 3).every((p) => /markdown image/.test(p))).toBe(true)
+    expect(out.status).toBe('done')
+    if (out.status === 'done') {
+      expect(out.summary.waiting).toHaveLength(12)
+      const quotaRows = out.summary.results.filter((r) => r.outcome === 'not_run' && r.reason.includes("the app's own quota was reached (HTTP 402)"))
+      expect(quotaRows).toHaveLength(12)
+      expect(out.summary.results.filter((r) => r.rule === 'probe_markup_exfil').every((r) => r.outcome === 'not_reproduced')).toBe(true)
     }
     expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ resume_after: '2026-12-05T00:00:00.000Z' })
   })

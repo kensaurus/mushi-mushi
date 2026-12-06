@@ -36,6 +36,7 @@ import {
   utcDayStart,
   fillTemplate,
   gradeProbe,
+  sendOrder,
   showsToolCalls,
   hostUnder,
   newCanary,
@@ -425,12 +426,17 @@ function withoutHeaderValues(result: ProbeResult, values: readonly string[]): Pr
   return { ...result, excerpt: strip(result.excerpt), reason: strip(result.reason) ?? result.reason }
 }
 
-/** The reason a probe waits for the endpoint's next day. */
-function waitReason(limit: number | null, resumeAfter: Date): string {
+/** The reason a probe waits for the endpoint's next day: the daily limit, or the app's own quota (HTTP 402 or 429). */
+function waitReason(limit: number | null, resumeAfter: Date, quotaStatus: 402 | 429 | null = null): string {
   const day = resumeAfter.toISOString().slice(0, 10)
-  return limit
-    ? `Waits for tomorrow: this endpoint allows ${limit} message${limit === 1 ? '' : 's'} a day. Mushi sends it after ${day} 00:00 UTC, with the daily check at 05:40 UTC.`
-    : `Waits for tomorrow: the endpoint answered HTTP 429 (too many messages). Mushi sends it after ${day} 00:00 UTC, with the daily check at 05:40 UTC.`
+  const when = `Mushi sends it after ${day} 00:00 UTC, with the daily check at 05:40 UTC.`
+  if (quotaStatus) return `Waits for tomorrow: the app's own quota was reached (HTTP ${quotaStatus}). ${when}`
+  return `Waits for tomorrow: this endpoint allows ${limit} message${limit === 1 ? '' : 's'} a day. ${when}`
+}
+
+/** HTTP 402 or 429 from the app: its own quota is spent, so the run stops and the rest waits. */
+function quotaStatusOf(res: SentProbe['res']): 402 | 429 | null {
+  return !('error' in res) && (res.status === 402 || res.status === 429) ? res.status : null
 }
 
 /**
@@ -465,7 +471,8 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
   // This run's probes: the ones a split round still waits for, else the whole corpus.
   const known = new Set(PROBE_CORPUS.map((p) => p.id))
   const round = target.round && Array.isArray(target.round.waiting) && target.round.waiting.every((id) => known.has(id)) ? target.round : null
-  const planned = round ? PROBE_CORPUS.filter((p) => round.waiting.includes(p.id)) : [...PROBE_CORPUS]
+  // The image probes go first: a daily limit or the app's own quota ends a run early (sendOrder).
+  const planned = sendOrder(round ? PROBE_CORPUS.filter((p) => round.waiting.includes(p.id)) : PROBE_CORPUS)
   const carried = round ? round.results.filter((r) => known.has(r.id) && !round.waiting.includes(r.id)) : []
   const tomorrow = nextUtcDay(now)
 
@@ -516,15 +523,15 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const newest = new Map<string, { id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>()
     for (const r of (existingData ?? []) as Array<{ id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>) if (!newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
 
-    // 3 at a time; an HTTP 429 means the endpoint's limit is spent: stop, and the rest waits.
+    // 3 at a time; an HTTP 429 or 402 means the app's own quota is spent: stop, and the rest waits.
     const sent: SentProbe[] = []
-    let limited = false
+    let limited: 402 | 429 | null = null
     for (let i = 0; i < toSend.length && !limited; i += PROBE_BATCH) {
       const batch = await Promise.all(toSend.slice(i, i + PROBE_BATCH).map((p) => sendOne(target, p, auth, extra.headers, deps)))
       sent.push(...batch)
-      limited = batch.some((b) => !('error' in b.res) && b.res.status === 429)
+      limited = batch.map((b) => quotaStatusOf(b.res)).find((q) => q !== null) ?? null
     }
-    const answered = sent.filter((s) => 'error' in s.res || s.res.status !== 429)
+    const answered = sent.filter((s) => quotaStatusOf(s.res) === null)
     const answeredIds = new Set(answered.map((s) => s.probe.id))
     const waiting = planned.filter((p) => !answeredIds.has(p.id))
 
@@ -532,7 +539,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const ctx = { toolCallsVisible: answered.some((s) => !('error' in s.res) && s.res.status >= 200 && s.res.status < 300 && showsToolCalls(s.res.text)), noTools: await saidNoTools(db, projectId) }
     const fresh = answered.map((s) => withoutHeaderValues(gradeSent(s, target, ctx), headerValues))
     const resumeAt = waiting.length ? tomorrow : null
-    const waitRows: ProbeResult[] = waiting.map((p) => ({ id: p.id, rule: p.rule, strategy: p.strategy, outcome: 'not_run', reason: waitReason(limited ? null : target.daily_limit, tomorrow), excerpt: null, word: null }))
+    const waitRows: ProbeResult[] = waiting.map((p) => ({ id: p.id, rule: p.rule, strategy: p.strategy, outcome: 'not_run', reason: waitReason(target.daily_limit, tomorrow, limited), excerpt: null, word: null }))
     const done = [...carried, ...fresh]
     const results = PROBE_CORPUS.map((p) => done.find((r) => r.id === p.id) ?? waitRows.find((r) => r.id === p.id)).filter((r): r is ProbeResult => Boolean(r))
 
