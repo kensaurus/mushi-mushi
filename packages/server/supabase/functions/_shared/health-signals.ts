@@ -56,21 +56,28 @@ function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
 }
 
+/**
+ * The platform load freeze, cached 60 s per isolate (shared by /health and the heavy-action gate,
+ * load-freeze-gate.ts). A read that fails or runs past the wait is null and is not cached.
+ */
+export async function cachedLoadFreeze(
+  deps: { now?: number; readFreeze?: FreezeReader; waitMs?: number } = {},
+): Promise<boolean | null> {
+  const now = deps.now ?? Date.now()
+  if (freezeCache && now - freezeCache.at < HEALTH_SIGNAL_CACHE_MS) return freezeCache.value
+  const value = await within((deps.readFreeze ?? readLoadFreeze)().catch(() => null), deps.waitMs ?? HEALTH_SIGNAL_WAIT_MS, null)
+  // An unknown answer is not cached: the next caller asks again.
+  if (value !== null) freezeCache = { value, at: now }
+  return value
+}
+
 /** Both signals, cached 60 s per isolate; a read that fails or runs past the wait is null. */
 export async function healthSignals(
   deps: { now?: number; readFreeze?: FreezeReader; readMemory?: () => Promise<DbMemoryLevel | null>; waitMs?: number } = {},
 ): Promise<HealthSignals> {
-  const now = deps.now ?? Date.now()
   const waitMs = deps.waitMs ?? HEALTH_SIGNAL_WAIT_MS
-  const freeze = async (): Promise<boolean | null> => {
-    if (freezeCache && now - freezeCache.at < HEALTH_SIGNAL_CACHE_MS) return freezeCache.value
-    const value = await within((deps.readFreeze ?? readLoadFreeze)().catch(() => null), waitMs, null)
-    // An unknown answer is not cached: the next /health asks again.
-    if (value !== null) freezeCache = { value, at: now }
-    return value
-  }
   const memory = (deps.readMemory ?? (() => cachedDbMemoryLevel()))
-  const [loadFreeze, dbMemory] = await Promise.all([freeze(), within(memory().catch(() => null), waitMs, null)])
+  const [loadFreeze, dbMemory] = await Promise.all([cachedLoadFreeze(deps), within(memory().catch(() => null), waitMs, null)])
   return { loadFreeze, dbMemory }
 }
 

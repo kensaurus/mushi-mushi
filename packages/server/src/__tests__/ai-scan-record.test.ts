@@ -256,7 +256,7 @@ describe('GitHub reader', () => {
 })
 
 describe('ai scan routes', () => {
-  function app(db: FakeDb, opts: { role?: string | null; keyProject?: string | null; authMethod?: string } = {}) {
+  function app(db: FakeDb, opts: { role?: string | null; keyProject?: string | null; authMethod?: string; frozen?: boolean | null } = {}) {
     const invoked: string[] = []
     const audits: unknown[] = []
     const a = new HonoCtor()
@@ -285,6 +285,7 @@ describe('ai scan routes', () => {
         return out
       },
       now: () => NOW,
+      loadFrozen: async () => opts.frozen ?? false,
     })
     return { a, invoked, audits }
   }
@@ -352,6 +353,22 @@ describe('ai scan routes', () => {
     expect(db.table('ai_scan_runs')[0]).toMatchObject({ status: 'running', origin: 'github' })
     const again = await a.request(`/v1/admin/projects/${P}/ai-scan/scan`, push({}))
     expect(again.status).toBe(409)
+  })
+
+  // G-1 (2026-12-06): one repo scan on a database near its memory limit was the likely trigger of a
+  // memory alert. Under the platform load freeze Scan now is refused and nothing starts.
+  it('Scan now is refused under the load freeze, and starts once it is lifted', async () => {
+    const db = seed({ project_repos: [{ project_id: P, is_primary: true, repo_url: 'https://github.com/o/r' }] })
+    const frozen = app(db, { frozen: true })
+    const res = await frozen.a.request(`/v1/admin/projects/${P}/ai-scan/scan`, push({}))
+    expect(res.status).toBe(423)
+    expect(((await res.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi is under a load freeze/) })
+    expect(frozen.invoked).toEqual([])
+    expect(db.table('ai_scan_runs')).toHaveLength(0)
+    // An unknown freeze (the switch cannot be read) does not block: a brake, not a safety stop.
+    const unknown = app(db, { frozen: null })
+    expect((await unknown.a.request(`/v1/admin/projects/${P}/ai-scan/scan`, push({}))).status).toBe(202)
+    expect(unknown.invoked).toEqual([`${P}:manual:run`])
   })
 
   it('GET lists filed findings with their state and the latest run', async () => {

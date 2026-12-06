@@ -9,6 +9,7 @@ import { queueRetryDenial } from '../../_shared/queue-retry-policy.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { ingestReport, triggerClassification } from '../helpers.ts';
 import { recoverStranded, resetQueueJob } from '../queue-actions.ts';
+import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts';
 
 /**
  * Bulk flush/recover re-run triage (LLM spend) across the caller's projects.
@@ -346,6 +347,9 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     if (readable.length > 0 && projectIds.length === 0) {
       return denyViewerWrite(c, 'viewer', 'flush queued reports')!;
     }
+    // Re-runs diagnosis for up to 50 reports at once: refused under a load freeze.
+    const frozen = await loadFreezeRefusal(c);
+    if (frozen) return frozen;
     if (projectIds.length === 0) {
       return c.json({ ok: true, data: { flushed: 0, scanned: 0 } });
     }
@@ -396,6 +400,8 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     if (readable.length > 0 && projectIds.length === 0) {
       return denyViewerWrite(c, 'viewer', 'recover the pipeline')!;
     }
+    const frozen = await loadFreezeRefusal(c);
+    if (frozen) return frozen;
     if (projectIds.length === 0) {
       return c.json({ ok: true, data: { reports: 0, queue: 0, reconciled: 0 } });
     }

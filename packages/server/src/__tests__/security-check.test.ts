@@ -811,7 +811,7 @@ describe('report text', () => {
 })
 
 describe('security check routes', () => {
-  function app(db: FakeDb, role: string | null = 'owner') {
+  function app(db: FakeDb, role: string | null = 'owner', frozen: boolean | null = false) {
     const invoked: string[] = []
     const stored: Array<{ column: string; value: string }> = []
     const audits: unknown[] = []
@@ -837,6 +837,7 @@ describe('security check routes', () => {
       invoke: (id: string, trigger: string) => invoked.push(`${id}:${trigger}`),
       transition: ((_db: unknown, t: Record<string, unknown>) => { transitions.push(t) }) as never,
       now: () => NOW,
+      loadFrozen: async () => frozen,
     })
     return { a, invoked, stored, audits, transitions }
   }
@@ -904,6 +905,20 @@ describe('security check routes', () => {
     const viewer = app(db, 'viewer').a
     expect((await viewer.request(`/v1/admin/projects/${P}/security-check/scan`, { method: 'POST', body: '{}' })).status).toBe(403)
     expect((await viewer.request(`/v1/admin/projects/${P}/security-check/settings`, { method: 'PUT', body: JSON.stringify({ liveTests: false }) })).status).toBe(403)
+  })
+
+  // G-1: a check reads the whole database (also when it verifies one finding): refused under a load freeze.
+  it('a check and a verify are refused under the load freeze; nothing starts', async () => {
+    const db = seed({ reports: [{ id: '3000000c-0000-4000-8000-000000000000', project_id: P, source: 'security_check', status: 'fixed' }] })
+    const { a, invoked } = app(db, 'owner', true)
+    const scan = await a.request(`/v1/admin/projects/${P}/security-check/scan`, { method: 'POST', body: '{}' })
+    expect(scan.status).toBe(423)
+    expect(((await scan.json()) as { error: { code: string } }).error.code).toBe('LOAD_FROZEN')
+    expect((await a.request(`/v1/admin/projects/${P}/security-check/verify`, { method: 'POST', body: JSON.stringify({ reportId: '3000000c-0000-4000-8000-000000000000' }) })).status).toBe(423)
+    expect(invoked).toEqual([])
+    const lifted = app(db, 'owner', false)
+    expect((await lifted.a.request(`/v1/admin/projects/${P}/security-check/scan`, { method: 'POST', body: '{}' })).status).toBe(202)
+    expect(lifted.invoked).toEqual([`${P}:manual`])
   })
 
   it('accepting an advisor lint names the targets of the latest run, never later ones', async () => {
