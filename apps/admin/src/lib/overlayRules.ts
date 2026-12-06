@@ -3,7 +3,8 @@
  * PURPOSE: The rules every header overlay keeps, checked on a rendered panel (owner 2026-12-06:
  *          popovers read as boxes inside boxes, with scroll inside scroll and terminal type).
  *
- *   - one surface: nothing inside the panel draws a full border (a card inside the card);
+ *   - one surface: nothing inside the panel draws a full border (a card inside the card); a form
+ *     field keeps its outline;
  *   - no scroll inside the panel: the page or the drawer scrolls, never a box in it;
  *   - mono only for code: `font-mono` only on <code>, <kbd>, <pre> or <samp>;
  *   - a popover is at most 360 px wide (a drawer or modal passes `maxWidthPx: null`).
@@ -14,6 +15,8 @@
 const FULL_BORDER = /^border(-\d+)?$/
 const INNER_SCROLL = /^(overflow|overflow-y|overflow-x)-(auto|scroll)$/
 const CODE_TAGS = new Set(['CODE', 'KBD', 'PRE', 'SAMP'])
+/** A field keeps its outline: it is a control, not a card inside the card. */
+const FIELD_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
 /** Tailwind width classes to px: `w-[22.5rem]`, `w-[360px]`, `w-80`. Null when there is none. */
 function widthPx(classes: string[]): number | null {
@@ -40,7 +43,7 @@ export function overlayProblems(panel: Element, opts: { maxWidthPx?: number | nu
   for (const el of panel.querySelectorAll('*')) {
     const cls = classesOf(el)
     const name = `${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 30)}"`
-    if (cls.some((c) => FULL_BORDER.test(c))) out.push(`box inside the panel: ${name}`)
+    if (!FIELD_TAGS.has(el.tagName) && cls.some((c) => FULL_BORDER.test(c))) out.push(`box inside the panel: ${name}`)
     if (cls.some((c) => INNER_SCROLL.test(c))) out.push(`scroll inside the panel: ${name}`)
     if (cls.includes('font-mono') && !CODE_TAGS.has(el.tagName)) out.push(`mono outside code: ${name}`)
   }

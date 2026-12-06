@@ -82,8 +82,8 @@ describe('overlay rules checker', () => {
     ])
   })
 
-  it('passes a plain panel; a one-side rule is a divider, not a box', () => {
-    expect(overlayProblems(html('<div class="w-[22.5rem]"><p class="border-t">Admin</p></div>'))).toEqual([])
+  it('passes a plain panel; a one-side rule is a divider, a field keeps its outline', () => {
+    expect(overlayProblems(html('<div class="w-[22.5rem]"><p class="border-t">Admin</p><input class="rounded-sm border" /></div>'))).toEqual([])
   })
 })
 

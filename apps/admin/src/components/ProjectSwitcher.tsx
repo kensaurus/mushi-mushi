@@ -13,7 +13,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { useSetupStatus } from '../lib/useSetupStatus'
+import { useSetupStatus, type SetupProject } from '../lib/useSetupStatus'
 import {
   ACTIVE_PROJECT_QUERY_PARAM,
   clearActiveProject,
@@ -43,18 +43,11 @@ import {
 } from '../lib/crossTeamProject'
 import { usePageData } from '../lib/usePageData'
 import { readActiveGroup, useProjectGroups, writeActiveGroup } from '../lib/projectGroups'
-import { SELECTED_TONE, SELECTED_TONE_IDLE } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
 import { ProjectFavicon } from './ProjectFavicon'
-import { ErrorAlert } from './ui'
-import { ProjectHeartbeatStrip } from './ProjectHeartbeatStrip'
-import { sdkHealthHref } from '../lib/sdkHealth'
-import { ProjectSnapshotMeta } from './ProjectSnapshotMeta'
-import { faviconSourceFromProject } from '../lib/resolveProjectDomain'
+import { faviconSourceFromProject, summarizeProjectHeartbeat } from '../lib/resolveProjectDomain'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
-import { buildProjectSetupTooltip } from '../lib/projectMetaTooltips'
 import { headerDropdownPanelClass } from '../lib/appChrome'
-import { MetricTooltipContent, Tooltip } from './ui'
 import { offerProjectCreate } from '../lib/orgPermissions'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import type { OrganizationSummary } from './OrgSwitcher'
@@ -72,6 +65,20 @@ import {
 } from '../lib/projectScope'
 
 /** Four tiles: "every app". Shared by the header chip and the dropdown row. */
+/** The switcher offers a search once there are more apps than this. */
+const SEARCH_FROM = 6
+
+/**
+ * An app's one status in the switcher: is its SDK reaching this backend, in ConnectionStatus' words.
+ * A quiet app (no check-in this hour) is normal, so it still reads Working; the age is in the title.
+ */
+function sdkConnectionWord(p: SetupProject, adminEndpointHost?: string | null): { word: string; dot: string; title: string } {
+  const hb = summarizeProjectHeartbeat(p, adminEndpointHost)
+  if (hb.tone === 'none') return { word: 'Not connected', dot: 'bg-fg-faint/50', title: hb.tooltip }
+  if (hb.tone === 'cold' || hb.tone === 'mismatch') return { word: 'Needs attention', dot: 'bg-warn', title: hb.tooltip }
+  return { word: 'Working', dot: 'bg-ok', title: hb.tooltip }
+}
+
 function AllAppsGlyph({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="shrink-0 text-fg-muted">
@@ -89,6 +96,7 @@ export function ProjectSwitcher() {
   // Adding ?project= or ?apps= must keep a link's #section (lib/projectScope.ts).
   const [searchParams, setSearchParams] = useSearchParamsKeepingHash()
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
   // "All apps" (lib/projectScope.ts) rides on top of the active project:
   // `?project=` keeps the last concrete app for pages that show one.
   const scopeMode = useProjectScopeMode()
@@ -353,15 +361,28 @@ export function ProjectSwitcher() {
     return () => window.removeEventListener(OPEN_PROJECT_SWITCHER_EVENT, onOpen)
   }, [])
 
-  // Close on outside click so the dropdown doesn't stay pinned open behind nav.
+  // Close on outside click so the dropdown doesn't stay pinned open behind nav; Esc closes it and
+  // gives focus back to the chip, as in every header overlay (owner 2026-12-06).
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setQuery('')
+      return
+    }
     function onClick(e: MouseEvent) {
       if (!containerRef.current) return
       if (!containerRef.current.contains(e.target as Node)) setOpen(false)
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      containerRef.current?.querySelector<HTMLButtonElement>('[data-testid="project-switcher-chip"]')?.focus()
+    }
     document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   // Auto-focus the inline rename input the moment "+ New project" is clicked
@@ -524,6 +545,15 @@ export function ProjectSwitcher() {
   const appCount = Math.max(projects.length, directory.data?.projects.length ?? 0)
 
   const snapshot = snapshots.byId.get(active.project_id)
+  // Search once the list is longer than SEARCH_FROM apps (this team and the others).
+  const totalApps = shownProjects.length + otherTeams.reduce((n, g) => n + g.projects.length, 0)
+  const needle = query.trim().toLowerCase()
+  const matchingProjects = needle ? shownProjects.filter((p) => p.project_name.toLowerCase().includes(needle)) : shownProjects
+  const matchingOtherTeams = needle
+    ? otherTeams
+        .map((g) => ({ ...g, projects: g.projects.filter((p) => p.name.toLowerCase().includes(needle)) }))
+        .filter((g) => g.projects.length > 0)
+    : otherTeams
 
   return (
     <div ref={containerRef} className="relative inline-flex min-w-0 max-w-full items-center gap-1">
@@ -566,18 +596,49 @@ export function ProjectSwitcher() {
         aria-expanded={open}
       />
       {open && (
+        // One plain surface (owner 2026-12-06, overlays): All apps on top, one row per app with one
+        // status, a search once there are more than SEARCH_FROM apps. The panel is the one scroller;
+        // Manage apps and New app stay pinned at its foot.
         <div
           // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-          className={`${headerDropdownPanelClass} w-80 max-w-[calc(100vw-2rem)]`}
+          className={`${headerDropdownPanelClass} w-80 max-w-[calc(100vw-2rem)] max-h-[min(36rem,calc(100vh-5rem))] overflow-y-auto`}
+          data-testid="project-switcher-panel"
         >
-          <div className="max-h-96 overflow-y-auto">
-          {otherTeams.length > 0 && (
-            <p className="px-2.5 pt-2 pb-1 text-3xs font-semibold text-fg-secondary">
-              {currentTeamName ? `${currentTeamName} (this team)` : 'This team'}
-            </p>
+          <ul role="listbox" aria-label="Every app">
+            <li>
+              <button
+                type="button"
+                role="option"
+                aria-selected={allApps}
+                onClick={pickAll}
+                data-testid="project-switcher-all-apps"
+                title="Combined on pages that can (like CI runners). Other pages keep showing one app."
+                className={`flex w-full min-h-9 items-center gap-2 px-2.5 py-2 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity ${
+                  allApps ? 'text-fg' : 'text-fg-secondary'
+                }`}
+              >
+                <AllAppsGlyph size={16} />
+                <span className="min-w-0 flex-1 truncate font-medium">All apps</span>
+                <span className="shrink-0 text-3xs text-fg-muted">{appCount} {appCount === 1 ? 'app' : 'apps'}</span>
+                {allApps && <span className="shrink-0 text-2xs text-brand">✓</span>}
+              </button>
+            </li>
+          </ul>
+          {totalApps > SEARCH_FROM && (
+            <div className="px-2.5 pb-1.5">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find an app"
+                aria-label="Find an app"
+                data-testid="project-switcher-search"
+                className="w-full rounded-sm border border-edge-subtle bg-surface-root px-2 py-1 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              />
+            </div>
           )}
           {groupList.length > 0 && (
-            <div role="group" aria-label="Filter by app group" className="flex flex-wrap gap-1 px-2.5 pt-2 pb-1">
+            <div role="group" aria-label="Filter by app group" className="flex flex-wrap gap-x-3 gap-y-1 px-2.5 pb-1.5 text-2xs">
               {[null, ...groupList].map((g) => {
                 const slug = g?.slug ?? null
                 const selected = (activeGroup?.slug ?? null) === slug
@@ -590,100 +651,55 @@ export function ProjectSwitcher() {
                       setGroupFilter(slug)
                       writeActiveGroup(slug)
                     }}
-                    className={`rounded-sm px-2 py-px text-2xs ${selected ? SELECTED_TONE : SELECTED_TONE_IDLE}`}
+                    className={selected ? 'font-semibold text-fg underline underline-offset-4' : 'text-fg-secondary hover:text-fg'}
                   >
-                    {g ? g.name : 'All'}
+                    {g ? g.name : 'Every group'}
                   </button>
                 )
               })}
             </div>
           )}
-          <ul role="listbox" aria-label="Apps in this team" className="divide-y divide-edge-subtle/60">
-            <li>
-              <button
-                type="button"
-                role="option"
-                aria-selected={allApps}
-                onClick={pickAll}
-                data-testid="project-switcher-all-apps"
-                title="Pages that can combine apps (like CI runners) show every app. Other pages keep showing one."
-                className={`flex w-full min-h-9 items-center gap-2 px-2.5 py-2 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity ${
-                  allApps ? 'bg-surface-overlay/60 text-fg' : 'text-fg-secondary'
-                }`}
-              >
-                <AllAppsGlyph size={16} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">All apps</span>
-                  <span className="block truncate text-3xs text-fg-faint">
-                    {appCount} {appCount === 1 ? 'app' : 'apps'} combined, where a page supports it
-                  </span>
-                </span>
-                {allApps && <span className="shrink-0 text-2xs text-brand">✓</span>}
-              </button>
-            </li>
-            {shownProjects.length === 0 && (
-              <li className="px-2.5 py-2 text-xs text-fg-faint">No apps in this group. Add some from Apps → Manage groups.</li>
+          {otherTeams.length > 0 && (
+            <p className="px-2.5 pt-1 pb-0.5 text-3xs font-semibold text-fg-secondary">
+              {currentTeamName ? `${currentTeamName} (this team)` : 'This team'}
+            </p>
+          )}
+          <ul role="listbox" aria-label="Apps in this team">
+            {matchingProjects.length === 0 && (
+              <li className="px-2.5 py-2 text-xs text-fg-faint">
+                {needle ? 'No app matches.' : 'No apps in this group. Add some from Apps → Manage groups.'}
+              </li>
             )}
-            {shownProjects.map((p) => {
+            {matchingProjects.map((p) => {
               const isActive = !allApps && p.project_id === active.project_id
+              const sdk = sdkConnectionWord(p, setup.data?.admin_endpoint_host)
               return (
-                <li key={p.project_id} className="relative">
+                <li key={p.project_id}>
                   <button
                     type="button"
                     role="option"
                     aria-selected={isActive}
                     onClick={() => pick(p.project_id)}
-                    className={`flex w-full flex-col gap-1 px-2.5 py-2 text-left text-xs hover:bg-surface-overlay motion-safe:transition-opacity ${
-                      isActive ? 'bg-surface-overlay/60 text-fg' : 'text-fg-secondary'
+                    data-testid="project-switcher-row"
+                    className={`flex w-full min-h-9 items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity ${
+                      isActive ? 'text-fg' : 'text-fg-secondary'
                     }`}
                   >
-                    <div className="flex w-full items-start justify-between gap-2">
-                      <ProjectFavicon
-                        {...faviconSourceFromProject(p, snapshots.byId.get(p.project_id))}
-                        size={16}
-                        className="mt-0.5"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium">{p.project_name}</div>
-                        <Tooltip
-                          content={<MetricTooltipContent data={buildProjectSetupTooltip(p)} />}
-                          side="left"
-                          nowrap={false}
-                          portal
-                        >
-                          <div className="mt-0.5 cursor-help truncate text-3xs text-fg-faint">
-                            {p.report_count} reports · {p.required_complete}/{p.required_total} setup
-                          </div>
-                        </Tooltip>
-                        <ProjectSnapshotMeta
-                          snapshot={snapshots.byId.get(p.project_id)}
-                          compact
-                          linkless
-                        />
-                      </div>
-                      {isActive && <span className="shrink-0 text-2xs text-brand">✓</span>}
-                    </div>
-                    {/* Room for the SDK readout, a link that cannot sit inside this button. */}
-                    <div aria-hidden className="h-3" />
+                    <ProjectFavicon {...faviconSourceFromProject(p, snapshots.byId.get(p.project_id))} size={16} />
+                    <span className="min-w-0 flex-1 truncate font-medium">{p.project_name}</span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-3xs text-fg-muted" title={sdk.title} data-testid="project-switcher-status">
+                      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${sdk.dot}`} />
+                      {sdk.word}
+                    </span>
+                    {isActive && <span className="shrink-0 text-2xs text-brand">✓</span>}
                   </button>
-                  <div className="absolute bottom-2 right-2.5">
-                    <ProjectHeartbeatStrip
-                      project={p}
-                      adminEndpointHost={setup.data?.admin_endpoint_host}
-                      placement="corner"
-                      to={sdkHealthHref(p.project_id)}
-                      onNavigate={() => setOpen(false)}
-                    />
-                  </div>
                 </li>
               )
             })}
           </ul>
-          {otherTeams.map(({ team, projects: teamProjects }) => (
+          {matchingOtherTeams.map(({ team, projects: teamProjects }) => (
             <div key={team.id} className="border-t border-edge-subtle">
-              <p className="px-2.5 pt-2 pb-1 text-3xs font-semibold text-fg-secondary">
-                {team.name}
-              </p>
+              <p className="px-2.5 pt-2 pb-0.5 text-3xs font-semibold text-fg-secondary">{team.name}</p>
               <ul role="listbox" aria-label={`Apps in ${team.name}`} className="pb-1">
                 {teamProjects.map((p) => (
                   <li key={p.id}>
@@ -693,11 +709,12 @@ export function ProjectSwitcher() {
                       aria-selected={false}
                       onClick={() => pickInTeam(p.id, team.id)}
                       title={`Switches to the ${team.name} team`}
+                      data-testid="project-switcher-row"
                       className="flex w-full min-h-9 items-center gap-2 px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay focus-visible:outline-none focus-visible:bg-surface-overlay motion-safe:transition-opacity"
                     >
                       <ProjectFavicon project_id={p.id} project_name={p.name} project_slug="" size={16} />
                       <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-                      <span className="shrink-0 text-3xs text-fg-faint">switch team</span>
+                      <span className="shrink-0 text-3xs text-fg-muted" data-testid="project-switcher-status">Other team</span>
                     </button>
                   </li>
                 ))}
@@ -709,16 +726,11 @@ export function ProjectSwitcher() {
               Checking your other teams…
             </p>
           )}
-          </div>
-          <div className="border-t border-edge-subtle bg-surface-raised/60">
-            {/* "View project page" — shortcut into the project list/settings
-                surface so users can manage the project they just selected
-                without round-tripping through the sidebar. Closes the
-                dropdown on click so the navigation feels intentional. */}
+          <div className="sticky bottom-0 border-t border-edge-subtle bg-surface-raised">
             <Link
               to="/projects"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center justify-between gap-1.5 border-b border-edge-subtle px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
+              className="flex w-full items-center justify-between gap-1.5 px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
             >
               <span>Manage apps</span>
               <span aria-hidden className="text-fg-faint">→</span>
@@ -771,14 +783,18 @@ export function ProjectSwitcher() {
               </button>
             )}
             {createError ? (
-              <div className="border-t border-edge-subtle p-2">
-                <ErrorAlert
-                  title={createError.code === 'PLAN_APP_LIMIT' ? PLAN_APP_LIMIT_TITLE : "Couldn't create the app"}
-                  message={createError.message}
-                  code={createError.code}
-                  actions={createError.code === 'PLAN_APP_LIMIT' ? [{ label: 'See plans', onClick: () => navigate(PLANS_HREF) }] : undefined}
-                />
-              </div>
+              // A plain line, not a boxed alert inside the panel.
+              <p role="alert" className="px-2.5 pb-1.5 text-2xs text-danger">
+                {createError.code === 'PLAN_APP_LIMIT' ? PLAN_APP_LIMIT_TITLE : "Couldn't create the app"}: {createError.message}
+                {createError.code === 'PLAN_APP_LIMIT' && (
+                  <>
+                    {' '}
+                    <button type="button" onClick={() => navigate(PLANS_HREF)} className="font-medium underline underline-offset-2">
+                      See plans
+                    </button>
+                  </>
+                )}
+              </p>
             ) : null}
           </div>
         </div>

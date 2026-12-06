@@ -42,8 +42,6 @@ vi.mock('../lib/supabase', () => ({
   invalidateApiCache: vi.fn(),
 }))
 vi.mock('./ProjectFavicon', () => ({ ProjectFavicon: () => null }))
-vi.mock('./ProjectHeartbeatStrip', () => ({ ProjectHeartbeatStrip: () => null }))
-vi.mock('./ProjectSnapshotMeta', () => ({ ProjectSnapshotMeta: () => null }))
 
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { ACTIVE_PROJECT_STORAGE_KEY } from '../lib/activeProject'

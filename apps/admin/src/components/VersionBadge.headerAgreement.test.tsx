@@ -5,10 +5,12 @@
 /**
  * FILE: apps/admin/src/components/VersionBadge.headerAgreement.test.tsx
  * PURPOSE: Review finding 3 (PR #1288, round 1) and finding 2 (round 2):
- *          the header "Versions" chip (VersionBadge) and the app switcher's
- *          per-app SDK chip (ProjectSnapshotMeta → SdkVersionBadge) must
- *          agree on whether a React Native app needs an upgrade, and to
- *          which version — including after the active app changes.
+ *          the header "Versions" chip (VersionBadge) must say whether the
+ *          active React Native app needs an upgrade, and to which version —
+ *          including after the active app changes. (The app switcher's
+ *          per-app SDK chip it was checked against left on 2026-12-06: each
+ *          switcher row now shows one status, the SDK connection, so the
+ *          header chip is the one place that says "update".)
  *
  * OVERVIEW:
  * - `sdkVersionCompare.test.ts` only exercises `versionChipModel` in
@@ -16,9 +18,7 @@
  *   passing the active app's SDK snapshot into `VersionBadge`, or passed
  *   fields read from the wrong app — the two header surfaces would then
  *   silently disagree again (the original bug report).
- * - This renders both real surfaces — `VersionBadge` and
- *   `ProjectSnapshotMeta` (which renders `SdkVersionBadge`, the switcher's
- *   per-row chip) — from one shared `ProjectSnapshot`, mapped into
+ * - This renders `VersionBadge` from a `ProjectSnapshot`, mapped into
  *   `VersionBadge`'s `projectSdk` prop via `projectSdkFromSnapshot`, the
  *   same function `Layout.tsx` calls (not a hand-copy of its fields — review
  *   finding 2, PR #1288 round 2: a test built on a copy would still pass if
@@ -80,7 +80,6 @@ vi.mock('../lib/publishedVersion', () => ({
 }))
 
 import { VersionBadge } from './VersionBadge'
-import { ProjectSnapshotMeta } from './ProjectSnapshotMeta'
 
 let root: Root | null = null
 let container: HTMLDivElement
@@ -151,7 +150,6 @@ function renderHeader(snapshot: ProjectSnapshot): HTMLElement {
             whatsNew,
             projectSdk: projectSdkFromSnapshot(snapshot),
           }),
-          createElement(ProjectSnapshotMeta, { snapshot, compact: true, linkless: true }),
         ),
       ),
     )
@@ -159,19 +157,17 @@ function renderHeader(snapshot: ProjectSnapshot): HTMLElement {
   return container
 }
 
-describe('header Versions chip vs app switcher agreement', () => {
-  it('both offer the same upgrade target for an outdated React Native app', () => {
+describe('header Versions chip upgrade verdict', () => {
+  it('offers the upgrade target for an outdated React Native app', () => {
     const el = renderHeader(rnSnapshot({ sdk_version: '0.24.0', sdk_latest_version: '0.26.1', sdk_status: 'outdated' }))
 
     const chipButton = el.querySelector('button[aria-haspopup="dialog"]')
     expect(chipButton).not.toBeNull()
     expect(chipButton!.getAttribute('aria-label')).toContain('@mushi-mushi/react-native update 0.26.1')
 
-    const switcherChip = el.querySelector('[aria-label="SDK upgrade available to v0.26.1"]')
-    expect(switcherChip).not.toBeNull()
   })
 
-  it('neither the chip nor the switcher offers an upgrade for a current React Native app', () => {
+  it('offers no upgrade for a current React Native app', () => {
     const el = renderHeader(rnSnapshot({ sdk_version: '0.26.1', sdk_latest_version: '0.26.1', sdk_status: 'up-to-date' }))
 
     const chipButton = el.querySelector('button[aria-haspopup="dialog"]')
@@ -179,7 +175,6 @@ describe('header Versions chip vs app switcher agreement', () => {
     expect(chipButton!.getAttribute('aria-label')).toContain('@mushi-mushi/react-native latest 0.26.1')
     expect(chipButton!.getAttribute('aria-label')).not.toContain('update')
 
-    expect(el.querySelector('[aria-label^="SDK upgrade available"]')).toBeNull()
   })
 })
 
@@ -227,7 +222,7 @@ describe('header Versions chip tooltip/accessible name for non-upgrade states', 
   })
 })
 
-describe('switching the active app keeps the chip and switcher in agreement (review finding 2, PR #1288 round 2)', () => {
+describe('switching the active app updates the chip (review finding 2, PR #1288 round 2)', () => {
   it('updates the Versions chip to the newly active app instead of keeping the previous one', () => {
     // First app: outdated RN, offers an upgrade.
     let el = renderHeader(rnSnapshot({
@@ -256,8 +251,5 @@ describe('switching the active app keeps the chip and switcher in agreement (rev
     const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!
     expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native latest 0.26.1')
     expect(chipButton.getAttribute('aria-label')).not.toContain('update')
-    // The switcher row must have moved on too — no upgrade badge left over
-    // from app-a.
-    expect(el.querySelector('[aria-label^="SDK upgrade available"]')).toBeNull()
   })
 })

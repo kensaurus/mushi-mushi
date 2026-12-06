@@ -17,7 +17,6 @@
   "components/PageLoadError.tsx": 1,
   "components/PlanBadge.tsx": 1,
   "components/PrivacyPostureBadge.tsx": 4,
-  "components/ProjectHeartbeatStrip.tsx": 1,
   "components/RotateKeyDialog.tsx": 1,
   "components/SdkHealthPanel.tsx": 1,
   "components/SdkHealthSummary.tsx": 1,

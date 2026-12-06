@@ -1,0 +1,117 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The app switcher keeps the overlay rules (lib/overlayRules.ts, owner 2026-12-06): one plain
+ * surface with no box and no scroll inside it, All apps on top, one row per app with ONE status
+ * (its SDK connection, in ConnectionStatus' words), a search once there are more than 6 apps,
+ * and Esc gives focus back to the chip. The old rows stacked reports, setup, bottleneck, trend
+ * and an SDK chip under each name, inside an inner scroller.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const setup = vi.hoisted(() => ({ value: null as unknown }))
+
+vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup.value }))
+vi.mock('../lib/useProjectSnapshots', () => ({ useProjectSnapshots: () => ({ byId: new Map(), projects: [] }) }))
+vi.mock('../lib/usePageData', () => ({
+  usePageData: () => ({ data: null, loading: false, error: null, isValidating: false, reload: () => {} }),
+}))
+vi.mock('../lib/useCreateProject', () => ({ useCreateProject: () => ({ create: vi.fn(), creating: false, error: null }) }))
+vi.mock('../lib/projectGroups', () => ({
+  useProjectGroups: () => ({ data: { groups: [] } }),
+  readActiveGroup: () => null,
+  writeActiveGroup: () => {},
+}))
+vi.mock('../lib/toast', () => ({ useToast: () => ({ info: vi.fn(), success: vi.fn(), error: vi.fn() }) }))
+vi.mock('../lib/supabase', () => ({
+  apiFetch: vi.fn(async () => ({ ok: false })),
+  invalidateApiCache: vi.fn(),
+}))
+vi.mock('./ProjectFavicon', () => ({ ProjectFavicon: () => null }))
+
+import { ProjectSwitcher } from './ProjectSwitcher'
+import { overlayProblems } from '../lib/overlayRules'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const uuid = (n: number) => `${String(n).padStart(8, '0')}-cf2b-4841-bb38-08141e1ebe77`
+function app(n: number) {
+  return { project_id: uuid(n), project_name: `app-${n}`, project_slug: `app-${n}`, report_count: 3, required_complete: 2, required_total: 4, steps: [] }
+}
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  window.localStorage.clear()
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+async function open(apps: number) {
+  const projects = Array.from({ length: apps }, (_, i) => app(i + 1))
+  setup.value = { loading: false, error: null, reload: vi.fn(), data: { projects, admin_endpoint_host: null } }
+  await act(async () => {
+    root.render(createElement(MemoryRouter, { initialEntries: [`/reports?project=${uuid(1)}`] }, createElement(ProjectSwitcher)))
+  })
+  const chip = host.querySelector('[data-testid="project-switcher-chip"]') as HTMLButtonElement
+  await act(async () => chip.click())
+  const panel = host.querySelector('[data-testid="project-switcher-panel"]') as HTMLElement
+  return { chip, panel }
+}
+
+describe('app switcher overlay', () => {
+  it('keeps the overlay rules: one surface, no box or scroll inside, at most 360 px', async () => {
+    const { panel } = await open(8)
+    expect(panel).not.toBeNull()
+    expect(overlayProblems(panel)).toEqual([])
+  })
+
+  it('puts All apps first and gives every app one row with one status', async () => {
+    const { panel } = await open(3)
+    expect(panel.querySelector('[role="option"]')?.getAttribute('data-testid')).toBe('project-switcher-all-apps')
+    const rows = panel.querySelectorAll('[data-testid="project-switcher-row"]')
+    expect(rows).toHaveLength(3)
+    for (const row of rows) {
+      const statuses = row.querySelectorAll('[data-testid="project-switcher-status"]')
+      expect(statuses).toHaveLength(1)
+      expect(statuses[0]!.textContent).toBe('Not connected')
+    }
+    expect(panel.textContent).not.toMatch(/reports ·|setup/)
+  })
+
+  it('offers a search from 7 apps, not at 6, and it filters the rows', async () => {
+    let { panel } = await open(6)
+    expect(panel.querySelector('[data-testid="project-switcher-search"]')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(host)
+    ;({ panel } = await open(7))
+    const search = panel.querySelector('[data-testid="project-switcher-search"]') as HTMLInputElement
+    expect(search).not.toBeNull()
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(search, 'app-7')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect([...panel.querySelectorAll('[data-testid="project-switcher-row"]')].map((r) => r.textContent)).toEqual(['app-7Not connected'])
+  })
+
+  it('closes on Esc and gives focus back to the chip', async () => {
+    const { chip } = await open(2)
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(host.querySelector('[data-testid="project-switcher-panel"]')).toBeNull()
+    expect(document.activeElement).toBe(chip)
+  })
+})
