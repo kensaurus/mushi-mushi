@@ -65,7 +65,7 @@ export async function readFixerOnRequest(db: Db, projectId: string): Promise<boo
 }
 
 /** An active Cursor key (AI keys, byok_keys) that serves the app: its own, its team's or its owner's. */
-async function readCursorKeyServes(db: Db, projectId: string): Promise<boolean | undefined> {
+export async function readCursorKeyServes(db: Db, projectId: string): Promise<boolean | undefined> {
   const project = await (db.from('projects').select('organization_id, owner_id').eq('id', projectId).maybeSingle() as Read<{ organization_id: string | null; owner_id: string | null }>)
   if (project.error) return undefined
   const keys = await (db.from('byok_keys').select('project_id, organization_id, owner_user_id, status, exhausted_until').eq('provider_slug', 'cursor').eq('status', 'active').limit(500) as Read<Array<{ project_id: string | null; organization_id: string | null; owner_user_id: string | null; exhausted_until: string | null }>>)

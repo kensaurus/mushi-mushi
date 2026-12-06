@@ -25,7 +25,6 @@ import { registerPublicRoutes } from './routes/public.ts';
 import { registerQueryFixesRepoRoutes } from './routes/query-fixes-repo.ts';
 import { registerReportsDashboardRoutes } from './routes/reports-dashboard.ts';
 import { registerSettingsResearchRoutes } from './routes/settings-research.ts';
-import { registerSchemaRoutes } from './routes/schemas.ts';
 import { registerEraseSubjectRoutes } from './routes/erase-subject.ts';
 import { registerCliAuthRoutes } from './routes/cli-auth.ts';
 import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
@@ -1043,6 +1042,8 @@ registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
 // needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9), served by api-more.
 forwardToApiMore(['/v1/admin/needs-you/counts']);
+// fix-agent.ts: who writes an app's fixes (user-walk, r9), served by api-more.
+forwardToApiMore(['/v1/admin/projects/:id/fix-agent']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);
@@ -1146,7 +1147,8 @@ forwardToApiLoop([
   '/v1/openapi.json',
 ]);
 
-registerSchemaRoutes(app);
+// schemas.ts (the public JSON schemas): api-more since release 9 (api upload budget).
+forwardToApiMore(['/v1/schemas', '/v1/schemas/:name']);
 
 function isStatusZeroRangeError(err: unknown): err is RangeError {
   return (

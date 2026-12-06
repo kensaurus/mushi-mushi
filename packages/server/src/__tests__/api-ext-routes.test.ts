@@ -139,6 +139,10 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'community', register: 'registerCommunityRoutes', count: 5 },
   // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
+  // Release 9 (user-walk 2026-12-06): who writes an app's fixes (GET and PUT, one path); the public
+  // JSON schemas, moved from api to keep its upload budget.
+  { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
+  { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
   // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
   { file: 'backend', register: 'registerBackendRoutes', count: 4 },
