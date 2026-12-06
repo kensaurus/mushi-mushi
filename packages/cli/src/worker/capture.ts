@@ -383,8 +383,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     const dumper = stillDumper({
       dumpRaw: async () => {
         const r = await adb(['-s', dev, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)
-        return `${r.stdout}
-${r.stderr}`
+        return `${r.stdout}\n${r.stderr}`
       },
       shell: async (args) => (await adb(['-s', dev, 'shell', ...args], 15_000)).stdout,
       wait: () => sleep(1500, o.signal),

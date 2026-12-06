@@ -143,7 +143,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       const [sRes, sevRes, unsetSevRes, fixCountRes, mergedFixRes, lessonCountRes] = await Promise.all([
         Promise.all(
           STATUS_BUCKETS.map((s) =>
-            db.from('reports').select('*', { count: 'exact', head: true })
+            db.from('reports').select('id', { count: 'exact', head: true })
               .eq('project_id', projectId).eq('status', s)
               .then((r) => {
                 if (r.error) throw new Error(`stats status ${s}: ${r.error.message}`)
@@ -153,7 +153,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
         ),
         Promise.all(
           SEVERITY_BUCKETS.map((sev) =>
-            db.from('reports').select('*', { count: 'exact', head: true })
+            db.from('reports').select('id', { count: 'exact', head: true })
               .eq('project_id', projectId).eq('severity', sev)
               .then((r) => {
                 if (r.error) throw new Error(`stats severity ${sev}: ${r.error.message}`)
@@ -162,15 +162,16 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
           ),
         ),
         // Count reports with no severity assigned yet (NULL severity).
-        db.from('reports').select('*', { count: 'exact', head: true })
+        db.from('reports').select('id', { count: 'exact', head: true })
           .eq('project_id', projectId).is('severity', null)
           .then((r) => {
             if (r.error) throw new Error(`stats severity unset: ${r.error.message}`)
             return r
           }),
-        db.from('fixes').select('*', { count: 'exact', head: true }).eq('project_id', projectId),
-        db.from('fixes').select('*', { count: 'exact', head: true }).eq('project_id', projectId).eq('status', 'merged'),
-        db.from('lessons').select('*', { count: 'exact', head: true }).eq('project_id', projectId).is('retired_at', null),
+        // Fix attempts live in fix_attempts; a merged one has merged_at (there is no 'merged' status).
+        db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
+        db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', projectId).not('merged_at', 'is', null),
+        db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', projectId).is('retired_at', null),
       ])
 
       if (fixCountRes.error) throw new Error(`stats fixes: ${fixCountRes.error.message}`)

@@ -471,7 +471,7 @@ export async function getIndexFingerprint(
 ): Promise<string> {
   const { count } = await db
     .from('project_codebase_files')
-    .select('*', { count: 'exact', head: true })
+    .select('id', { count: 'exact', head: true })
     .eq('project_id', projectId)
     .is('tombstoned_at', null)
 

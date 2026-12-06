@@ -266,6 +266,17 @@ describe('deriveWorkerFlags: each other failure', () => {
     expect(by.machine_waiting!.cause).toMatch(/^2 GB free, under the 5 GB floor\./)
   })
 
+  // 2026-12-05 overseas-ci: every sandboxed capture failed with "Executable doesn't exist … ms-playwright".
+  it("a worker without the capture browser: Can't capture, with the command that installs it", () => {
+    const flags = deriveWorkerFlags(input({ hosts: [host({ state: 'idle', checks: { browser: { result: 'missing', detail: 'no Playwright browsers folder' } } })], lanes: [lane(1, {})] }))
+    const f = flags.find((x) => x.kind === 'capture_browser_missing')!
+    expect(f).toMatchObject({ severity: 'danger', title: "Can't capture on alienware: browser missing" })
+    expect(f.cause).toContain('(no Playwright browsers folder)')
+    expect(f.actions).toEqual([{ kind: 'copy_command', label: 'Install the browser', command: 'npx --yes --package @mushi-mushi/ux playwright install chromium-headless-shell' }])
+    const fine = deriveWorkerFlags(input({ hosts: [host({ state: 'idle', checks: { browser: { result: 'ok', detail: 'Chromium headless shell 1255' } } })], lanes: [lane(1, {})] }))
+    expect(fine.some((x) => x.kind === 'capture_browser_missing')).toBe(false)
+  })
+
   it('two runs of a lane failed in the repo hooks within 24 h', () => {
     const flags = deriveWorkerFlags(
       input({
