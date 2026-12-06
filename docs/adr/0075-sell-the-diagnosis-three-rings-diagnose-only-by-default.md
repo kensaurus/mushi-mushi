@@ -101,3 +101,14 @@ Checked before deciding (2026-11-30, in code):
 - The work is ordered in `docs/execplans/trust-and-focus-2026-q4.md`, a checklist that later sessions carry on.
 - Week 1 ships first: the diagnosis shown wherever it exists, no Fix button on guesses, pricing truth, the key filled into the install snippet, MCP not pinned to a patch, the fix brakes, the capture template and this record.
 - Copy that names a "QA platform", "friction intelligence", "PDCA", "companion to Sentry" or "for Software Teams" is retired as each surface is touched.
+
+### 2026-12-06 amendment (§3, the Lab use counter exists now)
+
+- The console sends `route_viewed` once per route pattern per day per browser (`apps/admin/src/lib/routeViews.ts`).
+  - It is limited to people: a browser driven by automation sends nothing.
+  - It sends the pattern only: `/reports/:id`, never an id, a slug or a query.
+  - It goes through the self project's product events, so the SDK's opt-outs apply.
+  - It is the use counter §3 asked for.
+- A Lab whose pages get no human `route_viewed` for 90 days is a delete candidate.
+  - For a Lab hidden from the sidebar (`hiddenWhenOff`, ADR 0027 amendment of the same date), the 90 days start on the day it was hidden.
+- Delete in two steps: hide the page in one release, then remove its code in the next. Self-hosted installs report no usage.
