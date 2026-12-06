@@ -47,7 +47,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { lanesSandboxLine, sandboxLine, WorkersPanel } from './WorkersPanel'
+import { lanesSandboxLine, sandboxLine, unsandboxedPrompt, WorkersPanel } from './WorkersPanel'
 import { commonLaneSettings, groupRecentRuns, queueDuplicates, recentGroupText } from './WorkerLaneCard'
 import { isWorkersTabLink } from './WorkerFlags'
 import { SendToWorkerButton } from './SendToWorkerButton'
@@ -794,14 +794,28 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(recentGroupText([run('x', 'failed', 'e'), run('y', 'failed', 'e')])).toBe('2 runs ended with the same error')
   })
 
+  it('asks a "sandbox": "off" machine's owner once, then shows the decision (release 8)', () => {
+    const off = { status: { sandbox: { state: 'off' } }, mine: true, revoked: false }
+    expect(unsandboxedPrompt({ ...off, unsandboxed: null })).toBe('ask')
+    expect(unsandboxedPrompt({ ...off, unsandboxed: { decision: 'allowed', reason: 'VM', decidedAt: null } })).toBe('decided')
+    expect(unsandboxedPrompt({ ...off, unsandboxed: { decision: 'refused', reason: 'no', decidedAt: null } })).toBe('decided')
+    // Only its owner, only a live machine, only "off".
+    expect(unsandboxedPrompt({ ...off, mine: false, unsandboxed: null })).toBeNull()
+    expect(unsandboxedPrompt({ ...off, revoked: true, unsandboxed: null })).toBeNull()
+    expect(unsandboxedPrompt({ ...off, status: { sandbox: { state: 'bwrap' } }, unsandboxed: null })).toBeNull()
+  })
+
   it("says in plain words where each machine's coding agents run (ADR 0087)", () => {
     expect(sandboxLine({ sandbox: { state: 'bwrap', detail: '' } })).toMatchObject({ status: 'passed', label: 'on', text: expect.stringMatching(/run in a sandbox: they cannot read your files or keys/) })
-    // Back-compat (release 5): "off" still takes code work, so it warns instead of saying "captures only".
-    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toEqual({ status: 'slow', label: 'off', text: `Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto". Its agents can read this machine's files.` })
+    // Release 8: "off" takes captures only until its owner allowed code work without a sandbox (audited).
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toEqual({ status: 'failed', label: 'off', text: 'This machine can only take captures and first-time user tests, never code fixes or review changes: its sandbox is turned off and its owner has not allowed code work without one.' })
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } }, { decision: 'refused', reason: 'not on this box', decidedAt: null }).status).toBe('failed')
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } }, { decision: 'allowed', reason: 'throwaway VM', decidedAt: null })).toEqual({ status: 'slow', label: 'off', text: `Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto". Its agents can read this machine's files. Its owner allowed code work without a sandbox: "throwaway VM".` })
     expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'This machine can only take captures and first-time user tests, never code fixes or review changes: no sandbox is installed. bubblewrap (bwrap) is not installed' })
     expect(sandboxLine({}).text).toMatch(/^This machine can only take captures .* until its CLI says where its agents run/)
     // On the machine's lanes: one line, none when it runs the sandbox.
-    expect(lanesSandboxLine({ sandbox: { state: 'off' } })).toBe('Sandbox off: Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".')
+    expect(lanesSandboxLine({ sandbox: { state: 'off' } })).toBe('Sandbox off: this machine can only take captures until its owner allows code work without a sandbox. Its lanes take no code fixes or review changes.')
+    expect(lanesSandboxLine({ sandbox: { state: 'off' } }, { decision: 'allowed', reason: 'r', decidedAt: null })).toBe('Sandbox off: Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".')
     expect(lanesSandboxLine({ sandbox: { state: 'none' } })).toBe('Sandbox missing: this machine can only take captures. Its lanes take no code fixes or review changes.')
     expect(lanesSandboxLine({})).toBe('Sandbox not reported: this machine can only take captures. Its lanes take no code fixes or review changes.')
     expect(lanesSandboxLine({ sandbox: { state: 'bwrap' } })).toBeNull()
