@@ -9,7 +9,9 @@
  *   Pipelines — list of all pipeline runs for the project with status chips.
  *               Clicking a run opens the live React Flow pipeline visualiser.
  *   Sources   — manage skill source repos (add kensaurus/skills or any
- *               skills.sh-compatible repo; trigger manual sync).
+ *               skills.sh-compatible repo; trigger manual sync), and the
+ *               "Shared catalog" sources other apps own that every app's
+ *               catalog reads (version, commit, last sync; SkillSharedCatalog).
  *
  * REALTIME:
  *   skill_pipeline_step_runs is Realtime-enabled. The pipeline flow canvas
@@ -70,6 +72,8 @@ import { SkillsSnapshotStrip } from '../components/skills/SkillsSnapshotStrip'
 import { SkillsRunningNow } from '../components/skills/SkillsRunningNow'
 import { ReportPicker, type PickableReport } from '../components/reports/ReportPicker'
 import { SkillsEndpointReadout } from '../components/skills/SkillsEndpointReadout'
+import { SkillSharedCatalog } from '../components/skills/SkillSharedCatalog'
+import { isSharedSource, syncStatsLine, type SharedSkillSource, type SkillSyncStats } from '../lib/skillSharedSource'
 import {
   EMPTY_SKILLS_STATS,
   type SkillsStats,
@@ -109,9 +113,13 @@ interface SkillSource {
   repo_slug: string
   ref: string
   enabled: boolean
+  shared?: false
   last_synced_at: string | null
   last_synced_count: number | null
   last_sync_error: string | null
+  last_synced_sha?: string | null
+  last_synced_version?: string | null
+  last_sync_stats?: SkillSyncStats | null
   catalog_count?: number
 }
 
@@ -149,8 +157,9 @@ const NODE_TYPES = { skillStep: SkillStepNode }
 const EDGE_TYPES = { pdcaGradient: PdcaGradientEdge }
 
 const CATEGORY_ORDER = [
-  'workflow', 'debug', 'test', 'audit', 'enhance', 'iterate', 'backend',
-  'design', 'deploy', 'data', 'mobile', 'docs', 'mushi', 'meta', 'protocol', 'other',
+  'workflow', 'debug', 'test', 'audit', 'plan', 'enhance', 'iterate', 'backend',
+  'design', 'deploy', 'data', 'mobile', 'docs', 'housekeep', 'core', 'mushi', 'meta',
+  'protocol', 'thirdparty', 'cursor', 'other',
 ]
 
 /** Cards shown per category before "Show all N". */
@@ -1471,11 +1480,13 @@ function SourcesTab({
   const [removing, setRemoving] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const { data: sourcesRaw, loading, error, reload } = usePageData<SkillSource[]>(
-    projectId ? `/v1/admin/skills/sources?project_id=${projectId}` : null,
+  const { data: sourcesRaw, loading, error, reload } = usePageData<Array<SkillSource | SharedSkillSource>>(
+    projectId ? `/v1/admin/skills/sources?project_id=${projectId}&include=shared` : null,
   )
 
-  const sources = sourcesRaw ?? []
+  // Shared rows never reach the own list, so Remove never shows on them.
+  const sources = (sourcesRaw ?? []).filter((s): s is SkillSource => !isSharedSource(s))
+  const sharedSources = (sourcesRaw ?? []).filter(isSharedSource)
 
   const addSource = async () => {
     if (!projectId || !repoSlug) return
@@ -1627,7 +1638,7 @@ function SourcesTab({
         </div>
       </SurfacePanel>
 
-      {sources.length === 0 && statsKnown ? (
+      {sources.length === 0 && sharedSources.length === 0 && statsKnown ? (
         <p className="text-xs text-fg-muted" data-testid="skill-sources-empty">
           {skillSourcesEmptyLine(stats.catalogTotal)}
         </p>
@@ -1636,13 +1647,24 @@ function SourcesTab({
           <SurfacePanel key={src.id} className="rounded-xl p-4 flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-fg">{src.repo_slug}</p>
-              <p className="text-2xs text-fg-muted">ref: {src.ref} · {src.enabled ? 'enabled' : 'disabled'}</p>
+              <p className="text-2xs text-fg-muted">
+                ref: {src.ref} · {src.enabled ? 'enabled' : 'disabled'}
+                {src.last_synced_version ? <> · version {src.last_synced_version}</> : null}
+                {src.last_synced_sha ? (
+                  <>
+                    {' · '}commit <code className="font-mono">{src.last_synced_sha.slice(0, 7)}</code>
+                  </>
+                ) : null}
+              </p>
               <p className="text-2xs text-fg-muted">
                 Catalog: {src.catalog_count ?? src.last_synced_count ?? 0} active skills
                 {src.last_synced_at && (
                   <> · Last synced {consoleDate(src.last_synced_at, { time: true })}</>
                 )}
               </p>
+              {syncStatsLine(src.last_sync_stats) ? (
+                <p className="text-2xs text-fg-muted">{syncStatsLine(src.last_sync_stats)}</p>
+              ) : null}
               {src.last_sync_error && (
                 <p className="text-2xs text-danger">{src.last_sync_error}</p>
               )}
@@ -1683,6 +1705,14 @@ function SourcesTab({
           </SurfacePanel>
         ))
       )}
+
+      <SkillSharedCatalog
+        sources={sharedSources}
+        ownSourceCount={sources.length}
+        syncingId={syncingId}
+        forceSyncingId={forceSyncingId}
+        onSync={(id, force) => void syncSource(id, force)}
+      />
     </div>
   )
 }
