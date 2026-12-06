@@ -79,4 +79,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-07',
     removeBy: '2027-01-05',
   },
+  {
+    name: 'verdict_auto_close',
+    description: "When the coding agent finds nothing in the code to change, or says the code lives in another repository, the bug closes with the agent's notes kept, instead of waiting in Needs you. Reopen it to send it again.",
+    stage: 'ring0',
+    added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
 ]
