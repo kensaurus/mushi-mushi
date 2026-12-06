@@ -700,6 +700,6 @@ function SessionTimeline({ session, shots, designedStop = false }: { session: Fr
  * @internal Exported for tests. A worker's error in words (consistency pass 2026-12-06): "spawn npx
  * ENOENT" is Node saying the command is not installed on that computer.
  */
-export function plainRunDetail(detail: string): string {
+function plainRunDetail(detail: string): string {
   return detail.replace(/:?\s*spawn (\S+) ENOENT/, (_m, cmd: string) => `: the ${cmd} command was not found on that computer (install Node.js 20 or newer there, then try again)`)
 }

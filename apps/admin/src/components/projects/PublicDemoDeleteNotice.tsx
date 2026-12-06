@@ -9,7 +9,7 @@
 import { Btn } from '../ui'
 import { Modal } from '../Modal'
 
-export const PUBLIC_DEMO_DELETE_TEXT =
+const PUBLIC_DEMO_DELETE_TEXT =
   "This is the public demo app. The docs /connect page sends its try-it reports here with this app's key, so it cannot be deleted."
 
 export function PublicDemoDeleteNotice({ name, onClose }: { name: string; onClose: () => void }) {
