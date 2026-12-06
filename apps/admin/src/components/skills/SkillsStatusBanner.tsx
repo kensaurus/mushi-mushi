@@ -5,6 +5,7 @@
 import { formatRelative } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { scopedHref } from '../../lib/humanPageHints'
+import { DEFAULT_SKILL_SOURCE } from '../../lib/skillSource'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { StatusBannerAction } from '../StatusBannerAction'
 import type { SkillsStats } from './SkillsStatsTypes'
@@ -40,7 +41,7 @@ export function SkillsStatusBanner({ stats, onTab, plainBanner = false }: Props)
         title={plainBanner ? 'Skill catalog is empty' : 'No skills synced yet'}
         subtitle={
           stats.topPriorityLabel ??
-          'Add a GitHub source (e.g. kensaurus/skills) and sync it to fill the catalog.'
+          `Add a GitHub source (e.g. ${DEFAULT_SKILL_SOURCE}) and sync it to fill the catalog.`
         }
         action={
           stats.topPriorityTo ? (

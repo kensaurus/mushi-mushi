@@ -23,6 +23,7 @@
 import { isConsentFocusPath } from './focusMode'
 import { legacyHubRoutes } from './pageHubs'
 import type { PdcaStageId } from './pdca'
+import { DEFAULT_SKILL_SOURCE } from './skillSource'
 import type { FeatureFlag } from './useEntitlements'
 
 export type NavSectionId = 'start' | 'plan' | 'do' | 'check' | 'act' | 'workspace'
@@ -251,7 +252,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     sectionId: 'start',
     iconKey: 'skills',
     paletteDescription: 'Browse agent skills, track the runs that use them, and sync skill sources.',
-    paletteKeywords: ['skills', 'skill pipelines', 'skill catalog', 'kenji skills', 'handoff', 'catalog', 'cursor-kenji'],
+    paletteKeywords: ['skills', 'skill pipelines', 'skill catalog', 'kenji skills', 'handoff', 'catalog', DEFAULT_SKILL_SOURCE],
     paletteGroup: 'Start',
   },
   // ── 2 · Bugs ──────────────────────────────────────────────────────────────
@@ -1095,7 +1096,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'catalog',
     inSidebar: false,
     paletteDescription: 'Browse the agent skills catalog by category.',
-    paletteKeywords: ['catalog', 'skill catalog', 'cursor-kenji', 'kenji skills'],
+    paletteKeywords: ['catalog', 'skill catalog', DEFAULT_SKILL_SOURCE, 'kenji skills'],
     paletteGroup: 'Start',
   },
   {
@@ -1116,8 +1117,8 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     sectionId: 'start',
     iconKey: 'source',
     inSidebar: false,
-    paletteDescription: 'Add GitHub repos (e.g. kensaurus/skills) and sync SKILL.md files.',
-    paletteKeywords: ['skill sources', 'skill sync', 'skills.sh', 'kenji skills', 'cursor-kenji'],
+    paletteDescription: `Add GitHub repos (e.g. ${DEFAULT_SKILL_SOURCE}) and sync SKILL.md files.`,
+    paletteKeywords: ['skill sources', 'skill sync', 'skills.sh', 'kenji skills', DEFAULT_SKILL_SOURCE],
     paletteGroup: 'Start',
   },
 ]

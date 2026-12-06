@@ -17,7 +17,7 @@ export const CONSOLE_ROUTES: ConsoleRouteEntry[] = [
   { path: "/connect", label: "Connect", description: "Wire up your editor and app: SDK install, MCP for Cursor/Claude, upgrade PRs.", group: "Start", keywords: ["connect & update","install","sdk","upgrade","update","mcp","cursor","npm","package","editor"] },
   { path: "/integrations/config", label: "Integrations", description: "Connect services: Slack, Sentry, GitHub, Linear, Discord — tokens, webhooks, health.", group: "Start", keywords: ["slack","discord","github","sentry","linear","stripe","webhook","connect","plug","integrations","services"] },
   { path: "/mcp", label: "Editor agents", description: "Connect Cursor, Claude and other coding agents to this app through MCP.", group: "Start", keywords: ["mcp","agent help","claude","cursor","agent","tools","context","windsurf","editor"] },
-  { path: "/skills", label: "Agent skills", description: "Browse agent skills, track the runs that use them, and sync skill sources.", group: "Start", keywords: ["skills","skill pipelines","skill catalog","kenji skills","handoff","catalog","cursor-kenji"] },
+  { path: "/skills", label: "Agent skills", description: "Browse agent skills, track the runs that use them, and sync skill sources.", group: "Start", keywords: ["skills","skill pipelines","skill catalog","kenji skills","handoff","catalog","kensaurus/skills"] },
   { path: "/dashboard", label: "Home", description: "Summary for the selected app: open bugs, fixes in progress, setup and recent activity.", group: "Plan", keywords: ["dashboard","home","overview","kpi","metrics","loop","landing","summary","uptime","is my app up","app status","availability","monitoring","incidents"] },
   { path: "/reports", label: "Bugs", description: "Every bug report from your users — search, filter, sort and open one to fix it.", group: "Plan", keywords: ["reports","bugs to fix","bug reports","triage","complaints","issues","incidents","tickets"] },
   { path: "/graph", label: "Bug clusters", description: "Bugs grouped by shared cause, so one fix can close several reports.", group: "Plan", keywords: ["graph","cluster","dedup","duplicates","fingerprint","similar bugs","root cause","network"] },
@@ -85,9 +85,9 @@ export const CONSOLE_ROUTES: ConsoleRouteEntry[] = [
   { path: "/setup-copilot", label: "Setup copilot", description: "Check your setup: whether your app checks in, its SDK version and whether fixes start, with commands to copy.", group: "Start", keywords: ["setup","copilot","verify","dispatch","guided","diagnose"] },
   { path: "/cli-auth", label: "CLI sign-in", description: "Approve the Mushi Mushi CLI sign-in from your terminal.", group: "Start", keywords: ["cli auth","cli","oauth","auth","terminal","login"] },
   { path: "/docs-bridge", label: "Docs", description: "Open the documentation, signed in, in a new tab.", group: "Workspace", keywords: ["docs bridge","docs","documentation","bridge","token"] },
-  { path: "/skills", label: "Skill catalog", description: "Browse the agent skills catalog by category.", group: "Start", keywords: ["catalog","skill catalog","cursor-kenji","kenji skills"] },
+  { path: "/skills", label: "Skill catalog", description: "Browse the agent skills catalog by category.", group: "Start", keywords: ["catalog","skill catalog","kensaurus/skills","kenji skills"] },
   { path: "/skills", label: "Skill runs", description: "Track live skill pipeline runs and check in each step.", group: "Start", keywords: ["skill pipelines","pipeline runs","handoff","context packet","checkin"] },
-  { path: "/skills", label: "Skill sources", description: "Add GitHub repos (e.g. kensaurus/skills) and sync SKILL.md files.", group: "Start", keywords: ["skill sources","skill sync","skills.sh","kenji skills","cursor-kenji"] },
+  { path: "/skills", label: "Skill sources", description: "Add GitHub repos (e.g. kensaurus/skills) and sync SKILL.md files.", group: "Start", keywords: ["skill sources","skill sync","skills.sh","kenji skills","kensaurus/skills"] },
 ]
 
 export const CONSOLE_ROUTE_PATHS = new Set(CONSOLE_ROUTES.map((r) => r.path))
