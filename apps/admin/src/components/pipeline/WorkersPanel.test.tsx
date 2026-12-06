@@ -794,7 +794,7 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(recentGroupText([run('x', 'failed', 'e'), run('y', 'failed', 'e')])).toBe('2 runs ended with the same error')
   })
 
-  it('asks a "sandbox": "off" machine's owner once, then shows the decision (release 8)', () => {
+  it(`asks a "sandbox": "off" machine's owner once, then shows the decision (release 8)`, () => {
     const off = { status: { sandbox: { state: 'off' } }, mine: true, revoked: false }
     expect(unsandboxedPrompt({ ...off, unsandboxed: null })).toBe('ask')
     expect(unsandboxedPrompt({ ...off, unsandboxed: { decision: 'allowed', reason: 'VM', decidedAt: null } })).toBe('decided')
