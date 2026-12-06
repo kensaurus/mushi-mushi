@@ -15,7 +15,7 @@ const registryPaths = new Set(NAV_REGISTRY.map((e) => e.path))
 // Pages whose Lab hides them while it is off (housekeeping 2026-12-06): their place is Settings › Labs.
 const HIDDEN_LAB_PATHS = new Set(LAB_FEATURES.filter((f) => f.hiddenWhenOff).flatMap((f) => f.paths))
 // More pages may only shrink. Lower it when a page merges away; never raise it without an ADR.
-const MORE_PAGES_CEILING = 999
+const MORE_PAGES_CEILING = 36
 const morePaths = (viewer = EVERYONE, pinned = NONE) =>
   new Set(morePagePaths(morePages(viewer, pinned)))
 

@@ -39,6 +39,7 @@ const NUMERIC = /^\d+$/
  * The route pattern for a pathname: ids, numbers, team slugs and anything
  * long or address-like become placeholders. Null for flows that are not
  * console pages.
+ * @internal Exported for tests.
  */
 export function routePattern(pathname: string): string | null {
   const clean = (pathname.split(/[?#]/)[0] ?? '/').replace(/\/+$/, '') || '/'
@@ -55,7 +56,10 @@ export function routePattern(pathname: string): string | null {
   return out.join('/') || '/'
 }
 
-/** True when an automation tool drives this browser (agent tabs declare it). */
+/**
+ * True when an automation tool drives this browser (agent tabs declare it).
+ * @internal Exported for tests.
+ */
 export function isAutomatedBrowser(nav: Pick<Navigator, 'webdriver'> | undefined = globalThis.navigator): boolean {
   return nav?.webdriver === true
 }
@@ -65,6 +69,7 @@ type DayLog = { day: string; routes: string[] }
 /**
  * Records `pattern` for today's UTC date and answers whether it is the first
  * time today. A storage failure answers false (do not send).
+ * @internal Exported for tests.
  */
 export function firstViewToday(pattern: string, now: Date, storage: Pick<Storage, 'getItem' | 'setItem'>): boolean {
   try {
