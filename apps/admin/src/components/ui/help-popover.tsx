@@ -205,7 +205,8 @@ export function PageHelpPopover({
           ?
         </span>
         <span className="whitespace-nowrap">How this page works</span>
-        {!read ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand" /> : null}
+        {/* Inside the button: as the header's last item a dot past its edge scrolled the header 2 px. */}
+        {!read ? <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-brand" /> : null}
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title={content.title} ariaLabel="How this page works" dimmed={false}>
         <div className="space-y-4 text-xs text-fg-secondary text-pretty" data-testid="page-help-panel">
