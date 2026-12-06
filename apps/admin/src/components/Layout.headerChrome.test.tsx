@@ -152,6 +152,33 @@ describe('the header top row has no boxes (owner, 2026-12-06)', () => {
     expect(ask.getAttribute('aria-expanded')).toBe('false')
   })
 
+  // Lead 2026-12-06: grey skeleton pills sat after Home, Fixes, Connect, Settings... while counts
+  // loaded (and for good if the read failed). Before a count exists, no badge element at all.
+  // Lead 2026-12-06: Ask Mushi's dot floated at the header's top edge (-top-0.5), detached from the
+  // icon. Every unread dot in the top row sits inside its 32 px button, at its top-right.
+  it('unread dots sit inside their buttons', () => {
+    window.localStorage.clear()
+    act(() => {
+      root!.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Layout, null, createElement(Null))))
+    })
+    const dots = [...desktopHeader().querySelectorAll('span.rounded-full')].filter((el) => (el.getAttribute('class') ?? '').split(/\s+/).includes('h-1.5'))
+    expect(dots.length).toBeGreaterThan(0)
+    for (const d of dots) expect(d.getAttribute('class')).not.toMatch(/(^|\s)-(top|right)-/)
+  })
+
+  it('the sidebar shows no badge before its count exists', () => {
+    act(() => {
+      root!.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Layout, null, createElement(Null))))
+    })
+    const sidebar = container!.querySelector('aside#desktop-sidebar')!
+    expect(sidebar.querySelector('[data-testid="nav-badge-skeleton"]')).toBeNull()
+    const emptyMarks = [...sidebar.querySelectorAll('nav a span, nav button span')].filter((el) => {
+      const cls = el.getAttribute('class') ?? ''
+      return /rounded-full/.test(cls) && !(el.textContent ?? '').trim() && !el.getAttribute('aria-label') && !el.closest('[aria-label]:not(a):not(button)')
+    })
+    expect(emptyMarks.map((el) => el.getAttribute('class'))).toEqual([])
+  })
+
   it('the team and app switchers are borderless text triggers', () => {
     const html = renderToStaticMarkup(createElement(HeaderContextChip, { label: 'glot.it', 'aria-label': 'App: glot.it' }))
     const host = document.createElement('div')

@@ -56,7 +56,7 @@ export function AskMushiLauncherButton({ onClick, panelOpen = false }: AskMushiL
         {showPulse ? (
           <span
             aria-hidden
-            className="pointer-events-none absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse"
+            className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse"
           />
         ) : null}
       </button>
