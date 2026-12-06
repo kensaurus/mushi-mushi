@@ -26,6 +26,7 @@ import {
 } from '../_shared/indexer-internal.ts';
 import { createEmbedding, createEmbeddingBatch } from '../_shared/embeddings.ts';
 import { log as rootLog } from '../_shared/logger.ts';
+import { deliveryLogFields } from '../_shared/github-delivery-log.ts';
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { finalizeFixClosedUnmerged, finalizeFixMerge, holdReportsFoldedLate } from '../_shared/fix-merge.ts';
@@ -2483,6 +2484,9 @@ app.post('/webhooks-github-indexer', async (c) => {
   }
   const event = c.req.header('X-GitHub-Event') ?? 'unknown';
   const deliveryId = auditDeliveryId ?? crypto.randomUUID();
+  // Release 8: one line per verified delivery (event, action, delivery id; no payload), so which
+  // events GitHub sends is answered from function_logs, msg "github delivery".
+  log.info('github delivery', deliveryLogFields(event, auditDeliveryId, raw));
 
   // Resolve the audit row now: it tracks the security gate (signature +
   // replay + rate limit), which has passed. Downstream business-logic
