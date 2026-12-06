@@ -16,7 +16,7 @@
  *            Layout shows on an empty page.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Drawer } from '../Drawer'
 import { relatedPageLinks } from './page-help'
@@ -118,8 +118,37 @@ export interface PageHelpContent {
   howToUse?: string
 }
 
+/**
+ * Inside the help panel: one surface, no box in a box (owner 2026-12-06, overlays). A guide or
+ * section rendered here draws as plain headed text.
+ */
+export const InHelpPanelContext = createContext(false)
+
 /** @public The "What it is / When to use it / How to use it" body. */
-export function PageHelpSections({ whatIsIt, useCases, howToUse, columns = 1 }: PageHelpContent & { columns?: 1 | 2 }) {
+export function PageHelpSections({ whatIsIt, useCases, howToUse, columns = 1, plain = false }: PageHelpContent & { columns?: 1 | 2; plain?: boolean }) {
+  if (plain) {
+    const H = ({ children }: { children: ReactNode }) => <h3 className="mb-1 text-xs font-semibold text-fg">{children}</h3>
+    return (
+      <div className="space-y-4">
+        <section>
+          <H>What it is</H>
+          <HelpRichText text={whatIsIt} />
+        </section>
+        {useCases && useCases.length > 0 ? (
+          <section>
+            <H>When to use it</H>
+            <HelpBulletList items={useCases} />
+          </section>
+        ) : null}
+        {howToUse ? (
+          <section>
+            <H>How to use it</H>
+            <HelpRichText text={howToUse} />
+          </section>
+        ) : null}
+      </div>
+    )
+  }
   return (
     <div className={`grid w-full min-w-0 grid-cols-1 gap-2.5 ${columns === 2 ? 'md:grid-cols-2' : ''}`}>
       <HelpSection tone="info" title="What it is" className={columns === 2 ? 'md:col-span-2' : ''}>
@@ -209,9 +238,11 @@ export function PageHelpPopover({
         {!read ? <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-brand" /> : null}
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title={content.title} ariaLabel="How this page works" dimmed={false}>
-        <div className="space-y-4 text-xs text-fg-secondary text-pretty" data-testid="page-help-panel">
-          <PageHelpSections {...content} />
-          {extra ? <div data-testid="page-help-panel-guide">{extra}</div> : null}
+        <div className="space-y-5 px-4 py-4 text-xs text-fg-secondary text-pretty" data-testid="page-help-panel">
+          <InHelpPanelContext.Provider value>
+            <PageHelpSections {...content} plain />
+            {extra ? <div data-testid="page-help-panel-guide">{extra}</div> : null}
+          </InHelpPanelContext.Provider>
           {related.length > 0 ? (
             <section aria-label="Related pages" data-testid="page-help-related">
               <h3 className="mb-1.5 text-xs font-semibold text-fg">Related pages</h3>

@@ -149,3 +149,36 @@ describe('the help label on phones', () => {
     expect(label('How workers work').className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'sm:inline']))
   })
 })
+
+// Owner 2026-12-06 (overlays): one surface, no box in a box. Inside the open help panel nothing draws
+// a full border box: the sections and a page's guide are plain headed text.
+describe('the help panel is one surface', () => {
+  const boxes = (root: Element) =>
+    [...root.querySelectorAll('*')].filter((el) => (el.getAttribute('class') ?? '').split(/\s+/).some((t) => /^border(-2)?$/.test(t))).map((el) => el.getAttribute('class'))
+
+  it('draws no bordered box for the sections or a guide', async () => {
+    const { FeatureExplainPanel } = await import('../FeatureExplainPanel')
+    await render(
+      createElement(PageHelpPopover, {
+        title: 'T',
+        whatIsIt: 'W',
+        useCases: ['U'],
+        howToUse: 'H',
+        extra: createElement(FeatureExplainPanel, { title: 'How to run a skill on a bug', summary: 'S' }, createElement('p', null, 'Body')),
+      }),
+      '/skills',
+    )
+    await act(async () => trigger().click())
+    const panel = document.querySelector('[data-testid="page-help-panel"]')!
+    expect(panel.textContent).toContain('How to run a skill on a bug')
+    expect(panel.querySelector('details')).toBeNull()
+    expect(boxes(panel)).toEqual([])
+  })
+
+  it('the /skills guide is plain inside the panel', async () => {
+    const { SkillsPipelineGuide } = await import('../skills/SkillsPipelineGuide')
+    const { InHelpPanelContext } = await import('./help-popover')
+    await render(createElement(InHelpPanelContext.Provider, { value: true }, createElement(SkillsPipelineGuide, {})), '/skills')
+    expect(boxes(container)).toEqual([])
+  })
+})
