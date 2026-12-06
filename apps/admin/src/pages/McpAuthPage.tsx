@@ -290,7 +290,8 @@ export function McpAuthPage() {
         <XCircleIcon />
         <h1 className="text-xl font-semibold text-fg">Access denied</h1>
         <p className="max-w-sm text-sm text-fg-muted">
-          The MCP client was not connected. You can close this tab. Retry the login from your client if this was a mistake.
+          {/* The status line above already says it was not connected and how to retry (said once, 2026-12-06). */}
+          You can close this tab.
         </p>
       </div>
     )
