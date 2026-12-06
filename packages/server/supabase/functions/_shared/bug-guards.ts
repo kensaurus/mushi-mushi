@@ -150,6 +150,38 @@ export interface GuardPrFile {
   patch: string | null
   status?: string
   previous_filename?: string | null
+  /** Lines added plus removed, as GitHub counts them; 0 for a rename with no edit. Absent = unknown. */
+  changes?: number | null
+}
+
+/** One assertion line, comparable across re-indenting: its code with every whitespace removed. */
+function assertionKey(line: string): string | null {
+  const c = code(line)
+  return ASSERTION.test(c) ? c.replace(/\s+/g, '') : null
+}
+
+/**
+ * Assertions a patch really changed: removed ones whose text (whitespace aside) is not added back, and
+ * added ones that were not there before, matched as multisets so a moved or re-indented block nets 0.
+ * @internal Exported for unit tests.
+ */
+export function assertionChanges(removed: readonly string[], added: readonly string[]): { gone: number; fresh: number } {
+  const pool = new Map<string, number>()
+  for (const l of added) {
+    const k = assertionKey(l)
+    if (k) pool.set(k, (pool.get(k) ?? 0) + 1)
+  }
+  let gone = 0
+  for (const l of removed) {
+    const k = assertionKey(l)
+    if (!k) continue
+    const n = pool.get(k) ?? 0
+    if (n > 0) pool.set(k, n - 1)
+    else gone++
+  }
+  let fresh = 0
+  for (const n of pool.values()) fresh += n
+  return { gone, fresh }
 }
 
 export type GuardHitKind = 'deleted' | 'skipped' | 'assertions_removed' | 'assertions_changed' | 'marker_removed'
@@ -226,6 +258,8 @@ export function scanGuards(files: readonly GuardPrFile[], guards: readonly LiveG
       for (const g of owned) renamed.push({ guardId: g.id, from: f.previous_filename, to: f.filename })
     }
     if (f.patch === null) {
+      // A pure `git mv` has no patch at all: GitHub reports 0 changed lines. Moved unchanged, so followed.
+      if (f.status === 'renamed' && f.changes === 0) continue
       unread.push(f.filename)
       continue
     }
@@ -235,8 +269,9 @@ export function scanGuards(files: readonly GuardPrFile[], guards: readonly LiveG
       const marker = SKIP_MARKERS.find((m) => m.re.test(c))
       if (marker) hits.push({ rule: 'bug-guard', kind: 'skipped', guardId: first.id, reportId: first.reportId, file: f.filename, line: a.n, text: a.text.trim().slice(0, 160), message: `It ${marker.words} in ${f.filename}, which guards ${who}: a guard that does not run cannot catch the bug.` })
     }
-    const minus = removed.filter((l) => ASSERTION.test(code(l))).length
-    const plus = added.filter((a) => ASSERTION.test(code(a.text))).length
+    // Compare assertions by their text with all whitespace removed: re-indenting or moving a block is
+    // not a change (pipeline-rethink review). Only assertions that are gone, or new, count.
+    const { gone: minus, fresh: plus } = assertionChanges(removed, added.map((a) => a.text))
     if (minus > plus) {
       hits.push({ rule: 'bug-guard', kind: 'assertions_removed', guardId: first.id, reportId: first.reportId, file: f.filename, line: 0, text: `${minus} assertion lines removed, ${plus} added`, message: `It removes ${minus - plus} assertion ${minus - plus === 1 ? 'line' : 'lines'} from ${f.filename}, which guards ${who}.` })
     } else if (opts.agentPr && minus > 0) {
@@ -274,7 +309,8 @@ export interface GuardsItem {
   label: string
   detail: string
   hits?: GuardHit[]
-  evidence?: { notes?: GuardHit[]; renamed?: GuardRename[]; guardIds?: string[] }
+  /** `agentPr` is kept so a later re-check without the branch (the sweep) decides the same way. */
+  evidence?: { notes?: GuardHit[]; renamed?: GuardRename[]; guardIds?: string[]; agentPr?: boolean }
 }
 
 /**
@@ -286,6 +322,7 @@ export function guardsItem(files: readonly GuardPrFile[], guards: readonly LiveG
   if (guards.length === 0) return { status: 'not_needed', label: 'Bug guards: none yet', detail: 'This repository has no test proven to guard a fixed bug yet.' }
   const scan = scanGuards(files, guards, opts)
   const evidence = {
+    agentPr: opts.agentPr,
     ...(scan.renamed.length > 0 ? { renamed: scan.renamed.slice(0, 40) } : {}),
     ...(scan.touched > 0 ? { guardIds: [...new Set([...scan.hits.map((h) => h.guardId), ...scan.renamed.map((r) => r.guardId)])].slice(0, 40) } : {}),
   }
@@ -298,7 +335,7 @@ export function guardsItem(files: readonly GuardPrFile[], guards: readonly LiveG
       return {
         status: 'fail',
         label: `Bug guards: ${scan.hits.length} weakened`,
-        detail: `${first.message} (${where})${more} A coding agent never weakens a bug guard; a person decides.`,
+        detail: `${first.message} (${where})${more} A coding agent never weakens a bug guard; a person decides. Guards are tracked per test file.`,
         hits: scan.hits.slice(0, 40),
         evidence,
       }
@@ -325,6 +362,8 @@ export interface GuardMergeChange {
   moves: GuardRename[]
   /** Guards whose file the merged pull request deleted: retired with the reason. */
   retire: Array<{ guardId: string; reason: string }>
+  /** Held guards a person overrode (skipped or edited, not deleted): kept, marked lax_suspect so they stay visible. */
+  lax: Array<{ guardId: string; reason: string }>
 }
 
 /**
@@ -337,7 +376,7 @@ export function guardChangesOnMerge(
   /** The person's override reason when the held check was overridden (ADR 0129 §2); null otherwise. */
   overrideReason: string | null = null,
 ): GuardMergeChange {
-  const out: GuardMergeChange = { moves: [], retire: [] }
+  const out: GuardMergeChange = { moves: [], retire: [], lax: [] }
   if (!item) return out
   const ev = (item.evidence && typeof item.evidence === 'object' ? item.evidence : {}) as { notes?: unknown; renamed?: unknown }
   for (const r of Array.isArray(ev.renamed) ? (ev.renamed as GuardRename[]) : []) {
@@ -354,10 +393,18 @@ export function guardChangesOnMerge(
   for (const h of [...held, ...noted]) {
     if (h && h.kind === 'deleted' && typeof h.guardId === 'string') retire(h.guardId, `deleted in #${prNumber}${overrideReason ? `: ${overrideReason}` : ''}`)
   }
-  // A held guard that a person let through by overriding the check: it no longer guards what it did.
+  // A held guard a person let through by overriding the check, still in the repo (skipped or edited):
+  // an override often answers a false hold (a rename, a reformat), so the guard is kept, marked
+  // lax_suspect to stay visible. Only "Feature removed" (the retire route) or a deletion retires one
+  // (pipeline-rethink review, the lead's "Feature removed" rule).
   const reason = overrideReason?.trim()
   if (reason) {
-    for (const h of held) if (h && typeof h.guardId === 'string') retire(h.guardId, `override in #${prNumber}: ${reason}`)
+    const laxSeen = new Set<string>()
+    for (const h of held) {
+      if (!h || typeof h.guardId !== 'string' || seen.has(h.guardId) || laxSeen.has(h.guardId)) continue
+      laxSeen.add(h.guardId)
+      out.lax.push({ guardId: h.guardId, reason: `override in #${prNumber}: ${reason}`.slice(0, 500) })
+    }
   }
   return out
 }

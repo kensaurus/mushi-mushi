@@ -58,6 +58,8 @@ export interface PrCheckFile {
   head: string | null
   /** The path before a rename (GitHub's previous_filename); bug guards follow it (ADR 0129). */
   previous_filename?: string | null
+  /** Lines added plus removed, as GitHub counts them (0 for a pure rename, which has no patch). */
+  changes?: number | null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

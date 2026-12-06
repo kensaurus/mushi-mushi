@@ -86,11 +86,13 @@ A new item, `guards`, intersects the pull request's files with the repo's active
 
 It finds:
 - **a guard's file is deleted.** A rename (`status: renamed`, `previous_filename`) is followed, not held,
-  and the registry path moves when the pull request merges;
+  and the registry path moves when the pull request merges. A pure rename has no patch (0 changed
+  lines) and is followed too; a rename with edits GitHub did not send stays Not checked;
 - **a skip, focus, `fixme` or `todo` marker is added** in a guard's file;
-- **assertions are removed.** For any pull request, more assertion lines are removed than added in a
-  guard's file. For a pull request a Mushi fix opened, **any changed assertion line** in a guard's file
-  holds, because changing an expected value nets zero;
+- **assertions are removed.** Assertions are compared with whitespace removed, as multisets, so
+  re-indenting or moving a block changes none. For any pull request, more assertions gone than new in a
+  guard's file is a finding. For an agent's pull request, **any assertion gone** (changed) is one,
+  because changing an expected value nets zero;
 - **the marker is removed** while the test stays.
 
 Who opened the pull request decides what a finding does (lead, 2026-12-07; the 0127 §2 split):
@@ -101,8 +103,10 @@ Who opened the pull request decides what a finding does (lead, 2026-12-07; the 0
   - People delete tests for good reasons: DC2 deleted 7 tests along with their dead features, all
     legitimate.
 
-A person can retire a guard instead of being held or noted: **"Feature removed"**, or an owner's override
-of a hold (the existing override flow). Either one:
+A person retires a guard with **"Feature removed"** (with a reason), or by deleting its file in a pull
+request that merges. An owner's override of a hold does not retire a guard that is still in the repo: an
+override often answers a false hold (a rename, a reformat), so the guard stays and is marked `lax_suspect`
+to look at again (pipeline-rethink review, 2026-12-07). Retiring:
 - needs a reason;
 - sets `retired_at`, `retired_reason` and `retired_by_pr`;
 - shows the guard under "Guards removed" in the console.
@@ -111,7 +115,9 @@ A guard is never left dangling. When a person's pull request that deleted a guar
 retirement, the guard is retired with the reason "deleted in #N" and counted, so the console still
 shows it.
 
-The item is the twelfth, the most a check stores (0127 Consequences). Test paths come from one shared
+Guards are tracked per test file in release 12 (`test_name` is empty until the verify action reports
+names): a skip or a removed assertion anywhere in a guard's file counts, and the re-sample's precision
+numbers include that. The item is the twelfth, the most a check stores (0127 Consequences). Test paths come from one shared
 rule (`_shared/test-paths.ts`), mirrored in `verify.mjs` with a parity test, and Dart (`_test.dart`)
 is added.
 

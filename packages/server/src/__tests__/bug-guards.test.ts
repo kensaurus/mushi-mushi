@@ -117,12 +117,19 @@ describe('guardsItem: Mushi check on a guard', () => {
     expect(guardsItem(f, guards, { agentPr: true }).hits?.[0]).toMatchObject({ kind: 'marker_removed', guardId: 'g1' })
   })
 
-  it('a rename is followed, not held', () => {
-    const item = guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: null }], guards, { agentPr: true })
-    expect(item.status).toBe('not_checked')
-    const clean = guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: '' }], guards, { agentPr: true })
-    expect(clean.status).toBe('pass')
-    expect(clean.evidence?.renamed).toEqual([{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }])
+  it('a pure rename (GitHub sends no patch, 0 changes) is followed, not held and not "not checked"', () => {
+    const moved = guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: null, changes: 0 }], guards, { agentPr: true })
+    expect(moved.status).toBe('pass')
+    expect(moved.evidence?.renamed).toEqual([{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }])
+    // A rename with edits GitHub did not send stays Not checked: Mushi did not read the edits.
+    expect(guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: null, changes: 12 }], guards, { agentPr: true }).status).toBe('not_checked')
+    // A changes count GitHub did not give is unknown, never 0.
+    expect(guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: null }], guards, { agentPr: true }).status).toBe('not_checked')
+  })
+
+  it('an agent re-indenting or moving a guard block changes no assertion (kept)', () => {
+    const f = [{ filename: 'src/draft.test.ts', status: 'modified', patch: patchOf(['  expect(draft).toBe("kept")', '  expect(sheet.open).toBe(false)'], ['    expect(sheet.open).toBe(false)', '    expect(draft).toBe("kept")']) }]
+    expect(guardsItem(f, guards, { agentPr: true })).toMatchObject({ status: 'pass', label: 'Bug guards: kept' })
   })
 
   it('untouched guards and a repo with none are not needed', () => {
@@ -141,16 +148,18 @@ describe('guardChangesOnMerge', () => {
     const asNote = guardsItem([{ filename: 'src/draft.test.ts', patch: null, status: 'removed' }], guards, { agentPr: false })
     expect(guardChangesOnMerge(asNote, 42).retire).toEqual([{ guardId: 'g1', reason: 'deleted in #42' }])
     const renamed = guardsItem([{ filename: 'tests/draft.test.ts', previous_filename: 'src/draft.test.ts', status: 'renamed', patch: '' }], guards, { agentPr: false })
-    expect(guardChangesOnMerge(renamed, 7)).toEqual({ moves: [{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }], retire: [] })
-    expect(guardChangesOnMerge(null, 1)).toEqual({ moves: [], retire: [] })
+    expect(guardChangesOnMerge(renamed, 7)).toEqual({ moves: [{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }], retire: [], lax: [] })
+    expect(guardChangesOnMerge(null, 1)).toEqual({ moves: [], retire: [], lax: [] })
   })
 
-  it('an overridden hold retires every held guard with the reason; notes alone retire only deletions', () => {
+  it('an override keeps a skipped or edited guard (marked lax to look at again); only a deletion retires', () => {
     const held = guardsItem([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["test.skip('pays')"]) }], guards, { agentPr: true })
-    expect(guardChangesOnMerge(held, 9, 'checkout flow replaced').retire).toEqual([{ guardId: 'g2', reason: 'override in #9: checkout flow replaced' }])
-    expect(guardChangesOnMerge(held, 9, null).retire).toEqual([])
+    expect(guardChangesOnMerge(held, 9, 'harmless rename of a helper')).toEqual({ moves: [], retire: [], lax: [{ guardId: 'g2', reason: 'override in #9: harmless rename of a helper' }] })
+    expect(guardChangesOnMerge(held, 9, null)).toEqual({ moves: [], retire: [], lax: [] })
     const note = guardsItem([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["test.skip('pays')"]) }], guards, { agentPr: false })
-    expect(guardChangesOnMerge(note, 9, 'whatever').retire).toEqual([])
+    expect(guardChangesOnMerge(note, 9, 'whatever')).toEqual({ moves: [], retire: [], lax: [] })
+    const deleted = guardsItem([{ filename: 'e2e/checkout.spec.ts', status: 'removed', patch: null }], guards, { agentPr: true })
+    expect(guardChangesOnMerge(deleted, 9, 'old checkout gone')).toEqual({ moves: [], retire: [{ guardId: 'g2', reason: 'deleted in #9: old checkout gone' }], lax: [] })
   })
 })
 

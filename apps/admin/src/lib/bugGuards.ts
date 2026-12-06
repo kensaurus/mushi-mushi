@@ -57,6 +57,6 @@ export function guardsHeadline(c: GuardCoverage, days: number): string {
 export function guardLine(g: GuardRow): string {
   const proof = g.reasonChecked ? 'proven by an assertion' : 'proven by exit code only'
   if (g.state === 'retired') return `Was guarded by ${g.testPath}. Removed: ${g.retiredReason ?? 'no reason given'}.`
-  if (g.state === 'lax_suspect') return `Guarded by ${g.testPath} (${proof} on ${g.proofHeadSha.slice(0, 7)}), but the bug came back while it existed: the test looks too lax.`
+  if (g.state === 'lax_suspect') return `Guarded by ${g.testPath} (${proof} on ${g.proofHeadSha.slice(0, 7)}), but it may no longer catch the bug: it came back while the test existed, or a change to the test was let through. Look at it again.`
   return `Guarded by ${g.testPath}, ${proof} on ${g.proofHeadSha.slice(0, 7)}.`
 }

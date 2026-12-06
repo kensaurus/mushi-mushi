@@ -77,7 +77,7 @@ describe('words', () => {
     expect(guardsHeadline(summary().coverage, 90)).toBe('3 of 5 fixed bugs in 90 days are guarded by a test.')
     expect(guardsHeadline({ ...summary().coverage, shipped: 0, guarded: 0 }, 90)).toContain('No fix shipped')
     expect(guardLine(row())).toBe('Guarded by src/draft.test.ts, proven by an assertion on bbbbbbb.')
-    expect(guardLine(row({ state: 'lax_suspect', reasonChecked: false }))).toContain('looks too lax')
+    expect(guardLine(row({ state: 'lax_suspect', reasonChecked: false }))).toContain('may no longer catch the bug')
     expect(guardLine(row({ state: 'retired', retiredReason: 'gone' }))).toBe('Was guarded by src/draft.test.ts. Removed: gone.')
   })
 })
@@ -89,7 +89,7 @@ describe('BugGuardsTile', () => {
     const text = host.textContent ?? ''
     expect(text).toContain('3 of 5 fixed bugs in 90 days are guarded by a test.')
     expect(text).toContain('2 proven by an assertion · 1 by exit code only · 2 with no test')
-    expect(text).toContain('1 guard looks too lax')
+    expect(text).toContain('1 guard to look at again')
     expect(text).toContain('Feature removed: old checkout')
   })
 

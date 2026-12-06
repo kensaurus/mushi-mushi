@@ -90,7 +90,7 @@ describe('applyGuardMerge and retireGuard', () => {
         checks: [{ id: 'guards', status: 'pass', evidence: { renamed: [{ guardId: 'g1', from: 'src/draft.test.ts', to: 'tests/draft.test.ts' }], notes: [{ kind: 'deleted', guardId: 'g2', reportId: R, file: 'e2e/pay.spec.ts' }] } }],
       }],
     })
-    expect(await applyGuardMerge(db as never, { projectId: P, repo: 'acme/web', prNumber: 12, headSha: 'ddddddd4' })).toEqual({ moved: 1, retired: 1 })
+    expect(await applyGuardMerge(db as never, { projectId: P, repo: 'acme/web', prNumber: 12, headSha: 'ddddddd4' })).toEqual({ moved: 1, retired: 1, lax: 0 })
     const [g1, g2] = db.table('bug_guards')
     expect(g1).toMatchObject({ test_path: 'tests/draft.test.ts', state: 'active' })
     expect(g2).toMatchObject({ state: 'retired', retired_reason: 'deleted in #12', retired_by_pr: 12 })

@@ -45,7 +45,7 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
       )}
       {data.lax.length > 0 && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm">{data.lax.length} {data.lax.length === 1 ? 'guard looks' : 'guards look'} too lax: the bug came back while {data.lax.length === 1 ? 'it' : 'they'} existed</summary>
+          <summary className="cursor-pointer text-sm">{data.lax.length} {data.lax.length === 1 ? 'guard' : 'guards'} to look at again: the bug came back while guarded, or a change to the test was let through</summary>
           <ul className="mt-2 space-y-1 text-xs">
             {data.lax.map((g) => (
               <li key={g.id}>

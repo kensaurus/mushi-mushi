@@ -39,15 +39,15 @@ const COMPARE_FILE_CAP = 300
  */
 export function filesFromCompare(
   body: unknown,
-): { files: Array<{ filename: string; status: string; patch: string | null; previous_filename?: string | null }>; complete: boolean; headDate?: string } | null {
+): { files: Array<{ filename: string; status: string; patch: string | null; previous_filename?: string | null; changes?: number | null }>; complete: boolean; headDate?: string } | null {
   const files = (body as { files?: unknown } | null)?.files
   if (!Array.isArray(files) || files.length >= COMPARE_FILE_CAP) return null
   const headDate = headCommitDate(body)
   return {
     ...(headDate ? { headDate } : {}),
     files: files
-      .filter((f): f is { filename: string; status?: string; patch?: string; previous_filename?: string } => typeof (f as { filename?: unknown })?.filename === 'string')
-      .map((f) => ({ filename: f.filename, status: typeof f.status === 'string' ? f.status : 'modified', patch: typeof f.patch === 'string' ? f.patch : null, ...(typeof f.previous_filename === 'string' ? { previous_filename: f.previous_filename } : {}) })),
+      .filter((f): f is { filename: string; status?: string; patch?: string; previous_filename?: string; changes?: number } => typeof (f as { filename?: unknown })?.filename === 'string')
+      .map((f) => ({ filename: f.filename, status: typeof f.status === 'string' ? f.status : 'modified', patch: typeof f.patch === 'string' ? f.patch : null, ...(typeof f.previous_filename === 'string' ? { previous_filename: f.previous_filename } : {}), ...(typeof f.changes === 'number' ? { changes: f.changes } : {}) })),
     complete: true,
   }
 }
@@ -85,7 +85,7 @@ export function liveGithub(): PrCheckGithub {
       }
       // 30 pages = GitHub's own cap of 3,000 files on this list.
       const r = await fetchPullRequestFiles(token, splitRepo(repo), prNumber, { maxPages: 30 })
-      return r ? { files: r.files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previousFilename ? { previous_filename: f.previousFilename } : {}) })), complete: r.complete } : null
+      return r ? { files: r.files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previousFilename ? { previous_filename: f.previousFilename } : {}), changes: f.additions + f.deletions })), complete: r.complete } : null
     },
     async readFile(token, repo, path, sha) {
       const url = `${API}/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`

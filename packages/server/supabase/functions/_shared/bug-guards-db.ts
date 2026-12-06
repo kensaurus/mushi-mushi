@@ -207,8 +207,8 @@ export async function loadLiveGuards(db: SupabaseClient, projectId: string, repo
 export async function applyGuardMerge(
   db: SupabaseClient,
   input: { projectId: string; repo: string; prNumber: number; headSha: string },
-): Promise<{ moved: number; retired: number }> {
-  const out = { moved: 0, retired: 0 }
+): Promise<{ moved: number; retired: number; lax: number }> {
+  const out = { moved: 0, retired: 0, lax: 0 }
   try {
     const { data, error } = await db
       .from('pr_checks')
@@ -238,6 +238,18 @@ export async function applyGuardMerge(
     }
     for (const r of change.retire) {
       out.retired += await retireGuard(db, { projectId: input.projectId, guardId: r.guardId, reason: r.reason, prNumber: input.prNumber })
+    }
+    // An overridden hold on a guard still in the repo: kept, and marked so a person can look again.
+    if (change.lax.length > 0) {
+      const { data: marked, error: lErr } = await db
+        .from('bug_guards')
+        .update({ state: 'lax_suspect', lax_at: now, updated_at: now })
+        .in('id', change.lax.map((l) => l.guardId))
+        .eq('project_id', input.projectId)
+        .eq('state', 'active')
+        .select('id')
+      if (lErr) log.warn('Marking overridden guards failed', { pr: input.prNumber, err: lErr.message })
+      else out.lax += (marked ?? []).length
     }
   } catch (err) {
     log.warn('Applying a merge to bug guards failed', { projectId: input.projectId, pr: input.prNumber, err: String(err) })

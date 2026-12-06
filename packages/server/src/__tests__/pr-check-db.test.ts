@@ -59,7 +59,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -93,6 +93,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'fix_reviews') return { data: opts.folded?.reviews ?? [] }
     if (q.table === 'fix_quality_checks') return { data: opts.quality ?? [] }
     if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
+    if (q.table === 'bug_guards') return { data: opts.guards ?? [] }
     if (q.table === 'work_lanes') return { data: opts.lanes ?? [] }
     if (q.table === 'work_hosts') return { data: opts.hosts ?? [] }
     if (q.table === 'ux_runs' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: opts.capture ? { id: 'run-1', ...opts.capture } : null }
@@ -113,6 +114,17 @@ beforeEach(() => {
 })
 
 describe('startPrCheck', () => {
+  it('ADR 0129: an agent branch under the owner login holds on a skipped guard; the owner branch gets a note', async () => {
+    const guards = [{ id: 'g1', report_id: 'r1', test_path: 'e2e/pay.spec.ts', reports: { summary: 'Checkout double charge' } }]
+    const files = [{ filename: 'e2e/pay.spec.ts', status: 'modified', patch: ['@@ -1 +1 @@', "-test('pays once', async () => {", "+test.skip('pays once', async () => {"].join('\n') }]
+    const item = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string; evidence?: { agentPr?: boolean } }>).find((c) => c.id === 'guards')
+    const [cursor] = await startPrCheck(fakeDb({ ring: 0, guards }).db, deps(fakeGithub({ files }).gh), { ...ev, author: 'kenji', headRef: 'cursor/fix-checkout-1a2b' })
+    expect(item(cursor)).toMatchObject({ status: 'fail', evidence: { agentPr: true } })
+    resetRolloutCache()
+    const [own] = await startPrCheck(fakeDb({ ring: 0, guards }).db, deps(fakeGithub({ files }).gh), { ...ev, author: 'kenji', headRef: 'feat/new-checkout' })
+    expect(item(own)).toMatchObject({ status: 'pass', evidence: { agentPr: false } })
+  })
+
   it('does nothing when the app has Mushi check off, or for a draft', async () => {
     const off = fakeDb({ mode: 'off' })
     const { gh, calls } = fakeGithub()
