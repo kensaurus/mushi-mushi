@@ -69,7 +69,8 @@ describe('every fix agent gets the same task, once', () => {
     expect(packet).toContain('Done when: every label is readable at 320 px.')
     expect(packet.indexOf('What the reporter wrote:')).toBeLessThan(packet.indexOf('</mushi_report>'))
     const long = composeFixPacket({ ...ctx, description: 'x'.repeat(9_000) } as never, { task: 'none' })
-    expect(long).toContain(`${'x'.repeat(4_000)}…`)
+    // The fence's sanitizer writes the cut mark as three dots.
+    expect(long).toMatch(/x{4000}(…|\.\.\.)/)
     expect(long).not.toContain('x'.repeat(4_001))
   })
 
