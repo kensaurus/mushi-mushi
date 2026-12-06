@@ -112,6 +112,7 @@ import { denyViewerWrite } from '../viewer-gate.ts';
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts';
 import { hostOnline } from '../../_shared/work-lanes.ts';
 import { mapWithConcurrency } from '../../_shared/concurrency.ts';
+import { buildStations } from '../../_shared/project-home.ts';
 
 const plog = log.child('pipeline-routes');
 
@@ -939,7 +940,19 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     if ('denied' in scope) return scope.denied;
     if (scope.ids.length === 0) return c.json({ ok: true, data: { generatedAt: deps.now().toISOString(), projects: [], stages: [], dispatchers: [], trains: [], intake: null, ciReadable: true } });
     try {
-      return c.json({ ok: true, data: await readPipeline(db, scope.ids, deps.now()) });
+      // F4: the release stations come from Home's rule (buildStations), so Fixes and Home agree: an
+      // app with no live site (projects.no_live_site, J7) never waits for a deploy. All apps count as
+      // "no live site" only when every app in scope says so. Its own read, so the route still answers
+      // while the column is not there yet (code before migration 20261207200000).
+      const noLiveSiteP = Promise.resolve(db.from('projects').select('id, no_live_site').in('id', scope.ids)).then(
+        (r) => {
+          const rows = (r.data ?? []) as Array<{ no_live_site?: boolean | null }>;
+          return !r.error && rows.length === scope.ids.length && rows.every((p) => p.no_live_site === true);
+        },
+        () => false,
+      );
+      const [data, noLiveSite] = await Promise.all([readPipeline(db, scope.ids, deps.now()), noLiveSiteP]);
+      return c.json({ ok: true, data: { ...data, noLiveSite, stations: buildStations(data.stages, { noLiveSite }) } });
     } catch (err) {
       return dbError(c, { message: err instanceof Error ? err.message : String(err) });
     }
