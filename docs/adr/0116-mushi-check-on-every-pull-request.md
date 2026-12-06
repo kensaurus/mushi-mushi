@@ -258,3 +258,88 @@ Rejected:
   installs and AI spend on the owner's worker.
 - Reading the new policy columns with the gate's own: a function deployed
   before their migration would read none and turn the fix gate off.
+
+## Notes: Block promotion, 2026-12-06
+
+Measured on production after release 8 (read-only, 2026-12-06 11:30 UTC).
+Every app that has Mushi check on is in Report only (`warn`) and ring 0.
+
+| App | Checks done | Posted / errors | Holds | Overrides | Blocking Not checked after the setup-gap change | Serve command | Required in ruleset |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| mushi-mushi | 64 | 64 / 0 | 21 | 0 | 12 (19%) | no | no |
+| yen-yen | 15 | 15 / 0 | 9 | 0 | 10 (67%) | yes | no |
+| Solo Boss | 15 | 15 / 0 | 7 | 3 | 1 (7%) | no | no |
+| Cheezu | 10 | 10 / 0 | 7 | 1 | 6 (60%) | no | no |
+| tsumagoi | 9 | 9 / 0 | 4 | 1 | 1 (11%) | no | no |
+| glot.it | 8 | 8 / 0 | 4 | 1 | 0 | no | no |
+| the-wanting-mind | 6 | 6 / 0 | 2 | 0 | 1 (17%) | no | no |
+| lets-talk | 3 | 3 / 0 | 1 | 0 | 0 | no | no |
+
+Screens were compared on none of the 57 screen changes. Since release 7.2
+(44 checks) 18 still held (41%).
+
+Promotion to Block, per app, needs all of:
+(a) the check posts on at least 10 pull requests in a row;
+(b) "Mushi check" is required in the repo's ruleset, pinned to the Mushi app,
+    for at least 72 hours;
+(c) no false holds: every override in the window has a person's reason that
+    does not say the rule was wrong (until a "false hold" mark exists, the
+    lead reviews each override);
+(d) blocking Not checked on at most 10% of posts;
+(e) mushi-mushi first, then apps by pull request volume.
+
+Lead decisions (2026-12-06):
+1. No promotion by 2026-12-13 unless (a) to (e) hold (owner's sieve rule).
+2. The four false holds the overrides showed were already fixed by
+   release 7.2: a stale base (Cheezu #433, compare base...head), content facts
+   on a date stamp or a code import (Solo Boss #1442), a screen-reader name
+   replaced by visible text (tsumagoi #1517), and an override that carries to
+   a new head with identical findings (`override_carry_forward`).
+3. A setup gap is not a finding. With no serve command, or no recent Security
+   scan on a permission change, that item is an advisory Not checked that
+   says why and links to the setup step (`setup_gap_off_pr`). It never reads
+   OK and counts in the app's screens and policies coverage, which the console
+   shows. This narrows the rejection of "Not checked as neutral" above to
+   setup gaps only: a capture that failed or timed out, a fork, a scan that
+   could not be read and an incomplete file list still block.
+4. Hold precision is measured by an independent sample of 40 holds,
+   classified by an agent that had not seen these findings. It is labelled
+   "agent sample, not human"; the owner can add a human sample.
+5. After 2 to 4 are live, mushi-mushi's ruleset requires Mushi check and the
+   72-hour clock starts.
+
+Hold sample, 2026-12-06 (agent sample, not human): 40 holds, 71 held items,
+read against each pull request's real change. Precision by item, each pull
+request and item counted once:
+
+| Item | Right / wrong | Precision |
+| --- | --- | --- |
+| CI and workflows | 11 / 0 | 100% (by its own rule) |
+| Folded fixes | 8 / 0 | 100% |
+| Content facts | 10 / 9 | 53% |
+| Design rules | 0 / 8 | 0% |
+| Destructive actions | 0 / 2 | 0% |
+| Easy to understand | 0 / 1 | 0% |
+
+What was wrong: content facts read comments, class and style strings,
+arithmetic, link-only edits, moved and vendored code as facts, and paired
+unrelated lines; the colour rule matched issue numbers, comments and a
+colour already on the line; the screen-reader rule missed deleted elements
+and names moved into a child component; the focus rule fired on an element
+no keyboard can focus; the destructive rule read SQL-detecting patterns as
+SQL builders; one pull request's holds came from a stale base (fixed in
+release 7).
+
+Lead decisions on the sample (2026-12-06):
+6. Design rules, destructive actions and easy to understand are advisory
+   (`pr_check_rules_advisory`): shown, counted, never a hold, until each
+   rule's fix has a test built from a sampled false case and a new sample
+   shows it precise. A CI change that only moves pinned action SHAs is
+   advisory too; any other CI change still holds.
+7. Each wrong case above is fixed with a test from its real shape.
+8. After release 9, a fresh agent samples 40 new holds. Block stays off for
+   every app until the right rate is at least 90%.
+
+Found on the way: fix-together members had no regression-watch row (56 on
+2026-12-05), fixed with a backfill; and a lane past its stop time still
+counted as a worker capturing, which is why yen-yen's captures timed out.
