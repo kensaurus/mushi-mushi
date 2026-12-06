@@ -1093,10 +1093,10 @@ ${
             : ragSkipReasonMessage(ragResult.reason, ragResult.detail);
         // Since #474 the web search is opt-in; say so instead of failing
         // silently where it used to fill the gap.
-        const searchReason = webSearchOff ? `${codeReason} ${WEB_SEARCH_OFF_HINT}` : codeReason;
+        const reason = webSearchOff ? `${codeReason} ${WEB_SEARCH_OFF_HINT}` : codeReason;
         // UW-IDX: when the index covers only part of the repository, say so; that is usually why.
         const gap = await codeMapGapFor(db, dispatch.project_id);
-        const reason = gap ? `${searchReason} ${gap}` : searchReason;
+        const stored = gap ? `${reason} ${gap}` : reason;
         log.warn('Fix skipped: no grounding context available', {
           reportId: dispatch.report_id,
           codeFiles: codeFiles.length,
@@ -1120,7 +1120,7 @@ ${
             : 'no_relevant_code';
         await completeAttempt(db, fixAttemptId, {
           status: 'skipped_no_context',
-          error: reason,
+          error: stored,
           files_changed: [],
           failure_category: failureCategory,
         });
@@ -1128,11 +1128,11 @@ ${
           .from('fix_dispatch_jobs')
           .update({
             status: 'skipped',
-            error: reason,
+            error: stored,
             finished_at: new Date().toISOString(),
           })
           .eq('id', dispatch.id);
-        await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+        await stampReportAutofixBlocked(db, dispatch.report_id, stored);
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason, fixAttemptId }), {
           status: 200,
