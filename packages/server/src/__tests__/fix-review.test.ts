@@ -39,6 +39,7 @@ const CLEAN: AgentPrReviewRaw = {
   scope_creep: false,
   needs_human_decision: null,
   fixes_report: true,
+  members: [],
   risk: 'low',
   summary: 'Guards the null user before reading the plan.',
   verdict: 'merge',
@@ -488,5 +489,74 @@ describe('isReviewPending', () => {
     expect(isReviewPending({ status: 'running', verdict: 'merge', head_sha: 'h1' }, 'h1')).toBe(false)
     expect(isReviewPending({ status: 'completed', verdict: 'merge', head_sha: 'h0' }, 'h1')).toBe(false)
     expect(isReviewPending({ status: 'skipped', verdict: null, head_sha: null }, 'h1')).toBe(false)
+  })
+})
+
+// ADR 0111: a combined fix is one PR for several reports. Its review was judged against the
+// first report only, so the other reports' changes read as scope creep or "does not fix".
+describe('a combined fix is reviewed per report', () => {
+  const IDS = ['r-lead', 'r-two', 'r-three']
+  const ctx = { ...NO_CTX, memberReportIds: IDS }
+  const report = (summary: string) => ({ summary, description: `${summary}, seen on the settings page.`, category: 'bug', severity: 'medium', component: null, reproductionSteps: null, rootCause: null, suggestedFix: null })
+
+  it('the prompt carries every report, numbered, and asks for one result per report', () => {
+    const prompt = buildReviewPrompt({
+      ...baseInput(),
+      report: report('The save button stays disabled'),
+      otherReports: [report('The page title is cut off'), report('The help link opens a blank tab')],
+    })
+    expect(prompt).toContain('Report 1 of 3:')
+    expect(prompt).toContain('Report 3 of 3:')
+    expect(prompt).toContain('The help link opens a blank tab')
+    expect(prompt).toContain('one combined fix for the 3 numbered reports')
+    expect(prompt).not.toContain('against the bug report and return the review.')
+  })
+
+  it('a diff that fixes all three is a merge with no scope-creep hold, even if the model judged the lead alone', () => {
+    const raw: AgentPrReviewRaw = {
+      ...CLEAN,
+      fixes_report: false,
+      members: [1, 2, 3].map((report) => ({ report, outcome: 'fixed' as const, note: 'Addressed in the diff.' })),
+    }
+    const review = normalizeReview(raw, ctx)
+    expect(review.verdict).toBe('merge')
+    expect(review.fixes_report).toBe(true)
+    expect(review.scope_creep).toBe(false)
+    expect(review.members?.map((m) => [m.report_id, m.outcome])).toEqual([['r-lead', 'fixed'], ['r-two', 'fixed'], ['r-three', 'fixed']])
+    expect(review.rules_applied).toEqual([])
+  })
+
+  it('a report the diff does not touch is "not fixed" (answered or not), and sends the PR back, not to hold', () => {
+    const raw: AgentPrReviewRaw = {
+      ...CLEAN,
+      members: [
+        { report: 1, outcome: 'fixed', note: 'Fixed.' },
+        { report: 2, outcome: 'fixed', note: 'Fixed.' },
+      ],
+    }
+    const review = normalizeReview(raw, ctx)
+    expect(review.members?.[2]).toEqual({ report_id: 'r-three', outcome: 'not_fixed', note: 'The review gave no answer for this report.' })
+    expect(review.fixes_report).toBe(false)
+    expect(review.verdict).toBe('fix_first')
+    expect(review.rules_applied.join(' ')).toContain('report 3 of 3')
+  })
+
+  it('a report made worse holds; none fixed holds', () => {
+    const worse = normalizeReview({ ...CLEAN, members: [{ report: 1, outcome: 'fixed', note: '' }, { report: 2, outcome: 'regressed', note: 'Breaks the title.' }, { report: 3, outcome: 'fixed', note: '' }] }, ctx)
+    expect(worse.verdict).toBe('hold')
+    const none = normalizeReview({ ...CLEAN, members: [] }, ctx)
+    expect(none.verdict).toBe('hold')
+    expect(none.members?.every((m) => m.outcome === 'not_fixed')).toBe(true)
+  })
+
+  it('a single report keeps the old rule, and the comment and public shape list each report', () => {
+    expect(normalizeReview({ ...CLEAN, fixes_report: false }, NO_CTX).members).toBeNull()
+    const review = normalizeReview({ ...CLEAN, members: [{ report: 1, outcome: 'fixed', note: 'Fixed.' }, { report: 2, outcome: 'not_fixed', note: 'Untouched.' }, { report: 3, outcome: 'fixed', note: 'Fixed.' }] }, ctx)
+    const body = formatReviewComment(review, { model: 'claude-opus-5-5', headSha: 'abc1234', diff: { shownFiles: 2, totalFiles: 2, truncated: false }, reportUrl: null })
+    expect(body).toContain('| 2 of 3 reports |')
+    expect(body).toContain('2. Not fixed: Untouched.')
+    const pub = toPublicReview({ id: 'v1', fix_attempt_id: 'a1', status: 'completed', verdict: review.verdict, fixes_report: false, risk: 'low', findings: [], scope_creep: false, removes_behavior: [], needs_human_decision: null, summary: 's', rules_applied: [], members: review.members, skip_reason: null, error: null, head_sha: 'abc1234', diff_truncated: false, model: 'm', cost_usd: null, comment_url: null, reviewed_at: null, completed_at: null, queued_at: null, started_at: null } as FixReviewRow, 'abc1234')
+    expect(pub.members.map((m) => m.outcome)).toEqual(['fixed', 'not_fixed', 'fixed'])
+    expect(pub.untrustedFields).toContain('members')
   })
 })

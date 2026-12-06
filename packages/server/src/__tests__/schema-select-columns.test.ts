@@ -44,6 +44,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     migration: '20261207150000_work_host_unsandboxed_optin',
     columns: ['unsandboxed_decision', 'unsandboxed_reason', 'unsandboxed_decided_by', 'unsandboxed_decided_at'],
   },
+  fix_reviews: { migration: '20261207150200_fix_reviews_members', columns: ['members'] },
 }
 
 

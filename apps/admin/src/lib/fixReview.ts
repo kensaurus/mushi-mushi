@@ -35,6 +35,8 @@ export interface FixReview {
   scopeCreep: boolean | null
   removesBehavior: string[]
   needsHumanDecision: string | null
+  /** A combined fix: the review's result for each report, lead first (server 2026-12-06+). */
+  members?: Array<{ reportId: string; outcome: 'fixed' | 'not_fixed' | 'regressed'; note: string }>
   summary: string | null
   rulesApplied: string[]
   reason: string | null
