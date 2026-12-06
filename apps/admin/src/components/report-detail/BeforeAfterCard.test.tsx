@@ -56,6 +56,18 @@ describe('BeforeAfterCard', () => {
     expect(p.getAttribute('title')).toBe(LONG)
   })
 
+  // F3: the merge time, not when the agent finished and opened the PR.
+  it('a merged PR shows when it merged, not when it was opened', () => {
+    const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    const merged = {
+      ...report,
+      fix_attempts: [{ id: 'f1', pr_url: 'https://example.test/pr/51', pr_number: 51, pr_state: 'merged', agent: 'cursor_cloud', completed_at: ago(180), merged_at: ago(2), shipped_at: ago(2) }],
+    } as unknown as ReportDetail
+    const after = render(merged).querySelector('[data-testid="before-after-after"]')!.textContent ?? ''
+    expect(after).toMatch(/2 minutes ago/)
+    expect(after).not.toMatch(/3 hours ago/)
+  })
+
   it('still says what the fix changed and links its PR', () => {
     const after = render().querySelector('[data-testid="before-after-after"]')!
     expect(after.textContent).toContain('2 files changed, 12 lines — via mcp')
