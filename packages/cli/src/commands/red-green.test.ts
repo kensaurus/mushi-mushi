@@ -198,9 +198,7 @@ describe('test files and commands', () => {
     mkdirSync(join(wt, 'components'))
     mkdirSync(join(wt, 'node_modules/tsx/dist'), { recursive: true })
     writeFileSync(join(wt, 'node_modules/tsx/dist/cli.mjs'), '')
-    writeFileSync(join(wt, 'components/badge.test.tsx'), "import { test } from 'node:test'
-test('x', () => {})
-")
+    writeFileSync(join(wt, 'components/badge.test.tsx'), "import { test } from 'node:test'\ntest('x', () => {})\n")
     writeFileSync(
       join(wt, 'package.json'),
       JSON.stringify({ scripts: { test: 'node --test "app/demo.test.mjs" && tsx --tsconfig tsconfig.test.json --test components/menu.test.tsx components/badge.test.tsx' } }),
