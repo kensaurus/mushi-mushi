@@ -555,7 +555,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             />
             <div className="flex items-center justify-between gap-2 px-3 pb-2">
               {/* EU AI Act Art. 50: always visible, one muted line under the composer. */}
-              <AiPanelNotice compact className="min-w-0 truncate text-3xs text-fg-muted" />
+              <AiPanelNotice compact className="min-w-0 text-3xs leading-snug text-fg-muted" />
               {intentOverride && intentOverride !== 'default' && (
                 <span className="shrink-0 text-2xs text-brand">intent: {intentOverride}</span>
               )}
