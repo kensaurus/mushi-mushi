@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-outside-fix-prs",
+      "date": "2026-12-10",
+      "title": "Your own pull request can be a report's fix",
+      "summary": "A pull request you open yourself, from Copy fix prompt or by hand, now links to its report when its description has the line \"Mushi report: <id>\". Fix agents also see the whole function around a hit in a long file.",
+      "upgrade": {
+        "change": "Copy fix prompt now asks for the line \"Mushi report: <id>\" (it said \"Fixes Mushi report <id>\", which never linked). For apps in early access, a pull request from a branch of the same repository with that line, for an open report that has no fix running, becomes the report's fix: Mushi follows its checks and merge, and the report closes as fixed when it ships. Pull requests from forks are never linked. Fix agents now get each hit in a long file with its whole enclosing function (up to 200 lines), not 30 lines either side.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops: your pull requests stay unlinked, as before."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Copy fix prompt asks for the exact line that links a pull request to its report."
+        },
+        {
+          "tone": "feature",
+          "text": "Early access: a pull request you open yourself with \"Mushi report: <id>\" becomes that report's fix."
+        },
+        {
+          "tone": "fix",
+          "text": "Fix agents see the whole function around a hit in a long file, so a fix no longer stops at \"the code is cut off\"."
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-mushi-check-false-alarms",
       "date": "2026-12-09",
       "title": "Fewer false holds from the Mushi check",
