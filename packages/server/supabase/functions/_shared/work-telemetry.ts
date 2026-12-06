@@ -72,6 +72,8 @@ export interface HostChecks {
   /** `claude auth status` on a Claude Code machine (CLI 2026-12-02 on; older CLIs filed it under cursor). */
   claude?: { result: CursorCheckResult; ageSec: number; detail: string }
   gh?: { result: GhCheckResult; ageSec: number; detail: string }
+  /** Playwright's Chromium for web and fix-branch Screens captures (CLI 2026-12-05 on; sent only by a worker that takes them). */
+  browser?: { result: 'ok' | 'missing'; detail: string }
   notReady?: Array<{ lane: string; problem: string }>
 }
 
@@ -215,6 +217,9 @@ export function cleanChecks(raw: unknown, agent?: unknown): HostChecks {
   const ghResult = oneOf(GH_CHECK_RESULTS, gh?.result)
   const ghAge = seconds(gh?.ageSec)
   if (gh && ghResult && ghAge !== null) out.gh = { result: ghResult, ageSec: ghAge, detail: cleanLogLine(gh.detail) ?? '' }
+  const br = c.browser as Record<string, unknown> | undefined
+  const brResult = oneOf(['ok', 'missing'] as const, br?.result)
+  if (br && brResult) out.browser = { result: brResult, detail: cleanLogLine(br.detail) ?? '' }
   if (Array.isArray(c.notReady)) {
     const notReady = (c.notReady as unknown[])
       .slice(0, NOT_READY_MAX)

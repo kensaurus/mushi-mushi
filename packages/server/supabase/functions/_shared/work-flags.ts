@@ -22,6 +22,9 @@
  *            account_check    the Cursor account check: another account, signed out,
  *                             not installed, or timed out
  *            gh_signed_out    gh is not signed in on the machine
+ *            capture_browser_missing the worker takes web or fix-branch Screens captures, but
+ *                             Playwright's Chromium is not on the machine: each capture fails
+ *                             at once (overseas-ci, 2026-12-05)
  *            machine_waiting  the memory, GitHub-quota or sign-in guard has held the
  *                             machine for over 5 minutes
  *            machine_busy     load per core of 2 or more
@@ -54,6 +57,8 @@ export const HOOK_FAILURES_MIN = 2
 export const BUSY_LOAD_PER_CORE = 2
 /** The credits flag when the agents are out of credits (kind stays `credits_idle` for older consoles). */
 export const CREDITS_OUT_FLAG_ID = 'credits_out'
+/** Installs the Chromium the capture's Playwright looks for (the CLI's BROWSER_INSTALL_COMMAND, word for word). */
+export const CAPTURE_BROWSER_INSTALL_COMMAND = 'npx --yes --package @mushi-mushi/ux playwright install chromium-headless-shell'
 /** Slack between a claim and its fix row (the row starts after the claim; the server stamps both). */
 const CLAIM_SLACK_MS = 60_000
 
@@ -64,6 +69,7 @@ export type WorkerFlagKind =
   | 'lanes_waiting'
   | 'account_check'
   | 'gh_signed_out'
+  | 'capture_browser_missing'
   | 'machine_waiting'
   | 'machine_busy'
   | 'hook_failures'
@@ -390,6 +396,21 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         cause: `The worker pushes branches and opens pull requests with the machine's own gh, so the lanes take nothing. Checked ${durationText(checks.gh.ageSec)} ago${checks.gh.detail ? `: "${checks.gh.detail}"` : ''}.`,
         sinceSec: checks.gh.ageSec,
         actions: [{ kind: 'copy_command', label: 'Sign in on the machine', command: 'gh auth login' }],
+      })
+    }
+
+    if (checks.browser?.result === 'missing') {
+      const title = `Can't capture on ${host.hostname}: browser missing`
+      blockers.push(title)
+      flags.push({
+        id: `capture_browser_missing:${host.id}`,
+        kind: 'capture_browser_missing',
+        severity: 'danger',
+        ...base(host, null),
+        title,
+        cause: `Web and fix-branch Screens captures on this machine fail at once: Playwright's Chromium is not installed for the worker's user${checks.browser.detail ? ` (${checks.browser.detail})` : ''}. Run the command there as that user; the next capture finds it, with no restart.`,
+        sinceSec: stateSec,
+        actions: [{ kind: 'copy_command', label: 'Install the browser', command: CAPTURE_BROWSER_INSTALL_COMMAND }],
       })
     }
 
