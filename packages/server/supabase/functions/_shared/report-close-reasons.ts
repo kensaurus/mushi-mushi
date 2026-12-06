@@ -25,13 +25,22 @@ export const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'deferred_over_cap',
   // Set aside after 30 days with no progress (stuck-causes.ts); Undo restores it.
   'expired_no_progress',
+  // A sample report (the new project's sample bug, "Send a test report", the demo seed): done with.
+  'sample_data',
 ])
+
+/**
+ * The reports a person may close as "Sample data" (`custom_metadata.source`): the sample bug every new
+ * project starts with, "Send a test report" and the marketing demo seed. Their banner says "dismiss it
+ * when you're done" (user-walk 2026-12-06: no reason fitted). Mirrors the console's isSampleReport.
+ */
+export const SAMPLE_REPORT_METADATA_SOURCES: ReadonlySet<string> = new Set(['mushi_sample', 'admin_test_report', 'mushi-marketing-seed'])
 
 /**
  * Closes that tell no reporter: spam, a check of ours that was wrong, and a
  * code-audit finding set aside over the app's open cap (ADR 0065).
  */
-const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'expired_no_progress'])
+const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'expired_no_progress', 'sample_data'])
 
 export function silentClosedReason(reason: string | null | undefined): boolean {
   return typeof reason === 'string' && SILENT_CLOSED_REASONS.has(reason)
@@ -41,8 +50,10 @@ export function silentClosedReason(reason: string | null | undefined): boolean {
  * Whether `reason` may be stored on a report from `source` by a person or a
  * key (the PATCH route). The two reasons Mushi sets itself are refused there.
  */
-export function closedReasonAllowed(reason: string, source: string | null | undefined): boolean {
+export function closedReasonAllowed(reason: string, source: string | null | undefined, metadataSource?: string | null): boolean {
   if (!CLOSED_REASONS.has(reason)) return false
+  // Only a report marked as a sample (its custom_metadata.source) closes as sample data.
+  if (reason === 'sample_data') return typeof metadataSource === 'string' && SAMPLE_REPORT_METADATA_SOURCES.has(metadataSource)
   // Only the backlog cap sets it, and only on a code-audit report (ADR 0065).
   if (reason === 'deferred_over_cap') return source === 'code_audit'
   // Only an expiry sets it (report-expiry.ts), with the old status kept for Undo.
