@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Dev check: every Layout nav route should have a copy entry in lib/copy.ts (beginner mode).
+ * Dev check: every Layout nav route should have a copy entry in lib/copy.ts.
  * Run: node scripts/check-page-copy.mjs
  */
 
@@ -23,9 +23,8 @@ for (const m of layout.matchAll(/path:\s*'([^']+)'/g)) {
 const missing = []
 for (const p of [...paths].sort()) {
   const needle = `'${p}':`
-  const inBeginner = copy.includes(`beginner: {`) && copy.split('beginner: {')[1]?.includes(needle)
-  const inAdvanced = copy.includes(`advanced: {`) && copy.split('advanced: {')[1]?.includes(needle)
-  if (!inBeginner && !inAdvanced) missing.push(p)
+  const pageCopy = copy.split('const PAGE_COPY')[1] ?? ''
+  if (!pageCopy.includes(needle)) missing.push(p)
 }
 
 if (missing.length) {
