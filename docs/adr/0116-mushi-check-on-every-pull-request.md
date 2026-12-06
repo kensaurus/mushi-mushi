@@ -338,7 +338,12 @@ Lead decisions on the sample (2026-12-06):
    advisory too; any other CI change still holds.
 7. Each wrong case above is fixed with a test from its real shape.
 8. After release 9, a fresh agent samples 40 new holds. Block stays off for
-   every app until the right rate is at least 90%.
+   every app until the right rate is at least 90%. The re-sample takes only
+   checks finished after release 9 is live, one head per pull request (its
+   newest, so a PR pushed four times counts once), and every held item
+   including advisory findings (`status = 'fail'`, `advisory = true`), so a
+   demoted rule can earn its hold back. It reports the right rate per rule,
+   as above.
 
 Found on the way: fix-together members had no regression-watch row (56 on
 2026-12-05), fixed with a backfill; and a lane past its stop time still
