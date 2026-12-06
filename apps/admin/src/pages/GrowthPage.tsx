@@ -93,6 +93,19 @@ interface FunnelActivation {
   accounts: number
   reached_a1: number
   median_minutes_to_a1: number | null
+  /** ADR 0128: the same measure per starting point ('none' = not picked). Absent on older servers. */
+  by_goal?: Array<{ goal: string; accounts: number; reached_a1: number; median_minutes_to_a1: number | null }>
+}
+
+/** Starting points as the first-run question words them (ADR 0128), short. */
+const GOAL_LABEL: Record<string, string> = {
+  web: 'Web app',
+  pr_check: 'Pull request checks',
+  mobile: 'Mobile',
+  agent: 'Coding agent',
+  self_host: 'Own server',
+  explore: 'Just looking',
+  none: 'Not picked',
 }
 
 interface GrowthFunnel {
@@ -493,18 +506,29 @@ function shortWeek(week: string): string {
 
 /** ADR 0075 §10's headline measure, target under 10 minutes. */
 function SignupToA1Line({ a }: { a: FunnelActivation }) {
+  const byGoal = a.by_goal ?? []
   return (
-    <Card className="px-3 py-2 text-sm" data-testid="growth-signup-to-a1">
-      <span className="font-medium text-fg">Sign-up to first diagnosis: </span>
-      {a.median_minutes_to_a1 === null ? (
-        <span className="text-fg-muted">no new account has reached it yet</span>
-      ) : (
-        <span className="text-fg">median {fmt(a.median_minutes_to_a1)} min</span>
+    <>
+      <Card className="px-3 py-2 text-sm" data-testid="growth-signup-to-a1">
+        <span className="font-medium text-fg">Sign-up to first diagnosis: </span>
+        {a.median_minutes_to_a1 === null ? (
+          <span className="text-fg-muted">no new account has reached it yet</span>
+        ) : (
+          <span className="text-fg">median {fmt(a.median_minutes_to_a1)} min</span>
+        )}
+        <span className="text-fg-muted">
+          {' '}
+          · {fmt(a.reached_a1)} of {fmt(a.accounts)} accounts from the last {a.window_days} days
+        </span>
+      </Card>
+      {byGoal.length > 0 && (
+        <p className="text-xs text-fg-muted" data-testid="growth-signup-to-a1-by-goal">
+          By starting point:{' '}
+          {byGoal
+            .map((g) => `${GOAL_LABEL[g.goal] ?? g.goal} ${g.median_minutes_to_a1 === null ? '–' : `${fmt(g.median_minutes_to_a1)} min`} (${fmt(g.reached_a1)} of ${fmt(g.accounts)})`)
+            .join(' · ')}
+        </p>
       )}
-      <span className="text-fg-muted">
-        {' '}
-        · {fmt(a.reached_a1)} of {fmt(a.accounts)} accounts from the last {a.window_days} days
-      </span>
-    </Card>
+    </>
   )
 }

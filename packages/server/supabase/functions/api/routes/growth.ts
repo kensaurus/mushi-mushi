@@ -127,7 +127,14 @@ export function registerGrowthRoutes(app: Hono<{ Variables: Variables }>): void 
         self_project_configured: payload.self_project_configured === true,
         // All signup sources: the measure is per account, not per funnel source.
         activation: a1
-          ? { window_days: a1.windowDays, accounts: a1.accounts, reached_a1: a1.reachedA1, median_minutes_to_a1: a1.medianMinutes }
+          ? {
+              window_days: a1.windowDays,
+              accounts: a1.accounts,
+              reached_a1: a1.reachedA1,
+              median_minutes_to_a1: a1.medianMinutes,
+              // ADR 0128: the same measure per starting point ('none' = not picked).
+              by_goal: a1.byGoal.map((g) => ({ goal: g.goal, accounts: g.accounts, reached_a1: g.reachedA1, median_minutes_to_a1: g.medianMinutes })),
+            }
           : null,
         generated_at: new Date().toISOString(),
       },

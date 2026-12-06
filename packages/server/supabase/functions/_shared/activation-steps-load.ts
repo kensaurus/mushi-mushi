@@ -16,12 +16,15 @@ import {
   computeActivationSteps,
   OWN_REPORT_SOURCES,
   summarizeSignupToA1,
+  summarizeSignupToA1ByGoal,
+  type A1GoalSummary,
   type A1MedianSummary,
   type ActivationSteps,
   type SignupToA1,
   type StepReportRow,
 } from './activation-steps.ts'
 import { NOT_FIRST_REPORT_SOURCES } from './first-report.ts'
+import { parseGoal, type GoalId } from './goal-steps.ts'
 import { combineOrGroups } from './report-list-filters.ts'
 import { LOCAL_DEV_URL_PATTERN, reportOriginFilter } from './report-origin.ts'
 import { SAMPLE_REPORT_OR_FILTER } from './sample-report.ts'
@@ -164,7 +167,7 @@ export async function loadSignupToA1Summary(
   db: Db,
   now: Date,
   windowDays = 30,
-): Promise<A1MedianSummary & { windowDays: number }> {
+): Promise<A1MedianSummary & { windowDays: number; byGoal: A1GoalSummary[] }> {
   const since = new Date(now.getTime() - windowDays * 86_400_000).toISOString()
   const [orgsRes, operatorsRes] = await Promise.all([
     db
@@ -188,15 +191,19 @@ export async function loadSignupToA1Summary(
     const batch = await Promise.all(
       orgs.slice(i, i + ACCOUNT_CONCURRENCY).map(async (o): Promise<SignupToA1> => {
         let signedUpAt = o.created_at
+        let goal: GoalId | 'none' = 'none'
         if (o.owner_id) {
           const { data } = await db.auth.admin.getUserById(o.owner_id)
           if (data?.user?.created_at) signedUpAt = data.user.created_at
+          // ADR 0128: the owner's starting point, a preference the person wrote; read, never trusted.
+          const picked = (data?.user?.user_metadata as { mushi_goal?: { id?: unknown } } | undefined)?.mushi_goal
+          goal = parseGoal(picked?.id) ?? 'none'
         }
         const steps = await loadActivationSteps(db, o.id)
-        return { signedUpAt, a1At: steps.a1.at }
+        return { signedUpAt, a1At: steps.a1.at, goal }
       }),
     )
     rows.push(...batch)
   }
-  return { ...summarizeSignupToA1(rows), windowDays }
+  return { ...summarizeSignupToA1(rows), windowDays, byGoal: summarizeSignupToA1ByGoal(rows) }
 }
