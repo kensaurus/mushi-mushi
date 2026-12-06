@@ -121,6 +121,7 @@ import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
 import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
 import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
+import { askCapForLane } from '../../_shared/ask-cap-db.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
@@ -408,6 +409,11 @@ const CANDIDATE_COLUMNS =
 export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean } = {}): boolean {
   if (r.signal_promoted_at) return true
   return selfPickBlock(candidateDiagnosis(r), opts) == null
+}
+
+/** A candidate as the floor and the ask cap read it (ask-cap-db.ts). */
+function laneAskRow(r: CandidateReport) {
+  return { id: r.id, source: r.source, proactive_trigger: r.proactive_trigger ?? null, custom_metadata: r.custom_metadata ?? null, platform: r.env_platform ?? null }
 }
 
 function candidateDiagnosis(r: CandidateReport) {
@@ -830,6 +836,10 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // A drift finding whose saved removals wait for a person on Security is never handed out (drift-confirm.ts).
   const waitingDrift = await driftConfirmBlocks(db as never, candidates.map((r) => r.id))
   if (waitingDrift.size) candidates = candidates.filter((r) => !waitingDrift.has(r.id))
+  // Owner decision (b), release flag ask_cap_and_source_floor: the lane's own picks (never its queue)
+  // wait while their source rarely ships or enough of Mushi's own fixes wait on a person. Said, not skipped.
+  const asks = await askCapForLane(db as never, lane.project_id, candidates.filter((r) => !r.fromQueue).map(laneAskRow))
+  if (asks.held.size) candidates = candidates.filter((r) => r.fromQueue || !asks.held.has(r.id))
   const won = await claimFirstFree(candidates, async (r) => {
     // Ask for changes: the claim keeps the person's text, so a machine failure puts it back in the queue with it.
     const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString(), ...(r.personAnswer ? { person_answer: r.personAnswer } : {}) }
@@ -845,6 +855,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return err(c, 'DB_ERROR', 'The claim could not be stored. Try again in a minute.', 500)
   }
   if (!won) {
+    // Nothing else free, and the lane's own picks wait: say why (never a silent "nothing to work on").
+    if (asks.reason) return c.json({ ok: true, data: { claim: null, reason: asks.reason, readyToDraft: asks.held.size } })
     const reason = cfg.mode === 'skill'
       ? "Nothing to work on: no skill-run round waits in this lane's queue."
       : takesQueueOnly(lane.min_severity)
@@ -853,6 +865,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return c.json({ ok: true, data: { claim: null, reason } })
   }
   if (won.candidate.fromQueue) await db.from('work_queue').delete().eq('lane_id', lane.id).eq('report_id', won.candidate.id)
+  else asks.started(laneAskRow(won.candidate))
   const combined = won.candidate.combined?.length
     ? await claimCombinedChildren(db, { claimId: won.claimId, reportId: won.candidate.id, laneId: lane.id, hostId: host.id, projectId: lane.project_id, leaseUntil, now, madeBy }, won.candidate.combined)
     : []

@@ -94,8 +94,103 @@ export function countOpenFixPrs(rows: readonly OpenFixPrRow[]): number {
   return keys.size
 }
 
-type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you' | 'content_claim' | 'public_report'
+type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you' | 'content_claim' | 'public_report' | 'source_floor' | 'ask_cap'
 export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Per-source drafting floor and the ask cap (release flag
+//    ask_cap_and_source_floor; owner decision (b), 2026-12-05). Tighten-only
+//    until ADR 0124's two-week baseline: a source whose fix PRs rarely ship
+//    is diagnosed but not drafted unasked, and at most AI_ASK_CAP fixes Mushi
+//    started on its own wait on a person at once, across the owner's apps.
+//    A person's report, a security source and a person's "Fix it" are exempt.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** A source drafts unasked only when its PR-yield lower bound is at least this. */
+export const SOURCE_DRAFT_YIELD_FLOOR = 0.15
+
+/**
+ * PR-yield lower bounds per `reports.source` (Beta(1,3) p10 of shipped ÷
+ * (shipped + closed unshipped), 30 days to 2026-12-05; status/signal-audit.md
+ * §2b). Keyed by the raw source, not its kind: "check" spans code_audit
+ * (0.45) and ai_scan (0.01). A source missing here has no measured yield and
+ * drafts as before. skill_run (0.06, n = 6) is left out on purpose: it was
+ * not on the approved list.
+ * @internal Exported for unit tests only.
+ */
+export const SOURCE_PR_YIELD_LB_2026_12_05: Readonly<Record<string, number>> = {
+  code_audit: 0.45,
+  widget: 0.21,
+  ux_scorecard: 0.54,
+  sentry: 0.11,
+  security_advisory: 0.24,
+  api: 0.26,
+  library_modernizer: 0.02,
+  security_check: 0.01,
+  ai_scan: 0.01,
+}
+
+/** Security sources: never held by the floor or the cap (owner decision (b)). */
+const SECURITY_SOURCES: ReadonlySet<string> = new Set(['security_check', 'security_advisory', 'security_scan'])
+
+/** A report the floor and the cap never hold: a person wrote it, or it is a security finding. */
+export function askExempt(r: DiagnosisReportRow): boolean {
+  return reportFromPerson(r) || (r.source != null && SECURITY_SOURCES.has(r.source))
+}
+
+/** May Mushi draft this report unasked, by its source's measured PR yield? */
+export function decideSourceDraft(r: DiagnosisReportRow, yields: Readonly<Record<string, number>> = SOURCE_PR_YIELD_LB_2026_12_05): BrakeVerdict {
+  if (askExempt(r) || !r.source) return { allowed: true }
+  const lb = yields[r.source]
+  if (lb === undefined || lb >= SOURCE_DRAFT_YIELD_FLOOR) return { allowed: true }
+  return {
+    allowed: false,
+    brake: 'source_floor',
+    reason: `Diagnosed, not drafted: few fixes Mushi drafted on its own for ${r.source} reports shipped (at most ${Math.round(lb * 100)}% in the last 30 days), so Mushi drafts one when you click Fix it.`,
+  }
+}
+
+/** Fixes Mushi started on its own that may wait on a person at once. */
+export const AI_ASK_CAP = 2
+
+export interface AskRow extends OpenFixPrRow {
+  /** fix_attempts.id: a row in fix_decisions means a decision was made. */
+  id?: string | null
+  report: DiagnosisReportRow | null
+}
+
+/**
+ * Asks waiting on a person: distinct open Mushi fix PRs (a combined or retried
+ * PR is one ask) with no decision, whose report is neither a person's nor a
+ * security finding. `inFlight`: fixes Mushi started on its own that have no
+ * PR yet (a queued cloud job, a lane's own pick); each will be one, so each
+ * counts now, or a burst would pass the cap before the first PR opens.
+ */
+export function countAiAsks(
+  rows: readonly AskRow[],
+  decided: ReadonlySet<string>,
+  inFlight: ReadonlyArray<{ key: string; report: DiagnosisReportRow | null }> = [],
+): number {
+  const keys = new Set<string>()
+  for (const f of inFlight) if (f.report && !askExempt(f.report)) keys.add(`in-flight:${f.key}`)
+  for (const r of rows) {
+    if (!isOpenFixPr(r)) continue
+    if (r.id && decided.has(r.id)) continue
+    if (!r.report || askExempt(r.report)) continue
+    keys.add((r.pr_url ?? '').trim().toLowerCase().replace(/\/+$/, ''))
+  }
+  return keys.size
+}
+
+/** The ask cap for a fix Mushi would start on its own. */
+export function decideAskCap(openAsks: number, cap = AI_ASK_CAP): BrakeVerdict {
+  if (openAsks < cap) return { allowed: true }
+  return {
+    allowed: false,
+    brake: 'ask_cap',
+    reason: `Ready to draft: ${openAsks} fixes Mushi started on its own are waiting for you. Mushi drafts this one when fewer than ${cap} wait, or when you click Fix it.`,
+  }
+}
 
 /**
  * The open-PR cap. `cap` is project_settings.autofix_max_open_prs: null means
