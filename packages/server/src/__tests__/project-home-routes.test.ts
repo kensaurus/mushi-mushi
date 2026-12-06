@@ -211,7 +211,7 @@ describe('GET /v1/admin/projects/:id/home', () => {
     const readPipeline = async () => ({ stages: [{ id: 'review', label: 'Reviewed', count: 1, stuck: 1, oldestAt: null, groups: [noAgent] }], trains: [] })
     const ids = async (agent: string) => {
       const { app, db } = setup({ readPipeline })
-      db.tables.project_settings = [{ project_id: P, autofix_mode: 'auto', autofix_enabled: true, autofix_agent: agent, github_repo_url: null }]
+      db.tables.project_settings = [{ project_id: P, autofix_mode: 'confident', autofix_enabled: true, autofix_agent: agent, github_repo_url: null }]
       const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
       return (d.needsYou.data as Array<{ id: string }>).map((n) => n.id)
     }

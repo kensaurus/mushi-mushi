@@ -11,7 +11,7 @@ const P = '2000000b-0000-4000-8000-000000000000'
 describe('fixerRunsOnRequest', () => {
   it("Mushi Mushi's fixer or GitHub's agent runs on request with a repo and fixes allowed", () => {
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'claude_code' }, true)).toBe(true)
-    expect(fixerRunsOnRequest({ autofix_mode: 'auto', autofix_agent: 'github_cloud_agent' }, true)).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'confident', autofix_agent: 'github_cloud_agent' }, true)).toBe(true)
     // An unset agent is Mushi Mushi's own fixer; legacy names map to it.
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request' }, true)).toBe(true)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'rest_fix_worker' }, true)).toBe(true)
