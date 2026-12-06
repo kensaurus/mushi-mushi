@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-reads-stay-bounded",
+      "date": "2026-12-10",
+      "title": "The Security page no longer refreshes in a loop",
+      "summary": "A console page reads each of its sources at most once a second when the team or app changes under it, so a busy page can no longer flood the server.",
+      "upgrade": {
+        "change": "When another tab of the same browser switches team, or anything else asks a page to refresh repeatedly, the console reads each source at most once a second and then once more with the newest choice. Refresh and Retry wait at most a quarter of a second. Before, one Security tab could read its sources about five times a second.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: the newest data still arrives, at most a second later."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "The Security page no longer refreshes in a loop."
+        }
+      ]
+    },
+    {
       "id": "2026-12-10-who-writes-fixes",
       "date": "2026-12-10",
       "title": "Choose who writes an app's fixes",
