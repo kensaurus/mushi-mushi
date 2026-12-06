@@ -54,12 +54,6 @@ export interface OperatorModels {
   map: ReadonlyMap<string, string>
   chat?: string
   embedding?: string
-  /**
-   * `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL=true`: the operator's OPENAI_BASE_URL may
-   * be their own model server (Ollama, vLLM, LM Studio), so a call the operator
-   * renamed ran on that server and costs no provider money.
-   */
-  privateServer?: boolean
 }
 
 /** OpenAI's embedding ids (`text-embedding-3-small`, `text-embedding-ada-002`). */
@@ -76,31 +70,9 @@ function operatorModels(): OperatorModels {
       map: parseOpenAiModelMap(get('MUSHI_OPENAI_MODEL_MAP')),
       chat: get('MUSHI_OPENAI_MODEL'),
       embedding: get('MUSHI_OPENAI_EMBEDDING_MODEL'),
-      privateServer: get('MUSHI_ALLOW_PRIVATE_LLM_BASE_URL') === 'true',
     }
   }
   return envModels
-}
-
-/**
- * The model an OpenAI-pool call really ran on, when the operator renamed it
- * (`MUSHI_OPENAI_MODEL`, `MUSHI_OPENAI_EMBEDDING_MODEL`, `MUSHI_OPENAI_MODEL_MAP`),
- * else null. Callers record the id they asked for (`gpt-6-luna`); without
- * this the row named a model that never ran and was priced at its rate.
- * Claude ids never go through the OpenAI pool, so they are never renamed.
- */
-export function operatorServedModel(id: string): string | null {
-  const sent = /^(gpt-|o\d|text-embedding-)/i.test(id) ? openAiCompatibleModelId(id, null) : id
-  return sent !== id ? sent : null
-}
-
-/**
- * True when `modelId` is one the operator chose for their own private model
- * server: a call that ran on it costs no provider money (provider `local`).
- */
-export function isOperatorLocalModel(id: string): boolean {
-  const m = operatorModels()
-  return m.privateServer === true && (id === m.chat || id === m.embedding || [...m.map.values()].includes(id))
 }
 
 /**

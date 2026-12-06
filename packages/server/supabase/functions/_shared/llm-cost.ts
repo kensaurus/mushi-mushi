@@ -64,15 +64,6 @@ export interface LlmCost {
   model: string
 }
 
-/**
- * A model that ran on the caller's own hardware: an operator's private model
- * server (self-host) or a local worker's model server. No provider is paid,
- * so its calls cost $0 with price source `local` (electricity is not counted;
- * the console says so). The caller names it (telemetry.ts resolveServedRecord,
- * local-infer.ts); a $0 row is never sent to the budget estimate.
- */
-export const LOCAL_PROVIDER = 'local'
-
 /** The provider a model id belongs to, or 'unknown'. */
 export function providerForModel(model: string | null | undefined): string {
   const id = (model ?? '').trim().toLowerCase()
@@ -191,10 +182,6 @@ export function setLlmPriceSource(next: PriceSource | null): void {
 export async function priceLlmCall(input: LlmCostInput): Promise<LlmCost> {
   const raw = (input.model ?? '').trim()
   const provider = input.provider ?? providerForModel(raw)
-  if (provider === LOCAL_PROVIDER) {
-    // Ran on the caller's own hardware: no provider bill, so no price book lookup.
-    return { costUsd: 0, source: provider, version: null, tier: null, unpricedReason: null, provider, model: raw }
-  }
   const model = raw.includes('/') ? raw : raw.toLowerCase()
   const usage = priceUsageFor(provider, input)
   if (!hasUsage(usage)) {

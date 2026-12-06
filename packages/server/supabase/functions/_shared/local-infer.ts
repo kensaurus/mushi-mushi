@@ -26,7 +26,6 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 import { agreesWithIncumbent, LOCAL_MODEL_TAG_RE, LOCAL_TASKS, mayRunLocally, shadowModelFor, type LocalTask } from './ai-task-policy.ts'
 import { releaseFlagOn } from './rollout.ts'
-import { logLlmInvocation } from './telemetry.ts'
 import { stage1Schema } from './stage1-prompt.ts'
 import { stage2Schema } from './classify-stage2-schema.ts'
 
@@ -225,28 +224,31 @@ export async function recordInferResult(db: SupabaseClient, input: { jobId: stri
   if (insErr) return { ok: false, status: 500, code: 'DB_ERROR', message: 'Could not store the answer.' }
   await db.from('ai_infer_jobs').delete().eq('id', job.id)
 
+  // The $0 local call, written here (api-more) rather than through telemetry.ts,
+  // so the api function carries none of this code. It is never priced, billed
+  // or estimated: the row says what it cost.
   const { functionName, stage } = FUNCTION_STAGE(job.task)
-  void logLlmInvocation(db, {
-    projectId: job.project_id,
-    reportId: job.report_id,
-    functionName,
+  await db.from('llm_invocations').insert({
+    project_id: job.project_id,
+    report_id: job.report_id,
+    function_name: functionName,
     stage,
-    primaryModel: job.model,
-    usedModel: job.model,
-    fallbackUsed: false,
+    primary_model: job.model,
+    used_model: job.model,
+    fallback_used: false,
     status: valid ? 'success' : 'error',
-    errorMessage: err,
-    latencyMs: r.latencyMs,
-    inputTokens: r.inputTokens ?? null,
-    outputTokens: r.outputTokens ?? null,
-    promptVersion: job.prompt_version,
-    keySource: null,
+    error_message: err,
+    latency_ms: r.latencyMs,
+    input_tokens: r.inputTokens ?? null,
+    output_tokens: r.outputTokens ?? null,
+    prompt_version: job.prompt_version,
+    cost_usd: 0,
+    price_source: 'local',
     provider: 'local',
     execution: 'worker',
-    runMode: 'shadow',
-    hostId: input.hostId,
-    modelDigest: r.digest ?? null,
-    skipHostedBilling: true,
+    run_mode: 'shadow',
+    host_id: input.hostId,
+    model_digest: r.digest ?? null,
   })
   return { ok: true, agrees, valid }
 }

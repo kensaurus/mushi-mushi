@@ -7,7 +7,7 @@ delegation).
 
 ## What ships
 
-1. **Truthful cost rows for self-hosters.** When `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL`
+1. **Truthful cost rows for self-hosters** (migration `20261209300300`). When `MUSHI_ALLOW_PRIVATE_LLM_BASE_URL`
    is true and an OpenAI-pool id is renamed (`MUSHI_OPENAI_MODEL`,
    `MUSHI_OPENAI_EMBEDDING_MODEL`, `MUSHI_OPENAI_MODEL_MAP`), the
    `llm_invocations` row names the model that ran (for example `qwen3:8b`),
@@ -15,7 +15,11 @@ delegation).
    `price_source = 'local'`. These rows never count against the monthly AI
    budget. Before release 9 the row named the model that was asked for and,
    where a price book existed, was priced at its rate. A BYOK call and a Claude
-   call are never counted as local.
+   call are never counted as local. How: `model-registry-sync` writes your
+   renames into `local_model_aliases` (daily; invoke it once after you change
+   the settings), and a BEFORE INSERT trigger on `llm_invocations` rewrites the
+   matching rows. It lives in the database because the `api` function sits at
+   its upload budget; on the hosted platform the table is empty.
 2. **Shadow runs on the app's own worker** (release flag `local_model_shadow`,
    ring 0, and a per-app policy). After the cloud model decides a quick check
    or a classification, Mushi queues the same prompt; a worker with
@@ -51,6 +55,8 @@ delegation).
      (default `{}`), `ai_infer_jobs`, `ai_shadow_results`, `model_registry`,
      `ai_stage_summary()`.
    - `20261209300200_model_registry_sync_cron.sql`: the daily schedule.
+   - `20261209300300_local_model_aliases.sql`: `local_model_aliases` and the
+     `llm_invocations` trigger (one indexed miss per insert on an empty table).
 2. Deploy the edge functions in the usual order (`api-more` before `api`). The
    new columns are written only when set, so a function deployed before the
    migration keeps writing rows.
@@ -64,8 +70,9 @@ delegation).
   shadow run. The stage table still reads.
 - **Per app:** clear its policies on Costs > AI stages (or set
   `project_settings.ai_task_policies = '{}'`).
-- **Cost rows:** reverting the release returns self-host rows to the old
-  attribution; rows already written keep `provider = 'local'`.
+- **Cost rows:** `delete from public.local_model_aliases` stops the rewrite at
+  once; dropping the trigger (the migration's ROLLBACK) removes it. Rows
+  already written keep `provider = 'local'`.
 - **Schema:** every migration file lists its `ROLLBACK` statements. Drop the
   function and the three new tables, then the column, then unschedule
   `mushi-model-registry-sync`.

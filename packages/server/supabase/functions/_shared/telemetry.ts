@@ -6,8 +6,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
-import { LOCAL_PROVIDER, normalizeTokenUsage, priceLlmCall, providerForModel, type LlmCost } from './llm-cost.ts'
-import { isOperatorLocalModel, operatorServedModel } from './openai-model-id.ts'
+import { normalizeTokenUsage, priceLlmCall, providerForModel, type LlmCost } from './llm-cost.ts'
 import { otlpSpan, setGenAiAttributes, type GenAiProvider } from './otlp-exporter.ts'
 
 const log = rootLog.child('telemetry')
@@ -152,38 +151,6 @@ export interface LlmInvocationRecord {
    * 'vendor_actual': an actual charge beats the catalog estimate.
    */
   vendorCostUsd?: number | null
-  /**
-   * Who served the call, when the caller knows better than the model id:
-   * `local` for a model on the caller's own hardware (a worker's model server).
-   * Self-host calls the operator renamed are worked out here (`resolveServedRecord`).
-   */
-  provider?: string | null
-  /** Where the call ran (cloud, worker or selfhost; the column's check holds the list). Null = cloud. */
-  execution?: string | null
-  /** primary, shadow or fallback; `shadow` is a comparison run whose output decided nothing. */
-  runMode?: string | null
-  /** The work_hosts row of the worker that ran it. */
-  hostId?: string | null
-  /** The local model server's digest of the weights that answered (Ollama `digest`). */
-  modelDigest?: string | null
-}
-
-/**
- * The record as it really ran. A self-hosted server's operator can rename an
- * OpenAI-pool id (`gpt-6-luna` → `qwen3:8b`, openai-model-id.ts); callers
- * still record the id they asked for. That row named a model that never ran
- * and, where a price book exists, was priced at its rate. Here the row gets
- * the renamed id; it is `local` ($0) when the operator's own private server
- * served it (MUSHI_ALLOW_PRIVATE_LLM_BASE_URL), and the caller's own key was
- * not a BYOK key that points elsewhere. Pure apart from the operator's
- * environment.
- */
-function resolveServedRecord(rec: LlmInvocationRecord): LlmInvocationRecord {
-  const served = rec.provider ? null : operatorServedModel(rec.usedModel)
-  if (!served) return rec
-  return rec.keySource !== 'byok' && isOperatorLocalModel(served)
-    ? { ...rec, usedModel: served, provider: LOCAL_PROVIDER, execution: 'selfhost' }
-    : { ...rec, usedModel: served }
 }
 
 /**
@@ -193,17 +160,15 @@ function resolveServedRecord(rec: LlmInvocationRecord): LlmInvocationRecord {
  */
 export function logLlmInvocation(
   db: SupabaseClient,
-  asked: LlmInvocationRecord,
+  rec: LlmInvocationRecord,
 ): Promise<{ error: string | null }> {
-  const rec = resolveServedRecord(asked)
   // LLM-4 (audit 2026-04-21): Langfuse trace coverage measured 65% —
   // digest / modernizer / auto-tune stages weren't passing langfuseTraceId
   // through. Emit a single warn when Langfuse is configured in this isolate
   // but the caller didn't supply a trace id. Throttled visibility via the
   // log-child; we can't hard-fail without losing the cost data for ops
   // stages that legitimately pre-date Langfuse.
-  // A worker's shadow run has no Langfuse trace by design (the local answer is compared, not traced).
-  if (!rec.langfuseTraceId && rec.runMode !== 'shadow' && Deno.env.get('LANGFUSE_PUBLIC_KEY')) {
+  if (!rec.langfuseTraceId && Deno.env.get('LANGFUSE_PUBLIC_KEY')) {
     log.warn('LLM invocation missing langfuse_trace_id — trace linkage degrades to 0 for this call', {
       functionName: rec.functionName,
       stage: rec.stage ?? null,
@@ -227,7 +192,6 @@ export function logLlmInvocation(
       })
     : priceLlmCall({
         model: rec.usedModel,
-        ...(rec.provider ? { provider: rec.provider } : {}),
         inputTokens: rec.inputTokens,
         outputTokens: rec.outputTokens,
         cacheReadTokens: rec.cacheReadInputTokens,
@@ -303,8 +267,7 @@ function writeInvocation(
   // because most callers invoke this as `void logLlmInvocation(...)`.
   // Disabled entirely unless MUSHI_HOSTED_LLM_BILLING is set — see
   // `_shared/hosted-llm-billing.README.md`.
-  // A local call (the caller's own hardware, provider set) never paid a provider, so never debits.
-  if (rec.status === 'success' && rec.keySource === 'env' && rec.projectId && !rec.skipHostedBilling && !rec.provider) {
+  if (rec.status === 'success' && rec.keySource === 'env' && rec.projectId && !rec.skipHostedBilling) {
     // Imported lazily: the billing chain reaches Deno-only globals, and
     // Node-side vitest suites import this module transitively (via
     // status-reconciler). A static import breaks their collection with
@@ -394,9 +357,6 @@ function writeInvocation(
     langfuse_trace_id: rec.langfuseTraceId ?? null,
     cache_creation_input_tokens: rec.cacheCreationInputTokens ?? null,
     cache_read_input_tokens: rec.cacheReadInputTokens ?? null,
-    // Only a local call writes these (migration 20261209300000), so every other
-    // row stays exactly as before and is never refused for an unknown column.
-    ...(rec.provider ? { provider: rec.provider, execution: rec.execution, run_mode: rec.runMode, host_id: rec.hostId, model_digest: rec.modelDigest?.slice(0, 100) } : {}),
   }).then(
     ({ error }) => {
       if (error) {

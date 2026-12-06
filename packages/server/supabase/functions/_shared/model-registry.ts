@@ -90,3 +90,42 @@ export function registryRowsFromLiteLlm(map: unknown, now: Date): RegistryRow[] 
   rows.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
   return rows.slice(0, MAX_REGISTRY_ROWS)
 }
+
+/** One operator rename: the id Mushi asked for, the id their server serves, and whether it runs on their own hardware. */
+interface AliasRow {
+  from_model: string
+  to_model: string
+  local: boolean
+}
+
+/** OpenAI's own chat and embedding ids: the ones the OpenAI pool renames (openai-model-id.ts). */
+const POOL_ID = /^(gpt-|o\d|text-embedding-)/i
+
+/**
+ * The rows local_model_aliases should hold for this server's environment,
+ * mirroring openAiCompatibleModelId: a MUSHI_OPENAI_MODEL_MAP entry wins, else
+ * MUSHI_OPENAI_EMBEDDING_MODEL for an embedding id, else MUSHI_OPENAI_MODEL.
+ * `local` when MUSHI_ALLOW_PRIVATE_LLM_BASE_URL is true. No settings, no rows
+ * (the hosted platform). The llm_invocations_local_alias trigger reads them.
+ */
+export function operatorAliases(env: (name: string) => string | undefined, knownIds: Iterable<string>): AliasRow[] {
+  const get = (k: string) => env(k)?.trim() || undefined
+  const map = new Map<string, string>()
+  for (const pair of (get('MUSHI_OPENAI_MODEL_MAP') ?? '').split(',')) {
+    const eq = pair.indexOf('=')
+    if (eq <= 0) continue
+    const from = pair.slice(0, eq).trim()
+    const to = pair.slice(eq + 1).trim()
+    if (from && to) map.set(from, to)
+  }
+  const chat = get('MUSHI_OPENAI_MODEL')
+  const embedding = get('MUSHI_OPENAI_EMBEDDING_MODEL')
+  const local = get('MUSHI_ALLOW_PRIVATE_LLM_BASE_URL') === 'true'
+  const out = new Map<string, AliasRow>()
+  for (const id of new Set([...knownIds, ...map.keys()])) {
+    if (!POOL_ID.test(id) && !map.has(id)) continue
+    const to = map.get(id) ?? (/^text-embedding-/.test(id) ? embedding : chat)
+    if (to && to !== id && to.length <= 160 && id.length <= 160) out.set(id, { from_model: id, to_model: to, local })
+  }
+  return [...out.values()].sort((a, b) => (a.from_model < b.from_model ? -1 : 1))
+}

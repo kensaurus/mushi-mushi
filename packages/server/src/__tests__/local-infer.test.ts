@@ -4,19 +4,12 @@
  *          queued, who may take it, and how a local answer is checked. The
  *          answer is untrusted input and decides nothing.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
 })
-const logged: Array<Record<string, unknown>> = []
-vi.mock('../../supabase/functions/_shared/telemetry.ts', () => ({
-  logLlmInvocation: (_db: unknown, rec: Record<string, unknown>) => {
-    logged.push(rec)
-    return Promise.resolve({ error: null })
-  },
-}))
 
 const { enqueueShadowRun, claimInferJob, recordInferResult, MAX_QUEUED_PER_PROJECT } = await import('../../supabase/functions/_shared/local-infer.ts')
 
@@ -77,9 +70,6 @@ const POLICY = { data: { ai_task_policies: { 'fast-filter:stage1': { mode: 'shad
 const on = async () => true
 const off = async () => false
 
-afterEach(() => {
-  logged.length = 0
-})
 
 describe('enqueueShadowRun', () => {
   it('queues the same prompt with the policy model when the flag and the policy say so', async () => {
@@ -153,7 +143,8 @@ describe('recordInferResult', () => {
     const row = calls.find((c) => c.table === 'ai_shadow_results' && c.op === 'insert')!.args[0] as Record<string, unknown>
     expect(row).toMatchObject({ valid: true, agrees: true, model: 'qwen3:8b', model_digest: 'sha256:abc', reference_kind: 'incumbent' })
     expect(calls.some((c) => c.table === 'ai_infer_jobs' && c.op === 'delete')).toBe(true)
-    expect(logged[0]).toMatchObject({ provider: 'local', execution: 'worker', runMode: 'shadow', hostId: 'host1', functionName: 'fast-filter', stage: 'stage1', keySource: null, skipHostedBilling: true })
+    const call = calls.find((c) => c.table === 'llm_invocations' && c.op === 'insert')!.args[0] as Record<string, unknown>
+    expect(call).toMatchObject({ provider: 'local', execution: 'worker', run_mode: 'shadow', host_id: 'host1', function_name: 'fast-filter', stage: 'stage1', cost_usd: 0, price_source: 'local', model_digest: 'sha256:abc' })
   })
 
   it('counts a disagreement on the decision fields only', async () => {
