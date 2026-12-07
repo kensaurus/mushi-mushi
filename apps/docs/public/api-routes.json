@@ -5332,6 +5332,17 @@
     },
     {
       "method": "POST",
+      "path": "/v1/worker/infer/{id}/result",
+      "auth": "adminOrApiKey",
+      "status": "worker",
+      "operationId": null,
+      "servedBy": [
+        "api-more"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/work.ts"
+    },
+    {
+      "method": "POST",
       "path": "/v1/worker/revoke",
       "auth": "adminOrApiKey",
       "status": "worker",

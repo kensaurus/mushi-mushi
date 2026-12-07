@@ -1275,6 +1275,9 @@
     "POST /v1/worker/heartbeat": {
       "reason": "worker"
     },
+    "POST /v1/worker/infer/{id}/result": {
+      "reason": "worker"
+    },
     "POST /v1/worker/revoke": {
       "reason": "worker"
     },
