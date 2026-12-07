@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-06 · **1012** routes.
+> Generated: 2026-12-07 · **1013** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -14,7 +14,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `jwtAuth` | 536 |
 | `jwtOrApiKey` | 1 |
 | `public` | 74 |
-| `unknown` | 71 |
+| `unknown` | 72 |
 
 ## Routes by path
 
@@ -643,6 +643,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/file` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-scorecard-budget.ts` |
+| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/pictures` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `unknown` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |

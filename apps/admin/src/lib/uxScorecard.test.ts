@@ -335,6 +335,12 @@ describe('downloadAllLabel', () => {
     expect(downloadAllLabel([shot(null), shot(null)])).toBe('Download all 2')
     expect(downloadAllLabel([{ url: null, row: null }])).toBe('Download all')
   })
+
+  it('counts a screen that did not reach apart from one the budget left', () => {
+    const tile = (notReached: string | null, scored = false) => ({ url: 'https://cdn.test/a.png', row: scored ? { sameAs: null } : null, notReached })
+    const shots = [tile(null, true), tile(null, true), ...Array.from({ length: 16 }, () => tile(null)), ...Array.from({ length: 7 }, () => tile('/x'))]
+    expect(downloadAllLabel(shots, { notReached: 7 })).toBe("Download all 25 (with 16 not scored, 7 didn't reach)")
+  })
 })
 
 // Owner 2026-12-04: a finding whose bug's fix shipped after the check is not an open serious problem.

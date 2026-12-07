@@ -104,8 +104,8 @@ describe('readScreens', () => {
     expect(readScreens(dir).map((x) => x.notReached ?? null)).toEqual([null, null])
   })
 
-  // Cheezu 2026-12-07: a deep link fell back to the home screen. The picture matches, the words do not
-  // (each screen was named for the page it was asked to open), and it was scored as that page.
+  // Cheezu 2026-12-07: a deep link fell back to the home screen. The picture and the words are home's.
+  // A screen that only shares the layout, and says something else, keeps its own review.
   it('a phone capture that lands on home under another name did not reach that screen', async () => {
     const { PNG } = await import('pngjs')
     const home = new PNG({ width: 90, height: 200 })
@@ -114,19 +114,19 @@ describe('readScreens', () => {
       home.data[i + 3] = 255
     }
     const pngBytes = PNG.sync.write(home)
-    const words = (label: string) => `${label} ${'notes '.repeat(12)}`
+    const homeText = 'What are you doing today? Pick one thing and start.'
     const s = readScreens(
       captures({
-        launch: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: words('What are you doing today?') }) },
-        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', text: words('Changelog') }) },
-        open: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/open', path: '/open', label: 'Open', text: words('Open') }) },
+        launch: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: homeText, controls: ['Today'] }) },
+        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', text: homeText, controls: ['Today'] }) },
+        open: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/open', path: '/open', label: 'Open', text: 'Open a direct chat with someone new today.', controls: ['Send'] }) },
       }),
       { phone: true },
     )
     const by = Object.fromEntries(s.map((x) => [x.facts.key, x.notReached ?? null]))
     expect(by['/']).toBeNull()
     expect(by['/changelog']).toBe('/changelog')
-    expect(by['/open']).toBe('/open')
+    expect(by['/open']).toBeNull()
     expect(s.filter((x) => x.notReached).every((x) => !x.notChecked)).toBe(true)
   })
 
@@ -141,7 +141,7 @@ describe('readScreens', () => {
     const s = readScreens(
       captures({
         launch: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: 'What are you doing today? Pick one.' }) },
-        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog', text: 'Changelog of every release this year with notes.' }) },
+        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog', text: 'What are you doing today? Pick one.' }) },
       }),
       { phone: true },
     )

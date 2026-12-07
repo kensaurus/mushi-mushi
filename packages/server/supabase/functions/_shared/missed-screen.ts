@@ -33,6 +33,9 @@ export interface ShotPage {
   captureHash?: string | null
   /** The link or route the capture opened. */
   deepLink?: string | null
+  /** Visible words the capture read. Empty means none were captured. */
+  text?: string | null
+  controls?: readonly string[] | null
 }
 
 export interface MissedScreen {
@@ -104,15 +107,52 @@ export function isHomeScreen(key: string, label: string): boolean {
   return HOME_KEY.test(path) || HOME_LABEL.test(label.trim())
 }
 
+function flatWords(s: string): string {
+  return s.trim().replace(/\s+/g, ' ')
+}
+
 /**
- * Pure: the same picture. Only the 16-hex picture hash counts. The score-cache
- * hash includes the path, so two routes never share it.
+ * Pure: the words a capture read, or null when none were. A picture match
+ * uses these only when both screens have some.
+ */
+function capturedWords(page: ShotPage): string | null {
+  const text = typeof page.text === 'string' ? flatWords(page.text) : ''
+  const controls = (page.controls ?? []).map((c) => (typeof c === 'string' ? flatWords(c) : '')).filter(Boolean)
+  if (!text && controls.length === 0) return null
+  return `${text}\0${controls.join('\x01')}`
+}
+
+/**
+ * Pure: the same picture, and the same words when both captures read some.
+ * A picture within 2 bits of home can be a real tab that shares home's
+ * layout, so different words keep the score. No words: the picture decides.
+ * The score-cache hash includes the path, so it never counts.
  */
 export function sameCapture(a: ShotPage, b: ShotPage): boolean {
   const x = normalizeShot(a.shotHash)
   const y = normalizeShot(b.shotHash)
-  if (!x || !y) return false
-  return x === y || hammingHex(x, y) <= NEAR_PICTURE_BITS
+  if (!x || !y || (x !== y && hammingHex(x, y) > NEAR_PICTURE_BITS)) return false
+  const wa = capturedWords(a)
+  const wb = capturedWords(b)
+  if (wa && wb) return wa === wb
+  return true
+}
+
+const PHONE_PLATFORMS = new Set(['ios', 'android', 'flutter', 'react_native', 'capacitor'])
+
+/**
+ * Pure: this check's pictures may be compared with its home screen.
+ * The CLI link walk uploads with `--platform android`
+ * (packages/cli/src/worker/capture.ts). A folder upload must pass
+ * `--platform` (packages/ux/src/cli.ts). A row with no platform is an
+ * older phone capture. A website check has a start address. A branch
+ * capture is a fix's before and after, not a phone walk.
+ */
+export function comparesPictures(run: { start_url?: string | null; platform?: string | null; current_progress?: unknown }): boolean {
+  if (run.start_url) return false
+  if (((run.current_progress ?? null) as { kind?: unknown } | null)?.kind === 'branch_capture') return false
+  const platform = (run.platform ?? '').trim()
+  return platform === '' || PHONE_PLATFORMS.has(platform)
 }
 
 function mark(out: Map<string, MissedScreen>, page: ShotPage, shown: string): void {
@@ -135,11 +175,14 @@ export function missedScreens(pages: readonly ShotPage[]): MissedScreen[] {
 
 /** Pure: a stored page row as a picture to compare. */
 export function shotPageFromRow(row: { path: string; label?: string | null; capture_hash?: string | null; thumbs?: unknown; facts?: unknown }): ShotPage {
+  const facts = row.facts && typeof row.facts === 'object' ? (row.facts as { text?: unknown; controls?: unknown }) : {}
   return {
     key: row.path,
     label: row.label || row.path,
     shotHash: shotHashOf(row.thumbs),
     captureHash: typeof row.capture_hash === 'string' ? row.capture_hash : null,
     deepLink: deepLinkOf(row.facts, row.path),
+    text: typeof facts.text === 'string' ? facts.text : null,
+    controls: Array.isArray(facts.controls) ? facts.controls.filter((c): c is string => typeof c === 'string') : null,
   }
 }

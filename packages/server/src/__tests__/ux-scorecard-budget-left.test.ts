@@ -194,18 +194,37 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(byKey['/pairing']!.facts).toBeUndefined()
   })
 
-  it('a screen with the home picture is not scored as that screen, and names the link', async () => {
+  it('a screen with the home picture and the home words is not scored as that screen, and names the link', async () => {
     const shot = 'aaaaaaaaaaaaaaaa'
+    const text = 'What are you doing today? Pick one.'
     for (const row of db.table('ux_surfaces')) {
-      if (row.path === '/' || row.path === '/camera') row.thumbs = { ...(row.thumbs as object), shot }
+      if (row.path === '/' || row.path === '/camera') {
+        row.thumbs = { ...(row.thumbs as object), shot }
+        row.facts = { ...(row.facts as object), text, controls: ['Today'] }
+      }
     }
     const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
     expect(res.status).toBe(200)
-    const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean; deepLink?: string | null }>; summary: { screens: number } }
+    const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean; deepLink?: string | null }>; summary: { screens: number; notReached: number } }
     expect(data.rows.map((r) => r.key)).not.toContain('/camera')
     expect(data.rows.map((r) => r.key)).toContain('/')
     expect(data.unscored.find((u) => u.key === '/camera')).toMatchObject({ notReached: true, deepLink: '/camera' })
     expect(data.summary.screens).toBe(1)
+    expect(data.summary.notReached).toBe(1)
+  })
+
+  it('a picture within 2 bits of home whose words differ keeps its score', async () => {
+    const text = 'What are you doing today? Pick one.'
+    const home = db.table('ux_surfaces').find((r) => r.path === '/')!
+    home.thumbs = { ...(home.thumbs as object), shot: 'aaaaaaaaaaaaaaaa' }
+    home.facts = { ...(home.facts as object), text, controls: ['Today'] }
+    const camera = db.table('ux_surfaces').find((r) => r.path === '/camera')!
+    camera.thumbs = { ...(camera.thumbs as object), shot: 'aaaaaaaaaaaaaaab' }
+    camera.facts = { ...(camera.facts as object), text: 'Open a direct chat with someone new today.', controls: ['Send'] }
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const data = res.body.data as { rows: Array<{ key: string }>; summary: { notReached: number } }
+    expect(data.rows.map((r) => r.key).sort()).toEqual(['/', '/camera'])
+    expect(data.summary.notReached).toBe(0)
   })
 
   it('does not ask the model to score a screen whose picture is already home', async () => {
@@ -213,7 +232,7 @@ describe("Screens' read of a check whose budget ran out", () => {
     const home = db.table('ux_surfaces').find((r) => r.path === '/')
     home!.thumbs = { shot }
     state.modelCalls = 0
-    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: facts('/changelog', 'Changelog'), shots: [], shot_hash: shot })
+    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: { ...facts('/changelog', 'Changelog'), text: 'Launch screen screen', controls: ['Back'] }, shots: [], shot_hash: shot })
     expect(res.status).toBe(200)
     expect(res.body.data).toMatchObject({ notReached: true, deepLink: '/changelog', score: null })
     expect(state.modelCalls).toBe(0)
@@ -228,7 +247,7 @@ describe("Screens' read of a check whose budget ran out", () => {
     home.thumbs = { scorecard: ['root/settled.png'] }
     ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([HOME_SCREEN_PNG]), error: null }) }) }
     state.modelCalls = 0
-    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: facts('/changelog', 'Changelog'), shots: [], shot_hash: shot })
+    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: { ...facts('/changelog', 'Changelog'), text: 'Launch screen screen', controls: ['Back'] }, shots: [], shot_hash: shot })
     expect(res.status).toBe(200)
     expect(res.body.data).toMatchObject({ notReached: true, score: null })
     expect(state.modelCalls).toBe(0)
@@ -245,9 +264,10 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(data.rows.map((r) => r.key).sort()).toEqual(['/', '/camera'])
   })
 
-  it('reads the seven existing tiles from their screenshots when no picture hash was stored', async () => {
+  it('reads the seven existing tiles from their screenshots when Check again hashes them, and the page read does not', async () => {
     const { HOME_SCREEN_PNG } = await import('./home-screen-png.ts')
-    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([HOME_SCREEN_PNG]), error: null }) }) }
+    let downloads = 0
+    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => { downloads++; return { data: new Blob([HOME_SCREEN_PNG]), error: null } } }) }
     const seven: Array<[string, string]> = [
       ['/changelog', 'Changelog'],
       ['/circle-new', 'Circle new'],
@@ -257,21 +277,95 @@ describe("Screens' read of a check whose budget ran out", () => {
       ['/onboarding', 'Onboarding'],
       ['/open', 'Open'],
     ]
+    const text = 'What are you doing today? Pick one.'
     const table = db.table('ux_surfaces')
     table.length = 0
     const home = scored('/', 'Launch screen')
     home.thumbs = { scorecard: ['root/settled.png'] }
+    home.facts = { ...(home.facts as object), text, controls: ['Today'] }
     table.push(home)
     for (const [key, label] of seven) {
       const row = scored(key, label)
       row.thumbs = { scorecard: [`${key.slice(1)}/settled.png`] }
+      row.facts = { ...(row.facts as object), text, controls: ['Today'] }
       table.push(row)
     }
+    const before = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const early = before.body.data as { rows: Array<{ key: string }>; picturesLeft: number }
+    expect(downloads).toBe(0)
+    expect(early.picturesLeft).toBe(8)
+    expect(early.rows).toHaveLength(8)
+    state.modelCalls = 0
+    const hashed = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/pictures', { pid: P, runId: RUN }, {})
+    expect(hashed.status).toBe(200)
+    expect(hashed.body.data).toMatchObject({ hashed: 8, remaining: 0 })
+    expect(downloads).toBe(8)
     const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
-    const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean }>; summary: { screens: number } }
+    expect(downloads).toBe(8)
+    expect(state.modelCalls).toBe(0)
+    const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean }>; summary: { screens: number; notReached: number }; picturesLeft: number }
     expect(data.rows.map((r) => r.key)).toEqual(['/'])
     expect(data.summary.screens).toBe(1)
+    expect(data.summary.notReached).toBe(7)
+    expect(data.picturesLeft).toBe(0)
     for (const [key] of seven) expect(data.unscored.find((u) => u.key === key)).toMatchObject({ notReached: true })
+  })
+
+  it('a check with no platform still sets a home picture aside', async () => {
+    db.table('ux_runs')[0]!.platform = null
+    const shot = 'aaaaaaaaaaaaaaaa'
+    const text = 'What are you doing today? Pick one.'
+    for (const row of db.table('ux_surfaces')) {
+      if (row.path === '/' || row.path === '/camera') {
+        row.thumbs = { ...(row.thumbs as object), shot }
+        row.facts = { ...(row.facts as object), text, controls: ['Today'] }
+      }
+    }
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const data = res.body.data as { unscored: Array<{ key: string; notReached?: boolean }> }
+    expect(data.unscored.find((u) => u.key === '/camera')).toMatchObject({ notReached: true })
+  })
+
+  it('of 25 screens, 2 scored and 23 left by the budget, the 7 that show home are not scored and the other 16 still wait', async () => {
+    const homeShot = 'aaaaaaaaaaaaaaaa'
+    const homeText = 'What are you doing today? Pick one.'
+    const seven = ['/changelog', '/circle-new', '/direct', '/frame', '/mushi-reports', '/onboarding', '/open']
+    const rest = ['/a', '/b', '/c', '/d', '/e', '/f', '/g', '/h', '/i', '/j', '/k', '/l', '/m', '/n', '/o', '/p']
+    const table = db.table('ux_surfaces')
+    table.length = 0
+    const launch = scored('/', 'Launch screen')
+    launch.thumbs = { scorecard: ['root/settled.png'], shot: homeShot }
+    launch.facts = { ...(launch.facts as object), text: homeText, controls: ['Today'] }
+    const settings = scored('/settings', 'Settings')
+    settings.thumbs = { ...(settings.thumbs as object), shot: 'bbbbbbbbbbbbbbbb' }
+    table.push(launch, settings)
+    for (const key of seven) {
+      const row = left(key, key.slice(1))
+      row.thumbs = { scorecard: [`${key.slice(1)}/settled.png`], shot: homeShot }
+      row.facts = { ...(row.facts as object), text: homeText, controls: ['Today'] }
+      table.push(row)
+    }
+    for (const key of rest) {
+      const row = left(key, key.slice(1))
+      row.thumbs = { ...(row.thumbs as object), shot: '0000000000000000' }
+      table.push(row)
+    }
+    expect(table).toHaveLength(25)
+    state.modelCalls = 0
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean; budgetLeft?: boolean; deepLink?: string | null }>; summary: { screens: number; notReached: number } }
+    expect(data.rows.map((r) => r.key).sort()).toEqual(['/', '/settings'])
+    expect(data.summary.screens).toBe(2)
+    expect(data.summary.notReached).toBe(7)
+    for (const key of seven) expect(data.unscored.find((u) => u.key === key)).toMatchObject({ notReached: true, budgetLeft: false, deepLink: key })
+    const waiting = data.unscored.filter((u) => u.budgetLeft)
+    expect(waiting).toHaveLength(16)
+    expect(waiting.every((u) => u.notReached !== true)).toBe(true)
+    expect(state.modelCalls).toBe(0)
+    const held = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget', { pid: P, runId: RUN }, {})
+    expect(held.status).toBe(200)
+    expect(held.body.data).toMatchObject({ screens: 16 })
+    expect(state.modelCalls).toBe(0)
   })
 })
 
