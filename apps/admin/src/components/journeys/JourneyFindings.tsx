@@ -5,8 +5,8 @@
  *          the most common paths, ranked with bars.
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
-import { Badge, CopyButton, Section } from '../ui'
+import { useMemo, useState } from 'react'
+import { Badge, CopyButton, FilterChip, Section } from '../ui'
 import { KIND_LABEL, KIND_SOURCE, SEVERITY_LABEL, SEVERITY_TONE, allFindingsPrompt, percent, rankedPaths, type JourneyFinding } from '../../lib/journeys'
 import { BarCell } from '../signal/BarCell'
 
@@ -23,11 +23,9 @@ export function FindingsSection({ findings, selected, onClear, appUrl, hasScan =
     >
       {kinds.length > 1 && (
         <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Filter by kind">
-          <FilterChip active={kind === 'all'} onClick={() => setKind('all')}>All {findings.length}</FilterChip>
+          <FilterChip label="All" count={findings.length} active={kind === 'all'} onClick={() => setKind('all')} />
           {kinds.map((k) => (
-            <FilterChip key={k} active={kind === k} onClick={() => setKind(k)}>
-              {KIND_LABEL[k]} {findings.filter((f) => f.kind === k).length}
-            </FilterChip>
+            <FilterChip key={k} label={KIND_LABEL[k]} count={findings.filter((f) => f.kind === k).length} active={kind === k} onClick={() => setKind(k)} />
           ))}
         </div>
       )}
@@ -53,19 +51,6 @@ export function FindingsSection({ findings, selected, onClear, appUrl, hasScan =
         </ul>
       )}
     </Section>
-  )
-}
-
-function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`rounded-sm px-2 py-px text-2xs ${active ? 'border-brand bg-brand/10 text-fg' : 'border-edge-subtle text-fg-muted hover:border-brand/40'}`}
-    >
-      {children}
-    </button>
   )
 }
 
