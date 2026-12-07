@@ -21,7 +21,8 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 const auto = vi.hoisted(() => ({ pick: null as unknown }))
-vi.mock('../../supabase/functions/_shared/cursor-keys.ts', () => ({
+vi.mock('../../supabase/functions/_shared/cursor-keys.ts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   cursorKeyForNewWork: async () => auto.pick,
   resolveVaultRef: async (_db: unknown, ref: string | null) => (ref ? `secret-of-${ref.slice('vault://'.length)}` : null),
 }))
@@ -105,6 +106,14 @@ describe('a chosen account', () => {
     expect(await resolveChosenCursorKey(world([key(1, { ...mine, status: 'auth_failed' })]) as never, PROJECT, K(1), { repoUrl: REPO, model: null })).toEqual({ ok: false, message: "The chosen account can't pay: its key does not work right now." })
   })
 
+  it("can be the app's Integrations key, which pays itself or refuses", async () => {
+    const withRef = makeFakeDb({ project_settings: [{ project_id: PROJECT, cursor_api_key_ref: 'vault://old' }] })
+    expect(await resolveChosenCursorKey(withRef as never, PROJECT, 'integrations', Q)).toEqual({ ok: true, key: { key: 'secret-of-old', keyId: null, source: 'legacy', label: "This app's Cursor connection" } })
+    const without = makeFakeDb({ project_settings: [{ project_id: PROJECT, cursor_api_key_ref: null }] })
+    expect(await resolveChosenCursorKey(without as never, PROJECT, 'integrations', Q)).toEqual({ ok: false, message: "This app's Cursor connection has no key any more." })
+    expect(payerNameFromRef({ key_id: null, key_source: 'legacy' }, null)).toBe("This app's Cursor connection")
+  })
+
   it('that runs out is never sent again on another key by spend-down', () => {
     const refusal = chosenAccountRefusal('Account 2 is out of usage.')
     expect(isChosenAccountRefusal(refusal)).toBe(true)
@@ -118,12 +127,18 @@ describe('a chosen account', () => {
 
   it('field: a key id, or left out', () => {
     for (const none of [undefined, null, '', 'auto']) expect(parseCursorKeyChoice(none)).toEqual({ ok: true, id: null })
+    expect(parseCursorKeyChoice('integrations')).toEqual({ ok: true, id: 'integrations' })
     expect(parseCursorKeyChoice(K(1))).toEqual({ ok: true, id: K(1) })
     for (const bad of ['crsr_x', 7, {}]) expect(parseCursorKeyChoice(bad).ok).toBe(false)
   })
 })
 
 describe('names', () => {
+  it('the connection test filters the label too', async () => {
+    const { describeCursorKey } = await import('../../supabase/functions/_shared/cursor-keys.ts')
+    expect(describeCursorKey({ source: 'pool', keyId: 'k', label: 'someone@example.com' })).toBe('the Cursor key "Cursor account"')
+  })
+
   it('filters emails and keys out of a label', () => {
     expect(payerLabel(' Team  key ')).toBe('Team key')
     for (const bad of ['someone@example.com', 'Work (someone@example.co.jp)', 'crsr_abc123', 'sk-abc123', '', null]) expect(payerLabel(bad)).toBe('Cursor account')
@@ -171,9 +186,9 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
   it('says why there is no account to choose, and whether Mushi can still start the fix', async () => {
     auto.pick = null
     expect((await get(world([]))).body.data).toMatchObject({ accounts: [], auto: false, note: expect.stringMatching(/No Cursor account is saved/) })
-    expect((await get(world([key(1, { status: 'auth_failed', test_status: 'error_auth' })]))).body.data).toMatchObject({ auto: false, note: 'Account 1: its key does not work right now.' })
+    expect((await get(world([key(1, { status: 'auth_failed', test_status: 'error_auth' })]))).body.data).toMatchObject({ auto: false, note: 'No Cursor account can pay for this fix. Account 1: its key does not work right now.' })
     auto.pick = { key: 'x', keyId: null, source: 'legacy' }
-    expect((await get(world([]))).body.data).toMatchObject({ auto: true, note: expect.stringMatching(/from Integrations pays/) })
+    expect((await get(world([], { cursor_api_key_ref: 'vault://old' }))).body.data).toEqual({ cursor: true, auto: true, note: null, accounts: [{ id: 'integrations', label: "This app's Cursor connection", remaining: null }] })
   })
 
   it("has nothing to choose when the app's fixes do not run on Cursor, unless this run does", async () => {

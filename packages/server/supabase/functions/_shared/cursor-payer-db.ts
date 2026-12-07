@@ -15,7 +15,7 @@ import { isRunnableByokPoolState } from './byok-validation.ts'
 import { canReach, loadCursorReach } from './cursor-repo-reach.ts'
 import { capsOf, freshUsage, keyRoom, poolForModel, storedUsage } from './cursor-usage.ts'
 import { resolveVaultRef, type CursorKeyPick } from './cursor-keys.ts'
-import { payerLabel, TEAMMATE_ACCOUNT } from './cursor-payer.ts'
+import { INTEGRATIONS, INTEGRATIONS_LABEL, payerLabel, TEAMMATE_ACCOUNT } from './cursor-payer.ts'
 
 export interface CursorPayer {
   id: string
@@ -85,6 +85,13 @@ export async function listCursorPayers(db: SupabaseClient, projectId: string, q:
     .sort((a, b) => (b.remaining ?? -1) - (a.remaining ?? -1) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
 }
 
+/** Does the app have a Cursor key from Integrations? Throws when it cannot be read. */
+export async function hasIntegrationsKey(db: SupabaseClient, projectId: string): Promise<boolean> {
+  const { data, error } = await db.from('project_settings').select('cursor_api_key_ref').eq('project_id', projectId).maybeSingle()
+  if (error) throw new Error(`Cursor connection read failed: ${error.message}`)
+  return !!(data as { cursor_api_key_ref?: string | null } | null)?.cursor_api_key_ref
+}
+
 /** The account a person chose, ready to pay for this fix, or why it cannot. Never another account. */
 export async function resolveChosenCursorKey(
   db: SupabaseClient,
@@ -92,6 +99,20 @@ export async function resolveChosenCursorKey(
   keyId: string,
   q: PayerQuery,
 ): Promise<{ ok: true; key: CursorKeyPick } | { ok: false; message: string }> {
+  if (keyId === INTEGRATIONS) {
+    let secret: string | null = null
+    try {
+      const { data, error } = await db.from('project_settings').select('cursor_api_key_ref').eq('project_id', projectId).maybeSingle()
+      if (error) throw error
+      const ref = (data as { cursor_api_key_ref?: string | null } | null)?.cursor_api_key_ref ?? null
+      if (!ref) return { ok: false, message: `${INTEGRATIONS_LABEL} has no key any more.` }
+      secret = await resolveVaultRef(db, ref)
+    } catch {
+      return { ok: false, message: 'Mushi could not check the account you chose.' }
+    }
+    if (!secret) return { ok: false, message: `${INTEGRATIONS_LABEL} can't pay: its key could not be read.` }
+    return { ok: true, key: { key: secret, keyId: null, source: 'legacy', label: INTEGRATIONS_LABEL } }
+  }
   let found: { row: Row; payer: CursorPayer } | undefined
   try {
     found = (await readPayers(db, projectId, q)).find((p) => p.row.id === keyId)

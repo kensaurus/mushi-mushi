@@ -25,6 +25,8 @@ interface CursorPayers {
 }
 
 export const MUSHI_PICKS = 'auto'
+/** The app's Cursor key from Integrations, as a choice (cursor-payer.ts INTEGRATIONS). */
+export const INTEGRATIONS = 'integrations'
 
 export interface WhoPays {
   state: 'hidden' | 'loading' | 'error' | 'choose'
@@ -34,6 +36,8 @@ export interface WhoPays {
   choose: (value: string) => void
   /** One line under the field: why it failed, why there is no choice, or what the choice means. */
   note: string | null
+  /** Nothing can pay: the field links to Settings, AI keys. */
+  noAccount: boolean
   retry: () => void
   ready: boolean
   cursorKeyId: string | undefined
@@ -46,7 +50,8 @@ function accountOptions(accounts: CursorPayers['accounts']): WhoPays['options'] 
     const n = (seen.get(a.label) ?? 0) + 1
     seen.set(a.label, n)
     const name = accounts.filter((b) => b.label === a.label).length > 1 ? `${a.label} (${n})` : a.label
-    return { value: a.id, label: a.remaining == null ? name : `${name}, ${a.remaining}% left` }
+    // The percentage first: a label can be 80 characters and would cut it off.
+    return { value: a.id, label: a.remaining == null ? name : `${a.remaining}% left · ${name}` }
   })
 }
 
@@ -65,7 +70,7 @@ export function useWhoPays(input: {
     open && projectId && agent !== 'other'
       ? `/v1/admin/projects/${encodeURIComponent(projectId)}/cursor-payers?agent=${agent}${targetRepoId ? `&targetRepoId=${encodeURIComponent(targetRepoId)}` : ''}`
       : null
-  const [answer, setAnswer] = useState<{ path: string; data: CursorPayers | null; error: string | null } | null>(null)
+  const [answer, setAnswer] = useState<{ path: string; data: CursorPayers | null; missing: boolean; error: string | null } | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
 
@@ -75,7 +80,11 @@ export function useWhoPays(input: {
     void apiFetch<CursorPayers>(path, { cache: 'no-store', userRetry: tries > 0 }).then((res) => {
       if (!alive) return
       const data = res.ok && res.data && Array.isArray(res.data.accounts) ? res.data : null
-      setAnswer({ path, data, error: data ? null : (res.error?.message ?? 'Mushi could not check who pays.') })
+      // The route's own 404 is PROJECT_NOT_FOUND. Any other 404 (Hono's plain one, a function's
+      // "No such route.") means this server predates the route.
+      const code = res.error?.code
+      const missing = !data && (code === 'NOT_FOUND' || (code === 'HTTP_ERROR' && /^404\b/.test(res.error?.message ?? '')))
+      setAnswer({ path, data, missing, error: data ? null : (res.error?.message ?? 'Mushi could not check who pays.') })
     })
     return () => {
       alive = false
@@ -92,7 +101,7 @@ export function useWhoPays(input: {
   }, [open])
 
   const retry = useCallback(() => setTries((n) => n + 1), [])
-  const base = { options: [], value: '', choose: setPicked, note: null, retry, ready: false, cursorKeyId: undefined }
+  const base = { options: [], value: '', choose: setPicked, note: null, noAccount: false, retry, ready: false, cursorKeyId: undefined }
   // No app: the server refuses the dispatch and says so, so the button must not be dead.
   if (agent === 'other' || !projectId) return { ...base, state: 'hidden', ready: true }
   if (!path) return { ...base, state: 'hidden' }
@@ -100,6 +109,8 @@ export function useWhoPays(input: {
   const current = answer?.path === path ? answer : null
   if (!current) return { ...base, state: 'loading' }
   const data = current.data
+  // An older server without this route: today's behaviour, no field, Mushi picks.
+  if (!data && current.missing) return { ...base, state: 'hidden', ready: true }
   if (!data) return { ...base, state: 'error', note: current.error }
   if (!data.cursor) return { ...base, state: 'hidden', ready: true }
 
@@ -110,6 +121,6 @@ export function useWhoPays(input: {
     ? data.note
     : !value
       ? wanted === MUSHI_PICKS ? 'Choose who pays.' : "The account you used can't pay for this fix now. Choose who pays."
-      : value === MUSHI_PICKS ? null : 'Only this account is billed. If it runs out, the fix stops and asks you.'
-  return { ...base, state: 'choose', options, value, note, ready: value !== '', cursorKeyId: value && value !== MUSHI_PICKS ? value : undefined }
+      : value === MUSHI_PICKS ? 'Mushi picks a saved account that can pay.' : 'Only this account is billed. If it runs out, the fix stops and asks you.'
+  return { ...base, state: 'choose', options, value, note, noAccount: !data.accounts.length && !data.auto, ready: value !== '', cursorKeyId: value && value !== MUSHI_PICKS ? value : undefined }
 }

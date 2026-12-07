@@ -548,6 +548,16 @@ const cursorAdapter: CloudAgentAdapter = {
         // failed attempt records it too (fix-worker reads cursorPayerOfError).
         attachCursorPayer(err, await payerRef())
         const message = err instanceof Error ? err.message : String(err)
+        if (chosen) {
+          // A person chose who pays: never another key. Plain words, and not Cursor's limit text,
+          // which spend-down would send again on another key.
+          const limited = isCursorKeyLimitError(message)
+          if (limited && key.keyId) await markCursorKeyExhausted(input.db, key.keyId, message)
+          if (!limited && !isCursorKeyRefused(err)) throw err
+          const refusal = new Error(chosenAccountRefusal(`${payerLabel(key.label)} ${limited ? 'is out of usage.' : 'was refused by Cursor.'}`))
+          attachCursorPayer(refusal, await payerRef())
+          throw refusal
+        }
         if (key.source === 'legacy' && !legacyRefused && isCursorKeyRefused(err)) {
           legacyRefused = true
           const next = await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: true })
@@ -562,12 +572,6 @@ const cursorAdapter: CloudAgentAdapter = {
         if (!key.keyId || !isCursorKeyLimitError(message)) throw err
         await markCursorKeyExhausted(input.db, key.keyId, message)
         if (input.pinnedCursorKeyId) throw err
-        if (chosen) {
-          // Plain words, and not Cursor's limit text: spend-down sends such a failure again on another key.
-          const refusal = new Error(chosenAccountRefusal(`${payerLabel(key.label)} is out of usage.`))
-          attachCursorPayer(refusal, await payerRef())
-          throw refusal
-        }
         const next = limitSwaps++ === 0
           ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: legacyRefused })
           : null

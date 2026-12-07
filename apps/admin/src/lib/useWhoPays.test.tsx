@@ -8,6 +8,7 @@
  */
 
 import { act, createElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -29,7 +30,7 @@ function Probe(props: Props) {
   who = useWhoPays(props)
   return createElement(WhoPaysField, { who })
 }
-const show = (props: Props) => act(async () => root.render(createElement(Probe, props)))
+const show = (props: Props) => act(async () => root.render(createElement(MemoryRouter, null, createElement(Probe, props))))
 const select = () => host.querySelector('select')
 const labels = () => [...(select()?.options ?? [])].map((o) => o.textContent)
 const choose = (value: string) =>
@@ -64,7 +65,7 @@ describe('useWhoPays', () => {
 
   it('starts on "Mushi picks" and sends the account a person chooses', async () => {
     await show(OPEN)
-    expect(labels()).toEqual(['Mushi picks', 'First, 80% left', 'Second'])
+    expect(labels()).toEqual(['Mushi picks', '80% left · First', 'Second'])
     expect(who).toMatchObject({ ready: true, value: 'auto', cursorKeyId: undefined })
     await choose('k2')
     expect(who).toMatchObject({ ready: true, cursorKeyId: 'k2' })
@@ -100,7 +101,7 @@ describe('useWhoPays', () => {
     expect(apiFetch.mock.calls[1][0]).toContain('&targetRepoId=back')
     expect(who.ready).toBe(false)
     await act(async () => answerNow(answer({ accounts: [ACCOUNTS[0]] })))
-    expect(labels()).toEqual(['Mushi picks', 'First, 80% left'])
+    expect(labels()).toEqual(['Mushi picks', '80% left · First'])
   })
 
   it("asks when the account it should start with can't pay, and never falls back by itself", async () => {
@@ -119,7 +120,8 @@ describe('useWhoPays', () => {
     expect([who.ready, select(), host.textContent]).toEqual([true, null, "This app's Cursor key from Integrations pays."])
     apiFetch.mockResolvedValue(answer({ accounts: [], auto: false, note: 'No Cursor account is saved for this app.' }))
     await show({ ...OPEN, projectId: 'p2' })
-    expect([who.ready, host.querySelector('[role="alert"]')?.textContent]).toEqual([false, 'No Cursor account is saved for this app.'])
+    expect([who.ready, host.querySelector('[role="alert"]')?.textContent]).toEqual([false, 'No Cursor account is saved for this app. Open Settings, AI keys'])
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/settings?tab=byok')
   })
 
   it('shows nothing when the fix does not run on Cursor', async () => {
@@ -133,9 +135,42 @@ describe('useWhoPays', () => {
     expect([who.ready, host.textContent, apiFetch.mock.calls.length]).toEqual([true, '', 0])
   })
 
+  // console-design 2026-12-07: a server older than its console must not block every fix.
+  it('an older server without the route: no field, and the fix can start as before', async () => {
+    for (const error of [{ code: 'HTTP_ERROR', message: '404: 404 Not Found' }, { code: 'NOT_FOUND', message: 'No such route.' }]) {
+      apiFetch.mockResolvedValue({ ok: false, error })
+      await show({ ...OPEN, projectId: error.code })
+      expect([who.ready, who.cursorKeyId, host.textContent]).toEqual([true, undefined, ''])
+    }
+    for (const error of [{ code: 'PROJECT_NOT_FOUND', message: 'Project not found' }, { code: 'HTTP_ERROR', message: '503: down' }, { code: 'TIMEOUT', message: 'slow' }]) {
+      apiFetch.mockResolvedValue({ ok: false, error })
+      await show({ ...OPEN, projectId: error.message })
+      expect([who.state, who.ready]).toEqual(['error', false])
+    }
+  })
+
+  it("keeps the app's Integrations key when it paid before, and asks when it can't any more", async () => {
+    apiFetch.mockResolvedValue(answer({ accounts: [{ id: 'integrations', label: "This app's Cursor connection", remaining: null }, ...ACCOUNTS] }))
+    await show({ ...OPEN, startWith: 'integrations' })
+    expect(who).toMatchObject({ ready: true, value: 'integrations', cursorKeyId: 'integrations' })
+    apiFetch.mockResolvedValue(answer())
+    await show({ ...OPEN, projectId: 'p2', startWith: 'integrations' })
+    expect(who).toMatchObject({ ready: false, value: '', cursorKeyId: undefined })
+  })
+
+  it('says how many fixes one account pays for', async () => {
+    function Many() {
+      who = useWhoPays(OPEN)
+      return createElement(WhoPaysField, { who, count: 7 })
+    }
+    await act(async () => root.render(createElement(MemoryRouter, null, createElement(Many))))
+    await choose('k1')
+    expect(host.textContent).toContain("Only this account is billed, for all 7. If it runs out, the fixes it can't pay for stop and ask you.")
+  })
+
   it('numbers accounts with the same name', async () => {
     apiFetch.mockResolvedValue(answer({ accounts: ACCOUNTS.map((a) => ({ ...a, label: 'Cursor account' })) }))
     await show(OPEN)
-    expect(labels()).toEqual(['Mushi picks', 'Cursor account (1), 80% left', 'Cursor account (2)'])
+    expect(labels()).toEqual(['Mushi picks', '80% left · Cursor account (1)', 'Cursor account (2)'])
   })
 })

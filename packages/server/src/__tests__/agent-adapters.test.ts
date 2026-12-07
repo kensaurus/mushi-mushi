@@ -1005,6 +1005,24 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     expect(cursorPayerOfError(new Error('not from Cursor'))).toBeNull()
   })
 
+  // #1417: a person chose "This app's Cursor connection". Cursor refuses it: the fix stops; the pool is never billed.
+  it('a chosen Integrations key that Cursor refuses stops the fix, and nobody else pays', async () => {
+    const { db } = appWithLegacyAndShared()
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return init.headers.Authorization === 'Bearer crsr_old'
+        ? new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 })
+        : created()
+    }))
+    const err = await getCloudAgentAdapter('cursor_cloud').dispatch({ ...input(db), chosenCursorKeyId: 'integrations' }).then(() => null, (e: unknown) => e as Error)
+    expect(err?.message).toBe("The Cursor run did not start: This app's Cursor connection was refused by Cursor. No other account was billed. Press Retry and choose who pays.")
+    expect(seen).toEqual(['Bearer crsr_old'])
+    expect(cursorPayerOfError(err)).toMatchObject({ key_id: null, key_source: 'legacy', key_chosen: true })
+    vi.stubGlobal('fetch', vi.fn(async () => created()))
+    expect((await getCloudAgentAdapter('cursor_cloud').dispatch({ ...input(db), chosenCursorKeyId: 'integrations' })).ref).toMatchObject({ key_id: null, key_source: 'legacy', key_chosen: true })
+  })
+
   it('fix-worker stores the payer on a failed attempt and on the dispatch', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
     expect(src).toContain('const cloudPayer = cursorPayerOfError(err);')

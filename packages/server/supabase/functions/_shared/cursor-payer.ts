@@ -14,6 +14,10 @@ const SECRET_RE = /crsr_|sk-|ghp_|github_pat|xox[abpr]|Bearer\s/i
 const EMAIL_RE = /\S@\S/
 
 const UNNAMED = 'Cursor account'
+/** The app's own Cursor key from Integrations (project_settings.cursor_api_key_ref), as a choice. */
+export const INTEGRATIONS = 'integrations'
+export const INTEGRATIONS_LABEL = "This app's Cursor connection"
+
 /** Someone else's universal key never shows its label (ADR 0031). */
 export const TEAMMATE_ACCOUNT = "A teammate's account"
 
@@ -23,9 +27,10 @@ export function payerLabel(label: string | null | undefined): string {
   return !name || SECRET_RE.test(name) || EMAIL_RE.test(name) ? UNNAMED : name
 }
 
-/** `cursorKeyId` on a dispatch: omitted or "auto" lets Mushi pick; otherwise a saved key's id. */
+/** `cursorKeyId` on a dispatch: omitted or "auto" lets Mushi pick; "integrations" is the app's Integrations key; otherwise a saved key's id. */
 export function parseCursorKeyChoice(raw: unknown): { ok: true; id: string | null } | { ok: false; message: string } {
   if (raw == null || raw === '' || raw === 'auto') return { ok: true, id: null }
+  if (raw === INTEGRATIONS) return { ok: true, id: INTEGRATIONS }
   if (typeof raw === 'string' && UUID_RE.test(raw.trim())) return { ok: true, id: raw.trim() }
   return { ok: false, message: 'cursorKeyId must be the id of a saved Cursor account, or left out so Mushi picks.' }
 }
@@ -36,7 +41,8 @@ export function parseCursorKeyChoice(raw: unknown): { ok: true; id: string | nul
  */
 export function payerNameFromRef(ref: unknown, viewerId: string | null): string | null {
   if (!ref || typeof ref !== 'object') return null
-  const r = ref as { key_label?: unknown; key_owner?: unknown }
+  const r = ref as { key_label?: unknown; key_owner?: unknown; key_source?: unknown }
+  if (r.key_source === 'legacy') return INTEGRATIONS_LABEL
   if (typeof r.key_owner === 'string') return viewerId && r.key_owner === viewerId ? 'Your own account' : TEAMMATE_ACCOUNT
   return typeof r.key_label === 'string' && r.key_label.trim() ? payerLabel(r.key_label) : null
 }

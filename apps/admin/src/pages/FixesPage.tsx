@@ -22,7 +22,7 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { pluralize, pluralizeWithCount } from '../lib/format'
-import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge } from '../components/ui'
+import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, SelectField } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
@@ -1285,20 +1285,17 @@ export function FixesPage() {
               if (!busy) setRetryRequest(null)
             }}
           >
-            <label className="flex flex-col gap-1 text-2xs text-fg-secondary">
-              <span className="font-medium">Run it with</span>
-              <select
-                value={retryRequest.agent}
-                onChange={(e) => setRetryRequest({ ...retryRequest, agent: e.target.value as RetryAgent })}
-                className="input text-xs"
-                aria-label="Agent for the retry"
-              >
-                {RETRY_AGENT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-            </label>
-            <WhoPaysField who={who} />
+            <SelectField
+              label="Run it with"
+              value={retryRequest.agent}
+              onChange={(e) => setRetryRequest({ ...retryRequest, agent: e.target.value as RetryAgent })}
+              aria-label="Agent for the retry"
+            >
+              {RETRY_AGENT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </SelectField>
+            <WhoPaysField who={who} count={count} />
           </ConfirmDialog>
         )
       })() : null}

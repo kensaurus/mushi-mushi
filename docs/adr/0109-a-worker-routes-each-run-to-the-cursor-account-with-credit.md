@@ -207,7 +207,9 @@ unchanged.
 2. **A person can choose.** Start a fix, Answer and try again, and Retry show
    "Who pays". It starts on "Mushi picks"; then come the saved accounts that can
    pay for this fix: in the app's scope, healthy, under their cap, able to reach
-   the repository. The fix cannot start before that answer is in. Only a console
+   the repository. The app's Integrations key is a choice too ("This app's
+   Cursor connection", id `integrations`). A server without the route keeps
+   today's dialogs: no field, Mushi picks. The fix cannot start before that answer is in. Only a console
    session may choose; a project API key that sends `cursorKeyId` is refused.
 3. **A chosen account is never swapped.** If it can't pay, the fix stops, says
    why and asks the person to choose again. Spend-down does not send it again

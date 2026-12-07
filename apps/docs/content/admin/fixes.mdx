@@ -182,7 +182,9 @@ When the fix runs on Cursor, **Start a fix**, **Answer and try again** and
 **Retry** ask who pays. The default is **Mushi picks**: saved accounts with the
 same priority take turns, and one that fails its check is skipped. Or choose an
 account yourself. The list shows only accounts that can pay for this fix: the
-key works, it is under its usage cap, and it can reach the repository.
+key works, it is under its usage cap, and it can reach the repository. An app
+with a Cursor key under Integrations also lists **This app's Cursor connection**;
+when it paid for a fix, a follow-up starts on it.
 
 Only the account you choose is billed. If it runs out, the fix stops and asks
 you; Mushi Mushi never moves it to another account by itself.

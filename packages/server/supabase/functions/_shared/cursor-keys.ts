@@ -14,6 +14,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
+import { payerLabel } from './cursor-payer.ts'
 import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
 import { capsOf, orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
 
@@ -210,7 +211,7 @@ export async function onCursorKey<T>(
 export function describeCursorKey(pick: Pick<CursorKeyPick, 'source' | 'label' | 'keyId'>): string {
   if (pick.source === 'legacy') return "the app's Cursor key from Integrations"
   if (pick.source === 'env') return 'the server Cursor key (CURSOR_API_KEY)'
-  return pick.label ? `the Cursor key "${pick.label}"` : 'a Cursor key from Settings → AI keys'
+  return pick.label ? `the Cursor key "${payerLabel(pick.label)}"` : 'a Cursor key from Settings → AI keys'
 }
 
 /**

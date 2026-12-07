@@ -4,10 +4,12 @@
  *          Draws useWhoPays; nothing when the fix does not run on Cursor.
  */
 
+import { Link } from 'react-router-dom'
 import { Btn, SelectField } from '../ui'
 import type { WhoPays } from '../../lib/useWhoPays'
 
-export function WhoPaysField({ who }: { who: WhoPays }) {
+/** `count`: how many fixes this dialog starts (Retry 7). */
+export function WhoPaysField({ who, count = 1 }: { who: WhoPays; count?: number }) {
   if (who.state === 'hidden') return null
   if (who.state === 'loading') {
     return <p className="mt-3 text-xs text-fg-muted" role="status" data-testid="who-pays-loading">Checking who pays…</p>
@@ -21,6 +23,9 @@ export function WhoPaysField({ who }: { who: WhoPays }) {
     )
   }
   // Only "Mushi picks", or nothing at all: a sentence says it, there is nothing to choose.
+  const note = count > 1 && who.cursorKeyId
+    ? `Only this account is billed, for all ${count}. If it runs out, the fixes it can't pay for stop and ask you.`
+    : who.note
   const choice = who.options.length > 1 || (who.options.length === 1 && !who.ready) || who.cursorKeyId !== undefined
   return (
     <div className="mt-3 space-y-1" data-testid="who-pays-field">
@@ -30,8 +35,16 @@ export function WhoPaysField({ who }: { who: WhoPays }) {
           {who.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </SelectField>
       ) : null}
-      {who.note ? (
-        <p className={`text-xs ${who.ready ? 'text-fg-muted' : 'text-danger'}`} role={who.ready ? undefined : 'alert'} data-testid="who-pays-note">{who.note}</p>
+      {note ? (
+        <p className={`text-xs ${who.ready ? 'text-fg-muted' : 'text-danger'}`} role={who.ready ? undefined : 'alert'} data-testid="who-pays-note">
+          {note}
+          {who.noAccount ? (
+            <>
+              {' '}
+              <Link to="/settings?tab=byok" className="underline">Open Settings, AI keys</Link>
+            </>
+          ) : null}
+        </p>
       ) : null}
     </div>
   )

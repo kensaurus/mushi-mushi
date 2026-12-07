@@ -9,6 +9,7 @@
  *
  *   cursor    does this fix run on Cursor? false = nothing to choose.
  *   accounts  the saved accounts that can pay for it: id, label, % left. Nothing else.
+ *             The app's Integrations key is one of them, id "integrations".
  *   auto      can "Mushi picks" start it? (the dispatch's own pick)
  *   note      one sentence when there is no account to choose, else null.
  *
@@ -22,7 +23,8 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { resolveRequestedAgent } from '../../_shared/fix-agent-choice.ts'
 import { cursorKeyForNewWork } from '../../_shared/cursor-keys.ts'
-import { listCursorPayers } from '../../_shared/cursor-payer-db.ts'
+import { hasIntegrationsKey, listCursorPayers } from '../../_shared/cursor-payer-db.ts'
+import { INTEGRATIONS, INTEGRATIONS_LABEL } from '../../_shared/cursor-payer.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -35,7 +37,7 @@ export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, d
     const db = deps.getServiceClient()
     const userId = c.get('userId') as string
     const access = await callerCanAccessProject(c, db, userId, projectId)
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found' } }, 404)
     const [settings, repos] = await Promise.all([
       db.from('project_settings').select('autofix_agent, cursor_default_model, github_repo_url, codebase_repo_url').eq('project_id', projectId).maybeSingle(),
       db.from('project_repos').select('id, repo_url, is_primary').eq('project_id', projectId),
@@ -50,18 +52,22 @@ export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, d
     const model = s.cursor_default_model?.trim() || null
     let all
     let pick
+    let integrations
     try {
+      integrations = await hasIntegrationsKey(db, projectId)
       all = await listCursorPayers(db, projectId, { repoUrl, model, viewerId: userId })
       pick = await cursorKeyForNewWork(db, projectId, { repoUrl, model, purpose: 'probe' })
     } catch {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi could not read the Cursor accounts. Try again.' } }, 503)
     }
-    const accounts = all.filter((a) => !a.problem).map((a) => ({ id: a.id, label: a.label, remaining: a.remaining }))
+    const accounts = [
+      ...(integrations ? [{ id: INTEGRATIONS, label: INTEGRATIONS_LABEL, remaining: null }] : []),
+      ...all.filter((a) => !a.problem).map((a) => ({ id: a.id, label: a.label, remaining: a.remaining })),
+    ]
     const note = accounts.length ? null
-      : pick?.source === 'legacy' ? "This app's Cursor key from Integrations pays. There is no other account to choose."
       : pick?.source === 'env' ? "This server's Cursor key pays. There is no other account to choose."
-      : all.length ? all.map((a) => `${a.label}: ${a.problem}`).join(' ')
-      : 'No Cursor account is saved for this app. Add one in Settings, AI keys.'
+      : all.length ? `No Cursor account can pay for this fix. ${all.map((a) => `${a.label}: ${a.problem}`).join(' ')}`
+      : 'No Cursor account is saved for this app.'
     return c.json({ ok: true, data: { cursor: true, accounts, auto: !!pick, note } })
   })
 }
