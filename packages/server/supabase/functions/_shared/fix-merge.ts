@@ -344,9 +344,17 @@ export async function finalizeFixMerge(
   // merge or a release ship; its newest scan still finds it until the re-scan runs. The report stays open
   // as "merged, still open" with the fix recorded, and the re-scan closes it as proven (yen-yen 57c9cffe).
   const source = (report as { source?: string | null } | null)?.source ?? null;
-  // Fixed, Verified and Dismissed are past this merge: never moved back. Verified joined in R11, when
-  // the close check began shipping named folds and could reach a bug a person had already verified.
-  const settled = !!report && (report.status === 'fixed' || report.status === 'verified' || report.status === 'dismissed');
+  // Fixed, Verified, Resolved and Dismissed are past this merge: never moved. Verified joined in R11, when
+  // the close check began shipping named folds and could reach a bug a person had already verified;
+  // Resolved after the R11 backfill showed the late sweep would move 5 resolved bugs to Fixed (lead, 12-07).
+  const settled = !!report && (report.status === 'fixed' || report.status === 'verified' || report.status === 'resolved' || report.status === 'dismissed');
+  // A merge or ship seen more than 24 h after it happened (a sweep catching up, a person's late link) is
+  // recorded (the attempt, the report's status, its timeline) but tells no one and is never metered:
+  // fixes_succeeded is a Stripe meter (usage-aggregator), and a notice weeks late only confuses people
+  // (lead, R11 2026-12-07). `onTime` gates the reporter notice, report.status_changed, fix.applied, the
+  // team notice and the meter.
+  const lateMs = nowDate.getTime() - Date.parse(shippedAt);
+  const onTime = !(Number.isFinite(lateMs) && lateMs > LATE_SHIP_UNMETERED_MS);
   const leaveOpen =
     !!report &&
     shipLeavesOpen(source) &&
@@ -442,7 +450,7 @@ export async function finalizeFixMerge(
     }).catch((e: unknown) => log.warn('Closing the report pipelines failed', { reportId: attempt.report_id, err: String(e) }));
   }
 
-  if (reportStatus === 'fixed' && previousStatus !== 'fixed' && report?.reporter_token_hash) {
+  if (onTime && reportStatus === 'fixed' && previousStatus !== 'fixed' && report?.reporter_token_hash) {
     notifyReportStatusTransition(db, {
       projectId: attempt.project_id,
       reportId: attempt.report_id,
@@ -452,7 +460,7 @@ export async function finalizeFixMerge(
     }).catch((e) => log.warn('Notification failed', { type: 'fixed', err: String(e) }));
   }
 
-  if (reportStatus === 'fixed' && previousStatus !== 'fixed') {
+  if (onTime && reportStatus === 'fixed' && previousStatus !== 'fixed') {
     try {
       dispatchPluginEventDetached(db, attempt.project_id, 'report.status_changed', {
         report: { id: attempt.report_id, status: 'fixed' },
@@ -484,12 +492,8 @@ export async function finalizeFixMerge(
     });
     void keepAlive(emitFirstFixMerged(db, attempt, meta.actorUserId ?? null));
 
-    // A merge or ship seen more than 24 h after it happened (a sweep catching up, a person's late link)
-    // is recorded (the attempt, the report, its timeline) but sends no notice and is never metered:
-    // fixes_succeeded is a Stripe meter (usage-aggregator), and a "fix merged" notice weeks late only
-    // confuses people (lead, R11 2026-12-07).
-    const lateMs = nowDate.getTime() - Date.parse(shippedAt);
-    const meter = !(Number.isFinite(lateMs) && lateMs > LATE_SHIP_UNMETERED_MS);
+    // Late (see `onTime` above): recorded, but no notice and no meter.
+    const meter = onTime;
     if (!meter) log.info('late merge or ship recorded without notices or a usage event', { fixAttemptId: attempt.id, shippedAt, source: meta.source ?? null });
 
     if (meter) {
