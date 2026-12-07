@@ -55,7 +55,7 @@ let root: Root
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   pageData.current = { integrations: [], syncDestinations: undefined }
-  apiFetch.mockReset()
+  apiFetch.mockReset().mockResolvedValue({ ok: true, data: { cursor: false, accounts: [], auto: true, note: null } })
   toast.info.mockReset()
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -70,21 +70,13 @@ afterEach(() => {
 /** The bar as the page mounts it: gate + confirm from useConfirmedDispatch. */
 function Harness(props: {
   repoChoice: DispatchTargetRepo
-  onDispatch: (input?: { instructions?: string; cursorKeyId?: string }) => void
+  onDispatch: () => void
   report?: ReportDetail
   preflight?: PreflightState
   hasCodeLocation?: boolean
   offerFix?: boolean
   showDispatch?: boolean
   dispatchState?: DispatchState
-  /** Saved Cursor accounts for the Who pays choice. The dialog must list the eligible ones. */
-  payers?: {
-    accounts: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
-    defaultId: string | null
-    loading: boolean
-    error: string | null
-    cursor: boolean
-  }
 }) {
   const report = props.report ?? REPORT
   const confirmed = useConfirmedDispatch({
@@ -93,7 +85,6 @@ function Harness(props: {
     repoChoice: props.repoChoice,
     busy: false,
     dispatch: props.onDispatch,
-    payers: props.payers,
   })
   return createElement(
     'div',
@@ -119,21 +110,7 @@ function Harness(props: {
 async function render(
   repoChoice: DispatchTargetRepo,
   onDispatch = vi.fn(),
-  extra: {
-    report?: ReportDetail
-    preflight?: PreflightState
-    hasCodeLocation?: boolean
-    offerFix?: boolean
-    showDispatch?: boolean
-    dispatchState?: DispatchState
-    payers?: {
-      accounts: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
-      defaultId: string | null
-      loading: boolean
-      error: string | null
-      cursor: boolean
-    }
-  } = {},
+  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; offerFix?: boolean; showDispatch?: boolean; dispatchState?: DispatchState } = {},
 ): Promise<void> {
   await act(async () => {
     root.render(createElement(Harness, { repoChoice, onDispatch, ...extra }))
@@ -182,44 +159,6 @@ describe('ReportTriageBar Repo select', () => {
     const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
     await act(async () => confirm?.click())
     expect(onDispatch).toHaveBeenCalledTimes(1)
-  })
-})
-
-// mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
-describe('Start a fix Who pays', () => {
-  const accounts = [
-    { id: 'k-sak', label: 'kenji.sakuramoto', remaining: 80, error: null },
-    { id: 'k-ken', label: 'kensaurus', remaining: 12, error: null },
-  ]
-  const ready = { accounts, defaultId: 'k-sak', loading: false, error: null, cursor: true }
-
-  it('shows the account with the most credit left, and sends that id', async () => {
-    const onDispatch = vi.fn()
-    await render(choice([FRONTEND], 'repo-front'), onDispatch, { payers: ready })
-    await act(async () => buttonByText('Start a fix')?.click())
-    const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
-    const select = dialog?.querySelector('[data-testid="who-pays"]') as HTMLSelectElement | null
-    expect(select).not.toBeNull()
-    expect(select!.value).toBe('k-sak')
-    const labels = Array.from(select!.options).map((o) => o.textContent ?? '')
-    expect(labels.some((t) => t.includes('kenji.sakuramoto') && t.includes('80%'))).toBe(true)
-    expect(labels.some((t) => t.includes('kensaurus') && t.includes('12%'))).toBe(true)
-    expect(labels.some((t) => t.includes('broken-account'))).toBe(false)
-    expect(dialog?.textContent).not.toMatch(/crsr_|sk-/)
-    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
-    await act(async () => confirm?.click())
-    expect(onDispatch).toHaveBeenCalledWith(expect.objectContaining({ cursorKeyId: 'k-sak' }))
-  })
-
-  it('does not confirm a Cursor charge while the account list is still loading', async () => {
-    await render(choice([FRONTEND], 'repo-front'), vi.fn(), {
-      payers: { accounts: [], defaultId: null, loading: true, error: null, cursor: true },
-    })
-    await act(async () => buttonByText('Start a fix')?.click())
-    const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
-    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
-    expect(confirm?.disabled).toBe(true)
-    expect(dialog?.textContent).toContain('Checking which Cursor account pays')
   })
 })
 
@@ -349,6 +288,31 @@ describe('No sync destination (sweep 2026-11-18)', () => {
     const link = document.querySelector('[data-testid="triage-connect-destination"]')
     expect(link?.textContent).toContain('Connect a destination')
     expect(link?.getAttribute('href')).toMatch(/integrations$/)
+  })
+})
+
+// mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+describe('Start a fix: who pays', () => {
+  it('waits for the accounts of the chosen repo, then sends the one the person picks', async () => {
+    let answer: (v: unknown) => void = () => {}
+    apiFetch.mockReturnValue(new Promise((r) => { answer = r }))
+    const onDispatch = vi.fn()
+    await render(choice([FRONTEND, BACKEND], 'repo-back'), onDispatch)
+    expect(apiFetch).not.toHaveBeenCalled()
+    await act(async () => buttonByText('Start a fix')?.click())
+    expect(apiFetch.mock.calls[0][0]).toBe('/v1/admin/projects/project-1/cursor-payers?agent=project&targetRepoId=repo-back')
+    const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')!
+    const confirm = () => Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')!
+    expect(confirm().disabled).toBe(true)
+    await act(async () => answer({ ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }))
+    const select = dialog.querySelector('[data-testid="who-pays"]') as HTMLSelectElement
+    expect(select.value).toBe('auto')
+    await act(async () => {
+      select.value = 'k2'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => confirm().click())
+    expect(onDispatch).toHaveBeenCalledWith({ cursorKeyId: 'k2' })
   })
 })
 

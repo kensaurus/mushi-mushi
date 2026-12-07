@@ -38,7 +38,7 @@ import { InflightDispatches } from '../components/fixes/InflightDispatches'
 import { StatusMark } from '../components/signal/StatusMark'
 import { VitalText } from '../components/signal/VitalText'
 import { FixesTable } from '../components/fixes/FixesTable'
-import { WhoPaysSelect } from '../components/fixes/WhoPaysSelect'
+import { WhoPaysField } from '../components/fixes/WhoPaysField'
 import { FixBulkActionBar } from '../components/fixes/FixBulkActionBar'
 import { canMergeFix, isFixMerged, mergeFixAttempt } from '../lib/mergeFix'
 import { queueMerges } from '../lib/mergeQueue'
@@ -51,7 +51,6 @@ import {
   commonRetryAgent,
   otherRetryAgent,
   retryAgentFor,
-  retryChargesCursor,
   retryDispatchBody,
   type RetryAgent,
 } from '../lib/fixRetry'
@@ -59,7 +58,7 @@ import type { FixAttempt, DispatchJob, FixSummary } from '../components/fixes/ty
 import { FixesStatusBanner } from '../components/fixes/FixesStatusBanner'
 import { reconcileFixesStats, stoppedDispatches } from '../lib/fixesBannerReconcile'
 import { usePersistentState } from '../lib/usePersistentState'
-import { useCursorPayers } from '../lib/useCursorPayers'
+import { useWhoPays } from '../lib/useWhoPays'
 import { FixesPipelineGuide } from '../components/fixes/FixesPipelineGuide'
 import { FixesStartCard } from '../components/fixes/FixesStartCard'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
@@ -217,13 +216,8 @@ export function FixesPage() {
   // Every retry spends LLM budget, so each one goes through a confirm that
   // also picks the agent (console QA 96, 241).
   const [retryRequest, setRetryRequest] = useState<RetryRequest | null>(null)
-  const [retryPayer, setRetryPayer] = useState('auto')
-  const retryPayers = useCursorPayers(activeProjectId, { force: retryRequest?.agent === 'cursor_cloud' })
-  const retryOnCursor = retryRequest ? retryChargesCursor(retryRequest.agent, retryPayers.cursor) : false
-  useEffect(() => {
-    if (!retryOnCursor) return
-    setRetryPayer((cur) => (cur && cur !== 'auto' && retryPayers.accounts.some((a) => a.id === cur) ? cur : (retryPayers.defaultId ?? '')))
-  }, [retryOnCursor, retryPayers])
+  const retryAgent = retryRequest?.agent
+  const who = useWhoPays({ open: retryRequest !== null, projectId: activeProjectId, agent: retryAgent === 'cursor_cloud' ? 'cursor_cloud' : retryAgent === 'auto' ? 'project' : 'other' })
   // Bulk selection on the Attempts tab. Set of fix_attempt ids.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -594,7 +588,6 @@ export function FixesPage() {
   const requestRetryOne = useCallback(
     (reportId: string) => {
       const last = fixes.find((f) => f.report_id === reportId && f.is_latest_attempt) ?? fixes.find((f) => f.report_id === reportId)
-      setRetryPayer('auto')
       setRetryRequest({ kind: 'one', reportId, agent: retryAgentFor(last?.agent) })
     },
     [fixes],
@@ -862,10 +855,7 @@ export function FixesPage() {
             id: 'retry-all-failed',
             label: `Retry ${pluralizeWithCount(failedFixes.length, 'unfixed report', 'unfixed reports')}`,
             hint: 'Sends each still-unfixed report whose last attempt failed to the coding agent again',
-            run: () => {
-              setRetryPayer('auto')
-              setRetryRequest({ kind: 'all', agent: commonRetryAgent(failedFixes.map((f) => f.agent)) })
-            },
+            run: () => setRetryRequest({ kind: 'all', agent: commonRetryAgent(failedFixes.map((f) => f.agent)) }),
           }]
         : []),
       ...(statusBucket !== 'all'
@@ -1115,10 +1105,7 @@ export function FixesPage() {
                   stoppedTotal={fixesStats.failed}
                   busy={bulkBusy || retryingAll}
                   onShowCause={reviewFailedCause}
-                  onRetry={(list, label, otherAgent) => {
-                    setRetryPayer('auto')
-                    setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) })
-                  }}
+                  onRetry={(list, label, otherAgent) => setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) })}
                   agentsOut={agentCredits.state?.out === true}
                 />
               )}
@@ -1220,10 +1207,9 @@ export function FixesPage() {
                 busy={bulkBusy}
                 progressLabel={bulkProgress}
                 onMergeSelected={() => setBulkMergeConfirm(true)}
-                onRetrySelected={() => {
-                  setRetryPayer('auto')
+                onRetrySelected={() =>
                   setRetryRequest({ kind: 'selected', agent: commonRetryAgent(selectedFailed.map((f) => f.agent)) })
-                }}
+                }
                 onClear={clearSelection}
               />
               <FixesTable
@@ -1285,10 +1271,10 @@ export function FixesPage() {
             cancelLabel="Cancel"
             tone="danger"
             loading={busy}
-            confirmDisabled={retryOnCursor && (retryPayers.loading || Boolean(retryPayers.error) || (retryPayers.accounts.length > 0 && (!retryPayer || retryPayer === 'auto')))}
+            confirmDisabled={!who.ready}
             onConfirm={() => {
               const req = retryRequest
-              const payer = retryOnCursor ? retryPayer : undefined
+              const payer = who.cursorKeyId
               setRetryRequest(null)
               if (req.kind === 'one') void retryOne(req.reportId, req.agent, payer)
               else if (req.kind === 'all') void retryAllFailed(req.agent, payer)
@@ -1312,15 +1298,7 @@ export function FixesPage() {
                 ))}
               </select>
             </label>
-            {retryOnCursor ? (
-              retryPayers.loading ? (
-                <p className="mt-3 text-xs text-fg-muted" data-testid="who-pays-loading">Checking which Cursor account pays…</p>
-              ) : retryPayers.error ? (
-                <p className="mt-3 text-xs text-danger" role="alert">{retryPayers.error}</p>
-              ) : (
-                <WhoPaysSelect accounts={retryPayers.accounts} value={retryPayer} onChange={setRetryPayer} />
-              )
-            ) : null}
+            <WhoPaysField who={who} />
           </ConfirmDialog>
         )
       })() : null}

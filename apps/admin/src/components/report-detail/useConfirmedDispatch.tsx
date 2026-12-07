@@ -14,19 +14,18 @@
  *          a person's note, "What a person asked for" in the agent's prompt
  *          (user-walk 2026-12-06: there was nowhere to say what you wanted).
  *
- *          Who pays (report e25e66ef): with Cursor accounts saved, the dialog
- *          shows the eligible ones by label. The one with the most credit left
- *          is selected, and confirming sends that account id.
+ *          Who pays (#1417): an app whose fixes run on Cursor shows its accounts
+ *          (useWhoPays). The fix cannot start before the payer is known.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { WhoPaysSelect } from '../fixes/WhoPaysSelect'
+import { WhoPaysField } from '../fixes/WhoPaysField'
 import { Textarea } from '../ui'
 import { useToast } from '../../lib/toast'
 import { dispatchBlock, dispatchConfirmBody } from '../../lib/dispatchConfirm'
+import { useWhoPays } from '../../lib/useWhoPays'
 import { dispatchSetupSteps, type DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
-import type { CursorPayersState } from '../../lib/whoPaysChoice'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
 import type { ReportDetail } from './types'
@@ -61,16 +60,13 @@ export function useConfirmedDispatch(input: {
   busy: boolean
   /** The report's fix PR that is still open (dispatchBlock blocks a second fix). */
   openPr?: { number: number | null } | null
-  /** Saved Cursor accounts for this app. Empty until the project list loads. */
-  payers?: CursorPayersState
-  /** Starts the fix. `cursorKeyId` is the account the person chose. */
-  dispatch: (input?: { instructions?: string; cursorKeyId?: string }) => void | Promise<void>
+  /** Starts the fix; `instructions` is the person's note, or undefined. */
+  dispatch: (input: { instructions?: string; cursorKeyId?: string }) => void | Promise<void>
 }): ConfirmedDispatch {
-  const { report, preflight, repoChoice, busy, openPr, payers, dispatch } = input
+  const { report, preflight, repoChoice, busy, openPr, dispatch } = input
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const [instructions, setInstructions] = useState('')
-  const [payerId, setPayerId] = useState('auto')
   const { blocked, reason } = dispatchBlock({ report, preflight, busy, openPr })
   // Setup only: the same gate without the preflight would let the fix go.
   const setupOnly = blocked && Boolean(preflight) && !dispatchBlock({ report, preflight: null, busy, openPr }).blocked
@@ -86,15 +82,10 @@ export function useConfirmedDispatch(input: {
       return
     }
     setInstructions('')
-    setPayerId(payers?.defaultId ?? '')
     setOpen(true)
-  }, [blocked, reason, toast, payers?.defaultId])
+  }, [blocked, reason, toast])
 
-  useEffect(() => {
-    if (!open || !payers?.cursor) return
-    setPayerId((cur) => (cur && payers.accounts.some((a) => a.id === cur) ? cur : (payers.defaultId ?? '')))
-  }, [open, payers])
-
+  const who = useWhoPays({ open, projectId: report.project_id, agent: 'project', targetRepoId: repoChoice?.dispatchTargetRepoId })
   const target = repoChoice?.target
   const dialog = open ? (
     <ConfirmDialog
@@ -105,27 +96,14 @@ export function useConfirmedDispatch(input: {
           : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch },
       )}
       confirmLabel="Start a fix"
-      confirmDisabled={Boolean(payers?.cursor && (payers.loading || payers.error || !payerId))}
+      confirmDisabled={!who.ready}
       onCancel={() => setOpen(false)}
       onConfirm={() => {
         setOpen(false)
         const note = instructions.trim()
-        const cursorKeyId = payers?.cursor && payerId ? payerId : undefined
-        void dispatch({
-          ...(note ? { instructions: note } : {}),
-          ...(cursorKeyId ? { cursorKeyId } : {}),
-        })
+        void dispatch({ ...(note ? { instructions: note } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) })
       }}
     >
-      {payers?.cursor ? (
-        payers.loading ? (
-          <p className="text-xs text-fg-muted" data-testid="who-pays-loading">Checking which Cursor account pays…</p>
-        ) : payers.error ? (
-          <p className="text-xs text-danger" role="alert" data-testid="who-pays-error">{payers.error}</p>
-        ) : (
-          <WhoPaysSelect accounts={payers.accounts} value={payerId} onChange={setPayerId} />
-        )
-      ) : null}
       <Textarea
         label="Anything the agent should know? (optional)"
         value={instructions}
@@ -136,6 +114,7 @@ export function useConfirmedDispatch(input: {
         data-testid="dispatch-instructions"
       />
       <p className="text-xs text-fg-muted">The agent reads it with the report. It cannot change what the agent may touch.</p>
+      <WhoPaysField who={who} />
     </ConfirmDialog>
   ) : null
 

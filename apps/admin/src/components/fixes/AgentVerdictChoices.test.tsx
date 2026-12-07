@@ -12,12 +12,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetch: async (path: string, opts: { body?: string; method?: string } = {}) => {
     state.calls.push({ path, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null })
+    if (path.includes('/cursor-payers')) return state.payers
     if (path.endsWith('/check-commit')) return { ok: true, data: state.check }
     return { ok: true, data: state.patch }
   },
@@ -40,6 +41,7 @@ beforeEach(() => {
   state.check = null
   state.patch = {}
   state.mutate = { ok: true }
+  state.payers = { ok: true, data: { cursor: false, accounts: [], auto: true, note: null } }
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -50,21 +52,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render(
-  verdict: string,
-  onDone = vi.fn(),
-  checkCommit = false,
-  question: string | null = null,
-  payers?: {
-    accounts: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
-    defaultId: string | null
-    loading: boolean
-    error: string | null
-    cursor: boolean
-  },
-) {
+async function render(verdict: string, onDone = vi.fn(), checkCommit = false, question: string | null = null) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question, payers })))
+    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question })))
   })
   return onDone
 }
@@ -175,35 +165,30 @@ describe('AgentVerdictChoices', () => {
     await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, '  Pin @playwright/mcp@0.0.86.  ')
     expect(confirmBtn().disabled).toBe(false)
     await click(confirmBtn())
-    expect(state.calls.filter((c) => c.path === '/v1/admin/fixes/dispatch')).toEqual([
-      { path: '/v1/admin/fixes/dispatch', method: 'POST', body: { reportId: 'r1', projectId: 'p1', answer: 'Pin @playwright/mcp@0.0.86.' } },
-    ])
+    expect(state.calls.filter((c) => c.method)).toEqual([{ path: '/v1/admin/fixes/dispatch', method: 'POST', body: { reportId: 'r1', projectId: 'p1', answer: 'Pin @playwright/mcp@0.0.86.' } }])
     expect(done).toHaveBeenCalledTimes(1)
     expect(q('fixes-queue-answer-text')).toBeNull()
   })
 
   // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
-  it('Answer and try again shows the account with the most credit left and sends that id', async () => {
-    await render('needs_human', vi.fn(), false, 'Which file?', {
-      accounts: [
-        { id: 'k-sak', label: 'kenji.sakuramoto', remaining: 80, error: null },
-        { id: 'k-ken', label: 'kensaurus', remaining: 12, error: null },
-      ],
-      defaultId: 'k-sak',
-      loading: false,
-      error: null,
-      cursor: true,
-    })
+  it('Answer and try again sends the Cursor account the person picks, and waits when it could not be read', async () => {
+    state.payers = { ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }
+    await render('needs_human', vi.fn(), false, 'Which file?')
+    expect(state.calls).toEqual([])
     await click(q('fixes-queue-answer'))
+    await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, 'Use the second one.')
     const select = q('who-pays') as HTMLSelectElement
-    expect(select.value).toBe('k-sak')
-    const labels = [...select.options].map((o) => o.textContent ?? '')
-    expect(labels.some((t) => t.includes('kenji.sakuramoto') && t.includes('80%'))).toBe(true)
-    expect(labels.some((t) => t.includes('broken-account'))).toBe(false)
-    await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, 'Use the spare account.')
+    await act(async () => {
+      select.value = 'k2'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
     await click(confirmBtn())
-    const sent = state.calls.find((c) => c.path === '/v1/admin/fixes/dispatch')
-    expect(sent?.body).toMatchObject({ answer: 'Use the spare account.', cursorKeyId: 'k-sak' })
+    expect(state.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ answer: 'Use the second one.', cursorKeyId: 'k2' })
+
+    state.payers = { ok: false, error: { message: 'down' } }
+    await click(q('fixes-queue-answer'))
+    await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, 'Again.')
+    expect((confirmBtn() as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('a refused retry keeps the dialog and the answer, and moves nothing', async () => {

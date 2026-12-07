@@ -25,18 +25,17 @@
  *          the agent (POST /v1/admin/fixes/dispatch { answer }, person-answer.ts).
  */
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { WhoPaysSelect } from './WhoPaysSelect'
+import { WhoPaysField } from './WhoPaysField'
 import { useSendToWorker } from '../pipeline/SendToWorkerButton'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FixedHowField } from '../reports/FixedHowField'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { useWhoPays } from '../../lib/useWhoPays'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
-import { useCursorPayers } from '../../lib/useCursorPayers'
-import type { CursorPayersState } from '../../lib/whoPaysChoice'
 
 type Close = 'fixed' | 'dismissed'
 
@@ -88,7 +87,6 @@ export function AgentVerdictChoices({
   lead = true,
   checkCommit = false,
   question = null,
-  payers,
 }: {
   reportId: string
   projectId: string | null
@@ -100,8 +98,6 @@ export function AgentVerdictChoices({
   checkCommit?: boolean
   /** The agent's question in its own words, shown above the answer box. */
   question?: string | null
-  /** Saved Cursor accounts. When omitted, the open dialog loads them for this app. */
-  payers?: CursorPayersState
 }) {
   const toast = useToast()
   const [asking, setAsking] = useState<Close | null>(null)
@@ -111,24 +107,14 @@ export function AgentVerdictChoices({
   const [check, setCheck] = useState<CommitCheck | null>(null)
   const [answering, setAnswering] = useState(false)
   const [answer, setAnswer] = useState('')
-  const [payerId, setPayerId] = useState('')
-  const loadedPayers = useCursorPayers(payers || !answering ? null : projectId)
-  const payerState = payers ?? loadedPayers
-  useEffect(() => {
-    if (!answering || !payerState.cursor) return
-    setPayerId((cur) => (cur && payerState.accounts.some((a) => a.id === cur) ? cur : (payerState.defaultId ?? '')))
-  }, [answering, payerState])
+  const who = useWhoPays({ open: answering, projectId, agent: 'project' })
   const answerable = ANSWERABLE.has(verdict) && projectId !== null
   // The row's one recommended action, from its state: the agent asked a question, so answer it;
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
   const recommended: RowAction = answerable ? 'answer' : verdict === 'already_fixed' ? 'fixed' : 'dismissed'
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   const runAction = (action: RowAction) => {
-    if (action === 'answer') {
-      setPayerId(payers?.defaultId ?? '')
-      setAnswering(true)
-      return
-    }
+    if (action === 'answer') return setAnswering(true)
     if (action === 'fixed' && check?.state !== 'on_default') setFixedHow('')
     setAsking(action)
   }
@@ -149,11 +135,7 @@ export function AgentVerdictChoices({
     const text = answer.trim()
     if (!text || !projectId) return
     setBusy(true)
-    const cursorKeyId = payerState.cursor && payerId ? payerId : undefined
-    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', {
-      method: 'POST',
-      body: JSON.stringify({ reportId, projectId, answer: text, ...(cursorKeyId ? { cursorKeyId } : {}) }),
-    })
+    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, answer: text, ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
     setBusy(false)
     if (!res.ok) {
       toast.error('Not started', res.error?.message ?? 'The fix could not start. Your answer is still in the box.')
@@ -234,7 +216,7 @@ export function AgentVerdictChoices({
           body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
           confirmLabel="Try again with my answer"
           loading={busy}
-          confirmDisabled={!answer.trim() || answer.trim().length > ANSWER_MAX || Boolean(payerState.cursor && (payerState.loading || payerState.error || !payerId))}
+          confirmDisabled={!answer.trim() || answer.trim().length > ANSWER_MAX || !who.ready}
           onCancel={() => setAnswering(false)}
           onConfirm={() => retryWithAnswer()}
         >
@@ -243,15 +225,6 @@ export function AgentVerdictChoices({
               <blockquote className="border-l-2 border-edge pl-2 text-xs text-fg-secondary" data-testid="fixes-queue-answer-question">
                 The coding agent: “{question}”
               </blockquote>
-            ) : null}
-            {payerState.cursor ? (
-              payerState.loading ? (
-                <p className="text-xs text-fg-muted" data-testid="who-pays-loading">Checking which Cursor account pays…</p>
-              ) : payerState.error ? (
-                <p className="text-xs text-danger" role="alert">{payerState.error}</p>
-              ) : (
-                <WhoPaysSelect accounts={payerState.accounts} value={payerId} onChange={setPayerId} />
-              )
             ) : null}
             <label className="block text-xs font-medium text-fg-secondary" htmlFor={`answer-${reportId}`}>
               Your answer
@@ -269,6 +242,7 @@ export function AgentVerdictChoices({
             <p className="text-xs text-fg-muted">
               {answer.trim().length}/{ANSWER_MAX}. The agent reads it as your decision for this fix. It never widens what the agent may touch.
             </p>
+            <WhoPaysField who={who} />
           </div>
         </ConfirmDialog>
       )}

@@ -145,6 +145,7 @@ beforeEach(() => {
     if (path === '/v1/admin/fixes/dispatches') return { ok: true, data: { dispatches: mocks.dispatches } }
     if (path === '/v1/admin/fixes/summary') return { ok: true, data: mocks.summary }
     if (path === '/v1/admin/fixes/dispatch') return { ok: true, data: { dispatchId: 'd1' } }
+    if (path.includes('/cursor-payers')) return { ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }
     return { ok: true, data: null }
   })
   host = document.createElement('div')
@@ -246,12 +247,40 @@ describe('FixesPage', () => {
     const select = document.querySelector('select[aria-label="Agent for the retry"]') as HTMLSelectElement
     expect(select.value).toBe('cursor_cloud')
     expect(mocks.apiFetch.mock.calls.some(([p]) => p === '/v1/admin/fixes/dispatch')).toBe(false)
-    await flush()
 
+    await flush()
     click(buttons('Retry').find((b) => !b.closest('tr')))
     await flush()
     const call = mocks.apiFetch.mock.calls.find(([p]) => p === '/v1/admin/fixes/dispatch')
     expect(JSON.parse((call?.[1] as RequestInit).body as string)).toMatchObject({ reportId: 'r1', agentOverride: 'cursor_cloud' })
+  })
+
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('Retry sends the Cursor account the person picks, and an agent that is not Cursor sends none', async () => {
+    mocks.fixes = [fix({})]
+    mocks.total = 1
+    await render('/fixes')
+    expect(mocks.apiFetch.mock.calls.some(([p]) => String(p).includes('/cursor-payers'))).toBe(false)
+    const sent = () => mocks.apiFetch.mock.calls.filter(([p]) => p === '/v1/admin/fixes/dispatch').map(([, i]) => JSON.parse((i as RequestInit).body as string))
+    const set = (label: string, value: string) =>
+      act(() => {
+        const el = document.querySelector(label) as HTMLSelectElement
+        el.value = value
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    click(buttons('Retry').find((b) => b.closest('tr')))
+    await flush()
+    set('[data-testid="who-pays"]', 'k2')
+    click(buttons('Retry').find((b) => !b.closest('tr')))
+    await flush()
+    expect(sent()[0]).toMatchObject({ agentOverride: 'cursor_cloud', cursorKeyId: 'k2' })
+    click(buttons('Retry').find((b) => b.closest('tr')))
+    await flush()
+    set('select[aria-label="Agent for the retry"]', 'claude_code')
+    expect(document.querySelector('[data-testid="who-pays"]')).toBeNull()
+    click(buttons('Retry').find((b) => !b.closest('tr')))
+    await flush()
+    expect(sent()[1]).toEqual({ reportId: 'r1', projectId: 'p1', agentOverride: 'claude_code' })
   })
 
   it('QA 92: each row can be selected on its own', async () => {
