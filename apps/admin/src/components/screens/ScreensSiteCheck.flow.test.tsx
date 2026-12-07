@@ -83,7 +83,7 @@ describe('Check my website with no address saved', () => {
 
   it('is the dark button only when nothing else on the view leads', () => {
     mount(info(), { primary: false })
-    expect(startButton().className).toMatch(/border-edge/)
+    expect(startButton().getAttribute('data-button-strength')).not.toBe('main')
   })
 
   // R12 (owner's re-check 2026-12-01): a finished check waits for a click instead of swapping the page.

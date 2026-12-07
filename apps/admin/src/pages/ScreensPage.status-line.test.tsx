@@ -113,9 +113,10 @@ describe('one status line above the screens', () => {
     const buttons = [...lead.querySelectorAll('button')]
     expect(buttons).toHaveLength(1)
     expect(buttons[0]!.textContent).toBe('Check again')
-    expect(buttons[0]!.className).toContain('bg-brand')
+    // The one filled button (ADR 0130: strength, not a colour class).
+    expect(buttons[0]!.getAttribute('data-button-strength')).toBe('main')
     const header = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Check new screens')!
-    expect(header.className).not.toContain('bg-brand')
+    expect(header.getAttribute('data-button-strength')).not.toBe('main')
   })
 })
 
