@@ -177,7 +177,7 @@ Dedicated US and EU clusters are planned, not live. See
 | Docs-site page-view count | Kept as daily counts; they hold no personal data | The `landing_page_views_daily` table. The salted daily hash used against flooding sits in the rate-limit table, apart from the counts |
 | Analytics events your app sends with `Mushi.track()` | 90 days by default, or the per-project override (1–3650 days) | Same nightly job |
 | Console error telemetry | 90 days | Sentry retention |
-| Account data | Until you delete your account; then gone from our database backups within 7 days, and from our host's backups and logs within 365 days | Email us from the address on the account; we close it within 5 business days. Testers can also delete their account in their tester settings |
+| Account data | Until you delete your account; then gone from our database backups within 7 days, and from our host's backups and logs within 365 days | Email us from the address on the account; we close it within 5 business days. Testers can delete their tester data themselves in their tester settings; the sign-in stays |
 | Billing records and tester payout records | As long as Japanese and US tax law requires (currently up to 7 years) | Stripe / Tremendous exports |
 | Support and security email | 2 years | Mailbox |
 | Database backups | Daily, kept 7 days. Point-in-time recovery is not enabled. Files in Storage (screenshots, replays) are not in these backups. Supabase, our host, may keep backups and system logs for up to 365 days after deletion under its data-processing terms | Supabase |

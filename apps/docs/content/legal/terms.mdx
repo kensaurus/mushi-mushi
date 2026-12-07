@@ -203,7 +203,8 @@ are not responsible for their availability, pricing, or output.
 ## 12. Termination
 
 - **You** can close your account any time by emailing kensaurus@gmail.com from the
-  address on the account. We close it within 5 business days. Testers can also do it in their tester settings. Data is
+  address on the account. We close it within 5 business days. Testers can delete their
+  tester data themselves in their tester settings; the sign-in stays. Data is
   deleted on the schedule in the [DPA](/legal/dpa#10-return-and-deletion-art-283g)
   and the Privacy Policy; export it first.
 - **We** can suspend or terminate for breach of section 5, non-payment after
