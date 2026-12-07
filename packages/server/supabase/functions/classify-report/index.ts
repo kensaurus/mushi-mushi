@@ -81,6 +81,7 @@ import {
 } from '../_shared/classify-stage2-schema.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
 import { readIndexedFiles } from '../_shared/diagnose-again.ts';
+import { isRestricted } from '../_shared/restricted-reports.ts';
 
 // Stage 2's output shape lives in _shared/classify-stage2-schema.ts. Its
 // length-capped fields CLAMP instead of throwing: a single over-long string
@@ -219,6 +220,15 @@ Deno.serve(
       if (fetchError || !report) {
         return new Response(JSON.stringify({ error: 'Report not found' }), {
           status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Restricted while an erasure waits for a legal hold: no AI, no Slack, no reporter update.
+      if (isRestricted(report)) {
+        log.info('Classification skipped: restricted while an erasure waits for a legal hold', { reportId });
+        return new Response(JSON.stringify({ ok: true, skipped: 'restricted' }), {
+          status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
       }

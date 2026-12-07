@@ -23,6 +23,11 @@
 --      an app's backend has no email, so subject_email may be empty.
 --   6. Erasing the organization-wide identity while ANOTHER app is on hold:
 --      this app's data goes, the identity stays, and the result says so.
+--   7. While an erasure waits, the person's reports are marked restricted
+--      (reports.restricted_at; GDPR Art. 18): no AI runs, no notifications.
+--      Triggers on the requests set and clear the mark, and a report the
+--      person sends meanwhile is marked as it arrives. The code that runs AI
+--      or sends notifications skips marked reports.
 --
 -- Known limit 1: the row lock in erase_subject holds back a change to an existing
 -- policy row. An app with no policy row yet has nothing to lock, so a first
@@ -40,6 +45,9 @@
 --   grant execute on function public.erase_subject(uuid, text, boolean), public.erase_end_user(uuid) to service_role;
 --   drop function public.erase_subject_despite_hold(uuid, text, boolean, text);
 --   drop trigger project_retention_policies_hold_rules on public.project_retention_policies;
+--   drop trigger data_subject_requests_restrict on public.data_subject_requests;
+--   drop trigger reports_restrict_on_arrival on public.reports;
+--   update public.reports set restricted_at = null where restricted_at is not null;
 --   (the added columns, the two private helpers and the wider status check can stay)
 set lock_timeout = '3s';
 
@@ -259,5 +267,113 @@ alter table public.data_subject_requests add constraint data_subject_requests_so
 alter table public.data_subject_requests drop constraint if exists data_subject_requests_who;
 alter table public.data_subject_requests add constraint data_subject_requests_who
   check (subject_email is not null or subject_id is not null) not valid;
+
+-- 6. Restricted while an erasure waits ----------------------------------------
+alter table public.reports add column if not exists restricted_at timestamptz;
+create index if not exists reports_restricted_idx on public.reports (project_id) where restricted_at is not null;
+
+-- Mark or clear one person's reports in one app, matched the way erase_subject matches them.
+create or replace function private.restrict_subject_reports(p_project_id uuid, p_external_user_id text, p_on boolean)
+returns integer
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_n integer;
+begin
+  update public.reports r
+     set restricted_at = case when p_on then coalesce(r.restricted_at, now()) else null end
+    from public.erase_subject_scope(p_project_id, p_external_user_id) s
+   where r.project_id = p_project_id
+     and (r.restricted_at is null) = p_on
+     and (r.end_user_id = s.end_user_id
+          or r.reporter_user_id = p_external_user_id
+          or r.reporter_token_hash = any(coalesce(s.token_hashes, '{}'::text[])));
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+revoke all on function private.restrict_subject_reports(uuid, text, boolean) from public, anon, authenticated;
+
+-- The apps a waiting request covers: its own, or every app of the organization
+-- when the identity goes too (the person's own delete, or erase_identity).
+create or replace function private.restriction_scope(p_request public.data_subject_requests)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select p.id from public.projects p
+   where p.id = p_request.project_id
+      or ((p_request.erase_identity or p_request.source = 'person')
+          and p.organization_id = (select organization_id from public.projects where id = p_request.project_id));
+$$;
+revoke all on function private.restriction_scope(public.data_subject_requests) from public, anon, authenticated;
+
+create or replace function private.data_subject_requests_restrict()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_project uuid;
+  v_waits   boolean := new.status = 'waiting_legal_hold' and new.request_type = 'deletion' and new.subject_id is not null;
+  v_waited  boolean := tg_op = 'UPDATE' and old.status = 'waiting_legal_hold' and old.subject_id is not null;
+begin
+  if v_waits then
+    for v_project in select private.restriction_scope(new) loop
+      perform private.restrict_subject_reports(v_project, new.subject_id, true);
+    end loop;
+  elsif v_waited then
+    -- Rejected or set back by a person: the mark goes, unless another waiting request still covers the app.
+    for v_project in select private.restriction_scope(old) loop
+      if not exists (
+        select 1 from public.data_subject_requests d
+         where d.id <> old.id and d.status = 'waiting_legal_hold' and d.subject_id = old.subject_id
+           and v_project in (select private.restriction_scope(d))
+      ) then
+        perform private.restrict_subject_reports(v_project, old.subject_id, false);
+      end if;
+    end loop;
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists data_subject_requests_restrict on public.data_subject_requests;
+create trigger data_subject_requests_restrict
+  after insert or update of status, subject_id, erase_identity on public.data_subject_requests
+  for each row execute function private.data_subject_requests_restrict();
+
+-- A report the person sends while their erasure waits is marked as it arrives.
+create or replace function private.reports_restrict_on_arrival()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  if exists (
+    select 1 from public.data_subject_requests d
+     where d.status = 'waiting_legal_hold' and d.request_type = 'deletion' and d.subject_id is not null
+       and new.project_id in (select private.restriction_scope(d))
+       and (d.subject_id = new.reporter_user_id
+            or d.subject_id = (select e.external_user_id from public.end_users e where e.id = new.end_user_id))
+  ) then
+    new.restricted_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists reports_restrict_on_arrival on public.reports;
+create trigger reports_restrict_on_arrival
+  before insert on public.reports
+  for each row execute function private.reports_restrict_on_arrival();
+
+create index if not exists data_subject_requests_waiting_idx on public.data_subject_requests (subject_id) where status = 'waiting_legal_hold';
 
 reset lock_timeout;

@@ -14,6 +14,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 const MIGRATIONS = resolve(__dirname, '../../supabase/migrations')
 const FILE = '20261212600000_legal_hold_before_erasure.sql'
 const SQL = readFileSync(join(MIGRATIONS, FILE), 'utf8')
+const ERASE_SQL = readFileSync(join(MIGRATIONS, '20261006120000_erase_subject.sql'), 'utf8')
+const SCOPE = ERASE_SQL.slice(ERASE_SQL.indexOf('create or replace function public.erase_subject_scope'), ERASE_SQL.indexOf('$fn$;', ERASE_SQL.indexOf('create or replace function public.erase_subject_scope')) + 5)
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ORG = id(1), HELD = id(11), FREE = id(12), EU = id(21)
 
@@ -39,7 +41,9 @@ beforeAll(async () => {
     create table public.projects (id uuid primary key, name text not null, organization_id uuid references public.organizations(id) on delete cascade);
     create table public.project_retention_policies (project_id uuid primary key references public.projects(id) on delete cascade,
       legal_hold boolean not null default false, legal_hold_reason text, updated_at timestamptz default now());
-    create table public.end_users (id uuid primary key, organization_id uuid not null);
+    create table public.end_users (id uuid primary key, organization_id uuid not null, external_user_id text);
+    create table public.end_user_sessions (project_id uuid, end_user_id uuid, reporter_token_hash text);
+    create table public.reports (id uuid primary key default gen_random_uuid(), project_id uuid, end_user_id uuid, reporter_user_id text, reporter_token_hash text);
     create table public.data_subject_requests (id uuid primary key default gen_random_uuid(), project_id uuid not null,
       request_type text not null, subject_email text not null, subject_id text, status text not null default 'pending',
       constraint data_subject_requests_status_check check (status = any (array['pending','in_progress','completed','rejected'])));
@@ -50,6 +54,7 @@ beforeAll(async () => {
     create function public.erase_end_user(p_end_user_id uuid) returns jsonb language plpgsql security definer set search_path = public as $$
       begin insert into public.erase_calls values ('erase_end_user', p_end_user_id::text); return '{"users":1}'; end $$;
     grant execute on function public.erase_subject(uuid, text, boolean), public.erase_end_user(uuid) to service_role;
+    ${SCOPE}
     insert into public.organizations values ('${ORG}');
     insert into public.projects values ('${HELD}', 'Held app', '${ORG}'), ('${FREE}', 'Free app', null);
     insert into public.end_users values ('${EU}', '${ORG}');

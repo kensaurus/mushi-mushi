@@ -740,7 +740,7 @@ export async function memberReports(db: SupabaseClient, leadAttemptId: string): 
   if (error) return []
   const ids = [...new Set((Array.isArray(kids) ? (kids as Array<{ report_id: string | null }>) : []).map((k) => k.report_id).filter((x): x is string => !!x))].slice(0, 20)
   if (!ids.length) return []
-  const { data: rows } = await db.from('reports').select(REPORT_COLUMNS).in('id', ids)
+  const { data: rows } = await db.from('reports').select(REPORT_COLUMNS).in('id', ids).is('restricted_at', null)
   const byId = new Map((Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []).map((r) => [String(r.id), r]))
   return ids.map((id) => ({ id, report: reportForModel(byId.get(id) ?? null) }))
 }
@@ -839,7 +839,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   const ci = describeCi(attempt.check_run_conclusion, attempt.check_run_status, attempt.ci_infra, details.draft === true)
   let report: Record<string, unknown> | null = null
   if (attempt.report_id) {
-    const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).maybeSingle()
+    const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).is('restricted_at', null).maybeSingle()
     report = reportForModel((data as Record<string, unknown> | null) ?? null)
   }
   // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.

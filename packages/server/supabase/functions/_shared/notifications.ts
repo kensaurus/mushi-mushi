@@ -20,6 +20,7 @@ import {
   type ChannelSkipReason,
   type TemplatableType,
 } from './reporter-email.ts'
+import { reportRestricted } from './restricted-reports.ts'
 
 const notifLog = log.child('notifications')
 
@@ -759,6 +760,11 @@ export async function createNotification(
   // admin-filed, cron:…) has nobody to read it (re-check 2026-12-01, R22).
   if (!reporterIsAddressable(reporterTokenHash)) {
     notifLog.info('skipped_no_reporter', { type })
+    return { ...emptyResult(), skipped: ['in_app'] }
+  }
+  // Restricted while the reporter's erasure waits for a legal hold.
+  if (await reportRestricted(db as never, reportId)) {
+    notifLog.info('skipped_restricted', { type })
     return { ...emptyResult(), skipped: ['in_app'] }
   }
   const settings = await loadProjectReporterSettings(db, projectId)

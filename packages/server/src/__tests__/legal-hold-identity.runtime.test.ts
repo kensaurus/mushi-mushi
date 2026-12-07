@@ -5,7 +5,7 @@
  * left are exactly those of the rows that are left.
  */
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,7 +20,10 @@ vi.stubGlobal('Deno', { env: { get: () => undefined, toObject: () => ({}) } })
 const { runSubjectErasure } = await import('../../supabase/functions/_shared/run-subject-erasure.ts')
 const { finishWaitingErasures, holdEndedText } = await import('../../supabase/functions/_shared/legal-hold-finish.ts')
 
-const SQL = readFileSync(resolve(__dirname, '../../supabase/migrations/20261212600000_legal_hold_before_erasure.sql'), 'utf8')
+const MIGRATIONS = resolve(__dirname, '../../supabase/migrations')
+const SQL = readFileSync(join(MIGRATIONS, '20261212600000_legal_hold_before_erasure.sql'), 'utf8')
+const ERASE_SQL = readFileSync(join(MIGRATIONS, '20261006120000_erase_subject.sql'), 'utf8')
+const SCOPE = ERASE_SQL.slice(ERASE_SQL.indexOf('create or replace function public.erase_subject_scope'), ERASE_SQL.indexOf('$fn$;', ERASE_SQL.indexOf('create or replace function public.erase_subject_scope')) + 5)
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ORG = id(1), A = id(11), B = id(12), EU = id(21), OWNER = id(31)
 const KEPT = 'kept: legal hold on another app'
@@ -91,7 +94,9 @@ beforeEach(async () => {
     create table public.projects (id uuid primary key, name text not null, organization_id uuid references public.organizations(id), owner_id uuid references auth.users(id) on delete cascade);
     create table public.project_retention_policies (project_id uuid primary key references public.projects(id) on delete cascade, legal_hold boolean not null default false, legal_hold_reason text);
     create table public.end_users (id uuid primary key, organization_id uuid not null, external_user_id text);
-    create table public.reports (project_id uuid references public.projects(id) on delete cascade, sub text, file text);
+    create table public.reports (project_id uuid references public.projects(id) on delete cascade, sub text, file text, end_user_id uuid, reporter_user_id text, reporter_token_hash text);
+    create table public.end_user_sessions (project_id uuid, end_user_id uuid, reporter_token_hash text);
+    ${SCOPE}
     create table public.data_subject_requests (id uuid primary key default gen_random_uuid(), project_id uuid not null, request_type text not null, subject_email text not null, subject_id text, status text not null default 'pending', fulfilled_at timestamptz);
     create function public.erase_subject_targets(p_project_id uuid, p_external_user_id text) returns jsonb language sql as
       $$ select coalesce(jsonb_agg(jsonb_build_object('screenshot_path', file)), '[]') from public.reports where project_id = p_project_id and sub = p_external_user_id $$;
