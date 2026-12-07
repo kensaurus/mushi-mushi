@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-experiments-api-removed",
+      "date": "2026-12-08",
+      "title": "The retired pages' code is gone, and so is the Experiments API",
+      "summary": "Experiments, Plugins and Feature requests no longer ship in the console. Their old links still redirect. The Experiments API, which no app used, is removed with them.",
+      "upgrade": {
+        "change": "GET, POST, PATCH and DELETE under /v1/admin/experiments, and POST /v1/sdk/experiment/assign and /v1/sdk/experiment/convert, now answer 404. No published Mushi Mushi SDK, CLI or MCP called them, and no hosted app had assigned a visitor. Plugins and the feature board API are unchanged.",
+        "default": "unchanged",
+        "turnOff": "There is nothing to switch. A self-hosted server that still calls these endpoints can stay on the previous release; tell us on GitHub."
+      }
+    },
+    {
       "id": "2026-12-07-retired-pages",
       "date": "2026-12-08",
       "title": "Experiments, Plugins and Feature requests are retired",

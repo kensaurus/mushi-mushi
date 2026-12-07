@@ -1203,12 +1203,6 @@
     "POST /v1/sdk/events": {
       "reason": "contract-debt"
     },
-    "POST /v1/sdk/experiment/assign": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/sdk/experiment/convert": {
-      "reason": "contract-debt"
-    },
     "POST /v1/sdk/export-subject": {
       "reason": "no-api-key"
     },
