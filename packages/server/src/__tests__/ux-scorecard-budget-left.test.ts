@@ -221,18 +221,12 @@ describe("Screens' read of a check whose budget ran out", () => {
   })
 
   it('does not call the model when the home picture is already stored and this screen is scored first', async () => {
-    const { PNG } = await import('../../../ux/node_modules/pngjs/lib/png.js')
     const { dHashPng, PHONE_BAR_SHARE } = await import('../../supabase/functions/_shared/png-dhash.ts')
-    const p = new PNG({ width: 32, height: 48 })
-    for (let i = 0; i < p.data.length; i += 4) {
-      p.data[i] = p.data[i + 1] = p.data[i + 2] = i % 80 < 40 ? 20 : 220
-      p.data[i + 3] = 255
-    }
-    const bytes = PNG.sync.write(p)
-    const shot = await dHashPng(bytes, PHONE_BAR_SHARE)
+    const { HOME_SCREEN_PNG } = await import('./home-screen-png.ts')
+    const shot = await dHashPng(HOME_SCREEN_PNG, PHONE_BAR_SHARE)
     const home = db.table('ux_surfaces').find((r) => r.path === '/')!
     home.thumbs = { scorecard: ['root/settled.png'] }
-    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([bytes]), error: null }) }) }
+    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([HOME_SCREEN_PNG]), error: null }) }) }
     state.modelCalls = 0
     const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: facts('/changelog', 'Changelog'), shots: [], shot_hash: shot })
     expect(res.status).toBe(200)
@@ -252,14 +246,8 @@ describe("Screens' read of a check whose budget ran out", () => {
   })
 
   it('reads the seven existing tiles from their screenshots when no picture hash was stored', async () => {
-    const { PNG } = await import('../../../ux/node_modules/pngjs/lib/png.js')
-    const p = new PNG({ width: 32, height: 48 })
-    for (let i = 0; i < p.data.length; i += 4) {
-      p.data[i] = p.data[i + 1] = p.data[i + 2] = 80
-      p.data[i + 3] = 255
-    }
-    const bytes = PNG.sync.write(p)
-    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([bytes]), error: null }) }) }
+    const { HOME_SCREEN_PNG } = await import('./home-screen-png.ts')
+    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([HOME_SCREEN_PNG]), error: null }) }) }
     const seven: Array<[string, string]> = [
       ['/changelog', 'Changelog'],
       ['/circle-new', 'Circle new'],

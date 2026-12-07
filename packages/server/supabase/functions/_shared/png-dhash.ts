@@ -27,8 +27,10 @@ function readU32(b: Uint8Array, o: number): number {
 
 async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
   try {
+    const raw = new ArrayBuffer(bytes.byteLength)
+    new Uint8Array(raw).set(bytes)
     const stream = new DecompressionStream('deflate')
-    const out = await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()
+    const out = await new Response(new Blob([raw]).stream().pipeThrough(stream)).arrayBuffer()
     return new Uint8Array(out)
   } catch {
     return null
