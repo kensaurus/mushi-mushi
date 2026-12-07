@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-screenshot-links-on-open",
+      "date": "2026-12-07",
+      "title": "Screenshot links are made when you open a report",
+      "summary": "A report's screenshot now opens through a link that works for an hour, made each time a person or a key opens the report. Slack cards say a report has a screenshot and link to the report in the console instead of showing the picture.",
+      "upgrade": {
+        "change": "Report lists from the API and the CLI no longer carry a screenshot link: use has_screenshot, then open the report for a link that works for an hour. Slack cards show no picture. A console page left open for more than an hour fetches a fresh link by itself.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off. To see a screenshot, open the report."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Screenshot links work for an hour and are made when you open a report."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-shipped-fixes-need-their-lines",
       "date": "2026-12-07",
       "title": "A fix counts as shipped only when its change is in the merged PR",

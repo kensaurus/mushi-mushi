@@ -92,7 +92,7 @@ describe('retention sweep learns the voice table and bucket', () => {
   it('expires stale confirmation gates and reaps retained audio', () => {
     expect(src).toContain("from('voice_intake_sessions')")
     expect(src).toContain("eq('status', 'awaiting_confirm')")
-    expect(src).toContain("storage.from(VOICE_INTAKE_BUCKET).remove(")
+    expect(src).toContain("removeStoredFiles(db, VOICE_INTAKE_BUCKET, paths)")
     expect(src).toContain("VOICE_INTAKE_BUCKET = 'voice-intake'")
   })
 })

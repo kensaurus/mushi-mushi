@@ -38,6 +38,7 @@ import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts'
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { REQUIRED_SETUP_STEPS, requiredSetupProgress, requiredStepsDone } from '../../_shared/setup-steps.ts'
+import { signStoredObject } from '../../_shared/report-objects.ts'
 
 // ─── Zod schemas ──────────────────────────────────────────────────────────────
 
@@ -229,7 +230,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .from('reports')
       .select(
         'id, project_id, description, category, severity, summary, status, created_at, ' +
-        'environment, screenshot_url, component, tags, sentry_event_id, sentry_release',
+        'environment, screenshot_path, component, tags, sentry_event_id, sentry_release',
         { count: 'exact' },
       )
       .eq('project_id', projectId)
@@ -256,7 +257,8 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     return c.json({
       ok: true,
       data: {
-        reports: data ?? [],
+        // A list carries no screenshot link: open the report for one (signed for an hour).
+        reports: ((data ?? []) as unknown as Array<Record<string, unknown>>).map(({ screenshot_path, ...row }) => ({ ...row, screenshot_url: null, has_screenshot: Boolean(screenshot_path) })),
         total: count ?? 0,
         limit,
         offset,
@@ -275,7 +277,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .from('reports')
       .select(
         'id, project_id, description, category, severity, summary, status, created_at, ' +
-        'environment, screenshot_url, component, tags, breadcrumbs, ' +
+        'environment, screenshot_path, component, tags, breadcrumbs, ' +
         'sentry_event_id, sentry_release, sentry_environment, sentry_replay_id, ' +
         'report_group_id, last_reporter_reply_at, last_admin_reply_at',
       )
@@ -305,7 +307,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       fix_id = group?.fix_id ?? null
     }
 
-    return c.json({ ok: true, data: { ...row, fix_id } })
+    const { screenshot_path, ...rest } = row
+    const screenshot_url = await signStoredObject(db, projectId, screenshot_path as string | null)
+    return c.json({ ok: true, data: { ...rest, screenshot_url, fix_id } })
   })
 
   // ── GET /v1/sync/reports/:id/timeline ─────────────────────────────────────

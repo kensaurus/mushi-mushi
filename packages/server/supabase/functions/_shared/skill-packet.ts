@@ -33,7 +33,8 @@ export interface ReportContext {
   rootCause: string | null
   reproductionSteps: string[] | null
   suggestedFix: string | null
-  screenshotUrl: string | null
+  /** The report has a screenshot; the packet says so and never carries a link. */
+  hasScreenshot: boolean
   ragFiles: Array<{ path: string; snippet: string }>
 }
 
@@ -119,8 +120,8 @@ export async function composeRunPacket(opts: {
     sections.push(`### Suggested Fix\n${reportContext.suggestedFix}`)
   }
 
-  if (reportContext.screenshotUrl) {
-    sections.push(`### Evidence\n- Screenshot: ${reportContext.screenshotUrl}`)
+  if (reportContext.hasScreenshot) {
+    sections.push('### Evidence\n- The report has a screenshot. Open the report in the Mushi Mushi console to see it.')
   }
 
   if (reportContext.ragFiles && reportContext.ragFiles.length > 0) {

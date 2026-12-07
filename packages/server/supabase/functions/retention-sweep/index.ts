@@ -73,6 +73,7 @@ import { firstRealReportId, type OldestReportRow } from '../_shared/first-report
 import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cleanup.ts'
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
 import { finishWaitingErasures, holdFinishDeps } from '../_shared/legal-hold-finish.ts'
+import { removeStoredFiles } from '../_shared/storage-remove.ts'
 
 // Ambient `Deno` so the file type-checks under both Deno (real Edge Function
 // runtime) and Node/Vitest (the unit tests for `deleteOldReportsBatch`).
@@ -859,7 +860,7 @@ export async function sweepVoiceIntake(db: ReturnType<typeof getServiceClient>):
     stats.projects_with_audio += 1
 
     const paths = candidates.map((c) => c.audio_path).filter(Boolean)
-    const { error: rmErr } = await db.storage.from(VOICE_INTAKE_BUCKET).remove(paths)
+    const { error: rmErr } = await removeStoredFiles(db, VOICE_INTAKE_BUCKET, paths)
     if (rmErr) {
       rlog.warn('voice_audio_remove_failed', { project_id: row.project_id, count: paths.length, err: rmErr.message })
       continue

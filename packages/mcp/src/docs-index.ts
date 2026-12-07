@@ -2199,7 +2199,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/security/no-leakage-claim",
     markdown: "security/no-leakage-claim.md",
     keywords: ["security", "no-leakage-claim", "leakage", "claim", "no", "client", "data", "we", "promise", "enforce"],
-    headings: ["The three promises", "1. Your data doesn't cross project boundaries", "2. PII is scrubbed before it reaches Postgres or an LLM", "3. Screenshots are behind signed, time-limited URLs", "BYOK — your API keys run against your account", "Where your code goes", "Screenshot URL host validation", "Vault secret scoping"],
+    headings: ["The three promises", "1. Your data doesn't cross project boundaries", "2. PII is scrubbed before it reaches Postgres or an LLM", "3. Screenshots are behind short-lived signed links", "BYOK — your API keys run against your account", "Where your code goes", "Vault secret scoping", "What we defer (known follow-ups)"],
     excerpt: "Explicit enumeration of Mushi Mushi's privacy boundaries, the gaps we've closed, and the controls that keep client data isolated.",
   },
   {

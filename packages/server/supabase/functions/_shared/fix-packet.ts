@@ -57,7 +57,6 @@ export interface FixPacketContext {
    */
   reproTimeline?: string[] | null
   suggestedFix: string | null
-  screenshotUrl?: string | null
   /** RAG code hints (best-effort; may be empty). */
   ragFiles?: FixPacketFile[]
   /** Blast-radius / inventory anchor label, when known. */
@@ -253,7 +252,6 @@ export function fixPacketContextFromReport(
       (s2.reproductionSteps as string[] | null) ?? (row.reproduction_steps as string[] | null) ?? null,
     reproTimeline: timelineSteps(row.repro_timeline),
     suggestedFix: (s2.suggestedFix as string | null) ?? null,
-    screenshotUrl: (row.screenshot_url as string | null) ?? null,
     ragFiles: extras.ragFiles ?? [],
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,

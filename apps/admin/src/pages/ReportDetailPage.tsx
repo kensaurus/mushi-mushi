@@ -944,7 +944,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* Screenshot hero — promoted out of the User-report section so it's
           the first piece of evidence triagers see. audit P0. */}
       {report.screenshot_url && (
-        <ScreenshotHero url={report.screenshot_url} className="mb-3" />
+        <ScreenshotHero url={report.screenshot_url} reportId={report.id} className="mb-3" />
       )}
 
       {/* items-start: each card is as tall as its content; stretched to the
