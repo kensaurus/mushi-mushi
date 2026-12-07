@@ -40,6 +40,7 @@ import {
   EXPORT_TOKEN_HEADER,
   peekProjectId,
 } from '../../_shared/subject-erasure.ts';
+import { removeStoredFiles } from '../../_shared/storage-remove.ts';
 
 const log = rootLog.child('erase-subject');
 
@@ -226,7 +227,7 @@ export async function runSubjectErasure(
   }
   const audio = (x.voice_audio_paths ?? []).filter((p) => typeof p === 'string' && p.length > 0);
   if (audio.length > 0) {
-    const { error: audioErr } = await db.storage.from(VOICE_AUDIO_BUCKET).remove(audio);
+    const { error: audioErr } = await removeStoredFiles(db, VOICE_AUDIO_BUCKET, audio);
     if (audioErr) {
       failed += audio.length;
       log.warn('erase_subject_voice_audio_delete_failed', { projectId, err: audioErr.message });

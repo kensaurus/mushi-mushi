@@ -20,6 +20,7 @@ import { log } from '../../_shared/logger.ts';
 import { deleteStoredObject, REPORT_OBJECT_COLUMNS, reportObjectPaths } from '../../_shared/report-objects.ts';
 import { VOICE_INTAKE_BUCKET } from '../../_shared/voice-intake.ts';
 import { callerCanAccessProject, dbError, parseUuidParam } from '../shared.ts';
+import { removeStoredFiles } from '../../_shared/storage-remove.ts';
 
 async function deleteReport(c: Context): Promise<Response> {
   const parsed = parseUuidParam(c as never);
@@ -67,7 +68,7 @@ async function deleteReport(c: Context): Promise<Response> {
   try {
     for (const path of reportObjectPaths(report)) await deleteStoredObject(db, report.project_id, path);
     if (audio.length > 0) {
-      const { error: audioErr } = await db.storage.from(VOICE_INTAKE_BUCKET).remove(audio);
+      const { error: audioErr } = await removeStoredFiles(db, VOICE_INTAKE_BUCKET, audio);
       if (audioErr) throw new Error(`voice audio: ${audioErr.message}`);
     }
     await deleteLangfuseTraces(((calls.data ?? []) as Array<{ langfuse_trace_id: string | null }>).map((l) => l.langfuse_trace_id).filter(present));

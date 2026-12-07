@@ -28,6 +28,7 @@ import { log } from './logger.ts'
 import { isProjectStorageSecretRef } from './vault-ref.ts'
 import { toPublicSupabaseUrl } from './public-url.ts'
 import { missingStorageCredentialMessage } from './storage-credential-message.ts'
+import { removeStoredFiles } from './storage-remove.ts'
 
 const storageLog = log.child('storage')
 
@@ -442,7 +443,7 @@ class SupabaseStorageAdapter implements StorageAdapter {
 
   async delete(key: string): Promise<void> {
     await this.ensureBucket()
-    const { error } = await this.db.storage.from(this.bucket).remove([key])
+    const { error } = await removeStoredFiles(this.db as never, this.bucket, [key])
     if (error) throw new Error(`Supabase delete failed: ${error.message}`)
   }
 

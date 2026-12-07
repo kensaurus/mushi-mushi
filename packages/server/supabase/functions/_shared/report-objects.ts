@@ -15,6 +15,7 @@ import { getStorageAdapter, getStorageSettings, type StorageAdapter } from './st
 import { toPublicSupabaseUrl } from './public-url.ts'
 import { parseStoragePath } from './subject-erasure.ts'
 import { asksTableMissing } from './person-changes-db.ts'
+import { removeStoredFiles } from './storage-remove.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -34,7 +35,7 @@ export async function deleteStoredObject(db: Db, projectId: string, storagePath:
   const parsed = parseStoragePath(storagePath)
   if (!parsed) throw new Error('unrecognised storage path')
   if (parsed.provider === 'supabase') {
-    const { error } = await db.storage.from(parsed.bucket).remove([parsed.key])
+    const { error } = await removeStoredFiles(db, parsed.bucket, [parsed.key])
     if (error) throw new Error(`supabase remove failed: ${error.message}`)
     return
   }
@@ -143,7 +144,7 @@ export async function deleteProjectScreenshots(
     for (const [bucket, keys] of supabase) {
       for (let i = 0; i < keys.length; i += 100) {
         const chunk = keys.slice(i, i + 100)
-        const { error: rmErr } = await db.storage.from(bucket).remove(chunk)
+        const { error: rmErr } = await removeStoredFiles(db, bucket, chunk)
         if (rmErr) failed += chunk.length
         else deleted += chunk.length
       }
