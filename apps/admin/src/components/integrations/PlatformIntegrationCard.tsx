@@ -291,7 +291,7 @@ export function PlatformIntegrationCard({
       // Alert rules are where Sentry's webhook action lives.
       const org = typeof config.sentry_org_slug === 'string' ? config.sentry_org_slug : null
       const url = org ? `https://${encodeURIComponent(org)}.sentry.io/alerts/rules/` : 'https://sentry.io/alerts/rules/'
-      return { label: 'Open Sentry', onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
+      return { label: 'Open Sentry', external: true, onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
     }
     if (connection.state === 'attention') return { label: 'Test again', onClick: onTest }
     return undefined

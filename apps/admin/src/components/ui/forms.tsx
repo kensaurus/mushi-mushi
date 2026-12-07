@@ -229,7 +229,8 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   intent?: ActionIntent
   /**
    * It opens another site (Stripe, GitHub, Slack, Linear), so it shows the external-link icon and nobody expects
-   * it to stay in Mushi. Default: an `href` that is not a #anchor or a mailto: link. A button that calls
+   * it to stay in Mushi. Default: an `href` to another origin (http, https or //). A relative path, a #anchor
+   * and a mailto: link stay in Mushi or the mail app. A button that calls
    * `window.open` or sets `window.location.href` in its own handler must say it (check:button-kinds).
    */
   external?: boolean
@@ -400,7 +401,7 @@ export function Btn({
   const sentenceLink = kind === 'open' && variant === 'linkAccent'
   // On every Btn, kind or not: a test asks for "the one main button" by this, not by a colour class.
   const strength = strengthOf(variant, kind)
-  const external = externalProp ?? (!!href && !/^(#|mailto:)/.test(href))
+  const external = externalProp ?? (!!href && /^(https?:)?\/\//i.test(href))
   const isDisabled = disabled || loading
 
   let classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`

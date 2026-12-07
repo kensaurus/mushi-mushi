@@ -25,6 +25,8 @@ interface ConnectionStatusAction {
   label: string
   onClick?: () => void
   to?: string
+  /** It opens another site: the button shows the external-link icon (ADR 0130). */
+  external?: boolean
 }
 
 interface ConnectionStatusProps {
@@ -141,6 +143,7 @@ export function ConnectionStatus({ state, label, detail, expiresAt, action, clas
           size="sm"
           variant={state === 'not_connected' ? 'primary' : 'ghost'}
           to={action.to}
+          external={action.external}
           onClick={action.onClick}
           type={action.to ? undefined : 'button'}
         >

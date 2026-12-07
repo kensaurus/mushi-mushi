@@ -56,7 +56,6 @@ export const KNOWN = new Map([
   ['components/reports/DispatchPreflightBanner.tsx', 1],
   ['components/tester/TesterLayout.tsx', 1],
   ['components/timeline/TimelineControls.tsx', 1],
-  ['components/ui/misc.tsx', 1],
   ['components/ui/page-first-step.tsx', 1],
   ['components/voice/VoiceRecorderCard.tsx', 1],
   ['pages/AntiGamingPage.tsx', 2],

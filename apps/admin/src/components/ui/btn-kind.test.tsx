@@ -68,6 +68,11 @@ describe('Btn kind', () => {
     expect(link.querySelectorAll('svg')).toHaveLength(1)
     expect(link.querySelector('a')!.lastElementChild!.tagName).toBe('SPAN')
     expect(icons(<Btn kind="open" href="#dns">Show DNS records</Btn>)).toBe(0)
+    // A relative path stays in the console: a chevron, not the external-link icon.
+    const inside = show(<Btn kind="open" href="/fixes?view=queue">Open fixes</Btn>)
+    expect(inside.querySelectorAll('svg')).toHaveLength(1)
+    expect(inside.querySelector('svg path')!.getAttribute('d')).toBe('m6 3 5 5-5 5')
+    expect(icons(<Btn kind="open" href="mailto:help@example.test">Email us</Btn>)).toBe(1)
     expect(icons(<Btn kind="open" external>Open Stripe</Btn>)).toBe(1)
     expect(icons(<Btn kind="send" external>Add to Slack</Btn>)).toBe(2)
     expect(icons(<Btn kind="open" external>Open ↗</Btn>)).toBe(0)

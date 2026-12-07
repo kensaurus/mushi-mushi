@@ -668,6 +668,8 @@ interface ErrorAlertProps {
   actions?: Array<{
     label: string
     onClick: () => void
+    /** It opens another site: the button shows the external-link icon (ADR 0130). */
+    external?: boolean
   }>
   children?: React.ReactNode
 }
@@ -717,6 +719,8 @@ export function ErrorAlert({
               {actions?.map((a, i) => (
                 <Btn
                   key={`${a.label}-${i}`}
+                  kind="open"
+                  external={a.external}
                   variant="ghost"
                   size="sm"
                   onClick={a.onClick}
