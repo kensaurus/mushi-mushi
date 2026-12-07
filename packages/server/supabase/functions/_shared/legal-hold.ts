@@ -7,7 +7,7 @@
  * legalHoldFor reads the app's hold. A read that fails counts as held, so an
  * unreadable hold never lets an erasure through. The database checks again
  * inside erase_subject / erase_end_user and refuses to delete a held project
- * (migration 20261212300400). It reads only columns that existed before that
+ * (migration 20261212600000). It reads only columns that existed before that
  * migration, so an API deployed first does not mistake the missing column for a hold.
  */
 import type { getServiceClient } from './db.ts';
@@ -30,7 +30,39 @@ export async function legalHoldFor(db: Db, projectId: string): Promise<LegalHold
   return { held: true, reason: row.legal_hold_reason ?? null };
 }
 
-/** True when a database error is the LEGAL_HOLD refusal from migration 20261212300400. */
+/** Ids of an organization's apps on legal hold; null when the holds cannot be read. */
+export async function heldProjectsOfOrg(db: Db, organizationId: string): Promise<string[] | null> {
+  const { data: projects, error } = await db.from('projects').select('id').eq('organization_id', organizationId);
+  if (error) return null;
+  const ids = ((projects ?? []) as Array<{ id: string }>).map((p) => p.id);
+  if (ids.length === 0) return [];
+  const { data: held, error: holdErr } = await db
+    .from('project_retention_policies')
+    .select('project_id')
+    .in('project_id', ids)
+    .eq('legal_hold', true);
+  if (holdErr) return null;
+  return ((held ?? []) as Array<{ project_id: string }>).map((h) => h.project_id);
+}
+
+/**
+ * True when another app of the same organization is on hold (or that cannot be
+ * read): the organization-wide identity is then kept. erase_subject decides the
+ * same way inside its transaction.
+ */
+export async function anotherAppOnHold(db: Db, projectId: string): Promise<boolean> {
+  const { data, error } = await db.from('projects').select('organization_id').eq('id', projectId).maybeSingle();
+  if (error) return true;
+  const org = (data as { organization_id?: string | null } | null)?.organization_id;
+  if (!org) return false;
+  const held = await heldProjectsOfOrg(db, org);
+  return held === null || held.some((id) => id !== projectId);
+}
+
+/** What erase_subject puts in `identity` when another app's hold keeps it. */
+export const IDENTITY_KEPT = 'kept: legal hold on another app';
+
+/** True when a database error is the LEGAL_HOLD refusal from migration 20261212600000. */
 export function isLegalHoldError(error: { message?: string } | null | undefined): boolean {
   return /\bLEGAL_HOLD\b/.test(error?.message ?? '');
 }
@@ -51,11 +83,12 @@ export const LEGAL_HOLD_DELETE_MESSAGE =
 
 /**
  * Keep an erasure that a hold stopped as a waiting request, so it is not lost.
- * One open waiting request per project and subject; a repeat only refreshes it.
+ * One open waiting request per project and subject. It remembers whether the
+ * identity was to go too, so finishing it later erases what was asked.
  */
 export async function queueErasureForHold(
   db: Db,
-  input: { projectId: string; subjectId: string; source: 'console' | 'app_backend' | 'person'; requestId?: string },
+  input: { projectId: string; subjectId: string; source: 'console' | 'app_backend' | 'person'; requestId?: string; eraseIdentity?: boolean },
 ): Promise<void> {
   const now = new Date().toISOString();
   if (input.requestId) {
@@ -74,7 +107,12 @@ export async function queueErasureForHold(
     .eq('request_type', 'deletion')
     .eq('status', 'waiting_legal_hold')
     .limit(1);
-  if ((open ?? []).length > 0) return;
+  const waiting = (open ?? []) as Array<{ id: string }>;
+  if (waiting.length > 0) {
+    // A repeat may ask for more (the identity too), never for less.
+    if (input.eraseIdentity) await db.from('data_subject_requests').update({ erase_identity: true }).eq('id', waiting[0].id);
+    return;
+  }
   await db.from('data_subject_requests').insert({
     project_id: input.projectId,
     request_type: 'deletion',
@@ -82,5 +120,6 @@ export async function queueErasureForHold(
     status: 'waiting_legal_hold',
     hold_waiting_since: now,
     source: input.source,
+    erase_identity: input.eraseIdentity === true,
   });
 }

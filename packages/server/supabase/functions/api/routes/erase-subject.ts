@@ -31,7 +31,7 @@ import { log as rootLog } from '../../_shared/logger.ts';
 import { loadIdentitySecret, verifyHs256 } from '../../_shared/end-user-identity.ts';
 import { deleteStoredObject, exportSubjectData } from '../../_shared/report-objects.ts';
 import { deleteLangfuseTraces, type LangfuseDeleteResult } from '../../_shared/langfuse-delete.ts';
-import { isLegalHoldError, LEGAL_HOLD_MESSAGE, legalHoldFor, queueErasureForHold } from '../../_shared/legal-hold.ts';
+import { anotherAppOnHold, IDENTITY_KEPT, isLegalHoldError, LEGAL_HOLD_MESSAGE, legalHoldFor, queueErasureForHold } from '../../_shared/legal-hold.ts';
 import {
   checkEraseClaims,
   ERASE_SUBJECT_PURPOSE,
@@ -184,7 +184,7 @@ async function verifySubjectToken(
  * kept as waiting (data_subject_requests) and the answer is 409 LEGAL_HOLD.
  * `despiteHold` is the console's "erase anyway", with a typed reason; the
  * caller has audited it and checked the person's role. erase_subject checks
- * the hold again inside the transaction (migration 20261212300400).
+ * the hold again inside the transaction (migration 20261212600000).
  * Order matters: everything outside Postgres goes first, because the rows are
  * the only record of where it is. Any failure there stops before a row is
  * touched, so a retry finds everything again.
@@ -202,12 +202,14 @@ export async function runSubjectErasure(
   opts: { source: 'console' | 'app_backend'; requestId?: string; despiteHold?: { reason: string } } = { source: 'app_backend' },
 ): Promise<EraseSubjectResult> {
   if (!opts.despiteHold && (await legalHoldFor(db, projectId)).held) {
-    await queueErasureForHold(db, { projectId, subjectId: sub, source: opts.source, requestId: opts.requestId }).catch((err) =>
+    await queueErasureForHold(db, { projectId, subjectId: sub, source: opts.source, requestId: opts.requestId, eraseIdentity }).catch((err) =>
       log.error('erase_subject_hold_queue_failed', { projectId, err: String(err).slice(0, 200) }),
     );
     log.info('erase_subject_waiting_legal_hold', { projectId });
     return fail(409, 'LEGAL_HOLD', LEGAL_HOLD_MESSAGE);
   }
+  // Another app on hold keeps the organization-wide identity; this app's data still goes.
+  const keepIdentity = eraseIdentity && (await anotherAppOnHold(db, projectId));
   const [{ data: targets, error: targetsErr }, { data: extras, error: extrasErr }] = await Promise.all([
     db.rpc('erase_subject_targets', { p_project_id: projectId, p_external_user_id: sub }),
     db.rpc('erase_subject_extras', { p_project_id: projectId, p_external_user_id: sub }),
@@ -266,22 +268,30 @@ export async function runSubjectErasure(
     ? await db.rpc('erase_subject_despite_hold', {
         p_project_id: projectId,
         p_external_user_id: sub,
-        p_erase_identity: eraseIdentity,
+        p_erase_identity: eraseIdentity && !keepIdentity,
         p_reason: opts.despiteHold.reason,
       })
     : await db.rpc('erase_subject', {
         p_project_id: projectId,
         p_external_user_id: sub,
-        p_erase_identity: eraseIdentity,
+        p_erase_identity: eraseIdentity && !keepIdentity,
       });
   if (isLegalHoldError(error)) {
     // A hold set after the first check: the database refused; nothing was committed.
-    await queueErasureForHold(db, { projectId, subjectId: sub, source: opts.source, requestId: opts.requestId }).catch(() => {});
+    await queueErasureForHold(db, { projectId, subjectId: sub, source: opts.source, requestId: opts.requestId, eraseIdentity }).catch(() => {});
     return fail(409, 'LEGAL_HOLD', LEGAL_HOLD_MESSAGE);
   }
   if (error) {
     log.error('erase_subject_failed', { projectId, error: error.message });
     return fail(500, 'ERASE_FAILED', 'Erasure failed; nothing was committed. Retry.');
+  }
+
+  const result = (erased ?? {}) as Record<string, unknown>;
+  if (keepIdentity || result.identity === IDENTITY_KEPT) {
+    result.identity = IDENTITY_KEPT;
+    await queueErasureForHold(db, { projectId, subjectId: sub, source: opts.source, eraseIdentity: true }).catch((err) =>
+      log.error('erase_subject_hold_queue_failed', { projectId, err: String(err).slice(0, 200) }),
+    );
   }
 
   log.info('erase_subject_done', { projectId, screenshots: paths.length, voiceAudio: audio.length, traces: traces.submitted, eraseIdentity });
@@ -290,7 +300,7 @@ export async function runSubjectErasure(
     body: {
       ok: true,
       data: {
-        erased: (erased ?? {}) as Record<string, unknown>,
+        erased: result,
         screenshots_deleted: paths.length,
         voice_audio_deleted: audio.length,
         // Langfuse deletes asynchronously, usually within 15 minutes.

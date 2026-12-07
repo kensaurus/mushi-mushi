@@ -55,7 +55,7 @@ import {
 import { evaluateQuestProgress } from '../../_shared/quest-tracker.ts'
 import { log } from '../../_shared/logger.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
-import { isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
+import { heldProjectsOfOrg, isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
 
 declare const Deno: { env: { get(name: string): string | undefined } }
 
@@ -395,21 +395,6 @@ async function resolveRewardsOrgId(
 }
 
 // ─────────────────────────────────────────────────────────────
-/** Ids of this organization's apps on legal hold; null when the hold cannot be read. */
-async function heldProjectsOfOrg(db: ReturnType<typeof getServiceClient>, organizationId: string): Promise<string[] | null> {
-  const { data: projects, error } = await db.from('projects').select('id').eq('organization_id', organizationId)
-  if (error) return null
-  const ids = ((projects ?? []) as Array<{ id: string }>).map((p) => p.id)
-  if (ids.length === 0) return []
-  const { data: held, error: holdErr } = await db
-    .from('project_retention_policies')
-    .select('project_id')
-    .in('project_id', ids)
-    .eq('legal_hold', true)
-  if (holdErr) return null
-  return ((held ?? []) as Array<{ project_id: string }>).map((h) => h.project_id)
-}
-
 export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void {
 
   // ===========================================================

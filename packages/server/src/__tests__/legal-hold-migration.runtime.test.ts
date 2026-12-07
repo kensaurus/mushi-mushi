@@ -1,5 +1,5 @@
 /**
- * Migration 20261212300400 on real Postgres (PGlite), run twice: a legal hold
+ * Migration 20261212600000 on real Postgres (PGlite), run twice: a legal hold
  * wins over an erasure (legal review L1). The two erase functions are stubs
  * that record their call; the checks around them are the migration's own.
  *
@@ -12,7 +12,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const MIGRATIONS = resolve(__dirname, '../../supabase/migrations')
-const FILE = '20261212300400_legal_hold_before_erasure.sql'
+const FILE = '20261212600000_legal_hold_before_erasure.sql'
 const SQL = readFileSync(join(MIGRATIONS, FILE), 'utf8')
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ORG = id(1), HELD = id(11), FREE = id(12), EU = id(21)

@@ -1,4 +1,4 @@
--- 20261212300400_legal_hold_before_erasure
+-- 20261212600000_legal_hold_before_erasure
 --
 -- A legal hold wins over an erasure, never silently (legal review L1, 2026-12-07).
 --
@@ -12,11 +12,19 @@
 --      through the checked functions.
 --   3. erase_subject_despite_hold: the console's "erase anyway", with a typed
 --      reason. Service role only; the API audits it first and refuses API keys.
---   4. Deleting a project on hold is refused, so is deleting its organization
---      or its owner's account, which delete the project with it.
+--      The override names one app, so it never lifts another app's hold.
+--   4. Deleting a project on hold is refused, whoever or whatever deletes it.
+--      Today an organization with apps cannot be deleted, and an account delete
+--      only clears projects.owner_id; a cascade added later is covered too.
 --   5. Data requests can wait for a hold: status waiting_legal_hold, the time
 --      the wait started, and where the request came from. An erasure sent by
 --      an app's backend has no email, so subject_email may be empty.
+--   6. Erasing the organization-wide identity while ANOTHER app is on hold:
+--      this app's data goes, the identity stays, and the result says so.
+--
+-- Known limit: the row lock in erase_subject holds back a change to an existing
+-- policy row. An app with no policy row yet has nothing to lock, so a first
+-- hold created in that same moment does not wait.
 --
 -- Rollback (in this order):
 --   drop trigger projects_refuse_delete_on_legal_hold on public.projects;
@@ -27,7 +35,7 @@
 --   grant execute on function public.erase_subject(uuid, text, boolean), public.erase_end_user(uuid) to service_role;
 --   drop function public.erase_subject_despite_hold(uuid, text, boolean, text);
 --   drop trigger project_retention_policies_hold_rules on public.project_retention_policies;
---   (the added columns and the wider status check can stay)
+--   (the added columns, the two private helpers and the wider status check can stay)
 set lock_timeout = '3s';
 
 -- 1. Hold rules -------------------------------------------------------------
@@ -77,6 +85,24 @@ as $$
 $$;
 revoke all on function private.project_on_legal_hold(uuid) from public, anon, authenticated;
 
+-- True when an app of the organization, other than p_except, is on hold.
+create or replace function private.org_on_legal_hold(p_organization_id uuid, p_except uuid default null)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (
+    select 1
+      from public.projects pr
+      join public.project_retention_policies p on p.project_id = pr.id and p.legal_hold
+     where pr.organization_id = p_organization_id
+       and pr.id is distinct from p_except
+  );
+$$;
+revoke all on function private.org_on_legal_hold(uuid, uuid) from public, anon, authenticated;
+
 -- 2. Erasure refuses under a hold ------------------------------------------
 do $$
 begin
@@ -101,14 +127,25 @@ security definer
 set search_path to 'public'
 set statement_timeout = '120s'
 as $$
+declare
+  v_org  uuid := (select organization_id from public.projects where id = p_project_id);
+  v_kept boolean := false;
 begin
-  -- Locks the policy row, so a hold set during the erasure waits for it.
-  perform 1 from public.project_retention_policies where project_id = p_project_id for share;
+  -- Locks the policy rows of the whole organization, so a hold set during the
+  -- erasure waits for it.
+  perform 1
+     from public.project_retention_policies p
+     join public.projects pr on pr.id = p.project_id
+    where p.project_id = p_project_id or pr.organization_id = v_org
+    order by p.project_id
+      for share of p;
   if private.project_on_legal_hold(p_project_id)
-     and coalesce(current_setting('mushi.legal_hold_override', true), '') <> 'on' then
+     and coalesce(current_setting('mushi.legal_hold_override', true), '') <> p_project_id::text then
     raise exception 'LEGAL_HOLD: this app is on legal hold; nothing was erased' using errcode = 'P0001';
   end if;
-  return public.erase_subject_unchecked(p_project_id, p_external_user_id, p_erase_identity);
+  v_kept := p_erase_identity and private.org_on_legal_hold(v_org, p_project_id);
+  return public.erase_subject_unchecked(p_project_id, p_external_user_id, p_erase_identity and not v_kept)
+         || case when v_kept then '{"identity": "kept: legal hold on another app"}'::jsonb else '{}'::jsonb end;
 end;
 $$;
 
@@ -119,13 +156,11 @@ security definer
 set search_path to 'public'
 as $$
 begin
-  if exists (
-    select 1
-      from public.end_users e
-      join public.projects pr on pr.organization_id = e.organization_id
-      join public.project_retention_policies p on p.project_id = pr.id and p.legal_hold
-     where e.id = p_end_user_id
-  ) then
+  -- Inside "erase anyway" the override names the one app whose hold is set aside.
+  if private.org_on_legal_hold(
+       (select e.organization_id from public.end_users e where e.id = p_end_user_id),
+       nullif(current_setting('mushi.legal_hold_override', true), '')::uuid
+     ) then
     raise exception 'LEGAL_HOLD: an app this person used is on legal hold; nothing was erased' using errcode = 'P0001';
   end if;
   return public.erase_end_user_unchecked(p_end_user_id);
@@ -149,7 +184,7 @@ begin
   if char_length(btrim(coalesce(p_reason, ''))) < 10 then
     raise exception 'LEGAL_HOLD_OVERRIDE_REASON: give a reason of at least 10 characters' using errcode = '22023';
   end if;
-  perform set_config('mushi.legal_hold_override', 'on', true);
+  perform set_config('mushi.legal_hold_override', p_project_id::text, true);
   return public.erase_subject(p_project_id, p_external_user_id, p_erase_identity);
 end;
 $$;
@@ -162,9 +197,12 @@ grant execute on function public.erase_end_user(uuid) to service_role;
 grant execute on function public.erase_subject_despite_hold(uuid, text, boolean, text) to service_role;
 
 -- 4. A held app is not deleted ----------------------------------------------
+-- Security definer: whichever role runs the delete (supabase_auth_admin cannot
+-- read the policies table), the hold is read the same way.
 create or replace function private.projects_refuse_delete_on_legal_hold()
 returns trigger
 language plpgsql
+security definer
 set search_path to 'public'
 as $$
 begin
@@ -185,6 +223,7 @@ create trigger projects_refuse_delete_on_legal_hold
 alter table public.data_subject_requests alter column subject_email drop not null;
 alter table public.data_subject_requests
   add column if not exists hold_waiting_since timestamptz,
+  add column if not exists erase_identity boolean not null default false,
   add column if not exists source text not null default 'console';
 alter table public.data_subject_requests drop constraint if exists data_subject_requests_status_check;
 alter table public.data_subject_requests add constraint data_subject_requests_status_check
