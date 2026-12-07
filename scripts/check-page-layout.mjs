@@ -37,6 +37,14 @@ export const BUDGET = new Map([
   ['/security', { budget: 16, wave: 'r14', reason: '10 shell calls + 6 sources for Ready to ship?' }],
 ])
 
+/**
+ * A page's opened state: the clicks that open its detail (a drawer, a disclosure). C3b is checked
+ * there too, so code a person opens is collapsed past 20 lines as well, not only in the default view.
+ */
+export const OPENED = new Map([
+  ['/security', ['[data-testid="security-finding-review"]', '[data-testid="code-block-toggle"]']],
+])
+
 /** The release being built: a LAYOUT line due in it must meet the limits. */
 export const DUE = 'r13'
 
@@ -152,9 +160,22 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   await page.waitForTimeout(600)
   const at390 = await view()
   await shot(390)
+  let openedCode = null
+  const clicks = OPENED.get(route)
+  if (clicks) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.waitForTimeout(300)
+    for (const sel of clicks) {
+      await page.click(sel, { timeout: 5000 })
+      await page.waitForTimeout(500)
+    }
+    // Code in an overlay counts as on screen: the drawer renders outside main.
+    openedCode = await page.evaluate((maxLines) => [...document.querySelectorAll('pre')].filter((e) => !!(e.offsetParent || e.getClientRects().length) && !e.closest('details:not([open])')).map((e) => e.textContent.split('\n').length).filter((n) => n > maxLines), LIMITS.codeLines)
+    if (shots) await page.screenshot({ path: `${shots}/${route.slice(1).replace(/\//g, '_') || 'home'}-1440-open.png` })
+  }
   await ctx.close()
   const repeats = calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i)
-  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, calls: calls.length, repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
+  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, openedCode, calls: calls.length, repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -189,6 +210,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     const max = later && later.wave !== DUE ? later : LIMITS
     if (m.vp1440 > max.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${max.vp1440}${max === LIMITS ? '' : `, until ${later.wave}`})`)
     if (m.vp390 > max.vp390) violations.push(`${m.route}: C1b ${m.vp390} viewports at 390 (at most ${max.vp390}${max === LIMITS ? '' : `, until ${later.wave}`})`)
+    if (m.openedCode?.length) violations.push(`${m.route}: C3b opened: ${m.openedCode.length} visible code block(s) of ${m.openedCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)
