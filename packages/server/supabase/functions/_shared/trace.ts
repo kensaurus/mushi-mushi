@@ -15,7 +15,7 @@
  *   3. Generate a new root `traceparent` when no parent is present.
  *
  * Usage (server-side):
- *   import { childTraceparent, parseTraceparent, attachTraceparent } from './_shared/trace.ts'
+ *   childTraceparent, parseTraceparent and attachTraceparent come from _shared/trace.ts
  *
  *   // In an ingest route: store the traceparent from the report payload
  *   const tp = report.metadata?.traceparent as string | undefined

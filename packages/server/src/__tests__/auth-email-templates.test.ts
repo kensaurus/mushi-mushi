@@ -46,6 +46,15 @@ describe('auth email templates', () => {
     }
   });
 
+  // Go templates parse actions inside HTML comments too: an unclosed one there breaks the mail.
+  it('every {{ if }} in every template is closed', () => {
+    for (const t of templates) {
+      const open = t.html.match(/\{\{-?\s*(if|range|with)\b/g)?.length ?? 0;
+      const end = t.html.match(/\{\{-?\s*end\b/g)?.length ?? 0;
+      expect(open, t.name).toBe(end);
+    }
+  });
+
   it('every {{ .SiteURL }} link in every template stays on the site_url host', () => {
     for (const t of templates) {
       for (const link of siteLinks(t.html)) {
