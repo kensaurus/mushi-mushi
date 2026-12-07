@@ -8,8 +8,8 @@
  * (nav-meta) and the activity feed; a page adds its own (Home: project-home-routes.test.ts pins
  * HOME_READS). The numbers are a ratchet: a change that adds reads fails here and must update
  * scripts/console-read-budget.json on purpose. Requests carry the team and app headers, as the
- * console sends them. Until r14 nav-meta was a figure from old logs (30) and privacy-status was not
- * counted, so the earlier totals (79, 123) were too low.
+ * console sends them. Until r14 nav-meta was a figure from old logs (30), and privacy-status and billing were
+ * not counted, so the earlier totals (79, 123) were too low.
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -97,7 +97,7 @@ beforeAll(async () => {
 
 /**
  * The batch RPCs the shell paths call, answered as production answers them: console_project_counts
- * (20261016100100) and project_latest_reports (20261130120000) are live, so a load sends one call
+ * (20261016100100), project_latest_reports (20261130120000) and billing_llm_cost_by_project are live, so a load sends one call
  * each, not the per-project head counts and reads they fall back to on a database without them.
  */
 function liveRpc(fn: string, args: Record<string, unknown>): unknown {
@@ -109,6 +109,7 @@ function liveRpc(fn: string, args: Record<string, unknown>): unknown {
   if (fn === 'project_latest_reports') {
     return ids.map((pid) => ({ project_id: pid, last_report_at: null, stamped_at: null, sdk_package: null, sdk_version: null }))
   }
+  if (fn === 'billing_llm_cost_by_project') return []
   return null
 }
 
@@ -155,6 +156,7 @@ const PARTS: Array<{ name: keyof typeof SHELL_READS; path: string; headers: Reco
   { name: 'setup', path: '/v1/admin/setup', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
   { name: 'entitlements', path: '/v1/admin/entitlements', headers: HEADERS },
   { name: 'privacy', path: `/v1/admin/privacy-status?project_id=${P1}`, headers: HEADERS },
+  { name: 'billing', path: '/v1/admin/billing', headers: HEADERS },
 ]
 const shellUrl = (paths: string[]) => `/v1/admin/workspace/shell?${new URLSearchParams(paths.map((p) => ['get', p]))}`
 const SHELL_URL = shellUrl(PARTS.map((p) => p.path))
@@ -199,7 +201,7 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     // page) is recorded, not asserted, until it is met.
     expect({ ...measured, shell, withHome: shell + HOME_READS }).toEqual(NAVIGATION)
     expect(READ_BUDGET_GOAL).toBe(60)
-    // Sent one by one, the same five reads cost more.
+    // Sent one by one, the same six reads cost more.
     expect(batch.coalesced).toBeLessThan(batch.raw)
   })
 

@@ -33,13 +33,8 @@ const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
 export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12 }
 
 /** Per-page call budgets above the default, each with the release that brings it down: in that release (DUE) the default applies. */
-export const BUDGET = new Map([
-  // 10 of these are the shell's (setup, projects, org, entitlements, billing, nav-meta, privacy,
-  // health, workspace projects, SDK version): every cold page pays them. "Ready to ship?" reads six
-  // sources (checks, AI scan, probes, CI proof, quality fixes and policy). One shell bootstrap
-  // call brings it under 12: the release that ships it deletes this line.
-  ['/security', { budget: 16, wave: 'r15', reason: '10 shell calls + 6 sources for Ready to ship?' }],
-])
+// Empty since r14: the shell batch (MB-089) brought /security to the 12-call default.
+export const BUDGET = new Map([])
 
 /**
  * A page's opened state: the clicks that open its detail (a drawer, then what it folds away), done at

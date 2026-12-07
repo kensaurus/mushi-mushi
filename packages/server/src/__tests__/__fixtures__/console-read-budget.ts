@@ -18,6 +18,7 @@ export const SHELL_READS = {
   entitlements: table.shell['GET /v1/admin/entitlements'],
   org: table.shell['GET /v1/org'],
   privacy: table.shell['GET /v1/admin/privacy-status'],
+  billing: table.shell['GET /v1/admin/billing'],
 }
 
 /** GET /v1/admin/projects/:id/home, measured in project-home-routes.test.ts (pipeline read mocked). */
