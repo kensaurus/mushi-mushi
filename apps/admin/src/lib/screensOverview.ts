@@ -1,0 +1,106 @@
+/**
+ * FILE: apps/admin/src/lib/screensOverview.ts
+ * PURPOSE: Order and group the Screens overview: worst score first, by
+ *          status, with screens that were not scored set aside.
+ *
+ * The map used to lay every screen out by its path, so a check that scored
+ * two screens and left twenty-three unscored was one alphabetical grid.
+ */
+
+import { screenSection } from './screens'
+
+export type ScreenSort = 'worst' | 'name' | 'area'
+export type ScreenLayout = 'tiles' | 'list'
+export type ScreenGroupId = 'needsWork' | 'ok' | 'good' | 'launch' | 'unreached' | 'unscored'
+export type GroupTone = 'danger' | 'warn' | 'ok' | 'neutral'
+
+export interface OverviewScreen {
+  key: string
+  label: string
+  row: { overall: number; sameAs?: string | null; issues?: ReadonlyArray<{ causeKey?: string | null }> } | null
+  notReached?: string | null
+  looksLikeHome?: boolean
+  budgetLeft?: boolean
+}
+
+const ORDER: ScreenGroupId[] = ['needsWork', 'ok', 'good', 'launch', 'unreached', 'unscored']
+
+const LABEL: Record<ScreenGroupId, string> = {
+  needsWork: 'Needs work',
+  ok: 'OK with problems',
+  good: 'Good',
+  launch: 'Looks like the launch screen',
+  unreached: "Didn't reach",
+  unscored: 'Not scored',
+}
+
+/** Which status group a screen belongs in. Launch-lookalikes and screens the capture did not reach stay in their own groups. */
+export function screenGroupId(s: OverviewScreen): ScreenGroupId {
+  if (s.notReached != null) return 'unreached'
+  if (s.looksLikeHome) return 'launch'
+  if (!s.row) return 'unscored'
+  if (s.row.overall <= 4) return 'needsWork'
+  if (s.row.overall <= 6) return 'ok'
+  return 'good'
+}
+
+/** The chip colour: the worst score in the group, grey when nothing was scored. */
+export function groupTone(worst: number | null): GroupTone {
+  if (worst == null) return 'neutral'
+  if (worst <= 4) return 'danger'
+  if (worst <= 6) return 'warn'
+  return 'ok'
+}
+
+/** Unscored groups start closed so the tall tiles do not fill the page. */
+export function groupCollapsed(id: ScreenGroupId): boolean {
+  return id === 'launch' || id === 'unreached' || id === 'unscored'
+}
+
+function byLabel(a: { label: string; key: string }, b: { label: string; key: string }): number {
+  return a.label.localeCompare(b.label) || a.key.localeCompare(b.key)
+}
+
+/** Worst score first. Screens with no score follow the ones that have one. */
+export function sortScreens<T extends OverviewScreen>(items: readonly T[], sort: ScreenSort): T[] {
+  const out = [...items]
+  if (sort === 'name') return out.sort(byLabel)
+  if (sort === 'area') return out.sort((a, b) => screenSection(a.key).localeCompare(screenSection(b.key)) || byLabel(a, b))
+  return out.sort((a, b) => {
+    const as = a.row?.overall
+    const bs = b.row?.overall
+    if (as == null && bs == null) return byLabel(a, b)
+    if (as == null) return 1
+    if (bs == null) return -1
+    return as - bs || byLabel(a, b)
+  })
+}
+
+export interface ScreenGroup<T> {
+  id: ScreenGroupId
+  label: string
+  count: number
+  tone: GroupTone
+  collapsed: boolean
+  items: T[]
+}
+
+export function overviewGroups<T extends OverviewScreen>(screens: readonly T[], sort: ScreenSort): Array<ScreenGroup<T>> {
+  const buckets = new Map<ScreenGroupId, T[]>()
+  for (const s of screens) {
+    const id = screenGroupId(s)
+    buckets.set(id, [...(buckets.get(id) ?? []), s])
+  }
+  return ORDER.filter((id) => (buckets.get(id)?.length ?? 0) > 0).map((id) => {
+    const items = sortScreens(buckets.get(id) ?? [], sort)
+    const scores = items.flatMap((s) => (typeof s.row?.overall === 'number' ? [s.row.overall] : []))
+    const worst = scores.length ? Math.min(...scores) : null
+    const count = items.length
+    return { id, label: id === 'unscored' ? `Not scored (${count})` : LABEL[id], count, tone: groupTone(worst), collapsed: groupCollapsed(id), items }
+  })
+}
+
+/** `?screen=` or `?finding=` names a screen in this group, so a closed group opens. */
+export function groupHolds(items: readonly OverviewScreen[], focusKey: string | null, focusFinding: string | null): boolean {
+  return items.some((s) => s.key === focusKey || (!!focusFinding && !!s.row?.issues?.some((i) => i.causeKey === focusFinding)))
+}

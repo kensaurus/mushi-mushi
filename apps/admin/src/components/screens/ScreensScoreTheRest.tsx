@@ -88,7 +88,7 @@ export function ScreensScoreAnyway({ keys, line = false, ...props }: ScoreScreen
   )
 }
 
-export function ScreensScoreTheRest({ left, covered, ...props }: ScoreScreensProps & { left: number; covered: number }) {
+export function ScreensScoreTheRest({ left, covered, primary = true, ...props }: ScoreScreensProps & { left: number; covered: number; primary?: boolean }) {
   const { run, busy, error, working } = useScoreScreens(props)
   return (
     <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-budget-left">
@@ -96,7 +96,7 @@ export function ScreensScoreTheRest({ left, covered, ...props }: ScoreScreensPro
         <span className="font-medium">
           {working ?? budgetLeftLine(left, covered)}
         </span>
-        <Btn size="sm" variant="primary" onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
+        <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}
         </Btn>
       </p>

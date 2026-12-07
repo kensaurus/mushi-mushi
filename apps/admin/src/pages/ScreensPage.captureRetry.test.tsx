@@ -126,7 +126,7 @@ describe('a phone capture that failed on the computer', () => {
     expect(capturePosts()).toEqual([{ path: '/v1/admin/projects/p1/ux-captures/automation/run', body: { platform: 'android' } }])
     // The line has done its job; the card says the capture started.
     expect(byTest('screens-failed-check')).toBeNull()
-    expect(byTest('screens-auto-capture')!.textContent).toContain('Capture started.')
+    expect(document.querySelector('[data-testid="screens-auto-capture"]')!.textContent).toContain('Capture started.')
   })
 
   it('starts nothing when the card is already building one; it only brings the card into view', async () => {

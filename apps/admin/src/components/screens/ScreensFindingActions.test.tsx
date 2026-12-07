@@ -56,14 +56,14 @@ const mount = (c: UxScorecardCause, onChanged = vi.fn()) => {
   act(() => root.render(createElement(MemoryRouter, null, createElement(ScreensFindingActions, { projectId: P, runId: RUN, cause: c, screenKey: '/en/ch-21', onChanged }))))
   return onChanged
 }
-const byTest = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+const byTest = (id: string) => (host.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-testid="${id}"]`))!
 
 describe('a finding’s verdict', () => {
   it('"Not a problem" asks why, capture fault first, and saves it with the note', async () => {
     const onChanged = mount(cause())
     await act(async () => byTest('finding-not-a-problem').click())
     expect(byTest('finding-why').textContent).toContain('Capture fault')
-    const note = host.querySelector<HTMLInputElement>('[data-testid="finding-note"]')!
+    const note = document.querySelector<HTMLInputElement>('[data-testid="finding-note"]')!
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
       set.call(note, 'Our own sheet was open')

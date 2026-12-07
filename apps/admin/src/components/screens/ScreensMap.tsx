@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensMap.tsx
- * PURPOSE: Every screen of one run, laid out by section like a site map
- *          (Home, Practice, Chat…), each a picture with its score. Clicking
+ * PURPOSE: Every screen of one run, worst score first, grouped by status
+ *          (needs work, OK, good, not scored). Clicking
  *          one opens it beside Claude's review of it: the picture and what
  *          is wrong with it are read together, never on two tabs (NN/g).
  *          A screen that is the same as another is shown greyed and not
@@ -15,13 +15,12 @@
  *          top-right corner, the name and problems legible under it.
  */
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Btn, ScoreBadge } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
-import { groupScreens, sectionLabel } from '../../lib/screens'
-import { Details } from '../ui/Details'
 import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
+import { ScreensGrid } from './ScreensGrid'
 
 /** Where a verdict on a finding is saved (R5): the app, the check shown, the causes, what to do after. */
 interface MapVerdicts {
@@ -86,7 +85,6 @@ export function ScreensMap({
   /** "Score it anyway" for one screen that looks like the launch screen. */
   scoreAnyway?: (key: string) => ReactNode
 }) {
-  const groups = useMemo(() => groupScreens(screens.map((s) => ({ ...s, group: s.notReached != null ? 'not-reached' : s.looksLikeHome ? 'looks-like-home' : undefined }))), [screens])
   const focused = screens.find((s) => s.key === focusKey) ?? null
   const [ratios, setRatios] = useState<Record<string, number>>({})
   const layout = mapShape(Object.values(ratios), shape)
@@ -94,60 +92,24 @@ export function ScreensMap({
   return (
     <div className={focused ? 'flex flex-col gap-6 lg:flex-row lg:items-start' : ''}>
       <div className="flex min-w-0 flex-1 flex-col gap-8" data-testid="screens-map">
-        {groups.map((g) =>
-          // Screens the capture did not reach, or that look like the launch screen, have no score: folded, with why, so they never read as pages
-          // (one job per view: a group that is not the page's job starts closed). A linked one opens it.
-          g.items[0]?.group ? (
-            <section key={g.section} aria-label={sectionLabel(g.section)} data-testid={`screens-${g.section}`}>
-              <Details
-                defaultOpen={g.items.some((s) => s.key === focusKey)}
-                summary={
-                  <span className="text-base font-semibold text-fg">
-                    {sectionLabel(g.section)} <span className="text-sm font-normal text-fg-muted">{g.items.length} {g.items.length === 1 ? 'screen' : 'screens'}: {g.section === 'not-reached' ? 'the capture opened another screen, so these have no score' : 'no words to compare, so these are not scored yet'}</span>
-                  </span>
-                }
-              >
-                <ul className={`grid gap-4 ${focused ? GRID[layout].open : GRID[layout].closed}`}>
-                  {g.items.map((s) => (
-                    <li key={s.key} className="min-w-0">
-                      <ScreenTile
-                        screen={s}
-                        shape={layout}
-                        sameAsLabel={labelOf(screens, s.row?.sameAs)}
-                        active={s.key === focusKey}
-                        onClick={() => onFocus(s.key === focusKey ? null : s.key)}
-                        onRatio={(r) => onRatio(s.key, r)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </Details>
-            </section>
-          ) : (
-            <section key={g.section} aria-label={sectionLabel(g.section)}>
-              <h2 className="mb-3 flex items-baseline gap-2 text-base font-semibold text-fg">
-                {sectionLabel(g.section)}
-                <span className="text-sm font-normal text-fg-muted">
-                  {g.items.length} {g.items.length === 1 ? 'screen' : 'screens'}
-                </span>
-              </h2>
-              <ul className={`grid gap-4 ${focused ? GRID[layout].open : GRID[layout].closed}`}>
-                {g.items.map((s) => (
-                  <li key={s.key} className="min-w-0">
-                    <ScreenTile
-                      screen={s}
-                      shape={layout}
-                      sameAsLabel={labelOf(screens, s.row?.sameAs)}
-                      active={s.key === focusKey}
-                      onClick={() => onFocus(s.key === focusKey ? null : s.key)}
-                      onRatio={(r) => onRatio(s.key, r)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ),
-        )}
+        <ScreensGrid
+          screens={screens}
+          focusKey={focusKey}
+          focusFinding={focusFinding}
+          gridClass={focused ? GRID[layout].open : GRID[layout].closed}
+          onFocus={onFocus}
+          renderTile={(s) => (
+            <ScreenTile
+              screen={s}
+              shape={layout}
+              sameAsLabel={labelOf(screens, s.row?.sameAs)}
+              active={s.key === focusKey}
+              onClick={() => onFocus(s.key === focusKey ? null : s.key)}
+              onRatio={(r) => onRatio(s.key, r)}
+            />
+          )}
+          caption={(s) => (!s.row && s.budgetLeft ? 'Not scored' : tileStatus(s, labelOf(screens, s.row?.sameAs), s.row ? screenProblems(s.row) : { serious: 0, other: 0 }))}
+        />
       </div>
       {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} verdicts={verdicts} focusFinding={focusFinding} scoreAnyway={scoreAnyway} /> : null}
     </div>
