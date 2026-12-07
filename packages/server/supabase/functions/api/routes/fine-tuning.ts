@@ -3,6 +3,7 @@ import type { Variables } from '../types.ts';
 import type { ExportSampleRow } from '../../_shared/fine-tune.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
+import { requireOperator } from '../../_shared/operator-gate.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { deleteFineTuneExport } from '../../_shared/project-files.ts';
 import { fineTuneBaseModelError } from '../../_shared/fine-tune-base-model.ts';
@@ -28,7 +29,11 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     return c.json({ ok: true, data: { jobs: data ?? [] } });
   });
 
+  // Starting a fine-tune is for platform operators only until the uploading key is recorded on the job
+  // (MB-111): it can run on our OpenAI key, and its training file must be deletable from the right account.
   app.post('/v1/admin/fine-tuning', jwtAuth, async (c) => {
+    const notOperator = requireOperator(c);
+    if (notOperator) return notOperator;
     const userId = c.get('userId') as string;
     const body = await c.req.json().catch(() => ({}));
     const db = getServiceClient();
@@ -141,6 +146,8 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
   // vendor job ID in `metrics.vendor_job_id`. Must be paired with the `poll`
   // endpoint (or the vendor webhook) to advance to `trained`.
   app.post('/v1/admin/fine-tuning/:id/submit', jwtAuth, async (c) => {
+    const notOperator = requireOperator(c);
+    if (notOperator) return notOperator;
     const userId = c.get('userId') as string;
     const jobId = c.req.param('id')!;
     const db = getServiceClient();
