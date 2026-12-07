@@ -11,7 +11,8 @@
  * deleted (the adapters treat 404 as success), so a retry is safe.
  */
 import type { getServiceClient } from './db.ts'
-import { getStorageAdapter, getStorageSettings } from './storage.ts'
+import { getStorageAdapter, getStorageSettings, type StorageAdapter } from './storage.ts'
+import { toPublicSupabaseUrl } from './public-url.ts'
 import { parseStoragePath } from './subject-erasure.ts'
 import { asksTableMissing } from './person-changes-db.ts'
 
@@ -37,17 +38,72 @@ export async function deleteStoredObject(db: Db, projectId: string, storagePath:
     if (error) throw new Error(`supabase remove failed: ${error.message}`)
     return
   }
-  // BYO storage: only the project's configured bucket is reachable.
+  const adapter = await byoAdapterFor(projectId, parsed)
+  if (!adapter) throw new Error(`no configured adapter for ${parsed.provider} bucket`)
+  await adapter.delete(parsed.key)
+}
+
+/** BYO storage: only the project's configured bucket is reachable. */
+async function byoAdapterFor(projectId: string, parsed: { provider: string; bucket: string }): Promise<StorageAdapter | null> {
   const settings = await getStorageSettings(projectId)
   const family = (p: string) => (p === 'gcs' ? 'gcs' : 's3')
-  if (
-    !settings ||
-    settings.bucket !== parsed.bucket ||
-    family(settings.provider) !== family(parsed.provider)
-  ) {
-    throw new Error(`no configured adapter for ${parsed.provider} bucket`)
+  if (!settings || settings.bucket !== parsed.bucket || family(settings.provider) !== family(parsed.provider)) return null
+  return getStorageAdapter(projectId)
+}
+
+/**
+ * The longest a link to a report's screenshot or replay works. Links are made
+ * when a person or a key reads the report, after its access check, and never
+ * stored: a stored link would outlive a member's access.
+ */
+export const REPORT_OBJECT_LINK_MAX_SECS = 3600
+
+/** A link to one stored object, valid at most an hour; null when there is no object or it cannot be signed. */
+export async function signStoredObject(db: Db, projectId: string, storagePath: string | null | undefined, ttlSecs = REPORT_OBJECT_LINK_MAX_SECS): Promise<string | null> {
+  const parsed = parseStoragePath(storagePath)
+  if (!parsed) return null
+  const ttl = Math.max(60, Math.min(ttlSecs, REPORT_OBJECT_LINK_MAX_SECS))
+  try {
+    if (parsed.provider === 'supabase') {
+      const { data, error } = await db.storage.from(parsed.bucket).createSignedUrl(parsed.key, ttl)
+      return error || !data?.signedUrl ? null : toPublicSupabaseUrl(data.signedUrl)
+    }
+    const adapter = await byoAdapterFor(projectId, parsed)
+    return adapter ? await adapter.signedUrl(parsed.key, ttl) : null
+  } catch {
+    return null
   }
-  await (await getStorageAdapter(projectId)).delete(parsed.key)
+}
+
+/** Largest screenshot read for the AI image check. */
+const MAX_IMAGE_BYTES = 5_000_000
+
+/**
+ * A stored screenshot's bytes, for the AI image check: the model provider gets
+ * the image itself, never a link it could keep. Null when missing or too large.
+ */
+export async function readStoredImage(db: Db, projectId: string, storagePath: string | null | undefined): Promise<{ bytes: Uint8Array; mediaType: string } | null> {
+  const parsed = parseStoragePath(storagePath)
+  if (!parsed) return null
+  const mediaType = /\.png$/i.test(parsed.key) ? 'image/png' : /\.webp$/i.test(parsed.key) ? 'image/webp' : 'image/jpeg'
+  try {
+    let blob: Blob | null = null
+    if (parsed.provider === 'supabase') {
+      const { data, error } = await db.storage.from(parsed.bucket).download(parsed.key)
+      if (error || !data) return null
+      blob = data
+    } else {
+      const url = await signStoredObject(db, projectId, storagePath, 60)
+      if (!url) return null
+      const res = await fetch(url, { redirect: 'error' })
+      if (!res.ok || Number(res.headers.get('content-length') ?? 0) > MAX_IMAGE_BYTES) return null
+      blob = await res.blob()
+    }
+    if (blob.size === 0 || blob.size > MAX_IMAGE_BYTES) return null
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), mediaType }
+  } catch {
+    return null
+  }
 }
 
 /**

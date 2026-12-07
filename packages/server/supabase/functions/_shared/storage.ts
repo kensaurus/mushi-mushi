@@ -53,14 +53,12 @@ export interface UploadInput {
   key: string                 // path inside the bucket (no leading slash)
   body: Uint8Array
   contentType: string
-  /** SEC (Wave 5 Gap-B): TTL for signed URL in seconds. Defaults to 3600. */
-  ttlSecs?: number
 }
 
 export interface UploadResult {
-  url: string                 // either public URL or signed URL
+  /** Always null: a link is made when the object is read (report-objects.ts signStoredObject). */
+  url: null
   storagePath: string         // canonical storage:// URL for our DB
-  signed: boolean
 }
 
 export interface HealthDebugStep {
@@ -430,28 +428,9 @@ class SupabaseStorageAdapter implements StorageAdapter {
     })
     if (error) throw new Error(`Supabase upload failed: ${error.message}`)
 
-    // SEC (Wave 5 Gap-B): the screenshots bucket is public=false. Using
-    // getPublicUrl() on a private bucket produces a URL that resolves to a 400
-    // today — but if the bucket were ever flipped to public the value stored in
-    // reports.screenshot_url would retroactively expose every screenshot.
-    // createSignedUrl() is always correct for private buckets: it works now,
-    // stays correct after any bucket config change, and makes intent explicit.
-    //
-    // TTL: screenshots are stored at-rest indefinitely alongside their report.
-    // A short TTL (e.g. 3600) would make every screenshot in the admin UI
-    // silently break after 60 minutes. 7 years (220_752_000 s) matches the
-    // de-facto "permanent" convention used elsewhere in the codebase while
-    // still being bounded (Supabase max is 315_360_000).
-    const ttlSecs = input.ttlSecs ?? 220_752_000;
-    const { data: signed, error: signErr } = await this.db.storage
-      .from(this.bucket)
-      .createSignedUrl(input.key, ttlSecs)
-    if (signErr || !signed) throw new Error(`Supabase signed URL failed: ${signErr?.message}`)
-    return {
-      url: toPublicSupabaseUrl(signed.signedUrl),
-      storagePath: `storage://supabase/${this.bucket}/${input.key}`,
-      signed: true,
-    }
+    // No link is made here. The bucket is private, and a link is signed for at
+    // most an hour each time the report is read (report-objects.ts).
+    return { url: null, storagePath: `storage://supabase/${this.bucket}/${input.key}` }
   }
 
   async signedUrl(key: string, ttlSecs = 3600): Promise<string> {
@@ -556,11 +535,9 @@ class S3CompatibleAdapter implements StorageAdapter {
       const txt = await res.text().catch(() => '')
       throw new Error(`S3 PUT failed: ${res.status} ${txt.slice(0, 200)}`)
     }
-    const signedGet = await this.signedUrl(input.key, this.opts.signedUrlTtlSecs)
     return {
-      url: signedGet,
+      url: null,
       storagePath: `storage://s3/${this.opts.bucket}/${this.fullKey(input.key)}`,
-      signed: true,
     }
   }
 
@@ -676,11 +653,9 @@ class GcsAdapter implements StorageAdapter {
       body: ownedArrayBuffer(input.body),
     })
     if (!res.ok) throw new Error(`GCS upload failed: ${res.status}`)
-    const signed = await this.signedUrl(input.key)
     return {
-      url: signed,
+      url: null,
       storagePath: `storage://gcs/${this.opts.bucket}/${key}`,
-      signed: true,
     }
   }
 

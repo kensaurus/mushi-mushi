@@ -541,7 +541,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
               reporterToken: report.reporter_token_hash,
               pageUrl: env.url ?? '',
               reportId,
-              screenshotUrl: report.screenshot_url ?? null,
+              hasScreenshot: Boolean(report.screenshot_path),
               reporterDisplayName: identity?.display_name ?? null,
               reporterVerified: Boolean(identity?.jwt_verified_at),
               reporterIsOwner: isOwner,
