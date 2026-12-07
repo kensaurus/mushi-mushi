@@ -12,7 +12,7 @@ description: The terms for Mushi Mushi Cloud, the admin console, the SDKs and th
   **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-12-07 · **Version:** 6 (version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
+**Effective date:** 2026-12-07 · **Version:** 7 (version 7 says in section 6 that our copy of a fine-tune export is deleted when the job ends; version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
 
 These terms are between you and **Kensaurus 合同会社** (Japan,
 "Mushi Mushi", "we") and cover **Mushi Mushi Cloud** at `kensaur.us/mushi-mushi`,
@@ -94,9 +94,8 @@ provide the Service to you, to keep it secure, and to meet legal duties. We do
 not train models on your reports or code, and we never use one customer's data
 for another. If an owner or admin of your organization starts a fine-tune in
 the console, your data trains a model used only for your project. When the job
-ends, we ask OpenAI to delete the training file; our own copy of the exported file
-stays in our private storage until you ask us to delete it or your account is
-closed. When you delete data, or your
+ends, we ask OpenAI to delete the training file and delete our own copy of the
+exported file, unless a legal hold on the project keeps it. When you delete data, or your
 retention window passes, the license ends for that data and we delete it on the
 schedule in the Privacy Policy.
 

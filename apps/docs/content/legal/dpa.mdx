@@ -15,7 +15,7 @@ import { Callout } from 'nextra/components'
   needs legal certainty, have your own counsel read these terms.
 </Callout>
 
-**Effective date:** 2026-12-07 · **Version:** 1. The
+**Effective date:** 2026-12-07 · **Version:** 2. Version 2 says that deleting a project deletes all its files, that an owner or admin can delete a single report in the console, that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. The
 [page history on GitHub](https://github.com/kensaurus/mushi-mushi/commits/master/apps/docs/content/legal/dpa.mdx)
 shows every change.
 
@@ -125,9 +125,8 @@ affected processing until you confirm or change the instruction.
 train or improve any model for anyone other than you, and we never use one
 customer's data for another. If an owner or admin of your organisation submits
 a fine-tune in the console, your data trains a model that only your project
-uses. When the job ends, we ask OpenAI to delete the training file. Our own copy
-of the exported file stays in our private storage until you ask us to delete it
-or your account is closed.
+uses. When the job ends, we ask OpenAI to delete the training file and delete
+our own copy of the exported file, unless a legal hold on the project keeps it.
 
 **3.5 AI outputs.** Diagnoses, classifications and fix proposals come from AI
 models and can be wrong. Code changes arrive as pull requests, and are
@@ -295,9 +294,11 @@ requires it. Notice is not an admission of fault.
 **10.1 During the term.** You can retrieve Customer Personal Data through the
 API and the console. You can delete a project in the console, and one person's
 data with a signed call to `POST /v1/sdk/erase-subject` or, on plans that include
-Compliance, in the console. Both delete the screenshots and session replays
-before the records that point to them, and stop if a file cannot be deleted. To
-delete a single report, email us. Retention windows apply as you set them
+Compliance, in the console. An owner or admin can delete a single report in the
+console. Each of these deletes the files first (screenshots, session replays and
+voice audio; for a project also screen captures, release files and fine-tune
+exports, and it asks OpenAI to delete the training files) before the records that
+point to them, and stops if a file cannot be deleted. Retention windows apply as you set them
 (Annex I, section 7).
 
 **10.2 At the end.** The Terms end for you when we close your account, within
@@ -320,10 +321,6 @@ under this DPA until they are:
   text with personal data patterns and secrets removed. Erasing a person asks
   Langfuse to delete the traces about their reports. At the end of the Terms we
   delete the rest for your projects on request.
-- **Some files when you delete only a project.** Voice audio you chose to keep,
-  screen captures from design and QA checks, and fine-tune export files are not
-  deleted with the project today. We delete them when you ask, and at the end of
-  the Terms.
 
 **10.4 Confirmation.** On request, we confirm deletion in writing, after checking
 both database rows and stored files, and listing any copies under 10.3 with when they
@@ -504,6 +501,8 @@ models for anyone other than you.
 | Screenshots and session replays | Deleted before the report they belong to. If a file cannot be deleted, the report is kept and tried again the next day |
 | Voice audio | Deleted after transcription by default, or at the window you set |
 | Voice transcripts not attached to a report | 30 days |
+| QA run records (which step, which log) | Your plan's report window, or the shorter per-project policy, unless a legal hold is set. Mushi Mushi does not keep QA screenshots |
+| Fine-tune export files | Until the fine-tune job ends, unless a legal hold is set |
 | Model-call records (no prompt or response text) and fix events | 400 days, or the shorter window you set |
 | After deletion | The copies in section 10.3 of the DPA |
 
@@ -590,8 +589,8 @@ announced in the [changelog](/changelog).
 
 **Retention and deletion**
 
-- A daily job deletes reports past the plan or project window, skipping legal
-  holds.
+- A daily job deletes reports and QA run records past the plan or project window,
+  skipping legal holds.
 - Subject export and erasure through a signed API call; project deletion in the
   console.
 

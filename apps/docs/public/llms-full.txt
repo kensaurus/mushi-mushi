@@ -20299,7 +20299,7 @@ description: "Mushi Mushi's self-serve Data Processing Addendum: part of the Ter
   regulations. Mushi Mushi is run by a very small team. If your organisation
   needs legal certainty, have your own counsel read these terms.
 
-**Effective date:** 2026-12-07 · **Version:** 1. The
+**Effective date:** 2026-12-07 · **Version:** 2. Version 2 says that deleting a project deletes all its files, that an owner or admin can delete a single report in the console, that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. The
 [page history on GitHub](https://github.com/kensaurus/mushi-mushi/commits/master/apps/docs/content/legal/dpa.mdx)
 shows every change.
 
@@ -20409,9 +20409,8 @@ affected processing until you confirm or change the instruction.
 train or improve any model for anyone other than you, and we never use one
 customer's data for another. If an owner or admin of your organisation submits
 a fine-tune in the console, your data trains a model that only your project
-uses. When the job ends, we ask OpenAI to delete the training file. Our own copy
-of the exported file stays in our private storage until you ask us to delete it
-or your account is closed.
+uses. When the job ends, we ask OpenAI to delete the training file and delete
+our own copy of the exported file, unless a legal hold on the project keeps it.
 
 **3.5 AI outputs.** Diagnoses, classifications and fix proposals come from AI
 models and can be wrong. Code changes arrive as pull requests, and are
@@ -20579,9 +20578,11 @@ requires it. Notice is not an admission of fault.
 **10.1 During the term.** You can retrieve Customer Personal Data through the
 API and the console. You can delete a project in the console, and one person's
 data with a signed call to `POST /v1/sdk/erase-subject` or, on plans that include
-Compliance, in the console. Both delete the screenshots and session replays
-before the records that point to them, and stop if a file cannot be deleted. To
-delete a single report, email us. Retention windows apply as you set them
+Compliance, in the console. An owner or admin can delete a single report in the
+console. Each of these deletes the files first (screenshots, session replays and
+voice audio; for a project also screen captures, release files and fine-tune
+exports, and it asks OpenAI to delete the training files) before the records that
+point to them, and stops if a file cannot be deleted. Retention windows apply as you set them
 (Annex I, section 7).
 
 **10.2 At the end.** The Terms end for you when we close your account, within
@@ -20604,10 +20605,6 @@ under this DPA until they are:
   text with personal data patterns and secrets removed. Erasing a person asks
   Langfuse to delete the traces about their reports. At the end of the Terms we
   delete the rest for your projects on request.
-- **Some files when you delete only a project.** Voice audio you chose to keep,
-  screen captures from design and QA checks, and fine-tune export files are not
-  deleted with the project today. We delete them when you ask, and at the end of
-  the Terms.
 
 **10.4 Confirmation.** On request, we confirm deletion in writing, after checking
 both database rows and stored files, and listing any copies under 10.3 with when they
@@ -20788,6 +20785,8 @@ models for anyone other than you.
 | Screenshots and session replays | Deleted before the report they belong to. If a file cannot be deleted, the report is kept and tried again the next day |
 | Voice audio | Deleted after transcription by default, or at the window you set |
 | Voice transcripts not attached to a report | 30 days |
+| QA run records (which step, which log) | Your plan's report window, or the shorter per-project policy, unless a legal hold is set. Mushi Mushi does not keep QA screenshots |
+| Fine-tune export files | Until the fine-tune job ends, unless a legal hold is set |
 | Model-call records (no prompt or response text) and fix events | 400 days, or the shorter window you set |
 | After deletion | The copies in section 10.3 of the DPA |
 
@@ -20874,8 +20873,8 @@ announced in the [changelog](/changelog).
 
 **Retention and deletion**
 
-- A daily job deletes reports past the plan or project window, skipping legal
-  holds.
+- A daily job deletes reports and QA run records past the plan or project window,
+  skipping legal holds.
 - Subject export and erasure through a signed API call; project deletion in the
   console.
 
@@ -21039,7 +21038,7 @@ description: What Mushi Mushi collects, why, who processes it, how long it is ke
   **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-12-07 · **Version:** 11. Version 11 adds one sentence to section 8: erasing someone's data in Mushi Mushi does not erase text already sent to a service on your own account, such as your own Cursor account. It points to the new Data Processing Addendum (section 4) and says that AI agents help us run the service and what they may read (section 5). It corrects three statements: a fix never runs on Mushi Mushi's own Cursor account (section 5); an account is closed by email, not from Settings (sections 7 and 8); and fine-tune export files stay in our storage until you ask or your account is closed (section 7). There is no new sub-processor. Version 10, 2026-12-06, adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
+**Effective date:** 2026-12-07 · **Version:** 12. Version 12 says in section 7 that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. Version 11 adds one sentence to section 8: erasing someone's data in Mushi Mushi does not erase text already sent to a service on your own account, such as your own Cursor account. It points to the new Data Processing Addendum (section 4) and says that AI agents help us run the service and what they may read (section 5). It corrects three statements: a fix never runs on Mushi Mushi's own Cursor account (section 5); an account is closed by email, not from Settings (sections 7 and 8); and fine-tune export files stay in our storage until you ask or your account is closed (section 7). There is no new sub-processor. Version 10, 2026-12-06, adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
 
 This policy covers **Mushi Mushi Cloud** (the hosted service at
 `kensaur.us/mushi-mushi`), the **admin console**, the **docs site**, the
@@ -21196,7 +21195,8 @@ Dedicated US and EU clusters are planned, not live. See
 | End-user reports and everything attached to them | The retention window of your plan: **Free 30 days · Builder 90 days · Studio 180 days · Enterprise as agreed**, or a shorter per-project policy you set in **Compliance → Data retention**. On the Free plan, a project's first report is kept up to 90 days after it was filed, so a new project is not empty; after that it is deleted like the others | A daily `retention-sweep` job hard-deletes rows past the window. A report's session replay is deleted with the report, here and when a project is deleted or a person's data is erased. Legal-hold rows are skipped |
 | Model-call records and fix-progress events | 400 days, unless you set a shorter window or a legal hold applies | Daily `retention-sweep`. The audit log is not trimmed by this window |
 | Voice-inbox transcripts not attached to a report | 30 days | Daily `retention-sweep` |
-| Fine-tune export files, only if an owner or admin starts a fine-tune | Until you ask us to delete them, or your account is closed | By hand. When the job ends, we also ask OpenAI to delete its copy |
+| Fine-tune export files, only if an owner or admin starts a fine-tune | Until the fine-tune job ends, unless a legal hold on the project keeps them | Deleted when the job ends, and we ask OpenAI to delete its copy. Deleting the project deletes them too |
+| QA run records (which step ran, with which log) | The report window of your plan, or your per-project policy, unless a legal hold applies. Mushi Mushi does not keep QA screenshots | Daily `retention-sweep` |
 | Product usage events (Mushi Mushi's own console analytics) | **730 days (2 years)** | Nightly `prune_product_events` job, using the 730-day retention set on Mushi Mushi's own analytics project |
 | Docs-site analytics | 730 days (2 years) | Same table and job as above |
 | SDK key check-ins (first and last seen per key and kind of place) | While the key exists | Deleted with the key or the project (database cascade) |
@@ -21438,7 +21438,7 @@ description: The terms for Mushi Mushi Cloud, the admin console, the SDKs and th
   **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-12-07 · **Version:** 6 (version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
+**Effective date:** 2026-12-07 · **Version:** 7 (version 7 says in section 6 that our copy of a fine-tune export is deleted when the job ends; version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
 
 These terms are between you and **Kensaurus 合同会社** (Japan,
 "Mushi Mushi", "we") and cover **Mushi Mushi Cloud** at `kensaur.us/mushi-mushi`,
@@ -21520,9 +21520,8 @@ provide the Service to you, to keep it secure, and to meet legal duties. We do
 not train models on your reports or code, and we never use one customer's data
 for another. If an owner or admin of your organization starts a fine-tune in
 the console, your data trains a model used only for your project. When the job
-ends, we ask OpenAI to delete the training file; our own copy of the exported file
-stays in our private storage until you ask us to delete it or your account is
-closed. When you delete data, or your
+ends, we ask OpenAI to delete the training file and delete our own copy of the
+exported file, unless a legal hold on the project keeps it. When you delete data, or your
 retention window passes, the license ends for that data and we delete it on the
 schedule in the Privacy Policy.
 
