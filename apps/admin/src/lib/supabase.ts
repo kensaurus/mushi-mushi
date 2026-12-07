@@ -145,7 +145,9 @@ const recent = new Map<string, { value: ApiResult<unknown>; expiresAt: number }>
  */
 const PERSISTED_SHELL_MAX_AGE_MS: ReadonlyMap<string, number> = new Map<string, number>([
   ...[...SHELL_READ_PATHS].map((p): [string, number] => [p, SHELL_READ_TTL_MS]),
-  ['/v1/admin/workspace/nav-meta', SHELL_READ_TTL_MS],
+  // The sidebar counts are the same on every page (MB-089, lead 2026-12-07): reused for 60 s. A write
+  // clears them, and realtime changes ask for a fresh read (useNavCounts `fresh`).
+  ['/v1/admin/workspace/nav-meta', 60_000],
   ['/v1/sdk/latest-version', 5 * 60_000],
 ])
 

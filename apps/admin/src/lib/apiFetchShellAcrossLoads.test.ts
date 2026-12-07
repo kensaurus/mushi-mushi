@@ -102,6 +102,30 @@ describe('shell reads across page loads', () => {
     expect(fetchMock).toHaveBeenCalledTimes(5)
   })
 
+  // MB-089 (lead 2026-12-07): the sidebar counts are the same on every page. A reload within 60 s
+  // reuses them; a person's write or a later load re-reads them.
+  it('the sidebar counts are reused for 60 s across page loads, and a write re-reads them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const path = '/v1/admin/workspace/nav-meta?include=counts%2Csidebar'
+      const fetchMock = vi.fn(async () => json({ counts: {} }))
+      vi.stubGlobal('fetch', fetchMock)
+      await (await pageLoad()).apiFetch(path)
+      vi.setSystemTime(Date.now() + 55_000)
+      await (await pageLoad()).apiFetch(path)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(Date.now() + 10_000)
+      await (await pageLoad()).apiFetch(path)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      const c = await pageLoad()
+      await c.apiFetch('/v1/admin/fixes/dispatch', { method: 'POST', body: '{}' })
+      await (await pageLoad()).apiFetch(path)
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('never keeps a failed answer', async () => {
     const fetchMock = vi
       .fn()
