@@ -7,6 +7,8 @@
  *   C3b  no visible code block over 20 lines outside a collapse;
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (2026-12-07: console pages fanning out to the API took prod Postgres down).
+ *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
+ *        as :project), for MB-089's DB-reads-per-path budget (scripts/console-read-budget.mjs).
  *
  * Every NAV_REGISTRY route is listed. A route is measured when scripts/page-layout/fixtures/ has
  * its fixture; until then it sits in NO_FIXTURE with a reason (the burndown, release by release).
@@ -175,7 +177,7 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   }
   await ctx.close()
   const repeats = calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i)
-  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, openedCode, calls: calls.length, repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
+  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, openedCode, calls: calls.length, callKeys: [...calls], repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
