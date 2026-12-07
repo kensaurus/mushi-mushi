@@ -23,6 +23,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { navEntries } from './check-status-forms.mjs'
+import { dbReadsFor } from './console-read-budget.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'apps/admin/dist')
@@ -226,7 +227,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null
   const r = await checkPageLayout({ only, shots })
   if (process.argv.includes('--json')) console.log(JSON.stringify(r))
-  for (const m of r.measured) console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}`)
+  for (const m of r.measured) {
+    // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
+    const db = dbReadsFor(m.callKeys)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+  }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)
   for (const v of r.violations) console.error(`✗ ${v}`)
   if (r.violations.length) {
