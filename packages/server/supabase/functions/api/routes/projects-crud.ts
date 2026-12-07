@@ -1441,6 +1441,14 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // Stored files (screenshots, replays, voice audio, captures, thumbnails,
     // release kits, fine-tune exports) are outside the cascade: delete them
     // first, and stop if any fails so a retry can finish.
+    const { deleteProjectTrainingFiles } = await import('../../_shared/fine-tune-vendor.ts');
+    const training = await deleteProjectTrainingFiles(db, projectId);
+    if (training.status === 'retry') {
+      return c.json(
+        { ok: false, error: { code: 'FILE_REMOVAL_FAILED', message: 'OpenAI could not delete a fine-tune training file of this app just now. The app is still here. Try again in a minute.' } },
+        503,
+      );
+    }
     const stored = await deleteProjectFiles(db, projectId);
     if (stored.status !== 'done') {
       log.error('project delete: stored files not all deleted', { project_id: projectId, status: stored.status, deleted: stored.deleted, error: stored.error });
@@ -1490,7 +1498,13 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
 
     return c.json({
       ok: true,
-      data: { id: project.id, slug: project.slug, name: project.name },
+      data: {
+        id: project.id,
+        slug: project.slug,
+        name: project.name,
+        // Training files on the customer's own OpenAI account that OpenAI would not let us delete.
+        ...(training.left > 0 ? { training_files_left: training.left } : {}),
+      },
     });
   });
 

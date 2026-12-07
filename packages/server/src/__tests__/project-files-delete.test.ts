@@ -21,6 +21,8 @@ let refuse: (path: string) => 'error' | 'silent' | null
 let onRemove: (path: string) => void
 let db: FakeDb
 let vendorStatus = 'succeeded'
+let fileDeleteStatus = 200
+let keySource = 'byok'
 
 const bucket = (name: string) => ({
   async list(prefix: string, opts: { limit?: number } = {}) {
@@ -48,7 +50,7 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/byok.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  resolveLlmKey: async () => ({ key: 'sk-test', source: 'byok', hint: 'test' }),
+  resolveLlmKey: async () => ({ key: 'sk-test', source: keySource, hint: 'test' }),
 }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
@@ -76,6 +78,8 @@ beforeEach(() => {
   refuse = () => null
   onRemove = () => {}
   vendorStatus = 'succeeded'
+  fileDeleteStatus = 200
+  keySource = 'byok'
   openai.length = 0
   files = new Map([
     ['screenshots', new Set([`${P}/a.png`, `${P}/replays/a.json`, `${P}/no-report-points-here.png`, `${OTHER}/keep.png`])],
@@ -96,6 +100,7 @@ beforeEach(() => {
   ;(db as unknown as { storage: unknown }).storage = { from: bucket }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     openai.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`)
+    if (init?.method === 'DELETE') return Response.json({}, { status: fileDeleteStatus })
     return Response.json({ status: vendorStatus, fine_tuned_model: 'ft:m', deleted: true })
   })
 })
@@ -163,8 +168,48 @@ describe('deleting a project', () => {
   })
 })
 
+describe('OpenAI’s copy of the training file, when the project is deleted', () => {
+  it('is deleted after its job is cancelled, before any row goes', async () => {
+    expect((await del()).status).toBe(200)
+    expect(openai).toEqual(['POST /v1/fine_tuning/jobs/ft-1/cancel', 'DELETE /v1/files/file-1'])
+  })
+
+  it('that OpenAI cannot delete right now stops the project delete, and a retry finishes', async () => {
+    fileDeleteStatus = 503
+    const res = await del()
+    expect(res.status).toBe(503)
+    expect(res.text).toContain('FILE_REMOVAL_FAILED')
+    expect(projectThere()).toBe(true)
+    expect(left().length).toBe(10)
+    fileDeleteStatus = 404
+    expect((await del()).status).toBe(200)
+  })
+
+  it('behind the customer’s own refused key does not block the delete, and the answer says so', async () => {
+    fileDeleteStatus = 401
+    const res = await del()
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.text).data.training_files_left).toBe(1)
+    expect(projectThere()).toBe(false)
+  })
+
+  it('behind our own refused key does block it: that copy is ours to delete', async () => {
+    fileDeleteStatus = 401
+    keySource = 'env'
+    expect((await del()).status).toBe(503)
+    expect(projectThere()).toBe(true)
+  })
+
+  it('is not asked for twice', async () => {
+    const job = db.table('fine_tuning_jobs')[0] as { metrics: Record<string, unknown> }
+    job.metrics.vendor_file_deleted_at = '2026-12-07T00:00:00Z'
+    expect((await del()).status).toBe(200)
+    expect(openai).toEqual([])
+  })
+})
+
 describe('the list of project buckets', () => {
-  it('covers every bucket the migrations create', async () => {
+  it('covers every bucket the migrations create or the code names', async () => {
     const { PROJECT_FILE_FOLDERS } = await import('../../supabase/functions/_shared/project-files.ts')
     const dir = join(__dirname, '../../supabase/migrations')
     const created = new Set<string>()
@@ -172,6 +217,11 @@ describe('the list of project buckets', () => {
       for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/^\s*insert into storage\.buckets[^;]*?(?:values|select)\s*\(?\s*'([a-z0-9-]+)'/gim)) created.add(m[1])
     }
     expect(created.size).toBeGreaterThanOrEqual(5)
+    // Buckets made by hand are only named in code. qa-evidence: paths are recorded, but nothing uploads.
+    const fns = join(__dirname, '../../supabase/functions')
+    for (const f of readdirSync(fns, { recursive: true, encoding: 'utf8' }).filter((n) => n.endsWith('.ts') && !n.includes('node_modules'))) {
+      for (const m of readFileSync(join(fns, f), 'utf8').matchAll(/\.storage\s*\.from\('([a-z0-9-]+)'\)/g)) if (m[1] !== 'qa-evidence') created.add(m[1])
+    }
     expect([...created].filter((b) => !(b in PROJECT_FILE_FOLDERS))).toEqual([])
   })
 })
