@@ -16,8 +16,10 @@
  *   (a) listed: its title lists the fix as "#N" inside "( … )" (the release
  *       convention), or its body says it folds / includes / ships #N, or a
  *       body bullet starts with #N, or its body carries the fix's report as a
- *       `Mushi report: <uuid>` line (the batch convention, 2026-12-02). "Supersedes / Replaces / Reverts / Closes
- *       #N" means replaced, not shipped.
+ *       `Mushi report: <uuid>` line (the batch convention, 2026-12-02). "Supersedes / Replaces / Reverts
+ *       #N" means replaced, not shipped. "Closes #N" alone is neither: a batch
+ *       closes the fix PRs it folds in, so (b) or (c) alone decides (#1348,
+ *       2026-12-07: all 11 lines shipped, and "closes" kept its bug in Fixing).
  *   (b) commit: its commit list holds the fix PR's head commit.
  *   (c) content: the fix's added lines (blank and brace-only lines dropped,
  *       whitespace collapsed) appear among the release's added lines for the
@@ -208,17 +210,19 @@ export function mushiReportIds(body: string | null | undefined): string[] {
 
 /**
  * How a merged PR's title and body refer to PR #n: 'listed' (it ships it),
- * 'replaced' (it supersedes, replaces, reverts or closes it), or null.
- * Replaced wins over listed.
+ * 'replaced' (it supersedes, replaces or reverts it), 'closed' (it says it
+ * closes it, and nothing more), or null. Replaced wins over closed, and
+ * closed over listed.
  */
-export function prReference(title: string, body: string | null, n: number, reportId?: string | null): 'listed' | 'replaced' | null {
+export function prReference(title: string, body: string | null, n: number, reportId?: string | null): 'listed' | 'replaced' | 'closed' | null {
   const num = escapeNum(n)
   const ref = new RegExp(`#${num}(?!\\d)`)
   const text = `${title}\n${body ?? ''}`
   const byReport = listsMushiReport(body, reportId)
   if (!ref.test(text)) return byReport ? 'listed' : null
-  const replaced = new RegExp(`\\b(supersed\\w*|replac\\w*|revert\\w*|closes|closed|close|instead of)\\b[^\\n]{0,60}?#${num}(?!\\d)`, 'i')
+  const replaced = new RegExp(`\\b(supersed\\w*|replac\\w*|revert\\w*|instead of)\\b[^\\n]{0,60}?#${num}(?!\\d)`, 'i')
   if (replaced.test(text)) return 'replaced'
+  if (new RegExp(`\\b(closes|closed|close)\\b[^\\n]{0,60}?#${num}(?!\\d)`, 'i').test(text)) return 'closed'
   if (byReport) return 'listed'
   // It lists its reports and not this one: naming the fix PR's number does not ship this member.
   if (leftOutOfList(body, reportId)) return null
@@ -266,6 +270,7 @@ export function findShippingRelease(
     if (!fix.addedLines || !release.addedLines) continue
     const ov = contentOverlap(fix.addedLines, release.addedLines)
     if (ov.total >= MIN_CONTENT_LINES && ov.ratio >= CONTENT_ONLY_RATIO) return { release, evidence: 'content', overlap: ov.ratio }
+    // 'closed' never counts as listed: only the commit or 90% of the lines ship it.
     if (ref === 'listed' && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release, evidence: 'listed_content', overlap: ov.ratio }
   }
   return null
