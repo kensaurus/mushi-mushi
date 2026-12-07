@@ -10,6 +10,10 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The flag is ownerOnly: the app in these tests is the owner's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
+
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
 const queued = vi.hoisted(() => ({ result: { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true } as Record<string, unknown>, calls: [] as unknown[], fixCalls: [] as unknown[] }))

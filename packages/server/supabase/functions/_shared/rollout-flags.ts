@@ -23,6 +23,11 @@ export interface ReleaseFlag {
   /** What changes for an app in the ring, in plain words (shown in the console). */
   description: string
   stage: ReleaseStage
+  /**
+   * In ring 0, only apps a Mushi operator owns: any app's admin can opt into ring 0. For a change that
+   * can spend Mushi's money, send data somewhere new, or merge, close or push by itself.
+   */
+  ownerOnly?: true
   /** YYYY-MM-DD: the flag and its old branch are deleted by then (at most 30 days after it was added). */
   added: string
   removeBy: string
@@ -47,6 +52,8 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     name: 'pairwise_screen_hold',
     description: 'When a fix seems to make a screen worse, Mushi also compares the old and new screen side by side 3 times, swapping their order, before it says the fix is worse.',
     // The side-by-side check runs in the ci-sync sweep (screen-pairwise-db.ts, ADR 0122 decision 7).
+    // Its AI calls fall back to Mushi's own key.
+    ownerOnly: true,
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2026-12-31',
@@ -139,6 +146,8 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
     name: 'outside_fix_pr_adopt',
     description: 'A same-repo pull request with "Mushi report: <id>" for an open report with no fix running becomes its fix.',
+    // It makes a person's own pull request a fix, which Mushi's automation acts on.
+    ownerOnly: true,
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',

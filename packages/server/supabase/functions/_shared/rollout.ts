@@ -18,6 +18,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { RELEASE_FLAGS, type ReleaseStage } from './rollout-flags.ts'
+import { isOperatorProject } from './operator-gate.ts'
 
 export type ReleaseRing = 0 | 1
 
@@ -67,5 +68,7 @@ export async function releaseFlagOn(db: SupabaseClient, projectId: string, name:
   const stage = await stageOf(db, name, now)
   if (stage !== 'ring0') return flagOn(stage, null)
   const { data, error } = await db.from('project_settings').select('release_ring').eq('project_id', projectId).maybeSingle()
-  return flagOn(stage, error ? null : parseRing((data as { release_ring?: unknown } | null)?.release_ring))
+  if (!flagOn(stage, error ? null : parseRing((data as { release_ring?: unknown } | null)?.release_ring))) return false
+  // Any app's admin can opt into ring 0: an ownerOnly flag also needs an operator's app.
+  return !RELEASE_FLAGS.find((f) => f.name === name)?.ownerOnly || (await isOperatorProject(db, projectId))
 }

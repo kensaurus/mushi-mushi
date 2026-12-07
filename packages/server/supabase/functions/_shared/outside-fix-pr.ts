@@ -21,8 +21,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { mushiReportIds } from './release-ship.ts'
 import { canonicalPrUrl } from './pr-substance.ts'
 import { releaseFlagOn } from './rollout.ts'
+import { OUTSIDE_FIX_AGENT } from './auto-decide.ts'
 
-export const OUTSIDE_FIX_AGENT = 'outside'
 export const OUTSIDE_FIX_FLAG = 'outside_fix_pr_adopt'
 
 const LIVE_STATUSES = new Set(['queued', 'running', 'pending', 'dispatched'])
