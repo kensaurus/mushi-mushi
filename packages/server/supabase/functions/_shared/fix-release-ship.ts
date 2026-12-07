@@ -140,7 +140,7 @@ async function overlapAtMerge(gh: ShipGithub, repo: string, fixLines: AddedLines
 }
 
 /** Why a person's "it shipped in #N" was not recorded. */
-export type ShippedInRefusal = 'unreadable' | 'not_merged' | 'not_default_branch' | 'merged_before_fix' | 'revert' | 'same_pr' | 'not_named' | 'already_merged' | 'sibling_merged'
+export type ShippedInRefusal = 'unreadable' | 'not_merged' | 'not_default_branch' | 'merged_before_fix' | 'revert' | 'same_pr' | 'not_named' | 'already_merged' | 'sibling_merged' | 'fork_needs_owner'
 
 /**
  * A person says in the console that a closed fix shipped in merged PR #n
@@ -150,13 +150,17 @@ export type ShippedInRefusal = 'unreadable' | 'not_merged' | 'not_default_branch
  * revert, and names the fix: its body lists the report (`Mushi report:
  * <id>`), it refers to the fix PR, or the fix PR says "Folded into #n".
  * Evidence 'confirmed'; never a second merged fix for one report.
+ *
+ * A PR from a fork (a contributor's) is linked only when `allowFork`: the route sets it for an
+ * owner or admin and audits who vouched (R11, lead 2026-12-07). The automatic paths never ship one.
  */
 export async function linkShippedIn(
   db: Db,
   gh: ShipGithub,
   attempt: ShipAttemptRow,
   n: number,
-): Promise<{ linked: true; release: { number: number; url: string } } | { linked: false; reason: ShippedInRefusal }> {
+  opts: { allowFork?: boolean } = {},
+): Promise<{ linked: true; fromFork?: true; release: { number: number; url: string } } | { linked: false; reason: ShippedInRefusal }> {
   const repo = repoOfPrUrl(attempt.pr_url)
   const fixNumber = prNumberOfAttempt(attempt)
   if (!repo || !fixNumber) return { linked: false, reason: 'unreadable' }
@@ -166,6 +170,7 @@ export async function linkShippedIn(
   if (!pull || !base) return { linked: false, reason: 'unreadable' }
   if (!pull.merged || !pull.mergedAt) return { linked: false, reason: 'not_merged' }
   if (pull.baseRef !== base) return { linked: false, reason: 'not_default_branch' }
+  if (pull.fromFork && !opts.allowFork) return { linked: false, reason: 'fork_needs_owner' }
   if (isRevertTitle(pull.title)) return { linked: false, reason: 'revert' }
   const created = attempt.created_at ? Date.parse(attempt.created_at) : NaN
   if (Number.isFinite(created) && Date.parse(pull.mergedAt) < created) return { linked: false, reason: 'merged_before_fix' }
@@ -174,7 +179,7 @@ export async function linkShippedIn(
   const release = toMerged(pull)
   const { promoted, reason } = await promoteShippedFix(db, attempt, { release, evidence: 'confirmed', overlap: null }, repo)
   if (!promoted) return { linked: false, reason: reason === 'sibling_merged' ? 'sibling_merged' : 'already_merged' }
-  return { linked: true, release: { number: release.number, url: release.url } }
+  return { linked: true, ...(pull.fromFork ? { fromFork: true as const } : {}), release: { number: release.number, url: release.url } }
 }
 
 /** The batch PR a closed fix PR was folded into. */

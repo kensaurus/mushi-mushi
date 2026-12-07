@@ -82,6 +82,7 @@ const SHIPPED_IN_REFUSALS: Record<string, string> = {
   same_pr: "That is this fix's own PR.",
   already_merged: 'This fix is already recorded as shipped.',
   sibling_merged: 'Another fix for this bug is already recorded as shipped.',
+  fork_needs_owner: "That PR came from someone's fork. Only an owner or admin of this app can say it shipped the fix.",
   unreadable: "GitHub couldn't be read for that PR. Check the number and the GitHub connection, then try again.",
 }
 
