@@ -38,7 +38,7 @@ import {
 } from '../../_shared/accounts-register.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 const alog = log.child('accounts-register')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

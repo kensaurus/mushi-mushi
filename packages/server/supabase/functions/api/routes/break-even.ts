@@ -28,7 +28,7 @@ import { BENCHMARK_CATEGORIES } from '../../_shared/break-even/vendor-fees.ts'
 import { CURRENCIES, PRICE_PERIODS } from '../../_shared/break-even/model.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 const blog = log.child('break-even')
 type Db = ReturnType<typeof getServiceClient>

@@ -24,7 +24,7 @@ import { collectDigest, composeDigest, deliverDigest, isGtmDay, type DeliveryDep
 import { digestConsoleUrl, liveDeliveryDeps } from '../../_shared/operator-digest-delivery.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 const dlog = log.child('digest')
 const SEND_COOLDOWN_MS = 5 * 60 * 1000
