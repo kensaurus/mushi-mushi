@@ -17,7 +17,7 @@ import { fieldsSharedAcrossApps, platformCardValues } from '../../_shared/platfo
 import { removePlatformKeys, type PlatformKeyStore } from '../../_shared/platform-key-removal.ts';
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
-import { asksContinuePr } from '../../_shared/ask-flag.ts';
+import { releaseFlagOn } from '../../_shared/rollout.ts';
 import { vaultRoutingSecrets } from '../../_shared/routing-secrets.ts';
 import {
   orgFieldsOf,
@@ -528,7 +528,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const [{ settings: effectiveSettings, sourceByField, organizationId }, rawRowRes, askContinues] = await Promise.all([
       resolveEffectivePlatformSettings(db, project.id as string),
       db.from('project_settings').select('*').eq('project_id', project.id).maybeSingle(),
-      asksContinuePr(db, project.id as string),
+      releaseFlagOn(db, project.id as string, 'ask_continues_pr').catch(() => false),
     ]);
     // Without the row every untracked card field (Sentry slug, DSN, toggles,
     // extra slugs) would come back null and the card would show it unset.
