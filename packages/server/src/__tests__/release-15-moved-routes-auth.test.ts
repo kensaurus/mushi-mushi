@@ -1,9 +1,11 @@
 /**
  * FILE: release-15-moved-routes-auth.test.ts
- * PURPOSE: Five route groups left `api` for a sibling function in release 15 (api's upload budget).
- *          Callers keep the same URL. Each request here goes through the real forward
- *          (proxyToFunction) into the group's real routes and real auth: signed out, wrong role,
- *          API key, right role. Also pinned: a release 14 `api` still reaches Fix together.
+ * PURPOSE: Five route groups left `api` for a sibling function in release 15 (api's upload budget),
+ *          and two left api-more for api-loop in release 16 (api-more's upload budget: who writes
+ *          an app's fixes, and Who pays). Callers keep the same URL. Each request here goes through
+ *          the real forward (proxyToFunction) into the group's real routes and real auth: signed
+ *          out, wrong role, API key, right role. Also pinned: a release 15 `api` still reaches the
+ *          two release 16 groups through api-more.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -35,6 +37,9 @@ beforeAll(async () => {
   ;(await import('../../supabase/functions/api/routes/push.ts')).registerPushRoutes(ext as never)
   const loop = (siblings['api-loop'] = new Hono())
   ;(await import('../../supabase/functions/api/routes/ux-cloud.ts')).registerUxCloudRoutes(loop as never)
+  // Release 16: who writes an app's fixes, and Who pays.
+  ;(await import('../../supabase/functions/api/routes/fix-agent.ts')).registerFixAgentRoutes(loop as never)
+  ;(await import('../../supabase/functions/api/routes/cursor-payers.ts')).registerCursorPayerRoutes(loop as never)
   const more = (siblings['api-more'] = new Hono())
   ;(await import('../../supabase/functions/api/routes/repo-digest.ts')).registerRepoDigestRoutes(more as never)
 })
@@ -138,11 +143,50 @@ describe('the groups moved in release 15 keep their auth behind the forward', ()
   })
 })
 
-describe('rolling back only api to release 14', () => {
-  it('api-more passes Fix together and Start over on to api-loop', () => {
+const agentGet = ['api-loop', 'GET', `/v1/admin/projects/${P}/fix-agent`] as const
+const agentPut = ['api-loop', 'PUT', `/v1/admin/projects/${P}/fix-agent`] as const
+const payers = ['api-loop', 'GET', `/v1/admin/projects/${P}/cursor-payers`] as const
+
+describe('the groups moved in release 16 keep their auth behind the forward', () => {
+  it('who writes the fixes: members and an mcp:read key read; only an owner or admin, or an mcp:write key, chooses', async () => {
+    const body = { agent: 'not-an-agent' }
+    expect(await call(...agentGet, {})).toBe('401 MISSING_AUTH')
+    expect(await call(...agentGet, { user: 'forged' })).toBe('401 INVALID_TOKEN')
+    expect(await call(...agentGet, { user: 'outsider' })).toBe('404 NOT_FOUND')
+    expect(await call(...agentGet, { key: KEYS.sdk })).toBe('403 INSUFFICIENT_SCOPE')
+    expect(await call(...agentGet, { key: KEYS.read })).toBe('200 ok')
+    expect(await call(...agentGet, { user: 'viewer' })).toBe('200 ok')
+    expect(await call(...agentGet, { user: 'owner' })).toBe('200 ok')
+    expect(await call(...agentPut, {}, body)).toBe('401 MISSING_AUTH')
+    expect(await call(...agentPut, { user: 'outsider' }, body)).toMatch(/^(403|404) /)
+    expect(await call(...agentPut, { user: 'viewer' }, body)).toBe('403 FORBIDDEN')
+    expect(await call(...agentPut, { key: KEYS.read }, body)).toBe('403 INSUFFICIENT_SCOPE')
+    // Past auth: the handler's own check of the deliberately bad choice answers.
+    expect(await call(...agentPut, { user: 'owner' }, body)).toBe('400 INVALID_AGENT')
+  })
+
+  it('Who pays: a console session of the app only; no API key', async () => {
+    expect(await call(...payers, {})).toBe('401 MISSING_AUTH')
+    expect(await call(...payers, { user: 'forged' })).toBe('401 INVALID_TOKEN')
+    expect(await call(...payers, { key: KEYS.account })).toBe('401 MISSING_AUTH')
+    expect(await call(...payers, { user: 'outsider' })).toBe('404 PROJECT_NOT_FOUND')
+    expect(await call(...payers, { user: 'owner' })).toBe('200 ok')
+  })
+})
+
+describe('rolling back only api to release 15', () => {
+  it('api-more passes who writes the fixes and Who pays on to api-loop, where they are served', () => {
     const more = readFileSync(resolve(FN, 'api-more/index.ts'), 'utf8')
-    expect(more).toContain("for (const path of ['/v1/admin/projects/:id/fixes/together', '/v1/admin/projects/:id/fixes/redo'])")
+    expect(more).toContain("for (const path of ['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers'])")
     expect(more).toContain("proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\\/api-more(?=\\/)/, '')")
-    expect(readFileSync(resolve(FN, 'api-loop/index.ts'), 'utf8')).toContain('registerFixTogetherRoutes(app)')
+    expect(more).not.toContain('registerFixAgentRoutes(app)')
+    expect(more).not.toContain('registerCursorPayerRoutes(app)')
+    const loop = readFileSync(resolve(FN, 'api-loop/index.ts'), 'utf8')
+    expect(loop).toContain('registerFixAgentRoutes(app)')
+    expect(loop).toContain('registerCursorPayerRoutes(app)')
+    // Release 15's api sends Fix together and Start over to api-loop itself, so their pass-through is gone.
+    expect(loop).toContain('registerFixTogetherRoutes(app)')
+    const api = readFileSync(resolve(FN, 'api/index.ts'), 'utf8')
+    expect(api).toContain("forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);")
   })
 })
