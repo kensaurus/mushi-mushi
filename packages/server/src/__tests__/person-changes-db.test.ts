@@ -39,12 +39,12 @@ describe('an active ask', () => {
 describe('a server without the migration', () => {
   it('merges as before, and says which migration to run when someone asks for changes', async () => {
     for (const code of ['42P01', 'PGRST205']) expect(await activeAskRefusal(db({ error: { code, message: 'x' } }), ['f1'], null, now), code).toBeNull()
-    expect(ASKS_NOT_SET_UP).toMatch(/migration 20261212200000.*still open/)
+    expect(ASKS_NOT_SET_UP).toMatch(/migration 20261212300400.*still open/)
   })
 })
 
 describe("people's text", () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261212200000_fix_change_requests.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(new URL('../../supabase/migrations/20261212300400_fix_change_requests.sql', import.meta.url), 'utf8')
   it('only the service role reads it', () => {
     for (const t of ['fix_change_requests', 'fix_change_request_reports']) {
       expect(sql).toContain(`alter table public.${t} enable row level security`)

@@ -2,7 +2,7 @@
  * A worker's heartbeat on a database that does not know one of its newer
  * abilities yet (work_hosts_takes_check, 23514): stored without it. It used
  * to fail, so every lane of that machine stopped (`local_infer` was never in
- * the check; `continue_pr` waits for migration 20261212200000).
+ * the check; `continue_pr` waits for migration 20261212300400).
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'

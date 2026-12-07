@@ -1,5 +1,5 @@
 /**
- * Runs migration 20261212200000 on PGlite with two reporters in one combined
+ * Runs migration 20261212300400 on PGlite with two reporters in one combined
  * fix (MB-007): whose deletion erases an ask's words, what a legal hold keeps,
  * and that an active ask keeps holding its pull request when its report, and
  * with it the fix, is deleted.
@@ -9,7 +9,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { ASK_MAX_AGE_MS } from '../../supabase/functions/_shared/person-changes-status.ts'
 
-const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261212200000_fix_change_requests.sql', import.meta.url), 'utf8')
+const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261212300400_fix_change_requests.sql', import.meta.url), 'utf8')
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const [P, ANN, BOB, FIX, CHILD, ASK] = [id(1), id(2), id(3), id(4), id(5), id(6)]
 let db: PGlite

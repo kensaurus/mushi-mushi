@@ -7,12 +7,12 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { askIsActive, askStatus, pushedAfterAsk, type AskStatus, type AskStatusRow } from './person-changes-status.ts'
 
-/** The table does not exist yet (before migration 20261212200000). */
+/** The table does not exist yet (before migration 20261212300400). */
 const TABLE_MISSING = new Set(['42P01', 'PGRST205'])
 export const asksTableMissing = (error: { code?: string } | null | undefined): boolean => TABLE_MISSING.has(String(error?.code ?? ''))
 
 /** What "Ask for changes" answers on a server without the table. Merging is not affected. */
-export const ASKS_NOT_SET_UP = 'This server is missing migration 20261212200000. Ask the operator to apply it, then ask for changes again. The pull request is still open.'
+export const ASKS_NOT_SET_UP = 'This server is missing migration 20261212300400. Ask the operator to apply it, then ask for changes again. The pull request is still open.'
 
 /** The newest ask per fix, for display. A failed read (or no table yet) is no asks: the pull request reads as before. */
 export async function loadAskStatuses(db: SupabaseClient, attemptIds: readonly string[], now = new Date()): Promise<Map<string, AskStatus>> {

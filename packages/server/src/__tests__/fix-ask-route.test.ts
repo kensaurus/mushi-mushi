@@ -115,7 +115,7 @@ describe('asking for changes', () => {
 
   it('a second ask, and a server without the migration, say so', async () => {
     expect((await setup({ rpcError: { code: '23505', message: 'x' } }).post()).error?.code).toBe('ALREADY_CHANGING')
-    for (const code of ['42883', 'PGRST202']) expect((await setup({ rpcError: { code, message: 'x' } }).post()).error).toMatchObject({ code: 'NOT_SET_UP', message: expect.stringContaining('20261212200000') })
+    for (const code of ['42883', 'PGRST202']) expect((await setup({ rpcError: { code, message: 'x' } }).post()).error).toMatchObject({ code: 'NOT_SET_UP', message: expect.stringContaining('20261212300400') })
   })
 })
 
