@@ -256,6 +256,16 @@ describe('linkShippedIn (a person says where it shipped)', () => {
     expect(ci).toContain('linkShippedIn(db, new ShipGithub((u, i) => fetch(u, i), token, 12), row, shippedIn, { allowFork: body.allow_fork === true })')
   })
 
+  // R11 (lead, 2026-12-07): after r16's deploy the dry run must come before any tick promotes.
+  it('MUSHI_RELEASE_SHIP_SWEEP=off holds only the cron sweep; the dry run still runs', () => {
+    const ci = readFileSync(new URL('../../supabase/functions/ci-sync/index.ts', import.meta.url), 'utf8')
+    const held = "if (Deno.env.get('MUSHI_RELEASE_SHIP_SWEEP') === 'off') log.info('release-ship phase held (MUSHI_RELEASE_SHIP_SWEEP=off)')"
+    expect(ci).toContain(held)
+    expect(ci.indexOf(held)).toBeLessThan(ci.indexOf('else releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })'))
+    // The operator's release_ships call (dry run or apply) is a separate branch and is not held.
+    expect(ci).toContain('const ships = await reconcileReleaseShips(db, {')
+  })
+
   it('accepts a batch named only by the fix PR\'s fold comment', async () => {
     const { gh } = github({ 1308: [{ body: 'Folded into #1346', author_association: 'OWNER' }] })
     expect(await linkShippedIn(db().db as never, gh, ATTEMPT, 1346)).toMatchObject({ linked: true })

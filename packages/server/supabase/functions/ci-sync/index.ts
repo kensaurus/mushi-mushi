@@ -369,7 +369,11 @@ app.post('/ci-sync', async (c) => {
   // release lands. Webhooks do not reach Mushi, so only this revisit sees it.
   let releaseShips: Awaited<ReturnType<typeof reconcileReleaseShips>> | null = null
   try {
-    releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })
+    // MUSHI_RELEASE_SHIP_SWEEP=off holds this phase: after a deploy that changes how ships are found, an
+    // operator runs the release_ships dry run before any tick promotes (R11, lead 2026-12-07). The
+    // dry run, the webhook and the close check are not held.
+    if (Deno.env.get('MUSHI_RELEASE_SHIP_SWEEP') === 'off') log.info('release-ship phase held (MUSHI_RELEASE_SHIP_SWEEP=off)')
+    else releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })
   } catch (err) {
     log.warn('release-ship phase failed', { error: err instanceof Error ? err.message : String(err) })
   }
