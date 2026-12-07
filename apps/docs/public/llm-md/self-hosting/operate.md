@@ -36,13 +36,13 @@ Docker Compose: `git pull`, then `docker compose -f deploy/docker-compose.yml --
 
 ### Upgrade notes
 
-Read these before you upgrade past the release named. Each says what goes away and what to do first.
+Read these before you upgrade past the version named. Each says what goes away and what to do first. Versions are the `mushi-mushi` package's (the self-host images are tagged `<version>-selfhost.<date>`).
 
-**December 2026: the Experiments API is removed.** No published Mushi Mushi SDK, CLI or MCP called it.
+**1.43.0 removes the Experiments API.** No published Mushi Mushi SDK, CLI or MCP called it.
 
-- These routes now answer 404: `GET` and `POST /v1/admin/experiments`, `GET /v1/admin/experiments/stats`, `GET`, `PATCH` and `DELETE /v1/admin/experiments/:id`, `POST /v1/admin/experiments/:id/variants`, `PATCH` and `DELETE /v1/admin/experiments/:id/variants/:vid`, `POST /v1/admin/experiments/:id/analyze`, `/launch` and `/stop`, and `POST /v1/sdk/experiment/assign` and `/v1/sdk/experiment/convert`. If your own code calls them, stay on the previous release until it stops.
+- These routes now answer 404: `GET` and `POST /v1/admin/experiments`, `GET /v1/admin/experiments/stats`, `GET`, `PATCH` and `DELETE /v1/admin/experiments/:id`, `POST /v1/admin/experiments/:id/variants`, `PATCH` and `DELETE /v1/admin/experiments/:id/variants/:vid`, `POST /v1/admin/experiments/:id/analyze`, `/launch` and `/stop`, and `POST /v1/sdk/experiment/assign` and `/v1/sdk/experiment/convert`. If your own code calls them, stay on 1.42.x until it stops.
 - The `experiment-analyzer` function is no longer deployed. One you deployed before stays until you delete it: `npx supabase functions delete experiment-analyzer`.
-- The tables `experiments`, `experiment_variants` and `experiment_assignments` stay in this release, unread. **The next release drops them.** To keep their rows, export them first:
+- The tables `experiments`, `experiment_variants` and `experiment_assignments` stay through 1.43.x, unread. **1.44.0 drops them.** To keep their rows, export them before you upgrade to 1.44.0 or later, even if you skip 1.43:
 
 ```bash
 for t in experiments experiment_variants experiment_assignments; do

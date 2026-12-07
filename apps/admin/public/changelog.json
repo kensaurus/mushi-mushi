@@ -6,9 +6,9 @@
       "title": "The retired pages' code is gone, and so is the Experiments API",
       "summary": "Experiments, Plugins and Feature requests no longer ship in the console. Their old links still redirect. The Experiments API, which no app used, is removed with them.",
       "upgrade": {
-        "change": "Every route under /v1/admin/experiments, and POST /v1/sdk/experiment/assign and /v1/sdk/experiment/convert, now answer 404, and the experiment-analyzer function is gone. No published Mushi Mushi SDK, CLI or MCP called them, and no hosted app had assigned a visitor. The tables experiments, experiment_variants and experiment_assignments stay in this release, unread; the next release drops them. Plugins and the feature board API are unchanged.",
+        "change": "Every route under /v1/admin/experiments, and POST /v1/sdk/experiment/assign and /v1/sdk/experiment/convert, answer 404 from 1.43.0, and the experiment-analyzer function is gone. No published Mushi Mushi SDK, CLI or MCP called them, and no hosted app had assigned a visitor. The tables experiments, experiment_variants and experiment_assignments stay through 1.43.x, unread; 1.44.0 drops them. Plugins and the feature board API are unchanged.",
         "default": "unchanged",
-        "turnOff": "There is nothing to switch. Self-hosting: export those three tables before the next release if you want to keep their rows, and delete a deployed experiment-analyzer function yourself. The routes, the function and the export command are listed under Self-hosting, Operate and upgrade, Upgrade notes. A server whose own code still calls these routes can stay on the previous release."
+        "turnOff": "There is nothing to switch. Self-hosting: export those three tables before you upgrade to 1.44.0 or later if you want to keep their rows, and delete a deployed experiment-analyzer function yourself. The routes, the function and the export command are listed under Self-hosting, Operate and upgrade, Upgrade notes. A server whose own code still calls these routes can stay on 1.42.x."
       }
     },
     {
