@@ -32,7 +32,7 @@ export const CONTRACT_FILE = path.join(ROOT, 'scripts/openapi-contract.json')
 /** The reason a route would get if nobody had chosen one (used by --suggest). */
 export function suggestedReason(route) {
   const p = route.path
-  if (/^\/v1\/(webhooks?|stripe|slack|github|telegram|cursor|linear)\b|\/webhooks?(\/|$)/.test(p) && route.auth === 'public') return 'webhook-receiver'
+  if (/^(?:\/v1\/(?:webhooks?|stripe|slack|github|telegram|cursor|linear)\b|.*\/webhooks?(?:\/|$))/.test(p) && route.auth === 'public') return 'webhook-receiver'
   if (route.auth === 'public' || route.auth === 'unknown') return 'no-api-key'
   if (/^\/v1\/(worker|runner)(\/|$)/.test(p)) return 'worker'
   return 'contract-debt'

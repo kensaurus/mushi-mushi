@@ -290,8 +290,8 @@ export function scanGuards(files: readonly GuardPrFile[], guards: readonly LiveG
 }
 
 /** Coding agents' GitHub logins and branch prefixes (Copilot, Cursor, Devin, Codex, Claude, Mushi). */
-const AGENT_LOGIN = /\[bot\]$|^(?:copilot|copilot-swe-agent|cursor|cursoragent|devin-ai-integration|codex|claude)$/i
-const AGENT_BRANCH = /^(?:cursor|copilot|mushi|codex|claude|devin)\/|\/MUSHI-/i
+const AGENT_LOGIN = /^(?:.*\[bot\]|copilot|copilot-swe-agent|cursor|cursoragent|devin-ai-integration|codex|claude)$/i
+const AGENT_BRANCH = /^(?:(?:cursor|copilot|mushi|codex|claude|devin)\/|.*\/MUSHI-)/i
 
 /**
  * ADR 0129 §2: an agent's pull request never gets to weaken a guard. True for a pull request a

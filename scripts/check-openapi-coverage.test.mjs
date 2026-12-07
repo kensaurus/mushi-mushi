@@ -82,3 +82,13 @@ test('suggested reasons: webhooks, public pages, workers, otherwise contract-deb
   assert.equal(suggestedReason(route('POST', '/v1/worker/claim')), 'worker')
   assert.equal(suggestedReason(route('GET', '/v1/admin/x')), 'contract-debt')
 })
+
+test('the webhook rule: a /v1 receiver prefix, or a /webhook segment anywhere', () => {
+  const r = (p) => suggestedReason(route('POST', p, 'public'))
+  for (const p of ['/v1/webhooks/github', '/v1/webhook', '/v1/stripe/events', '/v1/slack', '/v1/linear/x', '/hooks/x/webhooks', '/a/webhook/b']) {
+    assert.equal(r(p), 'webhook-receiver', p)
+  }
+  for (const p of ['/v1/stripes', '/v1/admin/stripe', '/x/webhooksy', '/v2/github/x', '/v1/githubber']) {
+    assert.equal(r(p), 'no-api-key', p)
+  }
+})

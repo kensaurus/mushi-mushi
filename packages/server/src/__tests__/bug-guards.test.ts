@@ -173,6 +173,27 @@ describe('isAgentPr', () => {
     expect(isAgentPr({ mushiFix: false, author: 'kenji', headRef: 'feat/remove-old-checkout' })).toBe(false)
     expect(isAgentPr({ mushiFix: false, author: null, headRef: null })).toBe(false)
   })
+  it('pins the login and branch rules: anchored at both ends where they must be', () => {
+    const login = (author: string) => isAgentPr({ mushiFix: false, author })
+    const branch = (headRef: string) => isAgentPr({ mushiFix: false, author: 'kenji', headRef })
+    // Logins: a name ending in [bot], or an exact agent name.
+    expect(login('name[bot]')).toBe(true)
+    expect(login('dependabot[bot]')).toBe(true)
+    expect(login('cursor')).toBe(true)
+    expect(login('Devin-AI-Integration')).toBe(true)
+    expect(login('name[bot]-fork')).toBe(false)
+    expect(login('cursor-fan')).toBe(false)
+    expect(login('my-claude')).toBe(false)
+    // Branches: an agent prefix at the start, or /MUSHI- after any path (case-insensitive).
+    expect(branch('copilot/fix-1')).toBe(true)
+    expect(branch('Claude/x')).toBe(true)
+    expect(branch('kenji/MUSHI-42-retry')).toBe(true)
+    expect(branch('a/b/MUSHI-7')).toBe(true)
+    expect(branch('kenji/mushi-notes')).toBe(true)
+    expect(branch('feature/cursor/x')).toBe(false)
+    expect(branch('MUSHI-42-retry')).toBe(false)
+    expect(branch('cursorish/x')).toBe(false)
+  })
 })
 
 describe('guardProofCheck: the quality gate', () => {
