@@ -943,7 +943,7 @@ async function projectFor(c: Ctx, db: Db): Promise<{ project: ProjectRow; role: 
   if (!flagRead) ({ data, error } = await read(columns))
   if (error) return { response: dbError(c, error) }
   if (!data) return { response: c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404) }
-  const row = data as ProjectRow
+  const row = data as unknown as ProjectRow
   return { project: { ...row, no_live_site: flagRead ? (row.no_live_site ?? null) : undefined }, role: access.role ?? 'viewer' }
 }
 
