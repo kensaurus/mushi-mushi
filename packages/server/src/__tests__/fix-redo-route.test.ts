@@ -283,3 +283,14 @@ describe('a long text on a worker lane', () => {
     expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(1500) })).status).toBe(200)
   })
 })
+
+it('starting over while a worker makes the changes frees its claim, so the new fix is queued', async () => {
+  const s = setup({
+    fix_change_requests: [{ id: 'a1', project_id: P, fix_attempt_id: F(1), runner: 'worker', status: 'running', created_at: '2026-12-05T10:50:00Z', cursor_agent_id: null, cursor_run_id: null }],
+    fix_change_request_reports: [1, 2, 3].map((n) => ({ request_id: 'a1', report_id: R(n) })),
+    work_claims: [{ id: 'c1', report_id: R(1), lane_id: 'l1', kind: 'fix', status: 'active', claimed_at: '2026-12-05T10:55:00Z', lease_until: '2026-12-05T11:30:00Z', person_answer: { kind: 'changes', ask: 'a1' } }],
+  })
+  const res = await s.post({ fixId: F(1), answer: ASK })
+  expect(res.body.data.groups).toEqual([{ leadReportId: R(1), reportIds: [R(1), R(2), R(3)] }])
+  expect(s.db.table('work_claims')[0]).toMatchObject({ status: 'done', outcome: 'stopped' })
+})

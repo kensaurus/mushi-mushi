@@ -70,6 +70,8 @@ export interface PersonChangesPromptInput {
   /** The AI review's findings on this pull request, already screened. */
   findings: readonly FollowupFinding[]
   scrub: (text: string) => string
+  /** On a person's own worker: the CLI commits and pushes, the agent only edits. */
+  local?: boolean
 }
 
 /**
@@ -105,7 +107,9 @@ export function buildPersonChangesPrompt(input: PersonChangesPromptInput): strin
     '1. Make the changes the person asked for. Where a review finding disagrees with them, the person decides.',
     '2. Keep the work already on this branch, except what they ask you to change or undo. Fix the review findings that still apply.',
     '3. Add or adjust tests for what you change, run them, and make them pass. Never weaken or skip a test.',
-    '4. Commit and push to the CURRENT branch of this pull request. Do not open a new pull request, do not create a new branch, never force-push, never merge.',
+    input.local
+      ? "4. Leave your changes uncommitted in the working tree: Mushi commits them and pushes to this pull request's branch. Do not commit, do not create a branch, never push, never merge."
+      : '4. Commit and push to the CURRENT branch of this pull request. Do not open a new pull request, do not create a new branch, never force-push, never merge.',
     '5. If you cannot make a change they asked for, do not guess. Say which one and why in your final message.',
     '',
     PLAIN_WRITING_RULES,

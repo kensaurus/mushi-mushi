@@ -44,6 +44,7 @@ import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAt
 import { CONTINUE_PR_TAKE, OLD_WORKER_ANSWER_MAX, parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
 import type { GithubRepoRef } from '../../_shared/github.ts'
 import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
+import { releaseAskWork } from '../../_shared/work-asks.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -437,7 +438,10 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
     log.warn('start over refused: active ask not ended', { fixId: lead.id, err: err instanceof Error ? err.message : String(err) })
     return jsonError(c, 'DB_ERROR', 'Mushi could not stop the changes being made to this pull request. It is still open; try again.', 500)
   }
-  for (const ask of ended) await deps.stopAgent(db, ask)
+  for (const ask of ended) {
+    await deps.stopAgent(db, ask)
+    if (ask.runner === 'worker') await releaseAskWork(db as never, ask.id, deps.now())
+  }
   await deps.comment(token, ref, pr.number, REDO_PR_COMMENT)
   const { closeFixPullRequest } = await import('../../_shared/fix-close.ts')
   const closed = await closeFixPullRequest(
