@@ -9,7 +9,7 @@
  *          like the launch screen: a real screen is never stranded there.
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Btn } from '../ui'
 import { scoreTheRest, scoreTheRestUsd, type UploadProgress } from '../../lib/screens'
 
@@ -36,7 +36,7 @@ export function scoreAnywayLabel(n: number): string {
   return n === 1 ? `Score it anyway (${most})` : `Score them anyway (${n} screens, ${most})`
 }
 
-interface ScoreScreensProps {
+export interface ScoreScreensProps {
   projectId: string
   runId: string
   appName: string
@@ -68,17 +68,24 @@ function useScoreScreens({ projectId, runId, appName, onDone }: ScoreScreensProp
   return { run, busy, error, working }
 }
 
-/** "Score it anyway" for screens that look like the launch screen: the group above the map (`line`), or one screen in its review. */
-export function ScreensScoreAnyway({ keys, line = false, ...props }: ScoreScreensProps & { keys: readonly string[]; line?: boolean }) {
+/** "Score it anyway" for screens that look like the launch screen: the one status line (`line`), or one screen in its review. */
+export function ScreensScoreAnyway({
+  keys,
+  line = false,
+  primary = false,
+  notes = null,
+  ...props
+}: ScoreScreensProps & { keys: readonly string[]; line?: boolean; primary?: boolean; notes?: ReactNode }) {
   const { run, busy, error, working } = useScoreScreens(props, keys)
   return (
-    <div className={line ? 'flex flex-col gap-1 border-l-2 border-rule py-0.5 pl-3' : 'flex flex-col items-start gap-1'} role="status" data-testid="screens-score-anyway">
+    <div className={line ? 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3' : 'flex flex-col items-start gap-1'} role="status" data-testid="screens-score-anyway">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         {line || working ? <span className="font-medium">{working ?? looksLikeHomeLine(keys.length)}</span> : null}
-        <Btn size="sm" variant="ghost" onClick={() => void run()} disabled={busy}>
+        <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy}>
           {busy ? 'Scoring…' : scoreAnywayLabel(keys.length)}
         </Btn>
       </p>
+      {line && notes ? <p className="text-xs text-fg-muted">{notes}</p> : null}
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}
@@ -88,19 +95,25 @@ export function ScreensScoreAnyway({ keys, line = false, ...props }: ScoreScreen
   )
 }
 
-export function ScreensScoreTheRest({ left, covered, primary = true, ...props }: ScoreScreensProps & { left: number; covered: number; primary?: boolean }) {
+export function ScreensScoreTheRest({
+  left,
+  covered,
+  primary = true,
+  notes = null,
+  ...props
+}: ScoreScreensProps & { left: number; covered: number; primary?: boolean; notes?: ReactNode }) {
   const { run, busy, error, working } = useScoreScreens(props)
   return (
     <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-budget-left">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
-        <span className="font-medium">
-          {working ?? budgetLeftLine(left, covered)}
-        </span>
+        <span className="font-medium">{working ?? budgetLeftLine(left, covered)}</span>
         <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}
         </Btn>
       </p>
-      <p className="text-xs text-fg-secondary">It holds more of this app&apos;s monthly AI budget for these screens only, and gives back what it does not use.</p>
+      <p className="text-xs text-fg-muted">
+        It holds more of this app&apos;s monthly AI budget for these screens only, and gives back what it does not use. {notes}
+      </p>
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}

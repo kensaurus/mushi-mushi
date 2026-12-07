@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensDownload.tsx
- * PURPOSE: The Screens "Download" button. The zip's counts (how many
- *          pictures, how many not scored) sit in a disclosure, not on the button.
+ * PURPOSE: The Screens Download button. It saves the zip at once. With
+ *          nothing to save it is disabled for a pointer and a keyboard.
+ *          The counts sit in one muted line beside the button.
  */
 
 import { Btn } from '../ui'
@@ -19,16 +20,11 @@ export function ScreensDownload({
   onDownload: () => void
 }) {
   return (
-    <details className={`text-sm ${disabled ? 'pointer-events-none opacity-60' : ''}`} data-testid="screens-download">
-      <summary className="inline-flex min-h-8 cursor-pointer list-none items-center text-sm font-medium text-fg max-sm:min-h-10 [&::-webkit-details-marker]:hidden">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="screens-download">
+      <Btn size="sm" variant="ghost" onClick={onDownload} disabled={disabled || busy != null}>
         {busy ? `Zipping ${busy}` : 'Download'}
-      </summary>
-      <div className="mt-1 flex flex-col items-start gap-2 border-t border-edge pt-2">
-        <p className="text-sm text-fg">{label}</p>
-        <Btn size="sm" onClick={onDownload} disabled={disabled || busy != null}>
-          Save zip
-        </Btn>
-      </div>
-    </details>
+      </Btn>
+      <p className="text-xs text-fg-muted">{label}</p>
+    </div>
   )
 }

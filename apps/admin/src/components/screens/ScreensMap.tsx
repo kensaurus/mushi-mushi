@@ -45,7 +45,7 @@ export interface MapScreen {
   notChecked?: string | null
   /** The check's AI budget ran out before this screen (unscored[].budgetLeft, g17): "Score the rest" reviews it. */
   budgetLeft?: boolean
-  /** The deep link the capture opened when the picture is another screen. '' when the link was not stored. Null when this is not that case. */
+  /** The deep link the capture tried. '' when the link was not stored. Null when this is not that case. */
   notReached?: string | null
   /** The launch screen's picture with no words to compare (unscored[].looksLikeHome): not scored until a person presses Score it anyway. */
   looksLikeHome?: boolean
@@ -284,7 +284,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
       {missed ? (
         <p className="text-sm text-danger-foreground" data-testid="screen-not-reached">
           {screen.notReached?.trim()
-            ? `Didn't reach this screen: the capture opened ${screen.notReached}. It has no score and is not counted in the numbers above.`
+            ? `Didn't reach this screen: the capture tried ${screen.notReached.trim()} and landed on another screen. It has no score and is not counted in the numbers above.`
             : "Didn't reach this screen. It has no score and is not counted in the numbers above."}
         </p>
       ) : screen.looksLikeHome ? (

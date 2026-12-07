@@ -53,14 +53,15 @@ import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCa
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
-import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
+import { ScreensScoreAnyway } from '../components/screens/ScreensScoreTheRest'
+import { ScreensStatusLine, statusLead } from '../components/screens/ScreensStatusLine'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { afterDeployOf, checkAgain, LAUNCH_ONLY_DOCS, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
+import { afterDeployOf, checkAgain, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeCounted,
@@ -379,6 +380,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // problems 0" above pages marked "2 serious").
   const notGrouped = !!early?.ungrouped && data!.causes.length === 0
   const checkThere = (to: string) => set({ view: 'add', site: to })
+  // One status line, one main action. A launch-only capture has no filled button of its own.
+  const noticeLead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
     <ScreensRunningCheck
@@ -400,6 +403,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         </Btn>
       </p>
     ) : null
+  // A failed check, or a check that just finished, already has the page's filled button.
+  const noticeQuiet = !!(failedLine || readyLine)
 
   const zip = async () => {
     setZipping('0')
@@ -419,8 +424,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             disabled={!shotsWithUrl.length}
             onDownload={() => void zip()}
           />
-          {/* One dark button: an out-of-date check, or Score the rest, leads instead. */}
-          <Btn size="sm" variant={failedLine || readyLine || again || moved || early || budgetLeft ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
+          {/* One dark button: the status line's action leads instead. */}
+          <Btn size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
         </>,
       )}
       {tabs}
@@ -438,55 +443,19 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         />
       ) : (
         <>
-          {/* A check that stopped early says what it left out and why, with one "Check again". */}
-          {budgetLeft ? (
-            <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} primary={!(failedLine || readyLine || again || moved || early)} />
-          ) : null}
-          {alike.length ? <ScreensScoreAnyway {...scoreProps} keys={alike} line /> : null}
-          {early && !budgetLeft ? (
-            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stopped-early">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
-                <span className="font-medium" title={early.detail}>{early.line}</span>
-                {again || moved ? null : (
-                  <Btn size="sm" variant={failedLine || readyLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })} data-testid="screens-stopped-early-again">
-                    Check again
-                  </Btn>
-                )}
-              </p>
-            </div>
-          ) : null}
-          {launch ? (
-            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-launch-only">
-              <p className="text-sm font-medium text-fg">{launch.line}</p>
-              <p className="text-xs text-fg-secondary">
-                {launch.next}{' '}
-                <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
-                  Show the steps
-                </a>
-              </p>
-            </div>
-          ) : null}
-          {/* An out-of-date check leads (owner 2026-12-04): its age, the fixes since, one "Check again". */}
-          {again || moved ? (
-            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stale">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
-                <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
-                <Btn
-                  size="sm"
-                  variant={failedLine || readyLine ? 'ghost' : 'primary'}
-                  onClick={() => (moved ? checkThere(moved.to) : set({ view: 'add' }))}
-                  data-testid="screens-check-again"
-                >
-                  {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
-                </Btn>
-              </p>
-              <p className="text-xs text-fg-secondary">
-                {[moved && again ? again.line : null, again?.scoresNote ?? null, moved ? `Mushi last heard from your app there on ${screensDate(moved.lastSeenTo)}, and at the old address on ${screensDate(moved.lastSeenFrom)}.` : null]
-                  .filter(Boolean)
-                  .join(' ')}
-              </p>
-            </div>
-          ) : null}
+          <ScreensStatusLine
+            again={again}
+            moved={moved}
+            early={early}
+            budgetLeft={budgetLeft}
+            covered={screens.filter((s) => s.row).length}
+            alike={alike}
+            launch={launch}
+            quiet={noticeQuiet}
+            scoreProps={scoreProps}
+            onCheckAgain={() => set({ view: 'add' })}
+            onCheckMoved={checkThere}
+          />
           {/* Which check, its numbers and how it compares: one block, 4 px apart, not three sections 24 px apart. */}
           <div className="flex flex-col gap-1">
             {/* One muted line (ADR 0081): which check this is, cut at the edge, whole on hover. */}
@@ -613,11 +582,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       )}
     </div>
   )
-}
-
-/** "mushi.kensaur.us", "kensaur.us/mushi-mushi/admin": an address without its scheme or a trailing slash. */
-function plainAddress(url: string): string {
-  return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
 }
 
 /** A check that can be compared: finished, with screens. */

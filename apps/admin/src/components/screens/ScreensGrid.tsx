@@ -1,11 +1,14 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensGrid.tsx
  * PURPOSE: The Screens overview grid: status groups, worst score first, chips
- *          that filter, and a list of rows instead of tall tiles.
+ *          that filter, and Tiles or List for every group. A chip opens its
+ *          group without saving that as the person's choice. Screens with no
+ *          score use a small tile, so opening Not scored does not bring back
+ *          the tall pictures.
  */
 
-import { useState, type ReactNode } from 'react'
-import { ScoreBadge, SegmentedControl } from '../ui'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ScoreBadge, SegmentedControl, SelectField } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { groupHolds, overviewGroups, type OverviewScreen, type ScreenGroup, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
 
@@ -35,11 +38,17 @@ export function ScreensGrid<T extends OverviewScreen>({
   const [sort, setSort] = useState<ScreenSort>('worst')
   const [layout, setLayout] = useState<ScreenLayout>('tiles')
   const [filter, setFilter] = useState<string | null>(null)
+  // Open or closed only when the person toggles the group. A chip does not write this.
   const [opened, setOpened] = useState<Record<string, boolean>>({})
   const chips = overviewGroups(screens, sort)
   // Scoring the last screen of a filtered group removes the chip. Drop the filter or the grid stays empty.
   if (filter && !chips.some((g) => g.id === filter)) setFilter(null)
   const groups = chips.filter((g) => filter == null || g.id === filter)
+  const shown = filter == null ? null : groups.flatMap((g) => g.items.map((s) => s.key)).join('\0')
+  useEffect(() => {
+    if (shown == null || !focusKey) return
+    if (!shown.split('\0').includes(focusKey)) onFocus(null)
+  }, [shown, focusKey, onFocus])
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -69,20 +78,26 @@ export function ScreensGrid<T extends OverviewScreen>({
           ]}
           onChange={setLayout}
         />
-        <select aria-label="Sort screens" className="min-h-8 rounded-md border border-edge bg-surface-raised px-2 text-sm text-fg" value={sort} onChange={(e) => setSort(e.target.value as ScreenSort)}>
-          {SORTS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+        <div className="w-36 shrink-0">
+          <SelectField label="Sort" aria-label="Sort screens" value={sort} onChange={(e) => setSort(e.target.value as ScreenSort)}>
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </SelectField>
+        </div>
       </div>
       {groups.map((g) => (
         <GroupSection
           key={g.id}
           group={g}
           open={filter === g.id || groupHolds(g.items, focusKey, focusFinding) || opened[g.id] === true || !g.collapsed}
-          onToggle={(open) => setOpened((m) => ({ ...m, [g.id]: open }))}
+          onChoose={() => {
+            // A filter, or the open screen, holds the group open. That is not a choice to keep.
+            if (filter === g.id || groupHolds(g.items, focusKey, focusFinding)) return
+            setOpened((m) => ({ ...m, [g.id]: m[g.id] !== true }))
+          }}
           layout={layout}
           gridClass={gridClass}
           focusKey={focusKey}
@@ -98,7 +113,7 @@ export function ScreensGrid<T extends OverviewScreen>({
 function GroupSection<T extends OverviewScreen>({
   group: g,
   open,
-  onToggle,
+  onChoose,
   layout,
   gridClass,
   focusKey,
@@ -108,7 +123,7 @@ function GroupSection<T extends OverviewScreen>({
 }: {
   group: ScreenGroup<T>
   open: boolean
-  onToggle: (open: boolean) => void
+  onChoose: () => void
   layout: ScreenLayout
   gridClass: string
   focusKey: string | null
@@ -122,14 +137,39 @@ function GroupSection<T extends OverviewScreen>({
       {g.id === 'unscored' ? null : <span className="ml-2 text-sm font-normal text-fg-muted">{g.count}</span>}
     </span>
   )
+  // Tiles or List decides every group. A group with no score uses a small tile, never the tall picture.
+  const picture = layout === 'tiles' && !g.collapsed
+  const compact = layout === 'tiles' && g.collapsed
   const body = (
-    <ul data-layout={layout} className={layout === 'list' || g.collapsed ? 'flex flex-col divide-y divide-edge-subtle' : `grid gap-4 ${gridClass}`}>
+    <ul
+      data-layout={layout}
+      className={picture ? `grid gap-4 ${gridClass}` : compact ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5' : 'flex flex-col divide-y divide-edge-subtle'}
+    >
       {g.items.map((s) => (
         <li key={s.key} className="min-w-0">
-          {layout === 'tiles' && !g.collapsed ? (
+          {picture ? (
             renderTile(s)
+          ) : compact ? (
+            <button
+              type="button"
+              data-tile="compact"
+              onClick={() => onFocus(s.key === focusKey ? null : s.key)}
+              aria-pressed={s.key === focusKey}
+              className="flex w-full min-w-0 flex-col items-start gap-0.5 py-1.5 text-left"
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />
+                <span className="truncate text-sm font-semibold text-fg">{s.label}</span>
+              </span>
+              <span className="truncate text-xs text-fg-muted">{caption(s)}</span>
+            </button>
           ) : (
-            <button type="button" onClick={() => onFocus(s.key === focusKey ? null : s.key)} aria-pressed={s.key === focusKey} className="flex w-full items-center gap-2 py-1.5 text-left">
+            <button
+              type="button"
+              onClick={() => onFocus(s.key === focusKey ? null : s.key)}
+              aria-pressed={s.key === focusKey}
+              className="flex w-full items-center gap-2 py-1.5 text-left pointer-coarse:min-h-11"
+            >
               <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />
               {s.row && !s.row.sameAs ? <ScoreBadge score={s.row.overall} /> : null}
               <span className="truncate text-sm font-semibold text-fg">{s.label}</span>
@@ -149,8 +189,16 @@ function GroupSection<T extends OverviewScreen>({
     )
   }
   return (
-    <details className="text-sm" open={open} onToggle={(e) => onToggle((e.target as HTMLDetailsElement).open)}>
-      <summary className="inline-flex min-h-8 cursor-pointer items-center max-sm:min-h-10">{heading}</summary>
+    <details className="text-sm" open={open}>
+      <summary
+        className="inline-flex min-h-8 cursor-pointer items-center max-sm:min-h-10"
+        onClick={(e) => {
+          e.preventDefault()
+          onChoose()
+        }}
+      >
+        {heading}
+      </summary>
       <div className="mt-2">{body}</div>
     </details>
   )
