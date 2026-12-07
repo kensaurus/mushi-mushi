@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HABIT_EVENTS, MUSHI_EVENTS, isValidEventName } from './analytics-taxonomy';
 import { CONSOLE_EVENTS } from './console-events';
 import * as SDK from './index';
@@ -63,7 +65,8 @@ describe('starting point (ADR 0128)', () => {
   // Console-only events stay out of the SDK entry: apps that install the SDK don't carry them.
   it('is not in the SDK entry: not in MUSHI_EVENTS, and index.ts never loads console-events', () => {
     expect(Object.prototype.hasOwnProperty.call(MUSHI_EVENTS, 'starting_point_chosen')).toBe(false);
-    const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const index = readFileSync(path.join(dir, 'index.ts'), 'utf8');
     expect(index).not.toMatch(/console-events/);
     expect(Object.keys(SDK)).not.toContain('CONSOLE_EVENTS');
     expect(Object.keys(SDK.MUSHI_EVENTS)).not.toContain('starting_point_chosen');

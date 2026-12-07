@@ -70,7 +70,6 @@ export const MUSHI_EVENTS = {
   upgrade_clicked: { surface: 'console', required: ['plan'] },
   test_report_sent: { surface: 'console', required: ['project_id'] },
   diagnosis_viewed: { surface: 'console', required: ['report_id', 'project_id', 'surface'] },
-  // starting_point_chosen lives in console-events.ts: console-only, kept out of the SDK entry.
   // ── Server-emitted (edge functions) ──────────────────────────────────────
   project_created: { surface: 'server', required: ['project_id'] },
   key_minted: { surface: 'server', required: ['project_id'] },
