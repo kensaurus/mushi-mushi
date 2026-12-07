@@ -59,7 +59,7 @@ export const DUE = 'r13'
  */
 export const LAYOUT = new Map([
   // Screens is restructured by Cursor run R4, dispatched after r13 deploys (lead, 2026-12-07).
-  ['/screens', { vp1440: 3.3, vp390: 10.2, wave: 'r14', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
+  ['/screens', { vp1440: 3, vp390: 8.3, wave: 'r14', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
 ])
 
 /**

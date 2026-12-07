@@ -380,133 +380,88 @@
       "label": "Changelog",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/changelog",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/circle/new",
       "label": "Circle New",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/circle/new",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/direct",
       "label": "Direct",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/direct",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/frame",
       "label": "Frame",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/frame",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/mushi-reports",
       "label": "Mushi Reports",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/mushi-reports",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/onboarding",
       "label": "Onboarding",
       "status": "blocked",
-      "note": null,
-      "budgetLeft": true,
+      "note": "Looks like the launch screen.",
+      "budgetLeft": false,
       "facts": {
        "key": "/onboarding",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
+       "text": "",
+       "controls": []
       },
       "shots": [
        "launch/settled.png"
-      ]
+      ],
+      "notReached": false,
+      "looksLikeHome": true,
+      "deepLink": null,
+      "shotHash": "aaaaaaaaaaaaaaaa"
      },
      {
       "key": "/open",
       "label": "Open",
       "status": "blocked",
-      "note": null,
-      "budgetLeft": true,
+      "note": "Looks like the launch screen.",
+      "budgetLeft": false,
       "facts": {
        "key": "/open",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
+       "text": "",
+       "controls": []
       },
       "shots": [
        "launch/settled.png"
-      ]
+      ],
+      "notReached": false,
+      "looksLikeHome": true,
+      "deepLink": null,
+      "shotHash": "aaaaaaaaaaaaaaaa"
      },
      {
       "key": "/pair",
@@ -907,7 +862,9 @@
      "serious": 18,
      "other": 40,
      "manyScreens": 11,
-     "contradictions": 9
+     "contradictions": 9,
+     "notReached": 5,
+     "looksLikeHome": 2
     },
     "compare": null,
     "oldRule": false,
