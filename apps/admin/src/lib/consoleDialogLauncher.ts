@@ -35,7 +35,7 @@ function isShown(el: Element): boolean {
 }
 
 /** True when a modal dialog is open on screen, not merely left in the document. */
-export function consoleModalOpen(root: ParentNode = document): boolean {
+function consoleModalOpen(root: ParentNode = document): boolean {
   try {
     for (const el of root.querySelectorAll(CANDIDATES)) {
       if (isShown(el)) return true
