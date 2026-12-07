@@ -154,10 +154,16 @@ export interface GuardPrFile {
   changes?: number | null
 }
 
-/** One assertion line, comparable across re-indenting: its code with every whitespace removed. */
+/**
+ * One assertion line, comparable across re-indenting. Whether it is an assertion is the shared rule
+ * (`code()`, which may blank quoted strings so a fixture's text never reads as code). Its identity keeps
+ * the strings: an expected value is what a guard checks, so `toBe("kept")` → `toBe("")` is a change.
+ */
 function assertionKey(line: string): string | null {
-  const c = code(line)
-  return ASSERTION.test(c) ? c.replace(/\s+/g, '') : null
+  if (!ASSERTION.test(code(line))) return null
+  const t = line.trim()
+  if (t.startsWith('//') || t.startsWith('#') || t.startsWith('*') || t.startsWith('/*')) return null
+  return line.replace(/\s\/\/.*$/, '').replace(/\s+/g, '')
 }
 
 /**
