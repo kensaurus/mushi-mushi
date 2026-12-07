@@ -33,6 +33,8 @@ interface ConfirmDialogProps {
   backLabel?: string
   /** Extra controls between the body and the buttons (e.g. a choice to confirm with). */
   children?: React.ReactNode
+  /** Nothing to confirm (a viewer): only the cancel button, labelled cancelLabel. */
+  hideConfirm?: boolean
 }
 
 export function ConfirmDialog({
@@ -49,6 +51,7 @@ export function ConfirmDialog({
   onBack,
   backLabel = 'Back',
   children,
+  hideConfirm = false,
 }: ConfirmDialogProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null)
 
@@ -66,15 +69,17 @@ export function ConfirmDialog({
         <Btn variant="ghost" onClick={onCancel} disabled={loading}>
           {cancelLabel}
         </Btn>
-        <Btn
-          data-primary
-          variant={tone === 'danger' ? 'destructive' : 'primary'}
-          onClick={() => void onConfirm()}
-          loading={loading}
-          disabled={confirmDisabled}
-        >
-          {confirmLabel}
-        </Btn>
+        {hideConfirm ? null : (
+          <Btn
+            data-primary
+            variant={tone === 'danger' ? 'destructive' : 'primary'}
+            onClick={() => void onConfirm()}
+            loading={loading}
+            disabled={confirmDisabled}
+          >
+            {confirmLabel}
+          </Btn>
+        )}
       </div>
     </DialogShell>
   )

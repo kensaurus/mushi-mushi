@@ -49,6 +49,31 @@ it('ticks two accounts and saves them', async () => {
 it('a failed read can save nothing', async () => {
   apiFetch.mockResolvedValue({ ok: false, error: { message: 'down' } })
   await click(document.querySelector('[data-testid="cursor-turns-open"]')!)
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe('down')
+  expect(document.querySelector('[role="alert"] p')?.textContent).toBe('down')
   expect(save().disabled).toBe(true)
+})
+
+it('Save stays off until the ticks change, and each row is a 44 px touch target', async () => {
+  apiFetch.mockResolvedValue({ ok: true, data: { can_change: true, accounts: ['A', 'B'].map((id) => ({ id, label: id, on: true, can_tick: true })) } })
+  await click(document.querySelector('[data-testid="cursor-turns-open"]')!)
+  expect(save().disabled).toBe(true)
+  expect(boxes()[0].closest('label')!.className).toContain('pointer-coarse:min-h-11')
+  await click(boxes()[0])
+  await click(boxes()[1])
+  expect(save().disabled).toBe(false)
+})
+
+it('a viewer gets only Close', async () => {
+  apiFetch.mockResolvedValue({ ok: true, data: { can_change: false, accounts: ['A', 'B'].map((id) => ({ id, label: id, on: false, can_tick: false })) } })
+  await click(document.querySelector('[data-testid="cursor-turns-open"]')!)
+  expect([...document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')].map((b) => b.textContent?.trim()).filter((t) => t !== '×' && t)).toEqual(['Close'])
+})
+
+it('a failed read offers Try again', async () => {
+  apiFetch.mockResolvedValueOnce({ ok: false, error: { message: 'down' } })
+  await click(document.querySelector('[data-testid="cursor-turns-open"]')!)
+  const retry = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')!
+  await click(retry)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(boxes()).toHaveLength(3)
 })

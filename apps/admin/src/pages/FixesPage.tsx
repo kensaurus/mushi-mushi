@@ -1290,6 +1290,7 @@ export function FixesPage() {
               value={retryRequest.agent}
               onChange={(e) => setRetryRequest({ ...retryRequest, agent: e.target.value as RetryAgent })}
               aria-label="Agent for the retry"
+              data-autofocus
             >
               {RETRY_AGENT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
