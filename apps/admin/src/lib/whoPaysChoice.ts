@@ -29,8 +29,3 @@ export function whoPaysOptions(accounts: readonly WhoPaysAccount[]): Array<{ val
     .sort((a, b) => (b.remaining ?? -1) - (a.remaining ?? -1) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
     .map((a) => ({ value: a.id, label: a.remaining == null ? a.label : `${a.label} · ${a.remaining}% left` }))
 }
-
-/** The account the dialog selects until the person picks another. */
-export function defaultPayerId(accounts: readonly WhoPaysAccount[]): string | null {
-  return whoPaysOptions(accounts)[0]?.value ?? null
-}
