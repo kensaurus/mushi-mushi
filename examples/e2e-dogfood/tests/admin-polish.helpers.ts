@@ -18,6 +18,7 @@
  * the spec is marked skipped, not failed.
  */
 
+import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Page, Route } from '@playwright/test'
 import { takeToken } from './live-guard'
 
@@ -57,6 +58,30 @@ const SUPABASE_URL = (process.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '')
 const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
 /** The project the specs open. Override with MUSHI_E2E_PROJECT_ID. */
 export const E2E_PROJECT_ID = process.env.MUSHI_E2E_PROJECT_ID || '67a6453c-375d-41d7-833a-b33471159442'
+
+function adminDotEnv(): Record<string, string> {
+  const out: Record<string, string> = {}
+  try {
+    const raw = readFileSync(new URL('../../../apps/admin/.env', import.meta.url), 'utf8')
+    for (const line of raw.split('\n')) {
+      const t = line.replace(/\r$/, '').trim()
+      const eq = t.indexOf('=')
+      if (!t || t.startsWith('#') || eq <= 0) continue
+      out[t.slice(0, eq)] = t.slice(eq + 1).replace(/^["']|["']$/g, '')
+    }
+  } catch {
+    // No admin .env: the shell env is the only source.
+  }
+  return out
+}
+
+/** True when the console build is configured to dogfood the bug widget. */
+export function mushiSelfConfigured(): boolean {
+  const file = adminDotEnv()
+  const id = process.env.VITE_MUSHI_SELF_PROJECT_ID || file.VITE_MUSHI_SELF_PROJECT_ID
+  const key = process.env.VITE_MUSHI_SELF_API_KEY || file.VITE_MUSHI_SELF_API_KEY
+  return Boolean(id && key)
+}
 
 /** Single reason string fed to `test.skip()` so operators know what to set. */
 export function shouldSkipAdminUi(): string | null {

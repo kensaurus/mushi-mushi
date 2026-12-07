@@ -11,6 +11,7 @@
  */
 
 import { readFileSync } from 'node:fs'
+import { CONSOLE_MODAL_SELECTOR } from './consoleDialogLauncher'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -85,7 +86,7 @@ describe('mushi-self', () => {
         analytics: { surface: 'console', idleTimeoutMs: 30 * 60_000 },
         widget: expect.objectContaining({
           trigger: 'auto',
-          hideOnSelector: '[aria-modal="true"], dialog[open]',
+          hideOnSelector: 'html[data-mushi-console-modal]',
         }),
       }),
     )
@@ -108,7 +109,7 @@ describe('mushi-self', () => {
       expect.objectContaining({
         widget: expect.objectContaining({
           trigger: 'auto',
-          hideOnSelector: '[aria-modal="true"], dialog[open]',
+          hideOnSelector: CONSOLE_MODAL_SELECTOR,
         }),
       }),
     )
@@ -121,6 +122,9 @@ describe('mushi-self', () => {
     const dialog = document.createElement('div')
     dialog.setAttribute('role', 'dialog')
     dialog.setAttribute('aria-modal', 'true')
+    const wrap = document.createElement('div')
+    const native = document.createElement('dialog')
+    native.setAttribute('aria-modal', 'true')
     try {
       document.body.appendChild(help)
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -128,12 +132,40 @@ describe('mushi-self', () => {
       help.remove()
 
       document.body.appendChild(dialog)
-      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalled())
-      dialog.remove()
-      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalled())
+      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalledTimes(1))
+      expect(document.querySelector(CONSOLE_MODAL_SELECTOR)).not.toBeNull()
+
+      // Closed, still mounted, aria-modal left set. The launcher comes back.
+      dialog.hidden = true
+      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalledTimes(1))
+      expect(dialog.isConnected).toBe(true)
+      expect(dialog.getAttribute('aria-modal')).toBe('true')
+      expect(document.querySelector(CONSOLE_MODAL_SELECTOR)).toBeNull()
+
+      dialog.hidden = false
+      wrap.appendChild(dialog)
+      document.body.appendChild(wrap)
+      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalledTimes(2))
+      wrap.hidden = true
+      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalledTimes(2))
+      expect(document.querySelector(CONSOLE_MODAL_SELECTOR)).toBeNull()
+
+      document.body.appendChild(native)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(web.instance.hide).toHaveBeenCalledTimes(2)
+      native.open = true
+      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalledTimes(3))
+      native.open = false
+      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalledTimes(3))
+      expect(native.isConnected).toBe(true)
+      expect(native.getAttribute('aria-modal')).toBe('true')
+      expect(document.querySelector(CONSOLE_MODAL_SELECTOR)).toBeNull()
     } finally {
       help.remove()
+      wrap.remove()
       dialog.remove()
+      native.remove()
+      document.documentElement.removeAttribute('data-mushi-console-modal')
     }
   })
 
