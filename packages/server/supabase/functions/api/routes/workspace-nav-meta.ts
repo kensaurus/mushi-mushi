@@ -426,6 +426,12 @@ export function registerWorkspaceNavMetaRoutes(
     // fan-out to what the caller renders (the Quick and Beginner sidebars
     // show ~10 badges, not 45); no `slices` param means every slice, which
     // keeps older console builds working.
+    const lean = include.has('sidebar')
+    // At the sidebar's price, these three read only the numbers their badges show (MB-089).
+    const statsPath = (path: string) => (lean ? `${path}?counts=1` : path)
+    const DASHBOARD = statsPath('/v1/admin/dashboard/stats')
+    const FIXES = statsPath('/v1/admin/fixes/stats')
+    const SETTINGS = statsPath('/v1/admin/settings/stats')
     const sliceRoutes: Array<[NavMetaSliceKey, string | null]> = [
       ['contentQuality', '/v1/admin/content-quality/stats'],
       ['codeHealth', '/v1/admin/code-health/stats'],
@@ -441,18 +447,18 @@ export function registerWorkspaceNavMetaRoutes(
       ['intelligence', '/v1/admin/intelligence/stats'],
       ['releases', '/v1/admin/releases/stats'],
       ['fullstackAudit', '/v1/admin/fullstack-audit/stats'],
-      ['dashboard', '/v1/admin/dashboard/stats'],
+      ['dashboard', DASHBOARD],
       ['explore', '/v1/admin/explore/stats'],
       ['promptLab', '/v1/admin/prompt-lab/stats'],
       ['research', '/v1/admin/research/stats'],
       ['graph', '/v1/admin/graph/stats'],
       ['inventory', '/v1/admin/inventory/stats'],
       ['health', '/v1/admin/health/stats'],
-      ['fixes', '/v1/admin/fixes/stats'],
+      ['fixes', FIXES],
       ['repo', '/v1/admin/repo/stats'],
       ['mcp', '/v1/admin/mcp/stats'],
       ['marketplace', '/v1/admin/marketplace/stats'],
-      ['settings', '/v1/admin/settings/stats'],
+      ['settings', SETTINGS],
       ['sso', '/v1/admin/sso/stats'],
       ['compliance', '/v1/admin/compliance/stats'],
       ['storage', '/v1/admin/storage/stats'],
@@ -473,7 +479,6 @@ export function registerWorkspaceNavMetaRoutes(
 
     // Sidebar per-item counters, answered by the same routes the console
     // used to call one by one.
-    const lean = include.has('sidebar')
     const withCounts = lean || include.has('counts')
     const countPaths = {
       fixesSummary: '/v1/admin/fixes/summary',
@@ -637,7 +642,7 @@ export function registerWorkspaceNavMetaRoutes(
         'lastRunAt',
         'topPriority',
       ]),
-      dashboard: pick(byPath['/v1/admin/dashboard/stats'], [
+      dashboard: pick(byPath[DASHBOARD], [
         'openBacklog',
         'fixesFailed',
         'fixesInProgress',
@@ -694,7 +699,7 @@ export function registerWorkspaceNavMetaRoutes(
         'staleHours',
         'topPriority',
       ]),
-      fixes: pick(byPath['/v1/admin/fixes/stats'], [
+      fixes: pick(byPath[FIXES], [
         'failed',
         'inProgress',
         'specWarnings',
@@ -716,7 +721,7 @@ export function registerWorkspaceNavMetaRoutes(
         'deliveriesFailed',
         'topPriority',
       ]),
-      settings: pick(byPath['/v1/admin/settings/stats'], [
+      settings: pick(byPath[SETTINGS], [
         'byokKeysFailing',
         'byokKeysNeedingAction',
         'byokKeysUntested',

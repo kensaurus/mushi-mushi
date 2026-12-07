@@ -8,7 +8,7 @@
     "GET /v1/org": 1,
     "GET /v1/admin/privacy-status": 5,
     "GET /v1/admin/repo/activity": 3,
-    "GET /v1/admin/workspace/nav-meta": 46,
+    "GET /v1/admin/workspace/nav-meta": 34,
     "GET /v1/admin/billing": 19
   },
   "pages": {
@@ -16,9 +16,9 @@
   },
   "navigation": {
     "batch": 60,
-    "navMeta": 46,
+    "navMeta": 34,
     "activity": 3,
-    "shell": 109,
-    "withHome": 152
+    "shell": 97,
+    "withHome": 140
   }
 }

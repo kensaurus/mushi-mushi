@@ -214,6 +214,42 @@ describe('console shell: reads per call (MB-089 budget)', () => {
   })
 })
 
+describe('the sidebar badges read only their numbers (MB-089)', () => {
+  type Slices = Record<'dashboard' | 'fixes' | 'settings', Record<string, unknown>>
+  const navOf = (text: string) => (JSON.parse(text) as { data: { slices: Slices; timingsMs: Record<string, number>; failedSlices: unknown[] } }).data
+  /** What each badge reads (extendedNavMeta.ts dashboardNavBadge, fixesStatsNavBadge, settingsNavBadge; useNavCounts healthIssues). */
+  const badgeFields = (s: Slices) => ({
+    dashboard: { openBacklog: s.dashboard.openBacklog, integrationIssues: s.dashboard.integrationIssues, backlogFirst: s.dashboard.topPriority === 'backlog' },
+    fixes: { failed: s.fixes.failed, inProgress: s.fixes.inProgress, specWarnings: s.fixes.specWarnings },
+    settings: Object.fromEntries(['byokKeysFailing', 'byokKeysNeedingAction', 'byokKeysUntested', 'byokKeysExpiring', 'byokKeysConfigured', 'slackConfigured', 'githubRepoConfigured'].map((k) => [k, s.settings[k]])),
+  })
+
+  for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    for (const setupDone of [false, true]) {
+      it(`${role}, setup ${setupDone ? 'done' : 'not done'}: count-only reads give the same badges as the full stats`, async () => {
+        ;(db.tables.organization_members as Array<{ role: string }>)[0].role = role
+        if (setupDone) (db.tables.project_api_keys as Array<Record<string, unknown>>)[0].last_seen_at = '2026-12-06T00:00:00Z'
+        const lean = navOf((await warmReadsFor(NAV_META_URL)).text)
+        const full = navOf((await warmReadsFor(NAV_META_URL.replace('%2Csidebar', ''))).text)
+        expect([lean.failedSlices, full.failedSlices]).toEqual([[], []])
+        expect(badgeFields(lean.slices)).toEqual(badgeFields(full.slices))
+        expect(Object.keys(lean.timingsMs).filter((p) => /\/(dashboard|fixes|settings)\/stats/.test(p)).sort()).toEqual([
+          '/v1/admin/dashboard/stats?counts=1', '/v1/admin/fixes/stats?counts=1', '/v1/admin/settings/stats?counts=1',
+        ])
+      })
+    }
+  }
+
+  it('a person with no access to the app gets no numbers', async () => {
+    access = []
+    db.tables.organization_members = []
+    db.tables.project_members = []
+    for (const p of db.tables.projects as Array<{ owner_id: string }>) p.owner_id = 'someone-else'
+    const lean = navOf((await warmReadsFor(NAV_META_URL)).text)
+    expect([lean.slices.dashboard?.openBacklog ?? 0, lean.slices.fixes?.failed ?? 0, lean.slices.settings?.byokKeysConfigured ?? 0]).toEqual([0, 0, 0])
+  })
+})
+
 describe('GET /v1/admin/workspace/shell', () => {
   for (const role of ['owner', 'admin', 'member', 'viewer']) {
     it(`${role}: each line is exactly the separate call's answer`, async () => {
