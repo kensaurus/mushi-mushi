@@ -82,9 +82,29 @@ beforeAll(async () => {
   repo.registerQueryFixesRepoRoutes(app as never)
 })
 
+/**
+ * The batch RPCs the shell paths call, answered as production answers them: console_project_counts
+ * (20261016100100) and project_latest_reports (20261130120000) are live, so a load sends one call
+ * each, not the per-project head counts and reads they fall back to on a database without them.
+ */
+function liveRpc(fn: string, args: Record<string, unknown>): unknown {
+  const ids = (args.p_project_ids as string[] | undefined) ?? []
+  if (fn === 'mushi_accessible_project_ids') return [P1, P2]
+  if (fn === 'console_project_counts') {
+    return ids.map((pid) => ({ project_id: pid, report_count: 0, fix_count: 0, merged_fix_count: 0, indexed_file_count: 0 }))
+  }
+  if (fn === 'project_latest_reports') {
+    return ids.map((pid) => ({ project_id: pid, last_report_at: null, stamped_at: null, sdk_package: null, sdk_version: null }))
+  }
+  return null
+}
+
+let rpcMode: 'live' | 'none' = 'live'
+
 beforeEach(() => {
+  rpcMode = 'live'
   db = makeFakeDb(seed(), {
-    rpc: (fn) => (fn === 'mushi_accessible_project_ids' ? [P1, P2] : null),
+    rpc: (fn, args) => (rpcMode === 'live' ? liveRpc(fn, args) : fn === 'mushi_accessible_project_ids' ? [P1, P2] : null),
   })
   state.db = db
 })
@@ -117,11 +137,22 @@ describe('console shell: reads per hard navigation (MB-089 budget)', () => {
     })
   }
 
+  it('without the batch RPCs (a database before 20261016100100) the fallbacks cost more but still answer', async () => {
+    rpcMode = 'none'
+    const projects = await readsFor(SHELL_PATHS.projects)
+    const setup = await readsFor(SHELL_PATHS.setup)
+    expect([projects.status, setup.status]).toEqual([200, 200])
+    // Per-project head counts and latest-report reads (2 apps here): 12 more on /projects, at least
+    // 7 more on /setup (a cached release-flag read may already be warm).
+    expect(projects.reads).toBe(SHELL_READS.projects + 12)
+    expect(setup.reads).toBeGreaterThanOrEqual(SHELL_READS.setup + 7)
+  })
+
   it('records the totals against the goal', () => {
     const shell = Object.values(SHELL_READS).reduce((a, b) => a + b, 0) + NAV_META_READS_RECORDED
     const withHome = shell + HOME_READS
     // A ratchet: lower these with the cuts in the MB-089 plan; never raise them to pass.
     // The goal (<= 60, shell + page) is recorded, not asserted, until the cuts land.
-    expect({ shell, withHome, goal: READ_BUDGET_GOAL }).toEqual({ shell: 99, withHome: 143, goal: 60 })
+    expect({ shell, withHome, goal: READ_BUDGET_GOAL }).toEqual({ shell: 79, withHome: 123, goal: 60 })
   })
 })

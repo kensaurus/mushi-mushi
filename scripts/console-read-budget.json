@@ -1,9 +1,9 @@
 {
-  "$comment": "MB-089: PostgREST reads (db.from + db.rpc) per console API path, one call on the test seed. Measured in packages/server/src/__tests__/shell-read-budget.test.ts and project-home-routes.test.ts; nav-meta is from the 2026-11-29 request logs. Goal: <= 60 per hard navigation, shell + page (not yet met). scripts/console-read-budget.mjs turns a page's API calls into database reads.",
+  "$comment": "MB-089: PostgREST reads (db.from + db.rpc) per console API path, one call on the test seed, with the live batch RPCs (console_project_counts, project_latest_reports) answered as production answers them. Measured in packages/server/src/__tests__/shell-read-budget.test.ts and project-home-routes.test.ts; nav-meta is from the 2026-11-29 request logs. Goal: <= 60 per hard navigation, shell + page (not yet met). scripts/console-read-budget.mjs turns a page's API calls into database reads.",
   "goal": 60,
   "shell": {
-    "GET /v1/admin/projects": 35,
-    "GET /v1/admin/setup": 23,
+    "GET /v1/admin/projects": 23,
+    "GET /v1/admin/setup": 15,
     "GET /v1/admin/entitlements": 6,
     "GET /v1/org": 1,
     "GET /v1/admin/repo/activity": 4,
@@ -12,5 +12,7 @@
   "pages": {
     "GET /v1/admin/projects/:id/home": 44
   },
-  "recorded": ["GET /v1/admin/workspace/nav-meta"]
+  "recorded": [
+    "GET /v1/admin/workspace/nav-meta"
+  ]
 }
