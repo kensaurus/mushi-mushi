@@ -23,7 +23,7 @@ const base = read('styles/base-and-density.css')
 const dark = tokens(read('styles/theme-tokens.css'), '@theme {')
 const THEMES = {
   dark,
-  light: new Map([...dark, ...tokens(base, 'html[data-theme="light"] {\n  --color-surface-root')]),
+  light: new Map([...dark, ...tokens(base, 'html[data-theme="light"] {')]),
   'high-contrast': new Map([...dark, ...tokens(base, 'html[data-theme="high-contrast"] {')]),
 }
 
