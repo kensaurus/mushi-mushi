@@ -279,21 +279,30 @@ describe('shipScanMergedPr', () => {
   })
 
   // SBC 2957ac2e / d3b01d56 (2026-12-05): fix #1403 closed, a person rewrote it in #1423 whose body lists
-  // the report, or the report records it was folded into #1423. Neither commit nor content matches.
-  describe('a merged PR that names the report on purpose ships it, even with the fix rewritten', () => {
+  // the report, or the report records it was folded into #1423. From 12-05 that shipped it with no content
+  // check. R11 (lead, 2026-12-07): named on purpose ships it only with 90% of its lines; a rewrite waits.
+  describe('a merged PR that names the report on purpose ships it with its content, never without', () => {
     const RID = '2957ac2e-0000-4000-8000-000000000001'
+    const FIX3 = ['const session = openUpload(file)', 'await session.send(chunk)', 'return session.close()']
+    const REWRITE = ['const s = uploads.start(file)', 'await s.push(chunk)', 'return s.finish()']
+    const files = (ls: string[]) => [{ filename: 'src/upload.ts', patch: ['@@ -1 +1,4 @@', ...ls.map((l) => `+${l}`)].join('\n') }]
     const closedFix = { ...ATTEMPT, id: 'fa-1403', report_id: RID, commit_sha: 'c'.repeat(40), pr_url: `https://github.com/${REPO}/pull/1403`, pr_number: 1403, created_at: '2026-12-04T09:00:00Z' }
     const batch = (body: string | null) =>
       rawPull(1423, { merged_at: '2026-12-05T07:04:00Z', closed_at: '2026-12-05T07:04:00Z', created_at: '2026-12-05T05:00:00Z', title: 'fix(upload): one upload session per file (#1423)', body, head: { ref: 'fix/upload-session', sha: 'b'.repeat(40) } })
+    let batchLines = FIX3
     const gh = () =>
       new ShipGithub((async (url: string) => {
         const u = new URL(url)
         const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'x-ratelimit-remaining': '4000' } })
         if (u.pathname === `/repos/${REPO}/pulls/1403`) return json(rawPull(1403, { created_at: '2026-12-04T09:00:00Z', closed_at: '2026-12-05T06:00:00Z' }))
         if (u.pathname === `/repos/${REPO}/pulls/1423/commits`) return json([{ sha: 'b'.repeat(40) }])
-        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+        if (u.pathname === `/repos/${REPO}/pulls/1403/files`) return json(files(FIX3))
+        if (u.pathname === `/repos/${REPO}/pulls/1423/files`) return json(files(batchLines))
         return json({}, 404)
       }) as never, 'ghs_token', 40)
+    beforeEach(() => {
+      batchLines = FIX3
+    })
     const fakeDb = (folded: unknown = null) =>
       createFakeDb((q: FakeQuery) => {
         if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) return { data: [closedFix] }
@@ -307,19 +316,26 @@ describe('shipScanMergedPr', () => {
     const scan = (db: unknown, body: string | null) =>
       shipScanMergedPr(db as never, gh(), { repo: REPO, release: toPullFacts(batch(body))!, projectIds: ['proj-1'], now: new Date('2026-12-05T07:05:00Z'), defaultBranch: 'master' })
 
-    it('a "Mushi report: <id>" line (even beside "replaces #1403") ships it as confirmed, not as-is', async () => {
-      for (const body of [`Real fix for the upload split.\n\nMushi report: ${RID}`, `Replaces #1403.\n\nMushi report: ${RID}`]) {
+    it('a "Mushi report: <id>" line (even beside "replaces #1403") ships it when its lines landed, not as-is', async () => {
+      for (const [body, evidence] of [[`Real fix for the upload split.\n\nMushi report: ${RID}`, 'listed_content'], [`Replaces #1403.\n\nMushi report: ${RID}`, 'confirmed']] as const) {
         const { db, queries } = fakeDb()
         expect(await scan(db, body)).toBe(1)
         expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ merged_via_pr_number: 1423, shipped_as_is: false })
-        expect(findQueries(queries, 'fix_events', 'insert')[0]!.payload).toMatchObject({ label: 'Shipped in #1423', payload: { evidence: 'confirmed' } })
+        expect(findQueries(queries, 'fix_events', 'insert')[0]!.payload).toMatchObject({ label: 'Shipped in #1423', payload: { evidence } })
         expect(findQueries(queries, 'reports', 'update')[0]!.payload).toMatchObject({ status: 'fixed' })
       }
     })
 
-    it('the report recorded as folded into the merged PR ships with it', async () => {
+    it('the report recorded as folded into the merged PR ships with it when its lines landed', async () => {
       const { db } = fakeDb({ pr_number: 1423, pr_url: `https://github.com/${REPO}/pull/1423`, from_pr_number: 1403, at: '2026-12-05T06:00:00Z' })
       expect(await scan(db, 'Upload fixes.')).toBe(1)
+    })
+
+    it('a rewritten fix waits for a person, however it is named', async () => {
+      batchLines = REWRITE
+      expect(await scan(fakeDb().db, `Replaces #1403.\n\nMushi report: ${RID}`)).toBe(0)
+      expect(await scan(fakeDb().db, `Real fix.\n\nMushi report: ${RID}`)).toBe(0)
+      expect(await scan(fakeDb({ pr_number: 1423, pr_url: `https://github.com/${REPO}/pull/1423`, from_pr_number: 1403, at: '2026-12-05T06:00:00Z' }).db, 'Upload fixes.')).toBe(0)
     })
 
     it('a PR that names neither, or a fold into another PR, ships nothing', async () => {
@@ -364,13 +380,20 @@ describe('shipScanMergedPr', () => {
 
   // R11 (2026-12-07): glot #1354, hhtp #421 and yen-yen #683 merged first and their fix PRs closed
   // 2 s to 8 min later. The merged-PR webhook ran before the fold was recorded, so it skipped them,
-  // and the close's own check read neither the recorded fold nor the "Mushi report:" line.
-  describe('the batch merged before the fix PR closed: the close check ships a named fold as confirmed', () => {
+  // and the close's own check never read the recorded fold. It now reads it as naming the batch;
+  // the fix's content still decides (lead, R11).
+  describe('the batch merged before the fix PR closed: the close check reads the recorded fold', () => {
     const RID = '21d9411e-0000-4000-8000-000000000001'
+    const LINES = ['const a = folded(1)', 'const b = folded(2)', 'const c = folded(3)', 'return a + b + c', 'log(a, b)', 'export const FOLDED = true']
+    const files = (ls: string[]) => [{ filename: 'src/fold.ts', patch: ['@@ -1 +1,7 @@', ...ls.map((l) => `+${l}`)].join('\n') }]
+    let batchLines = LINES
+    beforeEach(() => {
+      batchLines = LINES
+    })
     const fold = (n: number) => ({ folded_into: { pr_number: n, pr_url: `https://github.com/${REPO}/pull/${n}`, from_pr_number: 1348, at: '2026-12-04T07:04:10Z' } })
     const closedFix = { ...ATTEMPT, id: 'fa-1348', report_id: RID, commit_sha: 'c'.repeat(40), pr_url: `https://github.com/${REPO}/pull/1348`, pr_number: 1348, created_at: '2026-12-03T09:00:00Z' }
     const batch = (over: Record<string, unknown> = {}) =>
-      rawPull(1354, { merged_at: '2026-12-04T07:04:00Z', closed_at: '2026-12-04T07:04:00Z', title: 'release: batch (#1354)', body: 'Batch of reviewed fixes.', head: { ref: 'release/b', sha: 'b'.repeat(40) }, ...over })
+      rawPull(1354, { merged_at: '2026-12-04T07:04:00Z', closed_at: '2026-12-04T07:04:00Z', title: 'chore: tidy (#1354)', body: 'Reviewed fixes.', head: { ref: 'tidy', sha: 'b'.repeat(40) }, ...over })
     const gh = (b: unknown) =>
       new ShipGithub((async (url: string) => {
         const u = new URL(url)
@@ -380,7 +403,8 @@ describe('shipScanMergedPr', () => {
         if (u.pathname === `${base}/pulls`) return json([b])
         if (u.pathname === `${base}/pulls/1348`) return json(rawPull(1348, { created_at: '2026-12-03T09:00:00Z', closed_at: '2026-12-04T07:04:08Z' }))
         if (u.pathname === `${base}/pulls/1354/commits`) return json([{ sha: 'b'.repeat(40) }])
-        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+        if (u.pathname === `${base}/pulls/1348/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1354/files`) return json(files(batchLines))
         if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
         return json({}, 404)
       }) as never, 'ghs_token', 40)
@@ -395,17 +419,24 @@ describe('shipScanMergedPr', () => {
       })
     const check = (db: unknown, b: unknown) => shipCheckClosedFix(db as never, gh(b), closedFix as never, { now: new Date('2026-12-04T07:05:00Z') })
 
-    it('the report records the merged batch as its fold', async () => {
+    it('the report records the merged batch as its fold, and the fix landed', async () => {
       const { db, queries } = fakeDb(fold(1354))
-      expect(await check(db, batch())).toMatchObject({ promoted: true, match: { evidence: 'confirmed', release: { number: 1354 } } })
+      expect(await check(db, batch())).toMatchObject({ promoted: true, match: { evidence: 'content', release: { number: 1354 } } })
       expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ merged_via_pr_number: 1354, shipped_as_is: false })
     })
 
-    it('the batch body lists the report on a "Mushi report:" line', async () => {
+    it('the batch body lists the report on a "Mushi report:" line, and the fix landed', async () => {
       const { db } = fakeDb({})
-      expect(await check(db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).toMatchObject({ promoted: true, match: { evidence: 'confirmed' } })
+      expect(await check(db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).toMatchObject({ promoted: true, match: { release: { number: 1354 } } })
     })
 
+    it('a reworked fix waits for a person, even in its recorded fold', async () => {
+      batchLines = ['something else entirely', 'and more', 'export const FOLDED = true']
+      expect((await check(fakeDb(fold(1354)).db, batch())).match).toBeNull()
+      expect((await check(fakeDb({}).db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).match).toBeNull()
+    })
+
+    // With every line in the batch: only the naming and the guards decide here.
     it('a fold into another PR, a batch that names nothing, or one merged before the fix opened ships nothing', async () => {
       expect((await check(fakeDb(fold(1499)).db, batch())).match).toBeNull()
       expect((await check(fakeDb({}).db, batch())).match).toBeNull()

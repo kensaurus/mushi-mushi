@@ -29,7 +29,7 @@ import { foldedIntoOf } from './fix-loop-status.ts'
 import { recordMergedHead } from './fix-verify-db.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
-import { fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
+import { CONTENT_ONLY_RATIO, contentOverlap, fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
 import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -120,14 +120,9 @@ export async function findReleaseForClosedFix(
       if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release: r, evidence: 'listed_content', overlap: ov.ratio }
     }
   }
-  // Named on purpose, as the merged-PR webhook reads it (shipScanMergedPr): the report records the
-  // PR as its fold, or the PR body lists the report. It shipped even when the batch rewrote the fix.
-  // This check runs when the fix PR closes, so it catches a batch that merged first (R11: glot
-  // #1354, hhtp #421, yen-yen #683 merged 2 s to 8 min before their fix PRs closed).
-  const named = pool
-    .filter((r) => !isRevertTitle(r.title) && (r.number === recordedFold || listsMushiReport(r.body, fix.reportId)))
-    .sort((a, b) => Date.parse(a.mergedAt ?? '') - Date.parse(b.mergedAt ?? ''))[0]
-  return named ? { release: named, evidence: 'confirmed', overlap: null } : null
+  // A PR named on purpose (the recorded fold, a "Mushi report:" line) still needs the fix's content:
+  // a reworked fix waits for a person ("It shipped in PR #N", linkShippedIn). Lead, R11 2026-12-07.
+  return null
 }
 
 /** Files of a fix read at a merge commit, at most this many. */
@@ -464,14 +459,19 @@ export async function shipScanMergedPr(
       const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt, reportId: a.report_id }
       let match = findShippingRelease(fix, [facts], { defaultBranch: base })
       // 'closed' reads the lines too, but findShippingRelease ships it only at 90% (content), never as listed.
-      if (!match && (ref === 'listed' || ref === 'closed')) {
-        const fixLines = await gh.addedLines(repo, n)
+      let fixLines: AddedLines | null = null
+      if (!match && (ref === 'listed' || ref === 'closed' || confirmed)) {
+        fixLines = await gh.addedLines(repo, n)
         if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
         match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
       }
+      // Named on purpose (recorded fold, "Mushi report:" line) ships it only with its content: 90% of
+      // its lines, however few. A reworked fix waits for a person (lead, R11 2026-12-07; it shipped
+      // with no content check from SBC #1423, 2026-12-05).
       const created = a.created_at ? Date.parse(a.created_at) : NaN
-      if (!match && confirmed && !(Number.isFinite(created) && Date.parse(release.mergedAt) < created)) {
-        match = { release: toMerged(release), evidence: 'confirmed', overlap: null }
+      if (!match && confirmed && fixLines && facts.addedLines && !(Number.isFinite(created) && Date.parse(release.mergedAt) < created)) {
+        const ov = contentOverlap(fixLines, facts.addedLines)
+        if (ov.total > 0 && ov.ratio >= CONTENT_ONLY_RATIO) match = { release: toMerged(release), evidence: 'confirmed', overlap: ov.ratio }
       }
       if (match && (await promoteShippedFix(db, a, match, repo)).promoted) promoted++
     }
