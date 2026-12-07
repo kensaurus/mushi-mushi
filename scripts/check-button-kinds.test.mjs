@@ -23,13 +23,20 @@ test('a Btn needs a kind or an intent of its own', () => {
 <Btn kind="bring" glyph="refresh">Refresh</Btn>
 <Btn intent="fix">Fix</Btn>
 <Btn leadingIcon={<Icon kind="x" />}>Plain</Btn>`
-  assert.deepEqual(scanFile(src), { plain: [3, 6], wrong: [] })
+  assert.deepEqual(scanFile(src), { plain: [3, 6], wrong: [], danger: [] })
 })
 
 test('a link only opens something, and a kind must exist', () => {
   assert.equal(scanFile('<Btn kind="send" to="/fixes">Merge</Btn>').wrong.length, 1)
   assert.equal(scanFile('<Btn kind="merge">Merge</Btn>').wrong.length, 1)
   assert.deepEqual(scanFile('<Btn kind="open" to="/fixes">Open fixes</Btn>').wrong, [])
+})
+
+test('a danger dialog names its confirmKind', () => {
+  assert.deepEqual(scanFile('<ConfirmDialog tone="danger" confirmLabel="Retry 7" />').danger, [1])
+  assert.deepEqual(scanFile("<ConfirmDialog tone={bad ? 'danger' : 'default'} />").danger, [1])
+  assert.deepEqual(scanFile('<ConfirmDialog tone="danger" confirmKind="fix" />').danger, [])
+  assert.deepEqual(scanFile('<ConfirmDialog title="Save?" />').danger, [])
 })
 
 test('a file over its count fails, one under it is only a note, and held screens never fail', () => {

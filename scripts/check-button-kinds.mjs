@@ -5,6 +5,8 @@
  * or an `intent` that already names one. A button that only navigates (`to`, `href`) is `open`:
  * merging, messaging people or spending must never look like opening a page, or the reverse.
  *
+ * A ConfirmDialog with `tone="danger"` names its `confirmKind`: danger is not always a delete.
+ *
  * HELD: screens being rewritten in r14. Anything goes there until their branches land.
  * KNOWN: buttons that are really rows, chips or inline links. A file's count may only go down.
  *
@@ -107,7 +109,8 @@ export function scanFile(source) {
     if (kind !== undefined && !KINDS.includes(kind)) wrong.push(`${line} unknown kind "${kind}"`)
     if (kind && kind !== 'open' && kind !== 'quiet' && /(?:^|\s)(to|href)=/.test(own)) wrong.push(`${line} kind="${kind}" on a link: it only opens something, so kind="open"`)
   }
-  return { plain, wrong }
+  const danger = elements(src, 'ConfirmDialog').filter((e) => /(?:^|\s)tone=(?:"danger"|\{[^]*?'danger')/.test(e.attrs) && !/(?:^|\s)confirmKind=/.test(ownAttrs(e.attrs))).map((e) => lineAt(src, e.start))
+  return { plain, wrong, danger }
 }
 
 export function checkButtonKinds(root, known = KNOWN, held = HELD) {
@@ -117,10 +120,11 @@ export function checkButtonKinds(root, known = KNOWN, held = HELD) {
   let left = 0
   let waiting = 0
   for (const f of files) {
-    const { plain, wrong } = scanFile(read(root, f))
+    const { plain, wrong, danger } = scanFile(read(root, f))
     violations.push(...wrong.map((w) => `${f}:${w}`))
     if (held.some((h) => f.startsWith(SRC + h))) { waiting += plain.length; continue }
     left += plain.length
+    violations.push(...danger.map((l) => `${f}:${l} ConfirmDialog tone="danger" with no confirmKind`))
     const allowed = known.get(f.slice(SRC.length)) ?? 0
     if (plain.length > allowed) violations.push(...plain.map((l) => `${f}:${l} Btn with no kind (${plain.length}, allowed ${allowed})`))
     else if (plain.length < allowed) lower.push(`${f}: ${plain.length} left, KNOWN says ${allowed}`)

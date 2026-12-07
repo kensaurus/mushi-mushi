@@ -1209,7 +1209,7 @@ export function ReportsPage() {
       />
 
       {pendingBulk && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           {...bulkConfirmCopy(pendingBulk, selected.size)}
           tone="danger"
           loading={bulkBusy}

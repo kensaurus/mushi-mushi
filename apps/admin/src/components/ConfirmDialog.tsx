@@ -34,7 +34,8 @@ interface ConfirmDialogProps {
   backLabel?: string
   /**
    * What kind of action the confirm is (lib/buttonKind.ts): `send` for a merge or a message,
-   * `run` or `fix` when it starts paid work. `tone="danger"` is `destructive` unless this says otherwise.
+   * `run` or `fix` when it starts paid work, `destructive` only when it removes or stops something.
+   * Required with `tone="danger"` (check:button-kinds): "Retry 7" once showed a bin.
    */
   confirmKind?: ButtonKind
   /** Extra controls between the body and the buttons (e.g. a choice to confirm with). */
@@ -79,7 +80,7 @@ export function ConfirmDialog({
         {hideConfirm ? null : (
           <Btn
             data-primary
-            kind={confirmKind ?? (tone === 'danger' ? 'destructive' : undefined)}
+            kind={confirmKind}
             variant={tone === 'danger' || confirmKind === 'destructive' ? 'destructive' : 'primary'}
             onClick={() => void onConfirm()}
             loading={loading}

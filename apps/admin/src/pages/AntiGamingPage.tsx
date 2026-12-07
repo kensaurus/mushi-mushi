@@ -850,7 +850,7 @@ export function AntiGamingPage() {
       )}
 
       {unflagTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title="Unflag this device?"
           body="Its reports will count normally again and it can earn rewards. This also clears its cross-account flag. Only unflag after checking it was a false alarm (shared office network, a test account)."
           confirmLabel="Unflag device"
