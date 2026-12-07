@@ -12,9 +12,9 @@
  * Two kinds of match (Mushi's review of #1415): CONFIRMED is the home picture
  * (within 2 bits) and the same captured words; PICTURE is the home picture where
  * a side read no words. A confirmed miss is never scored as its page, and a
- * score it was given before is cleared. A picture-only match sets aside only a
- * screen with no score: a score already given stays, since the picture alone
- * does not prove where the capture landed.
+ * score it was given before is cleared. A picture-only match is a POSSIBLE miss:
+ * a score already given stays, and a screen with none "looks like the launch
+ * screen". It waits, with no link claimed, until a person presses Score it anyway.
  *
  * The link shown is the one the capture recorded (facts.link). Without it no
  * link is shown: a route or a screen key is not the link that was tried.
@@ -95,10 +95,13 @@ export function deepLinkOf(facts: unknown, _key?: string): string | null {
 }
 
 /** Pure: the deep link in a missed-screen note, or null when the note is something else. */
-export function deepLinkFromNote(note: string | null | undefined): string | null {
+function deepLinkFromNote(note: string | null | undefined): string | null {
   if (!note?.startsWith(NOT_REACHED_NOTE)) return null
   return note.slice(NOT_REACHED_NOTE.length).trim().slice(0, 300) || null
 }
+
+/** The note of a possible miss: home's picture, with no words to compare. It names no link. */
+export const LOOKS_LIKE_HOME_NOTE = 'Looks like the launch screen.'
 
 /** Pure: the note stored on a screen the capture did not reach, with its link when one was recorded. */
 export function notReachedNote(deepLink: string | null): string {
@@ -106,7 +109,7 @@ export function notReachedNote(deepLink: string | null): string {
 }
 
 /** Pure: a page note that says the capture did not reach the screen, with or without a link. */
-export function isNotReachedNote(note: string | null | undefined): boolean {
+function isNotReachedNote(note: string | null | undefined): boolean {
   return !!note?.startsWith("Didn't reach this screen")
 }
 
@@ -154,21 +157,21 @@ export function captureMatch(a: ShotPage, b: ShotPage): 'confirmed' | 'picture' 
 }
 
 
-const PHONE_PLATFORMS = new Set(['ios', 'android', 'flutter', 'react_native', 'capacitor'])
+const PICTURE_PLATFORMS = new Set(['', 'ios', 'android', 'flutter', 'react_native', 'capacitor', 'web', 'other'])
 
 /**
  * Pure: this check's pictures may be compared with its home screen.
  * The CLI link walk uploads with `--platform android`
  * (packages/cli/src/worker/capture.ts). A folder upload must pass
- * `--platform` (packages/ux/src/cli.ts). A row with no platform is an
+ * `--platform` (packages/ux/src/cli.ts); 'web' and 'other' folders count too,
+ * since different words always keep a screen. A row with no platform is an
  * older phone capture. A website check has a start address. A branch
- * capture is a fix's before and after, not a phone walk.
+ * capture is a fix's before and after, not a walk of the app.
  */
 export function comparesPictures(run: { start_url?: string | null; platform?: string | null; current_progress?: unknown }): boolean {
   if (run.start_url) return false
   if (((run.current_progress ?? null) as { kind?: unknown } | null)?.kind === 'branch_capture') return false
-  const platform = (run.platform ?? '').trim()
-  return platform === '' || PHONE_PLATFORMS.has(platform)
+  return PICTURE_PLATFORMS.has((run.platform ?? '').trim())
 }
 
 function mark(out: Map<string, MissedScreen>, page: ShotPage, shown: string, confirmed: boolean): void {
@@ -186,7 +189,8 @@ export function missedScreens(pages: readonly ShotPage[]): MissedScreen[] {
   const home = pages.find((p) => isHomeScreen(p.key, p.label) && !!normalizeShot(p.shotHash))
   if (!home) return []
   for (const p of pages) {
-    if (p.key === home.key) continue
+    // Another address of home ("/home" beside "/") is home, not a miss.
+    if (p.key === home.key || isHomeScreen(p.key, p.label)) continue
     const m = captureMatch(p, home)
     if (m) mark(missed, p, home.label, m === 'confirmed')
   }
@@ -205,4 +209,43 @@ export function shotPageFromRow(row: { path: string; label?: string | null; capt
     text: typeof facts.text === 'string' ? facts.text : null,
     controls: Array.isArray(facts.controls) ? facts.controls.filter((c): c is string => typeof c === 'string') : null,
   }
+}
+
+/** A stored page row, as classifyMisses reads it. */
+interface StoredPage {
+  path: string
+  label?: string | null
+  capture_hash?: string | null
+  thumbs?: unknown
+  facts?: unknown
+  score?: number | null
+  note?: string | null
+}
+
+/**
+ * Pure: the check's screens that are set aside, by path. `confirmed` is "Didn't reach";
+ * otherwise it only looks like the launch screen and a person may score it anyway. The one
+ * place that decides, for the page read, the settle and Score the rest. A possible miss
+ * never replaces a score, nor a capture's own "Not checked: why".
+ */
+export function classifyMisses(rows: readonly StoredPage[]): Map<string, MissedScreen> {
+  const out = new Map<string, MissedScreen>()
+  const byPath = new Map(rows.map((r) => [r.path, r]))
+  for (const m of missedScreens(rows.map((r) => shotPageFromRow(r)))) {
+    const row = byPath.get(m.key)
+    if (m.confirmed) out.set(m.key, m)
+    else if (row?.score == null && !row?.note?.startsWith('Not checked')) out.set(m.key, { ...m, deepLink: null })
+  }
+  // A note saved by the upload or the score route stands when no hash is stored to compare.
+  for (const r of rows) {
+    if (r.score != null || out.has(r.path)) continue
+    if (isNotReachedNote(r.note)) out.set(r.path, { key: r.path, shown: '', deepLink: deepLinkFromNote(r.note), confirmed: true })
+    else if (r.note === LOOKS_LIKE_HOME_NOTE) out.set(r.path, { key: r.path, shown: '', deepLink: null, confirmed: false })
+  }
+  return out
+}
+
+/** Pure: the note a set-aside screen is stored with. */
+export function missNote(m: MissedScreen): string {
+  return m.confirmed ? notReachedNote(m.deepLink) : LOOKS_LIKE_HOME_NOTE
 }

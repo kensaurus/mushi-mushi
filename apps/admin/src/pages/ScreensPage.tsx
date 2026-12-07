@@ -53,7 +53,7 @@ import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCa
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
-import { ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
+import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
@@ -204,6 +204,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         url: data.shots?.[key] ?? null,
         row: missed != null ? null : row,
         notReached: missed,
+        looksLikeHome: missed == null && !row && unscored?.looksLikeHome === true,
         notLoaded: missed == null && !row && isNotLoaded(unscored),
         notFound: missed == null && !row && unscored?.notFound === true,
         notChecked: missed == null && !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null,
@@ -376,6 +377,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const early = stoppedEarly(run, screens.filter((s) => s.url && !s.row).length)
   // Screens the check's AI budget ran out before (g17): one line and "Score the rest", never automatic.
   const budgetLeft = screens.filter((s) => s.budgetLeft).length
+  // Home's picture with no words to compare: a person can score them anyway.
+  const alike = screens.filter((s) => s.looksLikeHome).map((s) => s.key)
+  const scoreProps = { projectId, runId: run.local_run_id, appName, onDone: () => (runId ? q.reload() : set({ check: run.local_run_id })) }
   // A phone capture with only its launch screen says why, and what to do (live re-score 2026-12-04).
   const launch = launchOnly(run)
   // Not grouped, nothing to count: the problem tiles say so instead of 0 (hhtp 2026-12-05: "Serious
@@ -417,7 +421,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {header(
         <>
           <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
-            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens, { notReached: summary.notReached })}
+            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
           </Btn>
           {/* One dark button: an out-of-date check's own "Check again" leads instead. */}
           <Btn size="sm" variant={failedLine || readyLine || again || moved || early ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
@@ -440,15 +444,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <>
           {/* A check that stopped early says what it left out and why, with one "Check again". */}
           {budgetLeft ? (
-            <ScreensScoreTheRest
-              projectId={projectId}
-              runId={run.local_run_id}
-              appName={appName}
-              left={budgetLeft}
-              covered={screens.filter((s) => s.row).length}
-              onDone={() => (runId ? q.reload() : set({ check: run.local_run_id }))}
-            />
+            <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} />
           ) : null}
+          {alike.length ? <ScreensScoreAnyway {...scoreProps} keys={alike} line /> : null}
           {early && !budgetLeft ? (
             <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stopped-early">
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
@@ -613,6 +611,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'}
             verdicts={{ ...verdicts, causes: data!.causes }}
             focusFinding={focusFinding}
+            scoreAnyway={(key) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />}
           />
         </>
       )}

@@ -33,6 +33,7 @@ describe("a screen's line under its picture", () => {
   it('says a capture that landed on another screen did not reach this one, and names the link', () => {
     expect(tileStatus({ row, notReached: '/changelog' }, null, { serious: 2, other: 1 })).toBe("Didn't reach this screen · /changelog")
     expect(tileStatus({ row: null, notReached: '' }, null, none)).toBe("Didn't reach this screen")
+    expect(tileStatus({ row: null, looksLikeHome: true }, null, none)).toBe('Looks like the launch screen')
   })
 })
 

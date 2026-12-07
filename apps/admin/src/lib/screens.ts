@@ -313,6 +313,7 @@ export function screenSection(key: string): string {
 /** "practice" → "Practice", "home" → "Home". */
 export function sectionLabel(section: string): string {
   if (section === 'not-reached') return "Didn't reach"
+  if (section === 'looks-like-home') return 'Looks like the launch screen'
   if (section === PAGES_SECTION) return 'Pages'
   const s = section.replace(/[-_]+/g, ' ')
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -328,8 +329,8 @@ const PAGES_SECTION = 'pages'
  * sections and the map became one endless column (live test 2026-11-30).
  */
 export function groupScreens<T extends { key: string; group?: string }>(items: readonly T[]): Array<{ section: string; items: T[] }> {
-  const missed = items.filter((it) => it.group === 'not-reached')
-  const rest = items.filter((it) => it.group !== 'not-reached')
+  const aside = ['looks-like-home', 'not-reached'].map((section) => ({ section, items: items.filter((it) => it.group === section) })).filter((g) => g.items.length)
+  const rest = items.filter((it) => it.group !== 'not-reached' && it.group !== 'looks-like-home')
   const groups = new Map<string, T[]>()
   for (const it of rest) {
     const s = screenSection(it.key)
@@ -339,8 +340,7 @@ export function groupScreens<T extends { key: string; group?: string }>(items: r
   const singles = [...groups.entries()].filter(([, list]) => list.length === 1).map(([section, list]) => ({ section, item: list[0]! }))
   singles.sort((x, y) => (x.section === 'home' ? -1 : y.section === 'home' ? 1 : 0))
   const out = singles.length ? [{ section: PAGES_SECTION, items: singles.map((x) => x.item) }, ...multi] : multi
-  if (missed.length) out.push({ section: 'not-reached', items: missed })
-  return out
+  return [...out, ...aside]
 }
 
 /** A file name a screen key can have inside a zip: "/practice?tab=path" → "practice-tab-path". */
@@ -541,20 +541,22 @@ export function scoreTheRestUsd(screens: number): number {
  * only on the person's press, hold more AI budget for this check, review each screen its
  * budget left out as the capture would have, group the causes again, and close the check
  * from the pages the server holds (which gives back what was not used).
+ * With `anyway` ("Score it anyway"): only those screens, which look like the launch screen.
  */
 export async function scoreTheRest(
   projectId: string,
   runId: string,
   app: string,
   onProgress: (p: UploadProgress) => void,
+  anyway?: readonly string[],
 ): Promise<{ reviewed: number; errors: string[] }> {
-  const held = await apiFetchMutate<{ screens: number; reservedUsd: number }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/more-budget`, { method: 'POST', body: '{}' })
+  const held = await apiFetchMutate<{ screens: number; reservedUsd: number }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/more-budget`, { method: 'POST', body: JSON.stringify(anyway ? { keys: anyway } : {}) })
   if (!held.ok) throw new Error(held.error?.message ?? 'More AI budget could not be held. Try again.')
-  const read = await apiFetch<{ run?: { started_at?: string } | null; rows?: Array<{ label?: string }>; unscored?: Array<{ label: string; status: string; budgetLeft?: boolean; facts?: unknown; shots?: string[] }> }>(
+  const read = await apiFetch<{ run?: { started_at?: string } | null; rows?: Array<{ label?: string }>; unscored?: Array<{ key: string; label: string; status: string; budgetLeft?: boolean; looksLikeHome?: boolean; facts?: unknown; shots?: string[]; shotHash?: string | null }> }>(
     `/v1/admin/projects/${projectId}/ux-scorecard?run=${encodeURIComponent(runId)}`,
   )
   if (!read.ok) throw new Error(read.error?.message ?? 'The check could not be read. Try again.')
-  const waiting = (read.data?.unscored ?? []).filter((p) => p.budgetLeft && p.facts && p.shots?.length)
+  const waiting = (read.data?.unscored ?? []).filter((p) => (anyway ? p.looksLikeHome && anyway.includes(p.key) : p.budgetLeft) && p.facts && p.shots?.length)
   const labels = [...(read.data?.rows ?? []).map((r) => r.label ?? ''), ...waiting.map((p) => p.label)].filter(Boolean)
   const total = waiting.length
   const errors: string[] = []
@@ -569,7 +571,8 @@ export async function scoreTheRest(
       const ask = () =>
         apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
           method: 'POST',
-          body: JSON.stringify({ facts: p.facts, shots: p.shots, app, other_pages: labels.filter((l) => l !== p.label) }),
+          // The stored picture hash goes back with it, or the score would drop it.
+          body: JSON.stringify({ facts: p.facts, shots: p.shots, app, other_pages: labels.filter((l) => l !== p.label), ...(p.shotHash ? { shot_hash: p.shotHash } : {}), ...(anyway ? { anyway: true } : {}) }),
         })
       let r = await ask()
       if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()

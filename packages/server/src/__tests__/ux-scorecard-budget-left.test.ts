@@ -253,7 +253,7 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(state.modelCalls).toBe(0)
   })
 
-  it('keeps the scores of a folder review that is not a phone capture', async () => {
+  it('keeps the scores of a web folder review whose pictures match and whose words differ', async () => {
     const shot = 'aaaaaaaaaaaaaaaa'
     db.table('ux_runs')[0]!.platform = 'web'
     for (const row of db.table('ux_surfaces')) {
@@ -479,8 +479,82 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(calls).toBeGreaterThan(1)
     expect(raced.thumbs).toEqual({ scorecard: ['k12/settled-new.png'] })
     const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
-    const data = res.body.data as { unscored: Array<{ key: string; notReached?: boolean }> }
-    expect(data.unscored.filter((u) => u.notReached).map((u) => u.key).sort()).toEqual([...homeKeys].sort())
+    const data = res.body.data as { unscored: Array<{ key: string; notReached?: boolean; looksLikeHome?: boolean }> }
+    // No words were read, so these only look like the launch screen.
+    expect(data.unscored.filter((u) => u.looksLikeHome).map((u) => u.key).sort()).toEqual([...homeKeys].sort())
+    expect(data.unscored.filter((u) => u.notReached)).toEqual([])
+  })
+
+  for (const platform of ['web', 'other']) {
+    it(`a ${platform} folder review sets aside a screen with home's picture and words`, async () => {
+      db.table('ux_runs')[0]!.platform = platform
+      for (const row of db.table('ux_surfaces')) {
+        if (row.path === '/' || row.path === '/camera') Object.assign(row, { thumbs: { ...(row.thumbs as object), shot: 'aaaaaaaaaaaaaaaa' }, facts: { ...(row.facts as object), text: 'Pick one.', controls: ['Today'] } })
+      }
+      const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+      expect((res.body.data as { unscored: Array<{ key: string }> }).unscored.find((u) => u.key === '/camera')).toMatchObject({ notReached: true, looksLikeHome: false })
+    })
+  }
+
+  describe('a screen that looks like the launch screen (no words to compare)', () => {
+    const shot = 'aaaaaaaaaaaaaaaa'
+    const score = '/v1/admin/projects/:pid/ux-scorecard/:runId/score'
+    const noWords = (key: string) => ({ ...facts(key, key.slice(1)), text: '', controls: [], link: `cheezu:/${key}` })
+    const seven = ['/q1', '/q2', '/q3', '/q4', '/q5', '/q6', '/q7']
+    const seed = () => {
+      const table = db.table('ux_surfaces')
+      table.length = 0
+      table.push({ ...scored('/', 'Launch screen'), thumbs: { scorecard: ['root/settled.png'], shot } }, { ...scored('/settings', 'Settings'), thumbs: { shot: 'bbbbbbbbbbbbbbbb' } })
+      for (const key of seven) table.push({ ...left(key, key.slice(1)), facts: noWords(key), thumbs: { scorecard: [`${key.slice(1)}/settled.png`], shot } })
+      for (let i = 0; i < 16; i++) table.push({ ...left(`/r${i}`, `r${i}`), thumbs: { scorecard: [`r${i}/settled.png`], shot: '0000000000000000' } })
+    }
+
+    it('of 25 screens, the 7 are counted apart, claim no link, and carry what Score it anyway sends', async () => {
+      seed()
+      const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+      const data = res.body.data as { rows: unknown[]; unscored: Array<{ key: string; budgetLeft?: boolean; looksLikeHome?: boolean }>; summary: object }
+      expect(data.rows).toHaveLength(2)
+      expect(data.summary).toMatchObject({ screens: 2, notReached: 0, looksLikeHome: 7 })
+      for (const key of seven) expect(data.unscored.find((u) => u.key === key)).toMatchObject({ looksLikeHome: true, notReached: false, budgetLeft: false, deepLink: null, note: 'Looks like the launch screen.', facts: { key }, shots: [`${key.slice(1)}/settled.png`], shotHash: shot })
+      expect(data.unscored.filter((u) => u.budgetLeft)).toHaveLength(16)
+    })
+
+    it('Score the rest holds budget for the other 16; Score it anyway only for the screens named that look like home', async () => {
+      seed()
+      const rest = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget', { pid: P, runId: RUN }, {})
+      expect(rest.body.data).toMatchObject({ screens: 16 })
+      const two = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget', { pid: P, runId: RUN }, { keys: ['/q1', '/q2', '/r1', '/settings', '/nope'] })
+      expect(two.body.data).toEqual({ screens: 2, reservedUsd: scorecardReserveUsd(2) })
+      const none = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget', { pid: P, runId: RUN }, { keys: ['/settings'] })
+      expect(none.status).toBe(409)
+    })
+
+    it('is held without a model call, then scored when a person says so, and keeps that score', async () => {
+      seed()
+      ;(db as unknown as { storage: unknown }).storage = { from: () => ({ createSignedUrls: async () => ({ data: [], error: null }) }) }
+      const body = { facts: noWords('/q1'), shots: ['q1/settled.png'], shot_hash: shot }
+      const held = await app.call('POST', score, { pid: P, runId: RUN }, body)
+      expect(held.body.data).toMatchObject({ score: null, looksLikeHome: true })
+      expect(held.body.data).not.toHaveProperty('notReached')
+      expect(state.modelCalls).toBe(0)
+      expect(db.table('ux_surfaces').find((r) => r.path === '/q1')).toMatchObject({ score: null, note: 'Looks like the launch screen.' })
+      const anyway = await app.call('POST', score, { pid: P, runId: RUN }, { ...body, anyway: true })
+      expect(anyway.status).toBe(200)
+      expect(state.modelCalls).toBe(1)
+      expect(db.table('ux_surfaces').find((r) => r.path === '/q1')).toMatchObject({ note: null, thumbs: { shot } })
+      const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+      const data = res.body.data as { rows: Array<{ key: string }>; summary: object }
+      expect(data.rows.map((r) => r.key)).toContain('/q1')
+      expect(data.summary).toMatchObject({ looksLikeHome: 6, notReached: 0 })
+    })
+
+    it('Score it anyway never pays for a confirmed miss', async () => {
+      seed()
+      const home = facts('/', 'Launch screen')
+      const res = await app.call('POST', score, { pid: P, runId: RUN }, { facts: { ...facts('/q1', 'q1'), text: home.text, controls: home.controls }, shots: [], shot_hash: shot, anyway: true })
+      expect(res.body.data).toMatchObject({ score: null, notReached: true })
+      expect(state.modelCalls).toBe(0)
+    })
   })
 })
 

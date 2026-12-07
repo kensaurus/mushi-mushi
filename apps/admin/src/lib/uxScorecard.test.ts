@@ -340,6 +340,7 @@ describe('downloadAllLabel', () => {
     const tile = (notReached: string | null, scored = false) => ({ url: 'https://cdn.test/a.png', row: scored ? { sameAs: null } : null, notReached })
     const shots = [tile(null, true), tile(null, true), ...Array.from({ length: 16 }, () => tile(null)), ...Array.from({ length: 7 }, () => tile('/x'))]
     expect(downloadAllLabel(shots, { notReached: 7 })).toBe("Download all 25 (with 16 not scored, 7 didn't reach)")
+    expect(downloadAllLabel([...shots, { ...tile(null), looksLikeHome: true }], { notReached: 7, looksLikeHome: 1 })).toBe("Download all 26 (with 16 not scored, 1 like the launch screen, 7 didn't reach)")
   })
 })
 

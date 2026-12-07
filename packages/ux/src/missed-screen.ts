@@ -12,9 +12,9 @@
  * Two kinds of match (Mushi's review of #1415): CONFIRMED is the home picture
  * (within 2 bits) and the same captured words; PICTURE is the home picture where
  * a side read no words. A confirmed miss is never scored as its page, and a
- * score it was given before is cleared. A picture-only match sets aside only a
- * screen with no score: a score already given stays, since the picture alone
- * does not prove where the capture landed.
+ * score it was given before is cleared. A picture-only match is a POSSIBLE miss:
+ * a score already given stays, and a screen with none "looks like the launch
+ * screen". It waits, with no link claimed, until a person presses Score it anyway.
  *
  * The link shown is the one the capture recorded (facts.link). Without it no
  * link is shown: a route or a screen key is not the link that was tried.
@@ -83,6 +83,9 @@ export function attemptedLink(facts: { link?: string }, _key?: string): string |
   return link && ATTEMPTED_LINK.test(link) ? link.slice(0, 300) : null
 }
 
+/** The note of a possible miss: home's picture, with no words to compare. It names no link. */
+export const LOOKS_LIKE_HOME_NOTE = 'Looks like the launch screen.'
+
 /** Pure: the note stored on a screen the capture did not reach, with its link when one was recorded. */
 export function notReachedNote(deepLink: string | null): string {
   return deepLink ? `${NOT_REACHED_NOTE}${deepLink}`.slice(0, 300) : "Didn't reach this screen."
@@ -134,7 +137,8 @@ export function missedScreens(pages: readonly ShotPage[]): MissedScreen[] {
   const home = pages.find((p) => isHomeScreen(p.key, p.label) && !!normalizeShot(p.shotHash))
   if (!home) return []
   for (const p of pages) {
-    if (p.key === home.key) continue
+    // Another address of home ("/home" beside "/") is home, not a miss.
+    if (p.key === home.key || isHomeScreen(p.key, p.label)) continue
     const m = captureMatch(p, home)
     if (m) mark(missed, p, home.label, m === 'confirmed')
   }

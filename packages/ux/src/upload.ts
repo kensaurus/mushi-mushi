@@ -23,7 +23,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, screenPath, type NativeNode } from './native-facts.js'
-import { attemptedLink, missedScreens, notReachedNote } from './missed-screen.js'
+import { attemptedLink, LOOKS_LIKE_HOME_NOTE, missedScreens, notReachedNote } from './missed-screen.js'
 import { fileScorecard, settledShotHash, type ScorecardFileOutcome } from './scorecard.js'
 import { scorecardPageKey, typicalScore, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 import { consoleBaseUrl, type SyncConfig } from './sync.js'
@@ -63,7 +63,6 @@ export interface CapturedScreen {
   shots: Array<'early' | 'settled'>
   /** Why this screen was not checked (its folder's not-checked.txt): its picture is kept, it is never scored. */
   notChecked?: string
-  /** The deep link this capture opened when the picture is another screen. Kept, never scored. */
   /** The capture did not reach this screen: the link it recorded, or null. Never scored. */
   missed?: { deepLink: string | null }
 }
@@ -178,15 +177,19 @@ export function readScreens(dir: string, opts: { scale?: number; phone?: boolean
   const shots = out
     .filter((s) => !s.notChecked && isPhone(s.folder))
     .map((s) => ({ key: s.facts.key, label: s.facts.label, shotHash: settledShotHash(s.folder, true), deepLink: attemptedLink(s.facts, s.facts.key), text: s.facts.text, controls: s.facts.controls }))
+  // Only a confirmed miss is decided here. A picture with no words to compare goes to the server,
+  // which holds it without a model call until a person presses Score it anyway.
+  const looksLikeHome = new Set<string>()
   for (const m of missedScreens(shots)) {
     const s = out.find((x) => x.facts.key === m.key)
-    if (s) s.missed = { deepLink: m.deepLink }
+    if (s && m.confirmed) s.missed = { deepLink: m.deepLink }
+    else looksLikeHome.add(m.key)
   }
   // A low-text screen that is another screen's picture, and is not the home screen, stays the old
   // "same picture" note. It is not "didn't reach": nothing says which route opened.
   const same = samePictureAs(
     out
-      .filter((s) => !s.notChecked && !s.missed && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
+      .filter((s) => !s.notChecked && !s.missed && !looksLikeHome.has(s.facts.key) && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
       .map((s) => ({ key: s.facts.key, label: s.facts.label, hash: settledShotHash(s.folder, true) })),
   )
   for (const s of out) {
@@ -376,6 +379,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   // Score on the server: one model call a screen, on the run's reservation.
   const scores = new Map<string, UxPageScore>()
   const reached = new Map<string, string | null>()
+  const lookalikes = new Set<string>()
   // A screen the capture did not check (its link showed another screen) keeps its picture and is never scored.
   const toScore = screens.filter((s) => !s.notChecked && !s.missed)
   if (toScore.length < screens.length) progress(`${screens.length - toScore.length} screen(s) not checked: kept with their picture, not scored`)
@@ -404,10 +408,15 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     let r = await ask()
     // One retry, except when the run's budget is spent (a retry cannot help).
     if (!r.ok && r.status !== 402) r = await ask()
-    const data = (r.body as { data?: { score?: UxPageScore; notReached?: boolean; deepLink?: string } } | null)?.data
+    const data = (r.body as { data?: { score?: UxPageScore; notReached?: boolean; looksLikeHome?: boolean; deepLink?: string } } | null)?.data
     if (r.ok && data?.notReached) {
       reached.set(s.facts.key, typeof data.deepLink === 'string' && data.deepLink ? data.deepLink : null)
       progress(`${s.facts.key}: didn't reach this screen`)
+      return
+    }
+    if (r.ok && data?.looksLikeHome) {
+      lookalikes.add(s.facts.key)
+      progress(`${s.facts.key}: looks like the launch screen, not scored. If it is a real screen, press Score it anyway on the Screens page`)
       return
     }
     const score = data?.score
@@ -442,7 +451,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   }
   const closePage = (s: CapturedScreen) => {
     const miss = s.missed ?? (reached.has(s.facts.key) ? { deepLink: reached.get(s.facts.key) ?? null } : undefined)
-    const error = scores.has(s.facts.key) ? undefined : miss ? notReachedNote(miss.deepLink) : s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : budgetLeft.has(s.facts.key) ? budgetNotScoredNote(scores.size) : 'Not scored.'
+    const error = scores.has(s.facts.key) ? undefined : miss ? notReachedNote(miss.deepLink) : lookalikes.has(s.facts.key) ? LOOKS_LIKE_HOME_NOTE : s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : budgetLeft.has(s.facts.key) ? budgetNotScoredNote(scores.size) : 'Not scored.'
     return { facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(error ? { error } : {}) }
   }
   result.scored = scores.size

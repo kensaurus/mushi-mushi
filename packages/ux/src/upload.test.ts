@@ -98,9 +98,22 @@ describe('readScreens', () => {
       launch: { 'settled.png': frame(0), 'facts.json': '{"key":"/","path":"/","label":"Launch screen"}' },
       camera: { 'settled.png': frame(40), 'facts.json': '{"key":"/camera","path":"/camera","label":"Camera"}' },
     })
-    // Folders read in name order (camera, launch); the kept screen is the first by key (/).
-    // No link was recorded (an older capture): the miss names none, never the route posing as one.
-    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.missed ?? null])).toEqual([['/camera', { deepLink: null }], ['/', null]])
+    // No words to compare: the picture alone never decides here. It goes to the server, which holds it
+    // as "Looks like the launch screen"; "Same picture as" would strand it with no Score it anyway.
+    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.missed ?? null, x.notChecked ?? null])).toEqual([['/camera', null, null], ['/', null, null]])
+    const bodies: Array<{ url: string; body: Record<string, unknown> }> = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+      bodies.push({ url, body })
+      const ok = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 })
+      if (url.endsWith('/v1/ux/captures')) return ok({ runId: '20261207-010000-abcd', reservedUsd: null, uploads: [] })
+      if (url.endsWith('/score')) return ok((body.facts as { key: string }).key === '/camera' ? { score: null, looksLikeHome: true } : { score: { overall: 7 } })
+      return ok({ causes: [] })
+    }) as unknown as typeof fetch
+    const r = await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
+    expect(r.errors.filter((e) => e.includes('/camera:'))).toEqual([])
+    const pages = bodies.find((b) => Array.isArray(b.body.pages) && b.body.status === 'done')!.body.pages as Array<{ facts: { key: string }; error?: string }>
+    expect(pages.find((p) => p.facts.key === '/camera')!.error).toBe('Looks like the launch screen.')
     // Without the platform, a folder with no dump is not known to be a phone: nothing is matched.
     expect(readScreens(dir).map((x) => x.missed ?? null)).toEqual([null, null])
   })
@@ -360,8 +373,8 @@ describe('a check sent in parts (the console sends the same parts, 2026-12-04)',
     }
     const bytes = PNG.sync.write(pic)
     const screens: Record<string, Record<string, Buffer | string>> = {
-      launch: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen' }) },
-      changelog: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog' }) },
+      launch: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: 'Pick one.' }) },
+      changelog: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog', text: 'Pick one.' }) },
     }
     for (let i = 0; i < 59; i++) screens[`p${String(i).padStart(3, '0')}`] = { 'settled.png': png() }
     const dir = captures(screens)

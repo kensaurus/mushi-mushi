@@ -4,7 +4,7 @@
  *          (Cheezu 2026-12-07: seven named tiles were the home screen).
  */
 import { describe, expect, it } from 'vitest'
-import { comparesPictures, deepLinkOf, missedScreens, notReachedNote } from '../../supabase/functions/_shared/missed-screen.ts'
+import { classifyMisses, comparesPictures, deepLinkOf, missedScreens, notReachedNote } from '../../supabase/functions/_shared/missed-screen.ts'
 
 const home = 'aaaaaaaaaaaaaaaa'
 /** One bit off home: near-identical pixels. */
@@ -80,11 +80,27 @@ describe('a capture that did not reach its screen', () => {
     ])).toEqual([{ key: '/changelog', shown: 'Launch screen', deepLink: null, confirmed: false }])
   })
 
-  it('compares pictures for a phone capture and for a run that recorded no platform', () => {
+  it('another address of home is home, not a miss', () => {
+    expect(missedScreens([
+      { key: '/', label: 'Home', shotHash: home, text: 'Welcome' },
+      { key: '/home', label: 'Home page', shotHash: home, text: 'Welcome' },
+      { key: '/?tab=new', label: 'New', shotHash: home, text: 'Welcome' },
+    ])).toEqual([])
+  })
+
+  it('a possible miss never replaces a score or the capture\'s own "Not checked" reason, and names no link', () => {
+    const row = (path: string, more: object = {}) => ({ path, label: path, thumbs: { shot: home }, facts: { link: `cheezu:/${path}` }, score: null, note: null, ...more })
+    const m = classifyMisses([row('/', { score: 8 }), row('/a'), row('/b', { score: 6 }), row('/c', { note: 'Not checked: The app showed Pair instead.' })])
+    expect([...m.values()]).toEqual([{ key: '/a', shown: '/', deepLink: null, confirmed: false }])
+  })
+
+  it('compares pictures for a capture on any platform and for a run that recorded none, never for a website check', () => {
     expect(comparesPictures({ start_url: null, platform: 'android' })).toBe(true)
     expect(comparesPictures({ start_url: null, platform: null })).toBe(true)
     expect(comparesPictures({ start_url: null, platform: '' })).toBe(true)
-    expect(comparesPictures({ start_url: null, platform: 'web' })).toBe(false)
+    expect(comparesPictures({ start_url: null, platform: 'web' })).toBe(true)
+    expect(comparesPictures({ start_url: null, platform: 'other' })).toBe(true)
+    expect(comparesPictures({ start_url: 'https://app.example', platform: 'web' })).toBe(false)
     expect(comparesPictures({ start_url: 'https://app.example', platform: null })).toBe(false)
     expect(comparesPictures({ start_url: null, platform: 'android', current_progress: { kind: 'branch_capture' } })).toBe(false)
   })

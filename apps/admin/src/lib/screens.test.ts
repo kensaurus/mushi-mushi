@@ -143,6 +143,8 @@ describe('the screens map', () => {
     expect(one.map((x) => x.section)).toEqual(['pages', 'not-reached'])
     expect(one.at(-1)!.items.map((i) => i.key)).toEqual(['/frame'])
     expect(sectionLabel('not-reached')).toBe("Didn't reach")
+    const both = groupScreens([{ key: '/frame', group: 'not-reached' }, { key: '/open', group: 'looks-like-home' }, { key: '/' }])
+    expect(both.map((x) => x.section)).toEqual(['pages', 'looks-like-home', 'not-reached'])
   })
 
   it('gives each screen a file name a zip can hold', () => {

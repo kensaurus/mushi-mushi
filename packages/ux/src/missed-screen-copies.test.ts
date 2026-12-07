@@ -17,6 +17,7 @@ const cases: Array<{ name: string; pages: ux.ShotPage[] }> = [
   { name: 'same picture, different words: kept', pages: [{ key: '/', label: 'Home', shotHash: home, ...words }, { key: '/open', label: 'Open', shotHash: near, text: 'Open a chat.', controls: ['Send'] }] },
   { name: 'same picture, no words: picture only', pages: [{ key: '/', label: 'Today', shotHash: home }, { key: '/frame', label: 'Frame', shotHash: home, deepLink: null }] },
   { name: 'different picture: kept', pages: [{ key: '/', label: 'Home', shotHash: home }, { key: '/x', label: 'X', shotHash: far }] },
+  { name: 'another address of home: kept', pages: [{ key: '/', label: 'Home', shotHash: home, ...words }, { key: '/home', label: 'Start', shotHash: home, ...words }] },
   { name: 'no home screen: nothing', pages: [{ key: '/a', label: 'A', shotHash: home }, { key: '/b', label: 'B', shotHash: home }] },
 ]
 
@@ -32,5 +33,6 @@ describe('the two copies of the missed-screen rules agree', () => {
       expect(ux.attemptedLink(facts, '/changelog')).toBe(server.deepLinkOf(facts, '/changelog'))
     }
     for (const link of ['cheezu://changelog', null]) expect(ux.notReachedNote(link)).toBe(server.notReachedNote(link))
+    expect(ux.LOOKS_LIKE_HOME_NOTE).toBe(server.LOOKS_LIKE_HOME_NOTE)
   })
 })
