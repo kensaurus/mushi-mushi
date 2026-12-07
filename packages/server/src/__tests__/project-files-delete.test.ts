@@ -147,6 +147,18 @@ describe('deleting a project', () => {
     expect(left()).toEqual([])
   })
 
+  it('says why when the database refuses an app on legal hold', async () => {
+    const from = db.from.bind(db)
+    ;(db as unknown as { from: unknown }).from = (t: string) => {
+      const q = from(t)
+      if (t === 'projects') (q as unknown as { delete: unknown }).delete = () => ({ eq: async () => ({ error: { message: 'LEGAL_HOLD: app is on hold' } }) })
+      return q
+    }
+    const res = await del()
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('LEGAL_HOLD')
+  })
+
   it('a bucket this server never created holds nothing to delete', async () => {
     files.delete('mushi-private')
     files.delete('release-kits')
@@ -260,6 +272,17 @@ describe('a fine-tune export file', () => {
     expect(exportThere()).toBe(false)
     expect(openai).toContain('DELETE /v1/files/file-1')
     expect(job()).toMatchObject({ status: 'trained' })
+  })
+
+  it('is kept while the app is on legal hold: the job still ends, and the job cannot be deleted', async () => {
+    db.table('project_retention_policies').push({ project_id: P, legal_hold: true })
+    expect((await poll()).status).toBe(200)
+    expect(job()).toMatchObject({ status: 'trained', export_storage_path: EXPORT })
+    const res = await call('DELETE', `/v1/admin/fine-tuning/${JOB}`)
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('LEGAL_HOLD')
+    expect(exportThere()).toBe(true)
+    expect(job()).toBeDefined()
   })
 
   it('goes before its job row is deleted, and a failure keeps the row', async () => {

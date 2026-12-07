@@ -1465,6 +1465,10 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     }
 
     const { error: deleteErr } = await db.from('projects').delete().eq('id', projectId);
+    // The database refuses an app on legal hold, also one set while the files were going.
+    if (deleteErr?.message?.includes('LEGAL_HOLD')) {
+      return c.json({ ok: false, error: { code: 'LEGAL_HOLD', message: 'This app is on legal hold, so it cannot be deleted. End the hold first.' } }, 409);
+    }
     if (deleteErr) return dbError(c, deleteErr);
 
     // An upload that was under way can land after the first pass.

@@ -524,7 +524,9 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
 
     // The row is the only record of the export file: the file goes first.
     try {
-      await deleteFineTuneExport(db, job);
+      if ((await deleteFineTuneExport(db, job)) === 'held') {
+        return c.json({ ok: false, error: { code: 'LEGAL_HOLD', message: 'This app is on legal hold, so the job and its export file are kept.' } }, 409);
+      }
     } catch (e) {
       return c.json({ ok: false, error: { code: 'FILE_REMOVAL_FAILED', message: e instanceof Error ? e.message : String(e) } }, 503);
     }

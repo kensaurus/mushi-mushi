@@ -83,14 +83,19 @@ export async function deleteProjectFiles(db: Db, projectId: string, budgetMs = T
 
 /**
  * Delete a fine-tune job's export from our storage and clear its path. The file is only needed until
- * the job is submitted and done; a new run exports again. Throws when it cannot be deleted.
+ * the job is submitted and done; a new run exports again. It holds report text, so an app on legal
+ * hold keeps it ('held') and its path. Throws when it cannot be deleted or the hold cannot be read.
  */
-export async function deleteFineTuneExport(db: Db, job: { id: string; project_id: string; export_storage_path: string | null }): Promise<void> {
+export async function deleteFineTuneExport(db: Db, job: { id: string; project_id: string; export_storage_path: string | null }): Promise<'done' | 'held'> {
   const path = job.export_storage_path
   // Anything else (a self-hoster's own S3 path for Bedrock) is not our file.
-  if (!path || !path.startsWith(`fine-tune/${job.project_id}/`)) return
+  if (!path || !path.startsWith(`fine-tune/${job.project_id}/`)) return 'done'
+  const { data: policy, error: holdErr } = await db.from('project_retention_policies').select('legal_hold').eq('project_id', job.project_id).maybeSingle()
+  if (holdErr) throw new Error(`The legal hold could not be checked: ${holdErr.message}`)
+  if ((policy as { legal_hold?: boolean } | null)?.legal_hold === true) return 'held'
   const { error } = await db.storage.from(FINE_TUNE_BUCKET).remove([path])
   if (error && !bucketMissing(error.message)) throw new Error(`The fine-tune export file could not be deleted: ${error.message}`)
   const { error: upErr } = await db.from('fine_tuning_jobs').update({ export_storage_path: null }).eq('id', job.id)
   if (upErr) throw new Error(`The fine-tune job could not be updated: ${upErr.message}`)
+  return 'done'
 }
