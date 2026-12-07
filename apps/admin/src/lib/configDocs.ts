@@ -1995,7 +1995,7 @@ const BILLING: ConfigDoc[] = [
       readBy: ['usage-alerts edge function'],
     },
     whenToChange:
-      'Point at a shared ops inbox (e.g. billing@yourco.com) when the owner email is a personal Gmail.',
+      'Point at a shared ops inbox (e.g. billing@example.com) when the owner email is a personal Gmail.',
   },
   {
     id: 'billing.support_subject',

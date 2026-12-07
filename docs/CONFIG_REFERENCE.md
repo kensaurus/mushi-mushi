@@ -1735,7 +1735,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Where it lives** — table `project_settings.alert_email` · endpoint `PUT /v1/admin/billing/alert-email` · read by `usage-alerts edge function`
 
-**When to change** — Point at a shared ops inbox (e.g. billing@yourco.com) when the owner email is a personal Gmail.
+**When to change** — Point at a shared ops inbox (e.g. billing@example.com) when the owner email is a personal Gmail.
 
 ### Support subject
 

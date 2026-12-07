@@ -87,7 +87,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // showed "0 projects" to every team member who wasn't also the owner —
     // so an invited collaborator hit /onboarding and couldn't reach the org's
     // real projects (verified in production: kensaurus@gmail.com saw 0 of
-    // 3 projects despite being a confirmed member of test@mushimushi.dev's
+    // 3 projects despite being a confirmed member of the seed account's
     // org). `accessibleProjectIds` is the canonical helper already used by
     // /v1/admin/billing/* and the entitlements layer; the projects list is
     // the only owner-only filter that hadn't been migrated.
