@@ -171,7 +171,7 @@ export interface CreateCheckoutSessionArgs {
 export const checkoutTerms = (supportEmail: string): string => {
   const legal = 'https://kensaur.us/mushi-mushi/docs/legal'
   return [
-    '**自動更新:** 解約するまで、同じ条件で自動更新されます。料金は本日と各更新日に前払いです。月額プランで診断数を超えた分は1件0.03ドル（上限は管理画面で設定）。決済後すぐ使えます。',
+    '**自動更新:** 解約するまで、同じ条件で自動更新されます。料金は本日と各更新日に前払いです。月額プランで、含まれる診断数を超えた分は1件0.03ドル（上限は管理画面で設定）。決済後すぐ使えます。',
     '**解約・返金:** 管理画面の Billing → Manage でいつでも解約でき、現在の期間の終わりに終了します。途中解約の返金はありません（法令で必要な場合を除く）。' + `[特定商取引法に基づく表記](${legal}/tokushoho)`,
     `**Renewal:** renews automatically until you cancel. You pay today and on each renewal date, in advance. On monthly plans, extra diagnoses cost $0.03 each, up to the cap you set. Starts right after payment.`,
     `**Cancel any time** in Billing → Manage. It ends with the current period. No refund for a part period, unless the law requires one. [Terms](${legal}/terms)`,
