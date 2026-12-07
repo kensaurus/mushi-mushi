@@ -243,3 +243,29 @@ describe('loadFixQueues and GET /v1/admin/needs-you/counts', () => {
     expect(body.data.counts).toEqual({ [P]: p.counts.needs_you, [Q]: q.counts.needs_you })
   })
 })
+
+// MB-007: a pull request someone asked to change is being worked on, not waiting for a review.
+describe('loadFixQueue: a person asked for changes', () => {
+  const LEAD = '30000000-0000-4000-8000-000000000001'
+  const load = (ask: Row | null, opts: { countsOnly?: boolean; member?: boolean } = {}) => {
+    const t = tables()
+    const open = { status: 'completed', failure_category: null, error: null, pr_url: 'https://github.com/o/r/pull/7', pr_number: 7, pr_state: 'open' }
+    t.fix_attempts = [{ ...t.fix_attempts[0]!, ...open, ...(opts.member ? { id: '30000000-0000-4000-8000-00000000000a', combined_into: LEAD } : {}) }]
+    t.fix_change_requests = ask ? [{ fix_attempt_id: LEAD, runner: 'cursor_cloud', model: 'grok-4.7', reason: null, created_at: new Date().toISOString(), ...ask }] : []
+    return loadFixQueue(fakeDb(t), P, { now: NOW, countsOnly: opts.countsOnly })
+  }
+  it('moves it to Working on it while an agent makes them, in the counts too', async () => {
+    expect((await load(null)).counts).toMatchObject({ needs_you: 1, working: 0 })
+    for (const opts of [{}, { countsOnly: true }, { member: true }]) {
+      expect((await load({ status: 'running' }, opts)).counts, JSON.stringify(opts)).toMatchObject({ needs_you: 0, working: 1 })
+    }
+  })
+  it('needs you with the reason when they were not made', async () => {
+    const q = await load({ status: 'needs_person', reason: 'The agent failed twice. The pull request is still open.' })
+    expect(q.needs_you[0]!.bug_state).toMatchObject({ state: 'needs_you', action: { kind: 'review_pr', url: 'https://github.com/o/r/pull/7' } })
+    expect(q.needs_you[0]!.bug_state.line).toContain('The agent failed twice. The pull request is still open.')
+  })
+  it('is ready to review again once they are made', async () => {
+    expect((await load({ status: 'completed' })).needs_you[0]!.bug_state.state).toBe('ready_to_review')
+  })
+})

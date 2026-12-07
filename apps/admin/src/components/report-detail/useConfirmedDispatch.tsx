@@ -10,7 +10,7 @@
  *          console audit, group B #19).
  *
  *          The confirm takes optional instructions for the agent (at most
- *          FIX_INSTRUCTIONS_MAX characters). The server keeps them on the job as
+ *          AGENT_WORDS_MAX characters). The server keeps them on the job as
  *          a person's note, "What a person asked for" in the agent's prompt
  *          (user-walk 2026-12-06: there was nowhere to say what you wanted).
  *
@@ -21,10 +21,12 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { WhoPaysField } from '../fixes/WhoPaysField'
+import { WordsCount } from '../fixes/WordsCount'
 import { Textarea } from '../ui'
 import { useToast } from '../../lib/toast'
 import { dispatchBlock, dispatchConfirmBody } from '../../lib/dispatchConfirm'
 import { useWhoPays } from '../../lib/useWhoPays'
+import { AGENT_WORDS_MAX } from '../../lib/fixTogether'
 import { dispatchSetupSteps, type DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
@@ -40,9 +42,6 @@ export interface DispatchGate {
   reason: string | null
   setup?: DispatchSetupSteps | null
 }
-
-/** The server's limit for a note (person-answer.ts PERSON_NOTE_MAX). */
-const FIX_INSTRUCTIONS_MAX = 1000
 
 export interface ConfirmedDispatch {
   /** Open the confirm, or explain why a fix cannot be dispatched. */
@@ -96,7 +95,7 @@ export function useConfirmedDispatch(input: {
           : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch },
       )}
       confirmLabel="Start a fix"
-      confirmDisabled={!who.ready}
+      confirmDisabled={!who.ready || instructions.trim().length > AGENT_WORDS_MAX}
       onCancel={() => setOpen(false)}
       onConfirm={() => {
         setOpen(false)
@@ -107,13 +106,12 @@ export function useConfirmedDispatch(input: {
       <Textarea
         label="Anything the agent should know? (optional)"
         value={instructions}
-        maxLength={FIX_INSTRUCTIONS_MAX}
         rows={3}
         onChange={(e) => setInstructions(e.currentTarget.value)}
         placeholder="For example: keep the public API, add a test"
         data-testid="dispatch-instructions"
       />
-      <p className="text-xs text-fg-muted">The agent reads it with the report. It cannot change what the agent may touch.</p>
+      <WordsCount text={instructions}>The agent reads it with the report. It cannot change what the agent may touch.</WordsCount>
       <WhoPaysField who={who} />
     </ConfirmDialog>
   ) : null

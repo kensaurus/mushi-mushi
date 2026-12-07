@@ -29,12 +29,14 @@ import { useState } from 'react'
 import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { WhoPaysField } from './WhoPaysField'
+import { WordsCount } from './WordsCount'
 import { useSendToWorker } from '../pipeline/SendToWorkerButton'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FixedHowField } from '../reports/FixedHowField'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { useWhoPays } from '../../lib/useWhoPays'
+import { AGENT_WORDS_MAX } from '../../lib/fixTogether'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
 
 type Close = 'fixed' | 'dismissed'
@@ -46,8 +48,6 @@ type RowAction = 'answer' | 'fixed' | 'dismissed'
 const ACTION_LABEL: Record<RowAction, string> = { answer: 'Answer and try again', fixed: 'It is fixed: close', dismissed: 'Not a code bug' }
 /** Intent of the recommended action (tonal): answer = caution, fixed = positive, not a bug = neutral. */
 const RECOMMENDED_VARIANT: Record<RowAction, 'caution' | 'success' | 'tonal'> = { answer: 'caution', fixed: 'success', dismissed: 'tonal' }
-/** The server's PERSON_ANSWER_MAX (person-answer.ts). */
-const ANSWER_MAX = 1500
 
 const ASK: Record<Close, { title: string; body: string; label: string }> = {
   fixed: {
@@ -216,7 +216,7 @@ export function AgentVerdictChoices({
           body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
           confirmLabel="Try again with my answer"
           loading={busy}
-          confirmDisabled={!answer.trim() || answer.trim().length > ANSWER_MAX || !who.ready}
+          confirmDisabled={!answer.trim() || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
           onCancel={() => setAnswering(false)}
           onConfirm={() => retryWithAnswer()}
         >
@@ -233,15 +233,12 @@ export function AgentVerdictChoices({
               id={`answer-${reportId}`}
               value={answer}
               rows={4}
-              maxLength={ANSWER_MAX}
               onChange={(e) => setAnswer(e.currentTarget.value)}
               placeholder="For example: pin version 0.0.86, and put the test in tests/config.test.ts."
               className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               data-testid="fixes-queue-answer-text"
             />
-            <p className="text-xs text-fg-muted">
-              {answer.trim().length}/{ANSWER_MAX}. The agent reads it as your decision for this fix. It never widens what the agent may touch.
-            </p>
+            <WordsCount text={answer}>The agent reads it as your decision for this fix. It never widens what the agent may touch.</WordsCount>
             <WhoPaysField who={who} />
           </div>
         </ConfirmDialog>

@@ -5,7 +5,7 @@
  *          flag ask_continues_pr. Starting over stays POST .../fixes/redo.
  *
  *   GET  /v1/admin/projects/:id/fixes/:fixId/ask-options
- *   → { continues, runner, builtin, lanes: [{ id, name, ready }], laneId, startWith }
+ *   → { continues, runner, builtin, lanes: [{ id, name, ready }], laneId, startWith, repoId }
  *     What the dialog offers. `continues` false: asking closes the pull
  *     request, as before. `startWith`: the Cursor account that paid for the
  *     fix ('integrations' = the app's own Cursor connection).
@@ -139,7 +139,7 @@ export async function askOptions(c: Context, deps: FixTogetherDeps, ask: FixAskD
   const made = lanes.find((l) => l.id === f.madeOnLane) ?? null
   const builtin = f.reportIds.length === 1
   const runner: Runner = made ? 'worker' : CLOUD.includes(f.fix.agent ?? '') || !builtin ? 'cursor_cloud' : 'builtin'
-  return c.json({ ok: true, data: { continues: true, runner, builtin, lanes, laneId: made?.id ?? null, startWith: startWithOf(f.fix.external_agent_ref) } })
+  return c.json({ ok: true, data: { continues: true, runner, builtin, lanes, laneId: made?.id ?? null, startWith: startWithOf(f.fix.external_agent_ref), repoId: f.fix.repo_id } })
 }
 
 export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixAskDeps): Promise<Response> {

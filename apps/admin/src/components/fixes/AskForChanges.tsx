@@ -1,77 +1,59 @@
 /**
  * FILE: apps/admin/src/components/fixes/AskForChanges.tsx
- * PURPOSE: "Ask for changes" on a fix whose pull request is open (2026-12-05).
- *          The person writes what to change; Mushi closes the PR and does
- *          the fix again for the same reports (a combined fix stays
- *          combined), by default on the worker lane that made it, with the
- *          text in the agent's prompt (POST /v1/admin/projects/:id/fixes/redo).
+ * PURPOSE: "Ask for changes" on a fix whose pull request is open. The person
+ *          writes what to change, and an agent adds it to the same pull
+ *          request (MB-007, POST .../fixes/ask). They choose who makes the
+ *          changes and, on Cursor, who pays; the account that paid for the
+ *          fix is the first choice.
  *
- *          Before this, a PR that was close but wrong (live: a Solo Boss MCP
- *          fix removed a tool the owner wanted kept) could only be merged,
- *          closed, or fixed by hand: the console had no way to tell the
- *          worker what to change.
+ *          Start over is its own step, reached from this dialog: it closes
+ *          the pull request and does the fix again (POST .../fixes/redo),
+ *          and says so before anything happens. An app that does not
+ *          continue pull requests yet (release flag ask_continues_pr) only
+ *          has that one.
  *
- *          A refusal (the lane's CLI is too old, a safety stop, GitHub did
- *          not close it) leaves the PR open and the text in the box.
+ *          A refusal leaves the pull request open and the text in the box.
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { Btn } from '../ui'
+import { WhoPaysField } from './WhoPaysField'
+import { WordsCount } from './WordsCount'
 import { useToast } from '../../lib/toast'
 import { usePageData } from '../../lib/usePageData'
+import { useWhoPays } from '../../lib/useWhoPays'
 import {
-  ASK_FOR_CHANGES_MAX,
+  AGENT_WORDS_MAX,
+  askForChanges,
+  askOptionsPath,
   cloudAgentLabel,
   cloudChoiceLabel,
   fixAgentPath,
   fixRedoHeadline,
   startFixRedo,
+  type AskOptions,
+  type AskRunner,
   type FixTogetherVia,
 } from '../../lib/fixTogether'
 import type { FixAttempt } from './types'
 
 interface Props {
   fix: Pick<FixAttempt, 'id' | 'project_id' | 'pr_url' | 'pr_number' | 'pr_state' | 'merged_at'>
-  /** Refresh the list after the PR closed and the redo started. */
+  /** Refresh the list after the changes were sent, or the redo started. */
   onDone?: () => void
 }
 
-/** Only a fix with an open (or draft) pull request that has not merged can be redone this way. @internal Exported for tests. */
+/** Only a fix with an open (or draft) pull request that has not merged can be changed this way. @internal Exported for tests. */
 export function canAskForChanges(fix: Props['fix']): boolean {
   return !!fix.project_id && !!fix.pr_url && !fix.merged_at && (fix.pr_state === 'open' || fix.pr_state === 'draft')
 }
 
 export function AskForChanges({ fix, onDone }: Props) {
-  const toast = useToast()
   const [open, setOpen] = useState(false)
+  // Kept here, so closing the dialog or switching to Start over never loses it.
   const [text, setText] = useState('')
-  const [via, setVia] = useState<FixTogetherVia>('auto')
-  const [busy, setBusy] = useState(false)
-  // Read only once the dialog is open: a list renders this on every row.
-  const agentPage = usePageData<{ agent?: string | null }>(open && fix.project_id ? fixAgentPath(fix.project_id) : null, { scope: 'project' })
-  const agent = agentPage.data?.agent
   if (!canAskForChanges(fix)) return null
-  const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
-  const trimmed = text.trim()
-
-  const submit = async () => {
-    if (!trimmed || !fix.project_id) return
-    setBusy(true)
-    const res = await startFixRedo(fix.project_id, fix.id, trimmed, { via })
-    setBusy(false)
-    if (!res.ok) {
-      // The server checks everything before it closes the PR: a refusal leaves it open.
-      toast.error('Not started', res.message)
-      return
-    }
-    setOpen(false)
-    setText('')
-    const line = fixRedoHeadline(res.data)
-    if (res.data.groups.length) toast.success('Redoing the fix', `${line} The new pull request shows up on Fixes.`)
-    else toast.error('Closed, but nothing started', line)
-    onDone?.()
-  }
-
   return (
     <>
       <button
@@ -83,46 +65,194 @@ export function AskForChanges({ fix, onDone }: Props) {
         Ask for changes
       </button>
       {open && (
-        <ConfirmDialog
-          title="Ask for changes"
-          body={`This closes ${pr} and starts again from the base branch. Write what to change: the new fix covers the same findings, with your words. The comment Mushi leaves on GitHub does not quote you.`}
-          confirmLabel="Close it and redo the fix"
-          loading={busy}
-          confirmDisabled={!trimmed || trimmed.length > ASK_FOR_CHANGES_MAX}
-          onCancel={() => setOpen(false)}
-          onConfirm={() => submit()}
-        >
-          <div className="mt-3 space-y-2">
-            <label className="block text-xs font-medium text-fg-secondary" htmlFor={`ask-${fix.id}`}>
-              What to change
-            </label>
-            <textarea
-              id={`ask-${fix.id}`}
-              value={text}
-              rows={5}
-              maxLength={ASK_FOR_CHANGES_MAX}
-              onChange={(e) => setText(e.currentTarget.value)}
-              placeholder="For example: keep the Playwright server, pinned to 0.0.86 with its arguments. Remove only Bash(*). No new guard script."
-              className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-              data-testid="fix-ask-for-changes-text"
-            />
-            <p className="text-xs text-fg-muted">
-              {trimmed.length}/{ASK_FOR_CHANGES_MAX}. The agent reads it as your decision for this fix. It never widens what the agent may touch.
-            </p>
-            <fieldset className="space-y-1 text-xs text-fg-secondary">
-              <legend className="font-medium">Who redoes it</legend>
-              <label className="flex items-center gap-1.5">
-                <input type="radio" name={`ask-via-${fix.id}`} checked={via === 'auto'} onChange={() => setVia('auto')} data-testid="fix-ask-via-auto" />
-                The worker that made it ({cloudAgentLabel(agent) ?? "the app's cloud agent"} if none did)
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input type="radio" name={`ask-via-${fix.id}`} checked={via === 'cloud'} onChange={() => setVia('cloud')} data-testid="fix-ask-via-cloud" />
-                <span data-testid="fix-ask-cloud-label">{cloudChoiceLabel(agent)}</span>
-              </label>
-            </fieldset>
-          </div>
-        </ConfirmDialog>
+        <AskDialog
+          fix={fix}
+          projectId={fix.project_id!}
+          text={text}
+          setText={setText}
+          onClose={() => setOpen(false)}
+          onSent={() => {
+            setOpen(false)
+            setText('')
+            onDone?.()
+          }}
+        />
       )}
+    </>
+  )
+}
+
+interface DialogProps {
+  fix: Props['fix']
+  projectId: string
+  text: string
+  setText: (v: string) => void
+  onClose: () => void
+  onSent: () => void
+}
+
+/** Mounted only while open: a list renders the button on every row, and reads nothing for it. */
+function AskDialog(props: DialogProps) {
+  const { fix, projectId, onClose } = props
+  const [startOver, setStartOver] = useState(false)
+  const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
+  if (startOver || options.data?.continues === false) return <StartOverDialog {...props} chosen={startOver} />
+  if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
+  return (
+    <ConfirmDialog title="Ask for changes" confirmLabel="Send the changes" confirmDisabled onCancel={onClose} onConfirm={() => {}}>
+      {options.error ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="alert" data-testid="fix-ask-options-error">
+          <p className="text-xs text-danger">Mushi could not check this pull request. It is still open.</p>
+          <Btn size="sm" variant="ghost" onClick={() => options.reload()}>Try again</Btn>
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-fg-muted" role="status">Checking this pull request…</p>
+      )}
+    </ConfirmDialog>
+  )
+}
+
+function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, options, onStartOver }: DialogProps & { options: AskOptions; onStartOver: () => void }) {
+  const toast = useToast()
+  const lanes = options.lanes ?? []
+  const first = options.runner === 'worker' ? lanes.find((l) => l.id === options.laneId && l.ready)?.id : options.runner
+  // 'cursor_cloud', 'builtin' or a worker lane's id; '' until the person chooses.
+  const [who, setWho] = useState<string>(first ?? '')
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<{ message: string; startOver: boolean } | null>(null)
+  const pays = useWhoPays({ open: true, projectId, agent: who === 'cursor_cloud' ? 'cursor_cloud' : 'other', targetRepoId: options.repoId, startWith: options.startWith })
+  const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
+  const trimmed = text.trim()
+
+  const submit = async () => {
+    setBusy(true)
+    setRefused(null)
+    const runner: AskRunner = who === 'cursor_cloud' || who === 'builtin' ? who : 'worker'
+    const res = await askForChanges(projectId, {
+      fixId: fix.id,
+      answer: trimmed,
+      runner,
+      ...(runner === 'worker' ? { laneId: who } : {}),
+      ...(runner === 'cursor_cloud' && pays.cursorKeyId ? { cursorKeyId: pays.cursorKeyId } : {}),
+    })
+    setBusy(false)
+    if (!res.ok) return setRefused(res)
+    const name = runner === 'cursor_cloud' ? 'Cursor' : runner === 'builtin' ? "Mushi's fixer" : `Your worker${res.lane ? ` ${res.lane}` : ''}`
+    toast.success('Changes sent', `${name} adds them to ${pr}. It stays open, and waits for them before it can merge.`)
+    onSent()
+  }
+
+  const choice = (value: string, label: ReactNode, disabled = false) => (
+    <label key={value} className={`flex items-center gap-1.5 pointer-coarse:min-h-11 ${disabled ? 'text-fg-muted' : ''}`}>
+      <input type="radio" name={`ask-who-${fix.id}`} checked={who === value} disabled={disabled} onChange={() => setWho(value)} data-testid={`fix-ask-who-${value}`} />
+      <span>{label}</span>
+    </label>
+  )
+
+  return (
+    <ConfirmDialog
+      title="Ask for changes"
+      body={`An agent adds your changes to ${pr}, on the same branch. The pull request stays open. Mushi does not quote you on GitHub.`}
+      confirmLabel="Send the changes"
+      loading={busy}
+      confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX || !who || !pays.ready}
+      onCancel={onClose}
+      onConfirm={() => submit()}
+    >
+      <div className="mt-3 space-y-2">
+        <WhatToChange id={fix.id} text={text} setText={setText} />
+        <fieldset className="space-y-1 text-xs text-fg-secondary">
+          <legend className="font-medium">Who makes the changes</legend>
+          {choice('cursor_cloud', 'Cursor')}
+          {lanes.map((l) => choice(l.id, l.ready ? `Your worker ${l.name}` : `Your worker ${l.name} (update its Mushi CLI first)`, !l.ready))}
+          {options.builtin ? choice('builtin', "Mushi's fixer") : null}
+        </fieldset>
+        <WhoPaysField who={pays} />
+        {refused ? (
+          <p className="text-xs text-danger" role="alert" data-testid="fix-ask-refused">{refused.message}</p>
+        ) : null}
+        <p className="text-xs text-fg-muted">
+          Wrong approach?{' '}
+          <button type="button" disabled={busy} onClick={onStartOver} className={`underline hover:text-fg ${refused?.startOver ? 'font-medium text-fg' : ''}`} data-testid="fix-ask-start-over">
+            Start over
+          </button>{' '}
+          closes {pr} and does the fix again.
+        </p>
+      </div>
+    </ConfirmDialog>
+  )
+}
+
+/** Closes the pull request and does the fix again. `chosen`: the person picked this over continuing. */
+function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, chosen }: DialogProps & { chosen: boolean }) {
+  const toast = useToast()
+  const [via, setVia] = useState<FixTogetherVia>('auto')
+  const [busy, setBusy] = useState(false)
+  const agent = usePageData<{ agent?: string | null }>(fixAgentPath(projectId), { scope: 'project' }).data?.agent
+  const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
+  const trimmed = text.trim()
+
+  const submit = async () => {
+    if (!trimmed) return
+    setBusy(true)
+    const res = await startFixRedo(projectId, fix.id, trimmed, { via })
+    setBusy(false)
+    if (!res.ok) {
+      // The server checks everything before it closes the PR: a refusal leaves it open.
+      toast.error('Not started', res.message)
+      return
+    }
+    const line = fixRedoHeadline(res.data)
+    if (res.data.groups.length) toast.success('Redoing the fix', `${line} The new pull request shows up on Fixes.`)
+    else toast.error('Closed, but nothing started', line)
+    onSent()
+  }
+
+  return (
+    <ConfirmDialog
+      title={chosen ? 'Start over' : 'Ask for changes'}
+      body={`This closes ${pr} and starts again from the base branch. Write what to change: the new fix covers the same findings, with your words. The comment Mushi leaves on GitHub does not quote you.`}
+      confirmLabel="Close it and redo the fix"
+      tone={chosen ? 'danger' : 'default'}
+      loading={busy}
+      confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX}
+      onCancel={onClose}
+      onConfirm={() => submit()}
+    >
+      <div className="mt-3 space-y-2">
+        <WhatToChange id={fix.id} text={text} setText={setText} />
+        <fieldset className="space-y-1 text-xs text-fg-secondary">
+          <legend className="font-medium">Who redoes it</legend>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name={`ask-via-${fix.id}`} checked={via === 'auto'} onChange={() => setVia('auto')} data-testid="fix-ask-via-auto" />
+            The worker that made it ({cloudAgentLabel(agent) ?? "the app's cloud agent"} if none did)
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name={`ask-via-${fix.id}`} checked={via === 'cloud'} onChange={() => setVia('cloud')} data-testid="fix-ask-via-cloud" />
+            <span data-testid="fix-ask-cloud-label">{cloudChoiceLabel(agent)}</span>
+          </label>
+        </fieldset>
+      </div>
+    </ConfirmDialog>
+  )
+}
+
+function WhatToChange({ id, text, setText }: { id: string; text: string; setText: (v: string) => void }) {
+  return (
+    <>
+      <label className="block text-xs font-medium text-fg-secondary" htmlFor={`ask-${id}`}>
+        What to change
+      </label>
+      <textarea
+        id={`ask-${id}`}
+        value={text}
+        rows={5}
+        onChange={(e) => setText(e.currentTarget.value)}
+        placeholder="For example: keep the Playwright server, pinned to 0.0.86 with its arguments. Remove only Bash(*). No new guard script."
+        className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        data-testid="fix-ask-for-changes-text"
+      />
+      <WordsCount text={text}>The agent reads it as your decision for this fix. It never widens what the agent may touch.</WordsCount>
     </>
   )
 }

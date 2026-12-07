@@ -2,7 +2,7 @@
  * FILE: packages/server/supabase/functions/_shared/person-changes.ts
  * PURPOSE: "Ask for changes" that continues the pull request (MB-007, ADR
  *          0111 §11 as amended, ADR 0032): the rules, as pure functions. The
- *          ask is a fix_review_followups row of kind `person_changes`. A new
+ *          ask is a fix_change_requests row. A new
  *          agent works on the pull request's own branch with the person's
  *          words and the AI review's earlier findings.
  *
@@ -28,6 +28,34 @@ export function askIsActive(ask: { status: string; created_at: string }, now: Da
   if (ask.status !== 'queued' && ask.status !== 'dispatched' && ask.status !== 'running') return false
   const age = now.getTime() - Date.parse(ask.created_at)
   return Number.isFinite(age) && age < ASK_MAX_AGE_MS
+}
+
+/** An ask as the console shows it. Never the person's words. */
+export interface AskStatus {
+  state: 'making' | 'needs_person' | 'made'
+  line: string
+}
+
+export interface AskStatusRow {
+  status: string
+  created_at: string
+  runner: string
+  model: string | null
+  reason: string | null
+}
+
+const ASK_RUNNER: Readonly<Record<string, string>> = { cursor_cloud: 'Cursor', worker: 'Your worker', builtin: "Mushi's fixer" }
+
+/** What the newest ask on a pull request says: who is making the changes, or why a person is needed. */
+export function askStatus(a: AskStatusRow, now: Date): AskStatus {
+  const name = ASK_RUNNER[a.runner] ?? 'An agent'
+  const who = a.runner === 'cursor_cloud' && a.model ? `${name} (${modelName(a.model)})` : name
+  const why = a.reason?.trim()
+  if (a.status === 'completed') return { state: 'made', line: `${who} made the changes a person asked for.` }
+  if (a.status === 'needs_person') return { state: 'needs_person', line: `The changes a person asked for were not made. ${why ?? ''}`.trim() }
+  if (!askIsActive(a, now)) return { state: 'needs_person', line: 'The changes a person asked for were not finished in time. The pull request is still open.' }
+  if (a.status === 'queued') return { state: 'making', line: `${name} makes the changes a person asked for next.${why ? ` ${why}` : ''}` }
+  return { state: 'making', line: `${who} is making the changes a person asked for.` }
 }
 
 /** The model for the one retry: the app's own choice, else the team's escalation model. */

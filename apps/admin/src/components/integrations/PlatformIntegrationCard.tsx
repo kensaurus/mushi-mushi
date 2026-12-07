@@ -573,6 +573,7 @@ export function PlatformIntegrationCard({
               (draft.cursor_api_key_ref ?? '') !== String(config.cursor_api_key_ref ?? '')
             const fieldSource = sourceByField?.[field.name]
             const isDraftEmpty = !(draft[field.name] ?? '').trim()
+            const isCursorModel = field.name === 'cursor_default_model' || field.name === 'cursor_fallback_model'
             return (
               <div key={field.name}>
                 <label className="text-2xs text-fg-muted mb-0.5 flex items-center gap-1">
@@ -585,7 +586,7 @@ export function PlatformIntegrationCard({
                 {/* Secrets use SecretInput (type="text", CSS-masked, reveal
                     toggle) so password managers never offer to save an API
                     token as the site login. */}
-                {field.name === 'cursor_default_model' && cursorKeyChanged ? (
+                {isCursorModel && cursorKeyChanged ? (
                   <div>
                     <Input
                       aria-label={field.label}
@@ -594,18 +595,22 @@ export function PlatformIntegrationCard({
                       onChange={(e) => onChangeField(field.name, e.target.value)}
                       autoComplete="off"
                     />
+                    {field.name === 'cursor_default_model' ? (
                     <p className="mt-1 text-2xs text-fg-muted" data-testid="cursor-model-after-save">
                       The model list is for the saved key. Save the new key to pick from its models, or type a model id now.
                     </p>
+                    ) : null}
                   </div>
-                ) : field.name === 'cursor_default_model' ? (
+                ) : isCursorModel ? (
                   <CursorModelPicker
                     value={draft[field.name] ?? ''}
                     onChange={(spec) => onChangeField(field.name, spec)}
                     label={field.label}
                     labelled={false}
                     emptyLabel={
-                      isDraftEmpty && fieldSource === 'env'
+                      field.name === 'cursor_fallback_model'
+                        ? 'None: the review settings decide'
+                        : isDraftEmpty && fieldSource === 'env'
                         ? 'Environment variable'
                         : isDraftEmpty && fieldSource === 'org'
                           ? 'Organization default'

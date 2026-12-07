@@ -5,7 +5,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { askIsActive } from './person-changes.ts'
+import { askIsActive, askStatus, type AskStatus, type AskStatusRow } from './person-changes.ts'
 
 /** The table does not exist yet (before migration 20261212200000). */
 const TABLE_MISSING = new Set(['42P01', 'PGRST205'])
@@ -13,6 +13,22 @@ export const asksTableMissing = (error: { code?: string } | null | undefined): b
 
 /** What "Ask for changes" answers on a server without the table. Merging is not affected. */
 export const ASKS_NOT_SET_UP = 'This server is missing migration 20261212200000. Ask the operator to apply it, then ask for changes again. The pull request is still open.'
+
+/** The newest ask per fix, for display. A failed read (or no table yet) is no asks: the pull request reads as before. */
+export async function loadAskStatuses(db: SupabaseClient, attemptIds: readonly string[], now = new Date()): Promise<Map<string, AskStatus>> {
+  const ids = [...new Set(attemptIds)]
+  const newest = new Map<string, AskStatusRow>()
+  const read = async (part: string[]) => {
+    const { data } = await db.from('fix_change_requests').select('fix_attempt_id, status, runner, model, reason, created_at').in('fix_attempt_id', part)
+    for (const a of (data ?? []) as Array<AskStatusRow & { fix_attempt_id: string }>) {
+      const seen = newest.get(a.fix_attempt_id)
+      if (!seen || Date.parse(a.created_at) > Date.parse(seen.created_at)) newest.set(a.fix_attempt_id, a)
+    }
+  }
+  const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100))
+  await Promise.all(parts.map(read)).catch(() => {})
+  return new Map([...newest].map(([id, a]) => [id, askStatus(a, now)]))
+}
 
 /** The fixes among `attemptIds` whose pull request an ask is being worked on. Throws when the read failed. */
 export async function fixesWithActiveAsk(db: SupabaseClient, attemptIds: readonly string[], now: Date): Promise<Set<string>> {

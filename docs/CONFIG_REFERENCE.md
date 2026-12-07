@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-05._
+_130 configuration knobs across 19 sections · last regenerated 2026-12-07._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -14,7 +14,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 - [Settings → Web tools (Firecrawl)](#settings-web-tools-firecrawl-) (4)
 - [Settings → SDK & connection (debug logging)](#settings-sdk-connection-debug-logging-) (1)
 - [Projects](#projects) (8)
-- [Integrations](#integrations) (34)
+- [Integrations](#integrations) (35)
 - [Storage (BYO)](#storage-byo-) (9)
 - [Compliance](#compliance) (7)
 - [SSO](#sso) (4)
@@ -908,6 +908,22 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 **Where it lives** — table `project_settings.cursor_default_model` · endpoint `PUT /v1/admin/integrations/platform/cursor_cloud` · read by `fix-worker edge function`, `story-mapper edge function`, `api edge function (skill pipeline steps, via _shared/plugins.ts)`
 
 **When to change** — Change it when Cursor ships a model that fixes your codebase better, or to cut cost per run.
+
+### Cursor fallback model
+
+<a id="integrations-cursor-cloud-fallback-model"></a>
+
+`integrations.cursor_cloud.fallback_model`
+
+**Summary** — The model for one more try when "Ask for changes" fails on Cursor with no message.
+
+**How it works** — Only a Cursor run that ended in an error, with no message and no new commit, is tried again, once, on this model. The try counts against the daily limits. When this is empty, the last-round model from the review settings is used; with neither, or when it is the same model, the fix says it needs you.
+
+**Default** — `none`
+
+**Where it lives** — table `project_settings.cursor_fallback_model` · endpoint `PUT /v1/admin/integrations/platform/cursor_cloud` · read by `review-followup edge function`
+
+**When to change** — Set it to a model from another vendor, so one vendor having a bad day does not stop your changes.
 
 ### Cursor auto-create PRs
 

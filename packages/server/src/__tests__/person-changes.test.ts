@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { decideFix, type DecideInput } from '../../supabase/functions/_shared/auto-decide.ts'
-import { afterRun, askIsActive, ASK_MAX_AGE_MS, buildPersonChangesPrompt, fallbackModelFor } from '../../supabase/functions/_shared/person-changes.ts'
+import { afterRun, askIsActive, ASK_MAX_AGE_MS, askStatus, buildPersonChangesPrompt, fallbackModelFor } from '../../supabase/functions/_shared/person-changes.ts'
 import { FOLLOWUP_PROMPT_MAX_CHARS } from '../../supabase/functions/_shared/review-followup.ts'
 
 const now = new Date('2026-12-07T12:00:00Z')
@@ -104,5 +104,20 @@ describe('auto-decide while an ask is active', () => {
   it('still records a pull request that merged or closed on GitHub', () => {
     expect(decideFix({ ...base, askActive: true, pr: { ...base.pr, merged: true } }).do).toBe('synced')
     expect(decideFix({ ...base, askActive: true, pr: { ...base.pr, open: false } }).do).toBe('synced')
+  })
+})
+
+describe('what the console says about an ask', () => {
+  const at = new Date('2026-12-07T12:00:00.000Z')
+  const row = (o: Record<string, unknown> = {}) => ({ status: 'running', created_at: '2026-12-07T11:00:00.000Z', runner: 'cursor_cloud', model: 'grok-4.7?context=500k', reason: null, ...o }) as never
+  it('names who makes the changes and the model that ran', () => {
+    expect(askStatus(row(), at)).toEqual({ state: 'making', line: 'Cursor (grok-4.7) is making the changes a person asked for.' })
+    expect(askStatus(row({ status: 'completed' }), at)).toEqual({ state: 'made', line: 'Cursor (grok-4.7) made the changes a person asked for.' })
+    expect(askStatus(row({ runner: 'worker', model: null }), at).line).toBe('Your worker is making the changes a person asked for.')
+    expect(askStatus(row({ status: 'queued', reason: 'grok-4.7 failed with no message. Trying opus.' }), at)).toEqual({ state: 'making', line: 'Cursor makes the changes a person asked for next. grok-4.7 failed with no message. Trying opus.' })
+  })
+  it('needs the person with the reason, and after 14 hours without an answer', () => {
+    expect(askStatus(row({ status: 'needs_person', reason: 'The agent failed twice. The pull request is still open.' }), at)).toEqual({ state: 'needs_person', line: 'The changes a person asked for were not made. The agent failed twice. The pull request is still open.' })
+    expect(askStatus(row({ created_at: '2026-12-06T11:00:00.000Z' }), at).state).toBe('needs_person')
   })
 })

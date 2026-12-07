@@ -46,7 +46,7 @@ function setup(row: Row, over: Partial<FollowupDeps> = {}, opts: { head?: string
     reports: [{ id: 'r1', summary: 'MCP config is open', component: null, stage2_analysis: null }],
     fix_review_followups: [], fix_events: [], fix_change_requests: [row], ...opts.seed,
   }, { autoId: true, uniques: { fix_events: ['dedupe_key'] } })
-  const calls = { create: [] as Array<{ apiKey: string; input: Record<string, unknown> }>, keys: [] as Array<string | null>, reviews: 0, cancelled: 0, invoked: [] as string[] }
+  const calls = { create: [] as Array<{ apiKey: string; input: Record<string, unknown> }>, keys: [] as Array<string | null>, reviews: 0, cancelled: 0, invoked: [] as string[], comments: [] as string[] }
   let n = 0
   const key = { ok: true as const, apiKey: 'crsr_1', keyId: 'key1', cacheKey: 'key:1', source: 'pool' as const }
   const deps: FollowupDeps = {
@@ -63,6 +63,7 @@ function setup(row: Row, over: Partial<FollowupDeps> = {}, opts: { head?: string
     fetchFiles: async () => ({ files: [{ filename: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch: '' }], complete: true }),
     checkBudget: async () => ({ allowed: true, trigger: 'automatic', spendUsd30d: 0, dispatchesToday: 0, maxSpendUsd: null, maxDispatchesPerDay: null, capExceeded: false }),
     invokeFixWorker: async (id) => { calls.invoked.push(id) },
+    commentPr: async (_t, ref, n, body) => { calls.comments.push(`${ref.owner}/${ref.repo}#${n} ${body}`); return true },
     enqueueReview: async () => { calls.reviews++; return { queued: true } },
     safety: async () => ({ allowed: true, tripped: [] }),
     ...over,
@@ -316,5 +317,23 @@ describe("Mushi's built-in fixer", () => {
     await t.tick()
     expect(t.db.table('fix_dispatch_jobs')).toEqual([])
     expect(t.row()).toMatchObject({ status: 'needs_person', reason: expect.stringContaining('several reports') })
+  })
+})
+
+describe('the pull request says which model ran', () => {
+  it('one comment after a push, without the person\'s words; none when nothing was pushed', async () => {
+    const t = setup(out({ model: 'claude-opus-5-5?context=1m', retried: true }), ended('FINISHED'), { head: 'head2222' })
+    await t.tick()
+    expect(t.row().status).toBe('completed')
+    expect(t.calls.comments).toEqual(['acme/app#7 Cursor (claude-opus-5-5) pushed head222 with the changes a person asked for in the Mushi console.'])
+    const nothing = setup(out(), ended('FINISHED', 'I could not.'))
+    await nothing.tick()
+    expect(nothing.calls.comments).toEqual([])
+  })
+  it('a comment GitHub refuses does not stop the review', async () => {
+    const t = setup(out(), { ...ended('FINISHED'), commentPr: async () => { throw new Error('403') } }, { head: 'head2' })
+    await t.tick()
+    expect(t.row().status).toBe('completed')
+    expect(t.calls.reviews).toBe(1)
   })
 })

@@ -59,6 +59,7 @@ import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
+import { loadAskStatuses } from '../../_shared/person-changes-db.ts';
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { isWorkerOnlyKey, workerClaimDenial } from '../../_shared/work-claims.ts';
@@ -748,6 +749,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         if (sc?.label && sc.status && sc.status !== 'not_needed') screens.set(q.fix_attempt_id, { line: sc.label.slice(0, 160), status: sc.status, verdict: q.verdict, headSha: q.head_sha });
       }
     }
+    // MB-007: the newest "Ask for changes" on each fix, never its words.
+    const asks = await loadAskStatuses(db as never, fixes.filter((f) => f.pr_url).map((f) => f.id as string));
     const enriched = fixes.map((f) => {
       const row = f as typeof f & { external_agent_ref?: unknown }
       const { external_agent_ref, ...rest } = row
@@ -772,6 +775,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         screens_line: screens.get(f.id as string)?.line ?? null,
         screens_status: screens.get(f.id as string)?.status ?? null,
         quality_verdict: screens.get(f.id as string)?.verdict ?? null,
+        changes: asks.get(f.id as string) ?? null,
       };
     });
 

@@ -487,6 +487,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     cursor_cloud: [
       'cursor_api_key_ref',
       'cursor_default_model',
+      'cursor_fallback_model',
       'cursor_auto_create_pr',
     ],
     // The three settings the card renders next to the key. They were missing

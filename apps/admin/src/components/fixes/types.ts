@@ -99,6 +99,8 @@ export interface FixAttempt {
   screens_line?: string | null;
   screens_status?: 'pass' | 'fail' | 'needs_person' | 'not_checked' | null;
   quality_verdict?: 'ship' | 'hold' | 'needs_you' | null;
+  /** The newest "Ask for changes" on this fix's pull request (MB-007); null when nobody asked. */
+  changes?: { state: 'making' | 'needs_person' | 'made'; line: string } | null;
 }
 
 export interface DispatchJob {

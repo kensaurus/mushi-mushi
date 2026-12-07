@@ -120,7 +120,7 @@ describe('asking for changes', () => {
 
 describe('what the dialog offers', () => {
   it('goes back to whoever made the pull request, and starts on the account that paid', async () => {
-    expect((await setup().options()).data).toEqual({ continues: true, runner: 'cursor_cloud', builtin: true, lanes: [{ id: 'l1', name: 'solo', ready: true }], laneId: null, startWith: KEY })
+    expect((await setup().options()).data).toEqual({ continues: true, runner: 'cursor_cloud', builtin: true, lanes: [{ id: 'l1', name: 'solo', ready: true }], laneId: null, startWith: KEY, repoId: null })
     expect((await setup({ lane: true }).options()).data).toMatchObject({ runner: 'worker', laneId: 'l1' })
     expect((await setup({ fixes: [fix({ agent: 'claude_code', external_agent_ref: null })] }).options()).data).toMatchObject({ runner: 'builtin', startWith: null })
     expect((await setup({ fixes: [fix({ external_agent_ref: { key_id: null, key_source: 'legacy' } })] }).options()).data.startWith).toBe('integrations')

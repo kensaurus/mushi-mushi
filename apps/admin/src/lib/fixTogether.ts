@@ -148,8 +148,39 @@ export function fixTogetherNext(r: FixTogetherResult): string | null {
   return `${where} Each finding shows the pull request on its page and on Fixes. When it merges, every finding in it is marked fixed; if it closes without merging, they all go back to open.`
 }
 
-/** Longest text the server keeps for "Ask for changes" (person-answer.ts PERSON_ANSWER_MAX). */
-export const ASK_FOR_CHANGES_MAX = 1500
+/** Longest text a person can send a coding agent (person-answer.ts PERSON_ANSWER_MAX and PERSON_NOTE_MAX). */
+export const AGENT_WORDS_MAX = 8000
+
+export type AskRunner = 'cursor_cloud' | 'worker' | 'builtin'
+
+/** GET .../fixes/:fixId/ask-options (fix-ask.ts): what "Ask for changes" offers on this fix. */
+export interface AskOptions {
+  /** False: asking closes the pull request and starts again. */
+  continues: boolean
+  runner?: AskRunner
+  builtin?: boolean
+  lanes?: Array<{ id: string; name: string; ready: boolean }>
+  laneId?: string | null
+  /** The Cursor account that paid for the fix. */
+  startWith?: string | null
+  repoId?: string | null
+}
+
+export const askOptionsPath = (projectId: string, fixId: string) =>
+  `/v1/admin/projects/${encodeURIComponent(projectId)}/fixes/${encodeURIComponent(fixId)}/ask-options`
+
+/** "Ask for changes" that continues the pull request (MB-007). It never closes it. */
+export async function askForChanges(
+  projectId: string,
+  body: { fixId: string; answer: string; runner: AskRunner; laneId?: string; cursorKeyId?: string },
+): Promise<{ ok: true; lane: string | null } | { ok: false; message: string; startOver: boolean }> {
+  const res = await apiFetchMutate<{ lane: { name: string } | null }>(`/v1/admin/projects/${encodeURIComponent(projectId)}/fixes/ask`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  if (res.ok && res.data) return { ok: true, lane: res.data.lane?.name ?? null }
+  return { ok: false, message: res.error?.message ?? 'Your changes were not sent. Your text is still in the box.', startOver: res.error?.startOver === true }
+}
 
 export interface FixRedoResult extends FixTogetherResult {
   /** The pull request Mushi closed to redo the fix. */
@@ -157,7 +188,7 @@ export interface FixRedoResult extends FixTogetherResult {
 }
 
 /**
- * "Ask for changes" (2026-12-05): close the fix's open pull request and do
+ * Start over (2026-12-05): close the fix's open pull request and do
  * the fix again, for the same reports, with what the person wants changed.
  * `via: 'auto'` goes back to the worker lane that made it.
  */
@@ -188,7 +219,7 @@ export async function startFixRedo(
   }
 }
 
-/** The result line after "Ask for changes": what closed, what started, where. */
+/** The result line after Start over: what closed, what started, where. */
 export function fixRedoHeadline(r: FixRedoResult): string {
   const closed = r.replaced ? `Pull request #${r.replaced.number} closed. ` : ''
   const went = r.groups.reduce((n, g) => n + g.reportIds.length, 0)

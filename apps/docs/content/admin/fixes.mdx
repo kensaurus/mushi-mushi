@@ -27,14 +27,27 @@ When the coding agent stopped to ask you something (an approved version, where a
 test goes, whether a narrower scope is fine), the row reads **Your decision** and
 offers **Answer and try again** next to **Not a code bug**, **It is fixed: close**
 and **Send to my worker**. It shows the agent's question; type your answer (at
-most 1,500 characters) and press **Try again with my answer**. The retry sends
+most 8,000 characters) and press **Try again with my answer**. The retry sends
 your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
 When a fix opened a pull request that is close but not right, open the fix and
-press **Ask for changes** next to the PR link. Write what to change (at most 1,500
-characters) and press **Close it and redo the fix**. Mushi closes the pull request
+press **Ask for changes** next to the PR link and write what to change (at most
+8,000 characters).
+
+On Mushi's own apps first, an agent adds your changes to the same pull request, on
+its own branch. The pull request stays open. Choose who makes them: Cursor, your
+own worker, or Mushi's fixer (for a fix of one finding). On Cursor you also choose
+who pays, starting with the account that paid for the fix. While the agent works,
+the pull request cannot merge on its own. If the agent fails with no message, Mushi
+tries once more on your **Fallback model** (Integrations, Cursor), if you set one.
+If the changes are not made, the fix says **Needs you** and why, and the pull
+request is still open. If its branch is gone or conflicts with the base branch,
+Mushi says so, and you can start over.
+
+**Start over** in the same dialog closes the pull request instead. On every other app,
+**Ask for changes** does this for now. Press **Close it and redo the fix**. Mushi closes the pull request
 and does the fix again with your words, for the same findings: a fix of several
 findings stays one pull request. It goes back to the worker that made it, or to
 Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. The

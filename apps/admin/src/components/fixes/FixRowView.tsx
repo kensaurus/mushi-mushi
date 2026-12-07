@@ -234,6 +234,17 @@ function FixRowReport({
           <VitalText text={plainTitle(fix.summary)} />
         </p>
       ) : null}
+      {/* MB-007: an agent is making the changes a person asked for, made them, or needs the person. */}
+      {fix.changes && !superseded ? (
+        <p
+          className={`text-2xs ${isExpanded ? 'wrap-break-word' : 'truncate'} ${fix.changes.state === 'needs_person' ? 'text-warn font-medium' : 'text-fg-muted'}`}
+          title={fix.changes.line}
+          data-testid="fix-row-changes"
+          data-state={fix.changes.state}
+        >
+          {fix.changes.state === 'needs_person' ? `Needs you: ${fix.changes.line}` : fix.changes.line}
+        </p>
+      ) : null}
       {/* ADR 0112: did this fix make its screens worse? One line, from its own base/head capture. */}
       {fix.screens_line ? (
         <p

@@ -36,6 +36,7 @@ import {
   type LivePr,
   type PrFilesForScreen,
 } from '../_shared/review-followup.ts'
+import { parsePullRequestUrl } from '../_shared/pr-substance.ts'
 import { branchBusy } from '../_shared/work-asks.ts'
 import { cursorModelsCached, loadFollowupSettings, orgFollowupsToday, type FollowupKey } from '../_shared/review-followup-db.ts'
 import type { FollowupDeps } from './index.ts'
@@ -201,6 +202,14 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     if (next === 'done') {
       if (!(await save({ status: 'completed', head_sha_after: head, reason: null, finished_at: nowIso }))) return 'not_claimed'
       await event('ok', 'Changes pushed', `${model(row.model)} pushed ${head.slice(0, 7)} to the pull request; AI reviews it again.`, 'pushed')
+      // Says which model ran on the pull request itself. The repository may be public: never the person's words.
+      try {
+        const pr = parsePullRequestUrl(row.pr_url)
+        const token = pr ? await d.resolveGithubToken(db, attempt as never) : null
+        if (pr && token) await d.commentPr(token, { owner: pr.owner, repo: pr.repo }, pr.number, `Cursor (${model(row.model)}) pushed ${head.slice(0, 7)} with the changes a person asked for in the Mushi console.`)
+      } catch (err) {
+        log.warn('ask comment not posted', { askId: row.id, err: text(err) })
+      }
       const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now })
       if (!res.queued) log.warn('re-review not queued after an ask', { askId: row.id, err: res.error ?? null })
       return 'pushed'
