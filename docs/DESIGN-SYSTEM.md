@@ -117,6 +117,11 @@ The bar for every console page: someone who isn't an expert can tell, in a few
 seconds, what each thing is, whether it works, and what to do next. Settings
 (`apps/admin/src/pages/SettingsPage.tsx`) is the reference build.
 
+### One job per view
+
+How a page is laid out: views, summary, drawer, where setup goes, and the checks.
+Read [`docs/design/one-job-per-view.md`](./design/one-job-per-view.md) before you add or change a page.
+
 ### Flat, ruled and dense (ADR 0099)
 
 The owner, 2026-12-02: "stop using rounded container and nested container everywhere …

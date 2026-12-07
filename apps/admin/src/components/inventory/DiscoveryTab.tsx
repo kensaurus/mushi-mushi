@@ -18,6 +18,7 @@ import { ObservedRouteCard, type ObservedRoute } from './ObservedRouteCard'
 import { ProposalReviewModal } from './ProposalReviewModal'
 import { SiteWatchCard } from './SiteWatchCard'
 import { consoleDate } from '../../lib/format'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 /**
  * Mushi v2.1 Discovery tab — the home for "what has the SDK actually
@@ -816,7 +817,9 @@ function LiveCrawlCard({
   useEffect(() => {
     if (activeRunId && latestRun?.id === activeRunId && (latestRun.status === 'pending' || latestRun.status === 'running')) {
       if (!pollRef.current) {
-        pollRef.current = setInterval(() => runsQuery.reload(), 3000)
+        pollRef.current = setInterval(() => {
+          if (tabVisible()) runsQuery.reload()
+        }, LIVE_RUN_POLL_MS)
       }
     } else {
       if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }

@@ -292,7 +292,8 @@ describe('Ask for changes beside Merge', () => {
     expect(ask?.textContent).toBe('Ask for changes')
     expect(button('Merge')?.parentElement).toBe(ask!.parentElement)
     await act(async () => ask!.click())
-    expect(document.body.textContent).toContain('Mushi closes pull request #21 and does this fix again with your words')
+    // MB-007: the dialog says first what sending does to the pull request.
+    expect(document.body.textContent).toContain('This closes pull request #21 and starts again from the base branch.')
     expect(document.querySelector('[data-testid="fix-ask-for-changes-text"]')).not.toBeNull()
   })
 

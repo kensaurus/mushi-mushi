@@ -38,7 +38,7 @@ Checked before deciding (2026-11-30, in code):
 6. **Brakes on automatic fixes:**
    - at most 5 open Mushi PRs per project;
    - a pause while the default branch's required check is mostly red;
-   - one PR per bug, with retries reusing its branch;
+   - one PR per bug, with retries reusing its branch. Amended 2026-12-07 (MB-007): a retry builds on the open PR's head, so commits already there stay. Mushi's own fixer had rebuilt the branch's files from the base, which dropped every file only the earlier attempt, or a person, had changed. A branch with an open PR is never reset to the base; a branch that moved while the fix was written is refused;
    - for a low-confidence bug, stop after the first failed attempt and ask;
    - a size guard that turns an oversized draft into a plan to split.
 7. **People's reports and machine guesses are separate.**

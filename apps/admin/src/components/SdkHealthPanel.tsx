@@ -39,6 +39,7 @@ import {
   type SdkHealthProblem,
 } from '../lib/sdkHealth'
 import { CHIP_TONE } from '../lib/chipTone'
+import { asUserRetry } from '../lib/userRetry'
 
 // JSX text does not decode \u escapes, so the glyph is a constant.
 const WARNING_SIGN = '⚠'
@@ -185,7 +186,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
       </div>
 
       {health.error && (
-        <Callout tone="danger" label="Could not check the SDK" action={<Btn size="sm" variant="ghost" onClick={() => health.reload()}>Retry</Btn>}>
+        <Callout tone="danger" label="Could not check the SDK" action={<Btn size="sm" variant="ghost" onClick={() => asUserRetry(health.reload)}>Retry</Btn>}>
           <p className="text-xs">{health.errorMessage ?? health.error}</p>
         </Callout>
       )}

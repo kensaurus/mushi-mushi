@@ -306,14 +306,30 @@ export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }
 export function driftGroups(objects: ReadonlyArray<{ target: string }>): Array<{ label: string; items: Array<{ target: string; name: string }> }> {
   const groups = new Map<string, Array<{ target: string; name: string }>>()
   for (const o of objects) {
-    const [schema, second, ...rest] = o.target.split('.')
-    const plain = (x: string) => (schema === 'public' ? x : `${schema}.${x}`)
-    // Named in words (Screens check 2026-12-05: "Removal decisions rely on raw identifiers").
-    const label = rest.length ? `Access rules on the ${plain(second!)} table` : 'Database functions'
-    const name = rest.length ? rest.join('.') : second ? plain(second) : o.target
-    groups.set(label, [...(groups.get(label) ?? []), { target: o.target, name }])
+    const row = driftTableRow(o.target)
+    const label = row.table ? `Access rules on the ${row.table} table` : 'Database functions'
+    groups.set(label, [...(groups.get(label) ?? []), { target: o.target, name: row.name }])
   }
   return [...groups].map(([label, items]) => ({ label, items }))
+}
+
+/** One object in the decision table: short name, kind, and the table an access rule sits on. */
+export function driftTableRows(objects: ReadonlyArray<{ target: string }>): Array<{
+  target: string
+  name: string
+  kind: 'Function' | 'Access rule'
+  table: string | null
+}> {
+  return objects.map((o) => ({ target: o.target, ...driftTableRow(o.target) }))
+}
+
+/** Short name for the page. The full `schema.table.name` stays on the title, not in the cell. */
+function driftTableRow(target: string): { name: string; kind: 'Function' | 'Access rule'; table: string | null } {
+  const [schema, second, ...rest] = target.split('.')
+  const plain = (x: string) => (schema === 'public' ? x : `${schema}.${x}`)
+  // A policy is schema.table.name; a function is schema.name (Screens check 2026-12-05).
+  if (rest.length > 0 && second) return { name: rest.join('.'), kind: 'Access rule', table: plain(second) }
+  return { name: second ? plain(second) : target, kind: 'Function', table: null }
 }
 
 export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {

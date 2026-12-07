@@ -1,6 +1,69 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-retry-keeps-pr-work",
+      "date": "2026-12-07",
+      "title": "A retry keeps what the bug's open pull request already holds",
+      "summary": "When Mushi's own fixer tried a bug again while its pull request was open, files only the earlier try had changed went back to the base branch. The retry now builds on the pull request.",
+      "upgrade": {
+        "change": "Every app that fixes with Mushi's own fixer: a retry on a bug with an open pull request adds one commit on top of it and adds to its description, instead of rebuilding the branch from the base. If the branch moved meanwhile, nothing is pushed and the fix says so. A database drift draft with an open pull request asks you to merge or close that one first. Ask for changes still closes the pull request, and its dialog now says so first.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: this stops work from being lost. To start again from the base branch, close the pull request and press Fix it."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Retry: commits already on the bug's open pull request are kept, a person's included."
+        },
+        {
+          "tone": "fix",
+          "text": "Ask for changes: the dialog opens with \"This closes pull request #N and starts again from the base branch.\""
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-pr-check-test-strings",
+      "date": "2026-12-07",
+      "title": "Mushi's check reads a skip written inside a string as text",
+      "summary": "The Tests item noted a skipped test wherever `test.skip(` appeared, even inside a string a test uses as sample input. A string is now text: only a real skip or focus counts.",
+      "upgrade": {
+        "change": "Every app with the Tests item: a skip or focus marker, or an assertion, written inside a quoted string (a test's sample diff or fixture) no longer counts as a skipped test or a removed check. A real `test.skip('title', …)` still does.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: this fixes a wrong finding."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Tests (test-weakened): `test.skip(` or `expect(` inside a string is text, not a skip or an assertion."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-pr-check-resample-fixes",
+      "date": "2026-12-07",
+      "title": "Mushi's check: fewer wrong holds on copy and folded fixes, and a new major action version is held",
+      "summary": "A second independent look at Mushi check's holds found content facts right 11 of 15 times and folded fixes 4 of 9. The wrong shapes are fixed, and an action bumped to a new major version is held for a person.",
+      "upgrade": {
+        "change": "Every app: a plural form's own number (\"1件\", \"1 time\"), a digit inside a name (FSRS-6), a unit word put on the same number, a style value given as an expression and a local variable in a plan-named file are no longer content facts. Folded fixes: the AI review counted is the one on the fix this pull request ships, not an older attempt; a resolution named by the member's pull request number counts; a draft fold this one points to is read for its resolutions. Apps that chose \"Get Mushi changes first\": a pinned action bumped to a new major version is held, not shown as a note.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: these fix wrong findings, and the major-version hold only applies to apps on early changes."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Content facts (facts): plural forms, digits inside names, a unit added to the same number, style expressions and local variables are not facts."
+        },
+        {
+          "tone": "fix",
+          "text": "Folded fixes (folded_fixes): the shipped fix's review counts, a resolution by the member's pull request number counts, and a linked draft fold's description is read."
+        },
+        {
+          "tone": "fix",
+          "text": "CI and workflows (ci_config): a pinned action bumped to a new major version is held, not a note."
+        }
+      ]
+    },
+    {
       "id": "2026-12-12-starting-point",
       "date": "2026-12-07",
       "title": "First steps follow what you want Mushi to do first",
@@ -112,9 +175,9 @@
       "title": "Mushi's check reads styling as styling, and checks new files GitHub sent without a diff",
       "summary": "Three more of Mushi check's wrong findings, found on a release pull request, are fixed: CSS positions and transforms were read as facts in the copy, a section's screen-reader name was reported lost when the heading it named went too, and two new migrations were left unchecked because GitHub sent no diff for them.",
       "upgrade": {
-        "change": "Every app: positions, sizes, transforms and SVG geometry (left: '80%', offset=\"0%\", translate(-50%)) are no longer content facts; an aria-labelledby removed together with the element it points to is no longer a lost name; a new file GitHub lists without its diff is read whole at the pull request's head and checked, instead of Not checked. Apps that chose \"Get Mushi changes first\": copy inside a screen or copy file the pull request deletes whole (a feature removed) is listed as a note, not held; legal and plan files deleted whole still hold.",
+        "change": "Every app: positions, sizes, transforms and SVG geometry (left: '80%', offset=\"0%\", translate(-50%)) are no longer content facts; an aria-labelledby removed together with the element it points to is no longer a lost name; a new file GitHub lists without its diff is read whole at the pull request's head and checked, instead of Not checked. Apps that chose \"Get Mushi changes first\": copy inside a screen or copy file the pull request deletes whole (a feature removed) is listed as a note, not held, and so is copy inside a panel or component removed whole from a screen file the pull request keeps. A fact edited on the way, in a panel that stays or written back elsewhere with another number, still holds, as do legal and plan files deleted whole.",
         "default": "opt-in",
-        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings to hold copy in deleted files as before. The other three are fixes of wrong findings and stay on."
+        "turnOff": "Set the app back from \"Get Mushi changes first\" in Settings to hold copy in deleted files and removed panels as before. The other three are fixes of wrong findings and stay on."
       },
       "highlights": [
         {
@@ -131,7 +194,7 @@
         },
         {
           "tone": "feature",
-          "text": "Content facts: copy in a file the change deletes whole is noted, not held (early changes)."
+          "text": "Content facts: copy in a file deleted whole, or in a panel removed whole from a kept screen file, is noted, not held (early changes)."
         }
       ]
     },

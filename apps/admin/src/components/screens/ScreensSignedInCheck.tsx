@@ -18,6 +18,8 @@ import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
+import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { asUserRetry } from '../../lib/userRetry'
 
 type RunnerState = 'ready' | 'busy' | 'paused' | 'outdated' | 'offline' | 'none'
 
@@ -89,7 +91,9 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
   // A check on its way: look again every 20 seconds until it lands.
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => q.reload(), 20_000)
+    const t = setInterval(() => {
+      if (tabVisible()) q.reload()
+    }, MIN_BACKGROUND_REFRESH_MS)
     return () => clearInterval(t)
   }, [running, q.reload])
 
@@ -114,7 +118,7 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
       {q.error && !s ? (
         <p className="flex flex-wrap items-center gap-3 text-sm text-fg" role="alert">
           <span className="min-w-0 flex-1">Mushi could not read this card. {q.errorMessage ?? 'The server did not answer.'}</span>
-          <Btn size="sm" variant="ghost" onClick={() => q.reload()}>Try again</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => asUserRetry(q.reload)}>Try again</Btn>
         </p>
       ) : null}
       {s && view ? (

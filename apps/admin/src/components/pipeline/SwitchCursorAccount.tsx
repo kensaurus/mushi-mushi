@@ -22,6 +22,7 @@ import { StatusPill } from '../signal/StatusMark'
 import { readCursorSwitch, switchCursorAccount, type CursorSwitchStatus } from '../../lib/workers'
 import { maskEmail } from '../../lib/maskEmail'
 import { WorkerUpdateHint } from './WorkerUpdateHint'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 interface Props {
   hostId: string
@@ -38,7 +39,7 @@ interface Props {
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/
 const OPEN: ReadonlySet<string> = new Set(['requested', 'waiting_for_runs', 'link_ready'])
 
-export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose, onChanged, pollMs = 3000 }: Props) {
+export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose, onChanged, pollMs = LIVE_RUN_POLL_MS }: Props) {
   const [status, setStatus] = useState<CursorSwitchStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [account, setAccount] = useState('')
@@ -68,6 +69,7 @@ export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose,
   useEffect(() => {
     if (!open || editing) return
     const t = setInterval(() => {
+      if (!tabVisible()) return
       void load().then((s) => {
         if (s?.login && !OPEN.has(s.login.state)) onChanged?.()
       })

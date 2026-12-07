@@ -67,6 +67,37 @@ export function useRealtime(opts: UseRealtimeOptions, onChange: () => void): voi
 
 /* ── useRealtimeReload ─────────────────────────────────────────────────── */
 
+/**
+ * How long to wait before reloading after an event at `now`, when the first event still waiting
+ * arrived at `firstPendingAt`: the debounce, cut short so a reload happens at least every
+ * `maxWaitMs` while events keep coming. Pure, so the page budgets can be simulated (MB-089).
+ */
+function reloadDelay(firstPendingAt: number, now: number, debounceMs: number, maxWaitMs?: number): number {
+  return maxWaitMs == null ? debounceMs : Math.max(0, Math.min(debounceMs, firstPendingAt + maxWaitMs - now))
+}
+
+/**
+ * Reloads one subscription would run for a stream of event times (ms), with the same debounce and
+ * maxWait as useRealtimeReload (a hidden tab and the idle gate only lower it). For budgets.
+ */
+/** @internal Exported for the page budget tests. */
+export function simulatedReloads(eventsAt: readonly number[], debounceMs: number, maxWaitMs?: number): number[] {
+  const reloads: number[] = []
+  let firstPending: number | null = null
+  let dueAt: number | null = null
+  for (const at of [...eventsAt].sort((x, y) => x - y)) {
+    if (dueAt != null && dueAt <= at) {
+      reloads.push(dueAt)
+      firstPending = null
+      dueAt = null
+    }
+    firstPending ??= at
+    dueAt = at + reloadDelay(firstPending, at, debounceMs, maxWaitMs)
+  }
+  if (dueAt != null) reloads.push(dueAt)
+  return reloads
+}
+
 type TableSpec = string | { table: string; schema?: string; event?: Event; filter?: string }
 
 interface UseRealtimeReloadOptions {
@@ -112,7 +143,7 @@ export function useRealtimeReload(
     if (timerRef.current) clearTimeout(timerRef.current)
     const now = Date.now()
     firstPendingRef.current ??= now
-    const wait = maxWaitMs == null ? debounceMs : Math.max(0, Math.min(debounceMs, firstPendingRef.current + maxWaitMs - now))
+    const wait = reloadDelay(firstPendingRef.current, now, debounceMs, maxWaitMs)
     timerRef.current = setTimeout(() => {
       timerRef.current = null
       firstPendingRef.current = null

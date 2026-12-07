@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { reportDetailPath, reportPermalink } from '../lib/reportUrl'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
+import { useFocusRefresh } from '../lib/useFocusRefresh'
 import { useStagedRealtime } from '../lib/useStagedRealtime'
 import { StagedChangesBanner } from '../components/StagedChangesBanner'
 import { usePublishPageContext } from '../lib/pageContext'
@@ -262,18 +263,22 @@ export function ReportsPage() {
   // a separate, eager reload because those updates touch rows the user
   // is already looking at — there's no scroll-position cost to applying
   // them.
-  // One app: listen to its rows only, not every app's writes (housekeeping P1.10). All apps: every row.
+  // One app: listen to its rows only, not every app's writes (housekeeping P1.10). All apps: no
+  // Realtime at all (MB-089): every app's report and fix rows reloaded the list within half a
+  // second. That view refreshes on focus and every minute instead.
   const realtimeProjectId = allApps ? null : activeProjectId
   const reportsStaged = useStagedRealtime({
     tables: ['reports'],
     projectId: realtimeProjectId,
+    enabled: !allApps,
     onApply: reload,
     shouldAutoApply: () =>
       selected.size === 0 &&
       cursor === 0 &&
       (typeof window === 'undefined' || window.scrollY < 10),
   })
-  const { channelState: fixChannelState } = useRealtimeReload(['fix_attempts'], reload, { projectId: realtimeProjectId })
+  const { channelState: fixChannelState } = useRealtimeReload(['fix_attempts'], reload, { projectId: realtimeProjectId, enabled: !allApps })
+  useFocusRefresh(reload, { enabled: allApps, intervalMs: 60_000 })
   // Prefer the reports channel state for the freshness pill — if that drops
   // the UI is stale even if fix_attempts is still live.
   const channelState =

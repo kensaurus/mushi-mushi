@@ -348,3 +348,35 @@ Lead decisions on the sample (2026-12-06):
 Found on the way: fix-together members had no regression-watch row (56 on
 2026-12-05), fixed with a backfill; and a lane past its stop time still
 counted as a worker capturing, which is why yen-yen's captures timed out.
+
+Re-sample, 2026-12-07 (agent sample, not human). Only one pull request was
+checked after release 10 went live, so the newest head of all 78 checked
+pull requests was re-scored with release 10's rules (merged ones against
+main just before their merge), plus the 9 stored folded-fix holds: 41 items.
+
+| Item | Right / total | Precision | Block |
+| --- | --- | --- | --- |
+| CI and workflows | 13 / 13 | 100% | eligible (per app, (a) to (e) still apply) |
+| Migrations | 3 / 3 | 100% | too few cases, advisory |
+| Content facts | 11 / 15 | 73% | advisory |
+| Folded fixes | 4 / 9 | 44% | advisory |
+| Design rules | 0 / 1 (a note) | 0% | advisory |
+| Overall | 31 / 41 | 75.6% | |
+
+The wrong ones were a plural form's own number, a digit inside a name
+(FSRS-6), a unit word put on the same number, a section removed with its
+heading, a hold on an older attempt of the same report, a resolution named by
+the member's pull request number or kept in a linked draft fold. Release 12
+fixes each with a test of its shape; a pinned action bumped to a new major
+version now holds. Copy inside a JSX panel or component removed whole from a
+screen file the change keeps (#1411: a spend list, a page hero, a setup
+funnel) is a note under `pr_check_deleted_copy_note`, the same as copy in a
+file deleted whole. A fact edited in a panel that stays still holds, and so
+does a cut that is not whole JSX: half a block, one line, data rows, a locale
+or MDX block. A panel or file whose line comes back elsewhere in the change in
+the same words with another number (a panel extracted into a component, 30
+days made 7 on the way) was edited, not removed: it holds, for deleted files
+as well as panels. On the same 78 heads, release 12 clears every wrong facts and
+folded-fixes item and keeps every right one; only #1411 changed with the
+panel rule, its facts item went from 3 held to a note. The two agent samples disagree on glot.it #1710's facts
+item (the 12-06 one said right, this one wrong); release 12 follows this one.

@@ -532,6 +532,33 @@ describe('content facts (ADR 0116)', () => {
     })
 
     // #1411 (pr_checks 89e8f1d0): 4 of 9 facts were CSS values.
+    // Re-sample of 41 holds (lead 2026-12-07): facts were right 11 of 15 times.
+    it("an i18n plural form's own number is grammar, not a fact (yen-yen #698, help-her-take-photo #434)", () => {
+      expect(factChanges([edit('src/i18n/home.ja.ts', ["  receiptsReady_other: '添付待ちのレシート {{count}}件',"], ["  receiptsReady_other: '添付待ちのレシート {{count}}件',", "  receiptsReady_one: '添付待ちのレシート 1件',"])])).toEqual([])
+      expect(factChanges([edit('src/i18n/peopleCopy.ts', ['  shotTogether: "{n} photos together",'], ['  shotTogether: "{n} photos together",', "  shotTogetherOne: 'Shot together 1 time',"])])).toEqual([])
+      // A plural key with a different number, or any other key, still says a fact.
+      expect(factChanges([edit('src/i18n/plans.ts', ['  seats_one: "1 seat included",'], ['  seats_one: "3 seats included",'])])[0]).toBeDefined()
+    })
+
+    it('a digit inside a name (FSRS-6, GPT-4) is not an amount (glot.it #1710)', () => {
+      expect(factChanges([edit('app/features/landing.tsx', ['  Visual pitch training, FSRS-6 word bank, AI chat,'], ['  Visual pitch training, a word bank that brings each word back (FSRS-6),'])])).toEqual([])
+      expect(factChanges([edit('src/locales/en/app.json', ['  "model": "Runs on GPT-4 users love"'], ['  "model": "Runs on our model"'])])).toEqual([])
+      expect(factChanges([edit('src/locales/en/app.json', ['  "trial": "Free for 6 weeks"'], ['  "trial": "Free for a while"'])])[0]).toBeDefined()
+    })
+
+    it('a unit word put on the same number is not a change (yen-yen #704)', () => {
+      expect(factChanges([edit('src/i18n/en.ts', ["  shortCount: '{{count}}/7',"], ["  shortCount: '{{count}}/7 days',"])])).toEqual([])
+      // A different number with a unit is a change.
+      expect(factChanges([edit('src/i18n/en.ts', ["  shortCount: '{{count}}/7',"], ["  shortCount: '{{count}}/14 days',"])])[0]).toBeDefined()
+    })
+
+    it('a style value given as an expression, and a local let in a plan-named file, are not facts (help-her-take-photo #434, yen-yen #705)', () => {
+      expect(factChanges([edit('app/event/album.tsx', ["  <View style={[styles.cell, { width: columns === 3 ? '33.333%' : '50%' }]}>"], ['  <View style={[styles.cell, { width: `${100 / columns}%` }]}>'])])).toEqual([])
+      expect(factChanges([edit('apps/mobile/lib/plan-bills-ahead.ts', ['  let sum = 0'], ['  let total = 1'])])).toEqual([])
+      // An exported constant in a plan file still is.
+      expect(factChanges([edit('src/plans.ts', ['export const MAX_SEATS = 5'], ['export const MAX_SEATS = 8'])])[0]).toMatchObject({ why: 'plan' })
+    })
+
     it('positions, transforms and SVG geometry are styling, not facts (mushi-mushi #1411)', () => {
       expect(factChanges([edit('src/components/billing/UsageBar.tsx', ["        style={{ left: '80%' }}"], ['        style={{ left: pct }}'])])).toEqual([])
       expect(factChanges([edit('src/components/flow/Edge.tsx', ['  <stop offset="0%" stopColor={src} />', '  <stop offset="100%" stopColor={dst} />'], ['  <stop stopColor={src} />'])])).toEqual([])
@@ -547,6 +574,128 @@ describe('content facts (ADR 0116)', () => {
       expect(factChanges([gone('src/content/legal/terms.md', 'Fees are $9 a month.')])[0]!.deletedFile).toBeUndefined()
       // Without GitHub's status, a patch that leaves nothing on the new side is a deletion too.
       expect(factChanges([{ ...gone('src/components/StageDrawer.tsx', '  <p>Wait 14 days.</p>'), status: undefined }])[0]).toMatchObject({ deletedFile: true })
+    })
+
+    // mushi-mushi #1411's three remaining holds: panels removed whole from files the change keeps.
+    describe('a JSX block or component removed whole from a kept file', () => {
+      // Only removed lines, between kept lines: the run a reviewer sees as one cut.
+      const cut = (filename: string, lines: string[], plus: string[] = []) => ({
+        filename,
+        head: null,
+        status: 'modified',
+        patch: [`@@ -10,${lines.length + 2} +10,${plus.length + 2} @@`, '         )}', ...lines.map((l) => `-${l}`), ...plus.map((l) => `+${l}`), '         <div className="mt-auto">'].join('\n'),
+      })
+      const spendPanel = [
+        '        {showSpend && (',
+        '          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-2xs text-fg-muted">',
+        '            <dt>Mushi Mushi AI spend (30 days)</dt>',
+        '            <dd className="text-right text-fg">{spendText(card)}</dd>',
+        '            <dt>Monthly AI budget</dt>',
+        '            <dd className="text-right text-fg">{budgetText(card)}</dd>',
+        '          </dl>',
+        '        )}',
+        '',
+      ]
+      const heroPanel = [
+        "      {activeTab === 'overview' && !ux.hideOverviewChrome && (",
+        '        <>',
+        '          <PageHero',
+        '            scope="health"',
+        '            decide={{',
+        '              evidence: {',
+        '                whyNow: stats.redCount > 0',
+        "                  ? `${stats.redCount} red probe${stats.redCount === 1 ? '' : 's'} are blocking the pipeline — error rate ${errorPct}% exceeds the 5% threshold.`",
+        '                  : `Pipeline is nominal: ${errorPct}% errors.`,',
+        '              },',
+        '            }}',
+        '          />',
+        '        </>',
+        '      )}',
+      ]
+      const funnelPanel = [
+        // Brackets in comments do not count (this one never closes).
+        '      {/* Explainer diagram: the four stages of the',
+        '          loop they enter (plan, do, check, act. */}',
+        '      {!ux.hideOverviewChrome ? (',
+        '      <section aria-label="What the loop does" className="space-y-2">',
+        '        <details className="rounded-lg border">',
+        '          <summary className="cursor-pointer list-none px-4 py-3">',
+        '            Setup funnel (last 7 days) ▸',
+        '          </summary>',
+        '          // one row per event (see setup_funnel_events',
+        "          {([{ key: 'cli_key_minted', label: 'Key minted' }] as const).map(({ key, label }) => {",
+        '            const count = (stats.funnelCounts as Record<string, number>)[key] ?? 0',
+        '            return <span key={key}>{label}: {count}</span>',
+        '          })}',
+        '        </details>',
+        '        <span',
+        '          aria-hidden',
+        '          className="h-1.5 w-1.5 rounded-full"',
+        '        />',
+        '      </section>',
+        '      ) : null}',
+      ]
+
+      it('marks the copy inside as removed with its panel: the spend list, the hero, the funnel', () => {
+        expect(factChanges([cut('apps/admin/src/components/portfolio/PortfolioCardTile.tsx', spendPanel)])[0]).toMatchObject({ deletedBlock: true, facts: { removed: ['30days'] } })
+        expect(factChanges([cut('apps/admin/src/pages/HealthPage.tsx', heroPanel)])[0]).toMatchObject({ deletedBlock: true, facts: { removed: ['5%'] } })
+        expect(factChanges([cut('apps/admin/src/pages/OnboardingPage.tsx', funnelPanel)])[0]).toMatchObject({ deletedBlock: true, facts: { removed: ['7days'] } })
+        // A whole component removed from a kept file is the same. A bracket inside a string, or an
+        // apostrophe inside a word, does not unbalance it.
+        const component = ['function SpendNote() {', '  return (', '    <p title="1) spend">Don\'t wait 30 days (it\'s fine).</p>', '  )', '}']
+        expect(factChanges([cut('src/components/Spend.tsx', component)])[0]).toMatchObject({ deletedBlock: true })
+      })
+
+      it('a fact edited in a block that stays still holds', () => {
+        const edited = factChanges([edit('apps/admin/src/components/portfolio/PortfolioCardTile.tsx', ['            <dt>Mushi Mushi AI spend (30 days)</dt>'], ['            <dt>Mushi Mushi AI spend (7 days)</dt>'])])[0]
+        expect(edited).toBeDefined()
+        expect(edited!.deletedBlock).toBeUndefined()
+        // The panel removed but a line written in its place: an edit, not a removal.
+        const replaced = factChanges([cut('src/pages/Health.tsx', spendPanel, ['        <p>Spend over the last 7 days</p>'])])[0]
+        expect(replaced).toBeDefined()
+        expect(replaced!.deletedBlock).toBeUndefined()
+      })
+
+      // The panel extracted into its own component with its number changed on the way: the same
+      // words with another fact, written elsewhere in the change. An edit, not a removal.
+      it('a panel or file moved elsewhere with a fact changed still holds; moved as it was, a note', () => {
+        const added = (filename: string, lines: string[]) => ({ filename, head: null, status: 'added', patch: [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n') })
+        const tile = 'apps/admin/src/components/portfolio/PortfolioCardTile.tsx'
+        const ofTile = (changes: ReturnType<typeof factChanges>) => changes.find((c) => c.file === tile)
+        // Restyled on the way too: markup is not wording.
+        const movedEdited = ofTile(factChanges([cut(tile, spendPanel), added('apps/admin/src/components/portfolio/SpendPanel.tsx', spendPanel.map((l) => l.replace('30 days', '7 days').replace('<dt>', '<dt className="font-medium">')))]))
+        expect(movedEdited).toMatchObject({ facts: { removed: ['30days'] } })
+        expect(movedEdited!.deletedBlock).toBeUndefined()
+        expect(ofTile(factChanges([cut(tile, spendPanel), added('apps/admin/src/components/portfolio/SpendPanel.tsx', spendPanel)]))).toMatchObject({ deletedBlock: true })
+        // A file deleted whole and written back under another name with a changed number is the same.
+        const gone = { filename: 'src/components/StageDrawer.tsx', head: null, status: 'removed', patch: '@@ -1,1 +0,0 @@\n-  <p>Wait 14 days.</p>' }
+        const drawer = (line: string) => factChanges([gone, added('src/components/Drawer.tsx', [line])]).find((c) => c.file === gone.filename)
+        expect(drawer('  <p>Wait 7 days.</p>')).toBeDefined()
+        expect(drawer('  <p>Wait 7 days.</p>')!.deletedFile).toBeUndefined()
+        expect(drawer('  <p>Wait 14 days.</p>')).toMatchObject({ deletedFile: true })
+      })
+
+      it('a cut that is not whole JSX still holds: half a block, one line, data rows, a locale block', () => {
+        // The opening of the list goes but its close stays: the block is kept, its rows changed.
+        expect(factChanges([cut('src/pages/Tile.tsx', spendPanel.slice(0, 4))])[0]!.deletedBlock).toBeUndefined()
+        // Whole elements, but the condition around them stays open (its close is kept).
+        expect(factChanges([cut('src/pages/Tile.tsx', ['        {showSpend && (', '          <p>Spend (30 days)</p>', '          <p>Budget</p>'])])[0]!.deletedBlock).toBeUndefined()
+        // Brackets that balance, but a wrapper element whose close is kept.
+        expect(factChanges([cut('src/pages/Tile.tsx', ['        <section>', '          <p>Spend (30 days)</p>', '          <p>Budget</p>'])])[0]!.deletedBlock).toBeUndefined()
+        // The end of one block and the start of the next: it closes what it did not open.
+        expect(factChanges([cut('src/pages/Tile.tsx', ['        )}', '        {other && (', '          <p>Wait 30 days</p>'])])[0]!.deletedBlock).toBeUndefined()
+        expect(factChanges([cut('src/pages/Tile.tsx', ['          </dl>', '          <dl>', '            <dt>Wait 30 days</dt>'])])[0]!.deletedBlock).toBeUndefined()
+        // One element alone is a line taken out of a block that stays.
+        expect(factChanges([cut('src/pages/Tile.tsx', ['            <dt>Refunds within 30 days</dt>'])])[0]!.deletedBlock).toBeUndefined()
+        // Rows of data, not JSX: a plan's values, held as before.
+        const rows = ["  { label: 'Trial', value: '14 days' },", "  { label: 'Refunds', value: '30 days' },", "  { label: 'Seats', value: '5 seats' },"]
+        expect(factChanges([cut('src/pages/Pricing.tsx', rows)])[0]!.deletedBlock).toBeUndefined()
+        // Copy files are not screens: a locale block removed whole still holds.
+        const locale = ['  "spend": {', '    "title": "AI spend (30 days)",', '    "budget": "Monthly budget"', '  },']
+        expect(factChanges([cut('src/locales/en/app.json', locale)])[0]!.deletedBlock).toBeUndefined()
+        // Nor is a content page: a JSX callout cut whole from MDX copy is the page's words changing.
+        expect(factChanges([cut('src/content/pricing.mdx', ['<Callout>', '  Refunds within 30 days.', '</Callout>'])])[0]!.deletedBlock).toBeUndefined()
+      })
     })
 
     it('the example shown is the strongest pair, legal before copy', () => {

@@ -92,11 +92,21 @@ export type NavIconKey =
   | 'sliders'
   | 'camera'
 
+/** What a page is for; see NavRegistryEntry.kind. */
+type NavPageKind = 'status' | 'list' | 'detail' | 'settings' | 'workspace'
+
 export interface NavRegistryEntry {
   id: string
   path: string
   /** Sidebar + palette primary label — plain words, no internal jargon. */
   label: string
+  /**
+   * What the page is for (console IA, r13 "one job per view"): 'status' pages show state and the
+   * next action and set nothing up (check:status-forms); 'settings' pages hold the setup;
+   * 'list' pages are queues of items; 'detail' is one item; 'workspace' is a tool whose
+   * controls are the job (SQL, prompts, the graph).
+   */
+  kind: NavPageKind
   sectionId: NavSectionId
   /** PDCA stage for chip + sidebar badge — omit for Start / Workspace */
   pdcaStage?: PdcaStageId
@@ -207,6 +217,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:onboarding',
     path: '/onboarding',
+    kind: 'settings',
     label: 'Set up',
     sectionId: 'start',
     iconKey: 'bolt',
@@ -217,6 +228,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:connect',
     path: '/connect',
+    kind: 'settings',
     label: 'Connect',
     sectionId: 'start',
     iconKey: 'connect',
@@ -227,6 +239,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:integrations',
     path: '/integrations/config',
+    kind: 'settings',
     label: 'Integrations',
     sectionId: 'start',
     iconKey: 'integrations',
@@ -237,6 +250,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:mcp',
     path: '/mcp',
+    kind: 'settings',
     label: 'Editor agents',
     sectionId: 'start',
     iconKey: 'mcp',
@@ -247,6 +261,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:skills',
     path: '/skills',
+    kind: 'list',
     operatorOnly: true,
     label: 'Agent skills',
     sectionId: 'start',
@@ -259,6 +274,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:dashboard',
     path: '/dashboard',
+    kind: 'status',
     label: 'Home',
     sectionId: 'plan',
     iconKey: 'dashboard',
@@ -271,6 +287,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:reports',
     path: '/reports',
+    kind: 'list',
     label: 'Bugs',
     sectionId: 'plan',
     pdcaStage: 'plan',
@@ -282,6 +299,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:graph',
     path: '/graph',
+    kind: 'workspace',
     label: 'Bug clusters',
     sectionId: 'plan',
     pdcaStage: 'plan',
@@ -293,6 +311,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:voice',
     path: '/voice',
+    kind: 'workspace',
     label: 'Voice reports',
     sectionId: 'plan',
     pdcaStage: 'plan',
@@ -304,6 +323,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:anti-gaming',
     path: '/anti-gaming',
+    kind: 'list',
     label: 'Spam & abuse',
     sectionId: 'plan',
     pdcaStage: 'plan',
@@ -316,6 +336,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:fixes',
     path: '/fixes',
+    kind: 'list',
     label: 'Fixes',
     sectionId: 'do',
     pdcaStage: 'do',
@@ -330,6 +351,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // The server links here (approvals?id=…); searchable, not a sidebar entry.
     id: 'nav:approvals',
     path: '/approvals',
+    kind: 'list',
     label: 'Waiting for your OK',
     inSidebar: false,
     sectionId: 'do',
@@ -342,6 +364,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:pipeline',
     path: '/fixes?view=pipeline',
+    kind: 'list',
     label: 'Fix progress',
     // A view of Fixes now (ADR 0075 batch 2; lib/pageHubs.ts FIXES_HUB): searchable, not a sidebar entry.
     inSidebar: false,
@@ -355,6 +378,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:repo',
     path: '/fixes?view=prs',
+    kind: 'list',
     label: 'Pull requests',
     // A view of Fixes now (ADR 0075 batch 2): searchable, not a sidebar entry.
     inSidebar: false,
@@ -368,6 +392,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:explore',
     path: '/explore',
+    kind: 'workspace',
     label: 'Code map',
     sectionId: 'do',
     pdcaStage: 'do',
@@ -379,6 +404,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:ux-runs',
     path: '/ux-runs',
+    kind: 'list',
     operatorOnly: true,
     label: 'UX runs',
     sectionId: 'do',
@@ -393,6 +419,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // operator-only like UX runs): releases, fixed bugs and pinned screens are the founder's own.
     id: 'nav:timeline',
     path: '/fixes?view=timeline',
+    kind: 'list',
     label: 'Timeline',
     // A view of Fixes now (ADR 0075 batch 2): searchable, not a sidebar entry.
     inSidebar: false,
@@ -406,6 +433,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:iterate',
     path: '/iterate',
+    kind: 'list',
     operatorOnly: true,
     label: 'Improvement runs',
     sectionId: 'do',
@@ -419,6 +447,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:qa-coverage',
     path: '/qa-coverage',
+    kind: 'status',
     label: 'Scheduled tests',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -434,6 +463,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // most, made from the user's side (set up → run → see it → fix → check).
     id: 'nav:screens',
     path: '/screens',
+    kind: 'status',
     label: 'Screens',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -449,6 +479,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // it, prove it's closed.
     id: 'nav:security',
     path: '/security',
+    kind: 'status',
     label: 'Security',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -462,6 +493,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // Journey optimizer (ADR 0058): how people move through the app and what in the site map gets in their way.
     id: 'nav:journeys',
     path: '/journeys',
+    kind: 'status',
     label: 'Journey optimizer',
     sectionId: 'plan',
     pdcaStage: 'plan',
@@ -474,6 +506,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // Fresh-eyes runs (ADR 0053): a tab of UX runs called "Fresh eyes" until 2026-10-28.
     id: 'nav:first-user-test',
     path: '/first-user-test',
+    kind: 'status',
     label: 'First-time user test',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -487,6 +520,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // Project personas (ADR 0073): who a first-time user test plays, and whether it may sign up.
     id: 'nav:personas',
     path: '/personas',
+    kind: 'list',
     label: 'Personas',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -499,6 +533,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:inventory',
     path: '/inventory',
+    kind: 'status',
     label: 'User stories',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -513,6 +548,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:checks',
     path: '/checks',
+    kind: 'status',
     label: 'Checks',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -525,6 +561,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:fullstack-audit',
     path: '/fullstack-audit',
+    kind: 'status',
     operatorOnly: true,
     label: 'Full-stack audit',
     sectionId: 'check',
@@ -538,6 +575,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:recipe',
     path: '/recipe',
+    kind: 'status',
     label: 'App blueprint',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -550,6 +588,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:ci',
     path: '/ci',
+    kind: 'status',
     operatorOnly: true,
     label: 'CI runners',
     sectionId: 'check',
@@ -563,6 +602,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:providers',
     path: '/providers',
+    kind: 'status',
     operatorOnly: true,
     // The shared AI provider accounts and model routes of every Kensaurus app
     // (kensaurus-ops on kenji, 2026-11-18). Operator only: route-guarded too.
@@ -578,6 +618,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:health',
     path: '/health',
+    kind: 'status',
     operatorOnly: true,
     // Mushi's own AI calls and background jobs, not the user's app (pattern
     // P6, console journeys 2026-10-27). The app's uptime and errors are on
@@ -594,6 +635,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:design',
     path: '/design',
+    kind: 'status',
     operatorOnly: true,
     label: 'Design system',
     sectionId: 'check',
@@ -607,6 +649,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:content',
     path: '/content',
+    kind: 'status',
     label: 'Content checks',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -619,6 +662,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:judge',
     path: '/judge',
+    kind: 'status',
     operatorOnly: true,
     label: 'Triage grading',
     sectionId: 'check',
@@ -632,6 +676,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:lessons',
     path: '/lessons',
+    kind: 'list',
     label: 'Lessons',
     sectionId: 'check',
     pdcaStage: 'check',
@@ -644,6 +689,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:prompt-lab',
     path: '/prompt-lab',
+    kind: 'workspace',
     operatorOnly: true,
     label: 'AI prompts',
     sectionId: 'check',
@@ -658,6 +704,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:portfolio',
     path: '/portfolio',
+    kind: 'status',
     label: 'Apps',
     sectionId: 'act',
     pdcaStage: 'act',
@@ -669,6 +716,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:releases',
     path: '/releases',
+    kind: 'status',
     label: 'Releases',
     sectionId: 'act',
     pdcaStage: 'act',
@@ -683,6 +731,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // every team (each connects its own bot), not an operator page.
     id: 'nav:ops',
     path: '/ops',
+    kind: 'status',
     label: 'Ops',
     sectionId: 'act',
     pdcaStage: 'act',
@@ -694,6 +743,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:notifications',
     path: '/notifications',
+    kind: 'list',
     label: 'Reporter updates',
     sectionId: 'act',
     pdcaStage: 'act',
@@ -705,6 +755,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:research',
     path: '/research',
+    kind: 'workspace',
     operatorOnly: true,
     label: 'Research',
     sectionId: 'act',
@@ -718,6 +769,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:credits',
     path: '/credits',
+    kind: 'status',
     label: 'Spend credits',
     sectionId: 'workspace',
     iconKey: 'cost',
@@ -728,6 +780,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:settings',
     path: '/settings',
+    kind: 'settings',
     label: 'Settings',
     sectionId: 'workspace',
     iconKey: 'settings',
@@ -738,6 +791,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:team',
     path: '/team',
+    kind: 'settings',
     label: 'Team',
     sectionId: 'workspace',
     iconKey: 'members',
@@ -748,6 +802,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:projects',
     path: '/projects',
+    kind: 'list',
     label: 'Manage apps',
     sectionId: 'workspace',
     iconKey: 'projects',
@@ -758,6 +813,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:queue',
     path: '/queue',
+    kind: 'status',
     operatorOnly: true,
     label: 'Processing jobs',
     sectionId: 'workspace',
@@ -769,6 +825,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:rewards',
     path: '/rewards',
+    kind: 'list',
     label: 'Tester rewards',
     sectionId: 'workspace',
     iconKey: 'rewards',
@@ -779,6 +836,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:query',
     path: '/query',
+    kind: 'workspace',
     operatorOnly: true,
     label: 'SQL query',
     sectionId: 'workspace',
@@ -790,6 +848,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:users',
     path: '/users',
+    kind: 'list',
     label: 'All users',
     sectionId: 'workspace',
     iconKey: 'user',
@@ -801,6 +860,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:feedback',
     path: '/feedback',
+    kind: 'list',
     label: 'Help & support',
     sectionId: 'workspace',
     iconKey: 'chat',
@@ -812,6 +872,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:overview',
     path: '/portfolio?view=apps',
+    kind: 'status',
     label: 'Overview',
     // A view of Apps now (ADR 0069; Home's until then): searchable, not a sidebar entry. Named
     // Overview so "All apps" means only /portfolio (ADR 0027).
@@ -826,6 +887,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:connections',
     path: '/portfolio?view=connections',
+    kind: 'status',
     label: 'Connections',
     // A view of Apps (owner, 2026-12-01): searchable, not a sidebar entry. Home links here when an app needs attention.
     inSidebar: false,
@@ -839,6 +901,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:code-health',
     path: '/health?view=code',
+    kind: 'status',
     label: 'Code size',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -853,6 +916,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:drift',
     path: '/health?view=schema',
+    kind: 'status',
     label: 'Schema changes',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -867,6 +931,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:anomalies',
     path: '/health?view=spikes',
+    kind: 'status',
     label: 'Unusual spikes',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -881,6 +946,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:activity',
     path: '/portfolio?view=users',
+    kind: 'status',
     label: 'User activity',
     // A view of Apps now (ADR 0069; Home's until then): searchable, not a sidebar entry.
     inSidebar: false,
@@ -897,6 +963,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // product-analytics page lives at `/analytics`.
     id: 'nav:analytics',
     path: '/portfolio?view=funnels',
+    kind: 'status',
     label: 'Users & funnels',
     // A view of Apps now (ADR 0069; Home's until then): searchable, not a sidebar entry.
     inSidebar: false,
@@ -910,6 +977,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:intelligence',
     path: '/portfolio?view=insights',
+    kind: 'status',
     label: 'Weekly insights',
     // A view of Apps now (ADR 0069; Home's until then): searchable, not a sidebar entry.
     inSidebar: false,
@@ -923,6 +991,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:growth',
     path: '/portfolio?view=growth',
+    kind: 'status',
     label: 'Growth',
     // A view of Apps now (ADR 0069; Home's until then): searchable, not a sidebar entry.
     inSidebar: false,
@@ -937,6 +1006,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:members',
     path: '/team?view=members',
+    kind: 'settings',
     label: 'Team members',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -950,6 +1020,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:billing',
     path: '/team?view=billing',
+    kind: 'settings',
     label: 'Billing',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -962,6 +1033,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:cost',
     path: '/team?view=spend',
+    kind: 'settings',
     label: 'AI spend',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -974,6 +1046,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:sso',
     path: '/team?view=sso',
+    kind: 'settings',
     label: 'Single sign-on',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -987,6 +1060,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:compliance',
     path: '/team?view=compliance',
+    kind: 'settings',
     label: 'Compliance',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -1000,6 +1074,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:audit',
     path: '/team?view=audit',
+    kind: 'settings',
     label: 'Activity log',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     // Every plan (ADR 0090); owners and admins read it.
@@ -1013,6 +1088,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:storage',
     path: '/team?view=storage',
+    kind: 'settings',
     label: 'Storage',
     // A view of a hub page now (Plan 021, lib/pageHubs.ts): searchable, not a sidebar entry.
     inSidebar: false,
@@ -1025,6 +1101,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:setup-copilot',
     path: '/setup-copilot',
+    kind: 'settings',
     label: 'Setup copilot',
     sectionId: 'start',
     iconKey: 'terminal',
@@ -1037,6 +1114,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:cli-auth',
     path: '/cli-auth',
+    kind: 'settings',
     label: 'CLI sign-in',
     sectionId: 'start',
     iconKey: 'key',
@@ -1048,6 +1126,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:docs-bridge',
     path: '/docs-bridge',
+    kind: 'workspace',
     label: 'Docs',
     sectionId: 'workspace',
     iconKey: 'external-link',
@@ -1059,6 +1138,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:skills-catalog',
     path: '/skills?tab=catalog',
+    kind: 'list',
     label: 'Skill catalog',
     sectionId: 'start',
     iconKey: 'catalog',
@@ -1070,6 +1150,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:skills-pipelines',
     path: '/skills?tab=pipelines',
+    kind: 'list',
     label: 'Skill runs',
     sectionId: 'start',
     iconKey: 'pipeline',
@@ -1081,6 +1162,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
   {
     id: 'nav:skills-sources',
     path: '/skills?tab=sources',
+    kind: 'list',
     label: 'Skill sources',
     sectionId: 'start',
     iconKey: 'source',

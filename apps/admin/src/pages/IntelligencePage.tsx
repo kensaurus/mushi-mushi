@@ -51,6 +51,7 @@ import type {
   IntelligenceReport,
   ModernizationFinding,
 } from '../components/intelligence/types'
+import { tabVisible } from '../lib/useFocusRefresh'
 
 const TABS: Array<{ id: IntelligenceTabId; label: string; description: string }> = [
   {
@@ -180,6 +181,7 @@ export function IntelligencePage() {
   useEffect(() => {
     if (!activeJob) return
     const id = window.setInterval(() => {
+      if (!tabVisible()) return
       reloadJobs()
       reloadReports()
       reloadStats()

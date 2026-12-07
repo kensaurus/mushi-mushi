@@ -20,11 +20,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import type { DesignDevianceResponse, DevianceRun } from '../../lib/recipeTypes'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { clearVisibleTimeout, visibleTimeout, type VisibleTimeout } from '../../lib/visibleTimeout'
 
 /** @internal Exported for tests. */
-export const DEVIANCE_POLL_MS = 5_000
+export const DEVIANCE_POLL_MS = LIVE_RUN_POLL_MS
 /** 200 polls × 5 s ≈ 16.7 min — just past the server's 15-minute stale cut-off. */
-const MAX_POLLS = 200
+// The same ~17 minutes before giving up as 200 polls at 5 s were.
+const MAX_POLLS = 100
 const MAX_CONSECUTIVE_FAILURES = 3
 
 export type DevianceSettle =
@@ -42,7 +45,7 @@ interface UseDeviancePollOptions {
 
 export function useDeviancePoll({ projectId, onSettled }: UseDeviancePollOptions) {
   const [running, setRunning] = useState<DevianceRun | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const timer = useRef<VisibleTimeout | null>(null)
   const watched = useRef<string | null>(null)
   const polls = useRef(0)
   const failures = useRef(0)
@@ -55,7 +58,7 @@ export function useDeviancePoll({ projectId, onSettled }: UseDeviancePollOptions
   const path = `/v1/admin/projects/${projectId}/design/deviance?limit=1`
 
   const stop = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current)
+    clearVisibleTimeout(timer.current)
     timer.current = null
     watched.current = null
   }, [])
@@ -102,7 +105,7 @@ export function useDeviancePoll({ projectId, onSettled }: UseDeviancePollOptions
       settle({ kind: 'gave_up', reason: 'The scan is taking longer than expected.' })
       return
     }
-    timer.current = setTimeout(() => void tick(), DEVIANCE_POLL_MS)
+    timer.current = visibleTimeout(() => void tick(), DEVIANCE_POLL_MS)
   }, [path, settle])
 
   /** Start following a run (from a 202 POST). Runs that already finished are ignored. */
@@ -114,7 +117,7 @@ export function useDeviancePoll({ projectId, onSettled }: UseDeviancePollOptions
       polls.current = 0
       failures.current = 0
       setRunning(run)
-      timer.current = setTimeout(() => void tick(), DEVIANCE_POLL_MS)
+      timer.current = visibleTimeout(() => void tick(), DEVIANCE_POLL_MS)
     },
     [stop, tick],
   )

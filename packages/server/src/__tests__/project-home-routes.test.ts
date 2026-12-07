@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   background: [] as string[],
   captures: [] as string[],
   pipelineFails: false,
+  userId: 'u1',
 }))
 
 const fakeLog = vi.hoisted(() => {
@@ -96,7 +97,7 @@ class FakeApp {
   async call(method: string, path: string): Promise<Res> {
     const route = this.routes.find((r) => r.method === method && r.path === path)
     if (!route) throw new Error(`no route ${method} ${path}`)
-    const vars: Record<string, unknown> = { userId: 'u1' }
+    const vars: Record<string, unknown> = { userId: state.userId }
     const headers: Record<string, string> = {}
     const c = {
       header: (k: string, v: string) => { headers[k] = v },
@@ -159,6 +160,8 @@ function setup(opts: {
   /** Replace the pipeline read (e.g. a slow or hanging one). */
   readPipeline?: (...args: unknown[]) => Promise<unknown>
   sectionMs?: number
+  /** MB-089: the series row cap; 1 forces every window count back to its head count. */
+  seriesRowCap?: number
   /** ADR 0128: the starting_point flag for this app, and the goal steps' signal read. */
   startingPointOn?: boolean
   goalSignals?: (...args: unknown[]) => Promise<unknown>
@@ -171,6 +174,8 @@ function setup(opts: {
     from: () => ({ createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://x.supabase.co/sign/${path}?token=t` }, error: null }) }),
   }
   state.db = db
+  // Each setup is a fresh worker: nothing kept from an earlier setup in the same test (the /home memo).
+  ;(globalThis as { __mushiTtlCaches?: Set<{ clear(): void }> }).__mushiTtlCaches?.forEach((c) => c.clear())
   state.accessible = [P]
   state.roles = {}
   state.params = { id: P }
@@ -179,12 +184,14 @@ function setup(opts: {
   state.captures = []
   state.pipelineFails = false
   state.firecrawl = null
+  state.userId = 'u1'
   const app = new FakeApp()
   routes.registerProjectHomeRoutes(app as never, {
     now: () => NOW,
     // The mocked pipeline.ts above.
     readPipeline: (opts.readPipeline ?? routes.defaultProjectHomeDeps.readPipeline) as never,
     ...(opts.sectionMs ? { sectionMs: opts.sectionMs } : {}),
+    ...(opts.seriesRowCap ? { seriesRowCap: opts.seriesRowCap } : {}),
     resolveFirecrawl: (async () => state.firecrawl) as never,
     captureThumbnail: (async (_db: unknown, _id: string, url: string) => {
       state.captures.push(url)
@@ -390,6 +397,9 @@ describe('GET /v1/admin/projects/:id/home', () => {
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(state.background).toEqual([])
     state.firecrawl = { key: 'fc-own', source: 'byok' }
+    // Saving the Firecrawl key is a console write: it drops the worker's kept Home answers (MB-089).
+    const { consoleWriteHappened } = await import('../../supabase/functions/_shared/console-write-hooks.ts')
+    consoleWriteHappened()
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(state.background).toEqual(['home-thumbnail-auto'])
   })
@@ -541,5 +551,106 @@ describe('GET /v1/admin/projects/:id/home: starting point', () => {
     const res = await app.call('GET', '/v1/admin/projects/:id/home')
     expect(res.status).toBe(200)
     expect(res.body.data!.firstSteps).toBeNull()
+  })
+})
+
+// MB-089: one Home answer per (user, app, query) is kept 10 s on the worker; access is checked on
+// every call; another user never gets it; a console write on the worker drops it.
+describe('GET /home: the 10 s memo', () => {
+  const reads = (db: FakeDb) => vi.spyOn(db, 'from')
+
+  it('a second call inside 10 s reads nothing; after 10 s it reads again', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-07T02:00:00Z'))
+    try {
+      const { app, db } = setup()
+      const from = reads(db)
+      const first = await app.call('GET', '/v1/admin/projects/:id/home')
+      expect(first.status).toBe(200)
+      const afterFirst = from.mock.calls.length
+      expect(afterFirst).toBeGreaterThan(5)
+      vi.setSystemTime(new Date('2026-12-07T02:00:09Z'))
+      const second = await app.call('GET', '/v1/admin/projects/:id/home')
+      expect(second.body).toEqual(first.body)
+      // Only the access check's own project row is read again (projectFor runs on every call).
+      expect(from.mock.calls.length).toBe(afterFirst + 1)
+      vi.setSystemTime(new Date('2026-12-07T02:00:10Z'))
+      await app.call('GET', '/v1/admin/projects/:id/home')
+      expect(from.mock.calls.length).toBeGreaterThan(afterFirst)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('another user is never served the answer kept for the first', async () => {
+    const { app, db } = setup()
+    const from = reads(db)
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    const afterFirst = from.mock.calls.length
+    state.userId = 'u2'
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(from.mock.calls.length).toBeGreaterThan(afterFirst)
+  })
+
+  it('access is checked on every call: a member removed inside 10 s gets 404, not the kept answer', async () => {
+    const { app } = setup()
+    expect((await app.call('GET', '/v1/admin/projects/:id/home')).status).toBe(200)
+    state.accessible = []
+    expect((await app.call('GET', '/v1/admin/projects/:id/home')).status).toBe(404)
+  })
+
+  it('a console write on the worker drops the kept answer', async () => {
+    const { consoleWriteHappened } = await import('../../supabase/functions/_shared/console-write-hooks.ts')
+    const { app, db } = setup()
+    const from = reads(db)
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    const afterFirst = from.mock.calls.length
+    consoleWriteHappened()
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(from.mock.calls.length).toBeGreaterThan(afterFirst)
+  })
+})
+
+// MB-089 budget: one Home load on this seed costs 44 PostgREST reads (every db.from and rpc;
+// 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
+// are mocked here, so a live load costs more. A repeat inside the 10 s memo costs 1 (the access
+// check's project row). The number lives in scripts/console-read-budget.json (HOME_READS);
+// apps/admin/src/lib/realtimeBudget.test.ts multiplies reloads by it: keep HOME_READS_PER_LOAD
+// there equal. A section that adds reads must update both.
+// MB-089: counts inside the 14-day window come from the series rows; a capped series falls back
+// to the head counts. Both paths must give Home the same answer.
+describe('GET /home: window counts from the series rows', () => {
+  it('the series path and the head-count path give the same numbers', async () => {
+    const fromSeries = (await setup().app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    const fromCounts = (await setup({ seriesRowCap: 1 }).app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    // The whole answer (errors, waiting, week, activity) except the sparklines, which a capped series
+    // drops by design (the cap of 1 here).
+    const noDaily = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'daily' ? undefined : x)))
+    expect(noDaily(fromSeries)).toEqual(noDaily(fromCounts))
+    expect(JSON.stringify(fromSeries)).toContain('daily')
+  })
+
+  it('the head-count fallback reads more: the series saves the window counts', async () => {
+    const reads = async (cap?: number) => {
+      const { app, db } = setup(cap ? { seriesRowCap: cap } : {})
+      const from = vi.spyOn(db, 'from')
+      await app.call('GET', '/v1/admin/projects/:id/home')
+      return from.mock.calls.length
+    }
+    expect(await reads(1)).toBeGreaterThan((await reads()) + 15)
+  })
+})
+
+describe('GET /home: reads per load (budget)', () => {
+  it('one load costs HOME_READS (44) reads on the seed; a repeat inside 10 s costs 1', async () => {
+    const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')
+    const { app, db } = setup()
+    const from = vi.spyOn(db, 'from')
+    const rpc = vi.spyOn(db, 'rpc')
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    const cold = from.mock.calls.length + rpc.mock.calls.length
+    expect(cold).toBe(HOME_READS)
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(from.mock.calls.length + rpc.mock.calls.length - cold).toBe(1)
   })
 })

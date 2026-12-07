@@ -205,31 +205,57 @@ async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string,
   if (ids.length === 0) return []
   const { data: attempts } = await db
     .from('fix_attempts')
-    .select('id, report_id, created_at')
+    .select('id, report_id, created_at, pr_number')
     .eq('project_id', row.project_id)
     .in('report_id', ids)
     .order('created_at', { ascending: false })
     .limit(300)
-  const attemptsOf = new Map<string, string[]>()
-  for (const a of (attempts ?? []) as Array<{ id: string; report_id: string }>) attemptsOf.set(a.report_id, [...(attemptsOf.get(a.report_id) ?? []), a.id])
-  const allAttempts = [...attemptsOf.values()].flat()
+  const attemptsOf = new Map<string, Array<{ id: string; pr: number | null }>>()
+  for (const a of (attempts ?? []) as Array<{ id: string; report_id: string; pr_number?: number | null }>) {
+    attemptsOf.set(a.report_id, [...(attemptsOf.get(a.report_id) ?? []), { id: a.id, pr: a.pr_number ?? null }])
+  }
+  const allAttempts = [...attemptsOf.values()].flat().map((a) => a.id)
   const { data: reviews } = allAttempts.length
     ? await db.from('fix_reviews').select('fix_attempt_id, verdict, completed_at').in('fix_attempt_id', allAttempts).eq('status', 'completed').not('verdict', 'is', null).order('completed_at', { ascending: false }).limit(600)
     : { data: [] }
   const latest = new Map<string, string>()
   for (const r of (reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
-  const lines = body.split('\n').filter((l) => /resolv|resolution|addressed/i.test(l) && !/^\s*(?:[-*+]\s+)?`?\s*Mushi report:/i.test(l))
+  // A draft or earlier fold this description points to ("Everything from draft #1709 … See #1709")
+  // carries the per-member resolutions: read its description too (glot.it #1710).
+  const linked = [...new Set([...body.matchAll(LINKED_FOLD)].map((m) => Number(m[1])).filter((n) => n !== row.pr_number))].slice(0, LINKED_FOLD_MAX)
+  const linkedBodies = (await Promise.all(linked.map((n) => gh.readPull(token, row.repo, n).then((p) => p?.body ?? '').catch(() => '')))).join('\n')
+  const text = `${body}\n${linkedBodies}`
+  // The pull request numbers the description names (#495): which of a report's attempts this PR ships.
+  const named = new Set([...text.matchAll(PR_REF)].map((m) => Number(m[1])))
+  const all = text.split('\n').filter((l) => !/^\s*(?:[-*+]\s+)?`?\s*Mushi report:/i.test(l))
+  const lines = all.filter((l) => /resolv|resolution|addressed/i.test(l))
+  // A member's resolution named by its pull request ("#495 … (Mushi review: Hold)", "#340 … Addresses
+  // Mushi review must-fix 1 and 2", a "#431 change | Verdict" table): explained, not only "Resolved <id>:".
+  const reviewed = all.filter((l) => REVIEW_WORDS.test(l))
   const quality = await foldQualityOf(db, row.project_id, allAttempts)
   return ids.map((id) => {
-    // The report's newest attempt that was reviewed: the fix the batch carries.
-    const verdict = (attemptsOf.get(id) ?? []).map((a) => latest.get(a)).find((v) => v != null) ?? null
+    // The attempt this pull request ships: its own, one it names, else the report's newest. A hold on an
+    // older attempt of the same report is not this change's (the-wanting-mind #505).
+    const list = attemptsOf.get(id) ?? []
+    const shipped = list.find((a) => a.pr === row.pr_number) ?? list.find((a) => a.pr !== null && named.has(a.pr)) ?? list[0] ?? null
+    const verdict = shipped ? latest.get(shipped.id) ?? null : null
+    const memberPr = shipped?.pr ?? null
     const explained = lines.some((l) => l.toLowerCase().includes(id) || l.toLowerCase().includes(id.slice(0, 8)))
+      || (memberPr !== null && memberPr !== row.pr_number && reviewed.some((l) => [...l.matchAll(PR_REF)].some((m) => Number(m[1]) === memberPr)))
     const fix: FoldedFix = { reportId: id, verdict: verdict === 'merge' || verdict === 'hold' || verdict === 'fix_first' ? verdict : null, explained }
     // The report's newest attempt the quality gate checked (S-D); absent while the flag is off.
-    if (quality) fix.quality = (attemptsOf.get(id) ?? []).map((a) => quality.get(a)).find((q) => q != null) ?? null
+    if (quality) fix.quality = list.map((a) => quality.get(a.id)).find((q) => q != null) ?? null
     return fix
   })
 }
+
+/** A line pointing at another fold or draft: "draft #1709", "See #1709", "Everything from #1709", "folds #1705". */
+const LINKED_FOLD = /\b(?:draft|fold(?:s|ed)?|see|from|supersed(?:es|ed)|replac(?:es|ed))\b[^\n#]{0,40}#(\d{1,6})\b/gi
+const LINKED_FOLD_MAX = 3
+/** `#495` as a pull request number (not `&#123;` or a URL fragment). */
+const PR_REF = /(?<![\w/&])#(\d{1,6})\b/g
+/** A line that speaks to a member's review: its verdict, a hold, must-fix items, corrections, resolution. */
+const REVIEW_WORDS = /\b(?:hold|held|review|must-fix|addresse[sd]|resolv\w*|correction|verdict)\b/i
 
 /**
  * Release flag pr_check_fold_quality (S-D, audit-pipeline Critical #1): each folded attempt's newest
@@ -291,6 +317,16 @@ export const SERVE_SETUP_WHY = "Screens are not compared on this app yet: set ho
 /** Why a fork's screens are not captured (ADR 0116): its code is nobody's we know. */
 export const FORK_SCREENS_WHY = "This pull request comes from a fork, so Mushi does not run its code on your worker. A person looks at its screens."
 
+/**
+ * The pull request's branch, read from GitHub, for a run that has no event to take it from (the sweep,
+ * a restarted run). Undefined when GitHub cannot say: ruleItemsFor then keeps the answer the first run
+ * stored. ADR 0129 needs it to tell an agent's branch (cursor/, claude/, …/MUSHI-) from a person's.
+ */
+async function branchOf(gh: PrCheckGithub, token: string, row: Pick<PrCheckRow, 'repo' | 'pr_number'>): Promise<string | undefined> {
+  const pull = await gh.readPull(token, row.repo, row.pr_number).catch(() => null)
+  return typeof pull?.headRef === 'string' && pull.headRef ? pull.headRef : undefined
+}
+
 async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, headRef: string | null, force = false): Promise<void> {
   const { gh, now } = deps
   let access: { token: string; canPostChecks: boolean }
@@ -301,6 +337,8 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     await finish(db, deps, row, policy, null, { outcome: 'not_checked', checks: [], reasons: [why], uiTouched: false })
     return
   }
+  // A restarted run (the sweep found it stale) has no event branch: read it, as the sweep does (ADR 0129).
+  if (headRef === null) headRef = (await branchOf(gh, access.token, row)) ?? null
   const detailsUrl = deps.detailsUrl(row.project_id, row.id)
   let checkRunId = row.check_run_id
   let postError: string | null = access.canPostChecks ? null : postErrorWords('the installation has no Checks: write')
@@ -830,7 +868,9 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
       const policyScan = await policyScanFor(db, row.project_id, files.files, deps.detailsUrl(row.project_id, row.id))
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise, pairwiseTimedOut, now })
+      // ADR 0129: the sweep has no GitHub event, so it reads the branch, or an agent's branch under a
+      // person's login would read as a person's pull request (r13, pipeline-rethink review 1).
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, await branchOf(deps.gh, access.token, row))), pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {

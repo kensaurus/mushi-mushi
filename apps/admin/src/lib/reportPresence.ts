@@ -22,7 +22,8 @@ export interface UseReportPresenceOptions {
   ttlSeconds?: number
 }
 
-const DEFAULT_HEARTBEAT_MS = 20_000
+// 30 s, well inside the 60 s presence TTL (MB-089: no data poll under 30 s).
+const DEFAULT_HEARTBEAT_MS = 30_000
 const DEFAULT_TTL_SECONDS = 60
 
 interface PresenceUser {
