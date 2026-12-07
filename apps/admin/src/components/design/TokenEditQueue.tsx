@@ -56,7 +56,7 @@ export function TokenEditQueue({ edits, change, onRemove, onClear, onPreview, on
           </ul>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Btn kind="run"
+          <Btn kind="open"
             size="sm"
             variant="primary"
             onClick={onPreview}

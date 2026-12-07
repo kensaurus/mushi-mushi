@@ -63,7 +63,7 @@ function PreviewBar({ built, blocked, locked, previewing, onPreview }: { built: 
     <div className="flex flex-col gap-2">
       {!built.ok && <ErrorAlert message={built.errors.join(' ')} />}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="run"
+        <Btn kind="open"
           size="sm"
           variant="primary"
           onClick={() => built.ok && onPreview(built.edits)}

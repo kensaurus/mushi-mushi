@@ -150,7 +150,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
         )}
       </DisclosurePanel>
       <div className="flex flex-wrap gap-2">
-        <Btn kind="run"
+        <Btn kind="open"
           size="sm"
           variant="primary"
           type="submit"
