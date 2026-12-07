@@ -162,7 +162,7 @@ const PRESS: Partial<Record<ButtonKind, Keyframe[]>> = {
 }
 
 /** Play the pressed button's icon. Nothing under reduced motion, on a disabled button, or without an icon. */
-export function playButtonPress(target: EventTarget | null): void {
+function playButtonPress(target: EventTarget | null): void {
   if (!(target instanceof Element)) return
   const button = target.closest<HTMLElement>('[data-button-kind]')
   const glyph = button?.querySelector<HTMLElement>('[data-button-glyph]')
