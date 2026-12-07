@@ -9,13 +9,14 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScoreBadge, SegmentedControl, SelectField } from '../ui'
+import { IconChevronRight } from '../icons'
 import { DOT_TONE } from '../../lib/chipTone'
 import { groupHolds, overviewGroups, type OverviewScreen, type ScreenGroup, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
 
 const SORTS: Array<{ id: ScreenSort; label: string }> = [
   { id: 'worst', label: 'Worst first' },
-  { id: 'name', label: 'Name' },
-  { id: 'area', label: 'Area' },
+  { id: 'name', label: 'By name' },
+  { id: 'area', label: 'By area' },
 ]
 
 export function ScreensGrid<T extends OverviewScreen>({
@@ -64,7 +65,7 @@ export function ScreensGrid<T extends OverviewScreen>({
             >
               <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />
               {g.label}
-              {g.id === 'unscored' ? null : <span className="tabular-nums text-fg-muted">{g.count}</span>}
+              <span className="tabular-nums text-fg-muted">{g.count}</span>
             </button>
           ))}
         </div>
@@ -79,7 +80,7 @@ export function ScreensGrid<T extends OverviewScreen>({
           onChange={setLayout}
         />
         <div className="w-36 shrink-0">
-          <SelectField label="Sort" aria-label="Sort screens" value={sort} onChange={(e) => setSort(e.target.value as ScreenSort)}>
+          <SelectField aria-label="Sort screens" value={sort} onChange={(e) => setSort(e.target.value as ScreenSort)}>
             {SORTS.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
@@ -134,7 +135,7 @@ function GroupSection<T extends OverviewScreen>({
   const heading = (
     <span className="text-base font-semibold text-fg">
       {g.label}
-      {g.id === 'unscored' ? null : <span className="ml-2 text-sm font-normal text-fg-muted">{g.count}</span>}
+      <span className="ml-2 text-sm font-normal text-fg-muted">{g.count}</span>
     </span>
   )
   // Tiles or List decides every group. A group with no score uses a small tile, never the tall picture.
@@ -170,8 +171,8 @@ function GroupSection<T extends OverviewScreen>({
               aria-pressed={s.key === focusKey}
               className="flex w-full items-center gap-2 py-1.5 text-left pointer-coarse:min-h-11"
             >
-              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />
-              {s.row && !s.row.sameAs ? <ScoreBadge score={s.row.overall} /> : null}
+              {/* The score badge carries its own dot: one dot per row. */}
+              {s.row && !s.row.sameAs ? <ScoreBadge score={s.row.overall} /> : <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />}
               <span className="truncate text-sm font-semibold text-fg">{s.label}</span>
               <span className="truncate text-xs text-fg-muted">{caption(s)}</span>
             </button>
@@ -189,14 +190,16 @@ function GroupSection<T extends OverviewScreen>({
     )
   }
   return (
-    <details className="text-sm" open={open}>
+    <details className="group text-sm" open={open} data-testid={`screens-group-section-${g.id}`}>
       <summary
-        className="inline-flex min-h-8 cursor-pointer items-center max-sm:min-h-10"
+        className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden"
         onClick={(e) => {
           e.preventDefault()
           onChoose()
         }}
       >
+        {/* inline-flex drops the browser's triangle: without this a closed group reads as an empty heading. */}
+        <IconChevronRight size={14} className="shrink-0 text-fg-muted motion-safe:transition-transform group-open:rotate-90" />
         {heading}
       </summary>
       <div className="mt-2">{body}</div>

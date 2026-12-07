@@ -60,7 +60,12 @@ describe('Screens overview order', () => {
     expect(needs?.textContent).toMatch(/Needs work/)
     expect(needs?.textContent).toContain('2')
     expect(needs?.textContent).not.toContain('3')
-    expect(map.textContent).toMatch(/Not scored \(1\)/)
+    // Every group's count reads the same way: "Not scored 1", never "Not scored (1)".
+    const unscored = host.querySelector('[data-testid="screens-group-unscored"]')
+    expect(unscored?.textContent).toMatch(/Not scored\s*1/)
+    expect(map.textContent).not.toMatch(/Not scored \(/)
+    // A closed group shows that it opens: a chevron in its summary.
+    expect(host.querySelector('[data-testid="screens-group-section-unscored"] summary svg')).toBeTruthy()
     expect(map.textContent).not.toMatch(/budget ran out/)
     const list = [...host.querySelectorAll('button')].find((b) => b.textContent === 'List')
     expect(list).toBeTruthy()
@@ -146,7 +151,9 @@ describe('Screens overview order', () => {
   it('sorts with the console select, not a raw one', () => {
     act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
     const sort = host.querySelector('select[aria-label="Sort screens"]')
-    expect(sort?.closest('label')?.textContent).toContain('Sort')
+    // SelectField, named for screen readers; no visible label, so the control row lines up (each option says what it sorts by).
+    expect(sort?.closest('label')).toBeTruthy()
+    expect([...(sort as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Worst first', 'By name', 'By area'])
     expect(sort?.className).toContain('w-full')
   })
 

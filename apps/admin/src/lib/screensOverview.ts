@@ -112,7 +112,7 @@ export function overviewGroups<T extends OverviewScreen>(screens: readonly T[], 
     })
     const worst = scores.length ? Math.min(...scores) : null
     const count = items.length
-    return { id, label: id === 'unscored' ? `Not scored (${count})` : LABEL[id], count, tone: groupTone(worst), collapsed: groupCollapsed(id), items }
+    return { id, label: LABEL[id], count, tone: groupTone(worst), collapsed: groupCollapsed(id), items }
   })
 }
 
