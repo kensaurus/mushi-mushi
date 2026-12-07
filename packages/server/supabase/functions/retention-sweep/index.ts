@@ -29,6 +29,8 @@
 //      first real report is kept, so a returning new user still sees
 //      their first diagnosis (keepsFirstReport / firstRealReportId), but
 //      only until it is FIRST_REPORT_KEEP_DAYS old (DPA review G-03).
+//      QA run evidence (qa_story_evidence) older than the same cutoff goes
+//      with them, its files first (deleteOldQaEvidence).
 //   3. Deletes synthetic fresh-eyes accounts past their 24 h, with the
 //      projects and organizations they alone own (ADR 0053,
 //      _shared/fresh-eyes-cleanup.ts).
@@ -52,6 +54,7 @@
 // uses. The cron itself is wired by the `20260427_retention_sweep_cron.sql`
 // migration via mushi_internal_auth_header().
 // ============================================================
+import { asksTableMissing } from '../_shared/person-changes-db.ts'
 import { UX_CAPTURES_BUCKET } from '../_shared/ux-runs.ts'
 import { baselinesToSweep, UX_BASELINE_DEFAULT_KEEP, type BaselineSweepRow } from '../_shared/ux-timeline.ts'
 import { getServiceClient } from '../_shared/db.ts'
@@ -63,6 +66,7 @@ import { listPlans, type PricingPlan } from '../_shared/plans.ts'
 import { resolveProjectRetention } from '../_shared/retention-policy.ts'
 import { logAudit } from '../_shared/audit.ts'
 import { deleteStoredObject, REPORT_OBJECT_COLUMNS, reportObjectPaths } from '../_shared/report-objects.ts'
+import { deleteProjectFiles } from '../_shared/project-files.ts'
 import { firstRealReportId, type OldestReportRow } from '../_shared/first-report.ts'
 import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cleanup.ts'
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
@@ -102,6 +106,8 @@ interface SweepStat {
   screenshots_deleted?: number
   /** Rows kept because their screenshot could not be deleted; retried next run. */
   screenshot_delete_failed?: number
+  /** QA run evidence rows past the window (deleteOldQaEvidence). */
+  qa_evidence_deleted?: number
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -124,7 +130,7 @@ const handler = async (req: Request): Promise<Response> => {
     const uxBaselines = await sweepUxBaselines(db)
     // Fresh-eyes test accounts past their 24 h (ADR 0053).
     const freshEyesShots = await sweepFreshEyesShots(db)
-    const synthetic = await sweepSyntheticAccounts(db as unknown as CleanupDb, new Date(), (msg, ctx) => rlog.warn(msg, ctx))
+    const synthetic = await sweepSyntheticAccounts(db as unknown as CleanupDb, new Date(), (msg, ctx) => rlog.warn(msg, ctx), (id) => deleteProjectFiles(db, id))
     // Free Production Check reports after 90 days.
     const productionChecks = await sweepProductionChecks(db, new Date())
     // Local models P0: shadow answers after 90 days, unanswered shadow jobs after a day.
@@ -133,13 +139,14 @@ const handler = async (req: Request): Promise<Response> => {
     const fixAttention = await rollUpFixAttention(db)
 
     await cron.finish({
-      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
+      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
       metadata: {
         local_shadow_results_deleted: localShadow.results,
         local_shadow_jobs_deleted: localShadow.jobs,
         llm_traces_deleted: traces.deleted,
         llm_invocations_default_deleted: opsLogs.llm_invocations,
         fix_events_deleted: opsLogs.fix_events,
+        fix_change_requests_deleted: opsLogs.fix_change_requests,
         voice_transcripts_cleared: opsLogs.voice_transcripts_cleared,
         projects_swept: stats.length,
         total_deleted: totalDeleted,
@@ -213,6 +220,7 @@ export async function recordSweep(
       legal_hold: stat.legal_hold,
       screenshots_deleted: stat.screenshots_deleted ?? 0,
       screenshot_delete_failed: stat.screenshot_delete_failed ?? 0,
+      qa_evidence_deleted: stat.qa_evidence_deleted ?? 0,
       cutoff: detail.cutoff,
       outcome: detail.outcome,
       ...(detail.error ? { error: detail.error.slice(0, 300) } : {}),
@@ -313,10 +321,16 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
       if (keptForObject.length >= 500) break
     }
 
+    // QA run evidence follows the app's own window too (no first-report exception: it is not a report).
+    const qa = await deleteOldQaEvidence(db, proj.id, cutoff)
+    if (qa.error) rlog.error('qa_evidence_delete_failed', { project_id: proj.id, err: qa.error })
+
     const stat: SweepStat = {
       project_id: proj.id, retention_days, plan_id, source, deleted_count: totalDeleted, legal_hold: false,
       screenshots_deleted: screenshotsDeleted, screenshot_delete_failed: keptForObject.length,
+      qa_evidence_deleted: qa.deleted,
     }
+    if (!batchError && qa.error) batchError = `QA run evidence: ${qa.error}`
     if (!batchError && keptForObject.length > 0) {
       batchError = `${keptForObject.length} report(s) kept: their screenshot could not be deleted`
       rlog.error('screenshot_delete_failed', { project_id: proj.id, kept: keptForObject.length })
@@ -326,6 +340,48 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
   }
 
   return stats
+}
+
+export const QA_EVIDENCE_BUCKET = 'qa-evidence'
+
+/**
+ * Delete a project's QA run evidence captured before `cutoff`, files first: a row whose file
+ * could not be deleted stays, so tomorrow's run finds the file again. A missing bucket holds no
+ * files. Rows are stored as "qa-evidence/{projectId}/{runId}/{file}" (with the bucket prefix).
+ */
+export async function deleteOldQaEvidence(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  cutoff: string,
+  batchSize = BATCH_SIZE,
+  maxBatches = 50,
+): Promise<{ deleted: number; error: string | null }> {
+  let deleted = 0
+  for (let i = 0; i < maxBatches; i++) {
+    const { data, error } = await db
+      .from('qa_story_evidence')
+      .select('id, storage_path, qa_story_runs!inner(project_id)')
+      .eq('qa_story_runs.project_id', projectId)
+      .lt('captured_at', cutoff)
+      .order('captured_at', { ascending: true })
+      .limit(batchSize)
+    if (error) return { deleted, error: error.message }
+    const rows = (data ?? []) as Array<{ id: string; storage_path: string | null }>
+    if (rows.length === 0) break
+    const paths = rows
+      .map((r) => r.storage_path)
+      .filter((p): p is string => !!p)
+      .map((p) => (p.startsWith(`${QA_EVIDENCE_BUCKET}/`) ? p.slice(QA_EVIDENCE_BUCKET.length + 1) : p))
+    if (paths.length) {
+      const { error: rmErr } = await db.storage.from(QA_EVIDENCE_BUCKET).remove(paths)
+      if (rmErr && !/bucket not found/i.test(rmErr.message)) return { deleted, error: rmErr.message }
+    }
+    const { error: delErr } = await db.from('qa_story_evidence').delete().in('id', rows.map((r) => r.id))
+    if (delErr) return { deleted, error: delErr.message }
+    deleted += rows.length
+    if (rows.length < batchSize) break
+  }
+  return { deleted, error: null }
 }
 
 /** How long a free project's first real report outlives the plan window (G-03). */
@@ -551,7 +607,8 @@ export async function sweepLlmTraces(
 // fix_events had no window at all, so both grew forever. Defaults:
 //   - llm_invocations: DEFAULT_LOG_RETENTION_DAYS for a project with no saved
 //     policy (a saved setting keeps winning, through sweepLlmTraces);
-//   - fix_events: DEFAULT_LOG_RETENTION_DAYS for every project.
+//   - fix_events: DEFAULT_LOG_RETENTION_DAYS for every project;
+//   - fix_change_requests (what people asked to change, MB-007): the same.
 // A legal hold keeps both. audit_logs is never swept here: it is the
 // append-only audit trail.
 // Voice-inbox transcripts with no report (never filed, or the report was
@@ -567,7 +624,7 @@ type OpsDb = ReturnType<typeof getServiceClient>
 
 async function deleteOlderThan(
   db: OpsDb,
-  table: 'llm_invocations' | 'fix_events',
+  table: 'llm_invocations' | 'fix_events' | 'fix_change_requests',
   projectId: string,
   cutoff: string,
 ): Promise<{ deleted: number; error: string | null }> {
@@ -581,6 +638,7 @@ async function deleteOlderThan(
       .order('created_at', { ascending: true })
       .limit(OPS_LOG_BATCH)
       .returns<Array<{ id: string }>>()
+    if (selErr && table === 'fix_change_requests' && asksTableMissing(selErr)) break
     if (selErr) return { deleted, error: selErr.message }
     const ids = (rows ?? []).map((r) => r.id)
     if (ids.length === 0) break
@@ -595,8 +653,8 @@ async function deleteOlderThan(
 export async function sweepOperationalLogs(
   db: OpsDb,
   now = new Date(),
-): Promise<{ llm_invocations: number; fix_events: number; voice_transcripts_cleared: number; errors: number }> {
-  const out = { llm_invocations: 0, fix_events: 0, voice_transcripts_cleared: 0, errors: 0 }
+): Promise<{ llm_invocations: number; fix_events: number; fix_change_requests: number; voice_transcripts_cleared: number; errors: number }> {
+  const out = { llm_invocations: 0, fix_events: 0, fix_change_requests: 0, voice_transcripts_cleared: 0, errors: 0 }
   const [{ data: projects, error: projErr }, { data: policies, error: polErr }] = await Promise.all([
     db.from('projects').select('id').returns<Array<{ id: string }>>(),
     db
@@ -611,10 +669,10 @@ export async function sweepOperationalLogs(
   const policy = new Map((policies ?? []).map((p) => [p.project_id, p]))
   const cutoff = new Date(now.getTime() - DEFAULT_LOG_RETENTION_DAYS * 86_400_000).toISOString()
   // One audit row per project where something was deleted or a delete failed.
-  const perProject = new Map<string, { llm_invocations: number; fix_events: number; voice_transcripts_cleared: number; errors: string[] }>()
+  const perProject = new Map<string, { llm_invocations: number; fix_events: number; fix_change_requests: number; voice_transcripts_cleared: number; errors: string[] }>()
   const tally = (id: string) => {
     let t = perProject.get(id)
-    if (!t) perProject.set(id, (t = { llm_invocations: 0, fix_events: 0, voice_transcripts_cleared: 0, errors: [] }))
+    if (!t) perProject.set(id, (t = { llm_invocations: 0, fix_events: 0, fix_change_requests: 0, voice_transcripts_cleared: 0, errors: [] }))
     return t
   }
   for (const { id } of projects ?? []) {
@@ -637,6 +695,25 @@ export async function sweepOperationalLogs(
       out.errors++
       tally(id).errors.push(`fix_events: ${f.error}`)
       rlog.error('fix_events_sweep_failed', { project_id: id, err: f.error })
+    }
+    // Words a legal hold kept after their report was deleted: the hold is over, erase them now.
+    const { error: dueErr } = await db
+      .from('fix_change_requests')
+      .update({ body: null, reason: null, text_erased_at: now.toISOString(), erase_due: false })
+      .eq('project_id', id)
+      .eq('erase_due', true)
+    if (dueErr && !asksTableMissing(dueErr)) {
+      out.errors++
+      tally(id).errors.push(`fix_change_requests erase: ${dueErr.message}`)
+      rlog.error('fix_change_requests_erase_failed', { project_id: id, err: dueErr.message })
+    }
+    const a = await deleteOlderThan(db, 'fix_change_requests', id, cutoff)
+    out.fix_change_requests += a.deleted
+    if (a.deleted) tally(id).fix_change_requests += a.deleted
+    if (a.error) {
+      out.errors++
+      tally(id).errors.push(`fix_change_requests: ${a.error}`)
+      rlog.error('fix_change_requests_sweep_failed', { project_id: id, err: a.error })
     }
   }
 
@@ -668,6 +745,7 @@ export async function sweepOperationalLogs(
       {
         llm_invocations_deleted: t.llm_invocations,
         fix_events_deleted: t.fix_events,
+        fix_change_requests_deleted: t.fix_change_requests,
         voice_transcripts_cleared: t.voice_transcripts_cleared,
         retention_days: DEFAULT_LOG_RETENTION_DAYS,
         transcript_days: VOICE_TRANSCRIPT_ORPHAN_DAYS,

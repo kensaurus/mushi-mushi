@@ -150,6 +150,32 @@ async function call(method: string, path: string) {
 const keyIds = () => db.table('byok_keys').map((k: Record<string, unknown>) => k.id)
 const audits = () => db.table('byok_audit_log') as Array<Record<string, unknown>>
 
+describe('why a key fails, as the key list says it', () => {
+  it("sends a fixed plain reason to every role, never the provider's own text", async () => {
+    const raw = 'HTTP 401: invalid x-api-key for org acme-private (req_0123), billing contact someone@example.com'
+    const cases: Array<[string, string, string | null]> = [
+      ['auth_failed', 'error_auth', 'The provider rejected this key.'],
+      ['quota_exhausted', 'error_quota', 'The account is rate-limited or out of quota.'],
+      ['active', 'error_network', "Mushi could not reach the provider to test this key."],
+      ['active', 'ok', null],
+    ]
+    for (const [status, test_status, reason] of cases) {
+      seed()
+      const row = db.table('byok_keys').find((r) => r.id === ORG_KEY)!
+      Object.assign(row, { status, test_status, last_error: raw })
+      for (const user of [ADMIN, MEMBER]) {
+        state.userId = user
+        const res = await app.request(`/v1/org/${ORG}/byok/keys`)
+        const text = await res.text()
+        expect(text).not.toContain('acme-private')
+        expect(text).not.toContain('someone@example.com')
+        const sent = (JSON.parse(text) as { data: { keys: Array<{ id: string; lastError: string | null }> } }).data.keys.find((k) => k.id === ORG_KEY)!
+        expect(sent.lastError, `${test_status} as ${user}`).toBe(reason)
+      }
+    }
+  })
+})
+
 describe('GET /v1/org/:id/byok/keys', () => {
   it('a company organization with no apps lists its shared key and its owners’ keys for all apps', async () => {
     const res = await call('GET', `/v1/org/${ORG}/byok/keys`)

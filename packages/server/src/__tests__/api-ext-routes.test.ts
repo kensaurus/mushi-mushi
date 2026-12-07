@@ -34,6 +34,10 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   // Release 11, api upload budget: recipe change jobs, portfolio changes, org releases and
   // connector actions (the GET and POST share one path).
   { file: 'recipe-changes', register: 'registerRecipeChangeRoutes', count: 7 },
+  // Release 15, api upload budget: Analytics reads, the portfolio funnel and browser notifications.
+  { file: 'events-admin', register: 'registerEventsAdminRoutes', count: 5 },
+  { file: 'portfolio-funnel', register: 'registerPortfolioFunnelRoutes', count: 1 },
+  { file: 'push', register: 'registerPushRoutes', count: 3 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -45,6 +49,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-07 (r14): + POST …/ux-scorecard/:runId/pictures, the Screens page hashing older pictures.
   { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 8 },
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
+  // Release 15, api upload budget.
+  { file: 'ux-cloud', register: 'registerUxCloudRoutes', count: 1 },
   // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
   { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
@@ -83,6 +89,10 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'who-fixes', register: 'registerWhoFixesRoutes', count: 1 },
   // 2026-12-04: Screens "Check signed-in pages" (ADR 0110).
   { file: 'ux-capture-signed-in', register: 'registerUxCaptureSignedInRoutes', count: 1 },
+  // 2026-12-07 (MB-007, r15): Fix together and Start over (ADR 0111) and Ask for changes, from api-more,
+  // so api-more keeps more than 20 KB of upload headroom.
+  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
+  { file: 'fix-ask', register: 'registerFixAskRoutes', count: 2 },
 ]
 
 /**
@@ -107,14 +117,13 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 11 },
   // ADR 0129: bug guards (coverage, a report's guards, retire one, the guard policy).
   { file: 'bug-guards', register: 'registerBugGuardRoutes', count: 4 },
-  // ADR 0111: fix selected findings together in one pull request.
-  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // ADR 0115: use the Supabase token saved for another app (list the candidates, reuse one).
   { file: 'supabase-token-reuse', register: 'registerSupabaseTokenReuseRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  { file: 'repo-digest', register: 'registerRepoDigestRoutes', count: 1 },
   // The Ops hub, from api-ext on 2026-12-05 (ADR 0120 took api-ext past its budget); + …/test-incident.
   { file: 'ops', register: 'registerOpsRoutes', count: 11 },
   // 2026-12-05: api-ext at its upload budget; the Codebase Atlas joins the codebase diagram here.
@@ -151,6 +160,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // Release 9 (user-walk 2026-12-06): who writes an app's fixes (GET and PUT, one path); the public
   // JSON schemas, moved from api to keep its upload budget.
   { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
+  // #1417: the Cursor accounts a fix dialog may offer.
+  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
+  { file: 'cursor-turns', register: 'registerCursorTurnsRoutes', count: 1 },
   { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
   // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },

@@ -518,7 +518,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // `can`: what this daemon does when the console asks (a closed list on the server).
       // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
       // fix_together: this CLI fixes several queued reports in one pull request (ADR 0111).
-      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), ...(deps.branchCapture ? ['screens_branch'] : []), ...(deps.infer ? ['local_infer'] : []), 'fix_together', 'person_answer'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
+      // continue_pr: it continues an open pull request with what a person asked for, and keeps a long text whole (MB-007).
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), ...(deps.branchCapture ? ['screens_branch'] : []), ...(deps.infer ? ['local_infer'] : []), 'fix_together', 'person_answer', 'continue_pr'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -907,7 +908,15 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         return
       }
       const acct = routed && 'acct' in routed ? routed.acct : null
-      if (k.kind === 'fix' && (c.mode === 'fix' || c.mode === 'skill')) {
+      if (k.kind === 'fix' && k.continues && (c.mode === 'fix' || c.mode === 'skill')) {
+        const t = k.continues
+        startJob(lane, k.id, 'followup', `changes a person asked for on ${t.prUrl ?? t.branch}`, async (signal, log) => {
+          const r = await deps.followUpOne(api, { fixId: t.fixId, prUrl: t.prUrl }, { repoDir: lane.local.repoDir, agent: runAgent, model: jobModel, log, signal, sandbox: boxFor(acct), earlier: [] }, t)
+          if (r.headAfter) return { result: 'pushed', detail: r.outcome, headAfter: r.headAfter }
+          if (/^failed/.test(r.outcome)) return { result: 'failed', failureKind: r.agentUnavailable ? 'infra' : 'code', detail: r.outcome }
+          return { result: /^stopped/.test(r.outcome) ? 'stopped' : 'no_change', detail: r.outcome }
+        }, runAgent, acct, { agent: runAgent, model: jobModel ?? null })
+      } else if (k.kind === 'fix' && (c.mode === 'fix' || c.mode === 'skill')) {
         startRun(lane, k.raw as unknown as ClaimFromServer, runAgent, acct)
       } else if (k.kind === 'conflict' && c.mode === 'conflicts') {
         const t = k.conflict

@@ -16,6 +16,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { fixesWithActiveAsk } from './person-changes-db.ts'
 import { requeueReviewForNewHead } from './fix-review-db.ts'
 import type { ClaimDone } from './work-lanes.ts'
 import { conflictClaimBlock, conflictRowAfterRun, conflictSlotBack, rankConflictRows, type ConflictQueueRow } from './work-modes.ts'
@@ -102,11 +103,15 @@ export async function claimConflict(
   for (const c of (recent.data ?? []) as Array<{ merge_queue_id: string; finished_at: string | null }>) {
     if (c.finished_at && !lastEnd.has(c.merge_queue_id)) lastEnd.set(c.merge_queue_id, c.finished_at)
   }
+  // A person's ask for changes is being made on the PR (MB-007): no second agent on its branch.
+  const asked = await fixesWithActiveAsk(db as never, rows.map((r) => r.fix_attempt_id), now)
   const reasons: string[] = []
   const free = rankConflictRows(rows).filter((r) => {
     const a = attemptById.get(r.fix_attempt_id)
     const block = !a?.branch
       ? 'Mushi did not record the PR\'s branch.'
+      : asked.has(r.fix_attempt_id)
+      ? 'A person asked for changes to this PR, and an agent is making them.'
       : conflictClaimBlock(r, { laneRepo: lane.repo, branch: a.branch, lastLocalEndAt: lastEnd.get(r.id) ?? null, now })
     if (block) reasons.push(block)
     return !block

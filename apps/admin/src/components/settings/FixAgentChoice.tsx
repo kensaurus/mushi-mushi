@@ -13,7 +13,7 @@
  *          Local workers are not chosen here: they take an app's reports through their lanes.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { SegmentedControl } from '../ui'
@@ -34,7 +34,8 @@ const OPTIONS: ReadonlyArray<{ id: FixAgent; label: string }> = [
 
 const isFixAgent = (v: unknown): v is FixAgent => OPTIONS.some((o) => o.id === v)
 
-export function FixAgentChoice({ projectId }: { projectId: string }) {
+/** `cursorSettings`: shown under the choice while it is Cursor. */
+export function FixAgentChoice({ projectId, cursorSettings }: { projectId: string; cursorSettings?: ReactNode }) {
   const toast = useToast()
   const [state, setState] = useState<FixAgentState | null>(null)
   const [saving, setSaving] = useState(false)
@@ -80,6 +81,7 @@ export function FixAgentChoice({ projectId }: { projectId: string }) {
           This app has no Cursor key yet, so a Cursor fix cannot start. Add one in Settings, AI keys.
         </p>
       )}
+      {value === 'cursor_cloud' && state.cursor_key === true ? cursorSettings : null}
       {state.can_change !== true && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}
     </div>
   )

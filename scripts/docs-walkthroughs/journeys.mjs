@@ -16,7 +16,7 @@ const SITE = 'https://kensaur.us/mushi-mushi' // the public home page
 /** Text swapped out of every page before it is filmed. */
 export const PRIVACY = [
   ['solo-boss-cloud', 'my-other-app'],
-  ['test@mushimushi.dev', 'you@example.com'],
+  ...(process.env.TEST_USER_EMAIL ? [[process.env.TEST_USER_EMAIL, 'you@example.com']] : []),
 ]
 
 /**
@@ -24,7 +24,7 @@ export const PRIVACY = [
  * visible in a frame, so a private app never reaches a public video. Matched
  * case-insensitively against the text on screen.
  */
-export const DENYLIST = ['glot', 'tsumagoi', 'yen-yen', 'yenyen', 'solo-boss', 'solo:', 'help her', 'help-her', 'wanting-mind', 'wanting mind', 'lets-talk', 'sbc', 'mushimushi.dev']
+export const DENYLIST = ['glot', 'tsumagoi', 'yen-yen', 'yenyen', 'solo-boss', 'solo:', 'help her', 'help-her', 'wanting-mind', 'wanting mind', 'lets-talk', 'sbc', 'mushimushi.dev', '@kensaur.us']
 
 const widget = (p) => p.locator('#mushi-mushi-widget')
 

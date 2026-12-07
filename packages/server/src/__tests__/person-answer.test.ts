@@ -45,6 +45,13 @@ describe('personAnswerBlock', () => {
     expect(personAnswerBlock({ person_answer: { text: '  ' } })).toBe('')
   })
 
+  it('an ask that continues the pull request keeps its work and never starts again (MB-007)', () => {
+    const block = personAnswerBlock({ person_answer: { text: 'Keep it.', at: '', by: 'u1', kind: 'changes', continues: true, replaces: 'https://github.com/o/r/pull/7' } })
+    expect(block).toContain('> Keep it.')
+    expect(block).toMatch(/Keep the work already in it/)
+    expect(block).not.toMatch(/closed it|Start again/)
+  })
+
   it('Ask for changes: names the closed pull request and says to start again from the base branch', () => {
     const changes = { person_answer: { text: 'Keep Playwright.\nRemove only Bash(*).', at: '2026-12-05T11:00:00.000Z', by: 'u1', kind: 'changes', replaces: 'https://github.com/o/r/pull/1435' } }
     const block = personAnswerBlock(changes)
@@ -84,10 +91,11 @@ describe('"Start a fix" instructions (kind note)', () => {
     expect(personAnswerForDaemon(personAnswerOf(note)!).kind).toBe('note')
   })
 
-  it('caps the note at 1,000 characters, refused whole', () => {
-    expect(PERSON_NOTE_MAX).toBe(1000)
-    expect(parsePersonAnswer('x'.repeat(1000), PERSON_NOTE_MAX)).toEqual({ ok: true, text: 'x'.repeat(1000) })
-    expect(parsePersonAnswer('x'.repeat(1001), PERSON_NOTE_MAX).ok).toBe(false)
+  // MB-007 (lead, 2026-12-07): raised from 1,000 and 1,500.
+  it('caps the note and the answer at 8,000 characters, refused whole', () => {
+    expect([PERSON_NOTE_MAX, PERSON_ANSWER_MAX]).toEqual([8000, 8000])
+    expect(parsePersonAnswer('x'.repeat(8000), PERSON_NOTE_MAX)).toEqual({ ok: true, text: 'x'.repeat(8000) })
+    expect(parsePersonAnswer('x'.repeat(8001), PERSON_NOTE_MAX).ok).toBe(false)
   })
 })
 

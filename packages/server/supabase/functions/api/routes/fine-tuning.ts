@@ -3,7 +3,9 @@ import type { Variables } from '../types.ts';
 import type { ExportSampleRow } from '../../_shared/fine-tune.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
+import { requireOperator } from '../../_shared/operator-gate.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { deleteFineTuneExport } from '../../_shared/project-files.ts';
 import { fineTuneBaseModelError } from '../../_shared/fine-tune-base-model.ts';
 
 /** Self-service vendor the console offers first (the old Claude default could never train). */
@@ -27,7 +29,11 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     return c.json({ ok: true, data: { jobs: data ?? [] } });
   });
 
+  // Starting a fine-tune is for platform operators only until the uploading key is recorded on the job
+  // (MB-111): it can run on our OpenAI key, and its training file must be deletable from the right account.
   app.post('/v1/admin/fine-tuning', jwtAuth, async (c) => {
+    const notOperator = requireOperator(c);
+    if (notOperator) return notOperator;
     const userId = c.get('userId') as string;
     const body = await c.req.json().catch(() => ({}));
     const db = getServiceClient();
@@ -140,6 +146,8 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
   // vendor job ID in `metrics.vendor_job_id`. Must be paired with the `poll`
   // endpoint (or the vendor webhook) to advance to `trained`.
   app.post('/v1/admin/fine-tuning/:id/submit', jwtAuth, async (c) => {
+    const notOperator = requireOperator(c);
+    if (notOperator) return notOperator;
     const userId = c.get('userId') as string;
     const jobId = c.req.param('id')!;
     const db = getServiceClient();
@@ -230,6 +238,9 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
       const vendor = resolveVendor(job.base_model);
       const adapter = getAdapter(vendor);
       const result = await adapter.poll(db, job);
+      // The job is over: our export file goes before the status changes, so a
+      // failed delete leaves the job open and the next check tries again.
+      if (result.status !== 'running') await deleteFineTuneExport(db, job);
 
       if (result.status === 'succeeded') {
         await db
@@ -297,11 +308,26 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient();
     const { data: row } = await db
       .from('fine_tuning_jobs')
-      .select('id')
+      .select('*')
       .eq('status', 'training')
       .filter('metrics->>vendor_job_id', 'eq', vendorJobId)
       .maybeSingle();
     if (!row) return c.json({ ok: true, data: { matched: false } });
+
+    // The same clean-up as /poll. A failure answers 500, so the sender retries.
+    const ended =
+      (body.type === 'fine_tuning.job.succeeded' && Boolean(body.data?.fine_tuned_model)) ||
+      body.type === 'fine_tuning.job.failed' ||
+      body.type === 'fine_tuning.job.cancelled';
+    if (ended) {
+      try {
+        const { deleteEndedJobTrainingFile } = await import('../../_shared/fine-tune-vendor.ts');
+        await deleteEndedJobTrainingFile(db, row);
+        await deleteFineTuneExport(db, row);
+      } catch (e) {
+        return c.json({ ok: false, error: { code: 'FILE_REMOVAL_FAILED', message: e instanceof Error ? e.message : String(e) } }, 500);
+      }
+    }
 
     if (body.type === 'fine_tuning.job.succeeded' && body.data?.fine_tuned_model) {
       await db
@@ -491,7 +517,7 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
 
     const { data: job } = await db
       .from('fine_tuning_jobs')
-      .select('id, project_id, status')
+      .select('id, project_id, status, export_storage_path')
       .eq('id', jobId)
       .single();
     if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
@@ -501,6 +527,15 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    }
+
+    // The row is the only record of the export file: the file goes first.
+    try {
+      if ((await deleteFineTuneExport(db, job)) === 'held') {
+        return c.json({ ok: false, error: { code: 'LEGAL_HOLD', message: 'This app is on legal hold, so the job and its export file are kept.' } }, 409);
+      }
+    } catch (e) {
+      return c.json({ ok: false, error: { code: 'FILE_REMOVAL_FAILED', message: e instanceof Error ? e.message : String(e) } }, 503);
     }
 
     const { error } = await db.from('fine_tuning_jobs').delete().eq('id', jobId);

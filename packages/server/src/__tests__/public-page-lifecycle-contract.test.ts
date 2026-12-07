@@ -18,7 +18,7 @@ import { staleStaticPage } from '../../supabase/functions/_shared/public-page-st
 
 const FN = resolve(__dirname, '../../supabase/functions/api/routes')
 const diagramRoutes = readFileSync(resolve(FN, 'repo-diagram.ts'), 'utf8')
-const projectRoutes = readFileSync(resolve(FN, 'projects-crud.ts'), 'utf8')
+const projectRoutes = readFileSync(resolve(FN, '../project-delete.ts'), 'utf8')
 
 function indexOrFail(src: string, needle: string): number {
   const i = src.indexOf(needle)

@@ -1,6 +1,57 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-fine-tune-operators-only",
+      "date": "2026-12-07",
+      "title": "Starting a fine-tune is for platform operators only, for now",
+      "summary": "Creating or submitting a fine-tune job now needs a platform operator. Jobs that already exist keep running, and you can still read them.",
+      "upgrade": {
+        "change": "A fine-tune can run on the server's own OpenAI key, so starting one is limited to the people listed in MUSHI_OPERATOR_USER_IDS until each job records which key uploaded its training file. Everyone else gets 403 \"operator only\". Self-hosted: if that variable is empty, nobody can start a fine-tune. Pages for operators stay closed when the console can't check who you are, with a Try again button.",
+        "default": "safer",
+        "turnOff": "Self-hosted: add your console user id to MUSHI_OPERATOR_USER_IDS in the edge function secrets."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A fine-tune can no longer be started on the server's OpenAI key by someone who is not an operator."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-delete-one-report",
+      "date": "2026-12-07",
+      "title": "Delete one report, and deleting a project deletes all its files",
+      "summary": "An owner or admin can delete a single report from the menu at the end of the bug page's header. Deleting a project now also removes every file Mushi stored for it.",
+      "upgrade": {
+        "change": "Deleting a project also deletes kept voice audio, design and QA captures, thumbnails, release kits, fine-tune exports and training files at OpenAI, before its rows. If a file cannot be deleted right now, the delete stops and you can try again. QA run evidence now ages out with each app's own retention window. A project on legal hold cannot be deleted, and its reports stay.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off. To keep QA run evidence longer, set a longer retention window for the app. Export what you need before you delete a project."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Delete report: the screenshot, replay, voice audio and AI traces go too. The pull request on GitHub stays."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-who-pays-on-cursor",
+      "date": "2026-12-07",
+      "title": "Choose which Cursor account pays for a fix",
+      "summary": "With more than one Cursor account saved, the fix dialogs ask who pays. You can also let several accounts take turns on an app's fixes.",
+      "upgrade": {
+        "change": "Take turns is off until an owner or admin ticks accounts in Settings, under Who writes the fixes. If the accounts you chose or ticked cannot pay, the fix stops and asks, and no other account is billed. One thing changes for everyone: when you choose nothing, accounts saved in the same place (this app, or your organization) now alternate, instead of the first one paying every time. An app's own key still pays before its organization's.",
+        "default": "opt-in",
+        "turnOff": "Untick the accounts under Who writes the fixes. To have one account pay first for an app, save it on the app and the others on the organization."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "The fix names the account that paid. A pull request names it only in a private repository."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-decide-for-me-own-pull-requests",
       "date": "2026-12-07",
       "title": "\"Decide for me\" leaves people's own pull requests alone",

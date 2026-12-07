@@ -55,9 +55,9 @@ export function otherRetryAgent(storedAgents: ReadonlyArray<string | null | unde
   return common === 'claude_code' ? 'cursor_cloud' : common === 'cursor_cloud' ? 'claude_code' : 'auto'
 }
 
-/** The dispatch body for a retry; 'auto' sends no override. */
-export function retryDispatchBody(reportId: string, projectId: string | null, agent: RetryAgent): string {
-  return JSON.stringify({ reportId, projectId, ...(agent !== 'auto' ? { agentOverride: agent } : {}) })
+/** The dispatch body for a retry; 'auto' sends no override, and no account id means Mushi picks who pays. */
+export function retryDispatchBody(reportId: string, projectId: string | null, agent: RetryAgent, cursorKeyId?: string): string {
+  return JSON.stringify({ reportId, projectId, ...(agent !== 'auto' ? { agentOverride: agent } : {}), ...(cursorKeyId ? { cursorKeyId } : {}) })
 }
 
 export interface CiRefreshResult {

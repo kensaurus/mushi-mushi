@@ -129,6 +129,20 @@ describe('sweepSyntheticAccounts', () => {
     expect(warnings).toEqual(['synthetic_account_cleanup_failed:organizations_shared'])
   })
 
+  it('keeps the project and the account when a stored file cannot be deleted', async () => {
+    const { db } = cleanupDb({
+      synthetic_accounts: [{ user_id: U, expires_at: '2026-10-28T01:00:00.000Z' }],
+      projects: [{ id: 'p1', owner_id: U, organization_id: null }],
+    })
+    const warnings: string[] = []
+    const run = (status: string) => sweepSyntheticAccounts(db as unknown as CleanupDb, NOW, (_m, ctx) => warnings.push(String(ctx.step)), async () => ({ status }))
+    expect((await run('failed')).accounts_deleted).toBe(0)
+    expect(warnings).toEqual(['project_files'])
+    expect(db.tables.projects).toHaveLength(1)
+    expect((await run('done')).accounts_deleted).toBe(1)
+    expect(db.tables.projects).toHaveLength(0)
+  })
+
   it('does nothing when the table is not there yet', async () => {
     const db = makeFakeDb({}, { failRead: (t) => (t === 'synthetic_accounts' ? 'relation "synthetic_accounts" does not exist' : null) })
     ;(db as unknown as { auth: CleanupDb['auth'] }).auth = { admin: { deleteUser: async () => ({ error: null }) } }

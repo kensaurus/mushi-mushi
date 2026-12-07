@@ -14,7 +14,7 @@ description: Scheduled tests in the Mushi Mushi console turn plain-English user 
 > **Scenario:** You shipped a login flow last week and want to know automatically
 > if it still works — without writing a full Playwright suite from scratch.
 
-Scheduled tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and get screenshots plus failure evidence when something breaks.
+Scheduled tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and see which step failed when something breaks.
 
 ## The status line
 
@@ -41,7 +41,7 @@ Create story (NL prompt or Playwright script)
   → BYOK key resolution (firecrawl / browserbase / openai)
   → execute via provider
   → write qa_story_runs (status, latency_ms, provider_session_url, assertion_failures)
-  → write qa_story_evidence (screenshots, console logs, HAR)
+  → screenshots and page text are not kept yet; a run keeps its result and, on Browserbase, a replay link
   → on fail/recover → Slack Block Kit (transition-aware) + Discord webhook + dispatchPluginEvent
 ```
 
@@ -120,7 +120,6 @@ Click any card to open the story drawer:
   - Meta (status, provider, latency)
   - **Summary** and error message
   - **Assertion failures** table — each failing assertion listed
-  - **Evidence** — screenshots, video thumbnail, HAR download
   - **Browserbase replay** link (if Browserbase was used)
 - A live indicator and 3-second auto-poll when a run is active
 

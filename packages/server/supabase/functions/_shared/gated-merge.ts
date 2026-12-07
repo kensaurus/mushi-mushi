@@ -54,6 +54,7 @@ import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
 import { safetyCheck } from './safety-stops.ts'
 import { activeFreezes, freezeMessage, readQualityMode, readStoredVerdict } from './quality-gate-read.ts'
 import { mushiCheckMergeRefusals } from './pr-check-read.ts'
+import { activeAskRefusal } from './person-changes-db.ts'
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
@@ -414,6 +415,9 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     const unreviewed = reviewOnHeadRefusal(gate.review, currentHead)
     if (unreviewed) failures.push(unreviewed)
   }
+  // A person's ask for changes is being worked on (MB-007): the old commit does not merge meanwhile.
+  const changes = await activeAskRefusal(db, [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds], `https://github.com/${owner}/${repo}/pull/${input.number}`)
+  if (changes) failures.push(changes)
   if (currentHead) {
     const ci = await ciRefusal(db, input.token, ref, input.projectId, currentHead, pull.baseRef)
     if (ci) failures.push(ci)
@@ -552,6 +556,11 @@ export async function gatedTrainMerge(
     }
     if (gate.review.state !== 'merge' || gate.review.headSha !== m.headSha || gate.overridden || gate.mergedBeforeReview) {
       refused.push({ prNumber: m.prNumber, reason: 'The AI review of this exact commit does not say merge.' })
+      continue
+    }
+    const changes = await activeAskRefusal(db, [m.fixAttemptId], `https://github.com/${input.ref.owner}/${input.ref.repo}/pull/${m.prNumber}`)
+    if (changes) {
+      refused.push({ prNumber: m.prNumber, reason: changes.message, blocked: true })
       continue
     }
     // Each member's own diff, so a dependency fix keeps its lockfile (ADR 0083).

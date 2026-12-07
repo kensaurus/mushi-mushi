@@ -97,7 +97,7 @@ device to a merged PR.
   `contract_snapshots` and is called by `drift-walker` before every walk.
 - **`qa-story-runner`** executes `qa_stories` records on schedule (pg_cron, every
   minute) using Firecrawl, Browserbase, or local Playwright. Writes results to
-  `qa_story_runs` and `qa_story_evidence` with screenshots.
+  `qa_story_runs`. Screenshots and page text of a run are not stored yet.
 - **`intelligence-report`** generates weekly bug-intelligence digests with
   optional cross-customer benchmarking (k-anonymity enforced via materialized view).
   Runs with `verify_jwt = false`; authenticated via service-role header internally.

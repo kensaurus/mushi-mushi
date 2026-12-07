@@ -129,7 +129,7 @@ export function createSentryPlugin(cfg: SentryPluginConfig) {
         body: JSON.stringify({
           event_id: sentryEventId,
           name: 'Mushi Mushi',
-          email: 'noreply@mushi-mushi.io',
+          email: 'noreply@kensaur.us',
           comments,
         }),
       })

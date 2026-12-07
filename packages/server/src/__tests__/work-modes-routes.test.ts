@@ -52,6 +52,8 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
   callerCanAccessProject: async () => ({ allowed: false, role: null }),
 }))
 
+import { releaseAskWork } from '../../supabase/functions/_shared/work-asks.ts'
+
 let work: typeof import('../../supabase/functions/api/routes/work.ts')
 beforeAll(async () => {
   work = await import('../../supabase/functions/api/routes/work.ts')
@@ -91,7 +93,7 @@ class FakeApp {
   }
 }
 
-function setup(seed: Record<string, Array<Record<string, unknown>>> = {}) {
+function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, more: Record<string, unknown> = {}) {
   const db: FakeDb = makeFakeDb(
     { projects: [{ id: P1, name: 'glot.it' }], ...seed },
     {
@@ -116,6 +118,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}) {
     claimRateLimit: async () => ({ allowed: true }),
     logAudit: (async () => {}) as never,
     now: () => NOW,
+    ...more,
   })
   return { db, app }
 }
@@ -743,5 +746,105 @@ describe('mushi work --collapse-backlog --apply-cap (ADR 0065)', () => {
     const res = await s.app.call('POST', '/v1/worker/claims/:id/recheck', { params: { id: claim.id }, body: { sha: 'abc1234', base: 'main', results: [], deferredGone: [row.id] } })
     expect(res.body.data).toMatchObject({ closed: 1, deferredDropped: 1 })
     expect(s.db.table('reports').find((r) => r.id === R(1))).toMatchObject({ status: 'fixed', closed_reason: null, custom_metadata: { resolution: { kind: 'recheck_not_reproduced', sha: 'abc1234' } } })
+  })
+})
+
+// Ask for changes on a worker lane (MB-007, _shared/work-asks.ts).
+describe('a person\'s ask for changes on a lane', () => {
+  const ASK = '4000000a-0000-4000-8000-000000000000'
+  const FIX = '3000000a-0000-4000-8000-000000000000'
+  const PUSHED = 'e'.repeat(40)
+  const pull = { open: true, headSha: HEAD, headRef: 'bugfix/x', headRepoId: 1, baseRepoId: 1, files: null }
+  async function asked(opts: { takes?: string[]; ask?: Record<string, unknown>; seed?: Record<string, Array<Record<string, unknown>>>; pull?: Partial<typeof pull> | null } = {}) {
+    const s = setup({
+      reports: [{ id: R(1), project_id: P1, status: 'fixing', summary: 'Total wrong' }, { id: R(2), project_id: P1, status: 'fixing' }],
+      fix_attempts: [{ id: FIX, project_id: P1, report_id: R(1), status: 'completed', pr_url: 'https://github.com/kensaurus/glot.it/pull/7', pr_state: 'draft', merged_at: null, branch: 'bugfix/x', repo_id: null, created_at: '2026-10-27T09:00:00Z' }],
+      fix_change_request_reports: [{ request_id: ASK, report_id: R(1) }, { request_id: ASK, report_id: R(2) }],
+      ...opts.seed,
+    }, { readPull: async () => (opts.pull === null ? null : { ...pull, ...opts.pull }) })
+    const beat = hb([{ name: 'glot', projectId: P1, status: {}, initial: { mode: 'fix' }, repo: REPO }]) as { host: Record<string, unknown> }
+    beat.host.takes = opts.takes ?? ['person_answer', 'continue_pr']
+    const lane = ((await s.app.call('POST', '/v1/worker/heartbeat', { body: beat })).body.data.lanes as Array<{ id: string }>)[0]!.id
+    s.db.table('fix_change_requests').push({ id: ASK, project_id: P1, fix_attempt_id: FIX, report_id: R(1), lane_id: lane, runner: 'worker', status: 'queued', pr_url: 'https://github.com/kensaurus/glot.it/pull/7', body: 'Keep the old total.', head_sha_before: 'old', created_at: '2026-10-27T11:50:00Z', ...opts.ask })
+    s.db.table('work_queue').push({ id: 'wq', lane_id: lane, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T11:50:00Z', person_answer: { kind: 'changes', ask: ASK } })
+    const claim = async () => (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: lane } })).body.data.claim
+    const done = (id: string, body: unknown) => s.app.call('POST', '/v1/worker/claims/:id/done', { params: { id }, body })
+    return { ...s, claim, done, ask: () => s.db.table('fix_change_requests')[0]!, queue: () => s.db.table('work_queue') }
+  }
+
+  it("hands the daemon the branch, the commit and the prompt; the claim and the queue never hold the person's words", async () => {
+    const s = await asked()
+    const k = await s.claim()
+    expect(k).toMatchObject({ kind: 'fix', report: { id: R(1) }, continue: { fixId: FIX, branch: 'bugfix/x', headSha: HEAD, prompt: expect.stringContaining('> Keep the old total.') } })
+    expect(k.continue.prompt).toContain('Leave your changes uncommitted')
+    expect(JSON.stringify([s.db.table('work_claims'), s.queue()])).not.toContain('old total')
+    expect(s.ask()).toMatchObject({ status: 'running', head_sha_before: HEAD })
+    expect(s.queue()).toEqual([])
+  })
+
+  it('is never given to a daemon that cannot continue a pull request, nor as a plain fix', async () => {
+    const s = await asked({ takes: ['person_answer', 'fix_together'] })
+    expect(await s.claim()).toBeNull()
+    expect(s.queue()).toHaveLength(1)
+  })
+
+  it('a row left behind by an ended ask is not run as a plain fix by an older daemon', async () => {
+    const s = await asked({ takes: ['person_answer', 'fix_together'], ask: { status: 'needs_person' } })
+    s.db.table('fix_attempts')[0]!.pr_state = 'closed'
+    s.db.table('reports')[0]!.status = 'classified'
+    expect(await s.claim()).toBeNull()
+  })
+
+  it('waits while another agent may push, or GitHub cannot be read', async () => {
+    for (const o of [{ seed: { fix_dispatch_jobs: [{ id: 'j', report_id: R(2), status: 'running' }] } }, { pull: null }]) {
+      const s = await asked(o)
+      expect(await s.claim()).toBeNull()
+      expect(s.ask().status).toBe('queued')
+      expect(s.queue()).toHaveLength(1)
+    }
+  })
+
+  it('a closed pull request, a foreign branch or erased words go to the person and leave the queue', async () => {
+    for (const o of [{ pull: { open: false } }, { pull: { headRef: 'someone/else' } }, { pull: { headRepoId: 2 } }, { ask: { body: null } }]) {
+      const s = await asked(o)
+      expect(await s.claim(), JSON.stringify(o)).toBeNull()
+      expect(s.ask().status, JSON.stringify(o)).toBe('needs_person')
+      expect(s.queue()).toEqual([])
+    }
+  })
+
+  it('an ask that already ended only leaves the queue', async () => {
+    const s = await asked({ ask: { status: 'needs_person', reason: 'You started over.' } })
+    expect(await s.claim()).toBeNull()
+    expect(s.ask().reason).toBe('You started over.')
+    expect(s.queue()).toEqual([])
+  })
+
+  it('a push ends it; any other end goes to the person and is never queued again', async () => {
+    const ok = await asked()
+    await ok.done((await ok.claim()).id, { outcome: 'pushed', headAfter: PUSHED, detail: 'pushed' })
+    expect(ok.ask()).toMatchObject({ status: 'completed', head_sha_after: PUSHED })
+    for (const body of [{ outcome: 'no_change', detail: 'The API has to stay.' }, { outcome: 'failed', failureKind: 'infra', detail: 'git fetch failed' }]) {
+      const s = await asked()
+      expect((await s.done((await s.claim()).id, body)).body.data).toEqual({ requeued: false })
+      expect(s.ask()).toMatchObject({ status: 'needs_person', reason: expect.stringContaining(body.detail) })
+      expect(s.queue()).toEqual([])
+    }
+  })
+
+  it('a worker that died hands it to the person too', async () => {
+    const s = await asked()
+    await s.claim()
+    s.db.table('work_claims')[0]!.lease_until = '2026-10-27T11:00:00Z'
+    await work.expireLeases(s.db as never, P1, NOW)
+    expect(s.ask().status).toBe('needs_person')
+    expect(s.queue()).toEqual([])
+  })
+
+  it('starting over frees the worker and the queue', async () => {
+    const s = await asked()
+    await s.claim()
+    await releaseAskWork(s.db as never, ASK, NOW)
+    expect(s.db.table('work_claims')[0]).toMatchObject({ status: 'done', outcome: 'stopped' })
   })
 })

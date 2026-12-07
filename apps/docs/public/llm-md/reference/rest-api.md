@@ -207,9 +207,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/events/funnel` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/events/paths` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/events/summary` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/events/funnel` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/events/paths` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/events/summary` | API key or console session | `contract-debt` | api-ext |
 
 ### admin/feature-board
 
@@ -356,8 +356,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/orgs/{orgId}/connectors` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-ext |
 | PATCH | `/v1/admin/orgs/{orgId}/domains/{id}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api |
-| PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
+| PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/monetization` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/portfolio` | API key or console session | `contract-debt` | api, api-ext, api-loop, api-more |
 | POST | `/v1/admin/orgs/{orgId}/portfolio/changes` | API key or console session | `contract-debt` | api-ext |
@@ -401,7 +401,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | DELETE | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/diagram/publish-preview` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/domains` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/impact` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/knowledge/graph` | API key or console session | `contract-debt` | api-more |

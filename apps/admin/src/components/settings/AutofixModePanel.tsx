@@ -19,6 +19,7 @@ import { useActiveProjectId } from '../ProjectSwitcher'
 import { SegmentedControl } from '../ui'
 import { SettingsList, SettingsRow } from './SettingsRow'
 import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, type AutofixMode } from './autofixMode'
+import { CursorTurns } from './CursorTurns'
 import { FixAgentChoice } from './FixAgentChoice'
 
 interface AutofixState {
@@ -103,7 +104,7 @@ export function AutofixModePanel() {
       {/* Diagnose only never writes a fix, so who writes them is asked only once fixes are on. */}
       {mode !== 'diagnose_only' && (
         <SettingsRow title="Who writes the fixes" purpose="The coding agent Start a fix and Answer and try again use. A Retry can pick another.">
-          <FixAgentChoice projectId={projectId} />
+          <FixAgentChoice projectId={projectId} cursorSettings={<CursorTurns projectId={projectId} />} />
         </SettingsRow>
       )}
     </SettingsList>

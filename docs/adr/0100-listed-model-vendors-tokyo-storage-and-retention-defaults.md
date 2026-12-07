@@ -63,6 +63,8 @@ the product did and what the privacy policy said came apart:
    - deletes `llm_invocations` older than 400 days for projects with no saved
      policy (projects with a policy keep their own window), and `fix_events`
      older than 400 days for every project;
+   - deletes `fix_change_requests` (what people asked to change in a fix's
+     pull request, MB-007) older than 400 days for every project;
    - clears the transcript and summary of voice-inbox sessions that never
      became a report after 30 days;
    - keeps a Free project's first report at most 90 days, then deletes it

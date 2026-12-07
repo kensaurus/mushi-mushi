@@ -119,6 +119,8 @@ describe('G-07 signed subject export', () => {
         error: null,
       }),
       storage: { from: () => ({ createSignedUrl: async (key: string, ttl: number) => ({ data: { signedUrl: `https://x/${key}?ttl=${ttl}` }, error: null }) }) },
+      // The asks for changes on these reports (MB-007): none here.
+      from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
     }
     const out = await exportSubjectData(db as never, PROJECT, 'user-42')
     expect(out).not.toHaveProperty('screenshot_paths')
@@ -210,6 +212,11 @@ describe('G-12 operational logs get a default window', () => {
       queries.filter((q) => q.table === table && q.ops.some((o) => o.startsWith('eq:project_id='))).map((q) => q.ops.find((o) => o.startsWith('eq:project_id='))!.slice('eq:project_id='.length))
     expect(touched('llm_invocations')).toEqual(['free'])
     expect([...new Set(touched('fix_events'))]).toEqual(['free', 'pol'])
+    // What people asked to change (MB-007): words a legal hold kept are erased once there is no hold, never during one.
+    const due = queries.filter((q) => q.table === 'fix_change_requests' && q.ops.includes('eq:erase_due=true'))
+    expect(due.map((q) => q.ops.find((o) => o.startsWith('eq:project_id='))!.slice('eq:project_id='.length))).toEqual(['free', 'pol'])
+    expect(due.every((q) => q.ops[0]!.startsWith('update:{"body":null,"reason":null'))).toBe(true)
+    expect([...new Set(touched('fix_change_requests'))]).toEqual(['free', 'pol'])
     const voice = queries.find((q) => q.table === 'voice_intake_sessions')!
     expect(voice.ops).toContain('update:{"transcript":null,"summary":null}')
     expect(voice.ops).toContain('not:project_id.in.(held)')

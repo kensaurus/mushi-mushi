@@ -346,6 +346,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     fields: [
       { name: 'cursor_api_key_ref', label: 'API Key', placeholder: 'crsr_…', type: 'password', help: 'Create at cursor.com/dashboard/integrations → API Keys. Not needed to change the model when the app runs on the Cursor keys in Settings > AI keys.', required: true, requiredToConnectOnly: true, helpId: 'integrations.cursor_cloud.api_key', validator: 'token' },
       { name: 'cursor_default_model', label: 'Default model', placeholder: 'e.g. grok-4.7', help: 'Pick from this app\'s Cursor models. A setting such as reasoning effort shows under the model. Required: with no model, no Cursor agent starts. If the list does not load, or the id is not listed, type it and add settings after a ?, e.g. grok-4.7?reasoning_effort=xhigh.', helpId: 'integrations.cursor_cloud.default_model' },
+      { name: 'cursor_fallback_model', label: 'Fallback model', placeholder: 'e.g. claude-opus-5-5', help: 'Tried once when an agent making the changes you asked for fails with no message. Leave it empty to use the last-round model from your review settings, if one is set.', helpId: 'integrations.cursor_cloud.fallback_model' },
       { name: 'cursor_auto_create_pr', label: 'Auto-create PRs', placeholder: 'true', help: 'When enabled (default), Cursor automatically opens a signed draft PR when the agent finishes. Disable to review the branch first.', helpId: 'integrations.cursor_cloud.auto_create_pr' },
     ],
   },
@@ -421,7 +422,7 @@ export const ROUTING_PROVIDERS: RoutingProviderDef[] = [
     ],
     fields: [
       { name: 'baseUrl', label: 'Base URL', placeholder: 'e.g. https://your-team.atlassian.net', type: 'url', help: 'Your Atlassian Cloud or Server base URL.', required: true, helpId: 'integrations.routing.jira.base_url', validator: 'httpsUrl' },
-      { name: 'email', label: 'User email', placeholder: 'e.g. jira-bot@your-company.com', help: 'Email of the Jira user owning the API token.', required: true, helpId: 'integrations.routing.jira.email', validator: 'email' },
+      { name: 'email', label: 'User email', placeholder: 'e.g. jira-bot@example.com', help: 'Email of the Jira user owning the API token.', required: true, helpId: 'integrations.routing.jira.email', validator: 'email' },
       { name: 'apiToken', label: 'API token', placeholder: 'ATATT…', type: 'password', help: 'Create at id.atlassian.com → Security → API tokens.', required: true, helpId: 'integrations.routing.jira.api_token', validator: 'tokenLong' },
       { name: 'projectKey', label: 'Project key', placeholder: 'BUG', help: 'Short uppercase code prefixing every issue (e.g. BUG-123).', required: true, helpId: 'integrations.routing.jira.project_key', validator: 'jiraProjectKey' },
     ],

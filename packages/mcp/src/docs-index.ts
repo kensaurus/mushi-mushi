@@ -282,7 +282,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/fixes",
     markdown: "admin/fixes.md",
     keywords: ["admin", "fixes"],
-    headings: ["The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Webhooks"],
+    headings: ["The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Who pays"],
     excerpt: "Fixes is one queue for every fix. What needs you comes first, then what a coding agent is writing, then what merged in the last 30 days.",
   },
   {
@@ -1641,7 +1641,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/claude",
     markdown: "quickstart/claude.md",
     keywords: ["quickstart", "claude", "use", "web", "desktop", "mobile"],
-    headings: ["Add the connector [#add-the-connector]", "Open the connector form", "Fill in the form", "Sign in and approve", "Ask Claude", "What the chat connection can do", "Run checks from Claude", "Report text is data"],
+    headings: ["Add the connector [#add-the-connector]", "Open the connector form", "Fill in the form", "Sign in and approve", "Ask Claude", "What the chat connection can do", "The same connection without a ?", "Run checks from Claude"],
     excerpt: "Add Mushi Mushi to Claude as a custom connector and ask \"what's broken in my app?\" on the web, Desktop or mobile. Sign in once, read-only by default.",
   },
   {

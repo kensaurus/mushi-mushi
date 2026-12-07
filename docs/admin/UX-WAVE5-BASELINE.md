@@ -85,7 +85,7 @@ Legend: **P0** shell · **P1** primitives · **P2** page layout · **—** refer
 ## Playwright PDCA — localhost:6464 (Jul 1 2026)
 
 **Scope:** Wave 5 blast radius — shell chrome, posture budget, PageHero removal, Settings/Connect outliers.
-**Auth:** persisted magic-link session (`test@mushimushi.dev`) · **Viewport:** 1440×900 Advanced + Beginner spot-check.
+**Auth:** persisted magic-link session (the test account) · **Viewport:** 1440×900 Advanced + Beginner spot-check.
 
 | # | Journey | Result | Evidence |
 |---|---------|--------|----------|

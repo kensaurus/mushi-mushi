@@ -145,6 +145,7 @@ beforeEach(() => {
     if (path === '/v1/admin/fixes/dispatches') return { ok: true, data: { dispatches: mocks.dispatches } }
     if (path === '/v1/admin/fixes/summary') return { ok: true, data: mocks.summary }
     if (path === '/v1/admin/fixes/dispatch') return { ok: true, data: { dispatchId: 'd1' } }
+    if (path.includes('/cursor-payers')) return { ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }
     return { ok: true, data: null }
   })
   host = document.createElement('div')
@@ -247,10 +248,46 @@ describe('FixesPage', () => {
     expect(select.value).toBe('cursor_cloud')
     expect(mocks.apiFetch.mock.calls.some(([p]) => p === '/v1/admin/fixes/dispatch')).toBe(false)
 
+    await flush()
     click(buttons('Retry').find((b) => !b.closest('tr')))
     await flush()
     const call = mocks.apiFetch.mock.calls.find(([p]) => p === '/v1/admin/fixes/dispatch')
     expect(JSON.parse((call?.[1] as RequestInit).body as string)).toMatchObject({ reportId: 'r1', agentOverride: 'cursor_cloud' })
+  })
+
+  it('a fix row names the Cursor account that paid', async () => {
+    mocks.fixes = [fix({ payer_label: 'Second' })]
+    mocks.total = 1
+    await render('/fixes')
+    expect(document.querySelector('tr [data-testid="fix-row-payer"]')?.textContent).toMatch(/ · Second$/)
+  })
+
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('Retry sends the Cursor account the person picks, and an agent that is not Cursor sends none', async () => {
+    mocks.fixes = [fix({})]
+    mocks.total = 1
+    await render('/fixes')
+    expect(mocks.apiFetch.mock.calls.some(([p]) => String(p).includes('/cursor-payers'))).toBe(false)
+    const sent = () => mocks.apiFetch.mock.calls.filter(([p]) => p === '/v1/admin/fixes/dispatch').map(([, i]) => JSON.parse((i as RequestInit).body as string))
+    const set = (label: string, value: string) =>
+      act(() => {
+        const el = document.querySelector(label) as HTMLSelectElement
+        el.value = value
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    click(buttons('Retry').find((b) => b.closest('tr')))
+    await flush()
+    set('[data-testid="who-pays"]', 'k2')
+    click(buttons('Retry').find((b) => !b.closest('tr')))
+    await flush()
+    expect(sent()[0]).toMatchObject({ agentOverride: 'cursor_cloud', cursorKeyId: 'k2' })
+    click(buttons('Retry').find((b) => b.closest('tr')))
+    await flush()
+    set('select[aria-label="Agent for the retry"]', 'claude_code')
+    expect(document.querySelector('[data-testid="who-pays"]')).toBeNull()
+    click(buttons('Retry').find((b) => !b.closest('tr')))
+    await flush()
+    expect(sent()[1]).toEqual({ reportId: 'r1', projectId: 'p1', agentOverride: 'claude_code' })
   })
 
   it('QA 92: each row can be selected on its own', async () => {
@@ -276,6 +313,7 @@ describe('FixesPage', () => {
     const box = () => document.querySelector('input[aria-label="Select the fix for Login loops"]') as HTMLInputElement
     click(box())
     click(buttons('Retry 1').find((b) => b.closest('[data-testid="fixes-bulk-action-bar"]')))
+    await flush()
     click(buttons('Retry').find((b) => !b.closest('tr')))
     await flush()
     expect(box().disabled).toBe(true)
@@ -523,6 +561,7 @@ describe('FixesPage', () => {
       click(document.querySelector('[data-testid="fixes-stopped-sandbox_timeout-retry"]'))
       expect(document.body.textContent).toContain('stopped by "Ran out of time"')
       expect(mocks.apiFetch.mock.calls.some(([p]) => p === '/v1/admin/fixes/dispatch')).toBe(false)
+      await flush()
       click(buttons('Retry').find((b) => b.closest('[role="dialog"]')))
       await flush()
       const calls = mocks.apiFetch.mock.calls.filter(([p]) => p === '/v1/admin/fixes/dispatch')

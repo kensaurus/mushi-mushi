@@ -18,6 +18,8 @@ import {
 } from './fix-report-truth.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 import { bugTitle, plainTitle } from './plain-title.ts'
+import type { AskStatus } from './person-changes-status.ts'
+import { loadAskStatuses } from './person-changes-db.ts'
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
@@ -104,6 +106,8 @@ export interface LoadedFixTruths {
    * "Ready to review" (live bug page, 2026-12-01).
    */
   reviewVerdicts?: Map<string, string | null>
+  /** The newest "Ask for changes" per attempt that owns an open PR (`asks: true` only, MB-007). */
+  asks?: Map<string, AskStatus>
 }
 
 /** Attempts whose PR is still open: the only ones a review verdict changes the status of. */
@@ -191,10 +195,11 @@ export async function loadReportFixTruths(
   reportIds: Iterable<string>,
   /**
    * `reviews`: also read the review verdicts of open PRs (callers that derive bug_state).
+   * `asks`: also read "Ask for changes" on open PRs (callers that derive bug_state, counts included).
    * `keyHealth`: key health already being read for these projects (loadRecentFixTruths starts it
    * beside its window read); used when it covers every project the reports belong to.
    */
-  opts: { reviews?: boolean; keyHealth?: PrefetchedKeyHealth } = {},
+  opts: { reviews?: boolean; asks?: boolean; keyHealth?: PrefetchedKeyHealth } = {},
 ): Promise<LoadedFixTruths> {
   const ids = [...new Set(reportIds)].filter(Boolean)
   const reports = new Map<string, ReportTitleRow>()
@@ -216,6 +221,10 @@ export async function loadReportFixTruths(
 
   // The review verdicts need only the attempts: read them while the key health loads.
   const openIds = opts.reviews ? openPrAttemptIds(attempts) : []
+  // A combined fix's ask is on its lead, which may belong to a report outside this read.
+  const open = opts.asks ? new Set(openPrAttemptIds(attempts)) : null
+  const askIds = open ? attempts.filter((a) => open.has(a.id)).map((a) => a.combined_into ?? a.id) : []
+  const asksRead = askIds.length ? loadAskStatuses(db as never, askIds) : Promise.resolve(new Map<string, AskStatus>())
   // A failed review read leaves the verdicts out: the PR then reads as before, never as an error.
   const reviewsRead = openIds.length
     ? loadReviewVerdicts(db, openIds).catch(() => new Map<string, string | null>())
@@ -255,8 +264,13 @@ export async function loadReportFixTruths(
     })
     for (const [rid, t] of derived) truths.set(rid, t)
   }
-  if (!opts.reviews) return { truths, reports, attemptsByReport }
-  return { truths, reports, attemptsByReport, reviewVerdicts: await reviewsRead }
+  return {
+    truths,
+    reports,
+    attemptsByReport,
+    ...(opts.reviews ? { reviewVerdicts: await reviewsRead } : {}),
+    ...(opts.asks ? { asks: await asksRead } : {}),
+  }
 }
 
 /**
@@ -267,7 +281,7 @@ export async function loadRecentFixTruths(
   db: TruthDb,
   projectIds: string[],
   now: Date = new Date(),
-  opts: { reviews?: boolean } = {},
+  opts: { reviews?: boolean; asks?: boolean } = {},
 ): Promise<LoadedFixTruths> {
   if (projectIds.length === 0) {
     return { truths: new Map(), reports: new Map(), attemptsByReport: new Map() }

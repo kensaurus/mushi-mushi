@@ -1079,6 +1079,21 @@ const INTEGRATIONS: ConfigDoc[] = [
     whenToChange: 'Change it when Cursor ships a model that fixes your codebase better, or to cut cost per run.',
   },
   {
+    id: 'integrations.cursor_cloud.fallback_model',
+    label: 'Cursor fallback model',
+    summary: 'The model for one more try when "Ask for changes" fails on Cursor with no message.',
+    howItWorks:
+      'Only a Cursor run that ended in an error, with no message and no new commit, is tried again, once, on this model. The try counts against the daily limits. When this is empty, the last-round model from the review settings is used; with neither, or when it is the same model, the fix says it needs you.',
+    default: { value: 'none' },
+    backend: {
+      table: 'project_settings',
+      column: 'cursor_fallback_model',
+      endpoint: 'PUT /v1/admin/integrations/platform/cursor_cloud',
+      readBy: ['review-followup edge function'],
+    },
+    whenToChange: 'Set it to a model from another vendor, so one vendor having a bad day does not stop your changes.',
+  },
+  {
     id: 'integrations.cursor_cloud.auto_create_pr',
     label: 'Cursor auto-create PRs',
     summary: 'Whether a Cursor agent run opens a draft PR by itself when it finishes.',
@@ -1995,7 +2010,7 @@ const BILLING: ConfigDoc[] = [
       readBy: ['usage-alerts edge function'],
     },
     whenToChange:
-      'Point at a shared ops inbox (e.g. billing@yourco.com) when the owner email is a personal Gmail.',
+      'Point at a shared ops inbox (e.g. billing@example.com) when the owner email is a personal Gmail.',
   },
   {
     id: 'billing.support_subject',

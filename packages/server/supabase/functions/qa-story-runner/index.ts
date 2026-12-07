@@ -4,8 +4,8 @@
 // Invoked by pg_cron (every minute that may have work). Scans for qa_stories whose
 // schedule_cron is due, executes them via the configured browser
 // provider (firecrawl_actions for Deno Edge; local/browserbase via
-// an external CLI trigger), writes qa_story_runs + qa_story_evidence
-// rows, and triggers A2A push notifications for failures.
+// an external CLI trigger), writes qa_story_runs rows (screenshots and
+// pages are not stored yet, so no evidence rows), and triggers A2A push notifications for failures.
 //
 // Architecture
 // ────────────
@@ -599,19 +599,9 @@ async function executeManualRun(
     finished_at: new Date().toISOString(),
   }).eq('id', runId)
 
-  // Save evidence artefacts. Schema: (run_id, kind, storage_path, mime, step_label).
-  // We store a stub storage_path — actual upload to Supabase Storage is a future
-  // enhancement. The record's presence signals evidence was captured.
-  if (result.evidence?.length) {
-    const evidenceRows = result.evidence.map((e) => ({
-      run_id: runId,
-      kind: e.kind,
-      storage_path: `qa-evidence/${storyId}/${runId}/${e.step_label ?? e.kind}.${e.mime.split('/')[1] ?? 'bin'}`,
-      mime: e.mime,
-      step_label: e.step_label ?? null,
-    }))
-    await db.from('qa_story_evidence').insert(evidenceRows)
-  }
+  // No evidence rows: nothing uploads the screenshot or page, so a row would only name a file that
+  // does not exist (27,066 such rows by 2026-12-07). result.evidence stays in memory for the upload
+  // that a retention rule and a cost estimate still have to approve.
 
   // Update story-level state so the UI card reflects the latest manual run immediately,
   // not just after the next cron tick. Mirror the cron path's increment semantics
@@ -874,18 +864,6 @@ Deno.serve(
           provider,
         }).eq('id', runId)
 
-        // Upload evidence as base64 → store_path stub (real upload needs Storage client)
-        // For now, store the evidence inline in a separate table row as base64 text
-        for (const ev of result.evidence) {
-          await db.from('qa_story_evidence').insert({
-            run_id: runId,
-            kind: ev.kind,
-            storage_path: `qa-evidence/${pid}/${runId}/${ev.step_label ?? ev.kind}.${ev.mime.split('/')[1] ?? 'bin'}`,
-            mime: ev.mime,
-            step_label: ev.step_label ?? null,
-          })
-        }
-
         // ── Transition-aware, threaded Slack notifications ──────────────────
         // Policy (prevents hourly spam on persistent failures):
         //   pass→fail/error  : post a new rich Block Kit message, store thread ts
@@ -959,15 +937,6 @@ Deno.serve(
             )
 
             if (isNewFailure || shouldNotifyRepeat || isRecovery) {
-              // Fetch first screenshot from evidence for thumbnail
-              const { data: evRows } = await db
-                .from('qa_story_evidence')
-                .select('storage_path')
-                .eq('run_id', runId)
-                .eq('kind', 'screenshot')
-                .limit(1)
-              const hasScreenshot = (evRows?.length ?? 0) > 0
-
               if (isRecovery) {
                 // Post a threaded recovery message
                 const recoveryText = `\u{1F7E2} QA story *${story.name}* recovered after ${story.consecutive_failures} consecutive failure(s).${runUrl ? ` <${runUrl}|View run>` : ''}`
@@ -997,7 +966,6 @@ Deno.serve(
                   errorMessage: result.error_message,
                   assertionFailures: result.assertion_failures,
                   consecutiveFailures: newConsecutive,
-                  screenshotBase64: hasScreenshot ? 'present' : null,
                   runUrl,
                 })
                 const failCount = result.assertion_failures?.length ?? 0

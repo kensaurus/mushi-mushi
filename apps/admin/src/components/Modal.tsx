@@ -98,11 +98,16 @@ export function Modal({
     // Focus the first focusable element in the panel for keyboard users.
     // Fallback to the panel itself so Esc / Tab work even when the body has
     // no focusable child (e.g. a bare info dialog).
+    // A disabled control cannot take focus: it would stay on the page behind (Who pays keeps the
+    // primary disabled until it knows who pays).
     const focusable = panel?.querySelectorAll<HTMLElement>(
-      'input, select, textarea, button, [tabindex]:not([tabindex="-1"]), a[href]',
+      'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href]',
     )
-    const primary = panel?.querySelector<HTMLElement>('[data-primary]')
-    ;(primary ?? focusable?.[0] ?? panel)?.focus()
+    const primary = panel?.querySelector<HTMLElement>('[data-primary]:not([disabled])')
+    // A dialog whose first job is typing marks that field: it starts there, never on the close
+    // button, where Enter would close it.
+    const preferred = panel?.querySelector<HTMLElement>('[data-autofocus]:not([disabled])')
+    ;(preferred ?? primary ?? focusable?.[0] ?? panel)?.focus()
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissible) {

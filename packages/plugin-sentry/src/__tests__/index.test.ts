@@ -184,7 +184,7 @@ describe('createSentryPlugin — Sentry User Feedback API', () => {
     const body = JSON.parse(init.body as string)
     expect(body.event_id).toBe('abcdef0123456789abcdef0123456789')
     expect(body.name).toBe('Mushi Mushi')
-    expect(body.email).toBe('noreply@mushi-mushi.io')
+    expect(body.email).toBe('noreply@kensaur.us')
     expect(body.comments).toContain('CRITICAL')
     expect(body.comments).toContain('Category: bug')
     expect(body.comments).toContain('Confidence: 93%')

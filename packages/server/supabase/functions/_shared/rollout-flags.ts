@@ -80,6 +80,16 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'ask_continues_pr',
+    description: "Ask for changes adds to a fix's open pull request, on its own branch, instead of closing it and starting again. Starting over is a separate choice.",
+    // Before any other app gets this, early access included, tell the Privacy policy's owner: it must
+    // first say how long what people ask for is kept.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'pr_check_deleted_copy_note',
     description: "When a pull request deletes a whole screen or copy file (a feature removed), the facts in its words are listed as a note in Mushi check, not held. Legal and plan files deleted whole still hold.",
     stage: 'ring0',
@@ -198,6 +208,14 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
     name: 'guard_recurrence_link',
     description: "When a fixed bug comes back by the same Sentry issue or CloudWatch alarm, Mushi marks its guard test as too lax and records the recurrence on the fix; the same error in a new report is shown as a possible regression, never reopened. A merge or release never marks a security or AI scan finding fixed while the scan still finds it: it reads Merged, not live yet.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'self_close_account',
+    description: 'Anyone can close their own account under Settings → General → Advanced. Before that, only operators and the test accounts they mint can.',
+    // A person has no app ring: ring0 here is operators and their synthetic test accounts (account-close-flag.ts).
     stage: 'ring0',
     added: '2026-12-07',
     removeBy: '2027-01-06',

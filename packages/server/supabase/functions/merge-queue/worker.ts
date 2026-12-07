@@ -5,6 +5,7 @@
  * from index.ts (which serves) so tests import it with fake GitHub and Cursor.
  */
 
+import { activeAskRefusal } from '../_shared/person-changes-db.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import type { gatedMergePullRequest } from '../_shared/gated-merge.ts'
@@ -395,6 +396,12 @@ async function resolve(
   if (!safety.allowed) {
     await set({ detail: `Merge conflict; waits for a conflict agent. ${safety.reason}`.slice(0, 500), head_sha: head })
     return 'conflict_paused'
+  }
+  // A person's ask for changes is being made on the PR (MB-007): the conflict agent waits, no slot used.
+  const asked = await activeAskRefusal(db, [row.fix_attempt_id], null, now())
+  if (asked) {
+    await set({ detail: 'Merge conflict; waits until the changes a person asked for are in.', head_sha: head })
+    return 'conflict_changes_asked'
   }
   const key = await deps.cursorKey(db, row.project_id)
   if (!key.ok) {

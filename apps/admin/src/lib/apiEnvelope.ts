@@ -14,6 +14,8 @@ export type ApiResult<T> = {
     requestId?: string
     /** Validator detail (e.g. inventory YAML `{ path, message }[]`) when the route sends it. */
     issues?: unknown[]
+    /** "Ask for changes" cannot continue this pull request: offer Start over (fix-ask.ts). */
+    startOver?: boolean
   }
   /** Correlation id from the X-Request-Id response header when present. */
   requestId?: string
@@ -125,6 +127,7 @@ export function coerceApiResult<T>(raw: unknown): ApiResult<T> {
           message: describeErrorDetail(e.message) ?? String(e.code ?? 'Request failed'),
           ...(requestId ? { requestId } : {}),
           ...(Array.isArray(e.issues) ? { issues: e.issues as unknown[] } : {}),
+          ...(e.startOver === true ? { startOver: true } : {}),
         },
       }
     }

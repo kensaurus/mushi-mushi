@@ -10,16 +10,23 @@
  *          console audit, group B #19).
  *
  *          The confirm takes optional instructions for the agent (at most
- *          FIX_INSTRUCTIONS_MAX characters). The server keeps them on the job as
+ *          AGENT_WORDS_MAX characters). The server keeps them on the job as
  *          a person's note, "What a person asked for" in the agent's prompt
  *          (user-walk 2026-12-06: there was nowhere to say what you wanted).
+ *
+ *          Who pays (#1417): an app whose fixes run on Cursor shows its accounts
+ *          (useWhoPays). The fix cannot start before the payer is known.
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { WhoPaysField } from '../fixes/WhoPaysField'
+import { WordsCount } from '../fixes/WordsCount'
 import { Textarea } from '../ui'
 import { useToast } from '../../lib/toast'
 import { dispatchBlock, dispatchConfirmBody } from '../../lib/dispatchConfirm'
+import { useWhoPays } from '../../lib/useWhoPays'
+import { AGENT_WORDS_MAX } from '../../lib/fixTogether'
 import { dispatchSetupSteps, type DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
@@ -35,9 +42,6 @@ export interface DispatchGate {
   reason: string | null
   setup?: DispatchSetupSteps | null
 }
-
-/** The server's limit for a note (person-answer.ts PERSON_NOTE_MAX). */
-const FIX_INSTRUCTIONS_MAX = 1000
 
 export interface ConfirmedDispatch {
   /** Open the confirm, or explain why a fix cannot be dispatched. */
@@ -56,7 +60,7 @@ export function useConfirmedDispatch(input: {
   /** The report's fix PR that is still open (dispatchBlock blocks a second fix). */
   openPr?: { number: number | null } | null
   /** Starts the fix; `instructions` is the person's note, or undefined. */
-  dispatch: (instructions?: string) => void | Promise<void>
+  dispatch: (input: { instructions?: string; cursorKeyId?: string }) => void | Promise<void>
 }): ConfirmedDispatch {
   const { report, preflight, repoChoice, busy, openPr, dispatch } = input
   const toast = useToast()
@@ -80,6 +84,7 @@ export function useConfirmedDispatch(input: {
     setOpen(true)
   }, [blocked, reason, toast])
 
+  const who = useWhoPays({ open, projectId: report.project_id, agent: 'project', targetRepoId: repoChoice?.dispatchTargetRepoId })
   const target = repoChoice?.target
   const dialog = open ? (
     <ConfirmDialog
@@ -90,22 +95,25 @@ export function useConfirmedDispatch(input: {
           : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch },
       )}
       confirmLabel="Start a fix"
+      confirmDisabled={!who.ready || instructions.trim().length > AGENT_WORDS_MAX}
       onCancel={() => setOpen(false)}
       onConfirm={() => {
         setOpen(false)
-        void dispatch(instructions.trim() || undefined)
+        const note = instructions.trim()
+        void dispatch({ ...(note ? { instructions: note } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) })
       }}
     >
       <Textarea
         label="Anything the agent should know? (optional)"
         value={instructions}
-        maxLength={FIX_INSTRUCTIONS_MAX}
         rows={3}
         onChange={(e) => setInstructions(e.currentTarget.value)}
         placeholder="For example: keep the public API, add a test"
         data-testid="dispatch-instructions"
+        data-autofocus
       />
-      <p className="text-xs text-fg-muted">The agent reads it with the report. It cannot change what the agent may touch.</p>
+      <WordsCount text={instructions}>The agent reads it with the report. It cannot change what the agent may touch.</WordsCount>
+      <WhoPaysField who={who} />
     </ConfirmDialog>
   ) : null
 
