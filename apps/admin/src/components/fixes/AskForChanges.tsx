@@ -97,7 +97,7 @@ function AskDialog(props: DialogProps) {
   const { fix, projectId, onClose } = props
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
-  // Only a server that says it continues gets the continue step: any other answer (an older server) starts over.
+  // Only a server that says it continues gets the continue step. Every other answer (an older server) starts over.
   if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} options={options.data ?? null} onBack={startOver ? () => setStartOver(false) : undefined} />
   if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (

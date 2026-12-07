@@ -83,6 +83,10 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'who-fixes', register: 'registerWhoFixesRoutes', count: 1 },
   // 2026-12-04: Screens "Check signed-in pages" (ADR 0110).
   { file: 'ux-capture-signed-in', register: 'registerUxCaptureSignedInRoutes', count: 1 },
+  // 2026-12-07 (MB-007, r15): Fix together and Start over (ADR 0111) and Ask for changes, from api-more,
+  // so api-more keeps more than 20 KB of upload headroom.
+  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
+  { file: 'fix-ask', register: 'registerFixAskRoutes', count: 2 },
 ]
 
 /**
@@ -107,8 +111,6 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 11 },
   // ADR 0129: bug guards (coverage, a report's guards, retire one, the guard policy).
   { file: 'bug-guards', register: 'registerBugGuardRoutes', count: 4 },
-  // ADR 0111: fix selected findings together in one pull request.
-  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 4 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // ADR 0115: use the Supabase token saved for another app (list the candidates, reuse one).
