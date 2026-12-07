@@ -218,5 +218,13 @@ unchanged.
    else. A label that looks like an email address or a key reads "Cursor
    account". Someone else's universal key reads "A teammate's account". The run
    row names the payer; the pull request names it on private repositories only.
-5. **Known limit.** Nothing is locked. Fixes started in the same second can read
+5. **"Take turns between these accounts"** (per app, off by default;
+   `project_settings.cursor_turn_key_ids`). The ticked accounts count as equal
+   across tiers and priorities, metered or not: the one that paid longest ago
+   goes next. Health, caps and repo reach still apply. While it is on, only
+   ticked accounts pay for automatic picks, so the app's Integrations key is
+   not used; when none can pay, the fix stops and asks. Ticking needs an owner
+   or admin of the app who may also manage that key; it is audited first. A
+   person's own choice and spend-down (its own opt-in per key) are unchanged.
+6. **Known limit.** Nothing is locked. Fixes started in the same second can read
    the same "paid longest ago" and land on one account (BL-271).

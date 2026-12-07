@@ -1700,6 +1700,51 @@ describe('discloseCloudPr', () => {
   })
 })
 
+describe('cursorKeyForNewWork: "Take turns between these accounts" (ADR 0109, 2026-12-07)', () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 7, h)).toISOString()
+  const full = { at: new Date(Date.now() - 60_000).toISOString(), first: 99, other: 99, total: null, resetAt: null, onDemand: null, firstModels: null, plan: null }
+  const metered = { ...full, first: 10, other: 10 }
+  // The app's own unmetered account, its organization's, and one nobody ticked.
+  const rows = (o: Record<string, Record<string, unknown>> = {}) => [
+    { id: 'app', priority: 50, project_id: PROJECT, organization_id: null, last_used_at: at(1), usage_reading: null, ...o.app },
+    { id: 'org', priority: 100, project_id: null, organization_id: 'org-1', last_used_at: at(2), usage_reading: metered, ...o.org },
+    { id: 'other', priority: 1, project_id: null, organization_id: 'org-1', last_used_at: null, usage_reading: metered },
+  ]
+  const world = (ids: string[] | null, keys = rows(), exhausted: string[] = [], settingsError: unknown = null) =>
+    createFakeDb((q) => {
+      if (q.table === 'project_settings') return settingsError && (q.columns ?? '').includes('cursor_turn_key_ids') ? { data: null, error: settingsError } as never : { data: { cursor_turn_key_ids: ids } }
+      if (q.table !== 'byok_keys' || q.op !== 'select') return { data: null }
+      return (q.columns ?? '').includes('usage_reading') ? { data: keys } : { data: exhausted.map((id) => ({ id })) }
+    }).db
+  beforeEach(() => {
+    mocks.resolveLlmKey.mockResolvedValue({ source: 'byok', key: 'crsr_app', keyId: 'app', shared: false })
+    mocks.resolveLlmKeys.mockResolvedValue(['app', 'org', 'other'].map((id) => ({ source: 'byok', key: `crsr_${id}`, keyId: id })))
+  })
+
+  it('off: the usual order. On: the ticked account that paid longest ago, across tiers, metered or not', async () => {
+    expect(await cursorKeyForNewWork(world(null), PROJECT)).toMatchObject({ keyId: 'other' })
+    const on = ['app', 'org']
+    expect(await cursorKeyForNewWork(world(on), PROJECT)).toMatchObject({ keyId: 'app', key: 'crsr_app' })
+    expect(await cursorKeyForNewWork(world(on, rows({ app: { last_used_at: at(3) } })), PROJECT)).toMatchObject({ keyId: 'org', key: 'crsr_org' })
+  })
+
+  it('skips a ticked account that is used up or at its cap, and never bills one nobody ticked', async () => {
+    const on = ['app', 'org']
+    expect(await cursorKeyForNewWork(world(on, rows(), ['app']), PROJECT)).toMatchObject({ keyId: 'org' })
+    expect(await cursorKeyForNewWork(world(on, rows({ app: { last_used_at: at(3) }, org: { usage_reading: full } })), PROJECT)).toMatchObject({ keyId: 'app' })
+    expect(await cursorKeyForNewWork(world(on, rows({ org: { usage_reading: full } }), ['app']), PROJECT)).toBeNull()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Cursor must not be called') }))
+    await expect(getCloudAgentAdapter('cursor_cloud')!.dispatch({
+      db: world(on, rows({ org: { usage_reading: full } }), ['app']), projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1', repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it',
+    })).rejects.toThrow(/^The Cursor run did not start: none of the accounts that take turns/)
+  })
+
+  it('an unreadable setting stops the pick; before the migration it counts as off', async () => {
+    await expect(cursorKeyForNewWork(world(null, rows(), [], { code: '57014', message: 'timeout' }), PROJECT)).rejects.toThrow(/take turns/)
+    expect(await cursorKeyForNewWork(world(null, rows(), [], { code: '42703', message: 'no column' }), PROJECT)).toMatchObject({ keyId: 'other' })
+  })
+})
+
 describe('cursorKeyForNewWork: keys ordered by what each account still has (ADR 0109)', () => {
   const reading = (o: Record<string, unknown>) => ({ at: new Date(Date.now() - 60_000).toISOString(), first: 40, other: 40, total: null, resetAt: new Date(Date.now() + 10 * 86_400_000).toISOString(), onDemand: { enabled: false, spentCents: 0 }, firstModels: null, plan: null, ...o })
   function poolDb(rows: Array<{ id: string; priority: number; usage_reading: unknown }>, exhausted: string[] = []) {

@@ -34,6 +34,7 @@ import {
   cursorKeyForNewWork,
   markCursorKeyPaid,
   cursorReachBlock,
+  cursorTurnKeyIds,
   isCursorKeyRefused,
   resolveCursorApiKey,
   resolveCursorApiKeyWithSource,
@@ -511,6 +512,9 @@ const cursorAdapter: CloudAgentAdapter = {
     if (chosen && !chosen.ok) throw new Error(chosenAccountRefusal(chosen.message))
     const picked = pinned ?? chosen?.key ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null }))
     if (!picked?.key) {
+      if (!pinned && (await cursorTurnKeyIds(input.db, input.projectId)).length) {
+        throw new Error(chosenAccountRefusal("none of the accounts that take turns on this app's fixes can pay right now."))
+      }
       // Keys exist, but none whose account reaches this repo: say that, not "not configured".
       const block = input.pinnedCursorKeyId ? null : await cursorReachBlock(input.db, input.projectId, input.repoUrl).catch(() => null)
       if (block) throw new Error(block)

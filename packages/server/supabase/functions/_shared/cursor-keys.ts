@@ -125,6 +125,9 @@ async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
  * when every key with a known reach list is blocked from the repo: no agent
  * would get far, so none is started. The app's Integrations key (no pool row)
  * stays first, as before. Keys at the same place take turns (#1417).
+ *
+ * With "Take turns between these accounts" on, only the ticked accounts pay,
+ * whatever their place and with or without a reading; null when none can.
  */
 export async function cursorKeyForNewWork(
   db: SupabaseClient,
@@ -132,14 +135,26 @@ export async function cursorKeyForNewWork(
   opts: { repoUrl?: string | null; model?: string | null } & CursorKeyOptions = {},
 ): Promise<CursorKeyPick | null> {
   const { repoUrl, model, ...keyOpts } = opts
+  // Also the app's kill switch and monthly budget (resolveLlmKey throws).
   const first = await resolveCursorApiKeyWithSource(db, projectId, keyOpts)
-  if (!first?.keyId) return first
+  const turns = first ? await cursorTurnKeyIds(db, projectId) : []
+  if (!turns.length && !first?.keyId) return first
   const [exhausted, reach, pool] = await Promise.all([
     exhaustedCursorKeyIds(db),
     repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
     resolveLlmKeys(db, projectId, 'cursor'),
   ])
   const blocked = (id: string) => canReach(reach.get(id) ?? null, repoUrl ?? null) === false
+  if (turns.length) {
+    const cands = (await loadKeyCandidates(db, pool.map((c) => c.keyId).filter((id): id is string => !!id && turns.includes(id)))).map((c) => ({ ...c, place: [0, 0] as [number, number] }))
+    const { order } = orderCursorKeys(cands, model ?? null, new Date())
+    const paid = new Map(cands.map((c) => [c.keyId, Date.parse(c.lastPaidAt ?? '') || 0]))
+    // Equal accounts: an unmetered one takes its turn too. The sort is stable, so ties keep the order above.
+    const id = order.filter((k) => !exhausted.has(k) && !blocked(k)).sort((a, b) => paid.get(a)! - paid.get(b)!)[0]
+    const c = id ? pool.find((k) => k.keyId === id) : undefined
+    return c ? { key: c.key, keyId: id, source: 'pool', label: c.label ?? null } : null
+  }
+  if (!first?.keyId) return first
   const ids = [...new Set([first.keyId, ...pool.map((c) => c.keyId).filter((id): id is string => !!id)])]
   const { order, setAside } = orderCursorKeys(await loadKeyCandidates(db, ids), model ?? null, new Date())
   const pick = order.find((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
@@ -161,6 +176,21 @@ export async function cursorKeyForNewWork(
 }
 
 /**
+ * The accounts that take turns on this app's fixes; empty = off. Throws when
+ * it cannot be read: guessing "off" could bill an account nobody ticked.
+ */
+export async function cursorTurnKeyIds(db: SupabaseClient, projectId: string): Promise<string[]> {
+  const { data, error } = await db.from('project_settings').select('cursor_turn_key_ids').eq('project_id', projectId).maybeSingle()
+  if (error) {
+    // Before migration 20261212100000 nobody can have turned it on.
+    if (/42703|PGRST204/.test(error.code ?? '')) return []
+    throw new Error(`Mushi could not read which Cursor accounts take turns: ${error.message}`)
+  }
+  const ids = (data as { cursor_turn_key_ids?: unknown } | null)?.cursor_turn_key_ids
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+}
+
+/**
  * Before a Cursor fix starts (fix-worker, ahead of the fix attempt): why no
  * Cursor key can take it, or null when one can. Only a recorded "cannot
  * reach" blocks; a key never checked is tried.
@@ -168,6 +198,8 @@ export async function cursorKeyForNewWork(
 export async function cursorReachBlock(db: SupabaseClient, projectId: string, repoUrl: string): Promise<string | null> {
   const first = await resolveCursorApiKeyWithSource(db, projectId).catch(() => null)
   if (!first?.keyId) return null
+  // Accounts that take turns: the dispatch decides, with the fix's model, and says why.
+  if ((await cursorTurnKeyIds(db, projectId).catch(() => [])).length) return null
   const picked = await cursorKeyForNewWork(db, projectId, { repoUrl }).catch(() => first)
   return picked ? null : noReachMessage(repoKey(repoUrl) ?? repoUrl)
 }

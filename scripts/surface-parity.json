@@ -84,6 +84,8 @@
     "GET /v1/admin/byok/cursor/models": {"allow": "jwt-only", "note": "The review follow-up model picker (ADR 0032): Cursor GET /v1/models for one key, or for the key the app would use. Another app's key needs an organization owner or admin. The Run in the cloud card reads the app key's list through GET /v1/admin/integrations/cursor/models."},
     "GET /v1/admin/byok/firecrawl": {"allow": "jwt-only"},
     "GET /v1/admin/byok/keys": {"mcp": ["list_byok_keys"], "cli": ["keys list"]},
+    "GET /v1/admin/projects/:id/cursor-turns": {"allow": "jwt-only", "note": "Which Cursor accounts share an app's fixes: whose credit is spent is a console decision."},
+    "PUT /v1/admin/projects/:id/cursor-turns": {"allow": "jwt-only", "note": "Which Cursor accounts share an app's fixes: whose credit is spent is a console decision."},
     "GET /v1/admin/projects/:id/cursor-payers": {"allow": "jwt-only", "note": "Who pays on the fix dialogs (#1417). Choosing whose account is billed is a console decision; an API key leaves cursorKeyId out and Mushi picks."},
     "GET /v1/admin/projects/:id/db-advisors": {"allow": "jwt-only", "note": "Full-stack audit → Database health: the linked Supabase project's grade, size against the tier, cache hit, connections and top advisors, read live through the app's scoped read-only token (_shared/db-health.ts). A console read; MCP diagnose_setup covers the link itself."},
     "GET /v1/admin/byok/ai-privacy": {"allow": "jwt-only", "note": "Which OpenRouter providers the app's own OpenRouter keys may reach (any, no training, zero retention; ADR 0096): a console setting beside the AI keys."},

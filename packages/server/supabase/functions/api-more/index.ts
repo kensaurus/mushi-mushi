@@ -61,6 +61,7 @@ import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
 import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerFixAgentRoutes } from '../api/routes/fix-agent.ts'
 import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
+import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
@@ -150,6 +151,7 @@ registerGrowthRoutes(app)
 registerFixAgentRoutes(app)
 // "Who pays" on the fix dialogs (#1417).
 registerCursorPayerRoutes(app)
+registerCursorTurnsRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
 registerSchemaRoutes(app)
 
