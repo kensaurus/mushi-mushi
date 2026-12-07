@@ -14,6 +14,7 @@ import { boundedArray, boundedRecord } from './bounded-array.ts'
 import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxDimension, type UxIssue, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
+import { shotHashOf } from './missed-screen.ts'
 import { findDuplicates, summarizeRun } from './ux-scorecard-stats.ts'
 
 export const UX_SCORECARD_RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
@@ -179,7 +180,13 @@ export function parseCauses(raw: unknown): UxCause[] {
  */
 export function keepThumbs(rows: ReadonlyArray<Record<string, unknown>>, have: ReadonlyArray<{ surface_key: string; thumbs: unknown }>): Array<Record<string, unknown>> {
   const by = new Map(have.filter((h) => h.thumbs != null).map((h) => [h.surface_key, h.thumbs]))
-  return rows.map((r) => (r.thumbs == null && by.has(String(r.surface_key)) ? { ...r, thumbs: by.get(String(r.surface_key)) } : r))
+  return rows.map((r) => {
+    const prev = by.get(String(r.surface_key))
+    if (r.thumbs == null && prev != null) return { ...r, thumbs: prev }
+    const shot = shotHashOf(prev)
+    if (shot && r.thumbs && typeof r.thumbs === 'object' && !shotHashOf(r.thumbs)) return { ...r, thumbs: { ...(r.thumbs as Record<string, unknown>), shot } }
+    return r
+  })
 }
 
 /**

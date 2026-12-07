@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BUDGET_NOT_SCORED_NOTE, budgetNotScoredNote, changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, samePictureReason, uploadCaptures, uploadParts } from './upload.js'
+import { BUDGET_NOT_SCORED_NOTE, budgetNotScoredNote, changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -49,7 +49,8 @@ describe('readScreens', () => {
   })
 
   // 2026-12-05: blank yen-yen tab screens counted as distinct screens only because the clock moved.
-  it('counts two phone screens that differ only by the clock once, and never matches a screen with words on its picture alone', async () => {
+  // A screen with its own words is still that other screen when the picture is the same (Cheezu 2026-12-07).
+  it('counts phone screens that share a picture once, words or not', async () => {
     const { PNG } = await import('pngjs')
     const frame = (clockX: number) => {
       const p = new PNG({ width: 90, height: 200 })
@@ -71,10 +72,10 @@ describe('readScreens', () => {
         goals: { 'settled.png': frame(0), 'window.xml': worded, 'facts.json': '{"key":"/goals","path":"/goals","label":"Goals"}' },
       }),
     )
-    expect(s.map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([
+    expect(s.map((x) => [x.facts.key, x.notReached ?? null])).toEqual([
       ['/budgets', null],
-      ['/goals', null],
-      ['/plan', samePictureReason('Budgets')],
+      ['/goals', '/goals'],
+      ['/plan', '/plan'],
     ])
   })
 
@@ -98,9 +99,35 @@ describe('readScreens', () => {
       camera: { 'settled.png': frame(40), 'facts.json': '{"key":"/camera","path":"/camera","label":"Camera"}' },
     })
     // Folders read in name order (camera, launch); the kept screen is the first by key (/).
-    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([['/camera', samePictureReason('Launch screen')], ['/', null]])
+    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.notReached ?? null])).toEqual([['/camera', '/camera'], ['/', null]])
     // Without the platform, a folder with no dump is not known to be a phone: nothing is matched.
-    expect(readScreens(dir).map((x) => x.notChecked ?? null)).toEqual([null, null])
+    expect(readScreens(dir).map((x) => x.notReached ?? null)).toEqual([null, null])
+  })
+
+  // Cheezu 2026-12-07: a deep link fell back to the home screen. The picture matches, the words do not
+  // (each screen was named for the page it was asked to open), and it was scored as that page.
+  it('a phone capture that lands on home under another name did not reach that screen', async () => {
+    const { PNG } = await import('pngjs')
+    const home = new PNG({ width: 90, height: 200 })
+    for (let i = 0; i < home.data.length; i += 4) {
+      home.data[i] = home.data[i + 1] = home.data[i + 2] = i % 40 < 20 ? 30 : 210
+      home.data[i + 3] = 255
+    }
+    const pngBytes = PNG.sync.write(home)
+    const words = (label: string) => `${label} ${'notes '.repeat(12)}`
+    const s = readScreens(
+      captures({
+        launch: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: words('What are you doing today?') }) },
+        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', text: words('Changelog') }) },
+        open: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/open', path: '/open', label: 'Open', text: words('Open') }) },
+      }),
+      { phone: true },
+    )
+    const by = Object.fromEntries(s.map((x) => [x.facts.key, x.notReached ?? null]))
+    expect(by['/']).toBeNull()
+    expect(by['/changelog']).toBe('/changelog')
+    expect(by['/open']).toBe('/open')
+    expect(s.filter((x) => x.notReached).every((x) => !x.notChecked)).toBe(true)
   })
 
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {

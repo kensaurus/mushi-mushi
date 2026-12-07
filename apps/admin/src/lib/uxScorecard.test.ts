@@ -21,6 +21,7 @@ import {
   smallerThanLast,
   newerPartialCheck,
   notCheckedReason,
+  notReachedLink,
   pagesKnownLine,
   problemsLabel,
   reportForCause,
@@ -204,6 +205,9 @@ describe('the check line (W15)', () => {
     expect(notCheckedReason('Not checked: The app showed Launch screen instead. It may need sign-in or onboarding first.')).toBe('The app showed Launch screen instead. It may need sign-in or onboarding first.')
     expect(notCheckedReason('Not checked: ')).toBe('The capture could not open this screen.')
     expect(notCheckedReason(null)).toBe('The capture could not open this screen.')
+    expect(notReachedLink({ notReached: true, deepLink: '/changelog' })).toBe('/changelog')
+    expect(notReachedLink({ notReached: true, note: "Didn't reach this screen: /open" })).toBe('/open')
+    expect(notReachedLink({ notReached: false, deepLink: '/open' })).toBeNull()
     expect(versionFromReports(run({ siteCheck: siteCheck() }))).toBe(true)
     expect(versionFromReports(run({ siteCheck: siteCheck({ version: { appVersion: '1.2.0', buildNumber: null, from: 'site' } }) }))).toBe(false)
     expect(siteCheckVersionLabel(run({ siteCheck: siteCheck() }))).toBe('1.2.0 (from reports)')

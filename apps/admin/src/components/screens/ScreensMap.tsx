@@ -45,6 +45,8 @@ export interface MapScreen {
   notChecked?: string | null
   /** The check's AI budget ran out before this screen (unscored[].budgetLeft, g17): "Score the rest" reviews it. */
   budgetLeft?: boolean
+  /** The deep link the capture opened when the picture is another screen. '' when the link was not stored. Null when this is not that case. */
+  notReached?: string | null
 }
 
 type Shape = 'landscape' | 'portrait'
@@ -78,7 +80,7 @@ export function ScreensMap({
   /** `?finding=<key>`: the finding to point at in the open screen's review. */
   focusFinding?: string | null
 }) {
-  const groups = useMemo(() => groupScreens(screens), [screens])
+  const groups = useMemo(() => groupScreens(screens.map((s) => (s.notReached != null ? { ...s, group: 'not-reached' as const } : s))), [screens])
   const focused = screens.find((s) => s.key === focusKey) ?? null
   const [ratios, setRatios] = useState<Record<string, number>>({})
   const layout = mapShape(Object.values(ratios), shape)
@@ -122,6 +124,12 @@ function labelOf(screens: readonly MapScreen[], key: string | null | undefined):
   return screens.find((s) => s.key === key)?.label ?? key
 }
 
+function statusClass(missed: boolean, serious: number): string {
+  if (missed) return 'font-medium text-danger-foreground'
+  if (serious > 0) return 'font-medium text-fg-secondary'
+  return 'text-fg-muted'
+}
+
 function ScreenTile({
   screen,
   shape,
@@ -137,8 +145,9 @@ function ScreenTile({
   onClick: () => void
   onRatio: (ratio: number) => void
 }) {
-  // A page that did not finish loading is shown, never scored or counted (batch 4).
-  const notReady = screen.notLoaded === true || screen.notFound === true || !!screen.notChecked
+  // A page that did not finish loading, or whose picture is another screen, is shown, never scored or counted.
+  const missed = screen.notReached != null
+  const notReady = missed || screen.notLoaded === true || screen.notFound === true || !!screen.notChecked
   const score = sameAsLabel || notReady ? null : (screen.row?.overall ?? null)
   const problems = screen.row && !sameAsLabel && !notReady ? screenProblems(screen.row) : { serious: 0, other: 0 }
   const status = tileStatus(screen, sameAsLabel, problems)
@@ -174,8 +183,8 @@ function ScreenTile({
       </span>
       <span className="flex min-w-0 flex-col gap-0.5 pt-1.5">
         <span className="truncate text-sm font-semibold text-fg">{screen.label}</span>
-        <span className={`flex min-w-0 items-center gap-1.5 text-xs ${problems.serious > 0 ? 'font-medium text-fg-secondary' : 'text-fg-muted'}`}>
-          {problems.serious > 0 ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE.danger}`} /> : null}
+        <span className={`flex min-w-0 items-center gap-1.5 text-xs ${statusClass(missed, problems.serious)}`}>
+          {missed || problems.serious > 0 ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE.danger}`} /> : null}
           <span className="truncate">{status}</span>
         </span>
       </span>
@@ -202,10 +211,14 @@ function isBlankCapture(notChecked: string | null | undefined): boolean {
  * screens read "Nothing to fix"). @internal Exported for tests.
  */
 export function tileStatus(
-  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded' | 'budgetLeft'>,
+  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded' | 'budgetLeft' | 'notReached'>,
   sameAsLabel: string | null,
   problems: { serious: number; other: number },
 ): string {
+  if (screen.notReached != null) {
+    const link = screen.notReached.trim()
+    return link ? `Didn't reach this screen · ${link}` : "Didn't reach this screen"
+  }
   if (isBlankCapture(screen.notChecked)) return 'Not captured: blank screen'
   if (screen.notChecked) return 'Not checked'
   if (screen.notFound) return 'Not found on your site'
@@ -239,7 +252,8 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
   const causeOf = (key: string | null | undefined) => (key && verdicts ? (verdicts.causes.find((c) => c.patternKey === key) ?? null) : null)
   const counts = screen.row ? screenProblems(screen.row) : { serious: 0, other: 0 }
   const leftOut = (screen.row?.notCounted ?? []).map((d) => UX_DIMENSION_LABEL[d])
-  const notReady = screen.notLoaded === true || screen.notFound === true || !!screen.notChecked
+  const missed = screen.notReached != null
+  const notReady = missed || screen.notLoaded === true || screen.notFound === true || !!screen.notChecked
   // The score per part of the rubric, so "4/10" says where the points went (live walk 2026-12-01).
   const dimensions = screen.row && !notReady ? screenDimensions(screen.row).filter((d) => d.score != null) : []
   const whys = dimensions.filter((d) => d.score! <= 6 && d.why)
@@ -268,7 +282,13 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding }: 
           <img src={screen.url} alt={screen.label} className={full ? 'h-auto w-full' : 'h-auto max-h-72 w-full object-cover object-top'} />
         </button>
       ) : null}
-      {notReady ? (
+      {missed ? (
+        <p className="text-sm text-danger-foreground" data-testid="screen-not-reached">
+          {screen.notReached?.trim()
+            ? `Didn't reach this screen: the capture opened ${screen.notReached}. It has no score and is not counted in the numbers above.`
+            : "Didn't reach this screen. It has no score and is not counted in the numbers above."}
+        </p>
+      ) : notReady ? (
         <p className="text-sm text-fg-secondary" data-testid="screen-not-ready">
           {isBlankCapture(screen.notChecked)
             ? 'Not captured: blank screen. The app drew no words or labels, even after a second wait, so it has no score and is not counted in the numbers above.'

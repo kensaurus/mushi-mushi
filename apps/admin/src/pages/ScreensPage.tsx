@@ -71,6 +71,7 @@ import {
   manyScreenCauses,
   PAGES_KNOWN_HINT,
   notCheckedReason,
+  notReachedLink,
   pagesKnownLine,
   runInProgress,
   runPlatformLabel,
@@ -161,9 +162,21 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       const row = rows.get(key) ?? null
       const unscored = data.unscored?.find((u) => u.key === key)
       const label = row?.label ?? unscored?.label ?? key
+      // A capture that landed on another screen is shown, never scored as the page it was asked for.
+      const missed = notReachedLink(unscored)
       // A page that did not finish loading is shown, never scored or counted (batch 4).
       // An address that showed the site's not-found page is shown the same way (live re-score 2026-12-04).
-      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true, notChecked: !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null, budgetLeft: !row && unscored?.budgetLeft === true }
+      return {
+        key,
+        label,
+        url: data.shots?.[key] ?? null,
+        row: missed != null ? null : row,
+        notReached: missed,
+        notLoaded: missed == null && !row && isNotLoaded(unscored),
+        notFound: missed == null && !row && unscored?.notFound === true,
+        notChecked: missed == null && !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null,
+        budgetLeft: missed == null && !row && unscored?.budgetLeft === true,
+      }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's

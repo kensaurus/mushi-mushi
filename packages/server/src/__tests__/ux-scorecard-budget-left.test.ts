@@ -193,6 +193,32 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(byKey['/pairing']).toMatchObject({ budgetLeft: false, notChecked: true })
     expect(byKey['/pairing']!.facts).toBeUndefined()
   })
+
+  it('a screen with the home picture is not scored as that screen, and names the link', async () => {
+    const shot = 'aaaaaaaaaaaaaaaa'
+    for (const row of db.table('ux_surfaces')) {
+      if (row.path === '/' || row.path === '/camera') row.thumbs = { ...(row.thumbs as object), shot }
+    }
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    expect(res.status).toBe(200)
+    const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean; deepLink?: string | null }>; summary: { screens: number } }
+    expect(data.rows.map((r) => r.key)).not.toContain('/camera')
+    expect(data.rows.map((r) => r.key)).toContain('/')
+    expect(data.unscored.find((u) => u.key === '/camera')).toMatchObject({ notReached: true, deepLink: '/camera' })
+    expect(data.summary.screens).toBe(1)
+  })
+
+  it('does not ask the model to score a screen whose picture is already home', async () => {
+    const shot = 'aaaaaaaaaaaaaaaa'
+    const home = db.table('ux_surfaces').find((r) => r.path === '/')
+    home!.thumbs = { shot }
+    state.modelCalls = 0
+    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: facts('/changelog', 'Changelog'), shots: [], shot_hash: shot })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ notReached: true, deepLink: '/changelog', score: null })
+    expect(state.modelCalls).toBe(0)
+    expect(db.table('ux_surfaces').find((r) => r.path === '/changelog')).toMatchObject({ score: null, status: 'blocked', note: "Didn't reach this screen: /changelog" })
+  })
 })
 
 describe('POST …/more-budget (Score the rest)', () => {
