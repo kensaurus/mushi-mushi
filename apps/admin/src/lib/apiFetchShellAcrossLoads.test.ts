@@ -145,6 +145,84 @@ describe('shell reads across page loads', () => {
     }
   })
 
+  // Lead 2026-12-07: what ends the 60 s reuse, in this tab's memory as well as across loads.
+  describe('what drops the kept answers', () => {
+    const ORG = '/v1/org'
+    const refused = (status: number, code: string) => new Response(JSON.stringify({ ok: false, error: { code, message: 'no' } }), { status })
+    /** One kept read, then `act`; how many times the read has gone out after asking again. */
+    async function readsAfter(act: (m: Awaited<ReturnType<typeof pageLoad>>) => unknown, answer: (url: string) => Response | Promise<Response> = () => json({})) {
+      window.localStorage.clear()
+      let reads = 0
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (String(url).endsWith(ORG)) {
+          reads++
+          return json({})
+        }
+        return answer(String(url))
+      }))
+      const m = await pageLoad()
+      await m.apiFetch(ORG, { scope: 'none' })
+      await m.apiFetch(ORG, { scope: 'none' })
+      expect(reads).toBe(1)
+      await act(m)
+      await m.apiFetch(ORG, { scope: 'none' })
+      return reads
+    }
+
+    it('sign-out and another user, in the same tab', async () => {
+      expect(await readsAfter(() => mocks.authListener?.('SIGNED_OUT', null))).toBe(2)
+      expect(await readsAfter(() => {
+        mocks.authListener?.('SIGNED_IN', { user: { id: 'user-a' } })
+        mocks.authListener?.('SIGNED_IN', { user: { id: 'user-b' } })
+      })).toBe(2)
+    })
+
+    it('a refused request: 401, 403, or an app this person no longer reaches', async () => {
+      for (const [status, code] of [[401, 'UNAUTHORIZED'], [403, 'FORBIDDEN'], [404, 'PROJECT_NOT_FOUND']] as const) {
+        window.localStorage.clear()
+        expect(await readsAfter((m) => m.apiFetch('/v1/admin/reports', { scope: 'none' }), () => refused(status, code)), code).toBe(2)
+      }
+      window.localStorage.clear()
+      expect(await readsAfter((m) => m.apiFetch('/v1/admin/reports', { scope: 'none' }), () => refused(404, 'NOT_FOUND'))).toBe(1)
+    })
+
+    it('a switch to another team', async () => {
+      expect(await readsAfter(async (m) => {
+        const { setActiveOrgIdSnapshot } = await import('./activeOrg')
+        // The first team of a visit is not a switch: nothing is read again.
+        setActiveOrgIdSnapshot('11111111-1111-4111-8111-111111111111')
+        await m.apiFetch(ORG, { scope: 'none' })
+        setActiveOrgIdSnapshot('22222222-2222-4222-8222-222222222222')
+      })).toBe(2)
+    })
+
+    it('a write, once it lands: a read answered while it ran is not kept', async () => {
+      const noop = () => {}
+      let land: (r: Response) => void = noop
+      const reads = await readsAfter(async (m) => {
+        const write = m.apiFetch('/v1/admin/members', { method: 'DELETE', scope: 'none' })
+        await m.apiFetch(ORG, { scope: 'none' })
+        await vi.waitFor(() => expect(land).not.toBe(noop))
+        land(json({}))
+        await write
+      }, () => new Promise<Response>((resolve) => { land = resolve }))
+      expect(reads).toBe(3)
+    })
+
+    it("a reload of one view also drops the path's other views", async () => {
+      const seen: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        seen.push(String(url))
+        return json({})
+      }))
+      const m = await pageLoad()
+      await m.apiFetch('/v1/admin/billing?view=plan', { scope: 'none' })
+      await m.apiFetch('/v1/admin/billing', { scope: 'none', cache: 'no-store' })
+      await m.apiFetch('/v1/admin/billing?view=plan', { scope: 'none' })
+      expect(seen).toHaveLength(3)
+    })
+  })
+
   it('never keeps a failed answer', async () => {
     const fetchMock = vi
       .fn()

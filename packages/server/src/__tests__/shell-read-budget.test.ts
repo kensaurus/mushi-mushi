@@ -86,7 +86,6 @@ beforeAll(async () => {
     import('../../supabase/functions/api/routes/evolution.ts'),
     import('../../supabase/functions/api/routes/workspace-nav-meta.ts'),
   ])
-  clearNavMetaCache = nav.clearNavMetaCache
   app = new Hono()
   for (const mod of [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, billing, evolution, nav]) {
     for (const [name, register] of Object.entries(mod)) {
@@ -103,6 +102,7 @@ beforeAll(async () => {
 function liveRpc(fn: string, args: Record<string, unknown>): unknown {
   const ids = (args.p_project_ids as string[] | undefined) ?? []
   if (fn === 'mushi_accessible_project_ids') return access
+  if (fn === 'project_access_role') return access.includes(args.p_project_id as string) ? 'member' : null
   if (fn === 'console_project_counts') {
     return ids.map((pid) => ({ project_id: pid, report_count: 0, fix_count: 0, merged_fix_count: 0, indexed_file_count: 0 }))
   }
@@ -113,14 +113,12 @@ function liveRpc(fn: string, args: Record<string, unknown>): unknown {
   return null
 }
 
-let clearNavMetaCache: () => void = () => {}
 let access = [P1, P2]
 let rpcMode: 'live' | 'none' = 'live'
 
 beforeEach(() => {
   rpcMode = 'live'
   access = [P1, P2]
-  clearNavMetaCache()
   db = makeFakeDb(seed(), {
     rpc: (fn, args) => (rpcMode === 'live' ? liveRpc(fn, args) : fn === 'mushi_accessible_project_ids' ? access : null),
   })
@@ -145,7 +143,6 @@ async function readsFor(path: string, headers: Record<string, string> = HEADERS)
  */
 async function warmReadsFor(path: string, headers: Record<string, string> = HEADERS) {
   await readsFor(path, headers)
-  clearNavMetaCache()
   return readsFor(path, headers)
 }
 
@@ -303,6 +300,30 @@ describe('the sidebar badges read only their numbers (MB-089)', () => {
     const lean = navOf((await warmReadsFor(NAV_META_URL)).text)
     expect([lean.slices.dashboard?.openBacklog ?? 0, lean.slices.fixes?.failed ?? 0, lean.slices.settings?.byokKeysConfigured ?? 0]).toEqual([0, 0, 0])
   })
+})
+
+// Lead 2026-12-07: the 60 s reuse is in the browser only. A member removed from the team gets nothing
+// from the server on the very next request, with every per-worker cache warm from the one before.
+describe('a member removed from the team', () => {
+  for (const [name, path] of [...PARTS.map((p) => [p.name, p.path]), ['full project list', '/v1/admin/projects'], ['full billing', '/v1/admin/billing'], ['shell batch', SHELL_URL], ['sidebar counts', NAV_META_URL], ['activity', ACTIVITY_URL]]) {
+    it(`${name}: nothing of the team's on the next request`, async () => {
+      for (const p of db.tables.projects as Array<{ owner_id: string }>) p.owner_id = 'someone-else'
+      db.tables.project_members = []
+      const part = PARTS.find((p) => p.path === path)
+      await readsFor(path, part?.headers)
+      const before = await readsFor(path, part?.headers)
+      expect(before.status).toBe(200)
+      access = []
+      db.tables.organization_members = []
+      const after = await readsFor(path, part?.headers)
+      for (const theirs of [P1, P2, '"Web"', '"Mobile"', '"Acme"']) expect(after.text.replaceAll(`project_id=${P1}`, ''), theirs).not.toContain(theirs)
+      if (path === NAV_META_URL) {
+        const { counts, slices } = (JSON.parse(after.text) as { data: { counts: Record<string, unknown>; slices: Record<string, Record<string, unknown> | null> } }).data
+        const numbers = [...Object.values(counts), ...Object.values(slices).flatMap((x) => Object.values(x ?? {}))].filter((n) => typeof n === 'number')
+        expect(numbers.filter((n) => n !== 0)).toEqual([])
+      }
+    })
+  }
 })
 
 describe('GET /v1/admin/workspace/shell', () => {
