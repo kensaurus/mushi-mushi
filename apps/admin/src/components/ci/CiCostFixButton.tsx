@@ -27,6 +27,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Btn, CodeChip } from '../ui'
 import { IconExternalLink } from '../icons'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { clearVisibleTimeout, visibleTimeout } from '../../lib/visibleTimeout'
 
 /** How often a job in flight is read again. */
 const COST_FIX_POLL_MS = LIVE_RUN_POLL_MS
@@ -93,8 +94,8 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
   // Read a job in flight again until the worker finishes it.
   useEffect(() => {
     if (!job || !isCostFixInFlight(job)) return
-    const t = setTimeout(() => void refresh(job.id), COST_FIX_POLL_MS)
-    return () => clearTimeout(t)
+    const t = visibleTimeout(() => void refresh(job.id), COST_FIX_POLL_MS)
+    return () => clearVisibleTimeout(t)
   }, [job, refresh])
 
   async function open() {

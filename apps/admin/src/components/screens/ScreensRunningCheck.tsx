@@ -19,6 +19,7 @@ import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { cancelSiteCheckPath, runningCheckLine, type UxCheckingNow } from '../../lib/uxScorecard'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { clearVisibleTimeout, visibleTimeout } from '../../lib/visibleTimeout'
 
 const POLL_MS = LIVE_RUN_POLL_MS
 
@@ -61,8 +62,8 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
       }
       return
     }
-    const t = setTimeout(() => reload.current(), POLL_MS)
-    return () => clearTimeout(t)
+    const t = visibleTimeout(() => reload.current(), POLL_MS)
+    return () => clearVisibleTimeout(t)
   }, [watching, answered, active?.runId, active?.captured, active?.scored, active?.step, info.data])
 
   if (!active) return null

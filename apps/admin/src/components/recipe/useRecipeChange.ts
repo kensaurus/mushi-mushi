@@ -37,6 +37,7 @@ import type {
   RecipeChangeStreamStatus,
 } from '../../lib/recipeTypes'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { clearVisibleTimeout, visibleTimeout, type VisibleTimeout } from '../../lib/visibleTimeout'
 
 type Phase = 'idle' | 'previewing' | 'previewed' | 'submitting' | 'following' | 'done' | 'error'
 
@@ -105,13 +106,13 @@ export function useRecipeChange(projectId: string, element: RecipeChangeElement,
   const inFlight = useRef(false)
   const generation = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
-  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pollTimer = useRef<VisibleTimeout | null>(null)
   const base = `/v1/admin/projects/${projectId}/recipe/changes`
 
   const stopFollowing = useCallback(() => {
     abortRef.current?.abort()
     abortRef.current = null
-    if (pollTimer.current) clearTimeout(pollTimer.current)
+    clearVisibleTimeout(pollTimer.current)
     pollTimer.current = null
   }, [])
 
@@ -162,7 +163,7 @@ export function useRecipeChange(projectId: string, element: RecipeChangeElement,
             return
           }
         }
-        pollTimer.current = setTimeout(() => void tick(), pollMs)
+        pollTimer.current = visibleTimeout(() => void tick(), pollMs)
       }
       void tick()
     },

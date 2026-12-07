@@ -136,6 +136,29 @@ describe('useDeviancePoll', () => {
     expect(container.querySelector('span')?.dataset.running).toBe('')
   })
 
+  it('makes no read while the tab is hidden, and resumes when it is visible again', async () => {
+    const setVisibility = (state: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    api.apiFetch.mockResolvedValueOnce(deviance(null, null)).mockResolvedValue(deviance(run({}), null))
+    await mount(vi.fn())
+    act(() => hook?.follow(run({})))
+    expect(api.apiFetch).toHaveBeenCalledTimes(1)
+    try {
+      act(() => setVisibility('hidden'))
+      await advance(DEVIANCE_POLL_MS * 6)
+      expect(api.apiFetch).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        setVisibility('visible')
+        await flush()
+      })
+      expect(api.apiFetch).toHaveBeenCalledTimes(2)
+    } finally {
+      setVisibility('visible')
+    }
+  })
+
   it('ignores a run that is not running', async () => {
     api.apiFetch.mockResolvedValueOnce(deviance(null, null))
     await mount(vi.fn())
