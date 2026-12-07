@@ -40,7 +40,7 @@ import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
-import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject } from '../shared.ts';
+import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
 import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { signalDispatchBlock } from '../../_shared/report-signal.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
@@ -62,6 +62,7 @@ import {
   triggerClassification,
   type SdkConfigRow,
 } from '../helpers.ts';
+import { isRestricted, RESTRICTED_REASON } from '../../_shared/restricted-reports.ts';
 
 /** POST /v1/admin/fixes/dispatch body. */
 export interface FixDispatchBody {
@@ -246,7 +247,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // into a PR on the caller's repo and flip its status.
   const { data: ownReport, error: reportErr } = await db
     .from('reports')
-    .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
+    .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane, restricted_at')
     .eq('id', body.reportId)
     .eq('project_id', body.projectId)
     .maybeSingle();
@@ -256,6 +257,10 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       { ok: false, error: { code: 'REPORT_NOT_FOUND', message: 'Report not found in this project' } },
       404,
     );
+  }
+
+  if (isRestricted(ownReport)) {
+    return c.json({ ok: false, error: { code: 'RESTRICTED', message: RESTRICTED_REASON } }, 409);
   }
 
   // A drift finding's saved removals start a fix only once a person confirmed them on Security.
@@ -904,6 +909,16 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       });
 
       while (elapsed < MAX_DURATION_MS && !stream.aborted) {
+        // MB-106: someone removed from the team, or a revoked key, stops watching within a minute.
+        if (elapsed > 0 && elapsed % STREAM_ACCESS_RECHECK_MS < POLL_EVERY_MS) {
+          const still = await stillHasAccess(c, db, userId, job.project_id).catch(() => null);
+          if (still !== true) {
+            const code = still === null ? 'ACCESS_CHECK_FAILED' : 'ACCESS_ENDED';
+            await agui.failed({ code, message: still === null ? 'Reconnect to keep watching' : 'You no longer have access to this app', retryable: still === null });
+            await stream.write(toSseEvent({ code }, { event: 'error' }));
+            break;
+          }
+        }
         const { data: latest } = await db
           .from('fix_dispatch_jobs')
           .select('status, fix_attempt_id, pr_url, error, started_at, finished_at')

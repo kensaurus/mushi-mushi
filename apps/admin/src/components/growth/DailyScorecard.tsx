@@ -32,7 +32,7 @@ export function DailyScorecard() {
       <p className="flex flex-wrap items-center gap-2 text-xs text-fg-muted" data-testid="scorecard-not-checked">
         <span aria-hidden className="ci-nodata inline-block h-3 w-6 shrink-0 rounded-sm border border-edge-subtle" />
         Daily scorecard not checked: the read took too long.
-        <Btn size="sm" variant="ghost" onClick={reload}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload}>
           Try again
         </Btn>
       </p>

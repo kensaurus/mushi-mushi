@@ -69,6 +69,8 @@ describe('a closed fix that shipped in another PR (F1)', () => {
     expect(notNamed).toMatchObject({ tone: 'error', title: 'Not linked to #1341' })
     expect(notNamed.description).toMatch(/Mushi report: <report id>/)
     expect(describeShippedIn(9, { ok: true, data: { shipped: { linked: false, reason: 'something_new' } } }).description).toMatch(/GitHub couldn't be read/)
+    // R11: a member tried to vouch for a contributor's fork PR.
+    expect(describeShippedIn(1360, { ok: true, data: { shipped: { linked: false, reason: 'fork_needs_owner' } } }).description).toBe("That PR came from someone's fork. Only an owner or admin of this app can say it shipped the fix.")
     expect(describeShippedIn(9, { ok: false, error: { code: 'FORBIDDEN' } }).title).toBe("You can't link this fix")
   })
 })

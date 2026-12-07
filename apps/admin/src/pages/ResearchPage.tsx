@@ -376,7 +376,7 @@ export function ResearchPage() {
                     disabled={searching || !stats.firecrawlReady}
                   />
                 </div>
-                <Btn
+                <Btn kind="run"
                   type="submit"
                   variant="primary"
                   disabled={searching || !stats.firecrawlReady}
@@ -416,7 +416,7 @@ export function ResearchPage() {
                   title="Firecrawl not ready"
                   description="Add and test your Firecrawl API key before searching. The fix-worker also uses this key when local RAG is sparse."
                   action={
-                    <Btn to="/settings?tab=byok#key-firecrawl" size="sm" variant="primary">Open Firecrawl key</Btn>
+                    <Btn kind="open" to="/settings?tab=byok#key-firecrawl" size="sm" variant="primary">Open Firecrawl key</Btn>
                   }
                   hints={[
                     'Set an allow-list of domains to keep results on-topic',
@@ -437,7 +437,7 @@ export function ResearchPage() {
                         <RelativeTime value={active.createdAt} />
                       </InlineProof>
                     </div>
-                    <Btn size="sm" variant="ghost" onClick={() => setActive(null)}>
+                    <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => setActive(null)}>
                       Clear results
                     </Btn>
                   </div>

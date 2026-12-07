@@ -78,7 +78,7 @@ function ConsoleHelpPanel() {
             : `${status?.chunkCount ?? 0} passages · last updated ${status?.lastUpdated ? consoleDate(status.lastUpdated, { time: true }) : 'never'}`}
         </p>
       )}
-      <Btn variant="ghost" size="sm" disabled={rebuilding || status?.schemaPending} onClick={() => void rebuild()}>
+      <Btn kind="run" variant="ghost" size="sm" disabled={rebuilding || status?.schemaPending} onClick={() => void rebuild()}>
         {rebuilding ? 'Rebuilding…' : 'Rebuild console help index'}
       </Btn>
       {message && <p className="text-2xs text-fg-muted mt-2">{message}</p>}

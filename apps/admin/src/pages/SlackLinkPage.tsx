@@ -65,7 +65,7 @@ export function SlackLinkPage() {
             </p>
             <p className="text-xs font-medium text-fg">Only link it if this is your own Slack account.</p>
             <div className="flex gap-2">
-              <Btn size="sm" onClick={() => void confirm()} disabled={busy}>
+              <Btn kind="save" glyph="link" size="sm" onClick={() => void confirm()} disabled={busy}>
                 Link my Slack account
               </Btn>
               <Link to="/dashboard" className="self-center text-xs text-fg-muted underline">

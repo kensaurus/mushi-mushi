@@ -557,6 +557,7 @@
     "GET /v1/org": {"allow": "jwt-only"},
     "GET /v1/org/:id/members": {"allow": "jwt-only"},
     "GET /v1/org/:id/members/stats": {"allow": "jwt-only"},
+    "GET /v1/org/:id/members/:userId/access-plan": {"allow": "jwt-only", "note": "What removing or demoting a teammate takes with it, for the confirm dialog (MB-106)."},
     "GET /v1/org/:id/byok/keys": {"allow": "jwt-only", "note": "The team's AI keys tab (Members, AI keys). The CLI and MCP list an app's keys with GET /v1/admin/byok/keys."},
     "GET /v1/org/:id/security": {"allow": "jwt-only", "note": "The team sign-in rules card (two-step sign-in requirement)."},
     "GET /v1/public/production-check/:id": {"allow": "public", "note": "The free check report, read by onboarding for an account that signed up from it (?check=). Public to anyone with the id."},

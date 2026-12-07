@@ -226,12 +226,12 @@ function StopRun({ claimId, onChanged, testId }: { claimId: string; onChanged?: 
   const [note, setNote] = useState<WriteResult | null>(null)
   return (
     <>
-      <Btn size="sm" variant="ghost" onClick={() => setAsking(true)} data-testid={`${testId}-stop`}>
+      <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => setAsking(true)} data-testid={`${testId}-stop`}>
         Stop
       </Btn>
       {note && <span className={`text-2xs ${note.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`}>{note.message}</span>}
       {asking && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Stop this run"
           body="The report is free again: the next lane or a cloud agent can take it. The machine stops the agent at its next heartbeat, within a minute, and commits and pushes nothing more; a git hook already running ends at git's own time limit."
           confirmLabel="Stop the run"
@@ -442,7 +442,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           <div className="min-w-0 flex-1">
             <Input id={`${testId}-stop-input`} label="Stop date" type="datetime-local" value={stop} onChange={(e) => setStop(e.target.value)} data-testid={`${testId}-stop`} />
           </div>
-          <Btn
+          <Btn kind="save"
             size="sm"
             variant="ghost"
             loading={busy === 'stop'}
@@ -497,7 +497,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
               data-testid={`${testId}-review-model`}
             />
           </div>
-          <Btn
+          <Btn kind="save"
             size="sm"
             variant="ghost"
             disabled={!!reviewModelError || reviewModel === (lane.reviewModel ?? '')}
@@ -590,14 +590,14 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                   ))}
                 </SelectField>
               </div>
-              <Btn size="sm" variant="primary" loading={busy === 'move-all'} disabled={busy != null || !moveTarget} onClick={() => setAskMove(true)} data-testid={`${testId}-move-all`}>
+              <Btn kind="save" size="sm" variant="ghost" loading={busy === 'move-all'} disabled={busy != null || !moveTarget} onClick={() => setAskMove(true)} data-testid={`${testId}-move-all`}>
                 Move all {lane.queue.length}
               </Btn>
             </div>
           )
         )}
         {askMove && moveTarget && (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="save"
             title={`Move ${lane.queue.length === 1 ? 'the report' : `all ${lane.queue.length} reports`} to ${moveTarget.name}?`}
             body={
               lane.queue.length === 1
@@ -657,16 +657,16 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                 )}
                 {q.severity && <Badge tone="neutral">{q.severity}</Badge>}
                 <span className="flex shrink-0 gap-0.5">
-                  <Btn size="sm" variant="ghost" aria-label="Move to the top: fix it next" title="Move to the top: fix it next" disabled={i === 0 || busy != null} loading={busy === `top:${q.reportId}`} onClick={() => void move(q.reportId, 'top')} data-testid={`${testId}-queue-${q.reportId}-top`}>
+                  <Btn kind="save" size="sm" variant="ghost" aria-label="Move to the top: fix it next" title="Move to the top: fix it next" disabled={i === 0 || busy != null} loading={busy === `top:${q.reportId}`} onClick={() => void move(q.reportId, 'top')} data-testid={`${testId}-queue-${q.reportId}-top`}>
                     Top
                   </Btn>
-                  <Btn size="sm" variant="ghost" aria-label="Move up" disabled={i === 0 || busy != null} onClick={() => void move(q.reportId, 'up')} data-testid={`${testId}-queue-${q.reportId}-up`}>
+                  <Btn kind="save" glyph="none" size="sm" variant="ghost" aria-label="Move up" disabled={i === 0 || busy != null} onClick={() => void move(q.reportId, 'up')} data-testid={`${testId}-queue-${q.reportId}-up`}>
                     <IconChevronUp size={12} />
                   </Btn>
-                  <Btn size="sm" variant="ghost" aria-label="Move down" disabled={i === last || busy != null} onClick={() => void move(q.reportId, 'down')} data-testid={`${testId}-queue-${q.reportId}-down`}>
+                  <Btn kind="save" glyph="none" size="sm" variant="ghost" aria-label="Move down" disabled={i === last || busy != null} onClick={() => void move(q.reportId, 'down')} data-testid={`${testId}-queue-${q.reportId}-down`}>
                     <IconChevronDown size={12} />
                   </Btn>
-                  <Btn size="sm" variant="ghost" aria-label="Remove from the queue" disabled={busy != null} onClick={() => void move(q.reportId, 'remove')} data-testid={`${testId}-queue-${q.reportId}-remove`}>
+                  <Btn kind="destructive" glyph="none" size="sm" variant="ghost" aria-label="Remove from the queue" disabled={busy != null} onClick={() => void move(q.reportId, 'remove')} data-testid={`${testId}-queue-${q.reportId}-remove`}>
                     <IconClose size={12} />
                   </Btn>
                 </span>
@@ -674,7 +674,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
             ))}
             {lane.queue.length > QUEUE_SHOWN && (
               <li className="px-2 py-1">
-                <Btn size="sm" variant="ghost" onClick={() => setShowAllQueue((v) => !v)} data-testid={`${testId}-queue-toggle`}>
+                <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowAllQueue((v) => !v)} data-testid={`${testId}-queue-toggle`}>
                   {showAllQueue ? `Show the first ${QUEUE_SHOWN}` : `Show all ${lane.queue.length}`}
                 </Btn>
               </li>
@@ -692,7 +692,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
               data-testid={`${testId}-add`}
             />
           </div>
-          <Btn
+          <Btn kind="save" glyph="plus"
             size="sm"
             disabled={pastedIds.length === 0 || busy != null}
             loading={busy === 'add:top'}
@@ -702,7 +702,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           >
             {pastedIds.length > 1 ? `Add ${pastedIds.length} to top` : 'Add to top'}
           </Btn>
-          <Btn
+          <Btn kind="save" glyph="plus"
             size="sm"
             variant="ghost"
             disabled={pastedIds.length === 0 || busy != null}

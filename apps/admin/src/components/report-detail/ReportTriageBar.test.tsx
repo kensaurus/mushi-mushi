@@ -497,7 +497,7 @@ describe('ReportTriageBar Not a code bug', () => {
 // BL-061: a report with no stack trace, file or failed request leads with
 // "Not a code bug"; Dispatch stays available as the secondary action.
 describe('ReportTriageBar with no code location', () => {
-  const isPrimary = (b: HTMLButtonElement | undefined) => /(^|\s)bg-brand(\s|$)/.test(b?.className ?? '')
+  const isPrimary = (b: HTMLButtonElement | undefined) => b?.getAttribute('data-button-strength') === 'main'
 
   it('leads with "Not a code bug", says why, and keeps "Dispatch anyway" working', async () => {
     const onDispatch = vi.fn()

@@ -89,7 +89,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
           </ul>
         )}
         {(hiddenEvidence > 0 || allEvidence) && (
-          <Btn size="sm" variant="ghost" className="mt-0.5 ml-4" onClick={() => setAllEvidence((v) => !v)} aria-expanded={allEvidence}>
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" className="mt-0.5 ml-4" onClick={() => setAllEvidence((v) => !v)} aria-expanded={allEvidence}>
             {allEvidence ? 'Show less' : `Show ${hiddenEvidence} more`}
           </Btn>
         )}
@@ -147,7 +147,7 @@ export function CiAdviceList({ advice }: { advice: CiAdvice[] }) {
       </ul>
       {(hidden > 0 || all) && (
         <div>
-          <Btn size="sm" variant="ghost" onClick={() => setAll((v) => !v)} aria-expanded={all} data-testid="ci-advice-more">
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setAll((v) => !v)} aria-expanded={all} data-testid="ci-advice-more">
             {all ? 'Show the most important only' : `Show ${hidden} more`}
           </Btn>
         </div>

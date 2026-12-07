@@ -143,7 +143,7 @@ function ProjectRecipe({ projectId }: { projectId: string }) {
         helpHowToUse="Start with the card marked Needs attention or Check failed: its text says what is wrong and what to do. Not checked yet is never a pass. Not set up is optional. To declare design tokens, deploy targets and budgets, add a file named mushi.recipe.json at your repo root."
         helpFlowPath="/recipe"
       >
-        <Btn
+        <Btn kind="bring" glyph="refresh"
           size="sm"
           variant="ghost"
           onClick={onRefresh}
@@ -284,13 +284,13 @@ function LeadAction({
   }
   if (next.kind === 'element') {
     return (
-      <Btn size="sm" variant="primary" onClick={() => onSelect(next.key)}>
+      <Btn kind="open" glyph="none" size="sm" variant="primary" onClick={() => onSelect(next.key)}>
         Show how to fix {next.label}
       </Btn>
     )
   }
   return (
-    <Btn size="sm" variant="primary" onClick={onRun} loading={running} disabled={running}>
+    <Btn kind="run" size="sm" variant="primary" onClick={onRun} loading={running} disabled={running}>
       Run checks
     </Btn>
   )

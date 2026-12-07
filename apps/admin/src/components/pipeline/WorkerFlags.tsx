@@ -80,11 +80,11 @@ function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: Wor
     case 'stop_run':
       return (
         <>
-          <Btn size="sm" variant="danger" loading={busy} onClick={() => setAsking(true)} data-testid={testId}>
+          <Btn kind="destructive" glyph="stop" size="sm" variant="danger" loading={busy} onClick={() => setAsking(true)} data-testid={testId}>
             {action.label}
           </Btn>
           {asking && (
-            <ConfirmDialog
+            <ConfirmDialog confirmKind="destructive"
               title="Stop this run"
               body={`The report is free again: the next lane or a cloud agent can take it. ${flag.hostname ?? 'The machine'} stops the agent at its next heartbeat, within a minute, and commits and pushes nothing more; a git hook already running ends at git's own time limit. The change so far stays in the worktree on the machine.`}
               confirmLabel="Stop the run"
@@ -98,20 +98,20 @@ function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: Wor
       )
     case 'pause_lane':
       return (
-        <Btn size="sm" variant="ghost" loading={busy} onClick={() => void run(() => patchLane(action.laneId, { paused: true }))} data-testid={testId}>
+        <Btn kind="save" size="sm" variant="ghost" loading={busy} onClick={() => void run(() => patchLane(action.laneId, { paused: true }))} data-testid={testId}>
           {action.label}
         </Btn>
       )
     case 'recheck_account':
       return (
-        <Btn size="sm" variant="ghost" loading={busy} onClick={() => void run(() => recheckAccount(action.hostId))} data-testid={testId}>
+        <Btn kind="run" size="sm" variant="ghost" loading={busy} onClick={() => void run(() => recheckAccount(action.hostId))} data-testid={testId}>
           {action.label}
         </Btn>
       )
     case 'switch_account':
       return (
         <>
-          <Btn size="sm" variant="primary" onClick={() => setSwitching(true)} data-testid={testId}>
+          <Btn kind="open" size="sm" variant="primary" onClick={() => setSwitching(true)} data-testid={testId}>
             {action.label}
           </Btn>
           {switching && <SwitchCursorAccountDialog hostId={action.hostId} hostname={flag.hostname ?? 'this machine'} onClose={() => setSwitching(false)} onChanged={onChanged} />}
@@ -119,13 +119,13 @@ function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: Wor
       )
     case 'open_report':
       return (
-        <Btn size="sm" variant="ghost" to={`/reports/${action.reportId}`} data-testid={testId}>
+        <Btn kind="open" size="sm" variant="ghost" to={`/reports/${action.reportId}`} data-testid={testId}>
           {action.label}
         </Btn>
       )
     case 'open_page':
       return (
-        <Btn size="sm" variant="ghost" to={action.to} data-testid={testId}>
+        <Btn kind="open" size="sm" variant="ghost" to={action.to} data-testid={testId}>
           {action.label}
         </Btn>
       )
@@ -234,7 +234,7 @@ export function WorkerFlagsStrip({ flags, workersHref }: { flags: WorkerFlag[]; 
   const failing = flags.filter((f) => flagTone(f) === 'danger')
   const warnings = flags.filter((f) => flagTone(f) !== 'danger')
   const open = (danger: boolean) => (
-    <Btn size="sm" variant={danger ? 'danger' : 'ghost'} to={workersHref} data-testid="worker-flags-strip-open">
+    <Btn kind="open" size="sm" variant={danger ? 'danger' : 'ghost'} to={workersHref} data-testid="worker-flags-strip-open">
       Open Workers
     </Btn>
   )

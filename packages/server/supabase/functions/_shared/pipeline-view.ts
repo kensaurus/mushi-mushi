@@ -20,6 +20,7 @@
  *          `skipped` is not green.
  */
 
+import { scopeIsOnlyObjection } from './scope-decision.ts'
 import { shortDay } from './agent-credits.ts'
 import { RESOLVED_REPORT_STATUSES } from './fix-report-truth.ts'
 import { ciHeadState, ciHeadStateWithChecks, followupTrigger, FOLLOWUP_REASONS, type CiHeadState, type CiJobForRepair, type PriorFollowup } from './review-followup.ts'
@@ -247,6 +248,8 @@ export interface ReviewRow {
   head_sha?: string | null
   /** Why a skipped review did not run (fix-review.ts REVIEW_SKIP_REASONS). */
   skip_reason?: string | null
+  /** A person's decision; scope-decision.ts reads it with the verdict. */
+  needs_human_decision?: string | null
 }
 
 export interface QueueRow {
@@ -602,7 +605,7 @@ function followupBlock(kind: 'findings' | 'ci_repair', ctx: BlockContext): strin
   const localPr = a.agent === LOCAL_FIX_AGENT
   if (cloud.ready && !localPr) {
     const decision = followupTrigger({
-      review: { status: rv.status, verdict: rv.verdict, head_sha: head },
+      review: { status: rv.status, verdict: rv.verdict, head_sha: head, needs_human_decision: rv.needs_human_decision ?? null },
       attempt: { pr_url: a.pr_url, pr_state: a.pr_state, merged_at: a.merged_at, agent: a.agent },
       prior: facts.prior.get(a.id) ?? [],
       ci,
@@ -612,7 +615,7 @@ function followupBlock(kind: 'findings' | 'ci_repair', ctx: BlockContext): strin
   const handoff = localHandoff({
     kind,
     attempt: a,
-    review: { status: rv.status, verdict: rv.verdict, head_sha: head, findings: Array.isArray(rv.findings) ? rv.findings.length : 0 },
+    review: { status: rv.status, verdict: rv.verdict, head_sha: head, findings: Array.isArray(rv.findings) ? rv.findings.length : 0, needs_human_decision: rv.needs_human_decision ?? null },
     roundHeads: facts.roundHeads.get(a.id) ?? [],
     cloudFollowupsOn: cloud.enabled,
     ciCodeRed: kind === 'ci_repair' ? ci?.state === 'code_failure' : undefined,
@@ -757,7 +760,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       lastEventAt: ev?.at ?? null,
       lastEventLabel: clip(ev?.label, 140),
       failingChecks: [],
-      review: rv ? { verdict: rv.verdict, summary: clip(rv.summary, 400), findings: findingLines(rv.findings) } : null,
+      // The drawer names the verdict: scope alone reads as a person's decision (scope-decision.ts).
+      review: rv ? { verdict: scopeIsOnlyObjection(rv) ? 'person_decides' : rv.verdict, summary: clip(rv.summary, 400), findings: findingLines(rv.findings) } : null,
       queueDetail: q?.detail ?? null,
       blocked: {},
       ...extra,
@@ -876,6 +880,10 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     }
     if (rv.verdict === 'hold') {
       groups.add('hold', { stage: 'review', tone: 'stuck', noun: PR, text: 'the review says do not merge; you decide', actions: ['re_review', 'close'] }, itemOf(a, reviewedAt))
+      continue
+    }
+    if (scopeIsOnlyObjection(rv)) {
+      groups.add('person_decides', { stage: 'review', tone: 'stuck', noun: PR, text: 'the review only says it changes more than the report asked for; you decide', actions: ['re_review', 'close'] }, itemOf(a, reviewedAt))
       continue
     }
     if (rv.verdict === 'fix_first') {

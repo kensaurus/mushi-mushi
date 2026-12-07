@@ -61,7 +61,7 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
                   {n} {n === 1 ? 'fix' : 'fixes'} · merged {t.merged_at ? <RelativeTime value={t.merged_at} /> : null}
                 </span>
                 {!result?.revertPrUrl && confirming !== t.id && (
-                  <Btn size="sm" variant="ghost" className="ml-auto" onClick={() => setConfirming(t.id)} loading={busy === t.id} disabled={busy !== null} data-testid={`release-${t.id}-rollback`}>
+                  <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="ml-auto" onClick={() => setConfirming(t.id)} loading={busy === t.id} disabled={busy !== null} data-testid={`release-${t.id}-rollback`}>
                     Roll back
                   </Btn>
                 )}
@@ -83,10 +83,10 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
                   />
                   {!t.merge_sha && <p className="text-warn-foreground">Reload the page: this release&apos;s merge commit is not loaded yet.</p>}
                   <div className="flex gap-1.5">
-                    <Btn size="sm" variant="danger" disabled={reason.trim().length < 3 || !t.merge_sha} onClick={() => void run(t)} data-testid={`release-${t.id}-rollback-go`}>
+                    <Btn kind="send" glyph="undo" size="sm" variant="danger" disabled={reason.trim().length < 3 || !t.merge_sha} onClick={() => void run(t)} data-testid={`release-${t.id}-rollback-go`}>
                       Roll back this release
                     </Btn>
-                    <Btn size="sm" variant="ghost" onClick={() => setConfirming(null)}>
+                    <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setConfirming(null)}>
                       Keep it
                     </Btn>
                   </div>

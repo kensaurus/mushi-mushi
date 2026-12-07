@@ -77,7 +77,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
 import { ReportFixActions } from '../components/report-detail/ReportFixActions'
-import { ReportShippedIn } from '../components/report-detail/ReportShippedIn'
+import { foldMergedOf, ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
 import { WaitingOnOwnerControl } from '../components/report-detail/WaitingOnOwnerControl'
 import { ReportPdcaStory } from '../components/report-detail/ReportPdcaStory'
@@ -297,7 +297,7 @@ export function ReportDetailPage() {
       <EmptyState
         title="No report selected"
         description="Open a report from the Reports list."
-        action={<Btn variant="ghost" size="sm" onClick={() => history.back()}>Back</Btn>}
+        action={<Btn kind="open" glyph="none" variant="ghost" size="sm" onClick={() => history.back()}>Back</Btn>}
       />
     )
   }
@@ -508,7 +508,7 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
                   />
                 </p>
               </div>
-              <Btn
+              <Btn kind="run"
                 type="button"
                 variant="primary"
                 size="sm"
@@ -753,6 +753,12 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* What the bug is, right under its status: the page's own heading is "Bug report", and with an
           open fix PR the PR's blocks below pushed this title off the first screen (repo-hygiene, 2026-12-06). */}
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} />
+      {report.restricted_at && (
+        <Callout tone="warn" label="Restricted while an erasure waits" className="mb-3" data-testid="report-restricted">
+          This person asked to be erased, and the request waits for a legal hold on this app. Until then no AI runs on this
+          report, no fix starts and no notification goes out about it. You can still read and export it.
+        </Callout>
+      )}
 
       {/* Where the open fix PR is stuck, its failing checks, and only the actions the server would take.
           Merge sits in the same bar: "you decide" used to offer only Re-run review and Close PR, with
@@ -784,7 +790,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
 
       {/* A fix PR closed without merging because its change shipped in another PR (a batch):
           link that PR here, whatever the report's status, then "Shipped in PR #N" (F1). */}
-      <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} />
+      <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} reportId={report.id} foldMerged={foldMergedOf(report)} />
 
       <RegressionChain report={report} className="mb-3" />
 
@@ -938,7 +944,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* Screenshot hero — promoted out of the User-report section so it's
           the first piece of evidence triagers see. audit P0. */}
       {report.screenshot_url && (
-        <ScreenshotHero url={report.screenshot_url} className="mb-3" />
+        <ScreenshotHero url={report.screenshot_url} reportId={report.id} className="mb-3" />
       )}
 
       {/* items-start: each card is as tall as its content; stretched to the

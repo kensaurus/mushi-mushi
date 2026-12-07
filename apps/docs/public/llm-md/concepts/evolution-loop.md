@@ -67,7 +67,7 @@ The SDK widget (`mushi-mushi`, `mushi-mushi/react`, etc.) lives in the corner of
 
 No redirect. No support form. No data loss as the moment passes.
 
-**Privacy:** description, console logs, and network logs are PII-scrubbed at ingest before writing to Postgres. Screenshots are stored behind signed time-limited URLs. See [Security → No leakage claim](/security/no-leakage-claim).
+**Privacy:** description, console logs, and network logs are PII-scrubbed at ingest before writing to Postgres. Screenshots are stored privately and open through links that work for an hour. See [Security → No leakage claim](/security/no-leakage-claim).
 
 ### ② Classify
 

@@ -180,11 +180,11 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
                     <p className="text-xs text-fg">{msg.body_override || msg.text}</p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Btn size="sm" onClick={() => void act(msg, 'release')} loading={busy === msg.id} disabled={busy !== null && busy !== msg.id}>
+                    <Btn kind="send" variant="ghost" size="sm" onClick={() => void act(msg, 'release')} loading={busy === msg.id} disabled={busy !== null && busy !== msg.id}>
                       {draft !== undefined ? 'Send edited' : 'Send'}
                     </Btn>
                     {draft === undefined && (
-                      <Btn
+                      <Btn kind="save" glyph="edit"
                         size="sm"
                         variant="ghost"
                         onClick={() => setEditing((prev) => ({ ...prev, [msg.id]: msg.body_override || msg.text }))}
@@ -193,11 +193,11 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
                         Edit
                       </Btn>
                     )}
-                    <Btn size="sm" variant="ghost" onClick={() => setPendingDiscard(msg)} disabled={busy !== null}>
+                    <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setPendingDiscard(msg)} disabled={busy !== null}>
                       Discard
                     </Btn>
                     {msg.report_id && (
-                      <Btn
+                      <Btn kind="open" glyph="down"
                         size="sm"
                         variant="ghost"
                         aria-expanded={previewing === msg.id}
@@ -216,7 +216,7 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
       )}
 
       {pendingDiscard && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Discard this update?"
           body="The reporter will never get it, and there is no undo. Send it instead if the reporter should know."
           confirmLabel="Discard update"

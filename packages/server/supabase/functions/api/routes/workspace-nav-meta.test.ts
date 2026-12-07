@@ -4,7 +4,6 @@ import { Hono } from 'npm:hono@4'
 import { jwtAuth } from '../../_shared/auth.ts'
 import {
   buildProjectDirectory,
-  clearNavMetaCache,
   parseNavMetaInclude,
   parseNavMetaSlices,
   registerWorkspaceNavMetaRoutes,
@@ -112,7 +111,6 @@ function navMetaRequest(query = ''): Request {
 }
 
 Deno.test('nav-meta slices reuse the verified user instead of calling GoTrue again', async () => {
-  clearNavMetaCache()
   await withRuntimeTraceLimit(async () => {
     const counter = { drift: 0 }
     const res = await buildAuthedApp(counter).fetch(navMetaRequest())
@@ -144,7 +142,6 @@ Deno.test('a forged request never inherits the trust of a fan-out sub-request', 
 })
 
 Deno.test('nav-meta folds the sidebar counters in when asked, keeping null for a failed one', async () => {
-  clearNavMetaCache()
   await withRuntimeTraceLimit(async () => {
     const res = await buildAuthedApp({ drift: 0 }).fetch(navMetaRequest('?include=counts'))
     const { counts } = (await res.json()).data
@@ -169,7 +166,6 @@ Deno.test('nav-meta folds the sidebar counters in when asked, keeping null for a
 })
 
 Deno.test('nav-meta accepts include=inventory from a caller whose plan lacks it, and omits the counter', async () => {
-  clearNavMetaCache()
   await withRuntimeTraceLimit(async () => {
     const app = buildAuthedApp({ drift: 0 })
     // requireFeature('inventory_v2') answers a plan without it with 402.
@@ -193,7 +189,6 @@ Deno.test('nav-meta accepts include=inventory from a caller whose plan lacks it,
 })
 
 Deno.test('nav-meta still reports an inventory counter that failed for another reason', async () => {
-  clearNavMetaCache()
   await withRuntimeTraceLimit(async () => {
     const app = buildAuthedApp({ drift: 0 })
     app.get('/v1/admin/inventory/:projectId', (c) => c.json({ ok: false, error: { code: 'DB_ERROR' } }, 500))
@@ -208,30 +203,19 @@ Deno.test('nav-meta still reports an inventory counter that failed for another r
 })
 
 Deno.test('nav-meta without include keeps the old shape (counts: null)', async () => {
-  clearNavMetaCache()
   await withRuntimeTraceLimit(async () => {
     const res = await buildAuthedApp({ drift: 0 }).fetch(navMetaRequest())
     assertEquals((await res.json()).data.counts, null)
   })
 })
 
-Deno.test('nav-meta reuses a recent answer per user, and fresh=1 recomputes it', async () => {
-  clearNavMetaCache()
+// A kept answer was served before any access check (lead 2026-12-07): every request now runs its slices.
+Deno.test('nav-meta keeps no answer: every request runs the slices, and their access checks, again', async () => {
   await withRuntimeTraceLimit(async () => {
     const counter = { drift: 0 }
     const app = buildAuthedApp(counter)
-    const first = (await (await app.fetch(navMetaRequest())).json()).data
-    const second = (await (await app.fetch(navMetaRequest())).json()).data
-    assertEquals(first.servedFromCache, false)
-    assertEquals(second.servedFromCache, true)
-    assertEquals(counter.drift, 1)
-    const fresh = (await (await app.fetch(navMetaRequest('?fresh=1'))).json()).data
-    assertEquals(fresh.servedFromCache, false)
-    assertEquals(counter.drift, 2)
-    // A counts request is a different answer, never served from the plain one.
-    const withCounts = (await (await app.fetch(navMetaRequest('?include=counts'))).json()).data
-    assertEquals(withCounts.servedFromCache, false)
-    assert(typeof withCounts.timingsMs['/v1/admin/drift/stats'] === 'number')
+    for (const query of ['', '', '?fresh=1']) await (await app.fetch(navMetaRequest(query))).json()
+    assertEquals(counter.drift, 3)
   })
 })
 
@@ -269,7 +253,6 @@ Deno.test('buildProjectDirectory lists teams in join order and names every proje
 })
 
 Deno.test('nav-meta with slices= dispatches only the slices asked for', async () => {
-  clearNavMetaCache()
   await withRuntimeTraceLimit(async () => {
     const res = await buildAuthedApp({ drift: 0 }).fetch(navMetaRequest('?slices=drift,bogus&include=counts'))
     const data = (await res.json()).data

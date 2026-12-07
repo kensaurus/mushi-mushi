@@ -273,17 +273,17 @@ export function DLQPage() {
           />
         )}
         {/* Refresh sat only in the green banner, which a healthy queue no longer shows. */}
-        <Btn size="sm" variant="ghost" onClick={() => void loadAll()} loading={loading} data-testid="dlq-refresh">
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void loadAll()} loading={loading} data-testid="dlq-refresh">
           Refresh
         </Btn>
         {retryableItems.length > 0 && canEditProject && (
-          <Btn size="sm" variant="success" onClick={() => setConfirmRetryPage(true)}>
+          <Btn kind="run" glyph="refresh" size="sm" variant="success" onClick={() => setConfirmRetryPage(true)}>
             Retry page ({retryableItems.length})
           </Btn>
         )}
         {/* Only when reports are parked: on an empty queue the button could only say "nothing to flush". */}
         {canEditProject && stats.reportsQueued > 0 ? (
-        <Btn
+        <Btn kind="run"
           size="sm"
           variant="ghost"
           onClick={flushCircuitBreakerQueue}
@@ -296,7 +296,7 @@ export function DLQPage() {
         ) : null}
         {/* A stalled queue puts this button in its banner; two copies of one CTA (audit 2026-11-21). */}
         {stats.recoverable > 0 && canEditProject && stats.topPriority !== 'stalled' ? (
-        <Btn
+        <Btn kind="run"
           size="sm"
           variant="primary"
           onClick={recoverStranded}
@@ -454,7 +454,7 @@ function RetryPageDialog({
   onCancel: () => void
 }) {
   return (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="run"
       title={`Retry ${count} job${count === 1 ? '' : 's'}?`}
       body={`Each ${lane.replace(/_/g, ' ')} job on this page runs again from the start, which diagnoses its report again. Fix the cause of the failure first, or they will fail again.`}
       confirmLabel={`Retry ${count}`}

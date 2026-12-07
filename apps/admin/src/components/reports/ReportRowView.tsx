@@ -343,7 +343,7 @@ function ReportRowViewInner({
             ) : closedAction ? (
               // A fixed or dismissed report has nothing left to triage: a red
               // "Triage →" there read as an alarm on finished work.
-              <Btn
+              <Btn kind="open"
                 to={detailPath}
                 variant="ghost"
                 leadingIcon={<IntentDot intent={closedAction.intent} />}
@@ -357,7 +357,7 @@ function ReportRowViewInner({
             ) : (
               // Every row's action is the same quiet button; the dot carries the intent's hue
               // (Triage amber, Fix red; lib/actionIntent.ts) without a filled block per row (ADR 0081).
-              <Btn
+              <Btn kind="open"
                 to={detailPath}
                 variant="ghost"
                 leadingIcon={<IntentDot intent={reportRowIntent(row.status)} />}

@@ -1297,7 +1297,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/lessons.ts"
     },
@@ -1308,7 +1308,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/lessons.ts"
     },
@@ -1572,10 +1572,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/portfolio.ts"
     },
@@ -1597,10 +1594,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/portfolio.ts"
     },
@@ -2128,10 +2122,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2142,10 +2133,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2156,10 +2144,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2170,10 +2155,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2184,10 +2166,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2198,10 +2177,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2212,10 +2188,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2226,10 +2199,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2240,10 +2210,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2254,10 +2221,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2279,7 +2243,7 @@
       "status": "contract",
       "operationId": "getFixAgent",
       "servedBy": [
-        "api-more"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/fix-agent.ts"
     },
@@ -2290,7 +2254,7 @@
       "status": "contract",
       "operationId": "setFixAgent",
       "servedBy": [
-        "api-more"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/fix-agent.ts"
     },
@@ -2411,10 +2375,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2469,10 +2430,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2483,10 +2441,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -2497,10 +2452,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -3964,10 +3916,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-ext",
-        "api-loop",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
     },
@@ -4749,8 +4698,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-loop"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/erase-subject.ts"
     },
@@ -4794,8 +4742,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-loop"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/erase-subject.ts"
     },
@@ -4993,7 +4940,7 @@
       "status": "contract",
       "operationId": "syncListLessons",
       "servedBy": [
-        "api-more"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/lessons.ts"
     },

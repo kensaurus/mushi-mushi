@@ -35,7 +35,7 @@ function workerKeyApps(
 }
 
 export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
-  const { data: allPayload } = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects')
+  const { data: allPayload } = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects?view=switcher')
   const projects = useMemo(() => workerKeyApps(pageProjects, allPayload?.projects), [pageProjects, allPayload])
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(pageProjects.length === 1 ? [pageProjects[0]!.id] : []))
   const [label, setLabel] = useState('')
@@ -112,7 +112,7 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
             ))}
           </SelectField>
         </div>
-        <Btn size="sm" variant="primary" loading={busy} disabled={chosen.size === 0} onClick={() => void submit()} data-testid="worker-key-create">
+        <Btn kind="save" glyph="plus" size="sm" variant="primary" loading={busy} disabled={chosen.size === 0} onClick={() => void submit()} data-testid="worker-key-create">
           Create worker key
         </Btn>
       </div>

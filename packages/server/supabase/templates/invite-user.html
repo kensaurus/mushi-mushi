@@ -25,10 +25,11 @@
 
 <!-- Heading + body copy. Branches by reminder window so the inbox
      framing matches the actual cadence (first send / day-3 nudge /
-     day-6 final). The outer guard `{{ if .Data.reminder }}` lets
+     day-6 final). The outer "if .Data.reminder" guard lets
      the template degrade safely when `.Data.reminder` is absent —
-     a vanilla `{{ if eq .Data.reminder 1.0 }}` would explode
-     because `eq` cannot compare a missing field to a float. -->
+     a vanilla "if eq .Data.reminder 1.0" would explode
+     because `eq` cannot compare a missing field to a float.
+     No template braces in comments: Go parses them there too. -->
 <tr><td style="padding:28px 32px 0 32px;">
 {{ if .Data.reminder }}{{ if eq .Data.reminder 2.0 }}
 <h1 style="margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-0.4px;color:#0b1220;">Your invite to {{ .Data.org_name }} is about to expire.</h1>

@@ -11,7 +11,7 @@ description: Explicit enumeration of Mushi Mushi's privacy boundaries, the gaps 
 
 This page is the single-source citation for the privacy claims made on the Mushi Mushi landing page. It enumerates exactly what Mushi Mushi promises, which controls enforce each promise, and which gaps have been closed or documented as follow-ups.
 
-  **Short version:** Your reports are RLS-isolated per project. Screenshots are behind signed URLs in a private bucket. Common PII patterns are scrubbed before writing to Postgres and before the diagnosis models see a report. Code snippets reach a model only for diagnosis and fixes, and cloud coding agents work in your repo under your own account. With BYOK, model calls run on your provider account instead of ours.
+  **Short version:** Your reports are RLS-isolated per project. Screenshots sit in a private bucket and open through links that work for an hour. Common PII patterns are scrubbed before writing to Postgres and before the diagnosis models see a report. Code snippets reach a model only for diagnosis and fixes, and cloud coding agents work in your repo under your own account. With BYOK, model calls run on your provider account instead of ours.
 
 ---
 
@@ -33,11 +33,13 @@ This page is the single-source citation for the privacy claims made on the Mushi
 
 **Gap not yet closed:** `performance_metrics` and `selected_element` JSONB columns are not yet scrubbed — these fields are unlikely to contain PII but are not covered by the current scrubber. Filed as a follow-up.
 
-### 3. Screenshots are behind signed, time-limited URLs
+### 3. Screenshots are behind short-lived signed links
 
-**Control (Wave 5 Gap B):** The default `SupabaseStorageAdapter` uses `createSignedUrl()` instead of `getPublicUrl()`, and the `screenshots` bucket is private (`public = false`). The stored URL is a signed URL, so flipping the bucket to public later would not turn old URLs into public links. Its lifetime is long (about 7 years) so screenshots keep rendering in the console for as long as the report is kept; treat a stored screenshot URL as a secret.
+**Control:** Screenshots and session replays go to the private `screenshots` bucket (`public = false`), which only the server can read. Mushi Mushi stores the file's path, never a link. Each time a report is opened, by a person in the console, an MCP client or an API key, the server checks access first and then signs a link that works for at most one hour. Once a person leaves the team, the links they were given stop working within the hour. Links made before this change, which lasted years, stopped working within a minute of every stored screenshot moving to a new path.
 
-**BYO storage:** S3/R2/GCS/MinIO adapters use SigV4-presigned GET URLs with TTL from `project_storage_settings.signed_url_ttl_secs` (default 3600s, max 604800s).
+**What leaves Mushi Mushi:** Slack cards say a report has a screenshot and link to the report in the console; they carry no picture. The image check sends the model provider the image itself, not a link. Fix and skill packets say a screenshot exists without linking to it. Deleting a report, erasing a person or deleting a project deletes the file first, and a deleted file's link stops working within a minute (the storage CDN can serve a copy someone opened just before for up to 60 seconds); a copy already saved in someone's browser is outside our reach.
+
+**BYO storage:** S3, R2, GCS and MinIO sign screenshot and replay links the same way, for one hour. Other files follow `project_storage_settings.signed_url_ttl_secs`.
 
 ---
 
@@ -61,10 +63,6 @@ There are two fix paths, and they treat code differently:
 - **Cloud coding agents** (Cursor, GitHub's agent) work directly in your repository under your own key or account, the same as when you run them yourself. Mushi Mushi sends them the report and its diagnosis.
 
 ---
-
-## Screenshot URL host validation
-
-**Control (Wave 5 Gap G):** `screenshot_url` values are validated at ingest time (`validateScreenshotUrlIngest()` in `api/helpers.ts`). Invalid URLs, non-HTTPS schemes, private/metadata hosts (RFC1918, `169.254.*`, `.local`, `.internal`), and hosts outside the allowlist are rejected and stored as `NULL`. The ingest allowlist defaults to `*.supabase.co`, `*.supabase.in`, `*.supabase.red` — extensible via `MUSHI_SCREENSHOT_HOST_ALLOWLIST`.
 
 ---
 

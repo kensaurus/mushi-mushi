@@ -85,7 +85,7 @@ export function FulfilledTicketsPicker({
               {selectedIds.length} selected
             </SignalChip>
           )}
-          <Btn size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)}>
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)}>
             {expanded ? 'Collapse' : 'Choose tickets'}
           </Btn>
         </div>

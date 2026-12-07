@@ -35,7 +35,9 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
     c.set('userId', state.userId)
     c.set('userEmail', 'owner@example.com')
-    await next()
+    // As jwtAuth runs a console read: access is read afresh, once per request.
+    const { runAsConsoleRead } = await import('../../supabase/functions/_shared/request-access-scope.ts')
+    await runAsConsoleRead(state.userId, next)
   }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, requireAuth: pass }
 })
@@ -86,7 +88,6 @@ beforeAll(async () => {
     import('../../supabase/functions/api/routes/evolution.ts'),
     import('../../supabase/functions/api/routes/workspace-nav-meta.ts'),
   ])
-  clearNavMetaCache = nav.clearNavMetaCache
   app = new Hono()
   for (const mod of [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, billing, evolution, nav]) {
     for (const [name, register] of Object.entries(mod)) {
@@ -103,6 +104,7 @@ beforeAll(async () => {
 function liveRpc(fn: string, args: Record<string, unknown>): unknown {
   const ids = (args.p_project_ids as string[] | undefined) ?? []
   if (fn === 'mushi_accessible_project_ids') return access
+  if (fn === 'project_access_role') return access.includes(args.p_project_id as string) ? 'member' : null
   if (fn === 'console_project_counts') {
     return ids.map((pid) => ({ project_id: pid, report_count: 0, fix_count: 0, merged_fix_count: 0, indexed_file_count: 0 }))
   }
@@ -113,14 +115,12 @@ function liveRpc(fn: string, args: Record<string, unknown>): unknown {
   return null
 }
 
-let clearNavMetaCache: () => void = () => {}
 let access = [P1, P2]
 let rpcMode: 'live' | 'none' = 'live'
 
 beforeEach(() => {
   rpcMode = 'live'
   access = [P1, P2]
-  clearNavMetaCache()
   db = makeFakeDb(seed(), {
     rpc: (fn, args) => (rpcMode === 'live' ? liveRpc(fn, args) : fn === 'mushi_accessible_project_ids' ? access : null),
   })
@@ -145,18 +145,19 @@ async function readsFor(path: string, headers: Record<string, string> = HEADERS)
  */
 async function warmReadsFor(path: string, headers: Record<string, string> = HEADERS) {
   await readsFor(path, headers)
-  clearNavMetaCache()
   return readsFor(path, headers)
 }
 
 /** Each shell read with the headers its scope takes (SHELL_READS in workspace-nav-meta.ts). */
 const PARTS: Array<{ name: keyof typeof SHELL_READS; path: string; headers: Record<string, string> }> = [
   { name: 'org', path: '/v1/org', headers: { Authorization: 'Bearer t' } },
-  { name: 'projects', path: '/v1/admin/projects', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
+  // The shell asks for the switcher's view (useProjectSnapshots); the Projects page reads the full list.
+  { name: 'projects', path: '/v1/admin/projects?view=switcher', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
   { name: 'setup', path: '/v1/admin/setup', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
   { name: 'entitlements', path: '/v1/admin/entitlements', headers: HEADERS },
   { name: 'privacy', path: `/v1/admin/privacy-status?project_id=${P1}`, headers: HEADERS },
-  { name: 'billing', path: '/v1/admin/billing', headers: HEADERS },
+  // The plan badge's view (useActivePlan); the Billing page reads the full answer.
+  { name: 'billing', path: '/v1/admin/billing?view=plan', headers: HEADERS },
 ]
 const shellUrl = (paths: string[]) => `/v1/admin/workspace/shell?${new URLSearchParams(paths.map((p) => ['get', p]))}`
 const SHELL_URL = shellUrl(PARTS.map((p) => p.path))
@@ -182,9 +183,9 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     rpcMode = 'none'
     const [projects, setup] = [await warmReadsFor(PARTS[1].path, PARTS[1].headers), await warmReadsFor(PARTS[2].path, PARTS[2].headers)]
     expect([projects.status, setup.status]).toEqual([200, 200])
-    // Per-project head counts and latest-report reads (2 apps here): 12 more on /projects, at least
-    // 7 more on /setup.
-    expect(projects.raw).toBe(SHELL_READS.projects + 12)
+    // Per-project latest-report reads (2 apps here): 4 more on the switcher view (it counts nothing),
+    // at least 7 more on /setup.
+    expect(projects.raw).toBe(SHELL_READS.projects + 4)
     expect(setup.raw).toBeGreaterThanOrEqual(SHELL_READS.setup + 7)
   })
 
@@ -197,10 +198,17 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     expect((JSON.parse(nav.text) as { data: { failedSlices: unknown[] } }).data.failedSlices).toEqual([])
     const measured = { batch: batch.coalesced, navMeta: nav.coalesced, activity: activity.raw }
     const shell = measured.batch + measured.navMeta + measured.activity
-    // A ratchet: lower these with further cuts; never raise them to pass. The goal (<= 60, shell +
-    // page) is recorded, not asserted, until it is met.
-    expect({ ...measured, shell, withHome: shell + HOME_READS }).toEqual(NAVIGATION)
+    const withHome = shell + HOME_READS
+    // Within 60 s the console reuses the shell batch and the sidebar counts across page loads
+    // (apps/admin lib/supabase.ts SHELL_READ_TTL_MS; apiFetchShellAcrossLoads.test.ts): a second
+    // navigation re-reads only the activity feed and its page.
+    const secondWithin60s = measured.activity + HOME_READS
+    // Nothing on Home loads after the first screen yet, so the cold first screen is the cold total.
+    const counts = { ...measured, shell, withHome, coldFirstScreen: withHome, coldTotal: withHome, secondWithin60s }
+    // A ratchet: lower these with further cuts; never raise them to pass (lead 2026-12-07).
+    expect(counts).toEqual(NAVIGATION)
     expect(READ_BUDGET_GOAL).toBe(60)
+    expect(counts.secondWithin60s).toBeLessThanOrEqual(READ_BUDGET_GOAL)
     // Sent one by one, the same six reads cost more.
     expect(batch.coalesced).toBeLessThan(batch.raw)
   })
@@ -212,6 +220,112 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     expect(counts(lean.text)).toEqual(counts(full.text))
     expect(full.coalesced - lean.coalesced).toBeGreaterThanOrEqual(13)
   })
+})
+
+describe('the plan badge reads only the plan (MB-089)', () => {
+  /** What useActivePlan reads off each app (PlanBadge, the sidebar plan pill). */
+  const SHOWN = ['project_id', 'tier', 'usage', 'limit_reports', 'usage_pct', 'over_quota', 'limit_diagnoses', 'diagnoses_used', 'diagnoses_usage_pct', 'billing_mode']
+  const rowsOf = (text: string) => (JSON.parse(text) as { data: { projects: Array<Record<string, unknown>> } }).data.projects
+  const shown = (rows: Array<Record<string, unknown>>) =>
+    rows.map((r) => ({ ...Object.fromEntries(SHOWN.map((k) => [k, r[k]])), status: (r.subscription as { status?: string } | null)?.status ?? null, cancel: (r.subscription as { cancel_at_period_end?: boolean } | null)?.cancel_at_period_end ?? null }))
+
+  for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    it(`${role}: the plan view has the same plan, usage and quota as the full billing answer, for fewer reads`, async () => {
+      ;(db.tables.organization_members as Array<{ role: string }>)[0].role = role
+      const full = await warmReadsFor('/v1/admin/billing')
+      const slim = await warmReadsFor('/v1/admin/billing?view=plan')
+      expect([full.status, slim.status]).toEqual([200, 200])
+      expect(shown(rowsOf(slim.text))).toEqual(shown(rowsOf(full.text)))
+      expect(slim.raw).toBeLessThanOrEqual(full.raw - 4)
+    })
+  }
+})
+
+describe('the app switcher reads only what the shell shows (MB-089)', () => {
+  /** What the shell reads off a project row (useProjectSnapshots: Layout, ProjectSwitcher, projectSdkFromSnapshot, faviconSourceFromProject). */
+  const SHOWN = ['id', 'name', 'slug', 'icon_url', 'last_report_at', 'open_critical', 'sdk_package', 'sdk_version', 'sdk_latest_version', 'sdk_deprecation_message', 'sdk_status', 'primary_repo', 'api_keys']
+  const rowsOf = (text: string) => (JSON.parse(text) as { data: { projects: Array<Record<string, unknown>> } }).data.projects
+  const shown = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(SHOWN.map((k) => [k, r[k]])))
+  const ORG_HEADERS = { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O }
+
+  for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    it(`${role}: the switcher view has the same shown fields as the full list, for fewer reads`, async () => {
+      ;(db.tables.organization_members as Array<{ role: string }>)[0].role = role
+      const full = await warmReadsFor('/v1/admin/projects', ORG_HEADERS)
+      const slim = await warmReadsFor('/v1/admin/projects?view=switcher', ORG_HEADERS)
+      expect([full.status, slim.status]).toEqual([200, 200])
+      expect(shown(rowsOf(slim.text))).toEqual(shown(rowsOf(full.text)))
+      expect(slim.raw).toBeLessThanOrEqual(full.raw - 10)
+    })
+  }
+
+  it('a person with no access gets no apps', async () => {
+    access = []
+    db.tables.organization_members = []
+    db.tables.project_members = []
+    for (const p of db.tables.projects as Array<{ owner_id: string }>) p.owner_id = 'someone-else'
+    expect(rowsOf((await warmReadsFor('/v1/admin/projects?view=switcher', ORG_HEADERS)).text)).toEqual([])
+  })
+})
+
+describe('the sidebar badges read only their numbers (MB-089)', () => {
+  type Slices = Record<'dashboard' | 'fixes' | 'settings', Record<string, unknown>>
+  const navOf = (text: string) => (JSON.parse(text) as { data: { slices: Slices; timingsMs: Record<string, number>; failedSlices: unknown[] } }).data
+  /** What each badge reads (extendedNavMeta.ts dashboardNavBadge, fixesStatsNavBadge, settingsNavBadge; useNavCounts healthIssues). */
+  const badgeFields = (s: Slices) => ({
+    dashboard: { openBacklog: s.dashboard.openBacklog, integrationIssues: s.dashboard.integrationIssues, backlogFirst: s.dashboard.topPriority === 'backlog' },
+    fixes: { failed: s.fixes.failed, inProgress: s.fixes.inProgress, specWarnings: s.fixes.specWarnings },
+    settings: Object.fromEntries(['byokKeysFailing', 'byokKeysNeedingAction', 'byokKeysUntested', 'byokKeysExpiring', 'byokKeysConfigured', 'slackConfigured', 'githubRepoConfigured'].map((k) => [k, s.settings[k]])),
+  })
+
+  for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    for (const setupDone of [false, true]) {
+      it(`${role}, setup ${setupDone ? 'done' : 'not done'}: count-only reads give the same badges as the full stats`, async () => {
+        ;(db.tables.organization_members as Array<{ role: string }>)[0].role = role
+        if (setupDone) (db.tables.project_api_keys as Array<Record<string, unknown>>)[0].last_seen_at = '2026-12-06T00:00:00Z'
+        const lean = navOf((await warmReadsFor(NAV_META_URL)).text)
+        const full = navOf((await warmReadsFor(NAV_META_URL.replace('%2Csidebar', ''))).text)
+        expect([lean.failedSlices, full.failedSlices]).toEqual([[], []])
+        expect(badgeFields(lean.slices)).toEqual(badgeFields(full.slices))
+        expect(Object.keys(lean.timingsMs).filter((p) => /\/(dashboard|fixes|settings)\/stats/.test(p)).sort()).toEqual([
+          '/v1/admin/dashboard/stats?counts=1', '/v1/admin/fixes/stats?counts=1', '/v1/admin/settings/stats?counts=1',
+        ])
+      })
+    }
+  }
+
+  it('a person with no access to the app gets no numbers', async () => {
+    access = []
+    db.tables.organization_members = []
+    db.tables.project_members = []
+    for (const p of db.tables.projects as Array<{ owner_id: string }>) p.owner_id = 'someone-else'
+    const lean = navOf((await warmReadsFor(NAV_META_URL)).text)
+    expect([lean.slices.dashboard?.openBacklog ?? 0, lean.slices.fixes?.failed ?? 0, lean.slices.settings?.byokKeysConfigured ?? 0]).toEqual([0, 0, 0])
+  })
+})
+
+// Lead 2026-12-07: the 60 s reuse is in the browser only. A member removed from the team gets nothing
+// from the server on the very next request, with every per-worker cache warm from the one before.
+describe('a member removed from the team', () => {
+  for (const [name, path] of [...PARTS.map((p) => [p.name, p.path]), ['full project list', '/v1/admin/projects'], ['full billing', '/v1/admin/billing'], ['shell batch', SHELL_URL], ['sidebar counts', NAV_META_URL], ['activity', ACTIVITY_URL]]) {
+    it(`${name}: nothing of the team's on the next request`, async () => {
+      for (const p of db.tables.projects as Array<{ owner_id: string }>) p.owner_id = 'someone-else'
+      db.tables.project_members = []
+      const part = PARTS.find((p) => p.path === path)
+      await readsFor(path, part?.headers)
+      const before = await readsFor(path, part?.headers)
+      expect(before.status).toBe(200)
+      access = []
+      db.tables.organization_members = []
+      const after = await readsFor(path, part?.headers)
+      for (const theirs of [P1, P2, '"Web"', '"Mobile"', '"Acme"']) expect(after.text.replaceAll(`project_id=${P1}`, ''), theirs).not.toContain(theirs)
+      if (path === NAV_META_URL) {
+        const { counts, slices } = (JSON.parse(after.text) as { data: { counts: Record<string, unknown>; slices: Record<string, Record<string, unknown> | null> } }).data
+        const numbers = [...Object.values(counts), ...Object.values(slices).flatMap((x) => Object.values(x ?? {}))].filter((n) => typeof n === 'number')
+        expect(numbers.filter((n) => n !== 0)).toEqual([])
+      }
+    })
+  }
 })
 
 describe('GET /v1/admin/workspace/shell', () => {
@@ -232,7 +346,7 @@ describe('GET /v1/admin/workspace/shell', () => {
   it('checks access once, on every call: a removed member gets no project on the next one', async () => {
     const rpc = vi.spyOn(db, 'rpc')
     const projectsOf = (text: string) =>
-      (linesOf(text).find((l) => l.path === '/v1/admin/projects')!.body!.data as { projects: unknown[] }).projects
+      (linesOf(text).find((l) => l.path === PARTS[1].path)!.body!.data as { projects: unknown[] }).projects
     expect(projectsOf((await readsFor(SHELL_URL)).text)).toHaveLength(2)
     expect(rpc.mock.calls.filter(([fn]) => fn === 'mushi_accessible_project_ids').length).toBeLessThanOrEqual(2)
     access = []

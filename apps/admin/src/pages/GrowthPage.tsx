@@ -216,7 +216,7 @@ export function GrowthPage() {
         }
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-        <Btn size="sm" variant="ghost" onClick={reload} loading={isValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
           Refresh
         </Btn>
       </PageHeaderBar>
@@ -317,7 +317,7 @@ export function GrowthPage() {
             }
             action={
               source !== ALL_SOURCES ? (
-                <Btn size="sm" variant="ghost" onClick={() => setSource(ALL_SOURCES)}>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setSource(ALL_SOURCES)}>
                   Show all sources
                 </Btn>
               ) : undefined

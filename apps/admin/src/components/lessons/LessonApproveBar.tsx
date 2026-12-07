@@ -63,11 +63,11 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
             />
             <span className="whitespace-nowrap">{chosen.length > 0 ? `${chosen.length} of ${n} selected` : `${n} waiting for approval`}</span>
           </label>
-          <Btn size="sm" loading={busy} disabled={busy} onClick={() => setAsking(ids)} data-testid="lessons-approve-many">
+          <Btn kind="save" size="sm" loading={busy} disabled={busy} onClick={() => setAsking(ids)} data-testid="lessons-approve-many">
             {label}
           </Btn>
           {onReject && (
-            <Btn
+            <Btn kind="destructive" glyph="stop"
               size="sm"
               variant="ghost"
               disabled={busy}
@@ -96,7 +96,7 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
         </Callout>
       )}
       {asking && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={`Approve ${asking.length} lesson${asking.length === 1 ? '' : 's'}`}
           body="Agents read approved lessons as advice when they diagnose and fix reports. A lesson whose text changes later waits for approval again."
           confirmLabel={`Approve ${asking.length}`}
@@ -109,7 +109,7 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
         />
       )}
       {rejecting && onReject && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Reject ${rejecting.length} lesson${rejecting.length === 1 ? '' : 's'}?`}
           body="Agents never read a rejected lesson. Each moves to Retired, where you can restore it."
           confirmLabel={`Reject ${rejecting.length}`}

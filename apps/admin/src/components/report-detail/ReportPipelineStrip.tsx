@@ -155,7 +155,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
                 {button.label}
               </a>
             ) : button ? (
-              <Btn
+              <Btn kind={button.kind === 'triage' ? 'run' : 'fix'}
                 size="sm"
                 variant="primary"
                 loading={busy}

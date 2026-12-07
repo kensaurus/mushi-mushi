@@ -435,7 +435,7 @@ function SkillDetailPanel({
           ) : null}
         </div>
         {!embedded ? (
-          <Btn
+          <Btn kind="quiet"
             type="button"
             variant="ghost"
             size="sm"
@@ -509,7 +509,7 @@ function SkillDetailPanel({
             ) : null}
           </HelpBanner>
         ) : null}
-        <Btn
+        <Btn kind="run"
           type="button"
           variant="primary"
           size="sm"
@@ -817,7 +817,7 @@ function CatalogTab({
                     ))}
                   </div>
                   {catSkills.length > shown.length ? (
-                    <Btn
+                    <Btn kind="open" glyph="down"
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -1049,7 +1049,7 @@ function PipelinesTab({
   return (
     <div className="flex flex-col lg:flex-row gap-4 min-w-0">
       {cancelTarget ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Cancel the ${skillName(cancelTarget.root_skill_slug, skillTitleMap)} pipeline?`}
           body={pipelineCancelBody(cancelTarget.mode)}
           confirmLabel="Cancel pipeline"
@@ -1079,10 +1079,10 @@ function PipelinesTab({
               No pipeline runs on this app. Pick a skill in the catalog, then pick the bug by its title.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
-              <Btn type="button" variant="primary" size="sm" onClick={onGoToCatalog}>
+              <Btn kind="open" type="button" variant="primary" size="sm" onClick={onGoToCatalog}>
                 Browse Catalog →
               </Btn>
-              <Btn to="/reports" size="sm" variant="ghost">Open Reports</Btn>
+              <Btn kind="open" to="/reports" size="sm" variant="ghost">Open Reports</Btn>
             </div>
           </div>
         ) : (
@@ -1119,24 +1119,22 @@ function PipelinesTab({
                 {loadingRunId === run.id && <span className="text-2xs text-fg-muted animate-pulse">Loading…</span>}
               </Btn>
               <div className="flex flex-col gap-1 flex-shrink-0">
-                <Btn
+                <Btn kind="open"
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => onOpenSkill(run.root_skill_slug)}
-                  className="text-brand"
                   title="Open skill in catalog"
                 >
                   Skill
                 </Btn>
                 {['pending', 'running'].includes(run.status) && (
-                  <Btn
+                  <Btn kind="destructive" glyph="stop"
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => requestCancel(run.id)}
                     disabled={abortingId === run.id}
-                    className="text-fg-muted hover:text-danger"
                     title="Cancel pipeline run"
                   >
                     {abortingId === run.id ? '…' : 'Cancel'}
@@ -1289,25 +1287,24 @@ function RunDetail({
         </div>
         <div className="flex gap-1">
           {run.context_packet ? (
-            <Btn type="button" variant="ghost" size="sm" onClick={copyPacket} disabled={copying} title="Copy run packet for local Cursor agent">
+            <Btn kind="bring" glyph="copy" type="button" variant="ghost" size="sm" onClick={copyPacket} disabled={copying} title="Copy run packet for local Cursor agent">
               {copying ? 'Copied!' : 'Copy packet'}
             </Btn>
           ) : null}
           {['pending', 'running'].includes(run.status) ? (
-            <Btn
+            <Btn kind="destructive" glyph="stop"
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => onAbort(run.id)}
               disabled={aborting}
-              className="text-danger"
               title="Cancel pipeline run"
             >
               {aborting ? '…' : 'Cancel'}
             </Btn>
           ) : null}
           {!embedded ? (
-            <Btn type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close">✕</Btn>
+            <Btn kind="quiet" type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close">✕</Btn>
           ) : null}
         </div>
       </div>
@@ -1378,7 +1375,7 @@ function RunDetail({
               : 'is waiting for you. When your local agent finishes it, mark the result here.'}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            <Btn
+            <Btn kind="save"
               type="button"
               size="sm"
               variant="primary"
@@ -1387,7 +1384,7 @@ function RunDetail({
             >
               Mark done
             </Btn>
-            <Btn
+            <Btn kind="save"
               type="button"
               size="sm"
               variant="ghost"
@@ -1396,11 +1393,10 @@ function RunDetail({
             >
               Skip step
             </Btn>
-            <Btn
+            <Btn kind="save" glyph="cross"
               type="button"
               size="sm"
               variant="ghost"
-              className="text-danger"
               disabled={checkingIn}
               onClick={() => onCheckin(run.id, checkinTarget.step_index, 'failed')}
             >
@@ -1560,7 +1556,7 @@ function SourcesTab({
   return (
     <div className="flex flex-col gap-4 min-w-0">
       {removeTarget ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove ${removeTarget.repo_slug}?`}
           body={`Mushi Mushi stops syncing this repo and takes its ${removeTarget.catalog_count ?? 0} skills out of the catalog. Pipeline runs that already used them keep their history. You can add the repo again later.`}
           confirmLabel="Remove source"
@@ -1603,7 +1599,7 @@ function SourcesTab({
                 onChange={(e) => setRef(e.target.value)}
               />
             </div>
-            <Btn type="button" variant="primary" size="md" className="shrink-0 self-end whitespace-nowrap" onClick={addSource} disabled={adding || !repoSlug}>
+            <Btn kind="save" glyph="plus" type="button" variant="primary" size="md" className="shrink-0 self-end whitespace-nowrap" onClick={addSource} disabled={adding || !repoSlug}>
               {adding ? 'Adding…' : 'Add source'}
             </Btn>
           </div>
@@ -1646,7 +1642,7 @@ function SourcesTab({
             </div>
             {/* One row of borderless actions (owner 2026-12-06), not a stack of boxes. */}
             <div className="flex flex-wrap items-center gap-1 flex-shrink-0" data-testid="skill-source-actions">
-              <Btn
+              <Btn kind="bring" glyph="refresh"
                 type="button"
                 variant="invisible"
                 size="sm"
@@ -1655,24 +1651,22 @@ function SourcesTab({
               >
                 {syncingId === src.id ? 'Syncing…' : 'Sync now'}
               </Btn>
-              <Btn
+              <Btn kind="bring" glyph="refresh"
                 type="button"
                 variant="invisible"
                 size="sm"
                 onClick={() => syncSource(src.id, true)}
                 disabled={syncingId === src.id || forceSyncingId === src.id}
-                className="text-brand"
                 title="Re-fetch every SKILL.md even if unchanged"
               >
                 {forceSyncingId === src.id ? 'Re-syncing…' : 'Full re-sync'}
               </Btn>
-              <Btn
+              <Btn kind="destructive"
                 type="button"
                 variant="invisible"
                 size="sm"
                 onClick={() => setRemoveTarget(src)}
                 disabled={removing || syncingId === src.id || forceSyncingId === src.id}
-                className="text-fg-muted hover:text-danger"
                 title="Stop syncing this repo and take its skills out of the catalog"
               >
                 Remove
@@ -1761,7 +1755,7 @@ function EmptySearchResults({ query, onClear }: { query: string; onClear: () => 
       <p className="text-xs text-fg-muted max-w-sm">
         Try a shorter term, a category like &ldquo;audit&rdquo;, or the skill slug (e.g. workflow-fix-and-ship).
       </p>
-      <Btn type="button" variant="ghost" size="sm" onClick={onClear}>
+      <Btn kind="open" glyph="none" type="button" variant="ghost" size="sm" onClick={onClear}>
         Clear search
       </Btn>
     </div>
@@ -1776,7 +1770,7 @@ function EmptySkills({ onGoToSources }: { onGoToSources: () => void }) {
         Add a GitHub source and sync it to load skills.{' '}
         <code className="font-mono text-brand">{DEFAULT_SKILL_SOURCE}</code> is a good first one.
       </p>
-      <Btn type="button" variant="primary" size="sm" onClick={onGoToSources}>
+      <Btn kind="open" type="button" variant="primary" size="sm" onClick={onGoToSources}>
         Go to Sources
       </Btn>
     </div>

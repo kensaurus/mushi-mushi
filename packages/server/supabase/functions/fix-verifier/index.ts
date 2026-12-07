@@ -626,7 +626,7 @@ export async function verifyOne(ctx: RunContext, candidate: Candidate): Promise<
     ])
     let report: Record<string, unknown> | null = null
     if (attempt.report_id) {
-      const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).maybeSingle()
+      const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).is('restricted_at', null).maybeSingle()
       report = reportForModel((data as Record<string, unknown> | null) ?? null)
     }
     const files: PrFile[] = (listed?.files ?? []).map((f) => ({ ...f, previous_filename: f.previousFilename ?? null }))

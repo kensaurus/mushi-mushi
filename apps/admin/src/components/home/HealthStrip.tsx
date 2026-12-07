@@ -159,7 +159,7 @@ function HealthTile({
           <LiveSiteChoice projectId={projectId} noLiveSite={s.liveSite === 'suggest'} label={s.liveSite === 'suggest' ? 'No live site' : 'It has a live site'} onChanged={onChanged} />
         ) : null}
         {s.connect && (
-          <Btn size="sm" variant="link" to={homeConnectHref(s.connect)}>
+          <Btn kind="open" size="sm" variant="link" to={homeConnectHref(s.connect)}>
             {s.connect.label}
           </Btn>
         )}
@@ -176,7 +176,7 @@ function LiveSiteChoice({ projectId, noLiveSite, label, onChanged }: { projectId
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   return (
-    <Btn
+    <Btn kind="save"
       size="sm"
       variant="link"
       loading={busy}

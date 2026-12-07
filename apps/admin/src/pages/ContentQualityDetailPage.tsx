@@ -295,7 +295,7 @@ export function ContentQualityDetailPage() {
         >
           <div className="flex items-center gap-2 shrink-0">
             {canRegen && (
-              <Btn
+              <Btn kind="send"
                 variant="primary"
                 size="sm"
                 loading={regenerating}
@@ -306,19 +306,19 @@ export function ContentQualityDetailPage() {
               </Btn>
             )}
             {issue.status === 'open' && canEditProject && (
-              <Btn variant="ghost" size="sm" onClick={() => void handleResolve('resolved')} disabled={updating}
+              <Btn kind="save" variant="ghost" size="sm" onClick={() => void handleResolve('resolved')} disabled={updating}
                 title="Mark as manually resolved — the content was fixed or is acceptable.">
                 Resolve
               </Btn>
             )}
             {issue.status === 'open' && canEditProject && (
-              <Btn variant="ghost" size="sm" onClick={() => setConfirmDismiss(true)} disabled={updating}
+              <Btn kind="quiet" variant="ghost" size="sm" onClick={() => setConfirmDismiss(true)} disabled={updating}
                 title="Dismiss — this issue doesn't need action.">
                 Dismiss
               </Btn>
             )}
             {(issue.status === 'resolved' || issue.status === 'dismissed') && canEditProject && (
-              <Btn variant="ghost" size="sm" onClick={() => void handleResolve('open')} loading={updating}
+              <Btn kind="save" glyph="undo" variant="ghost" size="sm" onClick={() => void handleResolve('open')} loading={updating}
                 title="Put this issue back in the Open list.">
                 Reopen
               </Btn>
@@ -342,7 +342,7 @@ export function ContentQualityDetailPage() {
       </div>
 
       {confirmDismiss && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title="Dismiss this issue?"
           body="It leaves the Open list and no regeneration runs. You can reopen it later from this page."
           confirmLabel="Dismiss"

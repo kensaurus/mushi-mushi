@@ -79,10 +79,19 @@ describe('prReference', () => {
     expect(prReference('Release', 'See #1214 for context.', 1214)).toBeNull()
   })
 
-  it('"Supersedes / Replaces / Reverts / Closes #N" means replaced, never listed', () => {
+  it('"Supersedes / Replaces / Reverts #N" means replaced, never listed', () => {
     expect(prReference('fix: new approach (#1220)', 'Supersedes #1214.', 1214)).toBe('replaced')
     expect(prReference('Release (#1214)', 'Replaces #1214 with a smaller change.', 1214)).toBe('replaced')
-    expect(prReference('Release', 'Closes #1214', 1214)).toBe('replaced')
+    expect(prReference('Release', 'Reverts #1214', 1214)).toBe('replaced')
+    expect(prReference('Release', 'Supersedes and closes #1214', 1214)).toBe('replaced')
+  })
+
+  // 2026-12-07 (R11): a batch PR said "Closes #1348" and carried all 11 of its lines. "Closes" was
+  // read as "replaced", so the fix's report stayed in Fixing.
+  it('"Closes #N" alone is its own answer: neither replaced nor listed', () => {
+    expect(prReference('Release', 'Closes #1214', 1214)).toBe('closed')
+    expect(prReference('Release (#1214)', 'Closes #1214', 1214)).toBe('closed')
+    expect(prReference('Release', '- closed #1214 after folding', 1214)).toBe('closed')
   })
 
   it('knows a release by its title or branch', () => {
@@ -129,6 +138,16 @@ describe('findShippingRelease', () => {
     const rel = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(FIX_LINES) }])
     const m = findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ title: 'fix(repo): smaller clean-up copy (#1220)', body: 'Supersedes #1214.', commitShas: [], addedLines: rel })])
     expect(m).toBeNull()
+  })
+
+  it('#1348: "Closes #N" with 90%+ of its lines (or its commit) ships; with less it does not', () => {
+    const all = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(FIX_LINES) }])
+    const most = addedLinesByFile([{ filename: 'apps/admin/src/lib/repoCleanup.ts', patch: patch(FIX_LINES.slice(0, 4)) }])
+    const closes = { title: 'release(console): batch (#1350)', body: 'Closes #1214', commitShas: [] as string[] }
+    expect(findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ ...closes, addedLines: all })])).toMatchObject({ evidence: 'content', overlap: 1 })
+    // 80%: enough when listed, not when the release only says it closes the PR.
+    expect(findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ ...closes, addedLines: most })])).toBeNull()
+    expect(findShippingRelease(FIX, [release({ ...closes, commitShas: [FIX_SHA] })])).toMatchObject({ evidence: 'commit' })
   })
 
   it('a revert never counts, nor a PR merged before the fix existed, nor another base branch', () => {

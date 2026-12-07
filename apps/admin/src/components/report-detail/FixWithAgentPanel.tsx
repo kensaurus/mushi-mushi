@@ -33,7 +33,6 @@ import { reportHasCodeLocation } from '../../lib/reportCodeLocation'
 import { getMcpClient } from '@mushi-mushi/mcp/clients'
 import { Card } from '../../components/ui'
 import { Btn } from '../ui'
-import { IconCopy, IconExternalLink } from '../icons'
 import { useToast } from '../../lib/toast'
 import { trackSelf } from '../../lib/track'
 import { RESOLVED_EXTERNAL_API_URL, RESOLVED_MCP_HTTP_URL } from '../../lib/env'
@@ -133,11 +132,11 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
       <div role="group" aria-label="Ways to fix it" className="mt-2 flex flex-wrap items-center gap-2">
         {/* With no stack trace or file the triage bar leads with "Not a code
             bug"; a red Copy fix prompt here argued with it (sweep 2026-11-18). */}
-        <Btn variant={reportHasCodeLocation(report) && !mainActionInHeader ? 'primary' : 'ghost'} size="sm" leadingIcon={<IconCopy />} onClick={() => void copy('fix')} data-testid="copy-fix-prompt">
+        <Btn kind="bring" glyph="copy" variant={reportHasCodeLocation(report) && !mainActionInHeader ? 'primary' : 'ghost'} size="sm" onClick={() => void copy('fix')} data-testid="copy-fix-prompt">
           {copied === 'fix' ? 'Copied' : 'Copy fix prompt'}
         </Btn>
         {(Object.keys(LANE_LABEL) as Lane[]).map((lane) => (
-          <Btn
+          <Btn kind="open" glyph="down"
             key={lane}
             variant="ghost"
             size="sm"
@@ -197,18 +196,16 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
               use Copy fix prompt and paste it into Cursor&rsquo;s chat.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Btn
+              <Btn kind="open"
                 variant="ghost"
                 size="sm"
-                leadingIcon={<IconExternalLink />}
                 onClick={() => openUrl(buildCursorDeeplink(urlPrompt), 'cursor_ide', '_self')}
               >
                 Open in Cursor
               </Btn>
-              <Btn
+              <Btn kind="open" external
                 variant="ghost"
                 size="sm"
-                leadingIcon={<IconExternalLink />}
                 onClick={() => openUrl(buildCursorCloudUrl(urlPrompt, cursorWorkspace), 'cursor_cloud', '_blank')}
               >
                 Cursor cloud agent
@@ -231,10 +228,10 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
               report fixed when its PR is open, which needs a read and write key.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Btn variant="ghost" size="sm" leadingIcon={<IconCopy />} onClick={() => void copy('mcp')}>
+              <Btn kind="bring" glyph="copy" variant="ghost" size="sm" onClick={() => void copy('mcp')}>
                 {copied === 'mcp' ? 'Copied' : 'Copy MCP prompt'}
               </Btn>
-              <Btn variant="ghost" size="sm" to="/connect">
+              <Btn kind="open" variant="ghost" size="sm" to="/connect">
                 Set up MCP
               </Btn>
             </div>

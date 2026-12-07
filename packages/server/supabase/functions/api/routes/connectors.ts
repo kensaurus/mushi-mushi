@@ -31,7 +31,7 @@ import { loadMonetizationSources, orgHubs } from '../../_shared/monetization/loa
 import { monetizationResponse } from '../../_shared/monetization/view.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 const clog = log.child('connectors')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

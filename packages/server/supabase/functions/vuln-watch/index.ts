@@ -23,7 +23,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
-import { RADAR_VULN_GATE } from '../_shared/radar/run.ts'
+import { RADAR_VULN_GATE } from '../_shared/radar/gates.ts'
 import { runVulnWatch, vulnTablesMissing } from '../_shared/vuln-watch-db.ts'
 import { defaultVulnWatchDeps } from '../_shared/vuln-watch-deps.ts'
 

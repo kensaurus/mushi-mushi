@@ -209,7 +209,7 @@ export function SlackBotCard({ id }: { id?: string }) {
                 />
               </div>
               <span className="pb-1.5 text-2xs text-fg-secondary">{c.example}</span>
-              <Btn size="sm" variant="ghost" onClick={() => void test(c.id)} loading={testing === c.id} disabled={!data.canEdit || (!data.channels[c.id] && !data.webhooks[c.id])} title={`Post a test message to ${c.label}`}>
+              <Btn kind="send" size="sm" variant="ghost" onClick={() => void test(c.id)} loading={testing === c.id} disabled={!data.canEdit || (!data.channels[c.id] && !data.webhooks[c.id])} title={`Post a test message to ${c.label}`}>
                 Post a test
               </Btn>
               {r && (
@@ -227,7 +227,7 @@ export function SlackBotCard({ id }: { id?: string }) {
           <Input label="Slash command" value={command ?? data.command} onChange={(e) => setCommand(e.target.value)} className="font-mono" disabled={disabled} />
         </div>
         <Toggle label="Post to Slack" checked={data.enabled} onChange={(on) => void save({ enabled: on })} disabled={disabled} />
-        <Btn size="sm" onClick={saveForm} loading={saving} disabled={disabled}>
+        <Btn kind="save" size="sm" onClick={saveForm} loading={saving} disabled={disabled}>
           Save
         </Btn>
       </div>

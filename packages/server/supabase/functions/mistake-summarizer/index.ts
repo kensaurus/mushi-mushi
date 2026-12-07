@@ -70,6 +70,7 @@ Deno.serve(
       .from('reports')
       .select('title, description, category, severity')
       .in('id', sampleIds.slice(0, 5))
+      .is('restricted_at', null)
 
     const reportContext = reportsForModel(sampleReports)
       .map((r) => `- [${r.severity}/${r.category}] ${r.title}: ${(r.description ?? '').slice(0, 300)}`)

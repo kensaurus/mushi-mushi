@@ -13,6 +13,7 @@ import { UpgradePrompt } from '../components/billing/UpgradePrompt'
 import {
   Card,
   Btn,
+  Callout,
   EmptyState,
   Input,
   SelectField,
@@ -42,6 +43,8 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { NextStep } from '../components/NextStep'
 import { ComplianceStatusBanner, isComplianceStatusBannerCritical } from '../components/compliance/ComplianceStatusBanner'
 import { ComplianceGuide } from '../components/compliance/ComplianceGuide'
+import { HoldReplyDialog } from '../components/compliance/HoldReplyDialog'
+import { PlaceHoldDialog } from '../components/compliance/PlaceHoldDialog'
 import { ComplianceSnapshotStrip } from '../components/compliance/ComplianceSnapshotStrip'
 import { ComplianceReadout } from '../components/compliance/ComplianceReadout'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -61,6 +64,7 @@ interface RetentionPolicy {
   byok_audit_retention_days: number
   legal_hold: boolean
   legal_hold_reason: string | null
+  legal_hold_review_at?: string | null
   updated_at: string
   /** Owner/admin of the project's team (server-computed); others may only read. */
   can_manage?: boolean
@@ -70,10 +74,12 @@ interface Dsar {
   id: string
   project_id: string
   request_type: 'access' | 'export' | 'deletion' | 'rectification'
-  subject_email: string
+  subject_email: string | null
   subject_id: string | null
-  status: 'pending' | 'in_progress' | 'completed' | 'rejected'
+  status: 'pending' | 'in_progress' | 'completed' | 'rejected' | 'waiting_legal_hold'
   fulfilled_at: string | null
+  /** When a waiting erasure runs, once its hold has ended. */
+  erase_after?: string | null
   rejection_reason: string | null
   evidence_url: string | null
   notes: string | null
@@ -313,6 +319,9 @@ export function CompliancePage() {
     next: number
   } | null>(null)
   const [liftHoldTarget, setLiftHoldTarget] = useState<RetentionPolicy | null>(null)
+  const [placeHoldTarget, setPlaceHoldTarget] = useState<{ projectId: string; name: string; seed?: Partial<RetentionPolicy>; extend?: boolean } | null>(null)
+  const [holdReplyFor, setHoldReplyFor] = useState<Dsar | null>(null)
+  const [eraseDespiteHold, setEraseDespiteHold] = useState<{ dsar: Dsar; typed: string } | null>(null)
   const [newPolicyTarget, setNewPolicyTarget] = useState<ResidencyProject | null>(null)
   const [policyBusy, setPolicyBusy] = useState(false)
   // Bumped when a retention edit is cancelled or fails, so the input reverts
@@ -459,6 +468,13 @@ export function CompliancePage() {
       body: JSON.stringify({ confirm: typed }),
     })
     setErasingBusy(false)
+    if (!res.ok && (res.error as { code?: string } | undefined)?.code === 'LEGAL_HOLD') {
+      // The app is on legal hold: the request now waits. An owner or admin may still erase, with a reason.
+      setEraseDespiteHold({ dsar: erasingDsar, typed })
+      setErasingDsar(null)
+      dsarsQuery.reload()
+      return
+    }
     if (!res.ok) {
       const e = describeApiError(res.error, "Could not erase this person's data")
       toast.error(e.title, e.hint)
@@ -514,6 +530,13 @@ export function CompliancePage() {
     [openDsars],
   )
   const legalHoldPolicies = useMemo(() => policies.filter((p) => p.legal_hold), [policies])
+  // Waiting erasures with a run date: their hold has ended. An app put back on hold shows none.
+  const scheduledErasures = useMemo(() => {
+    const held = new Set(legalHoldPolicies.map((p) => p.project_id))
+    return dsars
+      .filter((d) => d.status === 'waiting_legal_hold' && d.erase_after && !held.has(d.project_id))
+      .sort((a, b) => a.erase_after!.localeCompare(b.erase_after!))
+  }, [dsars, legalHoldPolicies])
   const latestEvidenceTs = latestEvidenceByControl.reduce<string | null>(
     (acc, e) => (!acc || e.generated_at > acc ? e.generated_at : acc),
     null,
@@ -568,11 +591,11 @@ export function CompliancePage() {
     }
     // Seed the reports window with the one in force today, so creating the
     // row changes nothing until the user edits it.
-    void updatePolicy(
-      project.id,
-      { reports_retention_days: planWindow, ...(legalHold ? { legal_hold: true } : {}) },
-      legalHold ? `${project.name} is on legal hold` : `Policy created for ${project.name}`,
-    )
+    if (legalHold) {
+      setPlaceHoldTarget({ projectId: project.id, name: project.name, seed: { reports_retention_days: planWindow } })
+      return
+    }
+    void updatePolicy(project.id, { reports_retention_days: planWindow }, `Policy created for ${project.name}`)
   }
 
   const visiblePolicies = useMemo(() => {
@@ -731,10 +754,10 @@ export function CompliancePage() {
           <Badge tone="warn">{stats.planDisplayName} — upgrade for compliance</Badge>
         )}
         {/* Header actions are size sm on every page; these two were the default size (audit 2026-11-21). */}
-        <Btn size="sm" onClick={refreshEvidence} disabled={refreshing} loading={refreshing} data-dav-anchor="compliance:act">
+        <Btn kind="bring" variant="ghost" glyph="refresh" size="sm" onClick={refreshEvidence} disabled={refreshing} loading={refreshing} data-dav-anchor="compliance:act">
           Refresh evidence
         </Btn>
-        <Btn size="sm" variant="ghost" onClick={() => window.print()} title="Renders the page via @media print so you can save as PDF">
+        <Btn kind="bring" glyph="download" size="sm" variant="ghost" onClick={() => window.print()} title="Renders the page via @media print so you can save as PDF">
           Export PDF
         </Btn>
       </PageHeaderBar>
@@ -752,6 +775,25 @@ export function CompliancePage() {
                 onRefreshEvidence={refreshEvidence}
                 refreshing={refreshing}
               />
+            ),
+          },
+          {
+            priority: POSTURE_PRIORITY.status,
+            show: scheduledErasures.length > 0,
+            children: (
+              <Callout
+                tone="warn"
+                label={`${scheduledErasures.length} waiting ${scheduledErasures.length === 1 ? 'erasure runs' : 'erasures run'} from ${consoleDate(scheduledErasures[0]?.erase_after ?? '')}`}
+                action={
+                  <Btn kind="open" size="sm" variant="ghost" onClick={() => setActiveTab('dsars')}>
+                    See data requests
+                  </Btn>
+                }
+                data-testid="scheduled-erasures"
+              >
+                The legal hold they waited for has ended. If you still have to keep this data, place the app on legal
+                hold again before that day. An erasure cannot be undone.
+              </Callout>
             ),
           },
           {
@@ -906,7 +948,7 @@ export function CompliancePage() {
                           </td>
                           <td className="opacity-70">{consoleDate(ev.generated_at, { time: true })}</td>
                           <td className="text-right">
-                            <Btn
+                            <Btn kind="open" glyph="none"
                               size="sm"
                               variant="ghost"
                               onClick={() => setPayloadModalEvidence(ev)}
@@ -988,7 +1030,23 @@ export function CompliancePage() {
                               Legal hold
                             </SignalChip>
                           )}
-                          <Btn
+                          {p.legal_hold && (
+                            <Btn
+                              kind="open"
+                              size="sm"
+                              variant="ghost"
+                              disabled={policyBusy || p.can_manage === false}
+                              title={p.can_manage === false ? OWNER_ADMIN_ONLY : undefined}
+                              onClick={() => setPlaceHoldTarget({ projectId: p.project_id, name: projectNameById.get(p.project_id) ?? 'this app', extend: true })}
+                            >
+                              {!p.legal_hold_review_at
+                                ? 'Set review date'
+                                : p.legal_hold_review_at < new Date().toISOString().slice(0, 10)
+                                  ? `Review overdue since ${p.legal_hold_review_at}`
+                                  : `Review on ${p.legal_hold_review_at}`}
+                            </Btn>
+                          )}
+                          <Btn kind={p.legal_hold ? 'destructive' : 'save'} glyph={p.legal_hold ? 'stop' : 'check'}
                             size="sm"
                             variant={p.legal_hold ? 'danger' : 'ghost'}
                             disabled={policyBusy || p.can_manage === false}
@@ -996,7 +1054,7 @@ export function CompliancePage() {
                             onClick={() =>
                               p.legal_hold
                                 ? setLiftHoldTarget(p)
-                                : void updatePolicy(p.project_id, { legal_hold: true })
+                                : setPlaceHoldTarget({ projectId: p.project_id, name: projectNameById.get(p.project_id) ?? 'this app' })
                             }
                           >
                             {p.legal_hold ? 'Lift legal hold' : 'Place on legal hold'}
@@ -1057,7 +1115,7 @@ export function CompliancePage() {
                           </p>
                         </div>
                         <div className="inline-flex items-center gap-1">
-                          <Btn
+                          <Btn kind="save"
                             size="sm"
                             variant="ghost"
                             disabled={policyBusy || planWindow == null || locked}
@@ -1066,7 +1124,7 @@ export function CompliancePage() {
                           >
                             Set a custom policy
                           </Btn>
-                          <Btn
+                          <Btn kind="save"
                             size="sm"
                             variant="ghost"
                             disabled={policyBusy || planWindow == null || locked}
@@ -1138,7 +1196,7 @@ export function CompliancePage() {
                     onChange={(e) => setDsarForm((f) => ({ ...f, notes: e.target.value }))}
                   />
                   <div className="md:col-span-4 flex justify-end">
-                    <Btn size="sm" onClick={fileDsar} disabled={filing} loading={filing}>
+                    <Btn kind="save" size="sm" onClick={fileDsar} disabled={filing} loading={filing}>
                       File DSAR
                     </Btn>
                   </div>
@@ -1197,7 +1255,7 @@ export function CompliancePage() {
                             <td className="py-1.5 capitalize">{d.request_type}</td>
                             <td>
                               <div className="flex flex-col gap-0.5">
-                                <span>{d.subject_email}</span>
+                                <span>{d.subject_email ?? 'No email (from the app)'}</span>
                                 {d.subject_id && (
                                   <code className="text-3xs opacity-60 font-mono truncate max-w-56">
                                     {d.subject_id}
@@ -1214,8 +1272,11 @@ export function CompliancePage() {
                               <Badge
                                 className={`inline-flex rounded px-2 py-0.5 text-3xs font-semibold ${dsarStatusChipTone(d.status)}`}
                               >
-                                {d.status.replace('_', ' ')}
+                                {d.status === 'waiting_legal_hold' ? 'waiting: legal hold' : d.status.replace('_', ' ')}
                               </Badge>
+                              {scheduledErasures.includes(d) && (
+                                <span className="mt-0.5 block text-2xs text-warn">runs from {consoleDate(d.erase_after!)}</span>
+                              )}
                             </td>
                             <td className="opacity-70">{consoleDate(d.created_at, { time: true })}</td>
                             <td className={ageClass}>
@@ -1226,8 +1287,13 @@ export function CompliancePage() {
                             <td>
                               {open ? (
                                 <div className="flex flex-wrap gap-1">
+                                  {d.status === 'waiting_legal_hold' && (
+                                    <Btn kind="open" size="sm" variant="ghost" onClick={() => setHoldReplyFor(d)}>
+                                      Reply to this person
+                                    </Btn>
+                                  )}
                                   {d.status === 'pending' && (
-                                    <Btn
+                                    <Btn kind="save"
                                       size="sm"
                                       variant="success"
                                       onClick={() => setDsarStatus(d.id, 'in_progress')}
@@ -1235,7 +1301,7 @@ export function CompliancePage() {
                                       Start triage
                                     </Btn>
                                   )}
-                                  <Btn
+                                  <Btn kind="save"
                                     size="sm"
                                     variant="success"
                                     onClick={() => setDsarStatus(d.id, 'completed')}
@@ -1243,7 +1309,7 @@ export function CompliancePage() {
                                     Complete
                                   </Btn>
                                   {d.subject_id && (
-                                    <Btn
+                                    <Btn kind="bring" glyph="download"
                                       size="sm"
                                       variant="ghost"
                                       disabled={exportingId === d.id}
@@ -1253,11 +1319,11 @@ export function CompliancePage() {
                                     </Btn>
                                   )}
                                   {d.subject_id && d.request_type === 'deletion' && (
-                                    <Btn size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
+                                    <Btn kind="destructive" size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
                                       Erase data…
                                     </Btn>
                                   )}
-                                  <Btn size="sm" variant="danger" onClick={() => setRejectingDsar(d)}>
+                                  <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setRejectingDsar(d)}>
                                     Reject…
                                   </Btn>
                                 </div>
@@ -1334,7 +1400,7 @@ export function CompliancePage() {
           disposition — leaving it null silently
           would later trip the auditor's WARN heuristic. */}
       {retentionConfirm && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Shorten ${RETENTION_FIELD_LABELS[retentionConfirm.field].toLowerCase()} retention?`}
           body={describeRetentionChange(
             retentionConfirm.field,
@@ -1360,7 +1426,7 @@ export function CompliancePage() {
       )}
 
       {newPolicyTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={`Create a retention policy for ${newPolicyTarget.name}?`}
           body={describeNewPolicy(newPolicyTarget.name, effectiveWindowById.get(newPolicyTarget.id) ?? 0)}
           confirmLabel="Create policy"
@@ -1375,9 +1441,9 @@ export function CompliancePage() {
       )}
 
       {liftHoldTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Lift the legal hold on ${projectNameById.get(liftHoldTarget.project_id) ?? 'this project'}?`}
-          body={`Deletion resumes at the next nightly sweep: reports older than ${liftHoldTarget.reports_retention_days} days and audit log entries older than ${liftHoldTarget.audit_retention_days} days will be permanently deleted. Only lift the hold once the matter it protects is closed.`}
+          body={`Deletion resumes at the next nightly sweep: reports older than ${liftHoldTarget.reports_retention_days} days and audit log entries older than ${liftHoldTarget.audit_retention_days} days will be permanently deleted. Erasure requests that wait for this hold run 7 days after Mushi Mushi emails the owner that it ended, unless the app is placed on hold again. Only lift the hold once the matter it protects is closed.`}
           confirmLabel="Lift legal hold"
           tone="danger"
           loading={policyBusy}
@@ -1389,8 +1455,63 @@ export function CompliancePage() {
         />
       )}
 
-      {erasingDsar && (
+      {placeHoldTarget && (
+        <PlaceHoldDialog
+          projectName={placeHoldTarget.name}
+          busy={policyBusy}
+          extend={placeHoldTarget.extend}
+          onConfirm={async ({ reason, reviewAt }) => {
+            const ok = await updatePolicy(
+              placeHoldTarget.projectId,
+              placeHoldTarget.extend
+                ? { legal_hold_review_at: reviewAt }
+                : { ...placeHoldTarget.seed, legal_hold: true, legal_hold_reason: reason, legal_hold_review_at: reviewAt },
+              placeHoldTarget.extend ? 'Review date saved. The hold stays on.' : `${placeHoldTarget.name} is on legal hold`,
+            )
+            if (ok) setPlaceHoldTarget(null)
+          }}
+          onCancel={() => (policyBusy ? undefined : setPlaceHoldTarget(null))}
+        />
+      )}
+
+      {holdReplyFor && (
+        <HoldReplyDialog
+          appName={projectNameById.get(holdReplyFor.project_id) ?? 'our app'}
+          onClose={() => setHoldReplyFor(null)}
+        />
+      )}
+
+      {eraseDespiteHold && (
         <PromptDialog
+          title="This app is on legal hold"
+          body={`Nothing was erased: the request now waits for the hold to end. To erase user ID ${eraseDespiteHold.dsar.subject_id} anyway, say why. The reason goes into the audit log, and this cannot be undone.`}
+          label="Why erase despite the hold?"
+          confirmLabel="Erase anyway"
+          loading={erasingBusy}
+          validate={(v) => (v.trim().length >= 10 ? null : 'Give a reason of at least 10 characters')}
+          onConfirm={async (reason) => {
+            setErasingBusy(true)
+            const res = await apiFetch(`/v1/admin/compliance/dsars/${eraseDespiteHold.dsar.id}/erase`, {
+              method: 'POST',
+              body: JSON.stringify({ confirm: eraseDespiteHold.typed, erase_despite_hold_reason: reason.trim() }),
+            })
+            setErasingBusy(false)
+            if (!res.ok) {
+              const e = describeApiError(res.error, "Could not erase this person's data")
+              toast.error(e.title, e.hint)
+              return
+            }
+            setEraseDespiteHold(null)
+            toast.success('Data erased', 'Erased despite the legal hold. The audit log has your reason.')
+            dsarsQuery.reload()
+            reloadStats()
+          }}
+          onCancel={() => (erasingBusy ? undefined : setEraseDespiteHold(null))}
+        />
+      )}
+
+      {erasingDsar && (
+        <PromptDialog confirmKind="destructive"
           title="Erase this person's data"
           body={`Deletes every report, comment, screenshot, voice note, session and model-call trace this project holds for user ID ${erasingDsar.subject_id}. This cannot be undone. The audit log records it first.`}
           label="Type the user ID to confirm"
@@ -1406,7 +1527,7 @@ export function CompliancePage() {
       )}
 
       {rejectingDsar && (
-        <PromptDialog
+        <PromptDialog confirmKind="destructive"
           title="Reject DSAR"
           body={`Recording a rejection reason for ${rejectingDsar.subject_email}. This is written to the audit log under compliance.dsar.updated.`}
           label="Rejection reason"

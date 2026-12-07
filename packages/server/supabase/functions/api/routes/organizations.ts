@@ -44,6 +44,29 @@ async function loadMembership(db: ReturnType<typeof getServiceClient>, orgId: st
   return data?.role as OrgRole | undefined;
 }
 
+/**
+ * MB-106: the database moves, revokes and audits what a person loses with their place in a team
+ * (team_remove_member / team_set_member_role, 20261212600300). Keys the dialog ticked among those
+ * with no recorded maker go in `also`. Before that migration the plain write runs, as it did.
+ */
+async function changeTeamAccess(
+  db: ReturnType<typeof getServiceClient>,
+  call: { fn: 'team_remove_member'; args: { p_org: string; p_user: string; p_actor: string; p_also_revoke: string[] } }
+    | { fn: 'team_set_member_role'; args: { p_org: string; p_user: string; p_role: string; p_actor: string; p_also_revoke: string[] } },
+  fallback: () => PromiseLike<{ error: { message: string; code?: string } | null }>,
+): Promise<{ error: { message: string; code?: string } | null }> {
+  const { error } = await db.rpc(call.fn, call.args);
+  if (error && (error.code === 'PGRST202' || error.code === '42883')) return fallback();
+  return { error };
+}
+
+/** `revokeKeyIds` from a dialog: the ticked keys with no recorded maker. */
+function tickedKeys(raw: unknown): string[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > 200 || !raw.every((id) => typeof id === 'string' && UUID_RE.test(id))) return null;
+  return [...new Set(raw as string[])];
+}
+
 async function firstProjectId(db: ReturnType<typeof getServiceClient>, orgId: string): Promise<string | null> {
   const { data } = await db
     .from('projects')
@@ -685,7 +708,8 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const orgId = c.req.param('id')!;
     const targetUserId = c.req.param('userId')!;
     const body = await c.req.json().catch(() => ({}));
-    if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId) || !isRole(body.role)) {
+    const alsoRevoke = tickedKeys(body.revokeKeyIds);
+    if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId) || !isRole(body.role) || !alsoRevoke) {
       return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
     }
     const db = getServiceClient();
@@ -723,20 +747,49 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       });
       if (refused) return refused;
     }
-    const { error } = await db
-      .from('organization_members')
-      .update({ role: body.role })
-      .eq('organization_id', orgId)
-      .eq('user_id', targetUserId);
+    const { error } = await changeTeamAccess(
+      db,
+      { fn: 'team_set_member_role', args: { p_org: orgId, p_user: targetUserId, p_role: body.role, p_actor: actorId, p_also_revoke: alsoRevoke } },
+      () => db.from('organization_members').update({ role: body.role }).eq('organization_id', orgId).eq('user_id', targetUserId),
+    );
     if (error) return dbError(c, error);
     return c.json({ ok: true });
+  });
+
+  // MB-106: what removing, or lowering the role of, a teammate takes with it, for the dialog.
+  // Owners and admins of the team only; anyone may see what leaving takes from themselves.
+  app.get('/v1/org/:id/members/:userId/access-plan', jwtAuth, async (c) => {
+    const actorId = c.get('userId') as string;
+    const orgId = c.req.param('id')!;
+    const targetUserId = c.req.param('userId')!;
+    const change = c.req.query('change');
+    if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId) || (change !== 'remove' && change !== 'demote')) {
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
+    }
+    const db = getServiceClient();
+    const actorRole = await loadMembership(db, orgId, actorId);
+    const self = actorId === targetUserId && change === 'remove';
+    if (!actorRole || (!self && actorRole !== 'owner' && actorRole !== 'admin')) {
+      return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    }
+    const { data, error } = await db.rpc('team_access_plan', { p_org: orgId, p_user: targetUserId, p_change: change });
+    if (error) {
+      // Before 20261212600300: nothing is handed over yet, so there is nothing to list.
+      if (error.code === 'PGRST202' || error.code === '42883') return c.json({ ok: true, data: { available: false } });
+      return dbError(c, error);
+    }
+    const plan = data as { keys_revoked?: Array<{ app: string | null }>; keys_maker_unknown?: Array<{ app: string | null }>; app_rows_deleted?: Array<{ app: string }> };
+    const appIds = [...new Set([...(plan.keys_revoked ?? []), ...(plan.keys_maker_unknown ?? []), ...(plan.app_rows_deleted ?? [])].map((x) => x.app).filter((x): x is string => !!x))];
+    const { data: apps } = appIds.length ? await db.from('projects').select('id, name').in('id', appIds) : { data: [] };
+    return c.json({ ok: true, data: { available: true, ...plan, appNames: Object.fromEntries(((apps ?? []) as Array<{ id: string; name: string }>).map((a) => [a.id, a.name])) } });
   });
 
   app.delete('/v1/org/:id/members/:userId', jwtAuth, async (c) => {
     const actorId = c.get('userId') as string;
     const orgId = c.req.param('id')!;
     const targetUserId = c.req.param('userId')!;
-    if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId)) {
+    const alsoRevoke = tickedKeys(((await c.req.json().catch(() => ({}))) as { revokeKeyIds?: unknown }).revokeKeyIds);
+    if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId) || !alsoRevoke) {
       return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
     }
     const db = getServiceClient();
@@ -771,11 +824,11 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       });
       if (refused) return refused;
     }
-    const { error } = await db
-      .from('organization_members')
-      .delete()
-      .eq('organization_id', orgId)
-      .eq('user_id', targetUserId);
+    const { error } = await changeTeamAccess(
+      db,
+      { fn: 'team_remove_member', args: { p_org: orgId, p_user: targetUserId, p_actor: actorId, p_also_revoke: alsoRevoke } },
+      () => db.from('organization_members').delete().eq('organization_id', orgId).eq('user_id', targetUserId),
+    );
     if (error) return dbError(c, error);
     return c.json({ ok: true, data: { alreadyRemoved: false, left: isSelf } });
   });

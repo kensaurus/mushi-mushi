@@ -183,7 +183,7 @@ function EventRow({
         ) : (
           canAck &&
           needsAck(e) && (
-            <Btn size="sm" variant="ghost" loading={acking} onClick={() => onAck(e.id)} aria-label={`Acknowledge: ${e.title}`} title="Mark as seen here and in Slack">
+            <Btn kind="save" size="sm" variant="ghost" loading={acking} onClick={() => onAck(e.id)} aria-label={`Acknowledge: ${e.title}`} title="Mark as seen here and in Slack">
               Acknowledge
             </Btn>
           )
@@ -255,7 +255,7 @@ function GroupItem({ group, events, ctx }: { group: FeedGroupItem; events: OpsEv
           </time>
           {/* Collapsed rows are all info (the feed heading says so once); the bulk button shows with the rows it acts on. */}
           {open && ctx.canAck && openIds.length > 0 && (
-            <Btn size="sm" variant="ghost" className="whitespace-nowrap" loading={busy} onClick={() => ctx.onAckMany(openIds)} aria-label={`Acknowledge all: ${label}`} title="Mark every row in this group as seen here and in Slack">
+            <Btn kind="save" size="sm" variant="ghost" className="whitespace-nowrap" loading={busy} onClick={() => ctx.onAckMany(openIds)} aria-label={`Acknowledge all: ${label}`} title="Mark every row in this group as seen here and in Slack">
               Acknowledge all
             </Btn>
           )}

@@ -339,7 +339,7 @@ export function MergeFixPreflight({
           )}
 
           <div className="mt-3 flex items-center justify-end gap-2">
-            <Btn
+            <Btn kind="quiet"
               type="button"
               variant="ghost"
               size="sm"
@@ -348,7 +348,7 @@ export function MergeFixPreflight({
             >
               Cancel
             </Btn>
-            <Btn
+            <Btn kind="send" glyph="merge"
               type="button"
               size="sm"
               variant="success"

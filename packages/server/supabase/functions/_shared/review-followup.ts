@@ -29,6 +29,7 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
 import { PLAIN_WRITING_RULES } from './plain-writing.ts'
 import { parseCursorModelSpec, type CreateCursorAgentV1Input, type CursorModelInfo } from './cursor-cloud.ts'
 
@@ -79,6 +80,7 @@ export type FollowupStatus = (typeof FOLLOWUP_STATUSES)[number]
 export const FOLLOWUP_REASONS = {
   // Terminal: the row is skipped.
   not_fix_first: 'The latest review is not "fix first".',
+  person_decides: PERSON_DECIDES_WHY,
   ci_not_failing: 'The review says "merge" and CI on the reviewed commit is not failing on the code (green, or stopped on the test machine).',
   ci_fails_on_base: 'Every failing check also fails on the base branch, so the pull request did not break it.',
   not_cloud_agent: 'Only pull requests a Mushi cloud agent opened get review changes.',
@@ -122,6 +124,7 @@ export type FollowupReason = keyof typeof FOLLOWUP_REASONS
 
 const TERMINAL: ReadonlySet<FollowupReason> = new Set([
   'not_fix_first',
+  'person_decides',
   'ci_not_failing',
   'ci_fails_on_base',
   'review_changed',
@@ -155,6 +158,8 @@ export interface TriggerReview {
   status: string
   verdict: string | null
   head_sha: string | null
+  /** Read with the verdict: scope creep as the only objection means a person decides. */
+  needs_human_decision?: string | null
 }
 
 export interface TriggerAttempt {
@@ -215,6 +220,7 @@ export function followupTrigger(input: {
   if (review.status !== 'completed' || !verdictOk || !review.head_sha) {
     return { queue: false, reason: 'not_fix_first' }
   }
+  if (scopeIsOnlyObjection(review)) return { queue: false, reason: 'person_decides' }
   if (input.currentHead && input.currentHead !== review.head_sha) return { queue: false, reason: 'head_moved' }
   const others = input.prior.filter((p) => !input.selfId || p.id !== input.selfId)
   if (others.some((p) => p.head_sha_before === review.head_sha)) return { queue: false, reason: 'already_followed_up' }

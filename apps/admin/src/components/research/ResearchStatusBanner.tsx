@@ -30,7 +30,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
           'Web lookup is per app — choose one in the header.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -43,7 +43,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
         title={'Web search not set up'}
         subtitle={stats.topPriorityLabel}
         action={
-          <Btn to="/settings?tab=byok#key-firecrawl" size="sm" variant="primary">{actions.configure ?? 'Configure Firecrawl'}</Btn>
+          <Btn kind="open" to="/settings?tab=byok#key-firecrawl" size="sm" variant="primary">{actions.configure ?? 'Configure Firecrawl'}</Btn>
         }
       />
     )
@@ -58,7 +58,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
         }
         subtitle={stats.topPriorityLabel}
         action={
-          <Btn to="/settings?tab=byok#key-firecrawl" size="sm" variant="ghost">{actions.fix ?? 'Fix in Settings'}</Btn>
+          <Btn kind="open" to="/settings?tab=byok#key-firecrawl" size="sm" variant="ghost">{actions.fix ?? 'Fix in Settings'}</Btn>
         }
       />
     )
@@ -71,7 +71,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
         title="Firecrawl key saved — test required"
         subtitle={stats.topPriorityLabel}
         action={
-          <Btn to="/settings?tab=byok#key-firecrawl" size="sm" variant="ghost">{actions.test ?? 'Test connection'}</Btn>
+          <Btn kind="open" to="/settings?tab=byok#key-firecrawl" size="sm" variant="ghost">{actions.test ?? 'Test connection'}</Btn>
         }
       />
     )
@@ -85,9 +85,9 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('search')}>{actions.search ?? 'Run first search'}</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('search')}>{actions.search ?? 'Run first search'}</Btn>
           ) : (
-            <Btn to="/research?tab=search" size="sm" variant="primary">{actions.search ?? 'Run first search'}</Btn>
+            <Btn kind="open" to="/research?tab=search" size="sm" variant="primary">{actions.search ?? 'Run first search'}</Btn>
           )
         }
       />
@@ -102,11 +102,11 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
         subtitle={stats.topPriorityLabel}
         action={
           onAttach ? (
-            <Btn size="sm" variant="ghost" onClick={onAttach}>{actions.attach ?? 'Attach evidence'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={onAttach}>{actions.attach ?? 'Attach evidence'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('history')}>{actions.attach ?? 'Attach evidence'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('history')}>{actions.attach ?? 'Attach evidence'}</Btn>
           ) : (
-            <Btn to="/research?tab=search" size="sm" variant="ghost">{actions.attach ?? 'Attach evidence'}</Btn>
+            <Btn kind="open" to="/research?tab=search" size="sm" variant="ghost">{actions.attach ?? 'Attach evidence'}</Btn>
           )
         }
       />
@@ -120,11 +120,11 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.history ?? 'View history'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.history ?? 'View history'}</Btn>
         ) : null
       }
     />

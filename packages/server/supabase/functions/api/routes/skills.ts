@@ -606,7 +606,7 @@ function skillsRoutes() {
       category: unknown
       component: unknown
       stage2_analysis: unknown
-      screenshot_url: unknown
+      screenshot_path: unknown
     } | null = null
     if (report_id != null && report_id !== '') {
       if (typeof report_id !== 'string' || !REPORT_ID_RE.test(report_id)) {
@@ -614,7 +614,7 @@ function skillsRoutes() {
       }
       const { data } = await db()
         .from('reports')
-        .select('id, summary, severity, category, component, stage2_analysis, screenshot_url')
+        .select('id, summary, severity, category, component, stage2_analysis, screenshot_path')
         .eq('id', report_id)
         .eq('project_id', projectId)
         .maybeSingle()
@@ -711,7 +711,7 @@ function skillsRoutes() {
       rootCause: null,
       reproductionSteps: null,
       suggestedFix: null,
-      screenshotUrl: null,
+      hasScreenshot: false,
       ragFiles: [],
     }
 
@@ -726,7 +726,7 @@ function skillsRoutes() {
         rootCause: (s2.rootCause as string | null) ?? null,
         reproductionSteps: (s2.reproductionSteps as string[] | null) ?? null,
         suggestedFix: (s2.suggestedFix as string | null) ?? null,
-        screenshotUrl: report.screenshot_url as string | null,
+        hasScreenshot: Boolean(report.screenshot_path),
         ragFiles: [],
       }
 

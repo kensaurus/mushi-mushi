@@ -713,7 +713,7 @@ export function MarketplacePage() {
       )}
 
       {uninstallTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove ${uninstallTarget.name}?`}
           body="The webhook secret will be wiped from Vault. This action cannot be undone."
           confirmLabel="Remove"

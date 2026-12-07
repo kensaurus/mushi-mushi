@@ -57,11 +57,11 @@ export function StoredSecretStatus({ column, label, isSet, consequence, onRemove
   return (
     <div className="mt-1 flex items-center gap-2">
       <StatusPill status="passed" label="Saved" />
-      <Btn variant="ghost" size="sm" onClick={() => setConfirming(true)} aria-label={`Remove ${label.toLowerCase()}`}>
+      <Btn kind="destructive" variant="ghost" size="sm" onClick={() => setConfirming(true)} aria-label={`Remove ${label.toLowerCase()}`}>
         Remove
       </Btn>
       {confirming && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove the ${label.toLowerCase()}?`}
           body={consequence}
           confirmLabel="Remove"

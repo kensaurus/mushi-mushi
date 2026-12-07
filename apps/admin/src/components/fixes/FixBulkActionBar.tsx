@@ -83,7 +83,7 @@ export function FixBulkActionBar({
         <>
           <span aria-hidden="true" className="h-4 w-px bg-edge-subtle" />
 
-          <Btn
+          <Btn kind="send" glyph="merge"
             type="button"
             variant="success"
             size="sm"
@@ -98,7 +98,7 @@ export function FixBulkActionBar({
             {busy && progressLabel?.startsWith('Merging') ? progressLabel : `Merge ${mergeableCount}`}
           </Btn>
 
-          <Btn
+          <Btn kind="fix"
             type="button"
             variant="ghost"
             size="sm"
@@ -139,7 +139,7 @@ export function FixBulkActionBar({
           {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
           <span className="flex-1 min-w-[8px]" />
 
-          <Btn
+          <Btn kind="open" glyph="none"
             type="button"
             variant="ghost"
             size="sm"

@@ -38,6 +38,7 @@ const CLEAN: AgentPrReviewRaw = {
   findings: [],
   removes_behavior: [],
   scope_creep: false,
+  scope_files: null,
   needs_human_decision: null,
   fixes_report: true,
   members: [],

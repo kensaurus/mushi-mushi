@@ -374,7 +374,7 @@ export function CiQueueBoard({ jobs, fixLinks, focusJobId, showLive = true }: Pr
                 </ul>
               )}
               {hidden > 0 && (
-                <Btn type="button" variant="ghost" size="sm" className="self-start" onClick={() => setExpanded((e) => ({ ...e, [col]: true }))}>
+                <Btn kind="open" glyph="down" type="button" variant="ghost" size="sm" className="self-start" onClick={() => setExpanded((e) => ({ ...e, [col]: true }))}>
                   Show {hidden} more
                 </Btn>
               )}

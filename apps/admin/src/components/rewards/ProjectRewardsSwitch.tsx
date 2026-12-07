@@ -81,7 +81,7 @@ export function ProjectRewardsSwitch({
         </p>
       </div>
       {canEdit ? (
-        <Btn
+        <Btn kind={enabled ? 'destructive' : 'save'}
           size="sm"
           variant={enabled ? 'ghost' : 'primary'}
           loading={busy}

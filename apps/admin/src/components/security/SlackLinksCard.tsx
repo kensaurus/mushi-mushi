@@ -59,7 +59,7 @@ export function SlackLinksCard({ id }: { id?: string }) {
               <span>
                 Slack user <code>{link.slackUserId}</code> in workspace <code>{link.slackTeamId}</code>
               </span>
-              <Btn size="sm" variant="ghost" disabled={busyId === link.id} onClick={() => void unlink(link)}>
+              <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busyId === link.id} onClick={() => void unlink(link)}>
                 Unlink
               </Btn>
             </li>

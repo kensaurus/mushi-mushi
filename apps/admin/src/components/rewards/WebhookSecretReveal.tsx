@@ -71,7 +71,7 @@ export function WebhookSecretReveal({
         </Callout>
       )}
       <div className="flex justify-end">
-        <Btn variant="cancel" size="sm" onClick={onDismiss}>
+        <Btn kind="quiet" variant="cancel" size="sm" onClick={onDismiss}>
           I've stored it — hide
         </Btn>
       </div>

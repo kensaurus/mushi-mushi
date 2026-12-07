@@ -93,7 +93,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               {/* More than one repo: one "Run merge queue now" for all of them sits on the section
                   heading (it was the same button on all 7 rows, 2026-11-18). */}
               {trains.length === 1 && (
-              <Btn
+              <Btn kind="send" glyph="merge"
                 size="sm"
                 variant="ghost"
                 loading={busyProjectId === repo.projectId}

@@ -99,11 +99,11 @@ export function SentrySecretMissingPanel({
               that sends these alerts.
             </p>
             <span className="inline-flex flex-wrap items-center gap-2">
-              <Btn size="sm" onClick={() => void fixForMe()} loading={fixing}>
+              <Btn kind="save" glyph="wrench" size="sm" onClick={() => void fixForMe()} loading={fixing}>
                 Fix it for me
               </Btn>
               {!showManual && (
-                <Btn size="sm" variant="ghost" onClick={() => setShowManual(true)}>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setShowManual(true)}>
                   Do it by hand
                 </Btn>
               )}
@@ -122,7 +122,7 @@ export function SentrySecretMissingPanel({
                 ) : (
                   <span className="inline-flex flex-wrap items-center gap-2">
                     <span>Nothing to change in Sentry:</span>
-                    <Btn size="sm" onClick={() => void turnOnImport()} loading={saving}>
+                    <Btn kind="save" size="sm" onClick={() => void turnOnImport()} loading={saving}>
                       Turn on automatic import
                     </Btn>
                   </span>
@@ -137,7 +137,7 @@ export function SentrySecretMissingPanel({
                   <a href={developerSettings} target="_blank" rel="noreferrer noopener" className="font-semibold underline hover:no-underline">
                     Open Sentry Developer Settings ↗
                   </a>
-                  <Btn size="sm" variant="ghost" onClick={onPasteSecret}>
+                  <Btn kind="open" size="sm" variant="ghost" onClick={onPasteSecret}>
                     Paste the secret
                   </Btn>
                 </span>

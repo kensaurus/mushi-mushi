@@ -87,6 +87,10 @@ WHERE key = 'tremendous_funding_source_id';
 
 - [ ] Test order sent in Tremendous sandbox and confirmed received in `tremendous_orders` table
 - [ ] Webhook round-trip verified: order created → status updated to 'processing' → webhook fires → status updated to 'complete'
+- [ ] **Before enabling the worker:** the ban check is live (`_shared/account-ban.ts`, used by the worker and
+  `POST /v1/tester/wallet/redeem`). Without it a banned account's pending gift card is paid. Check:
+  `grep -n accountState packages/server/supabase/functions/tremendous-redemption-worker/index.ts` on the
+  deployed commit, and that no `pending` order belongs to a banned sign-in.
 - [ ] `tremendous-redemption-worker` cron enabled (it ships inactive):
 
 ```sql

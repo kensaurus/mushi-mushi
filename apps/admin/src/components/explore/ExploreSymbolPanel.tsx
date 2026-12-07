@@ -308,7 +308,7 @@ export function ExploreSymbolPanel({
           <div className="flex items-center justify-between gap-2">
             <span className="text-2xs text-fg-secondary font-semibold">Plain English</span>
             {!summary && !summaryLoading && (
-              <Btn size="sm" variant="ghost" onClick={() => void loadSummary()} className="h-7 text-2xs px-2">
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => void loadSummary()} className="h-7 text-2xs px-2">
                 Explain this file
               </Btn>
             )}

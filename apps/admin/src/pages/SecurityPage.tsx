@@ -358,7 +358,7 @@ export function SecurityPage() {
         helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
       >
         {scanSteps.supabase || scanSteps.ai ? (
-          <Btn size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
+          <Btn kind="run" size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
             Scan now
           </Btn>
         ) : null}
@@ -410,7 +410,7 @@ export function SecurityPage() {
         <Section
           title="Open findings"
           action={plan.fix.length > 1 ? (
-            <Btn size="sm" variant={primary === 'supabase' ? 'primary' : 'ghost'} onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
+            <Btn kind="fix" size="sm" variant={primary === 'supabase' ? 'primary' : 'ghost'} onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
               Fix all ({plan.fix.length})
             </Btn>
           ) : null}
@@ -449,7 +449,7 @@ export function SecurityPage() {
                 <Badge tone={STATE_LABEL.later.tone}>Back on {f.later?.until ?? 'a set day'}</Badge>{' '}
                 <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
                 {f.later?.reason ? <span className="text-fg-secondary"> — {f.later.reason}</span> : null}{' '}
-                <Btn size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
+                <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
                   Bring back now
                 </Btn>
               </li>
@@ -494,7 +494,7 @@ export function SecurityPage() {
 
       {pageView === 'history' && closed.length > 0 && (
         <Section title="Closed">
-          <Btn size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
             {showClosed ? 'Hide' : 'Show'} {closed.length} closed
           </Btn>
           {showClosed && (
@@ -508,7 +508,7 @@ export function SecurityPage() {
                   {f.state === 'accepted' && (
                     <>
                       {' '}
-                      <Btn size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
+                      <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
                         Reopen
                       </Btn>
                     </>
@@ -521,7 +521,7 @@ export function SecurityPage() {
       )}
 
       {confirmFixAll && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="fix"
           title={`Fix ${plan.fix.length} findings together?`}
           body={`Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
           confirmLabel="Start the fix"
@@ -561,7 +561,7 @@ export function SecurityPage() {
 /** The outcome of the last action: stays on the page until closed. */
 function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; notChecked: ReadonlyArray<{ check: string; reason: string }>; onClose: () => void }) {
   return (
-    <Section title={`Result: ${result.title}`} action={<Btn size="sm" variant="ghost" onClick={onClose}>Close</Btn>}>
+    <Section title={`Result: ${result.title}`} action={<Btn kind="quiet" size="sm" variant="ghost" onClick={onClose}>Close</Btn>}>
       <div data-testid="security-result" className="flex flex-col gap-2 text-sm">
         <p className="font-medium text-fg" data-testid="security-result-sentence">{result.headline ?? resultSentence(result.rows)}</p>
         <ul className="flex flex-col gap-1.5">
@@ -645,11 +645,11 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {action && (
-          <Btn size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? onFix : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
+          <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? onFix : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         )}
-        <Btn size="sm" variant={!action && primary ? 'primary' : 'ghost'} onClick={onOpen} data-testid="security-finding-review">
+        <Btn kind="open" size="sm" variant={!action && primary ? 'primary' : 'ghost'} onClick={onOpen} data-testid="security-finding-review">
           {decideFirst ? 'Review and fix' : 'Details'}
         </Btn>
       </div>

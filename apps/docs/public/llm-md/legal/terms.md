@@ -12,7 +12,7 @@ description: The terms for Mushi Mushi Cloud, the admin console, the SDKs and th
   **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-12-07 · **Version:** 7 (version 7 says in section 6 that our copy of a fine-tune export is deleted when the job ends; version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
+**Effective date:** 2026-12-08 · **Version:** 8 (version 8 says in section 12 that you can close your account yourself in Settings, and adds to section 15 that Bounties testers tell us the country they live in, and that people who live in the EU or EEA cannot join for now; version 7 says in section 6 that our copy of a fine-tune export is deleted when the job ends; version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
 
 These terms are between you and **Kensaurus 合同会社** (Japan,
 "Mushi Mushi", "we") and cover **Mushi Mushi Cloud** at `kensaur.us/mushi-mushi`,
@@ -201,8 +201,10 @@ are not responsible for their availability, pricing, or output.
 
 ## 12. Termination
 
-- **You** can close your account any time by emailing kensaurus@gmail.com from the
-  address on the account. We close it within 5 business days. Testers can delete their
+- **You** can close your account any time yourself, under **Settings → General →
+  Advanced → Close account**, which deletes it at once after you type your email; or by
+  emailing kensaurus@gmail.com from the address on the account, and we close it within 5
+  business days. Testers can delete their
   tester data themselves in their tester settings; the sign-in stays. Data is
   deleted on the schedule in the [DPA](/legal/dpa#10-return-and-deletion-art-283g)
   and the Privacy Policy; export it first.
@@ -262,6 +264,12 @@ If you join Bounties as a tester, this section also applies:
   classified, whatever our AI concludes about its category, severity or
   confidence. Acceptance, reputation and payouts are decided by people and
   fixed rules.
+- **Where you live.** When you join, you tell us which country you live in, and
+  you keep it up to date in Settings. People who live in the European Union or
+  the European Economic Area cannot join Bounties for now, because we have not
+  yet worked out how the new EU rules on platform work (Directive (EU)
+  2024/2831) apply to it. If you move there, you can no longer join apps or
+  send reports; the points you already have stay in your account.
 - **Redemption.** 1,000 points redeem for US$10 in gift cards (delivered by
   Tremendous) or US$13 in Mushi Mushi plan credit. Redemption thresholds and
   catalogue are shown in your wallet.

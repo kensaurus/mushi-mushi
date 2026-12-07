@@ -155,10 +155,10 @@ export function InstalledPluginRow({
               aria-label="Webhook URL"
             />
           </div>
-          <Btn size="sm" variant="ghost" disabled={savingUrl} onClick={handleSaveUrl}>
+          <Btn kind="save" size="sm" variant="ghost" disabled={savingUrl} onClick={handleSaveUrl}>
             {savingUrl ? 'Saving…' : 'Save'}
           </Btn>
-          <Btn size="sm" variant="ghost" onClick={() => setView('idle')}>
+          <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setView('idle')}>
             Cancel
           </Btn>
         </div>
@@ -168,7 +168,7 @@ export function InstalledPluginRow({
       {view === 'rotated' && newSecret && (
         <div className="flex items-center gap-2 bg-surface-raised rounded p-2">
           <code className="flex-1 font-mono text-2xs text-fg-muted break-all">{newSecret}</code>
-          <Btn
+          <Btn kind="bring" glyph="copy"
             size="sm"
             variant="ghost"
             leadingIcon={<IconCheck size={12} className={copied ? 'text-ok' : undefined} />}
@@ -176,7 +176,7 @@ export function InstalledPluginRow({
           >
             {copied ? 'Copied' : 'Copy'}
           </Btn>
-          <Btn
+          <Btn kind="quiet"
             size="sm"
             variant="cancel"
             leadingIcon={<IconClose size={12} />}
@@ -190,7 +190,7 @@ export function InstalledPluginRow({
       {/* Action bar */}
       {view === 'idle' && (
         <div className="flex flex-wrap gap-1.5 pt-0.5">
-          <Btn
+          <Btn kind="run"
             size="sm"
             variant="ghost"
             title={canManage ? 'Send test event' : ADMIN_ONLY_HINT}
@@ -201,7 +201,7 @@ export function InstalledPluginRow({
             Test
           </Btn>
 
-          <Btn
+          <Btn kind="save"
             size="sm"
             variant="ghost"
             title={!canManage ? ADMIN_ONLY_HINT : plugin.is_active ? 'Pause deliveries' : 'Resume deliveries'}
@@ -214,7 +214,7 @@ export function InstalledPluginRow({
             {plugin.is_active ? 'Pause' : 'Resume'}
           </Btn>
 
-          <Btn
+          <Btn kind="save" glyph="edit"
             size="sm"
             variant="ghost"
             title={canManage ? 'Edit webhook URL' : ADMIN_ONLY_HINT}
@@ -228,7 +228,7 @@ export function InstalledPluginRow({
             Edit URL
           </Btn>
 
-          <Btn
+          <Btn kind="destructive" glyph="key"
             size="sm"
             variant="ghost"
             title={canManage ? 'Rotate signing secret' : ADMIN_ONLY_HINT}
@@ -239,7 +239,7 @@ export function InstalledPluginRow({
             {rotatingSecret ? 'Rotating…' : 'Rotate secret'}
           </Btn>
 
-          <Btn
+          <Btn kind="destructive"
             size="sm"
             variant="danger"
             title={canManage ? 'Uninstall plugin' : ADMIN_ONLY_HINT}
@@ -253,7 +253,7 @@ export function InstalledPluginRow({
       )}
 
       {confirmRotate && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Rotate the signing secret for ${plugin.plugin_name}?`}
           body="Your receiver rejects deliveries signed with the new secret until you update it there. The new secret is shown only once."
           confirmLabel="Rotate secret"

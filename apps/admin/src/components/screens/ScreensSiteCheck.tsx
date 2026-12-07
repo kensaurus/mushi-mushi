@@ -331,7 +331,7 @@ export function ScreensSiteCheck({
       {ready ? (
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-fg" role="status" data-testid="screens-site-check-ready">
           <span className="font-medium">New check ready:</span>
-          <Btn size="sm" variant="primary" onClick={() => onDone(ready)} data-testid="screens-site-check-open">
+          <Btn kind="open" size="sm" variant="primary" onClick={() => onDone(ready)} data-testid="screens-site-check-open">
             Open
           </Btn>
         </p>
@@ -345,7 +345,7 @@ export function ScreensSiteCheck({
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Btn
+        <Btn kind="run"
           variant={primary ? 'primary' : 'ghost'}
           onClick={() => void start()}
           loading={busy}
@@ -359,7 +359,7 @@ export function ScreensSiteCheck({
           {blocker ? blocker.reason : d ? `Costs at most ${siteCheckCap(d)} from your AI budget (up to ${d.maxPages} pages).` : null}
         </span>
         {blocker?.retry ? (
-          <Btn size="sm" variant="ghost" onClick={() => info.reload()} data-testid="screens-site-check-retry">
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => info.reload()} data-testid="screens-site-check-retry">
             Try again
           </Btn>
         ) : null}

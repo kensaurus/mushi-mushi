@@ -316,7 +316,7 @@ export function DiscoveryTab({ projectId, onAccepted }: Props) {
             <p className="text-2xs text-fg-secondary font-semibold">SDK Passive Discovery</p>
             <h2 className="text-base font-semibold text-fg">From SDK ping to active inventory</h2>
           </div>
-          <Btn type="button" size="sm" variant="ghost" onClick={() => discovery.reload()}>
+          <Btn kind="bring" glyph="refresh" type="button" size="sm" variant="ghost" onClick={() => discovery.reload()}>
             Refresh
           </Btn>
         </header>
@@ -502,7 +502,7 @@ function ActionCard({
           </div>
         </div>
         <div className="flex flex-wrap gap-2 md:flex-col md:items-end">
-          <Btn
+          <Btn kind="run"
             type="button"
             onClick={onGenerate}
             disabled={generating}
@@ -511,7 +511,7 @@ function ActionCard({
             {generating ? 'Generating draft…' : draftRow ? 'Regenerate draft' : 'Generate draft inventory'}
           </Btn>
           {draftRow && (
-            <Btn
+            <Btn kind="open"
               type="button"
               variant="ghost"
               size="sm"
@@ -544,7 +544,7 @@ function ProposalsList({
           <p className="text-2xs text-fg-secondary font-semibold">All proposals</p>
           <h2 className="text-base font-semibold text-fg">Drafts &amp; accepted versions</h2>
         </div>
-        <Btn type="button" size="sm" variant="ghost" onClick={onRefresh}>
+        <Btn kind="bring" glyph="refresh" type="button" size="sm" variant="ghost" onClick={onRefresh}>
           Refresh
         </Btn>
       </div>
@@ -570,7 +570,7 @@ function ProposalsList({
                 )}
               </p>
             </div>
-            <Btn
+            <Btn kind="open"
               type="button"
               size="sm"
               variant="ghost"
@@ -879,7 +879,7 @@ function LiveCrawlCard({
           </p>
         </div>
         {!isActive && (
-          <Btn type="button" size="sm" variant={expanded ? 'ghost' : 'primary'} onClick={() => setExpanded(e => !e)}>
+          <Btn kind="open" glyph="down" type="button" size="sm" variant={expanded ? 'ghost' : 'primary'} onClick={() => setExpanded(e => !e)}>
             {expanded ? 'Cancel' : '+ Map URL'}
           </Btn>
         )}
@@ -981,7 +981,7 @@ function LiveCrawlCard({
             Refine with Cursor Cloud Agent (opens a draft PR in your repo)
           </label>
           <div className="flex gap-2 pt-1 flex-wrap">
-            <Btn type="submit" size="sm" loading={mapping} disabled={quotaExhausted}>
+            <Btn kind="run" type="submit" size="sm" loading={mapping} disabled={quotaExhausted}>
               Start mapping
             </Btn>
             <span className="text-2xs text-fg-faint self-center">~1-3 min · max {maxPages} pages crawled</span>
@@ -1016,7 +1016,7 @@ function LiveCrawlCard({
               >{run.status}</Badge>
               <span className="text-fg-muted truncate flex-1">{run.base_url}</span>
               {run.status === 'completed' && run.proposal_id && (
-                <Btn size="sm" variant="ghost" type="button" onClick={() => onProposalReady(run.proposal_id!)}>
+                <Btn kind="open" size="sm" variant="ghost" type="button" onClick={() => onProposalReady(run.proposal_id!)}>
                   Review draft →
                 </Btn>
               )}

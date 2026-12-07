@@ -51,7 +51,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
           'Plans are per team — add your first app on Projects, then usage appears here.'
         }
         action={
-          <Btn to="/projects" size="sm" variant="ghost">{actions.projects ?? 'Create project'}</Btn>
+          <Btn kind="open" to="/projects" size="sm" variant="ghost">{actions.projects ?? 'Create project'}</Btn>
         }
       />
     )
@@ -65,7 +65,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         subtitle="Stripe couldn't charge the card on file — update payment method or ingest may stop."
         action={
           onManage ? (
-            <Btn size="sm" variant="ghost" onClick={onManage}>
+            <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
               {actions.payment ?? 'Update payment'}
             </Btn>
           ) : null
@@ -86,11 +86,11 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         subtitle={`${limitLine} this period on ${stats.planDisplayName}. Upgrade or wait for the next billing cycle.`}
         action={
           onUpgrade ? (
-            <Btn size="sm" variant="ghost" onClick={onUpgrade}>
+            <Btn kind="send" glyph="pay" size="sm" variant="ghost" onClick={onUpgrade}>
               {actions.upgrade ?? 'Upgrade plan'}
             </Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('plans')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
               {actions.plans ?? 'Compare plans'}
             </Btn>
           ) : null
@@ -107,7 +107,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         subtitle={`${limitLine} on ${projectLabel}. Headroom is shrinking this period.`}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('plans')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
               {actions.plans ?? 'View plans'}
             </Btn>
           ) : null
@@ -130,7 +130,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         }
         action={
           onManage ? (
-            <Btn size="sm" variant="ghost" onClick={onManage}>
+            <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
               {actions.manage ?? 'Manage in Stripe'}
             </Btn>
           ) : null
@@ -148,7 +148,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         title={<span className="text-fg">{'Admin account — no charges'}</span>}
         subtitle={`${stats.planDisplayName} features on ${projectLabel}; nothing is billed.`}
         action={
-          <Btn to="/team?view=spend" size="sm" variant="ghost">{actions.cost ?? 'See AI spend'}</Btn>
+          <Btn kind="open" to="/team?view=spend" size="sm" variant="ghost">{actions.cost ?? 'See AI spend'}</Btn>
         }
       />
     )
@@ -162,7 +162,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         subtitle={`Stripe customer exists for ${projectLabel} but default payment isn't confirmed — open Manage to verify card on file.`}
         action={
           onManage ? (
-            <Btn size="sm" variant="ghost" onClick={onManage}>
+            <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
               {actions.manage ?? 'Open portal'}
             </Btn>
           ) : null
@@ -178,7 +178,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         title={'Free plan — no usage yet'}
         subtitle={`3 apps and ${(stats.diagnosesLimit ?? 300).toLocaleString()} diagnoses a month included. Send a test report from Health or wire the SDK widget.`}
         action={
-          <Btn to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
+          <Btn kind="open" to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
         }
       />
     )
@@ -198,7 +198,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
       }
       action={
         onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('plans')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
             {actions.plans ?? 'Compare plans'}
           </Btn>
         ) : null

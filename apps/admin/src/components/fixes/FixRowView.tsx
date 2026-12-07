@@ -315,10 +315,9 @@ function FixRowActions({
             <span className="text-3xs text-fg-faint px-1">{labels.retry}</span>
           </Tooltip>
         ) : (
-          <Btn
+          <Btn kind="fix"
             size="sm"
             variant="ghost"
-            className="text-warn hover:text-warn/90 !px-1.5 !py-0.5 text-2xs"
             onClick={() => onRetry()}
           >
             {model.keyAdvice?.retryNow ? 'Retry fix' : labels.retry}

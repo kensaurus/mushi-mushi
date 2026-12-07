@@ -211,7 +211,7 @@ const sqlSchema = z.object({
 //   'grouped', 'fixing', 'fixed', 'dismissed'.
 // Category values: 'bug', 'slow', 'visual', 'confusing', 'other'.
 const SCHEMA_CONTEXT = `Available tables and columns:
-- reports: id, project_id, status, category, severity, summary, component, description, confidence, created_at, judge_score, bug_ontology_tags, regressed_at, fix_pr_url, fixed_at, screenshot_url, console_logs, app_version, sdk_version, reporter_token_hash, session_id
+- reports: id, project_id, status, category, severity, summary, component, description, confidence, created_at, judge_score, bug_ontology_tags, regressed_at, fix_pr_url, fixed_at, console_logs, app_version, sdk_version, reporter_token_hash, session_id
 - report_groups: id, project_id, canonical_report_id, status, report_count, created_at
 - classification_evaluations: id, project_id, report_id, judge_score, accuracy_score, severity_score, component_score, repro_score, created_at
 - reporter_reputation: id, project_id, reporter_token_hash, reputation_score, total_points, confirmed_bugs, dismissed_reports, total_reports

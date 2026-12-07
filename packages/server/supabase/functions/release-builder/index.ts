@@ -154,6 +154,7 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
     .select('id, summary, description, severity, category, reporter_token_hash, end_user_id')
     .eq('project_id', project_id)
     .eq('status', 'fixed')
+    .is('restricted_at', null)
     .is('fixed_release_id', null)
     .gte('updated_at', windowStart.toISOString())
     .lte('updated_at', windowEnd.toISOString())

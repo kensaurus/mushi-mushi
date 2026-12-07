@@ -50,6 +50,7 @@ import {
   SELF_HOST_DOCS,
   sentryDsnSet,
 } from '../../_shared/doctor-checks.ts';
+import { PARKED_ATTEMPTS } from '../../_shared/restricted-reports.ts';
 
 export type { DoctorCheck, DoctorStatus } from '../../_shared/doctor-checks.ts';
 
@@ -105,6 +106,8 @@ export async function runDoctorChecks(
           .in('project_id', projectIds)
           .in('status', ['new', 'queued'])
           .lt('created_at', new Date(Date.now() - 10 * 60_000).toISOString())
+          // A report held while its person's erasure waits is not stuck.
+          .lt('processing_attempts', PARKED_ATTEMPTS)
       : Promise.resolve({ count: 0, error: null }),
     projectIds.length
       ? db

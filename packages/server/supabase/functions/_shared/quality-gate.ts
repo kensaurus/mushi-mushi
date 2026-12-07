@@ -477,7 +477,8 @@ export function titleCheck(title: string | null | undefined): QualityCheck {
 // AI review: it can only add a hold or a person, never lift one.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function aiReviewCheck(verdict: string | null | undefined): QualityCheck {
+export function aiReviewCheck(verdict: string | null | undefined, personDecides = false): QualityCheck {
+  if (verdict === 'fix_first' && personDecides) return { id: 'ai_review', status: 'needs_person', label: 'AI review: a person decides', detail: 'The AI review only says it changes more than the report asked for.' }
   if (verdict === 'hold') return { id: 'ai_review', status: 'fail', label: 'AI review: do not merge', detail: 'The AI review of this commit says do not merge it.' }
   if (verdict === 'fix_first') return { id: 'ai_review', status: 'needs_person', label: 'AI review: changes asked', detail: 'The AI review of this commit asked for changes.' }
   if (verdict === 'merge') return { id: 'ai_review', status: 'pass', label: 'AI review: merge', detail: 'The AI review says merge. That lifts nothing the other checks found.' }
@@ -972,6 +973,8 @@ export interface QualityInput {
   modelRecord?: ModelRecord | null
   /** The latest finished AI review verdict on this head; it can only add a hold or a person. */
   aiReview?: string | null
+  /** Its only objection is scope (scope-decision.ts). */
+  aiReviewPersonDecides?: boolean
   /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
   pairwise?: boolean
   /** The head's capture ended over PAIRWISE_WAIT_MS ago: a missing look is no longer awaited (still a person). */
@@ -1011,7 +1014,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
     modelCheck(input.model, ui, policy, input.modelRecord ?? null),
     riskCheck(input.files, input.filesComplete),
     titleCheck(input.title),
-    aiReviewCheck(input.aiReview ?? null),
+    aiReviewCheck(input.aiReview ?? null, input.aiReviewPersonDecides === true),
     designRulesCheck(input.files, ui, policy),
     screens,
     journey,

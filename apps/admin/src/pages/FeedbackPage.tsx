@@ -123,7 +123,7 @@ export function FeedbackPage() {
   const ticketsQuery = usePageData<{ tickets: SupportTicket[]; total?: number; limit?: number }>(ticketsUrl)
   const ticketsTotal = ticketsQuery.data?.total ?? null
   const ticketPageCount = ticketsTotal !== null ? Math.max(1, Math.ceil(ticketsTotal / TICKETS_PAGE_SIZE)) : 1
-  const projectsQuery = usePageData<{ projects: { id: string; name: string }[] }>('/v1/admin/projects')
+  const projectsQuery = usePageData<{ projects: { id: string; name: string }[] }>('/v1/admin/projects?view=switcher')
 
   const tickets = ticketsQuery.data?.tickets ?? []
   const projects = projectsQuery.data?.projects ?? []
@@ -309,11 +309,11 @@ export function FeedbackPage() {
         {/* Nothing sent yet: the empty state below carries both actions. */}
         {!nothingSent && (
         <>
-        <Btn size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
+        <Btn kind="open" size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
           Report a bug
         </Btn>
         <span className="hidden sm:inline-flex" data-testid="feedback-header-feature">
-          <Btn size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => openFeedback('feature')}>
+          <Btn kind="open" size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => openFeedback('feature')}>
             Request feature
           </Btn>
         </span>
@@ -362,10 +362,10 @@ export function FeedbackPage() {
           description="Send the Mushi Mushi team a bug or an idea. Replies and shipped requests show here. Bugs from your own app's users go to Bugs."
           action={
             <div className="flex flex-wrap gap-2" data-testid="feedback-empty-actions">
-              <Btn size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
+              <Btn kind="open" size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
                 Report a bug
               </Btn>
-              <Btn size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => openFeedback('feature')}>
+              <Btn kind="open" size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => openFeedback('feature')}>
                 Request feature
               </Btn>
             </div>
@@ -422,7 +422,7 @@ export function FeedbackPage() {
                 {activeTab === 'active' ? 'Open & in progress' : 'Shipped in releases'}
               </p>
             )}
-            <Btn size="sm" variant="ghost" onClick={reloadAll} loading={ticketsQuery.isValidating}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={ticketsQuery.isValidating}>
               Refresh
             </Btn>
           </div>
@@ -476,10 +476,10 @@ export function FeedbackPage() {
                 {ticketPage * TICKETS_PAGE_SIZE + 1}–{Math.min(ticketsTotal, (ticketPage + 1) * TICKETS_PAGE_SIZE)} of {ticketsTotal}
               </span>
               <div className="flex gap-1">
-                <Btn size="sm" variant="ghost" disabled={ticketPage === 0} onClick={() => setTicketPage((p) => Math.max(0, p - 1))}>
+                <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={ticketPage === 0} onClick={() => setTicketPage((p) => Math.max(0, p - 1))}>
                   Newer
                 </Btn>
-                <Btn
+                <Btn kind="open" glyph="none"
                   size="sm"
                   variant="ghost"
                   disabled={ticketPage + 1 >= ticketPageCount}

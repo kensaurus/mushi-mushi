@@ -354,7 +354,7 @@ export function CiPage() {
       >
         <UpdatedAgo at={data?.refreshedAt ?? data?.generatedAt ?? null} validating={refreshing} failed={live.failed && !live.syncing} />
         {/* Icon buttons: the icon says what it does, the tooltip and label say it in words. */}
-        <Btn
+        <Btn kind="bring" glyph="none"
           size="sm"
           variant="ghost"
           onClick={() => void live.sync({ manual: true })}
@@ -369,7 +369,7 @@ export function CiPage() {
         )}
         {/* The settings are their own view (ADR 0037 keeps them off the first screen); one click gets there. */}
         {data && !empty && view !== 'settings' && (
-          <Btn
+          <Btn kind="open" glyph="none"
             size="sm"
             variant="ghost"
             onClick={() => openView('settings')}
@@ -435,7 +435,7 @@ export function CiPage() {
           description="Mushi Mushi shows runners once GitHub reports a job for this app's repositories, or once a machine that runs your tests reports in: run these two commands on it."
           hints={['mushi runner key', 'mushi runner hooks install --dir <runner dir>']}
           action={
-            <Btn size="sm" variant="ghost" href={docsUrl('/operating/ci-runners')}>
+            <Btn kind="open" size="sm" variant="ghost" href={docsUrl('/operating/ci-runners')}>
               How to set up CI runners
             </Btn>
           }

@@ -61,7 +61,7 @@ export function SavedViewsRow({ scope, currentQuery, onApply, isActive }: Props)
   }, [pendingRemove, remove])
 
   const dialog = pendingRemove ? (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="destructive"
       title={`Remove saved view "${pendingRemove.name}"?`}
       body="This view only lives in your browser's local storage, so removing it doesn't affect teammates. You can recreate it any time by re-saving the current filters."
       confirmLabel="Remove view"

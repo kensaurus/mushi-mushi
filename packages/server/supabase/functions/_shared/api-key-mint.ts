@@ -49,7 +49,14 @@ export function prepareApiKey(): PreparedApiKey {
  */
 export async function mintProjectApiKey(
   db: Db,
-  input: { projectId: string; label: string; scopes: readonly string[]; prepared?: PreparedApiKey },
+  input: {
+    projectId: string
+    label: string
+    scopes: readonly string[]
+    prepared?: PreparedApiKey
+    /** The person who receives the plaintext (MB-106): their removal from the team revokes the key. */
+    createdBy: string | null
+  },
 ): Promise<{ ok: true; minted: MintedApiKey } | { ok: false; error: { message?: string; code?: string } }> {
   const key = input.prepared?.key ?? `mushi_${crypto.randomUUID().replace(/-/g, '')}`
   const prefix = key.slice(0, 12)
@@ -63,6 +70,7 @@ export async function mintProjectApiKey(
       label: input.label,
       scopes: [...input.scopes],
       is_active: true,
+      created_by: input.createdBy,
     })
     .select('id')
     .single()

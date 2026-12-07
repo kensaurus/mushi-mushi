@@ -136,7 +136,7 @@ export function McpAccountKeysList() {
                 <p className="text-2xs text-fg-muted" data-testid="mcp-account-key-expiry">{accountKeyExpiryNote(key)}</p>
               ) : null}
             </div>
-            <Btn variant="ghost" size="sm" onClick={() => setConfirming(key)} aria-label={`Revoke ${key.label ?? 'account key'} ${key.prefix ?? ''}`}>
+            <Btn kind="destructive" variant="ghost" size="sm" onClick={() => setConfirming(key)} aria-label={`Revoke ${key.label ?? 'account key'} ${key.prefix ?? ''}`}>
               Revoke
             </Btn>
           </li>
@@ -144,7 +144,7 @@ export function McpAccountKeysList() {
       </ul>
 
       {confirming && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={isWorkerKey(confirming) ? 'Revoke this worker key?' : 'Revoke this account key?'}
           body={
             isWorkerKey(confirming)

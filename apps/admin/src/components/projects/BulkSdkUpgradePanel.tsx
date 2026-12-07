@@ -334,7 +334,7 @@ function LockfileRowAction({ project }: { project: BulkUpgradeProject }) {
         side="top"
         nowrap={false}
       >
-        <Btn
+        <Btn kind="send"
           size="sm"
           variant="ghost"
           onClick={() => void open()}
@@ -479,7 +479,7 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
           />
         )}
         {showOpenAction && (
-          <Btn
+          <Btn kind="send"
             size="sm"
             variant="ghost"
             onClick={() => void createUpgradePr()}
@@ -493,7 +493,7 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
         )}
         {hasOpenPr && <LockfileRowAction project={project} />}
         {showRefreshAction && (
-          <Btn
+          <Btn kind="bring" glyph="refresh"
             size="sm"
             variant="ghost"
             onClick={() => void refreshUpgradePr()}
@@ -634,14 +634,14 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
       )}
       {prCount > 0 && (
         <Tooltip content={`Pull the latest CI and deploy status from GitHub for the ${prCount} open bump PR${prCount === 1 ? '' : 's'}.`} side="top">
-          <Btn size="sm" variant="ghost" onClick={bulk.syncAll} leadingIcon={<IconRefresh className="h-3.5 w-3.5" aria-hidden />} aria-label="Refresh CI and deploy status for all open PRs">
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={bulk.syncAll} leadingIcon={<IconRefresh className="h-3.5 w-3.5" aria-hidden />} aria-label="Refresh CI and deploy status for all open PRs">
             Refresh all ({prCount})
           </Btn>
         </Tooltip>
       )}
       {readyToMergeCount > 0 && (
         <Tooltip content={`Squash-merge ${readyToMergeCount} PR${readyToMergeCount === 1 ? '' : 's'} that passed CI.`} side="top">
-          <Btn
+          <Btn kind="send" glyph="merge"
             size="sm"
             variant="ghost"
             onClick={() => setConfirmBulk('merge')}
@@ -668,7 +668,7 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
         }
         side="top"
       >
-        <Btn
+        <Btn kind="send"
           size="sm"
           variant="primary"
           loading={anyInFlight}
@@ -682,7 +682,7 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
       )}
 
       {confirmBulk === 'merge' && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title={`Merge ${readyRows.length} upgrade PR${readyRows.length === 1 ? '' : 's'} on GitHub?`}
           body="Each PR below passed CI and is squash-merged into its repo's default branch. A merge cannot be undone from Mushi Mushi."
           details={<BulkRepoList projects={readyRows} meta={releaseMetaMap} />}
@@ -697,7 +697,7 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
       )}
 
       {confirmBulk === 'open' && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title={`Open ${pendingRows.length} upgrade PR${pendingRows.length === 1 ? '' : 's'} on GitHub?`}
           body="Mushi Mushi pushes a branch that bumps the SDK in each repo below and opens a PR for you to review. Nothing merges until you merge it."
           details={<BulkRepoList projects={pendingRows} meta={releaseMetaMap} />}

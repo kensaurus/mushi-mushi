@@ -63,6 +63,7 @@ function setup(row: Row, over: Partial<FollowupDeps> = {}, opts: { head?: string
     fetchFiles: async () => ({ files: [{ filename: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch: '' }], complete: true }),
     checkBudget: async () => ({ allowed: true, trigger: 'automatic', spendUsd30d: 0, dispatchesToday: 0, maxSpendUsd: null, maxDispatchesPerDay: null, capExceeded: false }),
     invokeFixWorker: async (id) => { calls.invoked.push(id) },
+    countCommits: async () => 1,
     commentPr: async (_t, ref, n, body) => { calls.comments.push(`${ref.owner}/${ref.repo}#${n} ${body}`); return true },
     enqueueReview: async () => { calls.reviews++; return { queued: true } },
     safety: async () => ({ allowed: true, tripped: [] }),
@@ -173,7 +174,7 @@ describe('ending', () => {
     await t.tick()
     expect(t.row()).toMatchObject({ status: 'queued', retried: true, failed_model: 'grok-4.7', model: 'claude-opus-5-5', key_id: 'key1', cursor_agent_id: null })
     // The next 10-minute tick: a retry first waits 5 minutes for a late push.
-    t.row().updated_at = '2026-12-07T09:50:00Z'
+    t.row().finished_at = '2026-12-07T09:50:00Z'
     await t.tick()
     expect(t.calls.create).toHaveLength(1)
     expect(t.calls.create[0]!.input.model).toBe('claude-opus-5-5')
@@ -354,6 +355,19 @@ describe('a push after the failure', () => {
     expect(later.calls.create).toHaveLength(1)
   })
 
+  // Every tick writes updated_at, so a wait measured from it never ended when ticks came often (lead, 2026-12-07).
+  it('real ticks at 0, 2, 4, 6 and 8 minutes: no second agent until 6, then exactly one', async () => {
+    let minute = 0
+    const t = setup(out(), { ...ended('ERROR'), now: () => new Date(NOW.getTime() + minute * 60_000) })
+    const started: number[] = []
+    for (minute of [0, 2, 4, 6, 8]) {
+      await t.tick()
+      started.push(t.calls.create.length)
+    }
+    expect(started).toEqual([0, 0, 0, 1, 1])
+    expect(t.row()).toMatchObject({ status: 'needs_person', reason: expect.stringContaining('failed twice') })
+  })
+
   it('no second agent starts when a commit came: it is reviewed, and the person decides', async () => {
     for (const minutes of [1, 10]) {
       const t = setup(retry(minutes), {}, { head: 'head2' })
@@ -370,5 +384,31 @@ describe('a push after the failure', () => {
     const t = setup(ask({ updated_at: NOW.toISOString() }), {}, { head: 'head2' })
     await t.tick()
     expect(t.row()).toMatchObject({ status: 'dispatched', head_sha_before: 'head2' })
+  })
+})
+
+// Lead, 2026-12-07: the failed run can push after the retry started. Both runs push as Cursor, so it says "may".
+describe('a retry whose branch may hold the failed run\'s commit too', () => {
+  const second = (over: Row = {}) => out({ retried: true, failed_model: 'grok-4.7', model: 'claude-opus-5-5', ...over })
+  const run = async (row: Row, status: string, commits: number | null) => {
+    const t = setup(row, { ...ended(status), countCommits: async () => commits }, { head: 'head2' })
+    await t.tick()
+    expect(t.row().status).toBe('completed')
+    return { said: t.row().reason as string | null, comment: t.calls.comments[0]! }
+  }
+
+  it('tells the person, on the fix and on the pull request', async () => {
+    for (const [status, commits, words] of [['FINISHED', 2, 'The branch got 2 new commits'], ['FINISHED', null, 'could not count'], ['ERROR', 1, 'claude-opus-5-5 failed too']] as const) {
+      const { said, comment } = await run(second(), status, commits)
+      expect(said, words).toContain(words)
+      expect(said).toMatch(/may be from grok-4\.7/)
+      expect(comment).toContain(said!)
+      expect(comment).not.toContain('Cursor (')
+    }
+  })
+
+  it('says nothing after one commit from a retry that finished, or when there was no retry', async () => {
+    expect((await run(second(), 'FINISHED', 1)).said).toBeNull()
+    expect((await run(out(), 'FINISHED', 3)).said).toBeNull()
   })
 })

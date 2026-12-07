@@ -75,6 +75,7 @@ async function mintCiApiKey(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
   repoSlug: string,
+  createdBy: string,
 ): Promise<{ rawKey: string; prefix: string; id: string }> {
   const ciLabel = `ci-auto:${repoSlug}`
 
@@ -96,6 +97,7 @@ async function mintCiApiKey(
       label: ciLabel,
       scopes: ['report:write'],
       is_active: true,
+      created_by: createdBy,
     })
     .select('id')
     .single()
@@ -304,7 +306,7 @@ export function registerProjectCiSecretsRoutes(app: Hono<{ Variables: Variables 
     // 3. Mint a project-scoped report:write key. Older ci-auto keys stay
     //    active until GitHub accepts this one (step 8).
     const repoSlug = repoRef ? `${repoRef.owner}/${repoRef.repo}` : (slug ?? projectId)
-    const { rawKey, prefix, id: newKeyId } = await mintCiApiKey(db, projectId, repoSlug)
+    const { rawKey, prefix, id: newKeyId } = await mintCiApiKey(db, projectId, repoSlug, userId)
 
     // 4. If no repo or no token, return guided fallback immediately.
     if (!repoRef) {

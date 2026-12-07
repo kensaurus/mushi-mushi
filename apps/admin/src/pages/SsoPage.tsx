@@ -309,7 +309,7 @@ export function SsoPage() {
                 className="col-span-2"
               />
             </div>
-            <Btn onClick={addProvider} disabled={submitting} loading={submitting}>
+            <Btn kind="save" glyph="plus" onClick={addProvider} disabled={submitting} loading={submitting}>
               Add Provider
             </Btn>
             <p className="text-2xs text-fg-faint">
@@ -419,7 +419,7 @@ export function SsoPage() {
                       </td>
                       <td className="py-1.5 px-3 text-right">
                         {c.registration_status !== 'disabled' && (
-                          <Btn
+                          <Btn kind="destructive"
                             size="sm"
                             variant="ghost"
                             onClick={() => setPendingDisconnect(c)}
@@ -441,7 +441,7 @@ export function SsoPage() {
       )}
 
       {pendingDisconnect && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Disconnect ${pendingDisconnect.provider_name}?`}
           body="Existing logged-in sessions remain valid until they expire, but new SSO logins will fail until the provider is re-registered. Stored metadata is wiped."
           confirmLabel="Disconnect"

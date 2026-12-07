@@ -34,11 +34,11 @@ export function CloseAsFixedButton({ reportId, onDone }: { reportId: string; onD
 
   return (
     <>
-      <Btn size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-close-fixed">
+      <Btn kind="send" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-close-fixed">
         Close as fixed
       </Btn>
       {asking ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title="It is fixed: close"
           body="Closes this bug as fixed and tells its reporter. Check your app first."
           confirmLabel="Close as fixed"

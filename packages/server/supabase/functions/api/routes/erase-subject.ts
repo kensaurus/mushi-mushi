@@ -30,7 +30,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { log as rootLog } from '../../_shared/logger.ts';
 import { loadIdentitySecret, verifyHs256 } from '../../_shared/end-user-identity.ts';
 import { deleteStoredObject, exportSubjectData } from '../../_shared/report-objects.ts';
-import { deleteLangfuseTraces, type LangfuseDeleteResult } from '../../_shared/langfuse-delete.ts';
+import { type EraseDeps, type EraseSubjectResult, fail, runSubjectErasure } from '../../_shared/run-subject-erasure.ts';
 import {
   checkEraseClaims,
   ERASE_SUBJECT_PURPOSE,
@@ -45,45 +45,13 @@ const log = rootLog.child('erase-subject');
 
 const ERASE_MAX_PER_MINUTE = 30;
 
-/** Private bucket of voice-inbox audio (retention-sweep VOICE_INTAKE_BUCKET). */
-const VOICE_AUDIO_BUCKET = 'voice-intake';
-
 type Db = ReturnType<typeof getServiceClient>;
 
-export interface EraseSubjectDeps {
+export interface EraseSubjectDeps extends EraseDeps {
   db: Db;
   nowSecs: () => number;
   loadSecret: (db: Db, projectId: string) => Promise<string | null>;
   verify: (token: string, secret: string) => Promise<EraseClaims | null>;
-  deleteObject: (db: Db, projectId: string, storagePath: string) => Promise<void>;
-  /** Langfuse trace delete; the shared helper when omitted. */
-  deleteTraces?: (traceIds: readonly string[]) => Promise<LangfuseDeleteResult>;
-}
-
-export type EraseSubjectResult =
-  | {
-      status: 200;
-      body: {
-        ok: true;
-        data: {
-          erased: Record<string, unknown>;
-          screenshots_deleted: number;
-          voice_audio_deleted: number;
-          traces: { submitted: number; status: LangfuseDeleteResult['status'] };
-        };
-      };
-    }
-  | {
-      status: 401 | 403 | 429 | 500 | 502;
-      body: { ok: false; error: { code: string; message: string } };
-    };
-
-function fail(
-  status: 401 | 403 | 429 | 500 | 502,
-  code: string,
-  message: string,
-): EraseSubjectResult {
-  return { status, body: { ok: false, error: { code, message } } };
 }
 
 type SubjectTokenUse = {
@@ -103,7 +71,7 @@ export async function eraseSubject(
 ): Promise<EraseSubjectResult> {
   const auth = await verifySubjectToken(token, deps, ERASE_USE);
   if ('status' in auth) return auth;
-  return runSubjectErasure(deps.db, auth.projectId, auth.sub, auth.eraseIdentity, deps);
+  return runSubjectErasure(deps.db, auth.projectId, auth.sub, auth.eraseIdentity, deps, { source: 'app_backend' });
 }
 
 export type ExportSubjectResult =
@@ -174,104 +142,6 @@ async function verifySubjectToken(
   const check = checkEraseClaims(claims, projectId, deps.nowSecs(), use.purpose);
   if (!check.ok) return fail(check.status, check.code, check.message);
   return { projectId, sub: check.sub, eraseIdentity: check.eraseIdentity };
-}
-
-/**
- * The erasure itself, after the caller has proved it may erase this subject
- * (a signed erase token here; an owner or admin in the console, dsar-actions.ts).
- * Order matters: everything outside Postgres goes first, because the rows are
- * the only record of where it is. Any failure there stops before a row is
- * touched, so a retry finds everything again.
- *   1. screenshots (Supabase or the project's own bucket);
- *   2. voice-inbox audio linked to the subject's reports;
- *   3. Langfuse traces of model calls about those reports (when Langfuse is set up);
- *   4. erase_subject(): the rows.
- */
-export async function runSubjectErasure(
-  db: Db,
-  projectId: string,
-  sub: string,
-  eraseIdentity: boolean,
-  deps: Pick<EraseSubjectDeps, 'deleteObject' | 'deleteTraces'>,
-): Promise<EraseSubjectResult> {
-  const [{ data: targets, error: targetsErr }, { data: extras, error: extrasErr }] = await Promise.all([
-    db.rpc('erase_subject_targets', { p_project_id: projectId, p_external_user_id: sub }),
-    db.rpc('erase_subject_extras', { p_project_id: projectId, p_external_user_id: sub }),
-  ]);
-  if (targetsErr || extrasErr) {
-    log.error('erase_subject_targets_failed', { projectId, error: (targetsErr ?? extrasErr)?.message });
-    return fail(500, 'ERASE_FAILED', "Could not list the subject's stored files.");
-  }
-
-  const x = (extras ?? {}) as {
-    voice_audio_paths?: string[] | null;
-    replay_paths?: string[] | null;
-    langfuse_trace_ids?: string[] | null;
-  };
-  // Screenshots and session replays (custom_metadata.replayPath).
-  const paths = [
-    ...new Set(
-      [...((targets ?? []) as { screenshot_path: string | null }[]).map((t) => t.screenshot_path), ...(x.replay_paths ?? [])]
-        .filter((p): p is string => typeof p === 'string' && p.length > 0),
-    ),
-  ];
-  let failed = 0;
-  for (const path of paths) {
-    try {
-      await deps.deleteObject(db, projectId, path);
-    } catch (err) {
-      failed++;
-      log.warn('erase_subject_object_delete_failed', { projectId, err: String(err) });
-    }
-  }
-  const audio = (x.voice_audio_paths ?? []).filter((p) => typeof p === 'string' && p.length > 0);
-  if (audio.length > 0) {
-    const { error: audioErr } = await db.storage.from(VOICE_AUDIO_BUCKET).remove(audio);
-    if (audioErr) {
-      failed += audio.length;
-      log.warn('erase_subject_voice_audio_delete_failed', { projectId, err: audioErr.message });
-    }
-  }
-  if (failed > 0) {
-    return fail(
-      502,
-      'STORAGE_DELETE_FAILED',
-      `${failed} of ${paths.length + audio.length} stored files could not be deleted; nothing else was erased. Retry.`,
-    );
-  }
-
-  let traces: LangfuseDeleteResult;
-  try {
-    traces = await (deps.deleteTraces ?? deleteLangfuseTraces)(x.langfuse_trace_ids ?? []);
-  } catch (err) {
-    log.warn('erase_subject_langfuse_delete_failed', { projectId, err: String(err).slice(0, 200) });
-    return fail(502, 'TRACE_DELETE_FAILED', 'Model-call traces could not be deleted; nothing else was erased. Retry.');
-  }
-
-  const { data: erased, error } = await db.rpc('erase_subject', {
-    p_project_id: projectId,
-    p_external_user_id: sub,
-    p_erase_identity: eraseIdentity,
-  });
-  if (error) {
-    log.error('erase_subject_failed', { projectId, error: error.message });
-    return fail(500, 'ERASE_FAILED', 'Erasure failed; nothing was committed. Retry.');
-  }
-
-  log.info('erase_subject_done', { projectId, screenshots: paths.length, voiceAudio: audio.length, traces: traces.submitted, eraseIdentity });
-  return {
-    status: 200,
-    body: {
-      ok: true,
-      data: {
-        erased: (erased ?? {}) as Record<string, unknown>,
-        screenshots_deleted: paths.length,
-        voice_audio_deleted: audio.length,
-        // Langfuse deletes asynchronously, usually within 15 minutes.
-        traces: { submitted: traces.submitted, status: traces.status },
-      },
-    },
-  };
 }
 
 export function registerEraseSubjectRoutes(app: Hono<{ Variables: Variables }>): void {

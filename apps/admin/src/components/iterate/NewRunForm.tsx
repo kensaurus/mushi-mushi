@@ -155,7 +155,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
         </label>
       </div>
 
-      <Btn
+      <Btn kind="run"
         variant="primary"
         onClick={() => void submit()}
         loading={loading}

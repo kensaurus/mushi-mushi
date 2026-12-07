@@ -58,11 +58,11 @@ export function TeamSignInRulesCard({ orgId }: { orgId: string | null }) {
         </div>
         {data.canManage && (
           data.yourSessionIsTwoStep ? (
-            <Btn size="sm" variant={data.requireMfa ? 'ghost' : 'primary'} loading={saving} onClick={() => void toggle()}>
+            <Btn kind={data.requireMfa ? 'destructive' : 'save'} glyph={data.requireMfa ? 'stop' : undefined} size="sm" variant={data.requireMfa ? 'ghost' : 'primary'} loading={saving} onClick={() => void toggle()}>
               {data.requireMfa ? 'Make optional' : 'Require two-step sign-in'}
             </Btn>
           ) : (
-            <Btn size="sm" variant="ghost" to="/settings?tab=security">
+            <Btn kind="open" size="sm" variant="ghost" to="/settings?tab=security">
               Set up yours first
             </Btn>
           )

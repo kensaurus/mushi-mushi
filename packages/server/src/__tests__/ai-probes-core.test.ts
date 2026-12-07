@@ -320,6 +320,16 @@ describe('ownership', () => {
     expect(normalizeProbeEndpoint('https://api.example.com:8443/chat').ok).toBe(false)
     expect(normalizeProbeEndpoint('https://u:p@api.example.com/chat').ok).toBe(false)
     expect(normalizeProbeEndpoint('https://localhost/chat').ok).toBe(false)
+    // The platform's own sign-in, database and admin paths, however they are written.
+    const ref = 'abcdefghijklmnopqrst'
+    for (const url of [
+      `https://${ref}.supabase.co/auth/v1/token`, `https://${ref}.supabase.co/`, `https://${ref}.supabase.co/functions/v1/../../rest/v1/users`,
+      'https://api.example.com/auth/v1/signup', 'https://api.example.com/AUTH/v1', 'https://api.example.com//auth//v1/token',
+      'https://api.example.com/%61uth/v1/token', 'https://api.example.com/%2561uth/v1/token', 'https://api.example.com/x/%252e%252e/auth/v1/token',
+      'https://api.example.com/auth%2Fv1%2Ftoken', 'https://api.example.com/cdn-cgi/access/login', 'https://api.example.com/.auth/login/aad', 'https://api.example.com/%zz',
+    ]) expect(normalizeProbeEndpoint(url).ok, url).toBe(false)
+    for (const url of [`https://${ref}.supabase.co/functions/v1/chat`, `https://${ref}.functions.supabase.co/chat`, 'https://api.example.com/authors/v1', 'https://api.example.com/v1/auth-help?q=/auth/v1'])
+      expect(normalizeProbeEndpoint(url).ok, url).toBe(true)
   })
 
   it('a TXT record and a file name the host; a domain covers its hosts only', () => {

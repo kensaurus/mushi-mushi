@@ -78,10 +78,10 @@ describe('organizations.ts wiring', () => {
   it('PATCH and DELETE member consult the policy before writing', () => {
     const patch = src.slice(src.indexOf("app.patch('/v1/org/:id/members/:userId'"))
     expect(patch.indexOf('roleChangeDenial(')).toBeGreaterThan(0)
-    expect(patch.indexOf('roleChangeDenial(')).toBeLessThan(patch.indexOf(".update({ role: body.role })"))
+    expect(patch.indexOf('roleChangeDenial(')).toBeLessThan(patch.indexOf("fn: 'team_set_member_role'"))
     const del = src.slice(src.indexOf("app.delete('/v1/org/:id/members/:userId'"))
     expect(del.indexOf('memberRemovalDenial(')).toBeGreaterThan(0)
-    expect(del.indexOf('memberRemovalDenial(')).toBeLessThan(del.indexOf('.delete()'))
+    expect(del.indexOf('memberRemovalDenial(')).toBeLessThan(del.indexOf("fn: 'team_remove_member'"))
   })
 
   it('reports a GoTrue invite refusal instead of swallowing it (#52)', () => {

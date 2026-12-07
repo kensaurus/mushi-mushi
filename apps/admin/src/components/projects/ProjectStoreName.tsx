@@ -31,7 +31,7 @@ export function ProjectStoreName({ project, onChanged }: { project: Project; onC
         <span className="inline-flex flex-wrap items-center gap-1.5" title={where}>
           <span>The store calls it</span>
           {suggestions.map((name) => (
-            <Btn
+            <Btn kind="save"
               key={name}
               size="sm"
               variant="ghost"

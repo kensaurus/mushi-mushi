@@ -61,6 +61,8 @@ import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
 import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
 import { registerFixAskRoutes } from '../api/routes/fix-ask.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
+import { registerFixAgentRoutes } from '../api/routes/fix-agent.ts'
+import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
 import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
@@ -82,6 +84,7 @@ import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
+import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 
 ensureSentry('api-loop')
 
@@ -153,8 +156,14 @@ registerOpsSweepRoutes(app)
 // Fix together, Start over and Ask for changes (ADR 0111, MB-007), from api-more for its upload budget (2026-12-07).
 registerFixTogetherRoutes(app)
 registerFixAskRoutes(app)
+// Who writes an app's fixes and Who pays, beside the dialogs that use them; from api-more for its upload
+// budget (release 16).
+registerFixAgentRoutes(app)
+registerCursorPayerRoutes(app)
 // A UX run in the cloud, moved from api for its upload budget (release 15).
 registerUxCloudRoutes(app)
+// Lessons and clusters (+ /v1/sync/lessons), from api-more (its upload budget, 2026-12-07).
+registerLessonsRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

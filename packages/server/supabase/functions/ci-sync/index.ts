@@ -272,7 +272,7 @@ app.post('/ci-sync', async (c) => {
   if (unauthorized) return unauthorized
 
   const db = getServiceClient()
-  let body: { fix_attempt_id?: string; shipped_in?: number; release_ships?: { days?: number; limit?: number; apply?: boolean } } = {}
+  let body: { fix_attempt_id?: string; shipped_in?: number; allow_fork?: boolean; release_ships?: { days?: number; limit?: number; apply?: boolean } } = {}
   try {
     body = await c.req.json()
   } catch {
@@ -317,7 +317,8 @@ app.post('/ci-sync', async (c) => {
       const { data: fresh } = await db.from('fix_attempts').select(SHIP_ATTEMPT_COLUMNS).eq('id', attemptId).maybeSingle()
       const row = (fresh ?? attempt) as ShipAttemptRow
       const token = await shipToken(db)(row)
-      const shipped = token ? await linkShippedIn(db, new ShipGithub((u, i) => fetch(u, i), token, 12), row, shippedIn) : { linked: false as const, reason: 'unreadable' as const }
+      // allow_fork: the console route sets it only for an owner or admin, who vouches for a contributor's fork PR (R11).
+      const shipped = token ? await linkShippedIn(db, new ShipGithub((u, i) => fetch(u, i), token, 12), row, shippedIn, { allowFork: body.allow_fork === true }) : { linked: false as const, reason: 'unreadable' as const }
       return c.json({ ok: result.ok, data: { ...result, shipped } })
     }
     return c.json({ ok: result.ok, data: result })
@@ -368,7 +369,11 @@ app.post('/ci-sync', async (c) => {
   // release lands. Webhooks do not reach Mushi, so only this revisit sees it.
   let releaseShips: Awaited<ReturnType<typeof reconcileReleaseShips>> | null = null
   try {
-    releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })
+    // MUSHI_RELEASE_SHIP_SWEEP=off holds this phase: after a deploy that changes how ships are found, an
+    // operator runs the release_ships dry run before any tick promotes (R11, lead 2026-12-07). The
+    // dry run, the webhook and the close check are not held.
+    if (Deno.env.get('MUSHI_RELEASE_SHIP_SWEEP') === 'off') log.info('release-ship phase held (MUSHI_RELEASE_SHIP_SWEEP=off)')
+    else releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })
   } catch (err) {
     log.warn('release-ship phase failed', { error: err instanceof Error ? err.message : String(err) })
   }

@@ -186,7 +186,7 @@ export function ReporterViewPanel({
           <span className="min-w-0 text-2xs text-fg-muted">
             Shown to the reporter verbatim; their report reads “Waiting on you” until they answer.
           </span>
-          <Btn size="sm" className="shrink-0 whitespace-nowrap" onClick={() => void ask()} loading={asking} disabled={!question.trim()}>
+          <Btn kind="send" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => void ask()} loading={asking} disabled={!question.trim()}>
             Ask reporter
           </Btn>
         </div>

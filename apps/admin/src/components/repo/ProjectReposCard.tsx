@@ -173,7 +173,7 @@ export function ProjectReposCard({ projectId }: Props) {
         <ActionPillRow className="shrink-0">
           <ActionPill to="/integrations/config" tone="neutral">Manage</ActionPill>
           {!showForm && (
-            <Btn size="sm" variant="ghost" onClick={openAdd}>+ Add repo</Btn>
+            <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={openAdd}>+ Add repo</Btn>
           )}
         </ActionPillRow>
       </div>
@@ -201,7 +201,7 @@ export function ProjectReposCard({ projectId }: Props) {
                 {editingId !== repo.id && (
                   <>
                     <Tooltip content="Edit repo">
-                      <Btn
+                      <Btn kind="save" glyph="none"
                         size="sm"
                         variant="ghost"
                         className="px-2"
@@ -212,7 +212,7 @@ export function ProjectReposCard({ projectId }: Props) {
                       </Btn>
                     </Tooltip>
                     <Tooltip content="Remove repo">
-                      <Btn
+                      <Btn kind="destructive" glyph="none"
                         size="sm"
                         variant="ghost"
                         className="px-2"
@@ -283,7 +283,7 @@ export function ProjectReposCard({ projectId }: Props) {
       ) : null}
 
       {removeTarget ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Remove this repo?"
           body={`Mushi Mushi stops sending fixes to ${removeTarget.repo_url} and drops its index settings here. Pull requests already opened on it stay on GitHub.${removeTarget.is_primary ? ' It is the primary repo, so mark another one as primary afterwards.' : ''}`}
           confirmLabel="Remove repo"
@@ -404,7 +404,7 @@ function RepoForm({
         <p role="alert" className="text-2xs text-danger">{error}</p>
       ) : null}
       <ActionPillRow>
-        <Btn
+        <Btn kind="save" glyph="plus"
           size="sm"
           variant="primary"
           onClick={onSave}

@@ -169,13 +169,13 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       )}
       {action && (
         <div className="mt-2">
-          <Btn size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? (objects.length ? () => setConfirmFix(true) : onFix) : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
+          <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? (objects.length ? () => setConfirmFix(true) : onFix) : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         </div>
       )}
       {confirmFix && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="fix"
           title={`Fix it: remove ${remove.size}, keep ${objects.length - remove.size}?`}
           body="Mushi opens one pull request with a migration for you to review. Nothing changes live until you merge it and apply the migration."
           confirmLabel="Start the fix"
@@ -201,11 +201,11 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
           <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="A public product catalog" />
-            <Btn size="sm" variant="ghost" disabled={busy || !why} onClick={() => onDecide('accept', why, null)}>
+            <Btn kind="save" size="sm" variant="ghost" disabled={busy || !why} onClick={() => onDecide('accept', why, null)}>
               Accept for this app
             </Btn>
             <LaterPicker value={days} onChange={setDays} />
-            <Btn size="sm" variant="ghost" disabled={busy || !why} onClick={() => onDecide('later', why, dayAfter(days))}>
+            <Btn kind="save" size="sm" variant="ghost" disabled={busy || !why} onClick={() => onDecide('later', why, dayAfter(days))}>
               Fix later
             </Btn>
           </div>

@@ -443,7 +443,7 @@ export function RepoPage() {
               ))}
             </ul>
             {filteredActivity.length > activityShown && (
-              <Btn size="sm" variant="ghost" onClick={() => setActivityShown((n) => n + ACTIVITY_PAGE_SIZE)}>
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setActivityShown((n) => n + ACTIVITY_PAGE_SIZE)}>
                 Show {Math.min(ACTIVITY_PAGE_SIZE, filteredActivity.length - activityShown)} more
               </Btn>
             )}
@@ -506,7 +506,7 @@ export function RepoPage() {
   const emptyBranchesRow = (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-edge-subtle pt-2 text-xs text-fg-muted" data-testid="repo-no-fix-branches">
       No fix branches yet: start a fix on a classified bug and its branch lands here.
-      <Btn to="/reports" variant="ghost" size="sm">
+      <Btn kind="open" to="/reports" variant="ghost" size="sm">
         Open Bugs
       </Btn>
     </p>
@@ -521,7 +521,7 @@ export function RepoPage() {
           : "Install the Mushi Mushi GitHub App on the repo you want auto-fix PRs opened against."
       }
       action={
-        <Btn to={hasRepo ? '/reports' : '/integrations/config'} variant="primary" size="sm">
+        <Btn kind="open" to={hasRepo ? '/reports' : '/integrations/config'} variant="primary" size="sm">
             {hasRepo ? 'Open Reports' : 'Connect GitHub'}
           </Btn>
       }
@@ -554,7 +554,7 @@ export function RepoPage() {
             {pluralizeWithCount(counts.branches ?? counts.total, 'fix branch', 'fix branches')}
           </span>
         )}
-        <Btn size="sm" variant="ghost" onClick={reload} loading={statsValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={statsValidating}>
           Refresh
         </Btn>
       </PageHeaderBar>

@@ -104,6 +104,8 @@ export async function paidPlanCustomerFor(
 
 // Wave 9: Import centralized sanctions module (replaces inline OFAC set).
 import { checkSanctions } from '../../_shared/sanctions.ts'
+import { checkTesterCountry, regionRuleFrom } from '../../_shared/tester-region.ts'
+import { accountState } from '../../_shared/account-ban.ts'
 import { hashTesterTin, normalizeTin } from '../../_shared/tin-hash.ts'
 import { reporterKey } from '../../_shared/reporter-token.ts'
 import { parseSentryDsn, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
@@ -174,20 +176,20 @@ async function forwardToSentryDsn(
 async function resolveTester(
   supabase: ReturnType<typeof getServiceClient>,
   authUserId: string,
-): Promise<{ id: string; country_code: string | null; public_handle: string | null } | null> {
+): Promise<{ id: string; country_code: string | null; public_handle: string | null; created_at: string | null } | null> {
   const { data } = await supabase
     .from('mushi_testers')
-    .select('id, country_code, public_handle')
+    .select('id, country_code, public_handle, created_at')
     .eq('auth_user_id', authUserId)
     .maybeSingle()
   return data ?? null
 }
 
-/** Idempotent tester bootstrap — mirrors private.handle_new_tester_user(). */
+/** Idempotent tester bootstrap: the only place that creates a tester. */
 async function provisionTesterAccount(
   supabase: ReturnType<typeof getServiceClient>,
   authUserId: string,
-  opts?: { marketingOptIn?: boolean; acceptedTerms?: boolean },
+  opts: { marketingOptIn?: boolean; acceptedTerms?: boolean; country: string },
 ): Promise<{ id: string; created: boolean } | null> {
   const { data: existing } = await supabase
     .from('mushi_testers')
@@ -199,7 +201,7 @@ async function provisionTesterAccount(
     return { id: existing.id, created: false }
   }
 
-  if (opts?.acceptedTerms !== true) {
+  if (opts.acceptedTerms !== true) {
     return null
   }
 
@@ -208,7 +210,8 @@ async function provisionTesterAccount(
     .from('mushi_testers')
     .insert({
       auth_user_id: authUserId,
-      marketing_opt_in: opts?.marketingOptIn ?? false,
+      marketing_opt_in: opts.marketingOptIn ?? false,
+      country_code: opts.country,
       terms_accepted_at: now,
     })
     .select('id')
@@ -512,7 +515,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   app.post('/v1/tester/enroll', jwtAuth, async (c) => {
     const authUserId = c.get('userId') as string
     const supabase = getServiceClient()
-    let body: { marketingOptIn?: boolean; acceptedTerms?: boolean } = {}
+    let body: { marketingOptIn?: boolean; acceptedTerms?: boolean; country?: unknown } = {}
     try {
       body = await c.req.json()
     } catch {
@@ -526,7 +529,11 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       }, 400)
     }
 
+    const region = checkTesterCountry(body.country)
+    if (!region.ok) return c.json({ ok: false, error: { code: region.code, message: region.message } }, region.status)
+
     const provisioned = await provisionTesterAccount(supabase, authUserId, {
+      country: region.country,
       marketingOptIn: body.marketingOptIn === true,
       acceptedTerms: true,
     })
@@ -936,6 +943,13 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const tester = await resolveTester(supabase, authUserId)
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
 
+    // Where they live now, as they told us (legal review L10).
+    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at, ruleFrom: await regionRuleFrom(supabase) })
+    if (!region.ok) {
+      const message = region.code === 'country_required' ? 'Add the country you live in under Settings first.' : region.message
+      return c.json({ ok: false, error: { code: region.code, message } }, 403)
+    }
+
     // OFAC check (Wave 9 sanctions geofence).
     const sanctionsResult = checkSanctions(tester.country_code)
     if (sanctionsResult.blocked) {
@@ -1053,6 +1067,12 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const supabase = getServiceClient()
     const tester = await resolveTester(supabase, authUserId)
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
+    // Where they live now, as they told us (legal review L10).
+    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at, ruleFrom: await regionRuleFrom(supabase) })
+    if (!region.ok) {
+      const message = region.code === 'country_required' ? 'Add the country you live in under Settings first.' : region.message
+      return c.json({ ok: false, error: { code: region.code, message } }, 403)
+    }
 
     const body = await c.req.json()
     // Accept both camelCase (from React SPA) and snake_case (from CLI/API consumers)
@@ -1217,6 +1237,11 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const supabase = getServiceClient()
     const tester = await resolveTester(supabase, authUserId)
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
+    // A banned sign-in redeems nothing, before anything is deducted or created: its token can
+    // outlive the ban by up to an hour (account-ban.ts).
+    const account = await accountState(supabase, authUserId)
+    if (account.state === 'banned') return c.json({ ok: false, error: { code: 'account_banned', message: 'This account is suspended, so it cannot redeem points.' } }, 403)
+    if (account.state === 'unknown') return c.json({ ok: false, error: { code: 'account_unavailable', message: 'We could not check your account. Try again in a minute.' } }, 503)
 
     const body = await c.req.json() as {
       catalogItemId?: string

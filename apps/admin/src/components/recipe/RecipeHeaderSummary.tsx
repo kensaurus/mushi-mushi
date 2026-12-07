@@ -58,12 +58,12 @@ function NextStep({ element, onSelect }: { element: RecipeElementSummary; onSele
       </p>
       <span className="flex shrink-0 flex-wrap gap-2">
         {fixLink ? (
-          <Btn size="sm" variant="primary" to={fixLink.to}>
+          <Btn kind="open" size="sm" variant="primary" to={fixLink.to}>
             {fixLink.label}
           </Btn>
         ) : null}
         {onSelect ? (
-          <Btn size="sm" variant={fixLink ? 'ghost' : 'primary'} onClick={() => onSelect(element.key)}>
+          <Btn kind="open" size="sm" variant={fixLink ? 'ghost' : 'primary'} onClick={() => onSelect(element.key)}>
             Show how to fix
           </Btn>
         ) : null}

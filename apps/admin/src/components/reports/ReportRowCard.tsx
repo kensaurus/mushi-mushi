@@ -129,7 +129,7 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
                   repoUrl={dispatchScopeNote ? null : (preflight?.repoUrl ?? null)}
                 />
               ) : (
-                <Btn
+                <Btn kind="open"
                   to={detailPath}
                   variant="ghost"
                   leadingIcon={<IntentDot intent={closedAction ? closedAction.intent : reportRowIntent(row.status)} />}

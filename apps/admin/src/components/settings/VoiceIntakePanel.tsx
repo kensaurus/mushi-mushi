@@ -239,7 +239,7 @@ export function VoiceIntakePanel() {
           title="iPhone Shortcut or any phone"
           purpose="A Shortcut dictates on your phone and sends the text with a voice-only key that can't do anything else."
           action={
-            <Btn size="sm" variant="ghost" to="/projects?keyScope=voice">
+            <Btn kind="open" size="sm" variant="ghost" to="/projects?keyScope=voice">
               Make a voice key
             </Btn>
           }
@@ -255,7 +255,7 @@ export function VoiceIntakePanel() {
           action={
             telegramConfigured ? (
               <>
-                <Btn
+                <Btn kind="send" glyph="link"
                   variant={webhookConnected ? 'ghost' : 'primary'}
                   size="sm"
                   onClick={() => void connectWebhook()}
@@ -264,7 +264,7 @@ export function VoiceIntakePanel() {
                 >
                   {webhookConnected ? 'Reconnect webhook' : 'Connect webhook'}
                 </Btn>
-                <Btn
+                <Btn kind="save" glyph="key"
                   variant={webhookConnected && bindings.length === 0 ? 'primary' : 'ghost'}
                   size="sm"
                   onClick={() => void generateBindCode()}
@@ -315,7 +315,7 @@ export function VoiceIntakePanel() {
                     Linked chat <span className="font-mono text-xs text-fg-muted">{b.chat_id}</span>
                   </span>
                   {b.bound_at && <span className="text-fg-muted">since {consoleDate(b.bound_at)}</span>}
-                  <Btn
+                  <Btn kind="destructive" glyph="stop"
                     variant="cancel"
                     size="sm"
                     className="ml-auto"
@@ -372,7 +372,7 @@ export function VoiceIntakePanel() {
       />
 
       {removeChat && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Unlink this Telegram chat?"
           body="This chat can no longer send voice notes to this project. You can link it again with a new code."
           confirmLabel="Unlink"

@@ -105,10 +105,10 @@ export function ChangePlanDialog({ target, onClose, onChanged }: ChangePlanDialo
       title={`Switch to ${target.planName} (${intervalLabel})`}
       footer={
         <>
-          <Btn size="sm" variant="cancel" onClick={onClose} disabled={applying}>
+          <Btn kind="quiet" size="sm" variant="cancel" onClick={onClose} disabled={applying}>
             Keep current plan
           </Btn>
-          <Btn
+          <Btn kind="send" glyph="pay"
             size="sm"
             onClick={() => void confirm()}
             disabled={!preview || applying}

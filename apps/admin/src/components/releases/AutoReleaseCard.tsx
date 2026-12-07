@@ -121,7 +121,7 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
           tone="warn"
           label="Auto-release is paused"
           action={
-            <Btn variant="ghost" size="sm" to="/releases?tab=drafts">
+            <Btn kind="open" variant="ghost" size="sm" to="/releases?tab=drafts">
               Open drafts
             </Btn>
           }

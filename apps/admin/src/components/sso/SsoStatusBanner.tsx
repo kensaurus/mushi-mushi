@@ -23,7 +23,7 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
         title="Pick a project first"
         subtitle="SSO configs are per app — choose one in the header switcher."
         action={
-          <Btn to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
+          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
         }
       />
     )
@@ -36,7 +36,7 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
         title="SSO requires Enterprise"
         subtitle={`${stats.planDisplayName} on ${projectLabel} does not include SAML/OIDC — upgrade to enable corporate login.`}
         action={
-          <Btn to="/billing?tab=plans" size="sm" variant="ghost">View plans</Btn>
+          <Btn kind="open" to="/billing?tab=plans" size="sm" variant="ghost">View plans</Btn>
         }
       />
     )
@@ -53,7 +53,7 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
         subtitle={label ?? stats.latestFailure ?? 'Open the provider row for the error message.'}
         action={
           onRefresh ? (
-            <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing}>
               Refresh
             </Btn>
           ) : null
@@ -68,7 +68,7 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
         tone="warn"
         title="Finish IdP configuration"
         subtitle={label}
-        action={to ? <Btn to={to} size="sm" variant="ghost">Continue setup</Btn> : null}
+        action={to ? <Btn kind="open" to={to} size="sm" variant="ghost">Continue setup</Btn> : null}
       />
     )
   }
@@ -79,7 +79,7 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
         tone="warn"
         title="Verify your sign-in domains"
         subtitle={label}
-        action={<Btn href="#sso-domains" size="sm" variant="ghost">Show DNS records</Btn>}
+        action={<Btn kind="open" href="#sso-domains" size="sm" variant="ghost">Show DNS records</Btn>}
       />
     )
   }
@@ -101,7 +101,7 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
       subtitle={label}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing}>
             Refresh
           </Btn>
         ) : null

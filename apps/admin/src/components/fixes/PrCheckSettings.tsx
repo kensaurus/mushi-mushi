@@ -128,10 +128,10 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
           <p className="text-fg-secondary">{MUSHI_CHECK_MODE_META[pending].word}: {MUSHI_CHECK_MODE_META[pending].sentence}</p>
           <div className="flex flex-wrap items-center gap-2">
             <input className={REASON} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Why (kept in the audit log)" aria-label="Why you change Mushi check" data-testid="pr-check-mode-reason" />
-            <Btn size="sm" loading={saving} disabled={reason.trim().length < 3} onClick={() => void save({ prCheckMode: pending, reason: reason.trim() }, `Mushi check: ${MUSHI_CHECK_MODE_META[pending].word}. ${MUSHI_CHECK_MODE_META[pending].sentence}`)}>
+            <Btn kind="save" size="sm" loading={saving} disabled={reason.trim().length < 3} onClick={() => void save({ prCheckMode: pending, reason: reason.trim() }, `Mushi check: ${MUSHI_CHECK_MODE_META[pending].word}. ${MUSHI_CHECK_MODE_META[pending].sentence}`)}>
               Change to {MUSHI_CHECK_MODE_META[pending].word}
             </Btn>
-            <Btn size="sm" variant="ghost" disabled={saving} onClick={() => { setPending(null); setReason('') }}>
+            <Btn kind="quiet" size="sm" variant="ghost" disabled={saving} onClick={() => { setPending(null); setReason('') }}>
               Cancel
             </Btn>
           </div>

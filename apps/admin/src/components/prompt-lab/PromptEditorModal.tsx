@@ -22,8 +22,8 @@ export function PromptEditorModal({ prompt, onChange, onClose, onSave, saving }:
       dismissible={!saving}
       footer={
         <>
-          <Btn variant="cancel" onClick={onClose} disabled={saving}>Cancel</Btn>
-          <Btn onClick={onSave} disabled={saving} loading={saving} data-primary>Save</Btn>
+          <Btn kind="quiet" variant="cancel" onClick={onClose} disabled={saving}>Cancel</Btn>
+          <Btn kind="save" onClick={onSave} disabled={saving} loading={saving} data-primary>Save</Btn>
         </>
       }
     >

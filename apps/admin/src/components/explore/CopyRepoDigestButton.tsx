@@ -84,7 +84,7 @@ export function CopyRepoDigestButton({
           </select>
         </label>
       )}
-      <Btn
+      <Btn kind="bring" glyph="copy"
         size={size}
         variant="ghost"
         onClick={() => void copy()}

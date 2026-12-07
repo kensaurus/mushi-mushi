@@ -99,12 +99,12 @@ export function SettingsStatusBanner({
   const priority = settingsBannerPriority(stats, keySummary, hasAnthropicKey, sentry)
   const go = (tab: SettingsTabId, label: string) =>
     onTab ? (
-      <Btn size="sm" variant="primary" onClick={() => onTab(tab)}>
+      <Btn kind="open" size="sm" variant="primary" onClick={() => onTab(tab)}>
         {label}
       </Btn>
     ) : null
   const fixBranch = onFixBranch ? (
-    <Btn size="sm" variant="ghost" onClick={onFixBranch} className="whitespace-nowrap" data-testid="settings-banner-fix-branch">
+    <Btn kind="open" size="sm" variant="ghost" onClick={onFixBranch} className="whitespace-nowrap" data-testid="settings-banner-fix-branch">
       Fix pattern
     </Btn>
   ) : null
@@ -215,7 +215,7 @@ export function SettingsStatusBanner({
           subtitle="Replaced or saved twice. Each row on AI keys says which one to remove."
           // Housekeeping, not a fault: a link, never the page's primary button (scorecard 2026-12-02).
           action={onTab ? (
-            <Btn size="sm" variant="link" onClick={() => onTab('byok')} data-testid="settings-banner-tidy">
+            <Btn kind="open" size="sm" variant="link" onClick={() => onTab('byok')} data-testid="settings-banner-tidy">
               Review keys
             </Btn>
           ) : null}
@@ -238,7 +238,7 @@ export function SettingsStatusBanner({
           title="Settings are ready"
           subtitle="Optional next step: send bug alerts to Slack, or turn Sentry errors into reports."
           action={
-            <Btn to="/integrations/config" size="sm" variant="ghost">
+            <Btn kind="open" to="/integrations/config" size="sm" variant="ghost">
               {actions.integrations ?? 'Integrations'}
             </Btn>
           }

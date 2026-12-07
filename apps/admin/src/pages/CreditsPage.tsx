@@ -71,7 +71,7 @@ export function CreditsPage() {
   // /pipeline links here (#cursor-fix-bugs, #who-fixes) when auto-fix is on but no Cursor key can dispatch.
   useScrollToHash(!!spendDown.data && (!!whoFixes.data || !!whoFixes.error))
   const followups = usePageData<ReviewFollowupsResponse | null>('/v1/admin/byok/review-followups')
-  const projects = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects')
+  const projects = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects?view=switcher')
 
   // Same read as the Local workers section (shared cache): the idle-credits
   // blocker leads the page in red, above the "spend-down is off" nudge.

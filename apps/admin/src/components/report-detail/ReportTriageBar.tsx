@@ -13,7 +13,7 @@ import { useEffect, useId, useState } from 'react'
 import { useInRouterContext } from 'react-router-dom'
 import { SelectField, Btn } from '../ui'
 import { STATUS_LABELS, SEVERITY_LABELS, CATEGORY_LABELS } from '../../lib/tokens'
-import { IconArrowRight, IconExternalLink } from '../icons'
+import { IconExternalLink } from '../icons'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePageData } from '../../lib/usePageData'
@@ -260,7 +260,7 @@ export function ReportTriageBar({
           <div className="w-64 max-w-full">
             <CloseNoteField value={closeNote} onChange={setCloseNote} disabled={saving} />
           </div>
-          <Btn
+          <Btn kind="send"
             size="sm"
             onClick={() => {
               setClosing(false)
@@ -284,7 +284,7 @@ export function ReportTriageBar({
           >
             {closeLabel('Close report', report.active_run)}
           </Btn>
-          <Btn size="sm" variant="ghost" onClick={() => setClosing(false)} disabled={saving}>
+          <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setClosing(false)} disabled={saving}>
             Cancel
           </Btn>
           {(report.sentry_links?.some((l) => !l.resolved_at) ?? false) && (
@@ -320,7 +320,7 @@ export function ReportTriageBar({
       {/* A select cannot "confirm" the value it already shows, so a feature
           request the classifier already called a defect gets a button. */}
       {featureRequestDispatchBlock(report) && report.category && report.category !== 'other' && (
-        <Btn
+        <Btn kind="save"
           size="sm"
           variant="ghost"
           onClick={() => void onTriage({ category: report.category, category_confirmed_at: new Date().toISOString() })}
@@ -342,7 +342,7 @@ export function ReportTriageBar({
       <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-end gap-2">
         {destinations.length === 0 ? (
           // "Sync to 0 destinations" was a button that could do nothing (sweep 2026-11-18).
-          <Btn
+          <Btn kind="open"
             variant="ghost"
             size="sm"
             {...(inRouter ? { to: '/integrations' } : { href: `${import.meta.env.BASE_URL}integrations` })}
@@ -352,7 +352,7 @@ export function ReportTriageBar({
             Connect a destination
           </Btn>
         ) : (
-          <Btn
+          <Btn kind="send"
             variant="ghost"
             size="sm"
             onClick={syncToIntegrations}
@@ -388,7 +388,7 @@ export function ReportTriageBar({
             reason picker opens preset to "works as intended", which also
             archives the linked Sentry issue (sentry-resolve-back.ts). */}
         {!closing && report.status !== 'dismissed' && report.status !== 'fixed' && report.status !== 'verified' && (
-          <Btn
+          <Btn kind="send"
             // With the state bar on top, its button is the page's one main action.
             variant={hasCodeLocation || reasonInHeader ? 'ghost' : 'primary'}
             size={hasCodeLocation || reasonInHeader ? 'sm' : 'md'}
@@ -410,13 +410,12 @@ export function ReportTriageBar({
               showed; the wrapper carries the hover text (feedback 2026-11-22). */}
           <span className="inline-flex" title={dispatchDisabled ? dispatchBlockReason : undefined} data-testid="report-dispatch-wrap">
             {/* Secondary: Copy fix prompt is the page's one primary (ADR 0069). */}
-            <Btn
+            <Btn kind="fix"
               variant="ghost"
               size="sm"
               onClick={onRequestDispatch}
               disabled={dispatchDisabled}
               loading={isDispatchBusy && dispatchState.status !== 'completed' && dispatchState.status !== 'failed'}
-              leadingIcon={<IconArrowRight />}
               title={dispatchBlockReason}
               aria-describedby={dispatchSetup ? dispatchSetupId : undefined}
             >

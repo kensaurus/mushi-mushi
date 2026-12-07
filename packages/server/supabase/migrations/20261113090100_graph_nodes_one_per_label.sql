@@ -11,6 +11,9 @@
 -- Only the types the knowledge graph owns get the index. Inventory types
 -- (app, page_v2, element, action, …) keep their own identity rules.
 
+-- Explicit transaction: Supabase CLI 3.x adds none, and this file needs one (ON COMMIT DROP).
+begin;
+
 create temporary table _graph_node_merge on commit drop as
 select id as dup_id, keeper_id
   from (
@@ -70,3 +73,5 @@ delete from public.graph_nodes n using _graph_node_merge m where n.id = m.dup_id
 create unique index if not exists graph_nodes_one_per_label
   on public.graph_nodes (project_id, node_type, label)
   where node_type in ('page', 'component', 'version', 'report_group');
+
+commit;

@@ -78,7 +78,7 @@ function ConnectHeader({ label, title, missing, action }: { label: string; title
     <th scope="col" className="px-2 py-1 text-right align-bottom text-2xs font-semibold text-fg-secondary" title={title}>
       <span className="block">{label}</span>
       {missing > 0 && (
-        <Btn size="sm" variant="ghost" className="mt-0.5 whitespace-nowrap" to={action.to} onClick={action.onClick} title={`${missing} app${missing === 1 ? '' : 's'} with nothing connected here`}>
+        <Btn kind="open" size="sm" variant="ghost" className="mt-0.5 whitespace-nowrap" to={action.to} onClick={action.onClick} title={`${missing} app${missing === 1 ? '' : 's'} with nothing connected here`}>
           {action.text}
         </Btn>
       )}
@@ -300,7 +300,7 @@ export function SpendLedgerCard({
                 </select>
               </label>
               <input ref={fileRef} type="file" accept=".csv,text/csv" aria-label="Bill CSV file" className="text-xs" />
-              <Btn size="sm" variant="ghost" onClick={upload} loading={busy} disabled={busy}>Import</Btn>
+              <Btn kind="bring" glyph="tray" size="sm" variant="ghost" onClick={upload} loading={busy} disabled={busy}>Import</Btn>
             </div>
           </fieldset>
           )}
@@ -321,7 +321,7 @@ export function SpendLedgerCard({
                       {i.rowsSkipped > 0 ? ` · ${i.rowsSkipped} skipped` : ''}
                     </span>
                     {canManage !== false && (
-                      <Btn
+                      <Btn kind="destructive"
                         size="sm"
                         variant="ghost"
                         onClick={() => setConfirmRemove({ id: i.id, label: `${vendorLabel(i.vendor)} bill for ${name(i.projectId)}` })}
@@ -338,7 +338,7 @@ export function SpendLedgerCard({
         </div>
       )}
       {confirmRemove && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Remove this imported bill?"
           body={`The ${confirmRemove.label} leaves the spend table. Days that an older import also covers go back to that import's figures. To undo, import the file again.`}
           confirmLabel="Remove bill"

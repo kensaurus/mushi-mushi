@@ -82,20 +82,20 @@ export function SupportTicketDetailModal({
       }
       footer={
         <>
-          <Btn size="sm" variant="cancel" onClick={onClose}>
+          <Btn kind="quiet" size="sm" variant="cancel" onClick={onClose}>
             Close
           </Btn>
           {cancellable && !confirming && (
-            <Btn size="sm" variant="danger" onClick={() => setConfirming(true)}>
+            <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setConfirming(true)}>
               Cancel ticket
             </Btn>
           )}
           {cancellable && confirming && (
             <>
-              <Btn size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={cancelling}>
+              <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={cancelling}>
                 Keep ticket
               </Btn>
-              <Btn size="sm" variant="danger" onClick={() => void handleCancel()} loading={cancelling}>
+              <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => void handleCancel()} loading={cancelling}>
                 Confirm cancel
               </Btn>
             </>

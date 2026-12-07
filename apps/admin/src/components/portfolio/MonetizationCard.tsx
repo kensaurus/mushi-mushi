@@ -472,7 +472,7 @@ function FindingGroupRow({
     if (!f.action || !hub?.connector || !onAsk) return null
     const key = `${projectId}:${f.ruleId}:${f.target}`
     return (
-      <Btn size="sm" variant="ghost" loading={busy === key} disabled={busy !== null} onClick={() => onAsk(hub, f, projectId, key)}>
+      <Btn kind="send" size="sm" variant="ghost" loading={busy === key} disabled={busy !== null} onClick={() => onAsk(hub, f, projectId, key)}>
         Ask to fix
       </Btn>
     )

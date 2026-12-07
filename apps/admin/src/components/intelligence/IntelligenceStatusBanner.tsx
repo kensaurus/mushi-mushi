@@ -38,7 +38,7 @@ export function IntelligenceStatusBanner({
           'Weekly summaries are per app — choose one in the header.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -51,7 +51,7 @@ export function IntelligenceStatusBanner({
         title={'Weekly summaries need a paid plan'}
         subtitle={stats.topPriorityLabel}
         action={
-          <Btn to="/billing" size="sm" variant="ghost">{actions.upgrade ?? 'Upgrade plan'}</Btn>
+          <Btn kind="open" to="/billing" size="sm" variant="ghost">{actions.upgrade ?? 'Upgrade plan'}</Btn>
         }
       />
     )
@@ -66,9 +66,9 @@ export function IntelligenceStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.pipeline ?? 'View pipeline'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.pipeline ?? 'View pipeline'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('pipeline')}>{actions.pipeline ?? 'View pipeline'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('pipeline')}>{actions.pipeline ?? 'View pipeline'}</Btn>
           ) : null
         }
       />
@@ -88,11 +88,11 @@ export function IntelligenceStatusBanner({
         action={
           <div className="flex flex-wrap gap-2">
             {onGenerate ? (
-              <Btn size="sm" variant="primary" onClick={onGenerate} loading={generating} disabled={generating}>
+              <Btn kind="run" glyph="refresh" size="sm" variant="primary" onClick={onGenerate} loading={generating} disabled={generating}>
                 {actions.retry ?? 'Retry generation'}
               </Btn>
             ) : null}
-            <Btn to="/settings?tab=byok" size="sm" variant="ghost">{actions.settings ?? 'Check LLM keys'}</Btn>
+            <Btn kind="open" to="/settings?tab=byok" size="sm" variant="ghost">{actions.settings ?? 'Check LLM keys'}</Btn>
           </div>
         }
       />
@@ -107,7 +107,7 @@ export function IntelligenceStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           onGenerate ? (
-            <Btn size="sm" variant="primary" onClick={onGenerate} loading={generating} disabled={generating}>
+            <Btn kind="run" size="sm" variant="primary" onClick={onGenerate} loading={generating} disabled={generating}>
               {actions.generate ?? 'Generate this week'}
             </Btn>
           ) : null
@@ -127,7 +127,7 @@ export function IntelligenceStatusBanner({
         title={`${'Summary'} is ${stats.daysSinceLastDigest} days old${staleWeek ? ` · week of ${staleWeek}` : ''}`}
         action={
           onGenerate ? (
-            <Btn size="sm" variant="ghost" onClick={onGenerate} loading={generating} disabled={generating}>
+            <Btn kind="run" size="sm" variant="ghost" onClick={onGenerate} loading={generating} disabled={generating}>
               {actions.generate ?? 'Generate fresh digest'}
             </Btn>
           ) : null
@@ -146,9 +146,9 @@ export function IntelligenceStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.triage ?? 'Triage findings'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.triage ?? 'Triage findings'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('pipeline')}>{actions.triage ?? 'Triage findings'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('pipeline')}>{actions.triage ?? 'Triage findings'}</Btn>
           ) : null
         }
       />
@@ -162,11 +162,11 @@ export function IntelligenceStatusBanner({
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.reports ?? 'View reports'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.reports ?? 'View reports'}</Btn>
         ) : null
       }
     />

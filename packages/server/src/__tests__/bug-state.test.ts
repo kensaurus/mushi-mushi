@@ -248,6 +248,28 @@ describe('every state', () => {
     expect(bugStateReportInput({ status: 'fixing', custom_metadata: { folded_into: { pr_number: 1698 } } }).folded_into_pr).toBe(1698)
     expect(bugStateReportInput({ status: 'fixing', folded_into_pr: '1698' }).folded_into_pr).toBe(1698)
     expect(bugStateReportInput({ status: 'fixing' }).folded_into_pr).toBeNull()
+    expect(bugStateReportInput({ status: 'fixing', custom_metadata: { folded_into: { pr_number: 1698, merged_at: '2026-12-04T07:04:00Z' } } }).folded_into_merged).toBe(true)
+    expect(bugStateReportInput({ status: 'fixing', folded_into_merged_at: '2026-12-04T07:04:00Z' }).folded_into_merged).toBe(true)
+    expect(bugStateReportInput({ status: 'fixing', folded_into_pr: '1698' }).folded_into_merged).toBe(false)
+  })
+
+  // R11 (2026-12-07): the batch merged, and Mushi found no proof it carried this fix (a reworked fix
+  // needs its lines; lead's content rule). Waiting 14 days in Fixing taught nobody anything: ask.
+  it('Needs you: the batch merged without this fix\'s lines, so a person says whether it shipped', () => {
+    const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' })
+    const s = stateOf({ ...PERSON, status: 'fixing', folded_into_pr: 1698, folded_into_merged: true }, [closed])
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'link_shipped', label: 'Say if #1698 shipped it' } })
+    expect(s.line).toBe("PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, or try the fix again.")
+  })
+
+  // Lead, R11: never asked twice for the same batch and fix. Answered "It didn't ship" (the bug leaves
+  // Fixing), or a new fix started: the question is gone.
+  it('the question ends once answered or once a new fix starts', () => {
+    const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' })
+    const answered = stateOf({ ...PERSON, status: 'classified', folded_into_pr: 1698, folded_into_merged: true }, [closed])
+    expect(answered.action.kind).not.toBe('link_shipped')
+    const newer = attempt({ id: 'a2', status: 'running', created_at: '2026-12-08T00:00:00Z' })
+    expect(stateOf({ ...PERSON, status: 'fixing', folded_into_pr: 1698, folded_into_merged: true }, [newer, closed]).action.kind).not.toBe('link_shipped')
   })
 
   it('Needs you: a skipped fix', () => {

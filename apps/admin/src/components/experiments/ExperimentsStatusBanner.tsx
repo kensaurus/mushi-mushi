@@ -28,7 +28,7 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }:
           'A/B tests are per app — choose one in the header.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -44,9 +44,9 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }:
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.monitor ?? 'Monitor runs'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.monitor ?? 'Monitor runs'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.monitor ?? 'Monitor runs'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.monitor ?? 'Monitor runs'}</Btn>
           ) : null
         }
       />
@@ -61,9 +61,9 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }:
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.drafts ?? 'Review drafts'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.drafts ?? 'Review drafts'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.drafts ?? 'Review drafts'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.drafts ?? 'Review drafts'}</Btn>
           ) : null
         }
       />
@@ -78,9 +78,9 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }:
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.create ?? 'Create experiment'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.create ?? 'Create experiment'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('new')}>{actions.create ?? 'Create experiment'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('new')}>{actions.create ?? 'Create experiment'}</Btn>
           ) : null
         }
       />
@@ -95,9 +95,9 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }:
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.winners ?? 'Review winners'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.winners ?? 'Review winners'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.winners ?? 'Review winners'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.winners ?? 'Review winners'}</Btn>
           ) : null
         }
       />
@@ -112,7 +112,7 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }:
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.finish ?? 'Finish setup'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('experiments')}>{actions.finish ?? 'Finish setup'}</Btn>
           ) : null
         }
       />
@@ -126,11 +126,11 @@ export function ExperimentsStatusBanner({ stats, onTab, onRefresh, refreshing }:
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.monitor ?? 'View experiments'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.monitor ?? 'View experiments'}</Btn>
         ) : null
       }
     />

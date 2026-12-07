@@ -176,6 +176,9 @@ export async function mergeGithubPullRequest(
  * report-deploy-live places deploy runs before or after `fix_attempts.merged_at`,
  * so the noticed-at time would misplace a run taken inside that lag.
  */
+/** A merge or ship recorded later than this after it happened sends no notice and writes no fixes_succeeded (a billing meter). */
+export const LATE_SHIP_UNMETERED_MS = 24 * 3600_000;
+
 export function resolveMergedAt(githubMergedAt: string | null | undefined, now: Date): string {
   const t = githubMergedAt ? Date.parse(githubMergedAt) : NaN;
   if (Number.isNaN(t) || t > now.getTime()) return now.toISOString();
@@ -341,11 +344,13 @@ export async function finalizeFixMerge(
   // merge or a release ship; its newest scan still finds it until the re-scan runs. The report stays open
   // as "merged, still open" with the fix recorded, and the re-scan closes it as proven (yen-yen 57c9cffe).
   const source = (report as { source?: string | null } | null)?.source ?? null;
+  // Fixed, Verified and Dismissed are past this merge: never moved back. Verified joined in R11, when
+  // the close check began shipping named folds and could reach a bug a person had already verified.
+  const settled = !!report && (report.status === 'fixed' || report.status === 'verified' || report.status === 'dismissed');
   const leaveOpen =
     !!report &&
     shipLeavesOpen(source) &&
-    report.status !== 'fixed' &&
-    report.status !== 'dismissed' &&
+    !settled &&
     (await releaseFlagOn(db as never, attempt.project_id, BUG_GUARD_FLAGS.recurrence).catch(() => false));
 
   let resolveExternal = false;
@@ -366,7 +371,7 @@ export async function finalizeFixMerge(
       .eq('id', attempt.report_id)
       .eq('project_id', attempt.project_id)
       .eq('status', report!.status);
-  } else if (report && report.status !== 'fixed' && report.status !== 'dismissed') {
+  } else if (report && !settled) {
     // Every close this path makes says how and by which PR, so a wrong close can be traced
     // (2026-12-06: three closes had fixed_at and nothing else). A console merge is a person's.
     const { error } = await db
@@ -479,35 +484,47 @@ export async function finalizeFixMerge(
     });
     void keepAlive(emitFirstFixMerged(db, attempt, meta.actorUserId ?? null));
 
-    dispatchPluginEventDetached(db, attempt.project_id, 'fix.applied', {
-      report: { id: attempt.report_id },
-      fix: {
-        id: attempt.id,
-        agent: attempt.agent,
-        branch: attempt.branch,
+    // A merge or ship seen more than 24 h after it happened (a sweep catching up, a person's late link)
+    // is recorded (the attempt, the report, its timeline) but sends no notice and is never metered:
+    // fixes_succeeded is a Stripe meter (usage-aggregator), and a "fix merged" notice weeks late only
+    // confuses people (lead, R11 2026-12-07).
+    const lateMs = nowDate.getTime() - Date.parse(shippedAt);
+    const meter = !(Number.isFinite(lateMs) && lateMs > LATE_SHIP_UNMETERED_MS);
+    if (!meter) log.info('late merge or ship recorded without notices or a usage event', { fixAttemptId: attempt.id, shippedAt, source: meta.source ?? null });
+
+    if (meter) {
+      dispatchPluginEventDetached(db, attempt.project_id, 'fix.applied', {
+        report: { id: attempt.report_id },
+        fix: {
+          id: attempt.id,
+          agent: attempt.agent,
+          branch: attempt.branch,
+          prUrl: meta.prUrl,
+          prNumber: meta.prNumber ?? attempt.pr_number,
+          commitSha: attempt.commit_sha,
+          repository: meta.repository,
+        },
+      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.applied', err: String(e) }));
+
+      void notifyTeamFixEvent(db, attempt.project_id, attempt.report_id, 'fix_merged', {
         prUrl: meta.prUrl,
         prNumber: meta.prNumber ?? attempt.pr_number,
-        commitSha: attempt.commit_sha,
-        repository: meta.repository,
-      },
-    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.applied', err: String(e) }));
+        branch: attempt.branch,
+      }).catch((e) => log.warn('Team fix notification failed', { event: 'fix_merged', err: String(e) }));
+    }
 
-    void notifyTeamFixEvent(db, attempt.project_id, attempt.report_id, 'fix_merged', {
-      prUrl: meta.prUrl,
-      prNumber: meta.prNumber ?? attempt.pr_number,
-      branch: attempt.branch,
-    }).catch((e) => log.warn('Team fix notification failed', { event: 'fix_merged', err: String(e) }));
+    const { data: existing } = meter
+      ? await db
+          .from('usage_events')
+          .select('id')
+          .eq('project_id', attempt.project_id)
+          .eq('event_name', 'fixes_succeeded')
+          .contains('metadata', { fix_attempt_id: attempt.id })
+          .limit(1)
+          .maybeSingle()
+      : { data: null };
 
-    const { data: existing } = await db
-      .from('usage_events')
-      .select('id')
-      .eq('project_id', attempt.project_id)
-      .eq('event_name', 'fixes_succeeded')
-      .contains('metadata', { fix_attempt_id: attempt.id })
-      .limit(1)
-      .maybeSingle();
-
-    if (!existing) {
+    if (meter && !existing) {
       const { error: usageErr } = await db.from('usage_events').insert({
         project_id: attempt.project_id,
         event_name: 'fixes_succeeded',
