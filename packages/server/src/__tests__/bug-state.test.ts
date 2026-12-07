@@ -519,3 +519,30 @@ describe('the same agent answer twice, and "already done" (r7.2)', () => {
     expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}Which tier gets it is a pricing call.` })]).close_offered).toBeUndefined()
   })
 })
+
+// Live test run 3 (2026-12-07): the bug line is short (260), so the agent's answer to an "Ask for changes"
+// was cut mid-word there too. The line now ends at a sentence with "…", and the whole answer rides along
+// as `answer` for the bug page to show on request.
+describe("an ask the agent answered without changing code: a short line, and the whole answer", () => {
+  const RUN3 = 'A keyboard user can reach and open the Not scored group after 9c5b515. The group chip is a `button` (`screens-group-unscored`). Enter or Space sets that filter, and the group’s `details` opens because `open` is true when `filter === g.id`. The heading is a `summary` in the tab order. Neither control is disabled or taken out of the tab order.\n\nThe Download button does not say why it is disabled.'
+  const line = `The changes a person asked for were not made. The agent changed nothing. It said: ${RUN3} The pull request is still open.`
+  const open = attempt({ id: 'a1', status: 'completed', pr_url: 'https://github.com/o/r/pull/1421', pr_number: 1421, pr_state: 'draft' })
+  const truth = deriveReportFixTruth({ reportId: 'r1', report: { id: 'r1', status: 'fixing' }, attempts: [open], healthyKeyProviders: new Set(), checkedKeyProviders: new Set() })
+
+  it('a long answer: the line ends at a sentence within 260, and `answer` holds all of it', () => {
+    expect(truth?.state).toBe('pr_open')
+    const s = deriveBugState({ report: { ...PERSON, status: 'fixing' }, truth, attempts: [open], deployLive: null, asks: new Map([['a1', { state: 'needs_person', line }]]) })
+    expect(s.state).toBe('needs_you')
+    expect(s.line.length).toBeLessThanOrEqual(260)
+    expect(s.line).toMatch(/\.…$/)
+    expect((s.line.match(/`/g) ?? []).length % 2).toBe(0)
+    expect(s.answer).toBe(line)
+  })
+
+  it('a short answer fits the line, and there is no separate answer', () => {
+    const short = 'The changes a person asked for were not made. The agent changed nothing. It said: Both are already true. The pull request is still open.'
+    const s = deriveBugState({ report: { ...PERSON, status: 'fixing' }, truth, attempts: [open], deployLive: null, asks: new Map([['a1', { state: 'needs_person', line: short }]]) })
+    expect(s.line).toBe(short)
+    expect(s.answer).toBeUndefined()
+  })
+})

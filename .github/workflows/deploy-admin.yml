@@ -211,6 +211,24 @@ jobs:
           SENTRY_ORG: sakuramoto
           SENTRY_PROJECT_ADMIN: mushi-mushi-admin
 
+      - name: Assert the built console carries the Mushi SDK
+        # The secrets check above proves the values exist, not that they reached
+        # the bundle. The SDK init chunk must exist and carry the self project id,
+        # or the console ships without product events (2026-12-07 review).
+        env:
+          SELF_PROJECT_ID: ${{ secrets.MUSHI_SELF_PROJECT_ID }}
+        run: |
+          chunk=$(grep -rl "__mushi_admin_self_init__" apps/admin/dist/assets --include='*.js' | head -1)
+          if [ -z "$chunk" ]; then
+            echo "::error::No mushi-self init chunk in apps/admin/dist/assets: the console would send no product events."
+            exit 1
+          fi
+          if ! grep -qF "$SELF_PROJECT_ID" "$chunk"; then
+            echo "::error::$chunk does not carry MUSHI_SELF_PROJECT_ID: the SDK would be a no-op and the console would send no product events."
+            exit 1
+          fi
+          echo "Mushi SDK present in $(basename "$chunk")"
+
       - name: Create Sentry release & associate commits
         # Sentry tagging is nice-to-have — never block a deploy if it fails.
         continue-on-error: true

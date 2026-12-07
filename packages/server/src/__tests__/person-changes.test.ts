@@ -38,6 +38,17 @@ describe('after a run ends', () => {
     expect(afterRun({ ...failed, runStatus: 'CANCELLED' }).next).toBe('needs_person')
   })
 
+  // Live test run 3 (2026-12-07): a 568-character answer was cut at 500 mid-code-span, so its second half
+  // (the Download button) was lost. Up to 900 characters of it are kept, shortened at a sentence if longer.
+  it("keeps the agent's whole answer up to 900 characters, and shortens a longer one at a sentence", () => {
+    const run3 = 'A keyboard user can reach and open the Not scored group after 9c5b515. The group chip is a `button` (`screens-group-unscored`). Enter or Space sets that filter, and the group’s `details` opens because `open` is true when `filter === g.id`. The heading is a `summary` in the tab order. Enter or Space fires a click, `onChoose` sets `opened.unscored`, and the group opens. Neither control is disabled or taken out of the tab order.\n\nThe Download button does not say why it is disabled. `ScreensDownload` renders a `Btn` with `disabled` when nothing can be saved.'
+    const out = afterRun({ ...failed, runStatus: 'FINISHED', result: run3 })
+    expect(out).toEqual({ next: 'needs_person', why: `The agent changed nothing. It said: ${run3}` })
+    const long = afterRun({ ...failed, runStatus: 'FINISHED', result: `${run3} ${run3}` }) as { why: string }
+    expect(long.why.length).toBeLessThanOrEqual('The agent changed nothing. It said: '.length + 900)
+    expect(long.why).toMatch(/\.…$/)
+  })
+
   it("the app's fallback comes before the team's escalation model", () => {
     expect(fallbackModelFor({ app: ' opus ', teamEscalation: 'gpt' })).toBe('opus')
     expect(fallbackModelFor({ app: ' ', teamEscalation: 'gpt' })).toBe('gpt')

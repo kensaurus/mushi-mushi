@@ -19,7 +19,7 @@ import { Btn, Badge } from './ui'
 import { useToast } from '../lib/toast'
 import { RESOLVED_EXTERNAL_API_URL } from '../lib/env'
 import { isExpoEnv, isMushiSelfProject, mushiEnvVarsForProject, type ProjectMushiEnvVars } from '../lib/projectMushiEnv'
-import { CHIP_TONE } from '../lib/chipTone'
+import { scopeBadgeTone } from './projects/project-models'
 import { MCP_PIN_SPEC } from '@mushi-mushi/mcp/clients'
 
 type Mode = 'raw' | 'env' | 'cursor' | 'admin' | 'expo' | 'github' | 'sdk'
@@ -182,12 +182,6 @@ function buildGithubCiEnv(projectId: string, apiKey: string, env: ProjectMushiEn
   }
   lines.push('')
   return lines.join('\n')
-}
-
-function scopeBadgeTone(scope: string): string {
-  if (scope === 'mcp:write') return CHIP_TONE.danger
-  if (scope === 'mcp:read') return CHIP_TONE.info
-  return 'bg-surface-overlay text-fg-muted border border-edge-subtle'
 }
 
 export function RevealedKeyCard({

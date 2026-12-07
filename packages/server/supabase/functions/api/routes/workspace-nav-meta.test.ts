@@ -273,3 +273,27 @@ Deno.test('parseNavMetaSlices: absent = all, list = known keys only', () => {
   assertEquals([...(parseNavMetaSlices('drift, projects,nope') ?? [])].sort(), ['drift', 'projects'])
   assertEquals(parseNavMetaSlices('')?.size, 0)
 })
+
+// MB-013 (2026-12-08): Experiments, Plugins and Feature requests are retired pages. Their stats
+// cost 5 database reads per full nav load and nothing shows them, so nav-meta never asks.
+Deno.test('nav-meta does not read the retired pages\' stats', async () => {
+  await withRuntimeTraceLimit(async () => {
+    const app = buildApp()
+    const hits: string[] = []
+    for (const path of ['/v1/admin/experiments/stats', '/v1/admin/marketplace/stats', '/v1/admin/feature-board/stats']) {
+      app.get(path, (c) => {
+        hits.push(path)
+        return c.json({ ok: true, data: {} })
+      })
+    }
+    const res = await app.fetch(
+      new Request('http://edge-runtime.internal/api/v1/admin/workspace/nav-meta', {
+        headers: { Authorization: 'Bearer user-jwt', 'X-Mushi-Project-Id': 'p1' },
+      }),
+    )
+    assertEquals(res.status, 200)
+    const body = await res.json()
+    assertEquals(hits, [])
+    for (const key of ['experiments', 'marketplace', 'featureBoard']) assert(!(key in body.data.slices), key)
+  })
+})

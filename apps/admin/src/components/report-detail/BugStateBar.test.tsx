@@ -178,6 +178,26 @@ describe('BugStateBar', () => {
     expect(onCopyPrompt).not.toHaveBeenCalled()
   })
 
+  // Live test run 3 (2026-12-07): an agent's answer to "Ask for changes" is longer than the line. The line
+  // ends at a sentence; the whole answer opens on request, closed at first.
+  it("an agent's long answer: the short line, and the whole answer one click away", () => {
+    const answer = 'The changes a person asked for were not made. The agent changed nothing. It said: A keyboard user can reach the group.\n\nThe Download button does not say why it is disabled. The pull request is still open.'
+    render({
+      state: 'needs_you',
+      label: 'Needs you',
+      line: 'The changes a person asked for were not made. The agent changed nothing. It said: A keyboard user can reach the group.…',
+      action: { kind: 'review_pr', label: 'Open PR #1421', url: 'https://github.com/o/r/pull/1421' },
+      fix_offered: true,
+      answer,
+    })
+    expect(q('bug-state-answer')).toBeNull()
+    const toggle = q('bug-state-answer-toggle') as HTMLButtonElement
+    expect(toggle.textContent).toBe("Read the agent's whole answer")
+    act(() => toggle.click())
+    expect(q('bug-state-answer')?.textContent).toBe(answer)
+    expect(toggle.textContent).toBe('Hide the answer')
+  })
+
   // R11 (2026-12-07): the batch merged without this fix's lines; the button opens the bug page's
   // "Shipped in PR #" form (ReportShippedIn, id report-shipped-in).
   it('a merged batch without the fix asks a person, and the button jumps to the Shipped in form', () => {

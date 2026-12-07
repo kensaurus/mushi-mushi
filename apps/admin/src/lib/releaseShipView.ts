@@ -119,7 +119,8 @@ const SEVERITY_BADGE: Record<ScanSeverity, BadgeTone> = {
   info: 'neutral',
 }
 
-export function severityTone(s: string): BadgeTone {
+/** A security scan finding's severity as a badge tone (a bug's severity is lib/chipTone severityTone). */
+export function scanSeverityTone(s: string): BadgeTone {
   return SEVERITY_BADGE[s as ScanSeverity] ?? 'neutral'
 }
 

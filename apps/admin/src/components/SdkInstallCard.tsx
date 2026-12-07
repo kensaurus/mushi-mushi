@@ -32,7 +32,7 @@
 
 import { mushiEnvVarsForBundler } from '../lib/projectMushiEnv'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ConnectionStatus } from './ConnectionStatus'
+import { BackendDiagnostics } from './BackendDiagnostics'
 import { Card, CodeValue, SegmentedControl } from './ui'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
 import {
@@ -255,7 +255,7 @@ export function SdkInstallCard({
     >
       {showConnectionStatus && (
         <div className="flex flex-wrap items-center gap-2">
-          <ConnectionStatus compact />
+          <BackendDiagnostics compact />
           {/* This only checks that the console reaches the Mushi backend; it
               said it tracked the SDK heartbeat, so "All systems healthy"
               showed before any SDK was installed (QA bug 140). */}

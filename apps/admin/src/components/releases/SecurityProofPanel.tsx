@@ -32,7 +32,7 @@ import {
   proofNeverRan,
   proveCommand,
   severitySummary,
-  severityTone,
+  scanSeverityTone,
   SHA_RE,
   TONE_BADGE,
   TONE_DOT,
@@ -191,7 +191,7 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
             return (
               <li key={f.id} className="flex flex-col gap-0.5 py-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone={severityTone(String(f.severity))}>{String(f.severity)}</Badge>
+                  <Badge tone={scanSeverityTone(String(f.severity))}>{String(f.severity)}</Badge>
                   <span className="min-w-0 text-xs text-fg">{f.title}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-3xs text-fg-faint">

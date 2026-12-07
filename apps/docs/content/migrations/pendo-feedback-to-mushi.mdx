@@ -44,7 +44,7 @@ through one identify function.
 | `pendo.identify(visitor, account)` | `mushi.setUser({ id, email, name })` + `mushi.setMetadata('accountId', account.id)` |
 | `pendo.track('event', props)` | For repro context on the next report: `mushi.addBreadcrumb({ category: 'custom', level: 'info', message: 'event' })`. For product analytics: `mushi.track('event_name', props)` (names must be `snake_case`; not attached to reports) |
 | A button that opened classic Feedback | `mushi.open()`, or the Mushi Mushi launcher (a floating button on desktop, an edge tab on phones) |
-| Feedback ideas board | Mushi Mushi [feature board](/admin/feature-board) (reporters vote), or Reports filtered to feature requests |
+| Feedback ideas board | Mushi Mushi Bugs, filtered to feature requests |
 
 ## Recipe: keep Pendo for analytics + guides; use Mushi Mushi for feedback
 

@@ -229,4 +229,16 @@ describe('Settings control budget (ADR 0069)', () => {
     await mountSettings(ESTABLISHED, '/settings#supabase')
     expect(container.querySelector('#supabase')).not.toBeNull()
   })
+
+  // MB-013: an old /marketplace link lands here (lib/retiredPages.tsx), and only then says where plugins went.
+  it('tells someone who followed an old Plugins link that plugins install through the API', async () => {
+    await mountSettings(ESTABLISHED, '/settings?retired=plugins')
+    const line = container.querySelector('[data-testid="settings-retired-plugins"]')
+    expect(line?.textContent).toContain('Plugins are installed through the API for now')
+    expect(line?.querySelector('a')?.getAttribute('href')).toMatch(/\/plugins$/)
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    await mountSettings(ESTABLISHED)
+    expect(container.querySelector('[data-testid="settings-retired-plugins"]')).toBeNull()
+  })
 })

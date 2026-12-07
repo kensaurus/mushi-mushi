@@ -41,6 +41,7 @@ import { findFoldingPr, findReleaseForClosedFix, promoteShippedFix, reconcileRel
 import { ShipGithub, toPullFacts } from '../../supabase/functions/_shared/release-ship-github.ts'
 import { dispatchPluginEventDetached } from '../../supabase/functions/_shared/plugins.ts'
 import { notifyTeamFixEvent } from '../../supabase/functions/_shared/team-notify.ts'
+import { notifyReportStatusTransition } from '../../supabase/functions/_shared/report-status-notify.ts'
 
 const REPO = 'kensaurus/mushi-mushi'
 const FIX_SHA = 'f'.repeat(40)
@@ -181,12 +182,34 @@ describe('promoteShippedFix', () => {
   })
 
   // R11: the close check now ships named folds, and one owner report it reaches is already Verified.
-  it('never moves a Verified or Dismissed bug back to Fixed', async () => {
-    for (const status of ['verified', 'dismissed']) {
+  // R11 backfill (lead, 2026-12-07): Resolved joins them; the post-deploy sweep would have moved 5 resolved bugs to Fixed.
+  it('never moves a Verified, Resolved or Dismissed bug to Fixed', async () => {
+    for (const status of ['verified', 'resolved', 'dismissed']) {
       const { db, queries } = scripted({ report: { id: 'rep-1', status, reporter_token_hash: null, custom_metadata: {} } })
       await promoteShippedFix(db as never, ATTEMPT, MATCH, REPO)
-      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(false)
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed'), status).toBe(false)
     }
+  })
+
+  // R11 backfill (lead, 2026-12-07): a ship seen more than 24 h after its merge still closes the bug as Fixed
+  // and stays on its timeline, but tells no one: no reporter notice, no report.status_changed event (up to
+  // 36 reporters would have heard weeks late). Seen within 24 h, both go out as before.
+  it('a late ship changes the status silently; one seen within 24 h still notifies', async () => {
+    const withReporter = { id: 'rep-1', status: 'triaged', reporter_token_hash: 'hash-1', custom_metadata: {} }
+    vi.setSystemTime(new Date('2026-11-24T12:00:00Z'))
+    const late = scripted({ report: withReporter })
+    expect((await promoteShippedFix(late.db as never, ATTEMPT, MATCH, REPO)).promoted).toBe(true)
+    expect(findQueries(late.queries, 'reports', 'update')[0]!.payload).toMatchObject({ status: 'fixed' })
+    expect(findQueries(late.queries, 'fix_events', 'insert')[0]!.payload).toMatchObject({ label: 'Shipped in #1217' })
+    expect(vi.mocked(notifyReportStatusTransition)).not.toHaveBeenCalled()
+    expect(vi.mocked(dispatchPluginEventDetached).mock.calls.filter((c) => c[2] === 'report.status_changed')).toHaveLength(0)
+
+    vi.clearAllMocks()
+    vi.setSystemTime(new Date('2026-11-22T12:00:00Z'))
+    const fresh = scripted({ report: withReporter })
+    await promoteShippedFix(fresh.db as never, ATTEMPT, MATCH, REPO)
+    expect(vi.mocked(notifyReportStatusTransition)).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reportId: ATTEMPT.report_id, newStatus: 'fixed', previousStatus: 'triaged' }))
+    expect(vi.mocked(dispatchPluginEventDetached).mock.calls.filter((c) => c[2] === 'report.status_changed').length).toBeGreaterThan(0)
   })
 
   it('records the fix as SHIPPED in the release (its own closed PR stays closed, never merged), metered once', async () => {

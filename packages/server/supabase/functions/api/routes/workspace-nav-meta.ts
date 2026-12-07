@@ -127,7 +127,6 @@ const NAV_META_SLICE_KEYS = [
   'contentQuality',
   'codeHealth',
   'qaCoverage',
-  'experiments',
   'lessons',
   'drift',
   'anomalies',
@@ -149,7 +148,6 @@ const NAV_META_SLICE_KEYS = [
   'fixes',
   'repo',
   'mcp',
-  'marketplace',
   'settings',
   'costs',
   'sso',
@@ -157,7 +155,6 @@ const NAV_META_SLICE_KEYS = [
   'storage',
   'query',
   'integrations',
-  'featureBoard',
   'skills',
   'projects',
   'members',
@@ -375,10 +372,10 @@ export function registerWorkspaceNavMetaRoutes(
     const DASHBOARD = statsPath('/v1/admin/dashboard/stats')
     const FIXES = statsPath('/v1/admin/fixes/stats')
     const SETTINGS = statsPath('/v1/admin/settings/stats')
+    // Experiments, Plugins and Feature requests are retired pages (MB-013): no slice reads their stats.
     const sliceRoutes: Array<[NavMetaSliceKey, string | null]> = [
       ['contentQuality', '/v1/admin/content-quality/stats'],
       ['codeHealth', '/v1/admin/code-health/stats'],
-      ['experiments', '/v1/admin/experiments/stats'],
       ['lessons', '/v1/admin/lessons/stats'],
       ['drift', '/v1/admin/drift/stats'],
       ['anomalies', '/v1/admin/anomalies/stats'],
@@ -400,14 +397,12 @@ export function registerWorkspaceNavMetaRoutes(
       ['fixes', FIXES],
       ['repo', '/v1/admin/repo/stats'],
       ['mcp', '/v1/admin/mcp/stats'],
-      ['marketplace', '/v1/admin/marketplace/stats'],
       ['settings', SETTINGS],
       ['sso', '/v1/admin/sso/stats'],
       ['compliance', '/v1/admin/compliance/stats'],
       ['storage', '/v1/admin/storage/stats'],
       ['query', '/v1/admin/query/stats'],
       ['integrations', '/v1/admin/integrations/stats'],
-      ['featureBoard', '/v1/admin/feature-board/stats'],
       ['skills', '/v1/admin/skills/stats'],
       ['qaCoverage', projectId ? `/v1/admin/projects/${encodeURIComponent(projectId)}/qa-coverage/stats` : null],
       ['costs', projectId ? `/v1/admin/costs/stats?project_id=${encodeURIComponent(projectId)}` : null],
@@ -508,13 +503,6 @@ export function registerWorkspaceNavMetaRoutes(
             'topPriority',
           ])
         : null,
-      experiments: pick(byPath['/v1/admin/experiments/stats'], [
-        'totalExperiments',
-        'runningCount',
-        'draftsReadyToLaunch',
-        'winnersFound',
-        'topPriority',
-      ]),
       lessons: pick(byPath['/v1/admin/lessons/stats'], [
         'activeLessons',
         'readyToPromote',
@@ -657,13 +645,6 @@ export function registerWorkspaceNavMetaRoutes(
         'reportOnlyKeyCount',
         'topPriority',
       ]),
-      marketplace: pick(byPath['/v1/admin/marketplace/stats'], [
-        'failingPlugins',
-        'neverDeliveredPlugins',
-        'installedActive',
-        'deliveriesFailed',
-        'topPriority',
-      ]),
       settings: pick(byPath[SETTINGS], [
         'byokKeysFailing',
         'byokKeysNeedingAction',
@@ -712,12 +693,6 @@ export function registerWorkspaceNavMetaRoutes(
         'platformTotal',
         'routingPaused',
         'platformAttention',
-      ]),
-      featureBoard: pick(byPath['/v1/admin/feature-board/stats'], [
-        'openCount',
-        'shippedCount',
-        'totalVotes',
-        'trendingCount',
       ]),
       skills: pick(byPath['/v1/admin/skills/stats'], [
         'catalogTotal',

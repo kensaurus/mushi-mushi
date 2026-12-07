@@ -218,9 +218,9 @@ key that sends `cursorKeyId` gets `403 CONSOLE_ONLY`.
 | `fix.applied` | Fix completed and PR is merged |
 | `fix.failed` | Orchestrator exhausted retries |
 
-Configure webhook endpoints by installing a webhook plugin on
-[Plugins](/admin/marketplace) (`/marketplace`). Each delivery is logged with its
-status, latency and the start of the response.
+Configure webhook endpoints by installing a webhook plugin with `POST /v1/admin/plugins` (the console's
+Plugins page is retired). Each delivery is logged with its status, latency and the
+start of the response.
 
 ---
 

@@ -16,6 +16,7 @@
 import { PLAIN_WRITING_RULES } from './plain-writing.ts'
 import { fenceFollowupText, FOLLOWUP_PROMPT_MAX_CHARS, type FollowupFinding } from './review-followup.ts'
 import { modelName } from './person-changes-status.ts'
+import { clipAtBoundary } from './clip-text.ts'
 
 /** The model for the one retry: the app's own choice, else the team's escalation model. */
 export function fallbackModelFor(input: { app: string | null; teamEscalation: string | null }): string | null {
@@ -35,7 +36,8 @@ export function afterRun(input: {
 }): AfterRun {
   if (input.pushed) return { next: 'done' }
   const said = input.result?.trim()
-  if (said) return { next: 'needs_person', why: `The agent changed nothing. It said: ${said.slice(0, 500)}` }
+  // Up to 900 characters, shortened at a sentence (live test run 3: a hard cut at 500 lost half the answer).
+  if (said) return { next: 'needs_person', why: `The agent changed nothing. It said: ${clipAtBoundary(said, 900)}` }
   const ran = input.model ? ` on ${modelName(input.model)}` : ''
   if (input.runStatus !== 'ERROR') return { next: 'needs_person', why: `The agent${ran} ended without a change or a message.` }
   if (input.retried) return { next: 'needs_person', why: `The agent failed twice, the second time${ran}.` }

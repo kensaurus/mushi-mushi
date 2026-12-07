@@ -119,6 +119,8 @@ export function BugStateBar(props: Props) {
         {line}
       </p>
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
+      {/* An agent's answer to "Ask for changes" longer than the line: the whole of it, on request (live test run 3). */}
+      {!live && bugState.answer ? <AgentAnswer text={bugState.answer} /> : null}
       {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
       {!live && !verdict && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} /> : null}
       {verdict ? (
@@ -134,6 +136,23 @@ export function BugStateBar(props: Props) {
         </div>
       ) : null}
     </section>
+  )
+}
+
+/** The agent's whole answer, closed until asked for: the line above already says the gist. */
+function AgentAnswer({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="basis-full space-y-1">
+      <Btn kind="quiet" size="sm" variant="link" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="bug-state-answer-toggle">
+        {open ? 'Hide the answer' : "Read the agent's whole answer"}
+      </Btn>
+      {open ? (
+        <blockquote className="whitespace-pre-line border-l-2 border-edge pl-2 text-xs text-fg-secondary" data-testid="bug-state-answer">
+          {text}
+        </blockquote>
+      ) : null}
+    </div>
   )
 }
 

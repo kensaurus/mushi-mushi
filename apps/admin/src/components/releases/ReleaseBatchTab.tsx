@@ -30,20 +30,6 @@ import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { plainTitleOr } from '../../lib/plainTitle'
 import { Badge, Card, ErrorAlert, HelpPopover, Loading, PageFirstStep, PageStatus, RelativeTime } from '../ui'
 
-type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
-
-const TONE_CHIP: Record<Tone, string> = {
-  ok: CHIP_TONE.ok,
-  warn: CHIP_TONE.warn,
-  danger: CHIP_TONE.danger,
-  info: CHIP_TONE.info,
-  neutral: CHIP_TONE.neutral,
-}
-
-function Chip({ tone, children }: { tone: Tone; children: string }) {
-  return <Badge className={`${TONE_CHIP[tone]} whitespace-nowrap`}>{children}</Badge>
-}
-
 function ExternalLink({ href, children }: { href: string; children: string }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
@@ -63,11 +49,11 @@ function MemberLine({ m }: { m: BatchMember }) {
         <span className="min-w-0 flex-1 basis-48 text-sm text-fg break-words">{plainTitleOr(m.title, 'Untitled fix')}</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {m.express && !m.rides ? null : <Chip tone={m.rides ? 'ok' : 'neutral'}>{m.rides ? 'Rides' : 'Waits'}</Chip>}
-        <Chip tone={verdict.tone}>{verdict.label}</Chip>
-        <Chip tone={ci.tone}>{ci.label}</Chip>
-        {m.draft ? <Chip tone="neutral">Draft</Chip> : null}
-        {m.express ? <Chip tone="info">Urgent: merges alone</Chip> : null}
+        {m.express && !m.rides ? null : <Badge tone={m.rides ? 'ok' : 'neutral'} className="whitespace-nowrap">{m.rides ? 'Rides' : 'Waits'}</Badge>}
+        <Badge tone={verdict.tone} className="whitespace-nowrap">{verdict.label}</Badge>
+        <Badge tone={ci.tone} className="whitespace-nowrap">{ci.label}</Badge>
+        {m.draft ? <Badge tone="neutral" className="whitespace-nowrap">Draft</Badge> : null}
+        {m.express ? <Badge tone="info" className="whitespace-nowrap">Urgent: merges alone</Badge> : null}
       </div>
       <p className="text-xs leading-relaxed text-fg-muted break-words text-pretty">{m.why}</p>
       {showQueue ? <p className="text-2xs text-fg-faint break-words">Merge queue: {m.queueDetail}</p> : null}
@@ -95,7 +81,7 @@ function TrainLine({ b }: { b: RepoBatch }) {
         <span>Batch {url ? <ExternalLink href={url}>{`#${t.prNumber}`}</ExternalLink> : null}</span>
         <span>is {t.state === 'building' ? 'being built' : 'running CI'} with {t.readyCount} fix{t.readyCount === 1 ? '' : 'es'}</span>
         {t.attempt > 1 ? <span>(retry {t.attempt})</span> : null}
-        <Chip tone={CI_WORDS[t.ci].tone}>{CI_WORDS[t.ci].label}</Chip>
+        <Badge tone={CI_WORDS[t.ci].tone} className="whitespace-nowrap">{CI_WORDS[t.ci].label}</Badge>
         {t.detail ? <span className="basis-full text-fg-muted break-words">{t.detail}</span> : null}
       </div>
     )

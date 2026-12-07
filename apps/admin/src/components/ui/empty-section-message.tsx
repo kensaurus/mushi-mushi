@@ -1,6 +1,10 @@
 /**
  * Shared empty-section message for list panels / filtered views.
  * Lives in ui/ so feature pages do not import from report-detail/.
+ *
+ * @deprecated Use `EmptyState` (ui/forms.tsx) for new empty states. This dashed, tinted box is the
+ * older look (ADR 0077: no tinted boxes); `check:residue` stops new uses, and the existing ones move
+ * over with before/after shots per page.
  */
 
 export function EmptySectionMessage({ text, hint }: { text: string; hint?: string }) {

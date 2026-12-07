@@ -146,3 +146,72 @@ fad5ee976875ba2861e45e27d5f6037633139f31:packages/server/src/__tests__/security-
 # PersonasPage.test.tsx:281 is a fake test-account hook secret ('mtah_' + 0-9a-f)
 # for the one-time reveal test; it never signed anything.
 d7c3683defb3ed05d51bc59db05d45dda33acfdb:apps/admin/src/pages/PersonasPage.test.tsx:generic-api-key:281
+
+# ---- MB-122 (2026-12-08): the history scan of a dispatched Secret scan (run 47908144676), 53 findings, each checked:
+#      key-like values hashed and compared with live project_api_keys; JWT roles decoded. None is a private secret.
+
+# glot.it public SDK key, report:write only, ships in the web bundle (key id dd4c6d04; live, public by design, can only file reports into glot.it).
+# In old commits of the e2e-dogfood example and the 2026-04-19 audit doc. Not in the current tree. Do not rotate for this.
+0aac609cb041912f1c75f03bc651a2ff85e5f67f:docs/audit-2026-04-19.md:mushi-sdk-api-key:23
+25a99c1e685afdca4cbf2cb4975457a8fabc7a52:docs/audit-2026-04-19.md:mushi-sdk-api-key:23
+70c17564f32a1fcd4f360dfb097ae2cdaa863ce2:examples/e2e-dogfood/tests/user-story-triage.spec.ts:mushi-sdk-api-key:95
+b7751547aca04f37b6f7005ab4071f8e1b59d4ce:examples/e2e-dogfood/tests/README.md:mushi-sdk-api-key:45
+b7751547aca04f37b6f7005ab4071f8e1b59d4ce:examples/e2e-dogfood/tests/README.md:mushi-sdk-api-key:59
+b7751547aca04f37b6f7005ab4071f8e1b59d4ce:examples/e2e-dogfood/tests/full-pdca.spec.ts:mushi-sdk-api-key:46
+
+# public anon JWT (role anon, ref dxptnwrhwsqckaftyymj): the Supabase anon key, public by design, in old apps/admin/src/lib/env.ts commits.
+795cf14050c44b6cadde29429d80c12770a4fb36:apps/admin/src/lib/env.ts:jwt:14
+9522a360d1a0528938cfa5fba34c443a6dd16df7:apps/admin/src/lib/env.ts:jwt:31
+
+# test fixture: made-up JWTs with no role claim, used by the iOS and Android PII scrubber tests.
+a821f4aa994687d26cbb387c7887ffa217d0a387:packages/android/src/test/kotlin/dev/mushimushi/sdk/pii/PIIScrubberTest.kt:jwt:16
+a821f4aa994687d26cbb387c7887ffa217d0a387:packages/ios/Tests/MushiMushiTests/PIIScrubberTests.swift:jwt:12
+
+# not a secret: ROUTING_CACHE_KEY in packages/core/src/region.ts is a localStorage key name that starts with mushi_.
+795cf14050c44b6cadde29429d80c12770a4fb36:packages/core/src/region.ts:generic-api-key:24
+
+# not a secret: an image path in README.md that the generic rule mistakes for a key.
+03dbcfc56f5a43a98abcbd76977cffdffcfdcdbf:README.md:generic-api-key:109
+3bb18c6872d3ff616f87bbb58cee915e719578eb:README.md:generic-api-key:109
+
+# test fixture: placeholder keys in *.test.ts, the CLI test harness and MCP tests, and vendor-key stand-ins in byok-validation tests. Placeholders (mushi_test..., sk-proj-...test, hny-...), none matches a live key.
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/audit.test.ts:generic-api-key:10
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/budgets.test.ts:generic-api-key:10
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/code-health.test.ts:generic-api-key:10
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/connectors.test.ts:generic-api-key:11
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/funnel.test.ts:generic-api-key:10
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/outbox.test.ts:generic-api-key:10
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/portfolio.test.ts:generic-api-key:11
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/releases.test.ts:generic-api-key:10
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/repo.test.ts:generic-api-key:14
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/commands/sentry.test.ts:generic-api-key:10
+0fbe785e1fe61c46c2e3d2b6497f7fa6389ac669:packages/cli/src/test-harness.ts:generic-api-key:19
+0fd9546d7a09c49bf9ecdd7b995120c5fe86117a:packages/server/supabase/functions/_shared/byok-validation.test.ts:generic-api-key:27
+0fd9546d7a09c49bf9ecdd7b995120c5fe86117a:packages/server/supabase/functions/_shared/byok-validation.test.ts:generic-api-key:31
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/cli/src/commands/setup.test.ts:generic-api-key:111
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/cli/src/commands/setup.test.ts:generic-api-key:75
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/mcp/src/__tests__/ergonomics.test.ts:generic-api-key:21
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/mcp/src/__tests__/param-casing.test.ts:generic-api-key:62
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/mcp/src/__tests__/report-shapes.test.ts:generic-api-key:94
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/mcp/src/__tests__/stdio-attribution.test.ts:generic-api-key:54
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/mcp/src/__tests__/triage-untrusted.test.ts:generic-api-key:103
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/mcp/src/__tests__/use-mushi-router.test.ts:generic-api-key:25
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/server/src/__tests__/mcp-key-browser-exposure.test.ts:generic-api-key:83
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/server/src/__tests__/mcp-key-browser-exposure.test.ts:generic-api-key:95
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/server/src/__tests__/report-ingest-reporter-key.test.ts:generic-api-key:68
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/server/src/__tests__/reporter-auth.test.ts:generic-api-key:20
+1ca6ff2aeb57e79dbb59e4841dec3effab79427a:packages/server/supabase/functions/api/routes/events-hardening.test.ts:generic-api-key:96
+1cf10fc514f83a5c035875dd895870f7cfdaf6fe:packages/server/src/__tests__/qa-story-account-key.test.ts:generic-api-key:34
+29dc789a39ddbe8446390d856620d1c8871f044f:packages/cli/src/commands/audit.test.ts:generic-api-key:25
+2f265e45b4450c764a9d601c79c683a32c82855a:packages/server/src/__tests__/report-ingest-react-native.test.ts:generic-api-key:48
+6114f5445a2e4e535a17976c0d2cfb07599f8374:packages/cli/src/commands/accounts.test.ts:generic-api-key:13
+6114f5445a2e4e535a17976c0d2cfb07599f8374:packages/cli/src/commands/design.test.ts:generic-api-key:10
+6114f5445a2e4e535a17976c0d2cfb07599f8374:packages/cli/src/commands/recipe.test.ts:generic-api-key:10
+6114f5445a2e4e535a17976c0d2cfb07599f8374:packages/cli/src/commands/spend.test.ts:generic-api-key:13
+6114f5445a2e4e535a17976c0d2cfb07599f8374:packages/cli/src/commands/store.test.ts:generic-api-key:10
+b3dbd9f8019a60f50aa1958befe0bb8e60aef51d:packages/adapters/src/__tests__/honeycomb.test.ts:generic-api-key:13
+d70fb753f3ff087602bf64483f71a7f11edcd576:apps/admin/src/components/SdkNativeConnectivityCard.test.tsx:generic-api-key:96
+d810328e21c76c0886d307304ab75ed70269ce0c:packages/mcp/src/__tests__/server.integration.test.ts:generic-api-key:20
+ebe56f28c8ff05ad89da87633f0aaa67d3679cbf:packages/cli/src/sanitize-config.test.ts:generic-api-key:57
+fa57067183f71b926719d800b8295453e94ad7ce:packages/server/src/__tests__/langfuse-privacy.test.ts:generic-api-key:24
+fa57067183f71b926719d800b8295453e94ad7ce:packages/server/src/__tests__/report-for-model.test.ts:generic-api-key:15

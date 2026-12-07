@@ -137,7 +137,9 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
     setBusy(false)
     if (!res.ok) return setRefused(res)
     const name = runner === 'cursor_cloud' ? 'Cursor' : runner === 'builtin' ? "Mushi's fixer" : `Your worker${res.lane ? ` ${res.lane}` : ''}`
-    toast.success('Changes sent', `${name} adds them to ${pr}. It stays open, and waits for them before it can merge.`)
+    // One neutral line for a change request and a question alike (live test run 3: a question that asked for no
+    // change was told "Changes sent … adds them"). Telling the two apart from the words would be guesswork.
+    toast.success(`Sent to ${name} on ${pr}`, `It stays open until ${name} is done.`)
     onSent()
   }
 

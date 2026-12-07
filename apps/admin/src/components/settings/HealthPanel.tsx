@@ -18,7 +18,7 @@ import { IconBolt, IconGlobe, IconHealth, IconStorage, IconTerminal } from '../i
 import { RESOLVED_API_URL } from '../../lib/env'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { usePersistentState } from '../../lib/usePersistentState'
-import { ConnectionStatus as BackendDiagnostics } from '../ConnectionStatus'
+import { BackendDiagnostics } from '../BackendDiagnostics'
 import { BackendModePanel, currentBackendLabel } from './BackendModePanel'
 import { SettingsList, SettingsRow, type RowStatusValue } from './SettingsRow'
 import { SelfHostSetupChecklist } from './SelfHostSetupChecklist'

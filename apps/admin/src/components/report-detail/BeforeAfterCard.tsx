@@ -15,25 +15,13 @@
 import { RelativeTime, Badge } from '../ui'
 import { ActionPill, InlineProof } from './ReportSurface'
 import type { ReportDetail, ReportFixAttempt } from './types'
-import { CHIP_TONE, prStateChipTone } from '../../lib/chipTone'
+import { prStateTone } from '../../lib/chipTone'
 import { shippedInPr } from '../../lib/shippedIn'
 import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 
 interface Props {
   report: ReportDetail
   className?: string
-}
-
-function Chip({ tone, children }: { tone?: string; children: React.ReactNode }) {
-  return (
-    <Badge
-      className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-3xs font-mono ${
-        tone ?? 'border border-edge-subtle bg-surface-overlay/40 text-fg-muted'
-      }`}
-    >
-      {children}
-    </Badge>
-  )
 }
 
 export function BeforeAfterCard({ report, className = '' }: Props) {
@@ -107,12 +95,12 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
             {report.summary || report.description}
           </p>
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-            {report.severity && <Chip>severity: {report.severity}</Chip>}
-            <Chip>{report.category}</Chip>
+            {report.severity && <Badge>severity: {report.severity}</Badge>}
+            <Badge>{report.category}</Badge>
             {errorCount > 0 && (
-              <Chip tone={CHIP_TONE.danger}>
+              <Badge tone="danger">
                 {errorCount} console error{errorCount === 1 ? '' : 's'}
-              </Chip>
+              </Badge>
             )}
           </div>
         </div>
@@ -129,28 +117,22 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {batch != null ? (
-              <Chip tone={via ? CHIP_TONE.ok : undefined}>
+              <Badge tone={via ? 'ok' : 'neutral'}>
                 {fix.pr_number ? `PR #${fix.pr_number} ` : 'Its PR '}closed, folded into #{batch}
                 {via ? ' (merged)' : ' (not merged yet)'}
-              </Chip>
+              </Badge>
             ) : prState ? (
-              <Chip tone={prStateChipTone(prState)}>PR {prState}</Chip>
+              <Badge tone={prStateTone(prState)}>PR {prState}</Badge>
             ) : null}
             {ci && (
-              <Chip tone={ci === 'success' ? CHIP_TONE.ok : CHIP_TONE.danger}>
+              <Badge tone={ci === 'success' ? 'ok' : 'danger'}>
                 CI {ci.replace(/_/g, ' ')}
-              </Chip>
+              </Badge>
             )}
             {judge?.judge_score != null && (
-              <Chip
-                tone={
-                  judge.classification_agreed === false
-                    ? CHIP_TONE.danger
-                    : CHIP_TONE.ok
-                }
-              >
+<Badge tone={judge.classification_agreed === false ? 'danger' : 'ok'}>
                 Review {(judge.judge_score * 100).toFixed(0)}%
-              </Chip>
+              </Badge>
             )}
           </div>
           <div className="mt-1.5">
@@ -178,7 +160,7 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
                 {fix.pr_number ? `PR #${fix.pr_number}` : 'Review PR'} ↗
               </ActionPill>
             )}
-            {fix.branch && <Chip>{fix.branch}</Chip>}
+            {fix.branch && <Badge className="font-mono">{fix.branch}</Badge>}
           </div>
         </div>
       </div>

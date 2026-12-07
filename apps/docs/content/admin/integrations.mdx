@@ -32,7 +32,7 @@ The top of the page shows which tools are connected, what is broken, and the nex
 | **Errors you already catch (optional)** | Sentry; Langfuse under **Advanced: trace Mushi Mushi's AI calls in your own Langfuse** |
 
 At the foot of the page are links to [Editor agents](/admin/mcp), [Agent skills](/admin/skill-pipelines),
-[Reporter updates](/admin/notifications) and [Plugins](/admin/marketplace).
+and [Reporter updates](/admin/notifications).
 
 ---
 
@@ -63,8 +63,8 @@ For a repo connected with a Personal Access Token, it shows the webhook URL that
 
 With a key saved, Mushi Mushi can dispatch a Cursor Cloud agent to fix a classified
 report; the agent opens a signed draft PR and the link shows on the [Fixes page](/admin/fixes).
-For event-driven dispatch, install the _Cursor Cloud Agent_ plugin from
-[Plugins](/admin/marketplace).
+For event-driven dispatch, install the [_Cursor Cloud Agent_ plugin](/plugins/cursor-cloud)
+with `POST /v1/admin/plugins`.
 
 <Callout type="info">
 The API Key is stored via Supabase Vault. The raw key is never written to any database column. For self-hosted deployments where Supabase Vault is not accessible from the Node orchestrator, set `MUSHI_CURSOR_API_KEY_OVERRIDE` in your Node orchestrator environment as an escape hatch.
@@ -126,8 +126,8 @@ While paused, new reports are not forwarded to it.
 3. Click **Save**, then **Test connection**.
 
 <Callout type="info">
-For more event routing (Discord, Teams, Zapier and more, or your own webhooks), use
-[Plugins](/admin/marketplace). The trackers here are pre-built connectors.
+For more event routing (your own webhooks), install a plugin with `POST /v1/admin/plugins`.
+The trackers here are pre-built connectors.
 </Callout>
 
 ---
@@ -165,7 +165,7 @@ write.
 1. Create a Cursor API key at [cursor.com/dashboard/integrations](https://cursor.com/dashboard/integrations) → API Keys.
 2. Connect **GitHub (code repo)** first: Cursor agents need your repo URL and token.
 3. On the **Cursor Cloud** card, click **Configure integration**, paste the `crsr_…` key, then **Save** → **Test connection**.
-4. Install the **Cursor Cloud Agent** plugin from [Plugins](/admin/marketplace) (subscribe to `report.classified`) for automatic dispatch.
+4. For automatic dispatch, install the [**Cursor Cloud Agent** plugin](/plugins/cursor-cloud) with `POST /v1/admin/plugins` (subscribe to `report.classified`).
 5. Dispatch a fix on a report: the [Fixes page](/admin/fixes) shows the Cursor agent badge and PR link once the run completes.
 
 ---
@@ -189,5 +189,4 @@ Buttons on Slack cards (Dispatch fix, Resolve, Dismiss, Approve and the others) 
 
 - [Pull requests](/admin/repo): powered by the GitHub integration
 - [Mushi Mushi health](/admin/health): Mushi Mushi's own AI calls and jobs
-- [Plugins](/admin/marketplace): more routing and custom webhooks
 - [Fixes](/admin/fixes): Cursor agent badge, artifact gallery, and live streaming view

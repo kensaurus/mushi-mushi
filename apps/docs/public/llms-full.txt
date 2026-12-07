@@ -15060,7 +15060,7 @@ through one identify function.
 | `pendo.identify(visitor, account)` | `mushi.setUser({ id, email, name })` + `mushi.setMetadata('accountId', account.id)` |
 | `pendo.track('event', props)` | For repro context on the next report: `mushi.addBreadcrumb({ category: 'custom', level: 'info', message: 'event' })`. For product analytics: `mushi.track('event_name', props)` (names must be `snake_case`; not attached to reports) |
 | A button that opened classic Feedback | `mushi.open()`, or the Mushi Mushi launcher (a floating button on desktop, an edge tab on phones) |
-| Feedback ideas board | Mushi Mushi [feature board](/admin/feature-board) (reporters vote), or Reports filtered to feature requests |
+| Feedback ideas board | Mushi Mushi Bugs, filtered to feature requests |
 
 ## Recipe: keep Pendo for analytics + guides; use Mushi Mushi for feedback
 
@@ -16288,7 +16288,7 @@ For `skill_pipeline.step.dispatched`, Mushi Mushi starts the Cursor agent
 its webhook.
 
 See [Cursor Cloud Agent](/plugins/cursor-cloud) for what each event does, and
-[Admin → Marketplace](/admin/marketplace) for installing plugins.
+install a plugin with `POST /v1/admin/plugins` (the console's Plugins page is retired).
 
 ---
 
@@ -18600,7 +18600,6 @@ Build-time values for the admin console. Vite bakes them into the bundle, so cha
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `VITE_MUSHI_ASK_STREAMING` | Optional | — | Ask streaming defaults on. Set 0 to opt out of production builds. |
-| `VITE_ACTIVATION_COCKPIT_V2` | Optional | — | Activation cockpit defaults on. Set false to disable. |
 
 ---
 
@@ -24714,7 +24713,6 @@ PATCH /v1/admin/anomalies/<id>
 
 - [Bugs](/admin/reports) — auto-filed regression reports appear here
 - [Releases](/admin/releases) — the releases drawn on each metric chart
-- [Experiments](/admin/experiments) — A/B test changes that might affect your metrics
 
 ---
 
@@ -26600,7 +26598,9 @@ robots:
 
 # Experiments
 
-**Route:** `/experiments` (no longer in the sidebar or ⌘K since 2026-12-06: it had no use in 90 days. The page still opens at this URL for one release)
+**Route:** `/experiments` now redirects to Settings, keeping the app you had open.
+
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
 
 The Experiments page in Mushi Mushi lets you define A/B tests, launch them, collect results, and run
 statistical analysis (CUPED variance reduction + mSPRT sequential testing) to determine
@@ -27081,7 +27081,9 @@ description: The Feature requests board in Mushi Mushi collects requests from su
 
 # Feature requests
 
-**Route:** `/feature-board` (no longer in the sidebar or ⌘K since 2026-12-06: it had no use in 90 days. The page still opens at this URL for one release)
+**Route:** `/feature-board` now redirects to Help & support (`/feedback`), keeping the app you had open.
+
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
 
 > **Scenario:** Users keep asking for the same product capability, and you want a
 > board to upvote requests and mark them shipped.
@@ -27129,12 +27131,10 @@ Tabs: **Overview · Active · Shipped · All**.
 - **Shipped**: ideas linked to a release, with a version chip showing where your request landed.
 - **All**: the full history, filterable by **Bugs** or **Features**.
 
-Open a ticket to see its detail. Feature-category tickets with community votes live on
-[Feature requests](/admin/feature-board).
+Open a ticket to see its detail.
 
 ## Related pages
 
-- [Feature requests](/admin/feature-board): upvote community requests
 - [Fixes](/admin/fixes): fixes waiting on you (review, failed, decide)
 
 ---
@@ -27502,9 +27502,9 @@ key that sends `cursorKeyId` gets `403 CONSOLE_ONLY`.
 | `fix.applied` | Fix completed and PR is merged |
 | `fix.failed` | Orchestrator exhausted retries |
 
-Configure webhook endpoints by installing a webhook plugin on
-[Plugins](/admin/marketplace) (`/marketplace`). Each delivery is logged with its
-status, latency and the start of the response.
+Configure webhook endpoints by installing a webhook plugin with `POST /v1/admin/plugins` (the console's
+Plugins page is retired). Each delivery is logged with its status, latency and the
+start of the response.
 
 ---
 
@@ -28300,7 +28300,7 @@ The top of the page shows which tools are connected, what is broken, and the nex
 | **Errors you already catch (optional)** | Sentry; Langfuse under **Advanced: trace Mushi Mushi's AI calls in your own Langfuse** |
 
 At the foot of the page are links to [Editor agents](/admin/mcp), [Agent skills](/admin/skill-pipelines),
-[Reporter updates](/admin/notifications) and [Plugins](/admin/marketplace).
+and [Reporter updates](/admin/notifications).
 
 ---
 
@@ -28331,8 +28331,8 @@ For a repo connected with a Personal Access Token, it shows the webhook URL that
 
 With a key saved, Mushi Mushi can dispatch a Cursor Cloud agent to fix a classified
 report; the agent opens a signed draft PR and the link shows on the [Fixes page](/admin/fixes).
-For event-driven dispatch, install the _Cursor Cloud Agent_ plugin from
-[Plugins](/admin/marketplace).
+For event-driven dispatch, install the [_Cursor Cloud Agent_ plugin](/plugins/cursor-cloud)
+with `POST /v1/admin/plugins`.
 
 The API Key is stored via Supabase Vault. The raw key is never written to any database column. For self-hosted deployments where Supabase Vault is not accessible from the Node orchestrator, set `MUSHI_CURSOR_API_KEY_OVERRIDE` in your Node orchestrator environment as an escape hatch.
 
@@ -28391,8 +28391,8 @@ While paused, new reports are not forwarded to it.
    for GitHub Issues: PAT with Issues: write, owner, repo; for PagerDuty: routing key).
 3. Click **Save**, then **Test connection**.
 
-For more event routing (Discord, Teams, Zapier and more, or your own webhooks), use
-[Plugins](/admin/marketplace). The trackers here are pre-built connectors.
+For more event routing (your own webhooks), install a plugin with `POST /v1/admin/plugins`.
+The trackers here are pre-built connectors.
 
 ---
 
@@ -28429,7 +28429,7 @@ write.
 1. Create a Cursor API key at [cursor.com/dashboard/integrations](https://cursor.com/dashboard/integrations) → API Keys.
 2. Connect **GitHub (code repo)** first: Cursor agents need your repo URL and token.
 3. On the **Cursor Cloud** card, click **Configure integration**, paste the `crsr_…` key, then **Save** → **Test connection**.
-4. Install the **Cursor Cloud Agent** plugin from [Plugins](/admin/marketplace) (subscribe to `report.classified`) for automatic dispatch.
+4. For automatic dispatch, install the [**Cursor Cloud Agent** plugin](/plugins/cursor-cloud) with `POST /v1/admin/plugins` (subscribe to `report.classified`).
 5. Dispatch a fix on a report: the [Fixes page](/admin/fixes) shows the Cursor agent badge and PR link once the run completes.
 
 ---
@@ -28453,7 +28453,6 @@ Buttons on Slack cards (Dispatch fix, Resolve, Dismiss, Approve and the others) 
 
 - [Pull requests](/admin/repo): powered by the GitHub integration
 - [Mushi Mushi health](/admin/health): Mushi Mushi's own AI calls and jobs
-- [Plugins](/admin/marketplace): more routing and custom webhooks
 - [Fixes](/admin/fixes): Cursor agent badge, artifact gallery, and live streaming view
 
 ---
@@ -29314,7 +29313,9 @@ description: The Plugins page in the Mushi Mushi console installs outbound plugi
 
 # Plugins
 
-**Route:** `/marketplace` (no longer in the sidebar or ⌘K since 2026-12-06: it had no use in 90 days. The page still opens at this URL for one release)
+**Route:** `/marketplace` now redirects to Settings, keeping the app you had open.
+
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. No app has ever installed a plugin. Its code is removed in the next release. Until then a plugin can still be installed with `POST /v1/admin/plugins`; what happens to plugins after that is decided with the code removal. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
 
 The Plugins page lets you install outbound plugins that receive signed webhook events
 from Mushi Mushi, for example when a report is classified or a fix is requested. The

@@ -22,10 +22,8 @@ Tabs: **Overview · Active · Shipped · All**.
 - **Shipped**: ideas linked to a release, with a version chip showing where your request landed.
 - **All**: the full history, filterable by **Bugs** or **Features**.
 
-Open a ticket to see its detail. Feature-category tickets with community votes live on
-[Feature requests](/admin/feature-board).
+Open a ticket to see its detail.
 
 ## Related pages
 
-- [Feature requests](/admin/feature-board): upvote community requests
 - [Fixes](/admin/fixes): fixes waiting on you (review, failed, decide)
