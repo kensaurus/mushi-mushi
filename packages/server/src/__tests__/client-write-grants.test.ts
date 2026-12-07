@@ -81,6 +81,17 @@ describe('client write grants', () => {
     }
   })
 
+  it('a caller-rights function that deletes rows is not for browsers (20261212300300)', async () => {
+    await db.exec(`create table public.stripe_processed_events (id int, processed_at timestamptz);
+      create function public.prune_stripe_processed_events() returns void language sql as $$ delete from public.stripe_processed_events $$;`)
+    await db.exec(readFileSync(join(MIGRATIONS, '20261212300300_prune_stripe_events_execute.sql'), 'utf8'))
+    const x = async (role: string) =>
+      (await db.query<{ p: boolean }>(`select has_function_privilege('${role}', 'public.prune_stripe_processed_events()', 'EXECUTE') as p`)).rows[0].p
+    expect(await x('anon')).toBe(false)
+    expect(await x('authenticated')).toBe(false)
+    expect(await x('service_role')).toBe(true)
+  })
+
   it('reads a grant the way people write them', () => {
     const names = (sql: string) => clientWriteGrants(sql).map(([t]) => t)
     expect(names('grant select, insert on public.a, "public"."b" to authenticated;')).toEqual(['a', 'b'])
