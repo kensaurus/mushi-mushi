@@ -135,16 +135,36 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [pickNonce, setPickNonce] = useState(0)
   const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
-  // An older phone check has screenshots and no picture hash. One call fills a batch. The page read does not.
+  // An older phone check has screenshots and no picture hash. The page read never hashes; this
+  // calls the small hashing route until none is left, then reads once (Mushi's review of #1415:
+  // one batch left the rest unchecked). One retry for a failed call; a viewer is refused and stops.
   const hashedRuns = useRef(new Set<string>())
   useEffect(() => {
     const id = q.data?.run?.local_run_id
     const left = q.data?.picturesLeft ?? 0
     if (!id || left <= 0 || hashedRuns.current.has(id)) return
     hashedRuns.current.add(id)
-    void apiFetchMutate<{ hashed: number }>(`/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(id)}/pictures`, { method: 'POST', body: '{}' }).then((r) => {
-      if (r.ok && (r.data?.hashed ?? 0) > 0) q.reload()
-    })
+    let cancelled = false
+    void (async () => {
+      const path = `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(id)}/pictures`
+      let hashed = 0
+      let retried = false
+      // At most 200 screens a check, a batch of 1 or more each call: 200 calls is the ceiling.
+      for (let i = 0; i < 200 && !cancelled; i++) {
+        const r = await apiFetchMutate<{ hashed: number; remaining: number }>(path, { method: 'POST', body: '{}' })
+        if (!r.ok) {
+          if (retried || r.error?.code === 'FORBIDDEN') break
+          retried = true
+          continue
+        }
+        hashed += r.data?.hashed ?? 0
+        if ((r.data?.remaining ?? 0) <= 0) break
+      }
+      if (!cancelled && hashed > 0) q.reload()
+    })()
+    return () => {
+      cancelled = true
+    }
   }, [projectId, q.data?.run?.local_run_id, q.data?.picturesLeft, q.reload])
 
   const set = (patch: Record<string, string | null>) => {

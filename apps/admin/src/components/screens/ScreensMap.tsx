@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, ScoreBadge } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { groupScreens, sectionLabel } from '../../lib/screens'
+import { Details } from '../ui/Details'
 import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 
@@ -88,30 +89,60 @@ export function ScreensMap({
   return (
     <div className={focused ? 'flex flex-col gap-6 lg:flex-row lg:items-start' : ''}>
       <div className="flex min-w-0 flex-1 flex-col gap-8" data-testid="screens-map">
-        {groups.map((g) => (
-          <section key={g.section} aria-label={sectionLabel(g.section)}>
-            <h2 className="mb-3 flex items-baseline gap-2 text-base font-semibold text-fg">
-              {sectionLabel(g.section)}
-              <span className="text-sm font-normal text-fg-muted">
-                {g.items.length} {g.items.length === 1 ? 'screen' : 'screens'}
-              </span>
-            </h2>
-            <ul className={`grid gap-4 ${focused ? GRID[layout].open : GRID[layout].closed}`}>
-              {g.items.map((s) => (
-                <li key={s.key} className="min-w-0">
-                  <ScreenTile
-                    screen={s}
-                    shape={layout}
-                    sameAsLabel={labelOf(screens, s.row?.sameAs)}
-                    active={s.key === focusKey}
-                    onClick={() => onFocus(s.key === focusKey ? null : s.key)}
-                    onRatio={(r) => onRatio(s.key, r)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        {groups.map((g) =>
+          // Screens the capture did not reach have no score: folded, with why, so they never read as pages
+          // (one job per view: a group that is not the page's job starts closed). A linked one opens it.
+          g.section === 'not-reached' ? (
+            <section key={g.section} aria-label={sectionLabel(g.section)} data-testid="screens-not-reached">
+              <Details
+                defaultOpen={g.items.some((s) => s.key === focusKey)}
+                summary={
+                  <span className="text-base font-semibold text-fg">
+                    {sectionLabel(g.section)} <span className="text-sm font-normal text-fg-muted">{g.items.length} {g.items.length === 1 ? 'screen' : 'screens'}: the capture opened another screen, so these have no score</span>
+                  </span>
+                }
+              >
+                <ul className={`grid gap-4 ${focused ? GRID[layout].open : GRID[layout].closed}`}>
+                  {g.items.map((s) => (
+                    <li key={s.key} className="min-w-0">
+                      <ScreenTile
+                        screen={s}
+                        shape={layout}
+                        sameAsLabel={labelOf(screens, s.row?.sameAs)}
+                        active={s.key === focusKey}
+                        onClick={() => onFocus(s.key === focusKey ? null : s.key)}
+                        onRatio={(r) => onRatio(s.key, r)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </Details>
+            </section>
+          ) : (
+            <section key={g.section} aria-label={sectionLabel(g.section)}>
+              <h2 className="mb-3 flex items-baseline gap-2 text-base font-semibold text-fg">
+                {sectionLabel(g.section)}
+                <span className="text-sm font-normal text-fg-muted">
+                  {g.items.length} {g.items.length === 1 ? 'screen' : 'screens'}
+                </span>
+              </h2>
+              <ul className={`grid gap-4 ${focused ? GRID[layout].open : GRID[layout].closed}`}>
+                {g.items.map((s) => (
+                  <li key={s.key} className="min-w-0">
+                    <ScreenTile
+                      screen={s}
+                      shape={layout}
+                      sameAsLabel={labelOf(screens, s.row?.sameAs)}
+                      active={s.key === focusKey}
+                      onClick={() => onFocus(s.key === focusKey ? null : s.key)}
+                      onRatio={(r) => onRatio(s.key, r)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+        )}
       </div>
       {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} verdicts={verdicts} focusFinding={focusFinding} /> : null}
     </div>
