@@ -306,6 +306,9 @@
           "!tmp/**",
           "!docs/templates/**"
         ],
+        "ignore": [
+          "docs/media/src/**"
+        ],
         "ignoreBinaries": [
           "rg",
           "netstat",

@@ -659,7 +659,8 @@ function foilOf(rows: readonly LandingComparisonRow[], label: string): string {
  * The short comparison on the GitHub and npm READMEs. `text` is what the table shows; `basis` is the
  * checked fact above it must agree with (every number in `text` has to be in `basis`).
  *
- * @internal Read by scripts/gen-readme-comparison.mjs, which writes both READMEs and fails CI on drift.
+ * @public Read by scripts/gen-readme-comparison.mjs (through jiti, which knip cannot follow); it writes both
+ * READMEs and fails CI on drift.
  */
 export const README_COMPARISON = {
   columns: ['Mushi Mushi', 'Sentry', 'Jam', 'Marker.io, BugHerd, Userback'],
