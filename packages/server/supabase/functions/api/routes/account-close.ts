@@ -16,6 +16,7 @@
  */
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
+import { accountCloseOpen } from '../../_shared/account-close-flag.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { sendTransactionalEmail } from '../../_shared/email.ts';
@@ -45,8 +46,11 @@ interface ClosePlan {
   reports: number;
   /** Teams that go: nobody else is in them. */
   deleteTeams: Array<{ id: string; name: string }>;
-  /** Teams that stay, and the owner who takes over what was theirs. */
-  leaveTeams: Array<{ id: string; name: string; heir: string | null; others: number }>;
+  /**
+   * Teams that stay, and the owner who takes over what was theirs. `member: false` is a team they
+   * are not in that still has a published app or a report key in their name.
+   */
+  leaveTeams: Array<{ id: string; name: string; heir: string | null; others: number; member: boolean }>;
   blockers: Blocker[];
 }
 
@@ -69,7 +73,7 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
   const teamIds = [...new Set([...mine.map((m) => m.organization_id), ...owned.map((o) => o.id)])];
   const [teams, members] = teamIds.length
     ? await Promise.all([
-        rows<{ id: string; name: string }>(db.from('organizations').select('id, name').in('id', teamIds)),
+        rows<{ id: string; name: string; owner_id: string }>(db.from('organizations').select('id, name, owner_id').in('id', teamIds)),
         rows<{ organization_id: string; user_id: string; role: string }>(db.from('organization_members').select('organization_id, user_id, role').in('organization_id', teamIds)),
       ])
     : [[], []];
@@ -82,10 +86,29 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
       plan.deleteTeams.push(team);
       continue;
     }
-    const heir = others.find((m) => m.role === 'owner')?.user_id ?? null;
-    const isOwner = owned.some((o) => o.id === team.id) || mine.some((m) => m.organization_id === team.id && m.role === 'owner');
-    if (!heir && isOwner) onlyOwner.push(team.name);
-    plan.leaveTeams.push({ ...team, heir, others: others.length });
+    const otherOwner = others.find((m) => m.role === 'owner')?.user_id ?? null;
+    const isOwner = team.owner_id === userId || mine.some((m) => m.organization_id === team.id && m.role === 'owner');
+    // The last owner's membership cannot go (guard_last_organization_owner), so that is a blocker.
+    if (!otherOwner && isOwner) onlyOwner.push(team.name);
+    // A member who is not an owner hands their things to the team's owner.
+    const heir = otherOwner ?? (team.owner_id !== userId ? team.owner_id : null);
+    plan.leaveTeams.push({ id: team.id, name: team.name, heir, others: others.length, member: true });
+  }
+  // published_apps.owner_user_id blocks the delete, and a report key goes with its owner, so the
+  // ones in teams they are not in go to that team's owner too.
+  const outside = (ids: Array<string | null>) => [...new Set(ids.filter((id): id is string => !!id && !teamIds.includes(id)))];
+  const published = await rows<{ organization_id: string }>(db.from('published_apps').select('organization_id').eq('owner_user_id', userId));
+  const keyApps = [...new Set((await rows<{ project_id: string | null; scopes: string[] | null }>(db.from('project_api_keys').select('project_id, scopes').eq('owner_user_id', userId).eq('is_active', true)))
+    .filter((k) => k.project_id && k.scopes?.includes('report:write'))
+    .map((k) => k.project_id as string))];
+  const keyTeams = keyApps.length
+    ? (await rows<{ organization_id: string | null }>(db.from('projects').select('organization_id').in('id', keyApps))).map((p) => p.organization_id)
+    : [];
+  const strayTeams = outside([...published.map((p) => p.organization_id), ...keyTeams]);
+  if (strayTeams.length) {
+    for (const team of await rows<{ id: string; name: string; owner_id: string }>(db.from('organizations').select('id, name, owner_id').in('id', strayTeams))) {
+      if (team.owner_id !== userId) plan.leaveTeams.push({ id: team.id, name: team.name, heir: team.owner_id, others: 0, member: false });
+    }
   }
 
   const APP = 'id, slug, name, organization_id';
@@ -203,7 +226,7 @@ async function previewClose(c: Context): Promise<Response> {
         apps: plan.apps.map((a) => ({ id: a.id, name: a.name })),
         reports: plan.reports,
         teams_deleted: plan.deleteTeams.length,
-        teams_left: plan.leaveTeams.map((t) => ({ name: t.name, members_staying: t.others })),
+        teams_left: plan.leaveTeams.filter((t) => t.member).map((t) => ({ name: t.name, members_staying: t.others })),
         blockers: plan.blockers,
       },
     });
@@ -236,8 +259,18 @@ async function exportData(c: Context): Promise<Response> {
   }
 }
 
+/** Release flag self_close_account: until it reaches everyone the routes are not there for anyone else. */
+function gated(handler: (c: Context) => Promise<Response>) {
+  return async (c: Context): Promise<Response> => {
+    if (!(await accountCloseOpen(getServiceClient(), c.get('userId') as string))) {
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);
+    }
+    return handler(c);
+  };
+}
+
 export function registerAccountCloseRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.get('/v1/admin/me/close', jwtAuth, (c) => previewClose(c));
-  app.get('/v1/admin/me/export', jwtAuth, (c) => exportData(c));
-  app.post('/v1/admin/me/close', jwtAuth, (c) => closeAccount(c));
+  app.get('/v1/admin/me/close', jwtAuth, gated(previewClose));
+  app.get('/v1/admin/me/export', jwtAuth, gated(exportData));
+  app.post('/v1/admin/me/close', jwtAuth, gated(closeAccount));
 }

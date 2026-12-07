@@ -13,11 +13,15 @@ const TEAM = '5000000b-0000-4000-8000-000000000000'
 const P1 = '1000000a-0000-4000-8000-000000000000'
 const P2 = '1000000b-0000-4000-8000-000000000000'
 const SHARED = '1000000c-0000-4000-8000-000000000000'
+const BOSS = 'a000000c-0000-4000-8000-000000000000'
+const OTHER = '5000000c-0000-4000-8000-000000000000'
+const THEIRS = '1000000d-0000-4000-8000-000000000000'
 
 let db: FakeDb
 let log: string[]
 let fileFail: string | null
 let deleteUserError: string | null
+let open: boolean
 const mails: Array<{ to: string; subject: string }> = []
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
@@ -35,6 +39,7 @@ vi.mock('../../supabase/functions/_shared/project-files.ts', () => ({
     return { status: 'done', deleted: 1 }
   },
 }))
+vi.mock('../../supabase/functions/_shared/account-close-flag.ts', () => ({ accountCloseOpen: async () => open }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   jwtAuth: async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
     c.set('userId', ME)
@@ -56,6 +61,7 @@ beforeEach(() => {
   mails.length = 0
   fileFail = null
   deleteUserError = null
+  open = true
   db = makeFakeDb({
     organizations: [{ id: SOLO, name: 'Mine', owner_id: ME }, { id: TEAM, name: 'Crew', owner_id: ME }],
     organization_members: [
@@ -112,6 +118,18 @@ const call = async (method: string, path: string, body?: unknown) => {
 const close = (confirm_email = 'me@example.com') => call('POST', '/v1/admin/me/close', { confirm_email })
 const ids = (t: string) => db.table(t).map((r) => r.id)
 const key = (id: string) => db.table('project_api_keys').find((k) => k.id === id)
+
+describe('release flag self_close_account', () => {
+  it('is not there for anyone it is not open to, and nothing is read or deleted', async () => {
+    open = false
+    for (const [method, path] of [['GET', '/v1/admin/me/close'], ['GET', '/v1/admin/me/export'], ['POST', '/v1/admin/me/close']]) {
+      const res = await call(method, path, method === 'POST' ? { confirm_email: 'me@example.com' } : undefined)
+      expect([path, res.status, res.json.error?.code]).toEqual([path, 404, 'NOT_FOUND'])
+    }
+    expect(log).toEqual([])
+    expect(ids('projects')).toHaveLength(3)
+  })
+})
 
 describe('before closing', () => {
   it('lists what goes and what stays', async () => {
@@ -180,6 +198,32 @@ describe('closing', () => {
     expect(db.table('organizations')[0].owner_id).toBe(MATE)
     expect(db.table('projects')[0].owner_id).toBe(MATE)
     expect(db.table('organization_members').filter((m) => m.organization_id === TEAM).map((m) => m.user_id)).toEqual([MATE])
+  })
+
+  it('a member who is not an owner hands their published app and report key to the team owner', async () => {
+    db.table('organizations').push({ id: OTHER, name: 'Boss team', owner_id: BOSS })
+    db.table('organization_members').push({ organization_id: OTHER, user_id: ME, role: 'member' }, { organization_id: OTHER, user_id: BOSS, role: 'owner' })
+    db.table('projects').push({ id: THEIRS, name: 'Boss app', slug: 'boss', organization_id: OTHER, owner_id: BOSS })
+    db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
+    db.table('project_api_keys').push({ id: 'boss-sdk', project_id: THEIRS, owner_user_id: ME, is_active: true, scopes: ['report:write'] })
+    expect((await call('GET', '/v1/admin/me/close')).json.data!.blockers).toEqual([])
+    expect((await close()).json.data).toEqual({ closed: true })
+    expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
+    expect(key('boss-sdk')).toMatchObject({ owner_user_id: BOSS, is_active: true })
+    expect(db.table('organization_members').filter((m) => m.organization_id === OTHER).map((m) => m.user_id)).toEqual([BOSS])
+  })
+
+  it('a published app or report key in a team they are not in goes to that team owner, and is not listed as a team they leave', async () => {
+    db.table('organizations').push({ id: OTHER, name: 'Not mine', owner_id: BOSS })
+    db.table('organization_members').push({ organization_id: OTHER, user_id: BOSS, role: 'owner' })
+    db.table('projects').push({ id: THEIRS, name: 'Boss app', slug: 'boss', organization_id: OTHER, owner_id: BOSS })
+    db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
+    db.table('project_api_keys').push({ id: 'boss-sdk', project_id: THEIRS, owner_user_id: ME, is_active: true, scopes: ['report:write'] })
+    expect((await call('GET', '/v1/admin/me/close')).json.data!.teams_left).toEqual([{ name: 'Crew', members_staying: 1 }])
+    expect((await close()).json.data).toEqual({ closed: true })
+    expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
+    expect(key('boss-sdk')).toMatchObject({ owner_user_id: BOSS, is_active: true, scopes: ['report:write'] })
+    expect(ids('projects')).toContain(THEIRS)
   })
 
   it('stops when an app cannot be deleted: the account still works, no email, and a retry finishes', async () => {

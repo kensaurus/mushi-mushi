@@ -17,6 +17,7 @@ import {
 } from '../../_shared/entitlements.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { isOperatorUser } from '../../_shared/operator-gate.ts';
+import { accountCloseOpen } from '../../_shared/account-close-flag.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
 import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_shared/region.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
@@ -473,7 +474,8 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     const userEmail = c.get('userEmail') as string | undefined;
     const db = getServiceClient();
 
-    const entitlement = await resolveActiveEntitlement(c);
+    // Release flag self_close_account: whether Settings shows "Close account".
+    const [entitlement, closeAccount] = await Promise.all([resolveActiveEntitlement(c), accountCloseOpen(db, userId)]);
 
     // No project yet → return a hobby-shaped response so the UI can render
     // the "create your first project" empty state without crashing.
@@ -487,6 +489,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
           gatedRoutes: GATED_ROUTES.map((r) => ({ ...r, allowed: false })),
           isSuperAdmin: false,
           operator: isOperatorUser(userId),
+          closeAccount,
           hasProject: false,
         },
       });
@@ -553,6 +556,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
         // Founder/operator flag (secret MUSHI_OPERATOR_USER_IDS) — drives the
         // /growth nav item; the route itself re-checks via requireOperator.
         operator: isOperatorUser(userId),
+        closeAccount,
         hasProject: true,
         userEmail: userEmail ?? null,
       },

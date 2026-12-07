@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
   settings: {} as Record<string, unknown>,
+  entitlements: null as Record<string, unknown> | null,
 }))
 
 // The Close account card (in Advanced) reads who is signed in.
@@ -33,7 +34,7 @@ vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch, apiFetchMutate:
 vi.mock('../../lib/toast', () => ({ useToast: () => mocks.toast }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
-    data: path === '/v1/admin/settings' ? mocks.settings : null,
+    data: path === '/v1/admin/settings' ? mocks.settings : path === '/v1/admin/entitlements' ? mocks.entitlements : null,
     loading: false,
     error: null,
     reload: mocks.reload,
@@ -86,6 +87,7 @@ describe('GeneralPanel with a legacy branch pattern', () => {
 
   beforeEach(() => {
     mocks.settings = { fix_branch_template: LEGACY, slack_channel_id: 'C123' }
+    mocks.entitlements = null
     mocks.apiFetch.mockReset()
     mocks.apiFetch.mockResolvedValue({ ok: true, data: {} })
     container = document.createElement('div')
@@ -128,6 +130,22 @@ describe('GeneralPanel with a legacy branch pattern', () => {
     for (const id of ['slack-webhook', 'error-tracking', 'supabase', 'bug-sorting', 'daily-limits', 'widget']) {
       expect(container.querySelector(`#${id}`), id).not.toBeNull()
     }
+  })
+
+  // Release flag self_close_account: only those the server lets close an account see the card.
+  it('shows Close account in Advanced only when the account may close', async () => {
+    mocks.settings = { fix_branch_template: DEFAULT }
+    await render()
+    await openAdvanced()
+    expect(container.querySelector('#close-account')).toBeNull()
+    expect(container.textContent).not.toContain('account closing')
+    act(() => root.unmount())
+    root = createRoot(container)
+    mocks.entitlements = { planId: 'free_cloud', planName: 'Free', closeAccount: true }
+    await render()
+    await openAdvanced()
+    expect(container.querySelector('#close-account')).not.toBeNull()
+    expect(container.textContent).toContain('account closing')
   })
 
   it('opens Advanced when a link points into it', async () => {

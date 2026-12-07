@@ -213,6 +213,14 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-06',
   },
   {
+    name: 'self_close_account',
+    description: 'Anyone can close their own account under Settings → General → Advanced. Before that, only operators and the test accounts they mint can.',
+    // A person has no app ring: ring0 here is operators and their synthetic test accounts (account-close-flag.ts).
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'starting_point',
     description: "Home's first steps follow the starting point the person picked (web app, pull request checks, mobile, coding agent, own server, or just looking), Connect's steps come in that order, and the click-through tour is gone (ADR 0128).",
     stage: 'ring0',

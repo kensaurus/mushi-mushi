@@ -356,7 +356,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         className="flex scroll-mt-6 flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3"
       >
         <p className="min-w-0 text-sm text-fg-secondary">
-          Advanced: Sentry, the older Slack webhook, your Supabase link, bug sorting, daily limits, the widget line and account closing.
+          Advanced: Sentry, the older Slack webhook, your Supabase link, bug sorting, daily limits{entitlements.canCloseAccount ? ', the widget line and account closing' : ' and the widget line'}.
         </p>
         <Btn
           size="sm"
@@ -744,7 +744,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         </SettingsRow>
       </SettingsList>
       {/* Rare and cannot be undone, so it is only here, in the closed group (ADR 0069 budget). */}
-      <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} />
+      {/* Release flag self_close_account: operators and their test accounts until it reaches everyone. */}
+      {entitlements.canCloseAccount ? <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} /> : null}
       </div>
       )}
 
