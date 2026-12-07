@@ -27,8 +27,6 @@ import { dbDiagnosticMessage, isTransientDbConnectionError } from './error-codes
 import { fanoutMemo } from './request-memo.ts'
 import { log } from './logger.ts'
 import { limitToKeyProjects } from './key-project-scope.ts'
-import { inWriteRequest } from './request-write-scope.ts'
-import { keepAccessibleProjects, keptAccessibleProjects } from './accessible-projects-cache.ts'
 
 /**
  * `strict`: a failed read throws `ProjectAccessReadError` instead of counting
@@ -58,13 +56,12 @@ export class ProjectAccessReadError extends Error {
   }
 }
 
-/** True when the read succeeded. A lenient failure logs and returns false; a strict one throws. */
 function checkRead(
   res: { error: { message: string; code?: string } | null },
   what: string,
   opts: AccessReadOptions,
-): boolean {
-  if (!res.error) return true
+): void {
+  if (!res.error) return
   if (opts.strict) throw new ProjectAccessReadError(what, res.error)
   log.warn('project access read failed; treating as no access', {
     table: what,
@@ -72,7 +69,6 @@ function checkRead(
     // Gateway HTML collapses to its title. Other messages cap at 500 chars.
     err: dbDiagnosticMessage(res.error.message),
   })
-  return false
 }
 
 /**
@@ -101,35 +97,16 @@ export async function accessibleProjectIds(
   // Shared across the slices of one nav-meta fan-out (see request-memo.ts);
   // callers get their own copy so none can mutate another's list.
   const ids = await fanoutMemo(userId, `accessibleProjectIds:${opts.strict ? 'strict' : 'lenient'}`, () =>
-    cachedAccessibleProjectIds(db, userId, opts),
+    readAccessibleProjectIds(db, userId, opts),
   )
   // An account key limited to some projects sees only those (ADR 0026).
   return limitToKeyProjects(userId, [...ids])
 }
 
 /**
- * A read uses the answer kept for this user on this worker (accessible-projects-cache.ts, 30 s);
- * a changing request never does: it reads afresh (request-write-scope.ts), and the fresh answer
- * replaces the kept one. Only a complete answer is kept (MB-089).
- */
-async function cachedAccessibleProjectIds(
-  db: ReturnType<typeof getServiceClient>,
-  userId: string,
-  opts: AccessReadOptions,
-): Promise<string[]> {
-  if (!inWriteRequest()) {
-    const kept = keptAccessibleProjects(userId)
-    if (kept) return kept
-  }
-  const { ids, complete } = await readAccessibleProjectIds(db, userId, opts)
-  if (complete) keepAccessibleProjects(userId, ids)
-  return ids
-}
-
-/**
  * One round trip (migration 20261206130000): the database returns the owned, project-member
- * and organization projects together, from live rows (reads may then keep the answer for 30 s,
- * see cachedAccessibleProjectIds; writes never do). 2026-12-05: the four reads below were ~10k of 80k REST calls in the 23 minutes
+ * and organization projects together, from live rows, so nothing here can outlive a removed
+ * membership. 2026-12-05: the four reads below were ~10k of 80k REST calls in the 23 minutes
  * before the database ran out of memory. They still answer whenever the function cannot:
  * before its migration (PGRST202), on any error from it (so a failure surfaces with today's
  * table name and strict/lenient behaviour), or when the client has no rpc.
@@ -138,12 +115,10 @@ async function readAccessibleProjectIds(
   db: ReturnType<typeof getServiceClient>,
   userId: string,
   opts: AccessReadOptions,
-): Promise<{ ids: string[]; complete: boolean }> {
+): Promise<string[]> {
   try {
     const { data, error } = await db.rpc('mushi_accessible_project_ids', { p_user: userId })
-    if (!error && Array.isArray(data)) {
-      return { ids: data.filter((id): id is string => typeof id === 'string'), complete: true }
-    }
+    if (!error && Array.isArray(data)) return data.filter((id): id is string => typeof id === 'string')
   } catch {
     /* no rpc on this client: read the tables */
   }
@@ -154,15 +129,15 @@ async function readAccessibleProjectIdsByTable(
   db: ReturnType<typeof getServiceClient>,
   userId: string,
   opts: AccessReadOptions,
-): Promise<{ ids: string[]; complete: boolean }> {
+): Promise<string[]> {
   const [orgRes, memberRes, ownedRes] = await Promise.all([
     db.from('organization_members').select('organization_id').eq('user_id', userId),
     db.from('project_members').select('project_id').eq('user_id', userId),
     db.from('projects').select('id').eq('owner_id', userId),
   ])
-  let complete = checkRead(orgRes, 'organization_members', opts)
-  complete = checkRead(memberRes, 'project_members', opts) && complete
-  complete = checkRead(ownedRes, 'projects', opts) && complete
+  checkRead(orgRes, 'organization_members', opts)
+  checkRead(memberRes, 'project_members', opts)
+  checkRead(ownedRes, 'projects', opts)
   const orgMemberships = orgRes.data
   const projectMemberships = memberRes.data
   const owned = ownedRes.data
@@ -174,11 +149,11 @@ async function readAccessibleProjectIdsByTable(
   const orgIds = (orgMemberships ?? []).map((m) => m.organization_id).filter(Boolean)
   if (orgIds.length > 0) {
     const orgProjectsRes = await db.from('projects').select('id').in('organization_id', orgIds)
-    complete = checkRead(orgProjectsRes, 'projects', opts) && complete
+    checkRead(orgProjectsRes, 'projects', opts)
     for (const p of orgProjectsRes.data ?? []) ids.add(p.id)
   }
 
-  return { ids: Array.from(ids), complete }
+  return Array.from(ids)
 }
 
 /**

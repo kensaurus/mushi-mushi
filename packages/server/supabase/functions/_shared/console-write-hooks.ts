@@ -2,8 +2,8 @@
  * FILE: packages/server/supabase/functions/_shared/console-write-hooks.ts
  * PURPOSE: What a worker forgets after a console write (MB-089).
  *
- * Reads keep a few answers per worker for a short while (each user's accessible projects, 30 s;
- * Home, 10 s). A console write can change any of them, so jwtAuth calls consoleWriteHappened()
+ * Some reads keep an answer per worker for a short while (Home, 10 s; access is still checked on
+ * every call). A console write can change any of them, so jwtAuth calls consoleWriteHappened()
  * once a changing request has run, and every kept answer registered here is dropped on this
  * worker. Other workers follow within their own TTL.
  *
