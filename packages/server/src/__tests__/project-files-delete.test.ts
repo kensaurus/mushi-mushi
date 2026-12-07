@@ -25,6 +25,7 @@ let fileDeleteStatus = 200
 /** What OpenAI answers a file delete per key ('down': unreachable); fileDeleteStatus for the rest. */
 let byKey: Record<string, number | 'down'> = {}
 let ourKey: string | undefined
+let deleteKeys: string[] = []
 let overBudget = false
 let keyReadFails = false
 let keySource = 'byok'
@@ -98,6 +99,7 @@ beforeEach(() => {
   keySource = 'byok'
   byKey = {}
   ourKey = undefined
+  deleteKeys = []
   overBudget = false
   keyReadFails = false
   openai.length = 0
@@ -121,6 +123,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     openai.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`)
     if (init?.method === 'DELETE') {
+      deleteKeys.push(new Headers(init.headers).get('authorization')!.replace('Bearer ', ''))
       const answer = byKey[new Headers(init.headers).get('authorization')!.replace('Bearer ', '')] ?? fileDeleteStatus
       if (answer === 'down') throw new Error('unreachable')
       return Response.json({}, { status: answer })
@@ -293,6 +296,74 @@ describe('OpenAI’s copy of the training file, when the project is deleted', ()
     expect((await del()).status).toBe(503)
     expect(openai).toEqual([])
     expect(projectThere()).toBe(true)
+  })
+
+  describe('with the uploader kept on the job (MB-111)', () => {
+    const uploadedWith = async (owner: 'ours' | 'app', key: string) => {
+      const { keyFingerprint } = await import('../../supabase/functions/_shared/fine-tune-files.ts')
+      const job = db.table('fine_tuning_jobs')[0] as { metrics: Record<string, unknown> }
+      job.metrics.vendor_file_key = { owner, hash: await keyFingerprint(key) }
+    }
+    const deletesWith = () => deleteKeys.slice()
+
+    it('uploaded by us, then the app added a key: deleted with ours only', async () => {
+      ourKey = 'sk-ours'
+      await uploadedWith('ours', 'sk-ours')
+      byKey = { 'sk-app': 404, 'sk-ours': 200 }
+      const res = await del()
+      expect(res.status).toBe(200)
+      expect(deletesWith()).toEqual(['sk-ours'])
+      expect(JSON.parse(res.text).data.training_files_left).toBeUndefined()
+    })
+
+    it('uploaded with the app’s key, then that key was removed: never counted as deleted, the app still goes', async () => {
+      ourKey = 'sk-ours'
+      keySource = 'env'
+      await uploadedWith('app', 'sk-app-removed')
+      byKey = { 'sk-ours': 404 }
+      const res = await del()
+      expect(res.status).toBe(200)
+      expect(deletesWith()).toEqual([])
+      expect(JSON.parse(res.text).data.training_files_left).toBe(1)
+    })
+
+    it('uploaded with a key the app has since replaced: a 404 from the new key is not counted as deleted', async () => {
+      ourKey = 'sk-ours'
+      await uploadedWith('app', 'sk-app-old')
+      byKey = { 'sk-app': 404 }
+      const res = await del()
+      expect(res.status).toBe(200)
+      expect(deletesWith()).toEqual(['sk-app'])
+      expect(JSON.parse(res.text).data.training_files_left).toBe(1)
+    })
+
+    it('uploaded with the app’s key: its 404 means gone, and ours is never asked', async () => {
+      ourKey = 'sk-ours'
+      await uploadedWith('app', 'sk-app')
+      byKey = { 'sk-app': 404, 'sk-ours': 200 }
+      const res = await del()
+      expect(res.status).toBe(200)
+      expect(deletesWith()).toEqual(['sk-app'])
+      expect(JSON.parse(res.text).data.training_files_left).toBeUndefined()
+    })
+
+    it('uploaded by us, and our key unreachable: retry, and the app stays', async () => {
+      ourKey = 'sk-ours'
+      await uploadedWith('ours', 'sk-ours')
+      byKey = { 'sk-ours': 'down' }
+      expect((await del()).status).toBe(503)
+      expect(projectThere()).toBe(true)
+    })
+
+    it('records the uploader at submit', async () => {
+      const { uploaderRecord, keyFingerprint } = await import('../../supabase/functions/_shared/fine-tune-files.ts')
+      ourKey = 'sk-ours'
+      expect(await uploaderRecord('sk-ours')).toEqual({ owner: 'ours', hash: await keyFingerprint('sk-ours') })
+      expect(await uploaderRecord('sk-app')).toEqual({ owner: 'app', hash: await keyFingerprint('sk-app') })
+      expect((await keyFingerprint('sk-app')).length).toBe(16)
+      const fns = join(__dirname, '../../supabase/functions')
+      expect(readFileSync(join(fns, '_shared/fine-tune-vendor.ts'), 'utf8')).toMatch(/vendor_file_key: await uploaderRecord\(apiKey\)/)
+    })
   })
 
   it('is not asked for twice', async () => {
