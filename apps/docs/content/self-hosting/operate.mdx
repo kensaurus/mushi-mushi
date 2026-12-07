@@ -32,6 +32,22 @@ It applies only the new migrations, re-applies the runtime config and plan limit
 
 Docker Compose: `git pull`, then `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`.
 
+### Upgrade notes
+
+Read these before you upgrade past the release named. Each says what goes away and what to do first.
+
+**December 2026: the Experiments API is removed.** No published Mushi Mushi SDK, CLI or MCP called it.
+
+- These routes now answer 404: `GET` and `POST /v1/admin/experiments`, `GET /v1/admin/experiments/stats`, `GET`, `PATCH` and `DELETE /v1/admin/experiments/:id`, `POST /v1/admin/experiments/:id/variants`, `PATCH` and `DELETE /v1/admin/experiments/:id/variants/:vid`, `POST /v1/admin/experiments/:id/analyze`, `/launch` and `/stop`, and `POST /v1/sdk/experiment/assign` and `/v1/sdk/experiment/convert`. If your own code calls them, stay on the previous release until it stops.
+- The `experiment-analyzer` function is no longer deployed. One you deployed before stays until you delete it: `npx supabase functions delete experiment-analyzer`.
+- The tables `experiments`, `experiment_variants` and `experiment_assignments` stay in this release, unread. **The next release drops them.** To keep their rows, export them first:
+
+```bash
+for t in experiments experiment_variants experiment_assignments; do
+  psql "$DATABASE_URL" -c "\copy public.$t to '$t.csv' csv header"
+done
+```
+
 ## Headless bootstrap (`MUSHI_INIT_*`)
 
 For IaC, CI seeds and one-click deploys: create the first team, app and reporter key without clicking through the console. It mirrors [Langfuse's `LANGFUSE_INIT_*`](https://langfuse.com/docs/self-hosting).

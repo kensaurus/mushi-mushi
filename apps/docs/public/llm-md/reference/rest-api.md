@@ -14,14 +14,14 @@ description: Every REST route an API key can call, generated from the server cod
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
 - **The contract** (OpenAPI 2.1.0): 67 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The reference**: every other route an API key or nobody can call (419 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
 | `contract` | 58 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
-| `contract-debt` | 359 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
+| `contract-debt` | 357 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
 | `worker` | 10 | Called by a Mushi Mushi worker daemon with its worker:run key. |
@@ -771,8 +771,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/sdk/discovery` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/erase-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/sdk/events` | Project API key | `contract-debt` | api |
-| POST | `/v1/sdk/experiment/assign` | Project API key | `contract-debt` | api |
-| POST | `/v1/sdk/experiment/convert` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/export-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/v1/sdk/hall-of-fame` | Project API key | `contract-debt` | api-loop |
 | GET | `/v1/sdk/latest-version` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
