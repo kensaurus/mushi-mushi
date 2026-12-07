@@ -91,6 +91,7 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'org.invite_revoked'
   | 'project.created'
   | 'project.deleted'
+  | 'report.deleted'
   | 'report.reporter_replied'
   // Prompt governance (ADR 0089). Approvals and promotions are written by
   // approve_prompt_rollout in SQL as 'prompt.traffic_approved' / 'prompt.promoted'.
