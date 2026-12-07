@@ -44,7 +44,8 @@ import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts'
 import { extractLlmUsage, withLlmUsage, type LlmTokenUsage } from '../../_shared/llm-usage.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
 import { reuseScore, runCostFromSurfaces, scoreCacheCutoff, scoreCacheKey, type RunCostRow } from '../../_shared/ux-score-cache.ts'
-import { deepLinkFromNote, deepLinkOf, missedScreens, normalizeShot, notReachedNote, shotPageFromRow, thumbsWithShot, type MissedScreen } from '../../_shared/missed-screen.ts'
+import { deepLinkFromNote, deepLinkOf, isHomeScreen, missedScreens, normalizeShot, notReachedNote, sameCapture, shotHashOf, shotPageFromRow, thumbsWithShot, type MissedScreen, type ShotPage } from '../../_shared/missed-screen.ts'
+import { dHashPng, PHONE_BAR_SHARE } from '../../_shared/png-dhash.ts'
 import { claudeGenerateText } from '../../_shared/claude-messages.ts'
 import { ANTHROPIC_SONNET_LATEST, OPENAI_TERRA } from '../../_shared/models.ts'
 import {
@@ -136,7 +137,7 @@ type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
 
 async function runRow(db: Db, projectId: string, localRunId: string) {
-  return db.from('ux_runs').select('id, kind, status, start_url, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
+  return db.from('ux_runs').select('id, kind, status, start_url, platform, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
 }
 
 /** Access for a write: a member who is not a viewer, on a well-formed run id. */
@@ -155,7 +156,7 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
 }
 
 /** The scorecard run a write names, or a response saying why there is none. */
-type ScorecardRunRow = { id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
+type ScorecardRunRow = { id: string; start_url: string | null; platform?: string | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
 
 /** A fix's branch capture (ADR 0112): its scores feed the quality gate only; it files no report and is no Screens check. */
 function isBranchCapture(run: ScorecardRunRow): boolean {
@@ -245,25 +246,55 @@ async function refreshRunCost(db: Db, runRowId: string): Promise<void> {
   if (upErr) slog.warn('run cost not saved', { runRowId, err: upErr.message })
 }
 
+const PHONE_PLATFORMS = new Set(['ios', 'android', 'flutter', 'react_native', 'capacitor'])
+
 /**
- * Phone captures only (a website check and a fix's branch capture compare real pages).
- * A screen whose picture is home, or another named screen, loses its score.
+ * A phone capture only. A website check, a fix's branch capture, and a folder
+ * of screens with no phone platform keep every score.
  */
-function comparesPictures(run: { start_url: string | null; current_progress?: unknown }): boolean {
+function comparesPictures(run: { start_url: string | null; platform?: string | null; current_progress?: unknown }): boolean {
   if (run.start_url) return false
-  return ((run.current_progress ?? null) as { kind?: unknown } | null)?.kind !== 'branch_capture'
+  if (((run.current_progress ?? null) as { kind?: unknown } | null)?.kind === 'branch_capture') return false
+  return PHONE_PLATFORMS.has(run.platform ?? '')
 }
 
-async function screenMissed(db: Db, runId: string, self: { key: string; label: string; shotHash: string | null; deepLink: string }): Promise<MissedScreen | null> {
+async function bytesOf(data: unknown): Promise<Uint8Array | null> {
+  if (!data) return null
+  if (data instanceof Uint8Array) return data
+  if (typeof (data as { arrayBuffer?: unknown }).arrayBuffer === 'function') return new Uint8Array(await (data as Blob).arrayBuffer())
+  return null
+}
+
+/** The picture hash of a stored settled screenshot, or null when storage has none. */
+async function storedPictureHash(db: Db, projectId: string, runId: string, thumbs: unknown): Promise<string | null> {
+  const storage = (db as { storage?: { from: (bucket: string) => { download: (path: string) => Promise<{ data: unknown; error: unknown }> } } }).storage
+  if (!storage) return null
+  const name = uploadShotNames(thumbs).find((n) => n.endsWith('/settled.png'))
+  const path = name ? scorecardShotPath(projectId, runId, name) : null
+  if (!path) return null
+  try {
+    const { data, error } = await storage.from(UX_CAPTURES_BUCKET).download(path)
+    if (error || !data) return null
+    const bytes = await bytesOf(data)
+    return bytes ? await dHashPng(bytes, PHONE_BAR_SHARE) : null
+  } catch (err) {
+    slog.warn('stored picture unreadable', { path: path.slice(0, 160), err: String(err).slice(0, 160) })
+    return null
+  }
+}
+
+async function screenMissed(db: Db, projectId: string, runId: string, self: ShotPage): Promise<MissedScreen | null> {
   const { data, error } = await db.from('ux_surfaces').select('path, label, capture_hash, thumbs, facts').eq('run_id', runId).limit(200)
   if (error) {
     slog.warn('picture compare unreadable; scoring this screen', { runId, err: error.message })
     return null
   }
-  const pages = ((data ?? []) as Array<{ path: string; label: string | null; capture_hash: string | null; thumbs: unknown; facts: unknown }>)
-    .filter((r) => r.path !== self.key)
-    .map((r) => shotPageFromRow(r))
-  return missedScreens([...pages, self]).find((m) => m.key === self.key) ?? null
+  const rows = (data ?? []) as Array<{ path: string; label: string | null; capture_hash: string | null; thumbs: unknown; facts: unknown }>
+  const home = rows.find((r) => r.path !== self.key && isHomeScreen(r.path, r.label ?? ''))
+  if (!home || isHomeScreen(self.key, self.label)) return null
+  const homeHash = shotHashOf(home.thumbs) ?? (await storedPictureHash(db, projectId, runId, home.thumbs))
+  if (!homeHash || !self.shotHash || !sameCapture(self, { key: home.path, label: home.label ?? home.path, shotHash: homeHash })) return null
+  return { key: self.key, shown: home.label ?? home.path, deepLink: self.deepLink || self.key }
 }
 
 /** Clear scores of screens that show another screen's picture, now that this picture is stored. */
@@ -321,9 +352,17 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (prior && (prior as { kind: string }).kind !== 'scorecard') return jsonError(c, 'CONFLICT', 'That run id belongs to another kind of UX run.', 409)
     const now = new Date()
     // A check sent in parts closes from the pages the server already holds (re-score 2026-12-04).
-    const fromSaved = parsed.data.fromSaved === true && !!prior && !parsed.data.pages.length
+    const fromSaved = parsed.data.fromSaved === true && !!prior
     if (fromSaved) {
       const priorId = (prior as { id: string }).id
+      // A part-upload still names the screens that did not reach their link. Store that before
+      // the leftover pending pages are closed as "Not reviewed."
+      for (const p of parsed.data.pages) {
+        if (!p.error?.startsWith(NOT_REACHED_NOTE)) continue
+        const key = scorecardPageKey(p.facts.key)
+        const { error: mErr } = await db.from('ux_surfaces').update({ status: 'blocked', note: p.error.slice(0, 1000), score: null, scorecard: null, facts: p.facts }).eq('run_id', priorId).eq('path', key)
+        if (mErr) return dbError(c, mErr)
+      }
       const { data: rows, error: rErr } = await db.from('ux_surfaces').select('facts, scorecard, score').eq('run_id', priorId).limit(UX_CAPTURES_MAX_RUN_PAGES)
       if (rErr) return dbError(c, rErr)
       parsed.data.pages = savedRowsAsPages((rows ?? []) as Array<{ facts: unknown; scorecard: unknown; score: number | null }>)
@@ -422,7 +461,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     })
     // A picture that is already another screen in this check is not scored as this page.
     if (!confirm && comparesPictures(run)) {
-      const missed = await screenMissed(db, run.id, { key: pageKey, label: (facts.label || pageKey).slice(0, 300), shotHash: normalizeShot(body?.shot_hash), deepLink: deepLinkOf(facts, pageKey) })
+      const missed = await screenMissed(db, a.projectId, run.id, { key: pageKey, label: (facts.label || pageKey).slice(0, 300), shotHash: normalizeShot(body?.shot_hash), deepLink: deepLinkOf(facts, pageKey) })
       if (missed) {
         const { error } = await db.from('ux_surfaces').upsert(pageRow({ score: null, scorecard: null, capture_hash: null, judge_cached: false, cost_usd: 0, status: 'blocked', note: notReachedNote(missed.deepLink) }), { onConflict: 'run_id,surface_key' })
         if (error) return dbError(c, error)
@@ -812,7 +851,22 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null; thumbs?: unknown; capture_hash?: string | null }>
     const missedByKey = new Map<string, MissedScreen>()
     if (comparesPictures(run)) {
-      for (const m of missedScreens(pageRows.map((r) => shotPageFromRow(r)))) missedByKey.set(m.key, m)
+      const pictured: ShotPage[] = []
+      let downloads = 0
+      for (const r of pageRows) {
+        const page = shotPageFromRow(r)
+        if (!page.shotHash && downloads < 40) {
+          const hash = await storedPictureHash(db, projectId, run.id, r.thumbs)
+          downloads++
+          if (hash) {
+            page.shotHash = hash
+            const thumbs = r.thumbs && typeof r.thumbs === 'object' ? { ...(r.thumbs as Record<string, unknown>), shot: hash } : { shot: hash }
+            await db.from('ux_surfaces').update({ thumbs }).eq('run_id', run.id).eq('path', r.path)
+          }
+        }
+        pictured.push(page)
+      }
+      for (const m of missedScreens(pictured)) missedByKey.set(m.key, m)
       for (const r of pageRows) {
         const link = deepLinkFromNote(r.note)
         if (link && !missedByKey.has(r.path)) missedByKey.set(r.path, { key: r.path, shown: '', deepLink: link })

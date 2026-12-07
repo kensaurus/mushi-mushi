@@ -219,6 +219,72 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(state.modelCalls).toBe(0)
     expect(db.table('ux_surfaces').find((r) => r.path === '/changelog')).toMatchObject({ score: null, status: 'blocked', note: "Didn't reach this screen: /changelog" })
   })
+
+  it('does not call the model when the home picture is already stored and this screen is scored first', async () => {
+    const { PNG } = await import('../../../ux/node_modules/pngjs/lib/png.js')
+    const { dHashPng, PHONE_BAR_SHARE } = await import('../../supabase/functions/_shared/png-dhash.ts')
+    const p = new PNG({ width: 32, height: 48 })
+    for (let i = 0; i < p.data.length; i += 4) {
+      p.data[i] = p.data[i + 1] = p.data[i + 2] = i % 80 < 40 ? 20 : 220
+      p.data[i + 3] = 255
+    }
+    const bytes = PNG.sync.write(p)
+    const shot = await dHashPng(bytes, PHONE_BAR_SHARE)
+    const home = db.table('ux_surfaces').find((r) => r.path === '/')!
+    home.thumbs = { scorecard: ['root/settled.png'] }
+    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([bytes]), error: null }) }) }
+    state.modelCalls = 0
+    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: facts('/changelog', 'Changelog'), shots: [], shot_hash: shot })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ notReached: true, score: null })
+    expect(state.modelCalls).toBe(0)
+  })
+
+  it('keeps the scores of a folder review that is not a phone capture', async () => {
+    const shot = 'aaaaaaaaaaaaaaaa'
+    db.table('ux_runs')[0]!.platform = 'web'
+    for (const row of db.table('ux_surfaces')) {
+      if (row.path === '/' || row.path === '/camera') row.thumbs = { ...(row.thumbs as object), shot }
+    }
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const data = res.body.data as { rows: Array<{ key: string }> }
+    expect(data.rows.map((r) => r.key).sort()).toEqual(['/', '/camera'])
+  })
+
+  it('reads the seven existing tiles from their screenshots when no picture hash was stored', async () => {
+    const { PNG } = await import('../../../ux/node_modules/pngjs/lib/png.js')
+    const p = new PNG({ width: 32, height: 48 })
+    for (let i = 0; i < p.data.length; i += 4) {
+      p.data[i] = p.data[i + 1] = p.data[i + 2] = 80
+      p.data[i + 3] = 255
+    }
+    const bytes = PNG.sync.write(p)
+    ;(db as unknown as { storage: unknown }).storage = { from: () => ({ download: async () => ({ data: new Blob([bytes]), error: null }) }) }
+    const seven: Array<[string, string]> = [
+      ['/changelog', 'Changelog'],
+      ['/circle-new', 'Circle new'],
+      ['/direct', 'Direct'],
+      ['/frame', 'Frame'],
+      ['/mushi-reports', 'MushiReports'],
+      ['/onboarding', 'Onboarding'],
+      ['/open', 'Open'],
+    ]
+    const table = db.table('ux_surfaces')
+    table.length = 0
+    const home = scored('/', 'Launch screen')
+    home.thumbs = { scorecard: ['root/settled.png'] }
+    table.push(home)
+    for (const [key, label] of seven) {
+      const row = scored(key, label)
+      row.thumbs = { scorecard: [`${key.slice(1)}/settled.png`] }
+      table.push(row)
+    }
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean }>; summary: { screens: number } }
+    expect(data.rows.map((r) => r.key)).toEqual(['/'])
+    expect(data.summary.screens).toBe(1)
+    for (const [key] of seven) expect(data.unscored.find((u) => u.key === key)).toMatchObject({ notReached: true })
+  })
 })
 
 describe('POST …/more-budget (Score the rest)', () => {

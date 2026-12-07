@@ -111,7 +111,8 @@ export async function walkLinks(d: LinkWalkDeps): Promise<LinkWalkResult> {
       blank = isBlankScreen(xml, d.appId)
     }
     const noText = !xml && d.noText ? d.noText() : null
-    d.writeFile(d.join(folder, 'facts.json'), JSON.stringify({ key: p.key, path: p.path ?? '/', label: p.label, ...(noText ? { noText } : {}) }))
+    const link = p.path !== null ? deepLinkUrl(d.scheme, p.path) : null
+    d.writeFile(d.join(folder, 'facts.json'), JSON.stringify({ key: p.key, path: p.path ?? '/', label: p.label, ...(link ? { link } : {}), ...(noText ? { noText } : {}) }))
     if (xml) d.writeFile(d.join(folder, 'window.xml'), xml)
     res.taken++
     if (blank) {
