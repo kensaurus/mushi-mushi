@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-fine-tune-operators-only",
+      "date": "2026-12-07",
+      "title": "Starting a fine-tune is for platform operators only, for now",
+      "summary": "Creating or submitting a fine-tune job now needs a platform operator. Jobs that already exist keep running, and you can still read them.",
+      "upgrade": {
+        "change": "A fine-tune can run on the server's own OpenAI key, so starting one is limited to the people listed in MUSHI_OPERATOR_USER_IDS until each job records which key uploaded its training file. Everyone else gets 403 \"operator only\". Self-hosted: if that variable is empty, nobody can start a fine-tune. Pages for operators stay closed when the console can't check who you are, with a Try again button.",
+        "default": "safer",
+        "turnOff": "Self-hosted: add your console user id to MUSHI_OPERATOR_USER_IDS in the edge function secrets."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A fine-tune can no longer be started on the server's OpenAI key by someone who is not an operator."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-delete-one-report",
       "date": "2026-12-07",
       "title": "Delete one report, and deleting a project deletes all its files",
