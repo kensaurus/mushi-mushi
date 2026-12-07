@@ -161,7 +161,7 @@ import {
   CHAT_SERVER_INSTRUCTIONS,
   type FeatureFilter,
 } from './feature-groups.ts'
-import { chatDescription } from './chat-descriptions.ts'
+import { chatDescription, chatStep } from './chat-descriptions.ts'
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
@@ -1844,7 +1844,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
           ? 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
           : `${steps.length} prioritised step${steps.length === 1 ? '' : 's'}: ` +
             steps.map((s) => s.action).join(' → ')
-      return { steps, summary }
+      return { steps: ctx.chatConnection ? steps.map(chatStep) : steps, summary }
     },
   },
 

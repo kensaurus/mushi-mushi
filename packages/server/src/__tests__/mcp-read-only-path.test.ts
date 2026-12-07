@@ -18,6 +18,8 @@ const CATALOG = (
 const PROJECT = '1000000a-0000-4000-8000-000000000000'
 /** The key's project; null is an account key that reaches several. */
 let projectId: string | null = PROJECT
+/** What the reports list returns; null answers every API call with a 400. */
+let reports: Array<Record<string, unknown>> | null = null
 
 let handler: (req: Request) => Promise<Response>
 const apiCalls: string[] = []
@@ -54,6 +56,7 @@ beforeAll(async () => {
     }
     if (!url.includes('/functions/v1/api/')) return Response.json([])
     apiCalls.push(url)
+    if (reports && url.includes('/v1/admin/reports?')) return Response.json({ ok: true, data: { reports, total: reports.length } })
     return Response.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'stub' } }, { status: 400 })
   }) as typeof fetch
   await import('../../supabase/functions/mcp/index.ts')
@@ -126,6 +129,22 @@ describe('the read-only MCP address', () => {
     for (const name of Object.keys(CHAT_DESCRIPTION_EDITS).filter((n) => n !== 'list_projects' && n !== 'get_account_overview')) {
       expect(tools.find((t) => t.name === name)?.description, name).toBe(CATALOG[name].description)
     }
+  })
+
+  it('triage_next_steps suggests only tools this connection lists', async () => {
+    reports = [
+      { id: 'r1', status: 'classified', severity: 'high', title: 'Checkout fails' },
+      { id: 'r2', status: 'fixed', title: 'Answered', last_reporter_reply_at: '2026-12-07T00:00:00Z' },
+    ]
+    const steps = async (path: string) => JSON.stringify((await rpc(path, 'tools/call', { name: 'triage_next_steps', arguments: {} })).body.result)
+    const listed = (await rpc('/read-only', 'tools/list')).body.result!.tools!.map((t) => t.name)
+    const chat = await steps('/read-only')
+    const editor = await steps('/')
+    reports = null
+    expect(chat).toContain('Checkout fails')
+    expect((chat.match(/[a-z]+(?:_[a-z]+)+/g) ?? []).filter((w) => w in CATALOG && !listed.includes(w))).toEqual([])
+    expect(editor).toContain('triage_issue')
+    expect(editor).toContain('reply_to_reporter')
   })
 
   it('introduces itself with the chat instructions', async () => {
