@@ -119,6 +119,36 @@ describe('starting', () => {
     }
   })
 
+  it('waits for every other agent that can push to the branch', async () => {
+    const recent = '2026-12-07T09:30:00Z'
+    const local = { fix_attempt_id: 'f1', project_id: 'p1', kind: 'followup', label: 'Local follow-up started', dedupe_key: 'local-followup:f1:head1', at: recent }
+    const busy: Record<string, Record<string, Row[]>> = {
+      'cloud conflict agent': { fix_merge_queue: [{ id: 'q', fix_attempt_id: 'f1', state: 'resolving', cursor_agent_id: 'bc-9', local_claim_id: null }] },
+      'local conflict agent': { fix_merge_queue: [{ id: 'q', fix_attempt_id: 'f1', state: 'resolving', cursor_agent_id: null, local_claim_id: 'c' }] },
+      'a retry': { fix_dispatch_jobs: [{ id: 'j', report_id: 'r2', status: 'running' }] },
+      'a local fix': { work_claims: [{ id: 'c', report_id: 'r2', status: 'active', lease_until: '2026-12-07T10:30:00Z' }] },
+      'a local follow-up': { fix_events: [local] },
+      "the fix's own first agent": { fix_attempts: [{ id: 'f1', project_id: 'p1', report_id: 'r1', agent: 'cursor_cloud', branch_name: 'cursor/fix', pr_url: PR_URL, pr_state: 'draft', merged_at: null, status: 'running' }] },
+    }
+    const links = { fix_change_request_reports: [{ request_id: 'ask1', report_id: 'r1' }, { request_id: 'ask1', report_id: 'r2' }] }
+    for (const [who, seed] of Object.entries(busy)) {
+      const t = setup(ask(), {}, { seed: { ...links, ...seed } })
+      await t.tick()
+      expect(t.calls.create, who).toEqual([])
+      expect(t.row(), who).toMatchObject({ status: 'queued', reason: expect.stringContaining('already working') })
+    }
+    const free: Record<string, Row[]>[] = [
+      { fix_merge_queue: [{ id: 'q', fix_attempt_id: 'f1', state: 'blocked', cursor_agent_id: null, local_claim_id: null }] },
+      { fix_events: [local, { ...local, label: 'Local follow-up pushed', dedupe_key: 'local-followup-done:f1:head1' }] },
+      { fix_events: [{ ...local, at: '2026-12-07T05:00:00Z' }] },
+    ]
+    for (const seed of free) {
+      const t = setup(ask(), {}, { seed: { ...links, ...seed } })
+      await t.tick()
+      expect(t.calls.create, JSON.stringify(seed)).toHaveLength(1)
+    }
+  })
+
   it('a closed pull request ends the ask', async () => {
     const t = setup(ask(), {}, { open: false })
     await t.tick()

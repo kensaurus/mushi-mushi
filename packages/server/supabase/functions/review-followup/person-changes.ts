@@ -36,6 +36,7 @@ import {
   type LivePr,
   type PrFilesForScreen,
 } from '../_shared/review-followup.ts'
+import { localWorkClaims } from '../_shared/work-claims.ts'
 import { cursorModelsCached, loadFollowupSettings, orgFollowupsToday, type FollowupKey } from '../_shared/review-followup-db.ts'
 import type { FollowupDeps } from './index.ts'
 
@@ -85,6 +86,36 @@ export type AskOutcome = 'dispatched' | 'waiting' | 'running' | 'pushed' | 'retr
 const ERASED = 'what you asked for was erased with a deleted report. Ask again.'
 const text = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 300)
 const model = (spec: string | null) => (spec ? spec.split('?')[0] : 'its default model')
+
+/** A local follow-up that never reported back stops counting after this long (its agent is stopped after 30 minutes). */
+const LOCAL_ROUND_MS = 2 * 60 * 60_000
+const LIVE_FIX = ['pending', 'queued', 'running']
+
+/**
+ * Whether another agent may push to this pull request's branch now: a review
+ * follow-up (cloud or local), a conflict agent, or a fix of one of its
+ * reports, its own first run included. They check for an active ask before they start, so each side
+ * waits for the other. A failed read counts as busy.
+ */
+async function branchBusy(db: SupabaseClient, askId: string, fixId: string, now: Date): Promise<boolean> {
+  const { data: links, error: linksErr } = await db.from('fix_change_request_reports').select('report_id').eq('request_id', askId)
+  if (linksErr) return true
+  const reports = ((links ?? []) as Array<{ report_id: string }>).map((l) => l.report_id)
+  const [rounds, conflicts, jobs, local, claims, fixes] = await Promise.all([
+    db.from('fix_review_followups').select('id').eq('fix_attempt_id', fixId).in('status', ['dispatched', 'running']),
+    db.from('fix_merge_queue').select('cursor_agent_id, local_claim_id').eq('fix_attempt_id', fixId).eq('state', 'resolving'),
+    reports.length ? db.from('fix_dispatch_jobs').select('id').in('report_id', reports).in('status', ['queued', 'running']) : { data: [], error: null },
+    db.from('fix_events').select('dedupe_key').eq('fix_attempt_id', fixId).eq('kind', 'followup').gte('at', new Date(now.getTime() - LOCAL_ROUND_MS).toISOString()),
+    localWorkClaims(db as never, reports, now),
+    // The fix's own agent can still be running after it opened the pull request.
+    db.from('fix_attempts').select('id').in('report_id', reports).in('status', LIVE_FIX),
+  ])
+  if (rounds.error || conflicts.error || jobs.error || local.error || fixes.error || 'error' in claims) return true
+  const keys = new Set(((local.data ?? []) as Array<{ dedupe_key: string | null }>).map((e) => e.dedupe_key ?? ''))
+  const localOpen = [...keys].some((k) => k.startsWith('local-followup:') && !keys.has(k.replace('local-followup:', 'local-followup-done:')))
+  const resolving = ((conflicts.data ?? []) as Array<{ cursor_agent_id: string | null; local_claim_id: string | null }>).some((c) => c.cursor_agent_id || c.local_claim_id)
+  return !!rounds.data?.length || resolving || !!jobs.data?.length || localOpen || !!fixes.data?.length || claims.ids.size > 0
+}
 
 async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: AskHelpers<A>): Promise<AskOutcome> {
   const d = h.deps
@@ -244,8 +275,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   if (!live.headRepoId || live.headRepoId !== live.baseRepoId || !attempt.branch_name || live.headRef !== attempt.branch_name) {
     return needsPerson("The pull request is not on the fix's own branch any more, so Mushi does not push to it.")
   }
-  const { data: rounds, error: roundsErr } = await db.from('fix_review_followups').select('id').eq('fix_attempt_id', fixId).in('status', ['dispatched', 'running'])
-  if (roundsErr || rounds?.length) return wait('An agent is already working on this pull request.')
+  if (await branchBusy(db, row.id, fixId, now)) return wait('An agent is already working on this pull request.')
   const safety = await d.safety(db, row.project_id)
   if (!safety.allowed) return wait(safety.reason)
 

@@ -50,6 +50,18 @@ describe('activeWorkClaims', () => {
     const res = await claims.activeWorkClaims(db as never, ['r1', 'r2', 'r3'], NOW)
     expect(res).toEqual({ ids: new Set(['r1']) })
   })
+  // MB-007: every dispatcher, lane and the fix worker reads this, so a Retry never joins an agent on the same branch.
+  it("counts a report whose fix a person's ask for changes is being made on, every report of a combined fix", async () => {
+    const asks = (over: Record<string, unknown>) => makeFakeDb({
+      work_claims: [],
+      fix_change_request_reports: [{ request_id: 'a1', report_id: 'r1' }, { request_id: 'a1', report_id: 'r2' }],
+      fix_change_requests: [{ id: 'a1', status: 'running', created_at: '2026-10-27T11:00:00Z', ...over }],
+    })
+    expect(await claims.activeWorkClaims(asks({}) as never, ['r1', 'r2', 'r3'], NOW)).toEqual({ ids: new Set(['r1', 'r2']) })
+    expect(await claims.activeWorkClaims(asks({ status: 'completed' }) as never, ['r1'], NOW)).toEqual({ ids: new Set() })
+    expect(await claims.activeWorkClaims(asks({ created_at: '2026-10-26T11:00:00Z' }) as never, ['r1'], NOW)).toEqual({ ids: new Set() })
+    expect(await claims.localWorkClaims(asks({}) as never, ['r1'], NOW)).toEqual({ ids: new Set() })
+  })
   it('reads a missing table as "no claims" and returns any other error', async () => {
     // Postgres says 42P01; hosted PostgREST says PGRST205 when its schema cache has no such table.
     for (const code of ['42P01', 'PGRST205']) {

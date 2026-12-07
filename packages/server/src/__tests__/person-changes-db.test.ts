@@ -75,6 +75,11 @@ describe("people's text", () => {
 describe('wiring', () => {
   const src = (p: string) => readFileSync(new URL(`../../supabase/functions/${p}`, import.meta.url), 'utf8')
   it('auto-decide, a single merge and a train each read it', () => {
+    // Conflict agents push to the branch too: neither kind starts beside an ask.
+    const conflict = src('merge-queue/worker.ts')
+    expect(conflict.indexOf('activeAskRefusal(db, [row.fix_attempt_id], null, now())')).toBeGreaterThan(conflict.indexOf('row.conflict_agents >= MAX_CONFLICT_AGENTS'))
+    expect(conflict.indexOf('activeAskRefusal(db, [row.fix_attempt_id], null, now())')).toBeLessThan(conflict.indexOf('await deps.createAgent('))
+    expect(src('_shared/work-conflicts.ts')).toContain('asked.has(r.fix_attempt_id)')
     expect(src('merge-queue/auto-decide.ts')).toContain('askActive: asked.has(a.id)')
     const merge = src('_shared/gated-merge.ts')
     expect(merge).toContain('activeAskRefusal(db, [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds], `https://github.com/${owner}/${repo}/pull/${input.number}`)')

@@ -364,7 +364,7 @@ Deno.serve(
     const held = await reportHasActiveWorkClaim(db, dispatch.report_id);
     if (held !== false) {
       const reason = held
-        ? 'Skipped: a local worker (mushi work --daemon) holds this report right now.'
+        ? 'Skipped: an agent is working on this report right now (a local worker, or changes a person asked for).'
         : 'Skipped: could not read the local worker lease; the next dispatch tries again.';
       await db
         .from('fix_dispatch_jobs')

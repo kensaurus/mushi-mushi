@@ -377,7 +377,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // A local worker holds it (ADR 0048): its agent is on the report now.
   if ((await reportHasActiveWorkClaim(db, body.reportId)) !== false) {
     return c.json(
-      { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'A local worker (mushi work) holds this report right now, or its lease could not be read. Try again later.' } },
+      { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'An agent is working on this report right now (a local worker, or changes a person asked for), or Mushi could not check. Try again later.' } },
       409,
     );
   }
