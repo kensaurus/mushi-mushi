@@ -1,9 +1,8 @@
 /**
  * Admin console dogfoods @mushi-mushi/web via mushi-self.ts.
- * The visible entry point is the sidebar "Beta" chip, which opens Help & support
- * ("Report a bug"); the SDK launcher stays hidden (no FAB, no second banner).
- * The lime BetaBanner strip this spec used to look for was removed on 2026-10-20
- * (6f772b5ea, console audit; lib/mushi-self.ts "Launcher policy").
+ * The bug launcher sits on the page you are on. Help & support stays a second
+ * way in (the sidebar Beta chip). A modal hides the launcher until it closes.
+ * The lime BetaBanner strip this spec used to look for was removed on 2026-10-20.
  */
 import { test, expect } from './fixtures'
 import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
@@ -31,7 +30,7 @@ async function shadowHasBanner(page: import('@playwright/test').Page): Promise<b
 }
 
 test.describe('Admin self-dogfood SDK', () => {
-  test('Beta chip leads to Help & support and the SDK renders no FAB or duplicate banner', async ({ page }, testInfo) => {
+  test('the bug launcher is on the page and hides while a dialog is open @mushi-guard', async ({ page }, testInfo) => {
     const reason = shouldSkipAdminUi()
     if (reason) testInfo.skip(true, reason)
     await seedConsoleSession(page)
@@ -47,7 +46,19 @@ test.describe('Admin self-dogfood SDK', () => {
     const mounted = await adminHasMushiWidget(page)
     test.skip(!mounted, 'VITE_MUSHI_SELF_* not configured — SDK not mounted')
 
-    expect(await shadowHasTrigger(page)).toBe(false)
+    expect(await shadowHasTrigger(page)).toBe(true)
     expect(await shadowHasBanner(page)).toBe(false)
+
+    await page.evaluate(() => {
+      const dialog = document.createElement('div')
+      dialog.setAttribute('role', 'dialog')
+      dialog.setAttribute('aria-modal', 'true')
+      dialog.id = 'mushi-guard-dialog'
+      document.body.appendChild(dialog)
+    })
+    await expect.poll(() => shadowHasTrigger(page)).toBe(false)
+
+    await page.evaluate(() => document.getElementById('mushi-guard-dialog')?.remove())
+    await expect.poll(() => shadowHasTrigger(page)).toBe(true)
   })
 })
