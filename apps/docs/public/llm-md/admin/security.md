@@ -462,6 +462,10 @@ without them the option says it is not set up.
    answers like it would for any user, so it uses your AI credits. If your
    model can act (send email, change data), point it at a test endpoint. Only
    a person in the console can agree; an API key cannot.
+   Enter the company or person that runs the app, and confirm that you may
+   agree for it. Agreements from before December 2026 name no company, so the
+   page asks once more. Addresses of your hosting platform (its sign-in,
+   database and admin paths, such as Supabase's `/auth/v1`) are refused.
 4. **Run probes.** At most 30 probes an app an hour, one run at a time.
 
 ### Reading the result
