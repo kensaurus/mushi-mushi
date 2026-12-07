@@ -25,8 +25,9 @@
  *          app, the token, the mail) is 409; only the mailbox being down, or
  *          the check not answering, is 502.
  *   POST   /v1/admin/projects/:id/ai-probes/run      adminOrApiKey(mcp:write), non-viewers
- *          { consent? }: the first run needs consent: true from a person in
- *          the console (an API key cannot agree). Refuses without proof, past
+ *          { consent?, company?, authorised? }: the first run needs consent: true,
+ *          the company or person that runs the app, and authorised: true, from
+ *          a person in the console (an API key cannot agree). Refuses without proof, past
  *          30 probes an hour, and while a run is running (202 otherwise).
  */
 
@@ -58,6 +59,7 @@ import {
   normalizeProbeEndpoint,
   probeChallenge,
   probeHeadersProblem,
+  probesAgreed,
   responsePathProblem,
   utcDayStart,
   templateProblem,
@@ -106,7 +108,7 @@ const PROBE_RUN_STALE_MS = 15 * 60_000
 export const PROBE_VERIFIES_PER_HOUR = 20
 export const QA_CODE_READS_PER_HOUR = 20
 // headers_ref is never selected here: header values stay in Vault and the security-check function.
-const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, last_checked_at, last_check_error, consent_at, consent_by, updated_at, header_names, credential_headers, daily_limit, round, resume_after'
+const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, last_checked_at, last_check_error, consent_at, consent_by, consent_company, updated_at, header_names, credential_headers, daily_limit, round, resume_after'
 /** Vault secret kind for the extra headers (settingsSecretName). */
 const HEADERS_SECRET_KIND = 'ai_probe'
 
@@ -318,7 +320,9 @@ async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
             verifiedAt: row.verified_at,
             lastCheckedAt: row.last_checked_at,
             lastCheckError: row.last_check_error,
-            consentAt: row.consent_at,
+            // An agreement that names no company no longer counts (legal review L8): ask again.
+            consentAt: probesAgreed(row) ? row.consent_at : null,
+            consentCompany: row.consent_company ?? null,
             challenge: probeChallenge(String(row.host), String(row.token)),
             // Names only: values never leave Vault through this API.
             headerNames: (row.header_names as string[] | null) ?? [],
@@ -432,7 +436,7 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
     resume_after: null,
     ...(prev ? {} : { created_by: c.get('userId') ?? null }),
     ...(hostChanged ? { proof: null, verified_at: null, last_check_error: null } : {}),
-    ...(changed ? { consent_at: null, consent_by: null } : {}),
+    ...(changed ? { consent_at: null, consent_by: null, consent_company: null } : {}),
   }
   const { error } = await db.from('ai_probe_targets').upsert(row, { onConflict: 'project_id' })
   if (error) return jsonError(c, tablesMissing(error) ? 'NOT_SET_UP' : 'DB_ERROR', 'Could not save the endpoint.', tablesMissing(error) ? 503 : 500)
@@ -487,20 +491,23 @@ async function startRun(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const a = await access(c, deps, db, 'run endpoint probes')
   if (a instanceof Response) return a
-  const body = (await c.req.json().catch(() => ({}))) as { consent?: unknown }
+  const body = (await c.req.json().catch(() => ({}))) as { consent?: unknown; company?: unknown; authorised?: unknown }
   const { data: t, error } = await db.from('ai_probe_targets').select(TARGET_COLUMNS).eq('project_id', a.projectId).maybeSingle()
   if (tablesMissing(error)) return jsonError(c, 'NOT_SET_UP', 'Endpoint probes are not set up on this server yet.', 503)
   const target = t as Record<string, unknown> | null
   if (!target) return jsonError(c, 'NO_ENDPOINT', 'Set up your model endpoint on Security first.', 409)
   if (!target.proof) return jsonError(c, 'NOT_VERIFIED', `Prove you own ${target.host} first (Security \u203a Endpoint probes \u203a Check now).`, 409)
   const nowIso = deps.now().toISOString()
-  if (!target.consent_at) {
+  if (!probesAgreed(target)) {
     if (body.consent !== true) return jsonError(c, 'NEEDS_CONSENT', 'A person agrees to the probes on Security before the first run.', 409)
     // Consent is a person's: an API key (an agent, CI) cannot give it.
     if (c.get('authMethod') === 'apiKey') return jsonError(c, 'CONSENT_IN_CONSOLE', 'Agree to the probes in the console. An API key cannot agree for a person.', 403)
-    const { error: cErr } = await db.from('ai_probe_targets').update({ consent_at: nowIso, consent_by: c.get('userId') ?? null, updated_at: nowIso }).eq('project_id', a.projectId).is('consent_at', null)
+    const company = typeof body.company === 'string' ? body.company.trim().replace(/\s+/g, ' ') : ''
+    if (company.length < 2 || company.length > 200) return jsonError(c, 'COMPANY_REQUIRED', 'Enter the name of the company or person that runs this app.', 400)
+    if (body.authorised !== true) return jsonError(c, 'AUTHORITY_REQUIRED', `Confirm that you may agree for ${company}.`, 400)
+    const { error: cErr } = await db.from('ai_probe_targets').update({ consent_at: nowIso, consent_by: c.get('userId') ?? null, consent_company: company, updated_at: nowIso }).eq('project_id', a.projectId).is('consent_company', null)
     if (cErr) return jsonError(c, 'DB_ERROR', 'Could not record your agreement.', 500)
-    await audit(deps, db, c, a.projectId, 'settings.updated', { consented: true, host: target.host, endpoint: target.endpoint_url, authMode: target.auth_mode, perHour: PROBES_PER_HOUR })
+    await audit(deps, db, c, a.projectId, 'settings.updated', { consented: true, company, authorised: true, host: target.host, endpoint: target.endpoint_url, authMode: target.auth_mode, perHour: PROBES_PER_HOUR })
   }
   const { data: active } = await db.from('ai_probe_runs').select('started_at').eq('project_id', a.projectId).eq('status', 'running').limit(1)
   const nowMs = deps.now().getTime()

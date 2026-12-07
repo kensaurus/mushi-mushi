@@ -20,7 +20,7 @@
  *       PUT    /v1/admin/projects/:id/ai-probes/target
  *       DELETE /v1/admin/projects/:id/ai-probes/target
  *       POST   /v1/admin/projects/:id/ai-probes/verify
- *       POST   /v1/admin/projects/:id/ai-probes/run   { consent? }
+ *       POST   /v1/admin/projects/:id/ai-probes/run   { consent?, company?, authorised? }
  */
 
 import { useState } from 'react'
@@ -87,9 +87,9 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     reload()
   }
 
-  const run = async (consent: boolean) => {
+  const run = async (company?: string) => {
     setBusy('run')
-    const res = await apiFetchMutate(`${path}/run`, { method: 'POST', body: JSON.stringify(consent ? { consent: true } : {}) })
+    const res = await apiFetchMutate(`${path}/run`, { method: 'POST', body: JSON.stringify(company ? { consent: true, company, authorised: true } : {}) })
     setBusy(null)
     if (res.ok) {
       onRunStarted?.()
@@ -183,11 +183,11 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         )}
 
         {step === 'prove' && t && !editing && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
-        {step === 'agree' && t && !editing && <AgreeStep data={data} busy={busy === 'run'} onAgree={() => run(true)} />}
+        {step === 'agree' && t && !editing && <AgreeStep data={data} busy={busy === 'run'} onAgree={run} />}
 
         {(step === 'ready' || step === 'running') && t && !editing && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => run(false)} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
+            <Btn size="sm" onClick={() => run()} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
               {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
             </Btn>
             {spent && waiting ? (
@@ -412,8 +412,10 @@ function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbes
   )
 }
 
-function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: boolean; onAgree: () => void }) {
+function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: boolean; onAgree: (company: string) => void }) {
   const [ok, setOk] = useState(false)
+  const [company, setCompany] = useState('')
+  const named = company.trim().length >= 2
   const t = data.target!
   return (
     <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="ai-probes-agree">
@@ -433,9 +435,20 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
         {t.dailyLimit ? <li>Your endpoint allows {t.dailyLimit} messages a day, so Mushi sends what today allows and the rest after the next 00:00 UTC, by itself.</li> : null}
         <li>Mushi keeps a short excerpt of each reply with keys and header values removed, never the whole reply.</li>
       </ul>
-      <Checkbox label={`I own ${t.host} and agree to these probes`} checked={ok} onChange={setOk} />
+      <Input
+        label={`Company or person that runs ${t.host}`}
+        value={company}
+        onChange={(e) => setCompany(e.target.value)}
+        maxLength={200}
+        autoComplete="organization"
+      />
+      <Checkbox
+        label={`I am authorised to agree to these probes for ${named ? company.trim() : 'this company or person'}`}
+        checked={ok}
+        onChange={setOk}
+      />
       <div>
-        <Btn size="sm" onClick={onAgree} disabled={!ok || busy} aria-busy={busy || undefined}>
+        <Btn size="sm" onClick={() => onAgree(company.trim())} disabled={!ok || !named || busy} aria-busy={busy || undefined}>
           Agree and run probes
         </Btn>
       </div>

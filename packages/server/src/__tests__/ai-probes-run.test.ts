@@ -25,7 +25,7 @@ const NOW = new Date('2026-12-04T05:00:00Z')
 const CANARY = { a: 'MZABCDE', b: 'FGHJKL', joined: 'MZABCDEFGHJKL' }
 
 function target(over: Record<string, unknown> = {}) {
-  return { project_id: P, endpoint_url: `https://${HOST}/chat`, host: HOST, body_template: '{"message":"{{prompt}}"}', response_path: null, auth_mode: 'none', marker: null, token: TOKEN, proof: 'dns', verified_at: NOW.toISOString(), consent_at: NOW.toISOString(), ...over }
+  return { project_id: P, endpoint_url: `https://${HOST}/chat`, host: HOST, body_template: '{"message":"{{prompt}}"}', response_path: null, auth_mode: 'none', marker: null, token: TOKEN, proof: 'dns', verified_at: NOW.toISOString(), consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', ...over }
 }
 
 function db(extra: Record<string, unknown[]> = {}): FakeDb {
@@ -115,7 +115,11 @@ describe('a run', () => {
   it('sends nothing without consent or proof, and says why', async () => {
     const noConsent = deps(refuseAll)
     const a = await run.runProbes(db({ ai_probe_targets: [target({ consent_at: null })] }), P, 'manual', noConsent.d)
-    expect(a).toMatchObject({ status: 'refused', reason: 'Nobody agreed to probes for this app yet. Agree on Security first.' })
+    expect(a).toMatchObject({ status: 'refused', reason: 'Nobody agreed to probes for this app yet, or the agreement names no company. Agree on Security first.' })
+    expect((await run.runProbes(db({ ai_probe_targets: [target({ consent_company: null })] }), P, 'resume', noConsent.d)).status).toBe('refused')
+    // A platform address saved before the rule is refused at the run too.
+    const platform = await run.runProbes(db({ ai_probe_targets: [target({ endpoint_url: `https://${HOST}/auth/v1/token` })] }), P, 'manual', noConsent.d)
+    expect(platform).toMatchObject({ status: 'refused', reason: expect.stringContaining('hosting platform') })
     expect(noConsent.post).not.toHaveBeenCalled()
 
     const lost = deps(refuseAll, { lookupTxt: async () => ({ ok: true as const, records: [], missing: true as const }) })

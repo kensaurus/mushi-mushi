@@ -48,7 +48,7 @@ import {
   type ProbeProof,
   type ProbeRuleId,
 } from './probes.ts'
-import { probeRunSentence, type ProbeAuthMode } from './probe-light.ts'
+import { platformEndpointProblem, probeRunSentence, probesAgreed, type ProbeAuthMode } from './probe-light.ts'
 import { qaAddress, type SignInSecret } from './qa-mail.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -72,6 +72,8 @@ export interface ProbeTargetRow {
   proof: ProbeProof | null
   verified_at: string | null
   consent_at: string | null
+  /** Who the person agreed for; without it the agreement does not count. */
+  consent_company: string | null
   /** Vault ref of the extra headers (JSON name -> value); never leaves this module. */
   headers_ref: string | null
   daily_limit: number | null
@@ -125,7 +127,7 @@ export interface ProbeRunDeps {
   canary?: () => ProbeCanary
 }
 
-const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, consent_at, headers_ref, daily_limit, round, resume_after'
+const TARGET_COLUMNS = 'project_id, endpoint_url, host, body_template, response_path, auth_mode, marker, token, proof, verified_at, consent_at, consent_company, headers_ref, daily_limit, round, resume_after'
 
 export async function loadProbeTarget(db: Db, projectId: string): Promise<ProbeTargetRow | null> {
   const { data } = await db.from('ai_probe_targets').select(TARGET_COLUMNS).eq('project_id', projectId).maybeSingle()
@@ -456,7 +458,10 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
   const nowIso = now.toISOString()
   const target = await loadProbeTarget(db, projectId)
   if (!target) return refuse(db, projectId, trigger, 'Set up an endpoint first.', nowIso)
-  if (!target.consent_at) return refuse(db, projectId, trigger, 'Nobody agreed to probes for this app yet. Agree on Security first.', nowIso)
+  if (!probesAgreed(target)) return refuse(db, projectId, trigger, 'Nobody agreed to probes for this app yet, or the agreement names no company. Agree on Security first.', nowIso)
+  // Saved before this rule, or edited in the database: checked again before anything is sent.
+  const platform = platformEndpointProblem(target.endpoint_url)
+  if (platform) return refuse(db, projectId, trigger, platform, nowIso)
 
   const own = await checkOwnership(db, target, deps)
   if (!own.ok) {
@@ -567,8 +572,8 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
 
 /** Apps whose waiting probes may go now (the daily security check sends them), oldest first. */
 export async function dueProbeResumes(db: Db, now: Date, limit = 20): Promise<string[]> {
-  const { data } = await db.from('ai_probe_targets').select('project_id, consent_at').lte('resume_after', now.toISOString()).order('resume_after', { ascending: true }).limit(limit)
-  return ((data ?? []) as Array<{ project_id: string; consent_at: string | null }>).filter((r) => r.consent_at).map((r) => r.project_id)
+  const { data } = await db.from('ai_probe_targets').select('project_id, consent_at, consent_company').lte('resume_after', now.toISOString()).order('resume_after', { ascending: true }).limit(limit)
+  return ((data ?? []) as Array<{ project_id: string; consent_at: string | null; consent_company: string | null }>).filter(probesAgreed).map((r) => r.project_id)
 }
 
 // ── 4. Record ────────────────────────────────────────────────────────────────
