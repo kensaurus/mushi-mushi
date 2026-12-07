@@ -32,6 +32,7 @@ import {
   type TriggerAttempt,
   type TriggerReview,
 } from './review-followup.ts'
+import { askRetriesToday } from './person-changes-db.ts'
 import { projectOrgRow } from './project-org.ts'
 
 /** PostgREST codes while the table or a column does not exist yet (before the migration). */
@@ -265,7 +266,10 @@ function utcDayStart(now: Date): string {
   return d.toISOString()
 }
 
-/** Follow-ups Cursor accepted today (UTC) across the organization's apps. Throws on a read error. */
+/**
+ * Runs Mushi started on its own today (UTC) across the organization's apps: follow-ups Cursor accepted,
+ * and the one retry of a person's ask for changes. Throws on a read error.
+ */
 export async function orgFollowupsToday(db: SupabaseClient, projectIds: string[], now: Date): Promise<number> {
   if (projectIds.length === 0) return 0
   const { count, error } = await db
@@ -274,7 +278,7 @@ export async function orgFollowupsToday(db: SupabaseClient, projectIds: string[]
     .in('project_id', projectIds)
     .gte('dispatched_at', utcDayStart(now))
   if (error) throw new Error(`review follow-ups today read failed: ${error.message}`)
-  return count ?? 0
+  return (count ?? 0) + (await askRetriesToday(db, projectIds, utcDayStart(now)))
 }
 
 export const PRIOR_COLUMNS = 'id, head_sha_before, status, cursor_agent_id'

@@ -44,6 +44,9 @@
  *
  * Every step adds a `followup` fix event. Nothing here merges.
  *
+ * Before that, each tick works on what people asked to change in a fix's pull
+ * request ("Ask for changes", MB-007: ./person-changes.ts).
+ *
  * Cursor API: https://cursor.com/docs/cloud-agent/api/endpoints (verified
  * 2026-10-21). A follow-up run on the original agent cannot switch model and
  * bills the account that created it, so a follow-up is always a new agent.
@@ -138,6 +141,8 @@ import { markCursorKeyExhausted, resolveCursorApiKeyWithSource } from '../_share
 import { isCursorKeyRefused } from '../_shared/cursor-keys.ts'
 import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
+import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
+import { runPersonChanges } from './person-changes.ts'
 
 const log = rootLog.child('review-followup')
 
@@ -605,6 +610,12 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
   // key, model or GitHub call is spent. Both findings rounds and CI repairs.
   const safety = await d.safety(db, row.project_id)
   if (!safety.allowed) return wait('paused', safety.reason)
+  // A person's ask is being worked on (MB-007): two agents never push to one branch.
+  try {
+    if ((await fixesWithActiveAsk(db, [row.fix_attempt_id], now)).size > 0) return wait('another_running')
+  } catch (err) {
+    return wait('another_running', err instanceof Error ? err.message.slice(0, 300) : String(err))
+  }
 
   // The key that pays, then the model it may run (fail closed).
   const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId })
@@ -1233,6 +1244,16 @@ export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps 
   } catch (err) {
     log.warn('settling verdicts failed (next tick)', { err: err instanceof Error ? err.message : String(err) })
   }
+  // What a person asked for goes first; a follow-up on the same pull request then waits for it.
+  const d = defaults(deps)
+  await runPersonChanges(db, {
+    deps: d,
+    readAttempt,
+    livePr: (c, attempt) => livePr(c, d, attempt),
+    changedFiles: (c, attempt) => changedFiles(c, d, attempt),
+    projectContext,
+    asFindings,
+  })
   summary.discovered = await discover(db, now)
 
   const nowIso = now.toISOString()

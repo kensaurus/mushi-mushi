@@ -30,6 +30,13 @@ export async function fixesWithActiveAsk(db: SupabaseClient, attemptIds: readonl
   return new Set(((data ?? []) as Array<{ fix_attempt_id: string; status: string; created_at: string }>).filter((a) => askIsActive(a, now)).map((a) => a.fix_attempt_id))
 }
 
+/** Asks whose one automatic retry Cursor accepted since `dayStart`: they count against the automatic limits. */
+export async function askRetriesToday(db: SupabaseClient, projectIds: readonly string[], dayStart: string): Promise<number> {
+  const { data, error } = await db.from('fix_change_requests').select('id').in('project_id', [...projectIds]).eq('retried', true).gte('dispatched_at', dayStart).limit(1000)
+  if (error && !asksTableMissing(error)) throw new Error(`asks for changes today read failed: ${error.message}`)
+  return (data ?? []).length
+}
+
 /** Why a merge waits for an ask on these fixes, or null. A console owner or admin may merge past it with a reason. */
 export async function activeAskRefusal(db: SupabaseClient, attemptIds: readonly string[], now = new Date()): Promise<{ code: string; message: string; overridable: boolean } | null> {
   try {
