@@ -69,13 +69,22 @@ describe('DeleteReportMenu', () => {
     expect(document.body.textContent).toContain('the list')
   })
 
-  it('stays on the report and says why when the server refuses', async () => {
+  // 409 FIX_IN_PROGRESS: the reason stays in the open dialog (not a toast that disappears), and the
+  // confirm still works, so the person can read it and try again.
+  it('stays on the report and says why inside the dialog when the server refuses', async () => {
     m.fetch.mockResolvedValueOnce({ ok: false, error: { code: 'FIX_IN_PROGRESS', message: 'An agent is fixing this report.' } })
     await show()
     await click(document.querySelector('[data-testid="report-more-actions"]')!)
     await click(document.querySelector('[data-testid="report-delete"]')!)
     await click(button('Delete report'))
-    expect(m.error).toHaveBeenCalledWith('The report was not deleted', 'An agent is fixing this report.')
+    const alert = document.querySelector('[role="alert"][data-testid="report-delete-refusal"]')
+    expect(alert?.textContent).toBe('Not deleted: An agent is fixing this report.')
+    expect(m.error).not.toHaveBeenCalled()
     expect(document.body.textContent).not.toContain('the list')
+    expect(button('Delete report')!.disabled).toBe(false)
+    m.fetch.mockResolvedValueOnce({ ok: true, data: { id: 'r1' } })
+    await click(button('Delete report'))
+    expect(m.fetch).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('the list')
   })
 })
