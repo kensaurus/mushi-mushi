@@ -77,8 +77,16 @@ export function diffLines(patch: string): { added: Array<{ n: number; text: stri
 export function code(line: string): string {
   const t = line.trim()
   if (t.startsWith('//') || t.startsWith('#') || t.startsWith('*') || t.startsWith('/*')) return ''
-  // A string is text: `"test.skip('pays'"` in a fixture skips nothing (#1413).
-  return line.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""').replace(/\s\/\/.*$/, '')
+  return line.replace(/\s\/\/.*$/, '')
+}
+
+/**
+ * What the skip and assertion rules read of a line: its code with every quoted string blanked. A
+ * `"test.skip('pays'"` written in a fixture skips nothing (#1413). Only for finding a marker or an
+ * assertion: comparing two assertions needs their strings (`toBe("kept")` vs `toBe("")`).
+ */
+function readAsCode(line: string): string {
+  return code(line.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""'))
 }
 
 interface TestWeakeningScan {
@@ -118,12 +126,12 @@ export function testWeakeningHits(files: ReadonlyArray<{ filename: string; patch
     }
     const { added, removed } = diffLines(f.patch)
     for (const a of added) {
-      const c = code(a.text)
+      const c = readAsCode(a.text)
       const marker = SKIP_MARKERS.find((m) => m.re.test(c))
       if (marker) hits.push({ rule: 'test-weakened', kind: 'skip', file: f.filename, line: a.n, text: a.text.trim().slice(0, 160), message: `It ${marker.words}: a test that does not run cannot fail. Fix the code, not the test.` })
     }
-    const minus = removed.filter((l) => ASSERTION.test(code(l))).length
-    const plus = added.filter((a) => ASSERTION.test(code(a.text))).length
+    const minus = removed.filter((l) => ASSERTION.test(readAsCode(l))).length
+    const plus = added.filter((a) => ASSERTION.test(readAsCode(a.text))).length
     assertionsRemoved += minus
     assertionsAdded += plus
     if (minus > plus && firstAssertionFile === null) firstAssertionFile = f.filename
