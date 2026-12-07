@@ -43,6 +43,7 @@ import { registerBugGuardRoutes } from '../api/routes/bug-guards.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
+import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerCostsRoutes } from '../api/routes/costs.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
@@ -154,6 +155,8 @@ registerCursorPayerRoutes(app)
 registerCursorTurnsRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
 registerSchemaRoutes(app)
+// The codebase digest, moved from api for its upload budget (release 15).
+registerRepoDigestRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

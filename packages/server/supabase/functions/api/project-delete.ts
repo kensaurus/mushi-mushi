@@ -100,7 +100,7 @@ export async function deleteProjectCompletely(
   // Stored files (screenshots, replays, voice audio, captures, thumbnails,
   // release kits, fine-tune exports) are outside the cascade: delete them
   // first, and stop if any fails so a retry can finish.
-  const { deleteProjectTrainingFiles } = await import('../_shared/fine-tune-vendor.ts');
+  const { deleteProjectTrainingFiles } = await import('../_shared/fine-tune-files.ts');
   const training = await deleteProjectTrainingFiles(db, projectId);
   if (training.status === 'retry') {
     return c.json(

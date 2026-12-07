@@ -45,6 +45,7 @@ import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerUxRunsRoutes } from '../api/routes/ux-runs.ts'
+import { registerUxCloudRoutes } from '../api/routes/ux-cloud.ts'
 import { registerFreshEyesRoutes } from '../api/routes/fresh-eyes.ts'
 import { registerUxScorecardRoutes } from '../api/routes/ux-scorecard.ts'
 import { registerUxTimelineRoutes } from '../api/routes/ux-timeline.ts'
@@ -152,6 +153,8 @@ registerOpsSweepRoutes(app)
 // Fix together, Start over and Ask for changes (ADR 0111, MB-007), from api-more for its upload budget (2026-12-07).
 registerFixTogetherRoutes(app)
 registerFixAskRoutes(app)
+// A UX run in the cloud, moved from api for its upload budget (release 15).
+registerUxCloudRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

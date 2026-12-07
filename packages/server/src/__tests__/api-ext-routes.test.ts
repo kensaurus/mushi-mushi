@@ -34,6 +34,10 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   // Release 11, api upload budget: recipe change jobs, portfolio changes, org releases and
   // connector actions (the GET and POST share one path).
   { file: 'recipe-changes', register: 'registerRecipeChangeRoutes', count: 7 },
+  // Release 15, api upload budget: Analytics reads, the portfolio funnel and browser notifications.
+  { file: 'events-admin', register: 'registerEventsAdminRoutes', count: 5 },
+  { file: 'portfolio-funnel', register: 'registerPortfolioFunnelRoutes', count: 1 },
+  { file: 'push', register: 'registerPushRoutes', count: 3 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -45,6 +49,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-07 (r14): + POST …/ux-scorecard/:runId/pictures, the Screens page hashing older pictures.
   { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 8 },
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
+  // Release 15, api upload budget.
+  { file: 'ux-cloud', register: 'registerUxCloudRoutes', count: 1 },
   // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
   { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
@@ -117,6 +123,7 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'supabase-token-reuse', register: 'registerSupabaseTokenReuseRoutes', count: 1 },
   // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
   { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  { file: 'repo-digest', register: 'registerRepoDigestRoutes', count: 1 },
   // The Ops hub, from api-ext on 2026-12-05 (ADR 0120 took api-ext past its budget); + …/test-incident.
   { file: 'ops', register: 'registerOpsRoutes', count: 11 },
   // 2026-12-05: api-ext at its upload budget; the Codebase Atlas joins the codebase diagram here.
