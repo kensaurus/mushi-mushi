@@ -34,13 +34,11 @@ import {
   type RepoFacts,
 } from './types.ts'
 import { projectOrgRow } from '../project-org.ts'
+import { RADAR_CI_GATE, RADAR_GATE, RADAR_VULN_GATE } from './gates.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
-export const RADAR_GATE = 'portfolio_radar'
-export const RADAR_CI_GATE = 'portfolio_radar_ci'
-/** vuln-watch's run (ADR 0038): known holes in dependencies and the runtime. */
-export const RADAR_VULN_GATE = 'portfolio_radar_vulns'
+export { RADAR_CI_GATE, RADAR_GATE, RADAR_VULN_GATE }
 /** Rules only vuln-watch answers; the daily radar run leaves them alone. */
 export const VULN_RULES: readonly RadarRuleId[] = ['known_vulnerable_dependency', 'runtime_end_of_life']
 /** A host-CI policy report newer than this makes the scheduled run skip its own repo read. */
