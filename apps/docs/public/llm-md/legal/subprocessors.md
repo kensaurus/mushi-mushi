@@ -18,7 +18,7 @@ owners at least 30 days before we add or replace one.
   watch [its history on GitHub](https://github.com/kensaurus/mushi-mushi/commits/master/apps/docs/content/legal/subprocessors.mdx).
   Questions: [kensaurus@gmail.com](mailto:kensaurus@gmail.com).
 
-**Last updated:** 2026-12-08.
+**Last updated:** 2026-12-07.
 
 All customer data is stored in Japan (Tokyo). "Transfer safeguard" says what
 covers data that a sub-processor handles outside Japan. "DPF" means the

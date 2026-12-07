@@ -15,7 +15,7 @@ description: "Mushi Mushi's self-serve Data Processing Addendum: part of the Ter
   regulations. Mushi Mushi is run by a very small team. If your organisation
   needs legal certainty, have your own counsel read these terms.
 
-**Effective date:** 2026-12-08 · **Version:** 1. The
+**Effective date:** 2026-12-07 · **Version:** 1. The
 [page history on GitHub](https://github.com/kensaurus/mushi-mushi/commits/master/apps/docs/content/legal/dpa.mdx)
 shows every change.
 
@@ -157,7 +157,7 @@ engagement, and we keep a record of who has access.
 
 **AI agents that help us run the Service.** We use AI coding agents (Anthropic's
 Claude Code) to build and operate Mushi Mushi, under the responsibility of a named
-person. From 2026-12-08, our working rule is that they may receive counts,
+person. From 2026-12-07, our working rule is that they may receive counts,
 settings, and system logs with project, report and user IDs, and that they do not
 open the content of your reports. We have not yet confirmed that the terms of the
 account they run on are data processing terms (see the exceptions on the
