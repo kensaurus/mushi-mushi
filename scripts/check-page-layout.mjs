@@ -203,7 +203,11 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   const twice = () => [...new Set(calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i))]
   if (shuffle) {
     await ctx.close()
-    return { settled, repeats: twice() }
+    // Reported, not budgeted (the budget holds the plain order): a late order has made one call more than
+    // the plain one with nothing read twice (/screens 8, 2026-12-07, once in three runs). Not a split shell
+    // batch: one batch call each time. The calls not in the plain order are listed so the next one is named.
+    const shellBatches = calls.filter((c) => c.startsWith('GET /v1/admin/workspace/shell')).length
+    return { shuffle, settled, repeats: twice(), calls: calls.length, shellBatches, callKeys: [...calls] }
   }
   const view = () => page.evaluate((maxLines) => {
     const main = document.querySelector('main') ?? document.body
@@ -284,10 +288,14 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
       const fx = fixtureOf(route)
       if (!fx) { notMeasured.push(route); continue }
       const m = await measure(browser, base, route, fx, shell, shots)
+      m.late = []
       for (const shuffle of LATE_ANSWERS) {
         const late = await measure(browser, base, route, fx, shell, null, shuffle)
         m.settled &&= late.settled
         m.repeats = [...new Set([...m.repeats, ...late.repeats])]
+        // Calls this order made that the plain order did not (a different call, never the same GET twice).
+        const extra = late.callKeys.filter((k) => !m.callKeys.includes(k))
+        m.late.push({ shuffle, calls: late.calls, shellBatches: late.shellBatches, extra })
       }
       measured.push(m)
     }
@@ -334,6 +342,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
     console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)
   for (const v of r.violations) console.error(`✗ ${v}`)
