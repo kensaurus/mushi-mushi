@@ -58,6 +58,7 @@ import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
+  ADVICE_ONLY_SHORT,
   adviceOnly,
   canBulkPick,
   canDecide,
@@ -671,11 +672,15 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
       {/* G7 (2026-12-06): on a shared database scanned before Mushi could sort objects by app, the
           proposed migration listed other apps' objects as "keep" blocks; pasted or read by an agent,
           it would write their policies into this repo. It is not offered until a scan sorts them. */}
-      {/* A drift finding shows its objects first (below). Any other draft stays here, capped at 20 lines. */}
+      {/* Other findings keep the whole draft. A drift list with objects uses View SQL after the table. */}
       {f.migration && !driftReadOnly && objects.length === 0 && (
-        <div className="mt-2">
-          <MigrationSql sql={f.migration} summary="Proposed migration" advice={f.state === 'open' && adviceOnly(f.migration)} />
-        </div>
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer text-fg-secondary">
+            Proposed migration
+            {f.state === 'open' && adviceOnly(f.migration) && <span data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</span>}
+          </summary>
+          <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
+        </details>
       )}
       {/* The objects come first (name, kind, table, Keep or Remove). The migration is behind
           View SQL, at most 20 lines on the page; Copy has the full text. */}
@@ -717,9 +722,6 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
               return next
             })}
           />
-          {f.migration && (
-            <MigrationSql sql={f.migration} summary="View SQL" advice={adviceOnly(f.migration)} />
-          )}
         </div>
       )}
       {attributed && f.state === 'open' && (unclaimed.length > 0 || f.drift!.excludedCount > 0) && (
@@ -738,6 +740,12 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           )}
           {f.drift!.excludedCount > 0 && <p className="mt-1 text-xs text-fg-muted">{f.drift!.excludedCount} more are in {f.drift!.sharedWith.length === 1 ? `${f.drift!.sharedWith[0]}'s` : "the other apps'"} migrations, so they are theirs and left out here.</p>}
         </div>
+      )}
+      {/* Same guard as the old proposed migration (a migration, and not a shared database
+          Mushi cannot sort). After the object section, so the table stays first, and not
+          inside the table branch: a draft that is not the editable list still has its viewer. */}
+      {f.migration && !driftReadOnly && objects.length > 0 && (
+        <MigrationSql sql={f.migration} summary="View SQL" advice={adviceOnly(f.migration)} />
       )}
       {action && (
         <div className="mt-2">

@@ -5,13 +5,14 @@
  * OVERVIEW:
  * - The object table (name, kind, table, Keep or Remove) is the first thing
  *   in the block, so a person can decide without reading the migration.
- * - The SQL sits in a closed "View SQL". The code block never exceeds 20
- *   lines; Copy writes the full migration.
+ * - The SQL sits in a closed "View SQL". Each page is at most 20 lines,
+ *   and Previous / Next lines reach the rest. Copy writes the full text.
+ *   A failed copy is said on the page; the pages stay readable.
  *
  * DEPENDENCIES: Details, Btn, driftTableRows, ADVICE_ONLY_SHORT.
  *
- * USAGE: SecurityPage finding row, for a drift draft and for any other
- * proposed migration that must not render a long code block.
+ * USAGE: SecurityPage, only for an open drift draft the person can decide.
+ * Other findings keep the original proposed-migration disclosure.
  *
  * NOTES: Copy does not open the disclosure. A removal starts unticked;
  * the word in the last column follows the tick.
@@ -22,25 +23,44 @@ import { Btn } from '../ui'
 import { Details } from '../ui/Details'
 import { ADVICE_ONLY_SHORT, driftTableRows } from '../../lib/securityCheckView'
 
-/** Longest code block this page renders. The rest is only on the clipboard. */
-const SQL_PREVIEW_LINES = 20
+/** Longest code block on one page of View SQL. The next page has the following lines. */
+const SQL_PAGE_LINES = 20
 
-function sqlPreview(sql: string): { shown: string; extra: number } {
+function migrationLines(sql: string): string[] {
   const lines = sql.split('\n')
   if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
-  if (lines.length <= SQL_PREVIEW_LINES) return { shown: lines.join('\n'), extra: 0 }
-  return { shown: lines.slice(0, SQL_PREVIEW_LINES).join('\n'), extra: lines.length - SQL_PREVIEW_LINES }
+  return lines
 }
 
-/** Collapsed migration text plus a Copy button for the full string. */
+/** Collapsed migration text, paged, plus Copy for the full string. */
 export function MigrationSql({ sql, summary, advice = false }: { sql: string; summary: string; advice?: boolean }) {
-  const preview = sqlPreview(sql)
-  const [copied, setCopied] = useState(false)
+  const lines = migrationLines(sql)
+  const pageCount = Math.max(1, Math.ceil(lines.length / SQL_PAGE_LINES))
+  const [page, setPage] = useState(0)
+  const [copyNote, setCopyNote] = useState<'copied' | 'failed' | null>(null)
+  const safe = Math.min(page, pageCount - 1)
+  const start = safe * SQL_PAGE_LINES
+  const shown = lines.slice(start, start + SQL_PAGE_LINES).join('\n')
   useEffect(() => {
-    if (!copied) return
-    const id = window.setTimeout(() => setCopied(false), 1500)
+    if (copyNote !== 'copied') return
+    const id = window.setTimeout(() => setCopyNote(null), 1500)
     return () => window.clearTimeout(id)
-  }, [copied])
+  }, [copyNote])
+  const onCopy = () => {
+    const write = navigator.clipboard?.writeText?.bind(navigator.clipboard)
+    if (!write) {
+      setCopyNote('failed')
+      return
+    }
+    try {
+      void Promise.resolve(write(sql)).then(
+        () => setCopyNote('copied'),
+        () => setCopyNote('failed'),
+      )
+    } catch {
+      setCopyNote('failed')
+    }
+  }
   return (
     <div className="mt-1 flex flex-wrap items-start gap-2">
       <Details
@@ -53,26 +73,25 @@ export function MigrationSql({ sql, summary, advice = false }: { sql: string; su
           </>
         )}
       >
-        <pre className="overflow-x-auto rounded bg-surface-raised p-2 text-xs">{preview.shown}</pre>
-        {preview.extra > 0 && (
-          <p className="mt-1 text-xs text-fg-muted">
-            Showing the first {SQL_PREVIEW_LINES} lines. Copy has the full migration, {preview.extra} more {preview.extra === 1 ? 'line' : 'lines'}.
-          </p>
+        <pre className="overflow-x-auto rounded bg-surface-raised p-2 text-xs">{shown}</pre>
+        {pageCount > 1 && (
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+            <Btn type="button" size="sm" variant="ghost" disabled={safe === 0} onClick={() => setPage(safe - 1)}>Previous lines</Btn>
+            <span>Lines {start + 1}–{Math.min(start + SQL_PAGE_LINES, lines.length)} of {lines.length}</span>
+            <Btn type="button" size="sm" variant="ghost" disabled={safe === pageCount - 1} onClick={() => setPage(safe + 1)}>Next lines</Btn>
+          </div>
         )}
       </Details>
-      <Btn
-        type="button"
-        size="sm"
-        variant="ghost"
-        data-testid="security-migration-copy"
-        onClick={() => {
-          const clip = navigator.clipboard
-          if (!clip?.writeText) return
-          void clip.writeText(sql).then(() => setCopied(true), () => {})
-        }}
-      >
-        {copied ? 'Copied' : 'Copy'}
-      </Btn>
+      <div className="flex flex-col gap-1">
+        <Btn type="button" size="sm" variant="ghost" data-testid="security-migration-copy" onClick={onCopy}>
+          {copyNote === 'copied' ? 'Copied' : 'Copy'}
+        </Btn>
+        {copyNote === 'failed' && (
+          <p className="text-xs text-danger" role="alert" data-testid="security-migration-copy-error">
+            Copy failed. Read the migration in View SQL.
+          </p>
+        )}
+      </div>
     </div>
   )
 }
