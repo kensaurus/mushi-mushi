@@ -155,12 +155,22 @@ export interface GuardPrFile {
 }
 
 /**
- * One assertion line, comparable across re-indenting. Whether it is an assertion is the shared rule
- * (`code()`, which may blank quoted strings so a fixture's text never reads as code). Its identity keeps
- * the strings: an expected value is what a guard checks, so `toBe("kept")` → `toBe("")` is a change.
+ * A line as code for detection: comments stripped (`code()`) and quoted strings blanked, so a fixture's
+ * text (`"test.skip('pays')"`, `'expect(x)'`) never reads as a skip or an assertion. Detection only: an
+ * assertion's identity keeps its strings (assertionKey). The Tests item has its own private copy on
+ * pipeline-r13 (`readAsCode`); fold the two into one @internal export after both merge.
+ */
+function readAsCode(line: string): string {
+  return code(line).replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""')
+}
+
+/**
+ * One assertion line, comparable across re-indenting. Whether it is an assertion is read with strings
+ * blanked (readAsCode). Its identity keeps the strings: an expected value is what a guard checks, so
+ * `toBe("kept")` → `toBe("")` is a change.
  */
 function assertionKey(line: string): string | null {
-  if (!ASSERTION.test(code(line))) return null
+  if (!ASSERTION.test(readAsCode(line))) return null
   const t = line.trim()
   if (t.startsWith('//') || t.startsWith('#') || t.startsWith('*') || t.startsWith('/*')) return null
   return line.replace(/\s\/\/.*$/, '').replace(/\s+/g, '')
@@ -271,7 +281,7 @@ export function scanGuards(files: readonly GuardPrFile[], guards: readonly LiveG
     }
     const { added, removed } = diffLines(f.patch)
     for (const a of added) {
-      const c = code(a.text)
+      const c = readAsCode(a.text)
       const marker = SKIP_MARKERS.find((m) => m.re.test(c))
       if (marker) hits.push({ rule: 'bug-guard', kind: 'skipped', guardId: first.id, reportId: first.reportId, file: f.filename, line: a.n, text: a.text.trim().slice(0, 160), message: `It ${marker.words} in ${f.filename}, which guards ${who}: a guard that does not run cannot catch the bug.` })
     }
