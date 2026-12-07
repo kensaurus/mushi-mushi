@@ -942,7 +942,10 @@ Deno.serve(
         maxFiles: others.length ? togetherMaxFiles(others.length + 1) : undefined,
         nativePlaybook: await nativePlaybookForReport(db, report, { quoteEvidence: true }),
       });
-      const codeContext = fullContext.text;
+      // A retry on the bug's open pull request (MB-007): the files below are read at that pull request's head.
+      const codeContext = reuse
+        ? `Pull request #${reuse.prNumber} is open with an earlier try at this fix${prFilesBefore.length ? ` (${prFilesBefore.slice(0, 20).join(', ')})` : ''}. The files below are as that pull request has them, and your edits go on top. Keep what is right and undo what is wrong.\n\n${fullContext.text}`
+        : fullContext.text;
       fullSpan.end({
         literals: fullContext.literals,
         shown: fullContext.outcomes.map((o) => `${o.shown}:${o.path}${o.reason ? ` (${o.reason})` : ''}`).slice(0, 20),
@@ -1174,11 +1177,8 @@ ${
       const promptReport = answerBlock
         ? { ...pinnedReport, description: `${(pinnedReport.description as string | null | undefined) ?? ''}\n\n${answerBlock}` }
         : pinnedReport;
-      const continuesNote = reuse
-        ? `\n\nPull request #${reuse.prNumber} is open with an earlier try at this fix${prFilesBefore.length ? ` (${prFilesBefore.slice(0, 20).join(', ')})` : ''}. The files below are as that pull request has them, and your edits go on top. Keep what is right and undo what is wrong.`
-        : '';
       const userPrompt = buildUserPrompt(
-        continuesNote ? { ...promptReport, description: `${(promptReport.description as string | null | undefined) ?? ''}${continuesNote}` } : promptReport,
+        promptReport,
         settings,
         codeContext,
         repo,
@@ -3424,10 +3424,7 @@ async function assembleFullFileContext(
     indexFramePaths: frameRepoPaths,
     rag: ragFiles,
     attribute,
-    pinnedPaths: [
-      ...(configPath ? [{ path: configPath, why: configWhy, anyScope: configPath === scanPath }] : []),
-      ...(args.prFiles ?? []).filter((p) => p !== configPath).slice(0, 6).map((path) => ({ path, why: 'the open pull request already changes it' })),
-    ],
+    pinnedPaths: configPath ? [{ path: configPath, why: configWhy, anyScope: configPath === scanPath }] : [],
   });
 
   // Repo map (_shared/repo-map.ts): files the evidence files import, or are
@@ -3448,6 +3445,11 @@ async function assembleFullFileContext(
     }
   } catch (err) {
     repoMapNote = `repo map skipped: ${String(err).slice(0, 120)}`;
+  }
+  // The files the open pull request this fix continues already changes go to the front, so the model
+  // reads them as the pull request has them (MB-007); the config file still goes first.
+  for (const path of [...(args.prFiles ?? [])].slice(0, 6).reverse()) {
+    if (path !== configPath && attribute(path) !== 'other') candidates = pinContextCandidate(candidates, path, 'the open pull request already changes it');
   }
   // The repo map re-sorts by score; the config file goes back to the front.
   if (configPath && (configPath === scanPath || attribute(configPath) !== 'other')) {

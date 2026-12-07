@@ -123,4 +123,9 @@ describe('fix-worker', () => {
     expect(head).toBeLessThan(src.indexOf('await assembleFullFileContext(db'))
     expect(src).toMatch(/continues: reuse !== null/)
   })
+
+  it('shows the model the files the pull request already changes, read at its head', () => {
+    expect(src).toContain("candidates = pinContextCandidate(candidates, path, 'the open pull request already changes it')")
+    expect(src).toMatch(/const codeContext = reuse\s*\? `Pull request #\$\{reuse\.prNumber\} is open with an earlier try at this fix/)
+  })
 })
