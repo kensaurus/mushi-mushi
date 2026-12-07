@@ -14,13 +14,13 @@
     "GET /v1/admin/billing?view=plan": 15
   },
   "pages": {
-    "GET /v1/admin/projects/:id/home": 43
+    "GET /v1/admin/projects/:id/home": 41
   },
   "navigation": {
     "batch": 47,
     "navMeta": 34,
     "activity": 3,
     "shell": 84,
-    "withHome": 127
+    "withHome": 125
   }
 }

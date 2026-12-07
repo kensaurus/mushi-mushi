@@ -630,7 +630,7 @@ describe('GET /home: the 10 s memo', () => {
   })
 })
 
-// MB-089 budget: one Home load on this seed costs 44 PostgREST reads (every db.from and rpc;
+// MB-089 budget: one Home load on this seed costs 41 PostgREST reads (every db.from and rpc;
 // 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
 // are mocked here, so a live load costs more. A repeat inside the 10 s memo costs 1 (the access
 // check's project row). The number lives in scripts/console-read-budget.json (HOME_READS);
@@ -660,8 +660,70 @@ describe('GET /home: window counts from the series rows', () => {
   })
 })
 
+describe('GET /home: one read where two said the same (MB-089)', () => {
+  /** Each read's table and select, as the service client would send it. */
+  function selects(db: FakeDb) {
+    const seen: Array<{ table: string; columns: string }> = []
+    const from = db.from.bind(db)
+    vi.spyOn(db, 'from').mockImplementation((table: string) => {
+      const q = from(table) as unknown as { select: (c: string, o?: unknown) => unknown }
+      const select = q.select.bind(q)
+      q.select = (c: string, o?: unknown) => {
+        seen.push({ table, columns: c })
+        return select(c, o)
+      }
+      return q as never
+    })
+    return seen
+  }
+  /** A database before a migration: a select naming `column` answers 42703. */
+  function without(db: FakeDb, column: string) {
+    const from = db.from.bind(db)
+    vi.spyOn(db, 'from').mockImplementation((table: string) => {
+      const q = from(table) as unknown as { select: (c: string, o?: unknown) => unknown }
+      const select = q.select.bind(q)
+      q.select = (c: string, o?: unknown) => (c.includes(column) ? from('__missing_column__').select(c, o) : select(c, o))
+      return q as never
+    })
+  }
+
+  it('reads the live-site flag with the project, and the revoked keys with the keys', async () => {
+    const { app, db } = setup()
+    ;(db.tables.projects as Array<Record<string, unknown>>)[0].no_live_site = true
+    db.tables.site_watches = []
+    ;(db.tables.project_api_keys as Array<Record<string, unknown>>)[1].revoked_seen_at = ago(0.5)
+    const seen = selects(db)
+    const res = await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(res.status).toBe(200)
+    expect(seen.filter((r) => r.table === 'projects' && r.columns.trim() === 'no_live_site')).toEqual([])
+    expect(seen.filter((r) => r.table === 'project_api_keys')).toHaveLength(1)
+    const d = res.body.data!
+    const health = Object.fromEntries((d.health.data as Array<{ id: string }>).map((h) => [h.id, h])) as Record<string, { headline: string; liveSite?: string }>
+    expect(health.site.liveSite).toBe('none')
+    expect(health.sdk.headline).toBe('A revoked key is still in use')
+  })
+
+  for (const column of ['no_live_site', 'revoked_seen_at']) {
+    it(`a database without ${column} still answers Home, losing only that line`, async () => {
+      const { app, db } = setup({ failRead: (t) => (t === '__missing_column__' ? { code: '42703', message: `column ${column} does not exist` } : null) })
+      ;(db.tables.projects as Array<Record<string, unknown>>)[0].no_live_site = true
+      db.tables.site_watches = []
+      without(db, column)
+      const res = await app.call('GET', '/v1/admin/projects/:id/home')
+      expect(res.status).toBe(200)
+      const d = res.body.data!
+      const health = Object.fromEntries((d.health.data as Array<{ id: string }>).map((h) => [h.id, h])) as Record<string, { headline: string; status: string; liveSite?: string }>
+      // Only the line that needs the column is lost; the SDK tile still reads its keys.
+      expect(health.sdk.status).not.toBe('error')
+      expect(health.sdk.headline).not.toMatch(/took longer|project_api_keys/)
+      if (column === 'no_live_site') expect(health.site.liveSite).not.toBe('none')
+      else expect(health.site.liveSite).toBe('none')
+    })
+  }
+})
+
 describe('GET /home: reads per load (budget)', () => {
-  it('one load costs HOME_READS (43) reads on the seed; a repeat inside 10 s costs 1', async () => {
+  it('one load costs HOME_READS (41) reads on the seed; a repeat inside 10 s costs 1', async () => {
     const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')
     const { app, db } = setup()
     const from = vi.spyOn(db, 'from')

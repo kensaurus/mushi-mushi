@@ -263,6 +263,8 @@ interface ProjectRow {
   owner_id: string | null
   icon_url: string | null
   icon_source: string | null
+  /** J7; absent on a database before 20261207200000 (then Home reads it alone). */
+  no_live_site?: boolean | null
 }
 
 const latestSeen = (keys: KeyRow[]) =>
@@ -350,21 +352,30 @@ export async function readProjectHome(
     if (end !== undefined) q = q.lt('shipped_at', end)
     return count(what, q)
   }
-  // J7: its own read, so Home still loads if the column is not there yet (code before migration).
-  const noLiveSiteP = db.from('projects').select('no_live_site').eq('id', id).maybeSingle().then(
-    (r) => !r.error && (r.data as { no_live_site?: boolean } | null)?.no_live_site === true,
-    () => false,
-  )
-  const keysP = timed('keys', settle(
-    rows<KeyRow>('project_api_keys', db.from('project_api_keys').select('id, label, scopes, is_active, created_at, last_seen_at, last_seen_origin, last_seen_user_agent').eq('project_id', id)),
-  ))
-  // UW-KEY: a revoked SDK key the app still sends. Its own read, so a database before
-  // 20261208120000 (no such column) only loses this line, never the SDK tile.
-  const revokedP = settle(
-    Promise.resolve().then(() =>
-      rows<{ scopes: string[] | null; revoked_seen_at: string | null }>('revoked keys', db.from('project_api_keys').select('scopes, revoked_seen_at').eq('project_id', id).eq('is_active', false).not('revoked_seen_at', 'is', null)),
-    ),
-  )
+  // J7: read with the project row (projectFor); a database before that column reads it alone, and
+  // a failed read is "has a live site", so Home still loads (MB-089: one read, not two).
+  const noLiveSiteP = project.no_live_site !== undefined
+    ? Promise.resolve(project.no_live_site === true)
+    : db.from('projects').select('no_live_site').eq('id', id).maybeSingle().then(
+      (r) => !r.error && (r.data as { no_live_site?: boolean } | null)?.no_live_site === true,
+      () => false,
+    )
+  // UW-KEY: the keys and, in the same read, when a revoked one was last sent (MB-089). A database
+  // before 20261208120000 has no revoked_seen_at: the keys are read again without it, and only the
+  // revoked-key line is lost, never the SDK tile.
+  const KEY_COLUMNS = 'id, label, scopes, is_active, created_at, last_seen_at, last_seen_origin, last_seen_user_agent'
+  type SeenKeyRow = KeyRow & { revoked_seen_at?: string | null }
+  const keyReadP = (async (): Promise<{ keys: SeenKeyRow[]; revokedKnown: boolean }> => {
+    const { data, error } = await within(db.from('project_api_keys').select(`${KEY_COLUMNS}, revoked_seen_at`).eq('project_id', id), 'project_api_keys')
+    if (!error) return { keys: (data ?? []) as SeenKeyRow[], revokedKnown: true }
+    if (!/42703|PGRST204/.test((error as { code?: string }).code ?? '')) throw new Error(`project_api_keys: ${error.message}`)
+    return { keys: await rows<KeyRow>('project_api_keys', db.from('project_api_keys').select(KEY_COLUMNS).eq('project_id', id)), revokedKnown: false }
+  })()
+  const keysP = timed('keys', settle(keyReadP.then(({ keys }) => keys.map(({ revoked_seen_at: _seen, ...k }) => k as KeyRow))))
+  const revokedP = settle(keyReadP.then(({ keys, revokedKnown }) => {
+    if (!revokedKnown) throw new Error('revoked keys: this database has no revoked_seen_at yet')
+    return keys.filter((k) => !k.is_active && k.revoked_seen_at != null).map((k) => ({ scopes: k.scopes, revoked_seen_at: k.revoked_seen_at ?? null }))
+  }))
   const watchP = settle(
     one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null }>(
       'site_watches',
@@ -924,14 +935,16 @@ async function projectFor(c: Ctx, db: Db): Promise<{ project: ProjectRow; role: 
   if (!parsed.ok) return { response: parsed.error }
   const access = await userCanAccessProject(db, c.get('userId') as string, parsed.value)
   if (!access.allowed) return { response: c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404) }
-  const { data, error } = await db
-    .from('projects')
-    .select('id, name, slug, created_at, organization_id, owner_id, icon_url, icon_source')
-    .eq('id', parsed.value)
-    .maybeSingle()
+  const read = (columns: string) => db.from('projects').select(columns).eq('id', parsed.value).maybeSingle()
+  const columns = 'id, name, slug, created_at, organization_id, owner_id, icon_url, icon_source'
+  let { data, error } = await read(`${columns}, no_live_site`)
+  // A database before 20261207200000: the row without it, and Home reads the flag alone (undefined).
+  const flagRead = !(error && /42703|PGRST204/.test((error as { code?: string }).code ?? ''))
+  if (!flagRead) ({ data, error } = await read(columns))
   if (error) return { response: dbError(c, error) }
   if (!data) return { response: c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404) }
-  return { project: data as ProjectRow, role: access.role ?? 'viewer' }
+  const row = data as ProjectRow
+  return { project: { ...row, no_live_site: flagRead ? (row.no_live_site ?? null) : undefined }, role: access.role ?? 'viewer' }
 }
 
 export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, deps: ProjectHomeDeps = defaultProjectHomeDeps): void {
