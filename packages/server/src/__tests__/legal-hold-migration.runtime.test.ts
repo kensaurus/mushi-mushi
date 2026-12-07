@@ -43,7 +43,7 @@ beforeAll(async () => {
       legal_hold boolean not null default false, legal_hold_reason text, updated_at timestamptz default now());
     create table public.end_users (id uuid primary key, organization_id uuid not null, external_user_id text);
     create table public.end_user_sessions (project_id uuid, end_user_id uuid, reporter_token_hash text);
-    create table public.reports (id uuid primary key default gen_random_uuid(), project_id uuid, end_user_id uuid, reporter_user_id text, reporter_token_hash text);
+    create table public.reports (id uuid primary key default gen_random_uuid(), project_id uuid, end_user_id uuid, reporter_user_id text, reporter_token_hash text, status text not null default 'new', processing_attempts int default 0, created_at timestamptz not null default now());
     create table public.data_subject_requests (id uuid primary key default gen_random_uuid(), project_id uuid not null,
       request_type text not null, subject_email text not null, subject_id text, status text not null default 'pending',
       constraint data_subject_requests_status_check check (status = any (array['pending','in_progress','completed','rejected'])));

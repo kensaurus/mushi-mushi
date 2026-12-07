@@ -94,7 +94,7 @@ beforeEach(async () => {
     create table public.projects (id uuid primary key, name text not null, organization_id uuid references public.organizations(id), owner_id uuid references auth.users(id) on delete cascade);
     create table public.project_retention_policies (project_id uuid primary key references public.projects(id) on delete cascade, legal_hold boolean not null default false, legal_hold_reason text);
     create table public.end_users (id uuid primary key, organization_id uuid not null, external_user_id text);
-    create table public.reports (project_id uuid references public.projects(id) on delete cascade, sub text, file text, end_user_id uuid, reporter_user_id text, reporter_token_hash text);
+    create table public.reports (project_id uuid references public.projects(id) on delete cascade, sub text, file text, end_user_id uuid, reporter_user_id text, reporter_token_hash text, status text not null default 'new', processing_attempts int default 0, created_at timestamptz not null default now());
     create table public.end_user_sessions (project_id uuid, end_user_id uuid, reporter_token_hash text);
     ${SCOPE}
     create table public.data_subject_requests (id uuid primary key default gen_random_uuid(), project_id uuid not null, request_type text not null, subject_email text not null, subject_id text, status text not null default 'pending', fulfilled_at timestamptz);
