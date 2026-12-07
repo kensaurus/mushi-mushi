@@ -57,6 +57,10 @@
     {
       "type": "streamable-http",
       "url": "https://kensaur.us/mushi-mushi/hosted-mcp/"
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://kensaur.us/mushi-mushi/hosted-mcp/read-only"
     }
   ]
 }

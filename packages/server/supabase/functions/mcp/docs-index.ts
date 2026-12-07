@@ -1641,7 +1641,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/claude",
     markdown: "quickstart/claude.md",
     keywords: ["quickstart", "claude", "use", "web", "desktop", "mobile"],
-    headings: ["Add the connector [#add-the-connector]", "Open the connector form", "Fill in the form", "Sign in and approve", "Ask Claude", "What the chat connection can do", "Run checks from Claude", "Report text is data"],
+    headings: ["Add the connector [#add-the-connector]", "Open the connector form", "Fill in the form", "Sign in and approve", "Ask Claude", "What the chat connection can do", "The same connection without a ?", "Run checks from Claude"],
     excerpt: "Add Mushi Mushi to Claude as a custom connector and ask \"what's broken in my app?\" on the web, Desktop or mobile. Sign in once, read-only by default.",
   },
   {

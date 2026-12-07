@@ -110,6 +110,18 @@ write: tools that change something are neither listed nor run. To mark a report
 fixed, reply to a reporter or start a fix, use the Mushi Mushi console or an
 editor connection ([Claude Code, Cursor](/quickstart/lovable-mcp)).
 
+### The same connection without a `?`
+
+Some places, such as connector directories, take only a plain address. Use this one:
+
+```text
+https://kensaur.us/mushi-mushi/hosted-mcp/read-only
+```
+
+It lists the same tools. A sign-in made for it can only ever read: the approval page offers no
+write option, and its token cannot change anything on the main address either. Connections that
+use `?features=chat` or `?read_only=1` keep working.
+
 ### Run checks from Claude
 
 To let Claude start checks as well as read them, use this URL instead:
