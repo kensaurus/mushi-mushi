@@ -54,6 +54,14 @@ describe('Btn kind', () => {
     expect(show(<Btn kind="bring">Import CSV</Btn>).querySelector('button')!.dataset.buttonStrength).toBe('main')
   })
 
+  it('has a real border in forced colours, 2px when it is the main one, and an outline on focus', () => {
+    const cls = (ui: ReactNode) => show(ui).querySelector('button')!.className.split(/\s+/)
+    expect(cls(<Btn kind="run">Run</Btn>)).toEqual(expect.arrayContaining(['forced-colors:border-2', 'forced-colors:focus-visible:outline-2']))
+    expect(cls(<Btn kind="open" variant="ghost">Open</Btn>)).toContain('forced-colors:border')
+    expect(cls(<Btn variant="primary">No kind</Btn>)).toContain('forced-colors:border-2')
+    expect(cls(<Btn kind="quiet" variant="link">Cancel</Btn>).join(' ')).not.toContain('forced-colors:border')
+  })
+
   it('a filled Open is an outline, not a fill', () => {
     const link = show(<MemoryRouter><Btn kind="open" to="/fixes">Open fixes</Btn></MemoryRouter>).querySelector('a')!
     expect(link.className).toContain('inset-ring-2')

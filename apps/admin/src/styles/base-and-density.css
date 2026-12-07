@@ -399,6 +399,11 @@ html[data-theme="high-contrast"] {
   --color-brand: oklch(0.88 0.18 80);
   --color-brand-hover: oklch(0.92 0.16 80);
   --color-brand-fg: oklch(0 0 0);
+  /* Button edges (ADR 0130): as bright as the edges above, not the dark theme's. */
+  --color-neutral-edge: oklch(0.85 0 0);
+  --color-act-run-edge: oklch(0.82 0.13 328);
+  --color-act-send-edge: oklch(0.82 0.10 188);
+  --color-act-bring-edge: oklch(0.85 0.08 212);
   --color-chrome: oklch(0.12 0 0);
   --color-chrome-border: oklch(0.75 0 0);
   --shadow-card: none;

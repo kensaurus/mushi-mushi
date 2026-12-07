@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { LabelHelp } from './layout';
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
-import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind } from '../../lib/buttonKind'
+import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind, type ButtonStrength } from '../../lib/buttonKind'
 import { ButtonGlyphIcon } from './button-glyph'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
 
@@ -261,7 +261,12 @@ const BTN_BASE =
   'inline-flex items-center justify-center font-medium rounded-md ' +
   'disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ' +
+  // Forced colours drop box-shadows: the focus ring and every inset edge (FORCED_EDGE).
+  'forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 ' +
   'motion-safe:transition-opacity motion-safe:duration-150'
+
+/** A real border in Windows forced colours. A destructive button keeps its own dashed one. */
+const FORCED_EDGE: Record<ButtonStrength, string> = { main: 'forced-colors:border-2', second: 'forced-colors:border', third: '' }
 
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
 // ADR 0078: a 40 px target on a phone (max-sm / coarse pointer). ADR 0081: at least 32 px on a desktop.
@@ -339,7 +344,7 @@ export function btnClassName({
   className?: string
 }): string {
   const v = intent ? ACTION_INTENT_VARIANT[intent] : variant
-  return `${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[v]} ${className}`.trim()
+  return `${BTN_BASE} ${FORCED_EDGE[strengthOf(v)]} ${BTN_SIZES[size]} ${BTN_VARIANTS[v]} ${className}`.trim()
 }
 
 /**
@@ -390,7 +395,7 @@ export function Btn({
   const strength = strengthOf(variant, kind)
   const isDisabled = disabled || loading
 
-  let classes = `${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`
+  let classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`
   let content: ReactNode = (
     <>
       {loading ? <BtnSpinner size={size} /> : leadingIcon}
@@ -410,7 +415,7 @@ export function Btn({
     const trailing = !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
     const mark = loading ? <BtnSpinner size={size} /> : icon
     const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : kind === 'bring' && strength === 'third' ? 'px-1.5!' : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
-    classes = `${BTN_BASE} ${BTN_SIZES[size]} ${KIND_TOUCH} ${spec.box[strength]} ${pad} ${className}`
+    classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${KIND_TOUCH} ${spec.box[strength]} ${pad} ${className}`
     content = (
       <>
         {cell ? (
