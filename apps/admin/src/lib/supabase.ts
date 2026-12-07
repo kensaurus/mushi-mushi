@@ -257,6 +257,8 @@ export function invalidateApiCache(pathPrefix?: string): void {
   if (!pathPrefix) {
     inFlight.clear()
     recent.clear()
+    // A new user or team: a backoff earned under the old one does not apply (MB-089).
+    serverFailures.clear()
     return
   }
   for (const key of inFlight.keys()) if (key.includes(pathPrefix)) inFlight.delete(key)
@@ -404,6 +406,44 @@ export async function apiFetchMutate<T>(
 const GET_TIMEOUT_MS = 15_000
 
 /**
+ * MB-089: a read the server failed (5xx, 503 included) is not sent again at once. During an
+ * incident every panel, sibling component and realtime reload asking again doubled the load
+ * (2026-12-07). After a failure the same GET waits 2 s, then 4 s, 8 s … at most 60 s; while it
+ * waits, a caller gets the failure back without a request. A hidden tab never sends it again
+ * until it is visible. A success clears the wait.
+ */
+const SERVER_FAIL_BACKOFF_MS = 2_000
+const SERVER_FAIL_BACKOFF_CAP_MS = 60_000
+const serverFailures = new Map<string, { failures: number; until: number; last: ApiResult<unknown> }>()
+
+/** @internal Exported for tests. The wait after `failures` server failures in a row. */
+export function serverFailBackoffMs(failures: number): number {
+  return Math.min(SERVER_FAIL_BACKOFF_MS * 2 ** Math.max(0, failures - 1), SERVER_FAIL_BACKOFF_CAP_MS)
+}
+
+function backoffKey(method: string, path: string): string | null {
+  return method === 'GET' ? `${method} ${path}` : null
+}
+
+function heldServerFailure(key: string | null): ApiResult<unknown> | null {
+  if (!key) return null
+  const f = serverFailures.get(key)
+  if (!f) return null
+  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  return Date.now() < f.until || hidden ? f.last : null
+}
+
+function noteServerOutcome(key: string | null, status: number | null, value: ApiResult<unknown>): void {
+  if (!key) return
+  if (status != null && status >= 500) {
+    const failures = (serverFailures.get(key)?.failures ?? 0) + 1
+    serverFailures.set(key, { failures, until: Date.now() + serverFailBackoffMs(failures), last: value })
+  } else if (value.ok) {
+    serverFailures.delete(key)
+  }
+}
+
+/**
  * Request bucket (server _shared/request-bucket-gate.ts, determinism T2): a 429 says how long
  * to wait in Retry-After. Every request from this tab then waits that long (capped), and the
  * refused request is sent once more after the wait. The server refused it in auth, before any
@@ -434,6 +474,27 @@ async function doFetch<T>(
   path: string,
   options: ApiFetchOptions<T> | undefined,
   method: string,
+): Promise<ApiResult<T>> {
+  // MB-089: a read the server just failed waits out its backoff instead of going out again.
+  const bKey = backoffKey(method, path)
+  const held = heldServerFailure(bKey)
+  if (held) {
+    debugWarn('api', `${method} ${path} → held after a server failure (backing off)`)
+    return held as ApiResult<T>
+  }
+  let status: number | null = null
+  const result = await doFetchOnce<T>(path, options, method, (s) => {
+    status = s
+  })
+  noteServerOutcome(bKey, status, result as ApiResult<unknown>)
+  return result
+}
+
+async function doFetchOnce<T>(
+  path: string,
+  options: ApiFetchOptions<T> | undefined,
+  method: string,
+  onStatus: (status: number) => void,
 ): Promise<ApiResult<T>> {
   const url = `${API_BASE}${path}`
   const t0 = performance.now()
@@ -506,6 +567,7 @@ async function doFetch<T>(
       }
     }
 
+    onStatus(res.status)
     const ms = Math.round(performance.now() - t0)
     const responseRequestId =
       res.headers.get('X-Request-Id')?.trim() ||
