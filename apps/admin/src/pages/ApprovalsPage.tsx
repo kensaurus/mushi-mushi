@@ -188,7 +188,7 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
                 onChange={(e) => setReason(e.target.value)}
               />
             </div>
-            <Btn kind="save" size="sm" variant="success" loading={busy === 'approve'} disabled={busy != null} onClick={() => void decide('approve')}>
+            <Btn kind={shown.kind === 'fix_merge' ? 'send' : 'fix'} glyph={shown.kind === 'fix_merge' ? 'merge' : 'wrench'} size="sm" variant="success" loading={busy === 'approve'} disabled={busy != null} onClick={() => void decide('approve')}>
               Approve
             </Btn>
             <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" loading={busy === 'decline'} disabled={busy != null} onClick={() => void decide('decline')}>

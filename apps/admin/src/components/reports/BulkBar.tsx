@@ -52,11 +52,11 @@ export function BulkBar({ count, busy, disabledReason = null, onClear, onSetStat
         onPick={onSetSeverity}
       />
       {onCloseFixed ? (
-        <Btn kind="send" size="sm" variant="ghost" onClick={onCloseFixed} disabled={busy || locked} data-testid="bulk-close-fixed">
+        <Btn kind="send" glyph="check" size="sm" variant="ghost" onClick={onCloseFixed} disabled={busy || locked} data-testid="bulk-close-fixed">
           Close as fixed
         </Btn>
       ) : null}
-      <Btn kind="send" size="sm" variant="ghost" onClick={onDismiss} disabled={busy || locked}>
+      <Btn kind="send" glyph="cross" size="sm" variant="ghost" onClick={onDismiss} disabled={busy || locked}>
         Dismiss
       </Btn>
       {!locked && !busy ? extra : null}
