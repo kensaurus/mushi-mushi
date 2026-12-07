@@ -10,7 +10,7 @@
  *
  * A ConfirmDialog with `tone="danger"` names its `confirmKind`: danger is not always a delete.
  *
- * HELD: screens being rewritten in r14. Anything goes there until their branches land.
+ * HELD: Screens, being rewritten (R4). Anything goes there until that lands.
  * KNOWN: buttons that are really rows, chips or inline links. A file's count may only go down.
  *
  * Run: pnpm check:button-kinds. check-button-kinds.test.mjs keeps it honest.
@@ -20,32 +20,14 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { elements, lineAt, listTsx, read } from './ia-guards-lib.mjs'
 
-/** Path prefixes under apps/admin/src/ whose buttons get their kinds with the r14 rewrites. */
+/** Path prefixes under apps/admin/src/ whose buttons get their kinds with the Screens rewrite (R4). */
 export const HELD = [
-  'components/Layout.tsx',
-  'components/credits/',
-  'components/fixes/AgentVerdictChoices.tsx',
-  'components/fixes/AskForChanges.tsx',
-  'components/fixes/FixRowView.tsx',
-  'components/fixes/WhoPays',
-  'components/fullstack-audit/',
-  'components/report-detail/',
-  'components/reports/DispatchFix',
-  'components/reports/FixTogether',
   'components/screens/',
-  'components/security/',
-  'components/settings/',
-  'components/ux-runs/',
-  'pages/CreditsPage.tsx',
-  'pages/FixesPage.tsx',
-  'pages/FullStackAuditPage.tsx',
-  'pages/ReportDetailPage.tsx',
   'pages/ScreensPage.tsx',
-  'pages/SecurityPage.tsx',
-  'pages/SettingsPage.tsx',
 ]
 
 export const KNOWN = new Map([
+  ['components/Layout.tsx', 6],
   ['components/AskMushiSidebar.tsx', 4],
   ['components/ci/CiPlacementSection.tsx', 1],
   ['components/integrations/PlatformIntegrationCard.tsx', 2],
@@ -145,5 +127,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   // A note, not a failure: a branch that removes a button must not go red for it.
   for (const l of r.lower) console.log(`note: ${l}. Lower its line.`)
-  console.log(`✅ check-button-kinds: ${r.files} files; ${r.left} rows and inline links on the burndown, ${r.waiting} waiting for the r14 screens.`)
+  console.log(`✅ check-button-kinds: ${r.files} files; ${r.left} rows and inline links on the burndown, ${r.waiting} waiting for the Screens rewrite.`)
 }

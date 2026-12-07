@@ -207,14 +207,14 @@ export function ReportComments({
             <span className="text-2xs text-fg-muted">Internal note: no person filed this report.</span>
           )}
           {/* Ink primary: violet is for selection, not the main action (R2 sweep 2026-11-18). */}
-          <Btn type="submit" variant="primary" size="sm" loading={submitting} disabled={!body.trim()}>
+          <Btn kind="send" type="submit" variant="primary" size="sm" loading={submitting} disabled={!body.trim()}>
             Post
           </Btn>
         </div>
       </form>
 
       {deleteTarget != null ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Delete this comment?"
           body="The triage note will be removed permanently. Reporter-visible replies cannot be recovered."
           confirmLabel="Delete"

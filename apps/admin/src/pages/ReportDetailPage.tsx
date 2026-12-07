@@ -297,7 +297,7 @@ export function ReportDetailPage() {
       <EmptyState
         title="No report selected"
         description="Open a report from the Reports list."
-        action={<Btn variant="ghost" size="sm" onClick={() => history.back()}>Back</Btn>}
+        action={<Btn kind="open" glyph="none" variant="ghost" size="sm" onClick={() => history.back()}>Back</Btn>}
       />
     )
   }
@@ -508,7 +508,7 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
                   />
                 </p>
               </div>
-              <Btn
+              <Btn kind="run"
                 type="button"
                 variant="primary"
                 size="sm"

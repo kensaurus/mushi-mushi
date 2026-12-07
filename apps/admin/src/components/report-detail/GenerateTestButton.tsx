@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Btn } from '../ui'
-import { IconQaCoverage } from '../icons'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -62,18 +61,17 @@ export function GenerateTestButton({ report }: GenerateTestButtonProps) {
 
   return (
     <>
-      <Btn
+      <Btn kind="run"
         variant="ghost"
         size="sm"
         onClick={() => setConfirming(true)}
         loading={loading}
-        leadingIcon={<IconQaCoverage />}
         title="Generate a Playwright regression test from this report"
       >
         Generate test
       </Btn>
       {confirming && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="run"
           title="Generate a regression test?"
           body="Mushi Mushi writes a Playwright test for this bug with your LLM budget and opens a draft PR on the connected repo. Nothing merges until you review it."
           confirmLabel="Generate test"

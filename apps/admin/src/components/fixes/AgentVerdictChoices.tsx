@@ -167,7 +167,7 @@ export function AgentVerdictChoices({
     <div className="flex flex-wrap items-center gap-1.5" data-testid="fixes-queue-decide" data-action-row="">
       {/* One recommended action per row, styled by its intent; the rest in ⋯, destructive last in
           red (owner 2026-12-06; Primer DataTable: "Do not pull out more than 1 action"). */}
-      <Btn
+      <Btn kind={recommended === 'answer' ? 'fix' : 'send'}
         size="sm"
         variant={lead ? 'primary' : RECOMMENDED_VARIANT[recommended]}
         disabled={busy}
@@ -211,7 +211,7 @@ export function AgentVerdictChoices({
         </p>
       ) : null}
       {answering && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="fix"
           title="Answer and try again"
           body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
           confirmLabel="Try again with my answer"
@@ -245,7 +245,7 @@ export function AgentVerdictChoices({
         </ConfirmDialog>
       )}
       {asking && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title={ASK[asking].title}
           body={ASK[asking].body}
           confirmLabel={ASK[asking].label}

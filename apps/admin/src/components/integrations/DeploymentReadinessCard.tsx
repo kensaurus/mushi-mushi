@@ -340,7 +340,7 @@ function ReadinessItem({ item, onAnchorJump }: { item: ChecklistItem; onAnchorJu
               {item.snippet}
             </pre>
             {/* CopyButton shows "Copied" so the click has visible feedback. */}
-            <CopyButton value={item.snippet} label="Copy snippet" className="absolute top-1 right-1" />
+            <CopyButton onCode value={item.snippet} label="Copy snippet" className="absolute top-1 right-1" />
           </div>
         </details>
       )}

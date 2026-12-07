@@ -46,7 +46,7 @@ export function TwoStepRequiredHost() {
       size="sm"
       title="Your team requires two-step sign-in"
       footer={
-        <Btn variant="ghost" size="sm" onClick={() => {
+        <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" onClick={() => {
             setOpen(false)
             void signOut()
           }}>

@@ -110,7 +110,7 @@ export function SetupGatePage({ env }: { env: EnvStatus }) {
                   {block.code}
                 </pre>
                 <div className="absolute right-1.5 top-1.5">
-                  <CopyButton value={block.code} label="Copy commands" />
+                  <CopyButton onCode value={block.code} label="Copy commands" />
                 </div>
               </div>
             </div>

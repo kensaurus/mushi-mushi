@@ -81,7 +81,7 @@ export function AiProviderSection({ keysToken, onNeedOpenAiKey, onProvider }: Pr
       <section id="ai-provider" aria-label="Run AI on" className="flex flex-wrap items-center gap-2 py-3 scroll-mt-20" data-testid="ai-provider-error">
         <h4 className="text-sm font-medium text-fg">Run AI on</h4>
         <StatusPill status="failed" label="Could not load" />
-        <Btn size="sm" variant="ghost" onClick={() => status.reload()}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => status.reload()}>
           Retry
         </Btn>
       </section>

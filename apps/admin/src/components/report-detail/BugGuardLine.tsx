@@ -33,17 +33,17 @@ export function BugGuardLine({ projectId, reportId }: { projectId: string | null
         <div key={g.id} className="flex flex-wrap items-center gap-2">
           <span>{guardLine(g)}</span>
           {g.state !== 'retired' && retiring !== g.id && (
-            <Btn size="sm" variant="ghost" onClick={() => setRetiring(g.id)}>
+            <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setRetiring(g.id)}>
               Feature removed
             </Btn>
           )}
           {retiring === g.id && (
             <>
               <input aria-label="What was removed" className="min-w-48 rounded border px-2 py-1 text-sm" placeholder="What was removed" value={reason} onChange={(e) => setReason(e.target.value)} />
-              <Btn size="sm" disabled={reason.trim().length < 3} onClick={() => void retire(g.id)}>
+              <Btn kind="destructive" size="sm" disabled={reason.trim().length < 3} onClick={() => void retire(g.id)}>
                 Remove the guard
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setRetiring(null)}>
+              <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setRetiring(null)}>
                 Cancel
               </Btn>
             </>

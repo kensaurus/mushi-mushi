@@ -40,7 +40,7 @@ export function StartingPointSettings({ applies }: { applies: boolean }) {
           <p className="text-xs text-fg-muted" data-testid="settings-starting-point-current">
             {current ? current.label : 'Not picked yet.'} First steps on Home follow it; pages and the sidebar stay the same.
           </p>
-          <Btn size="sm" variant="ghost" onClick={() => setChanging(true)} data-testid="settings-starting-point-change">
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => setChanging(true)} data-testid="settings-starting-point-change">
             {current ? 'Change' : 'Pick one'}
           </Btn>
         </div>

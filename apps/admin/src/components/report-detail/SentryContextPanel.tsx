@@ -368,7 +368,7 @@ export function SentryContextPanel({
       )}
       {canClose && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-2xs text-fg-muted">
-          <Btn size="sm" variant="primary" loading={closing} onClick={() => void closeInSentry()} data-testid="sentry-close">
+          <Btn kind="send" size="sm" variant="primary" loading={closing} onClick={() => void closeInSentry()} data-testid="sentry-close">
             {closeKind === 'archive' ? 'Archive in Sentry' : 'Resolve in Sentry'}
           </Btn>
           <span>

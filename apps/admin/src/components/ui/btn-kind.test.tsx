@@ -67,7 +67,7 @@ describe('Btn kind', () => {
     const link = show(<Btn kind="open" href="https://billing.example.test/portal">Manage in Stripe</Btn>)
     expect(link.querySelectorAll('svg')).toHaveLength(1)
     expect(link.querySelector('a')!.lastElementChild!.tagName).toBe('SPAN')
-    expect(icons(<Btn kind="open" href="#dns">Show DNS records</Btn>)).toBe(0)
+    expect(show(<Btn kind="open" href="#dns">Show DNS records</Btn>).querySelector('svg path')!.getAttribute('d')).toBe('m6 3 5 5-5 5')
     // A relative path stays in the console: a chevron, not the external-link icon.
     const inside = show(<Btn kind="open" href="/fixes?view=queue">Open fixes</Btn>)
     expect(inside.querySelectorAll('svg')).toHaveLength(1)

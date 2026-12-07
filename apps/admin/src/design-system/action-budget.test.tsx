@@ -23,6 +23,7 @@ vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.
 
 import { actionBudgetProblems } from '../lib/actionBudget'
 import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
+import { Btn } from '../components/ui'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -39,9 +40,20 @@ describe('action budget checker', () => {
   })
 
   it('flags two filled primaries in one dialog, and counts nothing inside a menu', () => {
-    const p = 'class="bg-brand bg-(image:--gradient-brand)"'
+    const p = 'data-button-strength="main"'
     expect(actionBudgetProblems(html(`<div role="dialog"><button ${p}>Save</button><button ${p}>Publish</button></div>`))).toEqual(['div: 2 primary buttons (Save | Publish)'])
     expect(actionBudgetProblems(html('<div data-action-row><button>Fix</button><button aria-label="more">⋯</button><ul role="menu"><li><button>A</button></li><li><button>B</button></li></ul></div>'))).toEqual([])
+  })
+
+  it('counts a filled button of any kind, as Btn draws it, and never an outline', () => {
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const show = (a: 'fix' | 'open', b: 'send' | 'quiet') => act(() => root.render(createElement(MemoryRouter, null, createElement('section', null, createElement(Btn, { kind: a }, 'A'), createElement(Btn, { kind: b }, 'B')))))
+    show('fix', 'send')
+    expect(actionBudgetProblems(host)).toEqual(['section: 2 primary buttons (A | B)'])
+    show('open', 'send')
+    expect(actionBudgetProblems(host)).toEqual([])
+    act(() => root.unmount())
   })
 })
 

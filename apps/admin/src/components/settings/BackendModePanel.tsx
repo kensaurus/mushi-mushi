@@ -141,7 +141,7 @@ export function BackendModePanel() {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Btn variant="primary" size="sm" onClick={handleSave} disabled={!isDirty}>
+        <Btn kind="save" variant="primary" size="sm" onClick={handleSave} disabled={!isDirty}>
           Save and reload
         </Btn>
         {isDirty && <span className="text-xs text-fg-muted">The page reloads to use the new backend.</span>}

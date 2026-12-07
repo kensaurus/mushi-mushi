@@ -53,6 +53,24 @@ function lab(theme: Map<string, string>, name: string): [number, number, number]
 }
 const distance = (t: Map<string, string>, a: string, b: string) => Math.hypot(...lab(t, a).map((v, i) => v - lab(t, b)[i]!))
 
+// Code blocks are near-black in every theme, so a copy button on one takes the block's ink. The
+// `bring` ink is dark in the light theme: 5 copy buttons were unreadable there (2026-12-07).
+describe('a copy button on a code block', () => {
+  for (const [name, theme] of Object.entries(THEMES)) {
+    it(`reads on the block in ${name}`, () => {
+      expect(contrastRatio(color(theme, 'viz-terminal-fg'), color(theme, 'viz-terminal-bg'))).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+
+  it('is told it sits on code wherever it lies over one', () => {
+    for (const file of ['components/ui/fields.tsx', 'components/CodePanel.tsx', 'components/integrations/DeploymentReadinessCard.tsx', 'pages/SetupGatePage.tsx']) {
+      expect(read(file), file).toMatch(/<CopyButton\s+onCode/)
+      expect(read(file), file).not.toMatch(/<CopyButton (?!onCode)[^>]*absolute/)
+    }
+    expect(contrastRatio(color(THEMES.light, 'act-bring-foreground'), color(THEMES.light, 'viz-terminal-bg'))).toBeLessThan(3)
+  })
+})
+
 describe('button kinds', () => {
   const src = read('lib/buttonKind.ts')
 

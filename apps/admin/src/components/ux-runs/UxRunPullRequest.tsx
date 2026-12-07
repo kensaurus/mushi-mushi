@@ -161,13 +161,13 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
         <Callout tone="ok">Merged{data?.baseRef ? ` into ${data.baseRef}` : ''}. Your repository’s CI runs on it now.</Callout>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Btn size="sm" variant="success" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setMergeError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
+          <Btn kind="send" glyph="merge" size="sm" variant="success" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setMergeError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
             Merge to {baseRef}
           </Btn>
           {blocker && <span className="text-2xs text-fg-secondary">{blocker}</span>}
           {/* GitHub hiccups clear on their own; a missing PR or connection does not. */}
           {!data && pr.error && pr.errorCode !== 'NO_PR' && pr.errorCode !== 'GITHUB_NOT_CONNECTED' && (
-            <Btn size="sm" variant="ghost" onClick={() => asUserRetry(reload)}>Try again</Btn>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(reload)}>Try again</Btn>
           )}
         </div>
       )}
@@ -184,10 +184,10 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
                 <option value="merge">Merge commit</option>
                 <option value="rebase">Rebase</option>
               </SelectField>
-              <Btn size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
+              <Btn kind="send" glyph="merge" size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
                 {merging ? 'Merging…' : override ? 'Merge anyway' : 'Confirm merge'}
               </Btn>
-              <Btn size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
+              <Btn kind="quiet" size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
                 Cancel
               </Btn>
             </div>

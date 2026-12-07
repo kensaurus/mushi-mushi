@@ -47,7 +47,7 @@ export function LiveTestSettings({ projectId, settings, summary, onSaved }: { pr
           />
           <div className="flex flex-wrap items-end gap-2">
             <Input label="Publishable (anon) key, if Mushi can't read it" value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="sb_publishable_…" />
-            <Btn size="sm" variant="ghost" disabled={saving || !publicKey.trim()} onClick={() => save({ publicKey: publicKey.trim() }, 'Public key saved.').then(() => setPublicKey(''))}>
+            <Btn kind="save" size="sm" variant="ghost" disabled={saving || !publicKey.trim()} onClick={() => save({ publicKey: publicKey.trim() }, 'Public key saved.').then(() => setPublicKey(''))}>
               Save key
             </Btn>
           </div>
@@ -60,11 +60,11 @@ export function LiveTestSettings({ projectId, settings, summary, onSaved }: { pr
               <Input label="Account B password (optional)" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
             </div>
             <div className="mt-2 flex gap-2">
-              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email !== !b.password} onClick={() => save({ testLogins: b.email ? { a, b } : { a } }, b.email ? 'Test logins saved.' : 'Test login A saved. Add account B to check one user reading another.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
+              <Btn kind="save" size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email !== !b.password} onClick={() => save({ testLogins: b.email ? { a, b } : { a } }, b.email ? 'Test logins saved.' : 'Test login A saved. Add account B to check one user reading another.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
                 Save test logins
               </Btn>
               {(settings.testLoginsSet || settings.testLoginASet) && (
-                <Btn size="sm" variant="ghost" disabled={saving} onClick={() => save({ testLogins: null }, 'Test logins removed.')}>
+                <Btn kind="destructive" size="sm" variant="ghost" disabled={saving} onClick={() => save({ testLogins: null }, 'Test logins removed.')}>
                   Remove test logins
                 </Btn>
               )}

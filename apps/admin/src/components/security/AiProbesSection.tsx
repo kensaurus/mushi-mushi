@@ -187,7 +187,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
 
         {(step === 'ready' || step === 'running') && t && !editing && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => run(false)} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
+            <Btn kind="run" size="sm" onClick={() => run(false)} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
               {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
             </Btn>
             {spent && waiting ? (
@@ -287,11 +287,11 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
         </div>
       </details>
       <div className="flex gap-2">
-        <Btn size="sm" type="submit" disabled={busy || !url.trim() || dailyBad || headersBad} aria-busy={busy || undefined}>
+        <Btn kind="save" size="sm" type="submit" disabled={busy || !url.trim() || dailyBad || headersBad} aria-busy={busy || undefined}>
           Save endpoint
         </Btn>
         {onCancel && (
-          <Btn size="sm" variant="ghost" type="button" onClick={onCancel}>
+          <Btn kind="quiet" size="sm" variant="ghost" type="button" onClick={onCancel}>
             Cancel
           </Btn>
         )}
@@ -376,7 +376,7 @@ function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbes
           </Callout>
         )}
         <div>
-          <Btn size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
+          <Btn kind="run" size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
             Check now
           </Btn>
         </div>
@@ -404,7 +404,7 @@ function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbes
         </Callout>
       )}
       <div>
-        <Btn size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
+        <Btn kind="run" size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
           Check now
         </Btn>
       </div>
@@ -435,7 +435,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
       </ul>
       <Checkbox label={`I own ${t.host} and agree to these probes`} checked={ok} onChange={setOk} />
       <div>
-        <Btn size="sm" onClick={onAgree} disabled={!ok || busy} aria-busy={busy || undefined}>
+        <Btn kind="run" size="sm" onClick={onAgree} disabled={!ok || busy} aria-busy={busy || undefined}>
           Agree and run probes
         </Btn>
       </div>
@@ -498,7 +498,7 @@ function HeaderEditor({ saved, value, onChange }: { saved: string[]; value: Head
       ))}
       <div>
         {value.length < 8 && (
-          <Btn size="sm" variant="ghost" type="button" onClick={() => onChange([...value, { name: '', value: '', credential: false }])}>
+          <Btn kind="save" glyph="plus" size="sm" variant="ghost" type="button" onClick={() => onChange([...value, { name: '', value: '', credential: false }])}>
             Add a header
           </Btn>
         )}

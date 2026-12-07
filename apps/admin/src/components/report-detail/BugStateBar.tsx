@@ -26,7 +26,6 @@
 
 import { useState } from 'react'
 import { Btn, Badge } from '../ui'
-import { IconCopy } from '../icons'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Textarea } from '../ui/forms'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
@@ -143,11 +142,11 @@ function ReopenButton({ onReopen }: { onReopen: (reason?: string) => void }) {
   const [reason, setReason] = useState('')
   return (
     <>
-      <Btn size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-reopen">
+      <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-reopen">
         Reopen
       </Btn>
       {asking ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title="Reopen this bug?"
           body="It goes back on the open list, and its reporter is told it is being looked at again."
           confirmLabel="Reopen"
@@ -190,13 +189,13 @@ function MainAction({
     case 'fix':
       if (noCode) {
         return (
-          <Btn {...common} intent="triage" onClick={() => jumpTo(EVIDENCE_ID)}>
+          <Btn {...common} kind="open" variant="primary" onClick={() => jumpTo(EVIDENCE_ID)}>
             Check the evidence
           </Btn>
         )
       }
       return (
-        <Btn {...common} variant="primary" leadingIcon={<IconCopy />} onClick={onCopyPrompt}>
+        <Btn kind="bring" glyph="copy" {...common} variant="primary" onClick={onCopyPrompt}>
           {copied ? 'Copied' : action.label}
         </Btn>
       )
@@ -216,25 +215,25 @@ function MainAction({
       // The review bar on this page has the checks and Merge; GitHub is one more click from there.
       if (hasFixActions) {
         return (
-          <Btn {...common} variant="primary" onClick={() => jumpTo('report-fix-actions')}>
+          <Btn kind="open" {...common} variant="primary" onClick={() => jumpTo('report-fix-actions')}>
             {action.label}
           </Btn>
         )
       }
       return action.url ? (
-        <Btn {...common} variant="primary" href={action.url}>
+        <Btn kind="open" {...common} variant="primary" href={action.url}>
           {action.label} ↗
         </Btn>
       ) : null
     case 'connect_key':
       return (
-        <Btn {...common} variant="primary" to={connectKeyHref(action.provider)}>
+        <Btn kind="open" {...common} variant="primary" to={connectKeyHref(action.provider)}>
           {action.label}
         </Btn>
       )
     case 'triage':
       return (
-        <Btn {...common} intent="triage" onClick={() => jumpTo(bugState.state === 'diagnosed' ? EVIDENCE_ID : 'report-next-step')}>
+        <Btn {...common} kind="open" variant="primary" onClick={() => jumpTo(bugState.state === 'diagnosed' ? EVIDENCE_ID : 'report-next-step')}>
           {action.label}
         </Btn>
       )
@@ -246,7 +245,7 @@ function MainAction({
       ) : null
     case 'retry_diagnosis':
       return (
-        <Btn {...common} variant="primary" onClick={() => jumpTo('report-pipeline')}>
+        <Btn kind="open" {...common} variant="primary" onClick={() => jumpTo('report-pipeline')}>
           {action.label}
         </Btn>
       )

@@ -164,7 +164,7 @@ export function TesterSubmissionCard({ submission, onReviewed }: Props) {
 
           <div className="flex flex-wrap gap-2">
             {ACTIONS.filter(({ action }) => available.includes(action)).map(({ action, label, variant, description }) => (
-              <Btn
+              <Btn kind={action === 'spam' ? 'destructive' : action === 'duplicate' ? 'save' : 'send'} glyph={action === 'accept' || action === 'informative' ? 'pay' : undefined}
                 key={action}
                 size="sm"
                 variant={variant}
@@ -192,7 +192,7 @@ export function TesterSubmissionCard({ submission, onReviewed }: Props) {
       )}
 
       {confirmSpam && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Mark this submission as spam?"
           body={`${submission.tester_handle ?? 'The tester'} gets no points and loses 10 reputation. Use Duplicate or Informative if the report was made in good faith.`}
           confirmLabel="Mark as spam"

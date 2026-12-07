@@ -44,10 +44,10 @@ export function SettingsFormFooter({
           {countLabel}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Btn variant="ghost" size="sm" onClick={onDiscard} disabled={saving}>
+          <Btn kind="quiet" variant="ghost" size="sm" onClick={onDiscard} disabled={saving}>
             Reset to saved
           </Btn>
-          <Btn size="sm" onClick={onSave} disabled={saving || Boolean(blockedReason)} loading={saving}>
+          <Btn kind="save" size="sm" onClick={onSave} disabled={saving || Boolean(blockedReason)} loading={saving}>
             {saveLabel}
           </Btn>
         </div>
