@@ -212,6 +212,8 @@ export interface FollowupDeps {
   getRun?: (apiKey: string, agentId: string, runId: string) => Promise<CursorRun>
   resolveGithubToken?: (db: SupabaseClient, attempt: AttemptRow) => Promise<string | null>
   fetchPr?: (token: string, ref: GithubRepoRef, n: number) => Promise<PullRequestDetails | null>
+  /** Commits on `head` that `base` does not have; null when GitHub cannot say. */
+  countCommits?: (token: string, ref: GithubRepoRef, base: string, head: string) => Promise<number | null>
   /** A comment on the PR; true when GitHub took it. */
   commentPr?: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>
   /** The PR's changed files: a finding about any other file is not sent. */
@@ -325,6 +327,7 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     getRun: deps.getRun ?? ((apiKey, agentId, runId) => getCursorRun({ apiKey }, agentId, runId)),
     resolveGithubToken: deps.resolveGithubToken ?? defaultGithubToken,
     fetchPr: deps.fetchPr ?? fetchPullRequestDetails,
+    countCommits: deps.countCommits ?? (async (token, ref, base, head) => (await (await import('../_shared/fix-verify-github.ts')).compareCommits(token, ref, base, head))?.totalCommits ?? null),
     commentPr: deps.commentPr ?? (async (token, ref, n, body) => (await import('../_shared/fix-close.ts')).commentOnPull(token, ref, n, body)),
     fetchFiles: deps.fetchFiles ?? fetchPullRequestFiles,
     cancelRun: deps.cancelRun ?? ((apiKey, agentId, runId) => cancelCursorRun({ apiKey }, agentId, runId)),

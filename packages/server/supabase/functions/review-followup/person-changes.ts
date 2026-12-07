@@ -209,13 +209,14 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     const head = live.headSha
     const { next, ...rest } = await decideNext(head)
     if (next === 'done') {
-      if (!(await save({ status: 'completed', head_sha_after: head, reason: null, finished_at: nowIso }))) return 'not_claimed'
-      await event('ok', 'Changes pushed', `${model(row.model)} pushed ${head.slice(0, 7)} to the pull request; AI reviews it again.`, 'pushed')
+      const pr = parsePullRequestUrl(row.pr_url)
+      const token = pr ? await d.resolveGithubToken(db, attempt as never).catch(() => null) : null
+      const also = row.retried ? failedRunToo(pr && token ? await d.countCommits(token, { owner: pr.owner, repo: pr.repo }, row.head_sha_before, head).catch(() => null) : null) : null
+      if (!(await save({ status: 'completed', head_sha_after: head, reason: also, finished_at: nowIso }))) return 'not_claimed'
+      await event('ok', 'Changes pushed', `${also ? `${head.slice(0, 7)} is on the pull request. ${also}` : `${model(row.model)} pushed ${head.slice(0, 7)} to the pull request;`} AI reviews it again.`, 'pushed')
       // Says which model ran on the pull request itself. The repository may be public: never the person's words.
       try {
-        const pr = parsePullRequestUrl(row.pr_url)
-        const token = pr ? await d.resolveGithubToken(db, attempt as never) : null
-        if (pr && token) await d.commentPr(token, { owner: pr.owner, repo: pr.repo }, pr.number, `Cursor (${model(row.model)}) pushed ${head.slice(0, 7)} with the changes a person asked for in the Mushi console.`)
+        if (pr && token) await d.commentPr(token, { owner: pr.owner, repo: pr.repo }, pr.number, also ? `${head.slice(0, 7)} has changes a person asked for in the Mushi console. ${also}` : `Cursor (${model(row.model)}) pushed ${head.slice(0, 7)} with the changes a person asked for in the Mushi console.`)
       } catch (err) {
         log.warn('ask comment not posted', { askId: row.id, err: text(err) })
       }
@@ -234,6 +235,14 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       return 'retry'
     }
     return needsPerson(rest.why!, { head_sha_after: head })
+
+    /** After a retry: the failed run may have pushed as well. Both runs push as Cursor, so nothing can prove which. */
+    function failedRunToo(commits: number | null): string | null {
+      const first = model(row.failed_model)
+      if (status !== 'FINISHED') return `${model(row.model)} failed too, so this commit may be from ${first}, which failed first. Check what it changes.`
+      if (commits === null) return `Mushi could not count the new commits. One may be from ${first}, which failed first.`
+      return commits > 1 ? `The branch got ${commits} new commits. One may be from ${first}, which failed first: check that they fit together.` : null
+    }
 
     async function decideNext(headNow: string): Promise<{ next: 'done' | 'retry' | 'needs_person'; model?: string; why?: string }> {
       const result = typeof run?.result === 'string' ? sanitizeForLLM(run.result).text : null
