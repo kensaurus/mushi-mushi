@@ -108,5 +108,7 @@ export function usesTags(text, tags, locals = new Map()) {
 /** A search box or a list filter: allowed on a status page (rule 5). */
 export function isSearchOrFilter(attrs, tag) {
   if (tag === 'FilterSelect') return true
+  // A control that only rewrites the URL's view params (window, filters, sort) changes the view, not the setup.
+  if (/onChange=\{[^]*?\b(setFilter|updateParam|setParam|setSearchParams|setSort|setView|setWindow)\(/.test(attrs)) return true
   return /type=["']search["']|role=["']searchbox["']|placeholder=["'{][^>]*?(search|filter)/i.test(attrs) || /aria-label=["'][^"']*(search|filter)/i.test(attrs)
 }

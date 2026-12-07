@@ -31,7 +31,22 @@ const OVERLAY_TAGS = ['Drawer', 'Modal', 'ConfirmDialog', 'AnchoredPopoverPanel'
  * Status pages that held a form when this guard landed (2026-12-07): the burndown, each with
  * the release that moves its setup to Settings or a drawer. A page's count may only go down.
  */
-export const KNOWN = new Map([])
+export const KNOWN = new Map([
+  // r13: the exemplar and the owner-named page.
+  ['/security', { count: 24, wave: 'r13', reason: 'probe endpoint and live-test logins move to Settings › Security; decisions move into the finding drawer' }],
+  ['/screens', { count: 16, wave: 'r13', reason: 'add-screens, site and signed-in checks move to a "Set up checks" drawer (Cursor run R4)' }],
+  // r14: page by page, with the audit table.
+  ['/releases', { count: 18, wave: 'r14', reason: 'auto-release, store upload and release-kit setup move to Settings or drawers' }],
+  ['/inventory', { count: 17, wave: 'r14', reason: 'crawler settings move to Settings' }],
+  ['/credits', { count: 14, wave: 'r14', reason: 'Cursor and Firecrawl levers move to Settings › AI keys; skill-run launcher becomes a drawer' }],
+  ['/design', { count: 14, wave: 'r14', reason: 'drift rules config and threshold move to Settings' }],
+  ['/recipe', { count: 10, wave: 'r14', reason: 'blueprint change forms become a drawer' }],
+  ['/ci', { count: 9, wave: 'r14', reason: 'cost-fix rollout and runner placement move to a drawer' }],
+  ['/first-user-test', { count: 3, wave: 'r14', reason: 'run setup moves to a "New test" drawer' }],
+  ['/content', { count: 2, wave: 'r14', reason: 'content-check settings move to Settings' }],
+  ['/fullstack-audit', { count: 1, wave: 'r14', reason: '"Reports a day" limit moves to Settings' }],
+  ['/journeys', { count: 1, wave: 'r14', reason: '"Your live site" address moves to Settings › App' }],
+])
 export const DUE = 'r13'
 
 /** Text from the `{` at `open` to its matching `}`. */
