@@ -203,7 +203,7 @@ are not responsible for their availability, pricing, or output.
 ## 12. Termination
 
 - **You** can close your account any time by emailing kensaurus@gmail.com from the
-  address on the account. Testers can also do it in their tester settings. Data is
+  address on the account. We close it within 5 business days. Testers can also do it in their tester settings. Data is
   deleted on the schedule in the [DPA](/legal/dpa#10-return-and-deletion-art-283g)
   and the Privacy Policy; export it first.
 - **We** can suspend or terminate for breach of section 5, non-payment after
@@ -218,12 +218,13 @@ Nothing in these terms limits our liability for damage we cause intentionally or
 through gross negligence (故意又は重大な過失), for death or personal injury, or for
 anything else the law does not let us limit.
 
-**If you use the Service as a consumer:** where we cause you damage through
+**If you use the Service as a consumer** (an individual not acting for a
+business): where we cause you damage through
 ordinary negligence only (軽過失の場合に限り), we pay for the direct and ordinary
 damage, up to the amount you paid us in the 12 months before the claim, or US$100
 if that is more. You keep every right consumer law gives you.
 
-消費者のお客様について: 当社の軽過失によりお客様に損害が生じた場合に限り、当社は、直接かつ通常の損害を、請求前12か月間にお客様が当社に支払った金額又は100米ドルのいずれか高い額を上限として賠償します。当社に故意又は重大な過失がある場合、この上限は適用されません。
+消費者（個人。ただし、事業として又は事業のためにご利用になる場合を除きます。）のお客様について: 当社の軽過失によりお客様に損害が生じた場合に限り、当社は、直接かつ通常の損害を、請求前12か月間にお客様が当社に支払った金額又は100米ドルのいずれか高い額を上限として賠償します。当社に故意又は重大な過失がある場合、この上限は適用されません。
 
 **If you use the Service for a business:** except where we acted intentionally or
 with gross negligence, the Service is provided "as is" and "as available"; we are

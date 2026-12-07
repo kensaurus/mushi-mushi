@@ -35,6 +35,7 @@ Mushi Mushi has not audited them.
 | **Supabase, Inc.** (hosting on AWS) | Database, sign-in, file storage and server functions | Everything stored in the Service | AWS `ap-northeast-1` (Tokyo) | Storage stays in Japan. Remote vendor access: SCCs in [Supabase's DPA](https://supabase.com/legal/customer-resources/data-processing-addendum), including Module Three. Its terms allow backups and system logs to be kept up to 365 days after deletion | SOC 2 Type II, ISO 27001 ([security](https://supabase.com/security)) |
 | **OpenAI, L.L.C.** | Main AI model: triage, diagnosis, fixes, reviews, the console assistant, screenshot reading, voice transcription | Report text and logs, screenshots, audio, code snippets | United States | SCCs and the UK Addendum in OpenAI's data processing terms. Does not train on API data; keeps API data up to 30 days for abuse monitoring | SOC 2 Type II, ISO 27001, 27017, 27018, 27701 ([trust portal](https://trust.openai.com/)) |
 | **Anthropic, PBC** | Fallback AI model, fix verification, design scoring | As OpenAI, except audio | United States | SCC Modules Two and Three, with UK and Swiss terms, in [Anthropic's DPA](https://www.anthropic.com/legal/data-processing-addendum). Does not train on API data; deletes API data within 30 days by default | SOC 2 Type II, ISO 27001, ISO 42001 ([trust portal](https://trust.anthropic.com/)) |
+| **Anthropic, PBC** (Claude Code) | AI agents that help us build and operate Mushi Mushi ([DPA, section 5](/legal/dpa#5-confidentiality-art-283b)) | Counts, settings, and system logs with project, report and user IDs. Not the content of your reports | United States | Not yet confirmed. See the exceptions below | As above |
 | **OpenRouter, Inc.** | Fallback router when the main model fails; forwards each call to the model provider in our route (OpenAI today) | As OpenAI, when it is used | United States | OpenRouter's standard DPA includes SCC Module Two and the UK Addendum. See the exceptions below. OpenRouter stores prompts only for accounts that turn on prompt logging | SOC 2 Type II ([trust portal](https://trust.openrouter.ai/)) |
 | **Langfuse GmbH** (ClickHouse, Inc. group) | Monitoring of AI cost and quality | Model-call metadata: model, token counts, timing, project and report IDs, and short error or status text with personal data patterns and secrets removed. No prompt or response bodies | Japan (AWS Tokyo) | No transfer. The parent company is DPF certified | SOC 2 Type II, ISO 27001 ([security](https://langfuse.com/security)) |
 | **Functional Software, Inc.** (Sentry) | Error monitoring for our own services and the console | Stack traces with project and report IDs | United States | DPF | SOC 2 Type II, ISO 27001 ([security](https://sentry.io/security/)) |
@@ -47,11 +48,6 @@ Mushi Mushi has not audited them.
 A new AI provider, router destination or other vendor is added to this table
 before it receives any customer data.
 
-**AI agents that help us run Mushi Mushi.** No AI provider is listed for this use
-today, so these agents do not read the content of your reports
-([DPA, section 5](/legal/dpa#5-confidentiality-art-283b)). If that changes, the
-provider is added here first, with the same 30 days' notice.
-
 ## Exceptions
 
 Where a sub-processor's contract falls short of a full data processing contract,
@@ -60,6 +56,7 @@ we say so here.
 | Sub-processor | Exception | What we do about it |
 | --- | --- | --- |
 | **Mendable, Inc.** (Firecrawl) | Firecrawl offers a DPA only on its Enterprise plan, and we are not on it, so there is no data processing contract with Firecrawl | It receives only public URLs and, when you turn on the known-fix search, error text with IDs, URLs and long numbers removed. Leave the known-fix search off (the default) if you need every sub-processor under a DPA |
+| **Anthropic, PBC** (Claude Code) | We have not yet confirmed that the terms of the account our agents run on are data processing terms. The Anthropic row for the AI features you use is separate and is under its DPA | Until we confirm it, the agents do not open the content of customers' reports |
 | **OpenRouter, Inc.** | Its standard DPA has SCC Module Two (controller to processor). Module Three, which matches our role as your processor, is not in its standard terms | OpenRouter is used only when the main model fails. Add your own AI key (BYOK) to keep diagnosis, fix and review calls off it |
 
 ## Services you connect yourself

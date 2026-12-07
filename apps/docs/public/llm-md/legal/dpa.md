@@ -155,12 +155,15 @@ to run, secure or support the Service. Before anyone new gets production access,
 they sign a confidentiality undertaking that survives the end of their
 engagement, and we keep a record of who has access.
 
-**AI agents that help us run the Service.** We use AI coding agents to build and
-operate Mushi Mushi, under the responsibility of a named person. Our working
-rule is that they read counts, settings, system logs and metadata, not the
-content of your reports. They may read report content only when an incident or
-your support request needs it, and only through an AI provider that is listed in
-Annex III for that use and bound by data processing terms. This is a rule we
+**AI agents that help us run the Service.** We use AI coding agents (Anthropic's
+Claude Code) to build and operate Mushi Mushi, under the responsibility of a named
+person. From 2026-12-08, our working rule is that they may receive counts,
+settings, and system logs with project, report and user IDs, and that they do not
+open the content of your reports. We have not yet confirmed that the terms of the
+account they run on are data processing terms (see the exceptions on the
+[sub-processor page](/legal/subprocessors#exceptions)). Once we have, they may open
+report content only when an incident or your support request needs it, and we
+change the sub-processor page first, with 30 days' notice. This is a rule we
 follow, not a technical block. It is separate from the AI features you use in the
 Service, which read your reports to do what you asked (Annex I).
 
@@ -297,8 +300,8 @@ before the records that point to them, and stop if a file cannot be deleted. To
 delete a single report, email us. Retention windows apply as you set them
 (Annex I, section 7).
 
-**10.2 At the end.** The Terms end for you when you close your account by email,
-or when we end them (Terms, section 12). Cancelling a paid plan does not close
+**10.2 At the end.** The Terms end for you when we close your account, within
+5 business days of your email, or when we end them (Terms, section 12). Cancelling a paid plan does not close
 your account. You have 30 days after the end of the Terms to export your data. After that, we delete Customer Personal Data from our live systems within
 30 days, unless you ask in writing for earlier deletion or for a return in a
 common machine-readable format (JSON for records, original files for

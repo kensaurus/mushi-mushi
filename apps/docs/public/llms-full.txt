@@ -20439,12 +20439,15 @@ to run, secure or support the Service. Before anyone new gets production access,
 they sign a confidentiality undertaking that survives the end of their
 engagement, and we keep a record of who has access.
 
-**AI agents that help us run the Service.** We use AI coding agents to build and
-operate Mushi Mushi, under the responsibility of a named person. Our working
-rule is that they read counts, settings, system logs and metadata, not the
-content of your reports. They may read report content only when an incident or
-your support request needs it, and only through an AI provider that is listed in
-Annex III for that use and bound by data processing terms. This is a rule we
+**AI agents that help us run the Service.** We use AI coding agents (Anthropic's
+Claude Code) to build and operate Mushi Mushi, under the responsibility of a named
+person. From 2026-12-08, our working rule is that they may receive counts,
+settings, and system logs with project, report and user IDs, and that they do not
+open the content of your reports. We have not yet confirmed that the terms of the
+account they run on are data processing terms (see the exceptions on the
+[sub-processor page](/legal/subprocessors#exceptions)). Once we have, they may open
+report content only when an incident or your support request needs it, and we
+change the sub-processor page first, with 30 days' notice. This is a rule we
 follow, not a technical block. It is separate from the AI features you use in the
 Service, which read your reports to do what you asked (Annex I).
 
@@ -20581,8 +20584,8 @@ before the records that point to them, and stop if a file cannot be deleted. To
 delete a single report, email us. Retention windows apply as you set them
 (Annex I, section 7).
 
-**10.2 At the end.** The Terms end for you when you close your account by email,
-or when we end them (Terms, section 12). Cancelling a paid plan does not close
+**10.2 At the end.** The Terms end for you when we close your account, within
+5 business days of your email, or when we end them (Terms, section 12). Cancelling a paid plan does not close
 your account. You have 30 days after the end of the Terms to export your data. After that, we delete Customer Personal Data from our live systems within
 30 days, unless you ask in writing for earlier deletion or for a return in a
 common machine-readable format (JSON for records, original files for
@@ -21153,7 +21156,7 @@ cannot reach them, email us and we will forward the request.
 
 **Services you connect yourself.** When you connect your own account, the data goes there under your contract with that service, not as our sub-processor: your own AI keys (above), cloud coding agents on your own key, Slack, Linear and other integrations, and [your own storage bucket](/security/byo-storage) for screenshots (S3, Google Cloud Storage, Cloudflare R2 or MinIO). Local model shadow runs are off by default. If an app's owner or admin turns them on, the prompt of that app's quick check or classification (built from the report) goes to your own Mushi worker, for apps it has a lane for, and to the model server you run beside it, and the local model's answer comes back to us to be compared, never used. Reports from security sources, and reports rated critical or high, are never sent.
 
-**AI agents that help us run Mushi Mushi.** We use AI coding agents to build and operate the service, under the responsibility of a named person. Our working rule is that they read counts, settings, system logs and metadata, not the content of your users' reports. They may read report content only when an incident or your support request needs it, and only through an AI provider listed on the [sub-processor page](/legal/subprocessors) for that use and bound by data processing terms. This is a rule we follow, not a technical block.
+**AI agents that help us run Mushi Mushi.** We use AI coding agents (Anthropic's Claude Code) to build and operate the service, under the responsibility of a named person. From 2026-12-08, our working rule is that they may receive counts, settings, and system logs with project, report and user IDs, and that they do not open the content of your users' reports. We have not yet confirmed that the terms of the account they run on are data processing terms; the [sub-processor page](/legal/subprocessors#exceptions) lists this as an exception. This is a rule we follow, not a technical block.
 
 **Our own notices (Mushi Mushi is the controller).**
 
@@ -21199,7 +21202,7 @@ Dedicated US and EU clusters are planned, not live. See
 | Docs-site page-view count | Kept as daily counts; they hold no personal data | The `landing_page_views_daily` table. The salted daily hash used against flooding sits in the rate-limit table, apart from the counts |
 | Analytics events your app sends with `Mushi.track()` | 90 days by default, or the per-project override (1–3650 days) | Same nightly job |
 | Console error telemetry | 90 days | Sentry retention |
-| Account data | Until you delete your account; then gone from our database backups within 7 days, and from our host's backups and logs within 365 days | Email us from the address on the account. Testers can also delete their account in their tester settings |
+| Account data | Until you delete your account; then gone from our database backups within 7 days, and from our host's backups and logs within 365 days | Email us from the address on the account; we close it within 5 business days. Testers can also delete their account in their tester settings |
 | Billing records and tester payout records | As long as Japanese and US tax law requires (currently up to 7 years) | Stripe / Tremendous exports |
 | Support and security email | 2 years | Mailbox |
 | Database backups | Daily, kept 7 days. Point-in-time recovery is not enabled. Files in Storage (screenshots, replays) are not in these backups. Supabase, our host, may keep backups and system logs for up to 365 days after deletion under its data-processing terms | Supabase |
@@ -21370,6 +21373,7 @@ Mushi Mushi has not audited them.
 | **Supabase, Inc.** (hosting on AWS) | Database, sign-in, file storage and server functions | Everything stored in the Service | AWS `ap-northeast-1` (Tokyo) | Storage stays in Japan. Remote vendor access: SCCs in [Supabase's DPA](https://supabase.com/legal/customer-resources/data-processing-addendum), including Module Three. Its terms allow backups and system logs to be kept up to 365 days after deletion | SOC 2 Type II, ISO 27001 ([security](https://supabase.com/security)) |
 | **OpenAI, L.L.C.** | Main AI model: triage, diagnosis, fixes, reviews, the console assistant, screenshot reading, voice transcription | Report text and logs, screenshots, audio, code snippets | United States | SCCs and the UK Addendum in OpenAI's data processing terms. Does not train on API data; keeps API data up to 30 days for abuse monitoring | SOC 2 Type II, ISO 27001, 27017, 27018, 27701 ([trust portal](https://trust.openai.com/)) |
 | **Anthropic, PBC** | Fallback AI model, fix verification, design scoring | As OpenAI, except audio | United States | SCC Modules Two and Three, with UK and Swiss terms, in [Anthropic's DPA](https://www.anthropic.com/legal/data-processing-addendum). Does not train on API data; deletes API data within 30 days by default | SOC 2 Type II, ISO 27001, ISO 42001 ([trust portal](https://trust.anthropic.com/)) |
+| **Anthropic, PBC** (Claude Code) | AI agents that help us build and operate Mushi Mushi ([DPA, section 5](/legal/dpa#5-confidentiality-art-283b)) | Counts, settings, and system logs with project, report and user IDs. Not the content of your reports | United States | Not yet confirmed. See the exceptions below | As above |
 | **OpenRouter, Inc.** | Fallback router when the main model fails; forwards each call to the model provider in our route (OpenAI today) | As OpenAI, when it is used | United States | OpenRouter's standard DPA includes SCC Module Two and the UK Addendum. See the exceptions below. OpenRouter stores prompts only for accounts that turn on prompt logging | SOC 2 Type II ([trust portal](https://trust.openrouter.ai/)) |
 | **Langfuse GmbH** (ClickHouse, Inc. group) | Monitoring of AI cost and quality | Model-call metadata: model, token counts, timing, project and report IDs, and short error or status text with personal data patterns and secrets removed. No prompt or response bodies | Japan (AWS Tokyo) | No transfer. The parent company is DPF certified | SOC 2 Type II, ISO 27001 ([security](https://langfuse.com/security)) |
 | **Functional Software, Inc.** (Sentry) | Error monitoring for our own services and the console | Stack traces with project and report IDs | United States | DPF | SOC 2 Type II, ISO 27001 ([security](https://sentry.io/security/)) |
@@ -21382,11 +21386,6 @@ Mushi Mushi has not audited them.
 A new AI provider, router destination or other vendor is added to this table
 before it receives any customer data.
 
-**AI agents that help us run Mushi Mushi.** No AI provider is listed for this use
-today, so these agents do not read the content of your reports
-([DPA, section 5](/legal/dpa#5-confidentiality-art-283b)). If that changes, the
-provider is added here first, with the same 30 days' notice.
-
 ## Exceptions
 
 Where a sub-processor's contract falls short of a full data processing contract,
@@ -21395,6 +21394,7 @@ we say so here.
 | Sub-processor | Exception | What we do about it |
 | --- | --- | --- |
 | **Mendable, Inc.** (Firecrawl) | Firecrawl offers a DPA only on its Enterprise plan, and we are not on it, so there is no data processing contract with Firecrawl | It receives only public URLs and, when you turn on the known-fix search, error text with IDs, URLs and long numbers removed. Leave the known-fix search off (the default) if you need every sub-processor under a DPA |
+| **Anthropic, PBC** (Claude Code) | We have not yet confirmed that the terms of the account our agents run on are data processing terms. The Anthropic row for the AI features you use is separate and is under its DPA | Until we confirm it, the agents do not open the content of customers' reports |
 | **OpenRouter, Inc.** | Its standard DPA has SCC Module Two (controller to processor). Module Three, which matches our role as your processor, is not in its standard terms | OpenRouter is used only when the main model fails. Add your own AI key (BYOK) to keep diagnosis, fix and review calls off it |
 
 ## Services you connect yourself
@@ -21626,7 +21626,7 @@ are not responsible for their availability, pricing, or output.
 ## 12. Termination
 
 - **You** can close your account any time by emailing kensaurus@gmail.com from the
-  address on the account. Testers can also do it in their tester settings. Data is
+  address on the account. We close it within 5 business days. Testers can also do it in their tester settings. Data is
   deleted on the schedule in the [DPA](/legal/dpa#10-return-and-deletion-art-283g)
   and the Privacy Policy; export it first.
 - **We** can suspend or terminate for breach of section 5, non-payment after
@@ -21641,12 +21641,13 @@ Nothing in these terms limits our liability for damage we cause intentionally or
 through gross negligence (故意又は重大な過失), for death or personal injury, or for
 anything else the law does not let us limit.
 
-**If you use the Service as a consumer:** where we cause you damage through
+**If you use the Service as a consumer** (an individual not acting for a
+business): where we cause you damage through
 ordinary negligence only (軽過失の場合に限り), we pay for the direct and ordinary
 damage, up to the amount you paid us in the 12 months before the claim, or US$100
 if that is more. You keep every right consumer law gives you.
 
-消費者のお客様について: 当社の軽過失によりお客様に損害が生じた場合に限り、当社は、直接かつ通常の損害を、請求前12か月間にお客様が当社に支払った金額又は100米ドルのいずれか高い額を上限として賠償します。当社に故意又は重大な過失がある場合、この上限は適用されません。
+消費者（個人。ただし、事業として又は事業のためにご利用になる場合を除きます。）のお客様について: 当社の軽過失によりお客様に損害が生じた場合に限り、当社は、直接かつ通常の損害を、請求前12か月間にお客様が当社に支払った金額又は100米ドルのいずれか高い額を上限として賠償します。当社に故意又は重大な過失がある場合、この上限は適用されません。
 
 **If you use the Service for a business:** except where we acted intentionally or
 with gross negligence, the Service is provided "as is" and "as available"; we are
