@@ -83,6 +83,34 @@ describe('which key a new cloud agent bills (ADR 0109)', () => {
     expect(r.setAside.get('full')).toMatch(/used 99% of its plan/)
   })
 
+  it('two healthy accounts at the same place alternate: the one that paid longest ago goes next (#1417)', () => {
+    const paid: Record<'a' | 'b', string | null> = { a: null, b: null }
+    const runs: string[] = []
+    for (let i = 0; i < 4; i++) {
+      const cands = (['a', 'b'] as const).map((id) => ({ ...cand(id, usage({ first: id === 'a' ? 60 : 30 })), lastPaidAt: paid[id] }))
+      const next = orderCursorKeys(cands, null, NOW).order[0] as 'a' | 'b'
+      runs.push(next)
+      paid[next] = at(i * 60_000)
+    }
+    // b has the most credit left, so it goes first; then they take turns.
+    expect(runs).toEqual(['b', 'a', 'b', 'a'])
+  })
+
+  it('never spreads across tiers or past an order someone set: the app keeps paying before its organization', () => {
+    const own = { ...cand('own', usage({ first: 90 })), place: [0, 100] as [number, number], lastPaidAt: at(0) }
+    const shared = { ...cand('shared', usage({ first: 5 })), place: [1, 100] as [number, number], lastPaidAt: null }
+    expect(orderCursorKeys([shared, own], null, NOW).order).toEqual(['own', 'shared'])
+    const first = { ...cand('first', usage({ first: 90 })), place: [1, 10] as [number, number], lastPaidAt: at(0) }
+    expect(orderCursorKeys([shared, first], null, NOW).order).toEqual(['first', 'shared'])
+  })
+
+  it('accounts with no meter reading take turns too, after every account with room', () => {
+    const x = { ...cand('x', null), lastPaidAt: at(0) }
+    const y = { ...cand('y', null), lastPaidAt: at(-60_000) }
+    const room = { ...cand('room', usage({ first: 50 })), lastPaidAt: at(0) }
+    expect(orderCursorKeys([x, y, room], null, NOW).order).toEqual(['room', 'y', 'x'])
+  })
+
   it('picks the same account the local worker would, on the same readings (parity with cursor-accounts.ts)', () => {
     const cases: Array<Record<'a' | 'b', Partial<CursorUsage>>> = [
       { a: { resetAt: at(20 * DAY), first: 10 }, b: { resetAt: at(DAY), first: 80 } },

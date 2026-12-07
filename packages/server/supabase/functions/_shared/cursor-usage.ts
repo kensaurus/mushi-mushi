@@ -12,8 +12,9 @@
  *            document it, so a failed or odd answer is "unknown", never room.
  *          - Order: the owner's (the app's own key before its organization's
  *            and universal keys, ADR 0023/0031, then each key's priority);
- *            keys at the same place go by the earliest reset (unused usage is
- *            lost at the reset), then the most room.
+ *            keys at the same place take turns (the one that paid longest ago
+ *            goes next, #1417), then the earliest reset (unused usage is lost
+ *            at the reset), then the most room.
  *          - A key whose pool is at its cap is set aside; with on-demand
  *            billing on the cap drops by a point; a key whose on-demand spend
  *            rose is set aside until its reset (cursor-usage-db.ts marks it).
@@ -128,12 +129,16 @@ export interface KeyCandidate {
   usage: CursorUsage | null
   /** The key's own caps (default 98 each). */
   caps?: KeyCaps
+  /** When this key last paid for a cloud agent (`byok_keys.last_used_at`); null or absent = never. */
+  lastPaidAt?: string | null
 }
 
 /**
  * The keys in the order a new agent tries them, and the ones set aside with
- * why. Keys with room first (owner's place, then earliest reset, then most
- * room), then keys with no reading in the owner's order.
+ * why. Keys with room first (owner's place, then whose turn it is, then
+ * earliest reset, then most room), then keys with no reading (owner's place,
+ * then whose turn it is). Turns never cross a place: an app's own key keeps
+ * paying before its organization's, and an order someone set still wins.
  */
 export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | null | undefined, now: Date): { order: string[]; setAside: Map<string, string> } {
   const setAside = new Map<string, string>()
@@ -147,8 +152,10 @@ export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | 
     else unknown.push(c)
   }
   const place = (a: KeyCandidate, b: KeyCandidate) => a.place[0] - b.place[0] || a.place[1] - b.place[1]
-  room.sort((a, b) => place(a.c, b.c) || a.reset - b.reset || b.headroom - a.headroom || a.c.keyId.localeCompare(b.c.keyId))
-  unknown.sort(place)
+  const turn = (c: KeyCandidate) => (c.lastPaidAt && Number.isFinite(Date.parse(c.lastPaidAt)) ? Date.parse(c.lastPaidAt) : 0)
+  // Two keys with no reset date compare as Infinity - Infinity (NaN), which falls through to the next rule.
+  room.sort((a, b) => place(a.c, b.c) || turn(a.c) - turn(b.c) || a.reset - b.reset || b.headroom - a.headroom || a.c.keyId.localeCompare(b.c.keyId))
+  unknown.sort((a, b) => place(a, b) || turn(a) - turn(b))
   return { order: [...room.map((x) => x.c.keyId), ...unknown.map((c) => c.keyId)], setAside }
 }
 

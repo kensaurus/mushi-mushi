@@ -32,6 +32,7 @@ import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn
 import { isCursorKeyLimitError } from './spend-down.ts'
 import {
   cursorKeyForNewWork,
+  markCursorKeyPaid,
   cursorReachBlock,
   isCursorKeyRefused,
   resolveCursorApiKey,
@@ -41,6 +42,7 @@ import {
   type CursorKeySource,
 } from './cursor-keys.ts'
 import { creditsEndFor, storedUsage } from './cursor-usage.ts'
+import { payerLabel } from './cursor-payer.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
@@ -193,8 +195,6 @@ export interface CloudDispatchInput {
   pinnedCursorKeyId?: string
   /** The person confirmed this saved Cursor account. It pays, or the dispatch fails. */
   chosenCursorKeyId?: string
-  /** No account was confirmed: among eligible keys, the most credit left pays. Fallback stays. */
-  rankCursorByCredit?: boolean
   /**
    * false = branch-only: the agent pushes a branch and Cursor opens no pull
    * request (`mushi fix --no-auto-pr`, or the app's `cursor_auto_create_pr`).
@@ -507,11 +507,7 @@ const cursorAdapter: CloudAgentAdapter = {
           : 'Spend-down Cursor key is not usable for this app.',
       )
     }
-    const picked = locked ?? (await cursorKeyForNewWork(input.db, input.projectId, {
-      repoUrl: input.repoUrl,
-      model: input.model ?? null,
-      rankByCredit: input.rankCursorByCredit === true,
-    }))
+    const picked = locked ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null }))
     if (!picked?.key) {
       // Keys exist, but none whose account reaches this repo: say that, not "not configured".
       const block = input.pinnedCursorKeyId ? null : await cursorReachBlock(input.db, input.projectId, input.repoUrl).catch(() => null)
@@ -540,6 +536,7 @@ const cursorAdapter: CloudAgentAdapter = {
     for (;;) {
       try {
         const result = await cursorDispatchWithKey(input, { apiKey: key.key })
+        await markCursorKeyPaid(input.db, key.keyId)
         // The run is polled and cancelled with the key that started it, and
         // the attempt says which key paid.
         return { ...result, ref: { ...(result.ref ?? {}), ...cursorPayerRef(key, legacyRefused) } }
@@ -550,7 +547,7 @@ const cursorAdapter: CloudAgentAdapter = {
         const message = err instanceof Error ? err.message : String(err)
         if (key.source === 'legacy' && !legacyRefused && isCursorKeyRefused(err)) {
           legacyRefused = true
-          const next = await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: true })
+          const next = await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: true })
           if (!next?.key) throw err
           alog.warn("Cursor refused the app's Integrations key; dispatching on the pool", {
             status: (err as { status?: number }).status,
@@ -563,7 +560,7 @@ const cursorAdapter: CloudAgentAdapter = {
         await markCursorKeyExhausted(input.db, key.keyId, message)
         if (lockedId) throw err
         const next = limitSwaps++ === 0
-          ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: legacyRefused })
+          ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: legacyRefused })
           : null
         if (!next?.key || next.keyId === key.keyId) throw err
         alog.info('Cursor key used up; dispatching on the next key', { usedUp: key.keyId, next: next.keyId })
@@ -590,7 +587,8 @@ export function cursorPayerRef(
   key: Pick<CursorKeyPick, 'keyId' | 'source' | 'label'>,
   legacyRefused = false,
 ): { key_id: string | null; key_source: CursorKeySource; key_label?: string; legacy_key_refused?: true } {
-  const label = typeof key.label === 'string' && key.label.trim() ? key.label.trim().slice(0, 80) : ''
+  // Labels are free text: filtered before they are stored, not only when shown.
+  const label = typeof key.label === 'string' && key.label.trim() ? payerLabel(key.label) : ''
   return {
     key_id: key.keyId,
     key_source: key.source,

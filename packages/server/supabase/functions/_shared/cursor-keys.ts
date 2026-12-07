@@ -15,7 +15,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
-import { capsOf, freshUsage, orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
+import { capsOf, orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
 
 const klog = log.child('cursor-keys')
 
@@ -114,16 +114,6 @@ async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
   return new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id))
 }
 
-/** Among eligible keys, the one with the most fresh credit left. No reading sorts last. */
-function mostCredit(cands: readonly KeyCandidate[], ids: readonly string[], now: Date): string | undefined {
-  const left = (id: string) => {
-    const u = freshUsage(cands.find((c) => c.keyId === id)?.usage ?? null, now)
-    const used = u ? (u.total ?? u.first ?? u.other) : null
-    return used == null ? -1 : 100 - used
-  }
-  return [...ids].sort((a, b) => left(b) - left(a) || a.localeCompare(b))[0]
-}
-
 /**
  * The key for a new agent (ADR 0109): the pool's keys in the order their
  * accounts should pay (cursor-usage.ts orderCursorKeys: the owner's order,
@@ -133,17 +123,14 @@ function mostCredit(cands: readonly KeyCandidate[], ids: readonly string[], now:
  * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
  * when every key with a known reach list is blocked from the repo: no agent
  * would get far, so none is started. The app's Integrations key (no pool row)
- * stays first, as before. `rankByCredit` (an unattended fix) then picks the
- * eligible key with the most credit left, and the usage-limit fallback still
- * runs on the next call.
+ * stays first, as before. Keys at the same place take turns (#1417).
  */
-
 export async function cursorKeyForNewWork(
   db: SupabaseClient,
   projectId: string,
-  opts: { repoUrl?: string | null; model?: string | null; rankByCredit?: boolean } & CursorKeyOptions = {},
+  opts: { repoUrl?: string | null; model?: string | null } & CursorKeyOptions = {},
 ): Promise<CursorKeyPick | null> {
-  const { repoUrl, model, rankByCredit, ...keyOpts } = opts
+  const { repoUrl, model, ...keyOpts } = opts
   const first = await resolveCursorApiKeyWithSource(db, projectId, keyOpts)
   if (!first?.keyId) return first
   const [exhausted, reach, pool] = await Promise.all([
@@ -153,11 +140,8 @@ export async function cursorKeyForNewWork(
   ])
   const blocked = (id: string) => canReach(reach.get(id) ?? null, repoUrl ?? null) === false
   const ids = [...new Set([first.keyId, ...pool.map((c) => c.keyId).filter((id): id is string => !!id)])]
-  const candidates = await loadKeyCandidates(db, ids)
-  const { order, setAside } = orderCursorKeys(candidates, model ?? null, new Date())
-  const eligible = order.filter((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
-  const ranked = rankByCredit ? mostCredit(candidates, eligible, new Date()) : eligible[0]
-  const pick = ranked
+  const { order, setAside } = orderCursorKeys(await loadKeyCandidates(db, ids), model ?? null, new Date())
+  const pick = order.find((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
   if (pick === first.keyId) return first
   const next = pick ? pool.find((c) => c.keyId === pick) : undefined
   if (next) {
@@ -237,13 +221,29 @@ export function describeCursorKey(pick: Pick<CursorKeyPick, 'source' | 'label' |
 async function loadKeyCandidates(db: SupabaseClient, keyIds: readonly string[]): Promise<KeyCandidate[]> {
   if (!keyIds.length) return []
   const read = (cols: string) => db.from('byok_keys').select(cols).in('id', [...keyIds])
-  let res = await read('id, priority, project_id, organization_id, usage_reading, usage_cap_first, usage_cap_other')
-  if (res.error && /usage_|42703|PGRST204/.test(`${res.error.code ?? ''} ${res.error.message ?? ''}`)) res = await read('id, priority, project_id, organization_id')
-  const rows = new Map(((res.error ? [] : (res.data ?? [])) as unknown as Array<{ id: string; priority?: number | null; project_id?: string | null; organization_id?: string | null; usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }>).map((r) => [r.id, r]))
+  let res = await read('id, priority, project_id, organization_id, last_used_at, usage_reading, usage_cap_first, usage_cap_other')
+  if (res.error && /usage_|42703|PGRST204/.test(`${res.error.code ?? ''} ${res.error.message ?? ''}`)) res = await read('id, priority, project_id, organization_id, last_used_at')
+  const rows = new Map(((res.error ? [] : (res.data ?? [])) as unknown as Array<{ id: string; priority?: number | null; project_id?: string | null; organization_id?: string | null; last_used_at?: string | null; usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }>).map((r) => [r.id, r]))
   return keyIds.map((id, i) => {
     const r = rows.get(id)
     if (!r) return { keyId: id, place: [9, i] as [number, number], usage: null }
     const tier = r.project_id ? 0 : r.organization_id ? 1 : 2
-    return { keyId: id, place: [tier, typeof r.priority === 'number' ? r.priority : 100 + i] as [number, number], usage: storedUsage(r.usage_reading), caps: capsOf(r) }
+    return { keyId: id, place: [tier, typeof r.priority === 'number' ? r.priority : 100 + i] as [number, number], usage: storedUsage(r.usage_reading), caps: capsOf(r), lastPaidAt: r.last_used_at ?? null }
   })
+}
+
+/**
+ * Cursor accepted a run on this key: stamp it, so the next pick at the same
+ * place goes to another account. Best effort: a failed stamp costs a turn,
+ * never the fix. Fixes started in the same second can still read the same
+ * stamp and land on one account.
+ */
+export async function markCursorKeyPaid(db: SupabaseClient, keyId: string | null): Promise<void> {
+  if (!keyId) return
+  try {
+    const { error } = await db.from('byok_keys').update({ last_used_at: new Date().toISOString() }).eq('id', keyId)
+    if (error) klog.warn('Cursor key turn not recorded', { keyId, err: error.message })
+  } catch (err) {
+    klog.warn('Cursor key turn not recorded', { keyId, err: err instanceof Error ? err.message : String(err) })
+  }
 }

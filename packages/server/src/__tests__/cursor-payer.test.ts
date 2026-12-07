@@ -4,6 +4,8 @@
  *          the most credit left is the default on every run. A chosen
  *          account is the one used. A failing account is skipped.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   chooseCursorPayer,
@@ -61,5 +63,17 @@ describe('who pays for a Cursor fix', () => {
       ok: true,
       id: '11111111-1111-4111-8111-111111111111',
     })
+  })
+})
+
+describe('what the key list sends', () => {
+  it("GET /v1/admin/byok/keys never selects last_error: it is the provider's raw text, and project API keys can call the route", () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/settings-research.ts'), 'utf8')
+    const at = src.indexOf("app.get('/v1/admin/byok/keys', adminOrApiKey()")
+    expect(at).toBeGreaterThan(0)
+    const route = src.slice(at, src.indexOf('
+  app.', at + 10))
+    expect(route).toContain(".from('byok_keys')")
+    expect(route).not.toContain('last_error')
   })
 })

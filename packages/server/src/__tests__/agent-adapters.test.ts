@@ -73,6 +73,7 @@ import {
   pinnedCursorKeyIdFromDispatch,
   pollResultToOutcome,
   cursorKeyForNewWork,
+  cursorPayerRef,
   cursorKeyForRun,
   cursorKeyRestUntil,
   discloseCloudPr,
@@ -1285,33 +1286,6 @@ describe('cursorKeyForNewWork: a used-up key hands new agents to the next (2026-
     const used = createFakeDb((q) => (q.table === 'byok_keys' ? { data: [{ id: 'ayako' }] } : { data: null }))
     expect(await cursorKeyForNewWork(used.db, PROJECT)).toMatchObject({ keyId: 'spare', key: 'crsr_s' })
   })
-
-  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
-  it('an unattended fix keeps billing the eligible account with the most credit left', async () => {
-    mocks.resolveLlmKey.mockResolvedValue({ source: 'byok', key: 'crsr_a', keyId: 'ayako', shared: false, label: 'kensaurus' })
-    mocks.resolveLlmKeys.mockResolvedValue([
-      { source: 'byok', key: 'crsr_a', keyId: 'ayako', label: 'kensaurus' },
-      { source: 'byok', key: 'crsr_s', keyId: 'spare', label: 'kenji.sakuramoto' },
-    ])
-    const at = new Date().toISOString()
-    const reading = (used: number) => ({ at, first: used, other: used, total: used, resetAt: null, onDemand: null, firstModels: null, plan: null })
-    const { db } = createFakeDb((q) => {
-      if (q.table === 'byok_keys' && q.op === 'select' && q.columns?.includes('usage_reading')) {
-        return {
-          data: [
-            { id: 'ayako', project_id: PROJECT, priority: 1, usage_reading: reading(80) },
-            { id: 'spare', project_id: PROJECT, priority: 2, usage_reading: reading(10) },
-          ],
-        }
-      }
-      if (q.table === 'byok_keys') return { data: [] }
-      return { data: null }
-    })
-    const first = await cursorKeyForNewWork(db, PROJECT, { rankByCredit: true })
-    const second = await cursorKeyForNewWork(db, PROJECT, { rankByCredit: true })
-    expect(first).toMatchObject({ keyId: 'spare', key: 'crsr_s' })
-    expect(second).toMatchObject({ keyId: 'spare' })
-  })
 })
 
 describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
@@ -1350,6 +1324,49 @@ describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
     const mark = findQueries(queries, 'byok_keys', 'update')[0]
     expect(eqValue(mark, 'id')).toBe('ayako')
     expect((mark.payload as { exhausted_until?: string }).exhausted_until).toBeTruthy()
+  })
+
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('fixes nobody chose an account for take turns on two healthy accounts, and skip one in error', async () => {
+    const pool = [
+      { source: 'byok', key: 'crsr_a', keyId: 'a', label: 'One' },
+      { source: 'byok', key: 'crsr_b', keyId: 'b', label: 'Two' },
+    ]
+    mocks.resolveLlmKey.mockResolvedValue({ ...pool[0], shared: false })
+    mocks.resolveLlmKeys.mockResolvedValue(pool)
+    const paid: Record<string, string | null> = { a: null, b: null }
+    let spent: string[] = []
+    const { db } = createFakeDb((q) => {
+      if (q.table !== 'byok_keys') return { data: null }
+      if (q.op === 'update') {
+        const stamp = (q.payload as { last_used_at?: string }).last_used_at
+        // The clock may not move between two stamps in a test: keep them in order.
+        if (stamp) paid[String(eqValue(q, 'id'))] = new Date(Date.parse(stamp) + runs.length * 1000).toISOString()
+        return { data: null }
+      }
+      if (q.columns?.includes('priority')) return { data: ['a', 'b'].map((id) => ({ id, project_id: PROJECT, priority: 100, last_used_at: paid[id] })) }
+      return { data: spent.map((id) => ({ id })) }
+    })
+    const runs: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      runs.push(init.headers.Authorization)
+      return new Response(JSON.stringify({ agent: { id: 'bc-1', url: 'https://cursor.com/agents/bc-1' }, run: { id: 'run-1', status: 'CREATING' } }), { status: 201 })
+    }))
+    const fix = () => getCloudAgentAdapter('cursor_cloud')!.dispatch({
+      db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1', repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it',
+    })
+    for (let i = 0; i < 4; i++) await fix()
+    expect(runs).toEqual(['Bearer crsr_a', 'Bearer crsr_b', 'Bearer crsr_a', 'Bearer crsr_b'])
+    spent = ['a']
+    await fix()
+    await fix()
+    expect(runs.slice(4)).toEqual(['Bearer crsr_b', 'Bearer crsr_b'])
+  })
+
+  it('stores a payer label only after the email and key filter', () => {
+    const ref = (label: string) => cursorPayerRef({ keyId: 'k', source: 'pool', label }).key_label
+    expect(ref('Team key')).toBe('Team key')
+    for (const bad of ['someone@example.com', 'Work (someone@example.co.jp)', 'crsr_abc123', 'sk-abc123']) expect(ref(bad), bad).toBe('Cursor account')
   })
 
   // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766

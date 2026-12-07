@@ -23,11 +23,13 @@ export interface CursorPayerAccount {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SECRET_RE = /crsr_|sk-|ghp_|github_pat|xox[abpr]|Bearer\s/i
+/** Labels are free text, and people type the account's address: anything with an @ between two words. */
+const EMAIL_RE = /\S@\S/
 
 /** A label safe to show and to put in a pull request. A key-shaped string is not a name. */
 export function payerLabel(label: string | null | undefined): string {
   const name = (label ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80)
-  if (!name || SECRET_RE.test(name)) return 'Cursor account'
+  if (!name || SECRET_RE.test(name) || EMAIL_RE.test(name)) return 'Cursor account'
   return name
 }
 
