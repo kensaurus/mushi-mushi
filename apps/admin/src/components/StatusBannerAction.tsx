@@ -5,9 +5,12 @@
  */
 
 import { Btn } from './ui'
+import type { ButtonKind } from '../lib/buttonKind'
 import type { StatusBannerTone } from './StatusBannerShell'
 
 interface StatusBannerActionProps {
+  /** Most banner actions switch a tab or open a page. Refresh is `bring`; a job is `run`. */
+  kind?: ButtonKind
   label: string
   to?: string
   onClick?: () => void
@@ -18,6 +21,7 @@ interface StatusBannerActionProps {
 }
 
 export function StatusBannerAction({
+  kind = 'open',
   label,
   to,
   onClick,
@@ -34,7 +38,7 @@ export function StatusBannerAction({
       : emphasis
 
   return (
-    <Btn kind="open" size="sm" variant={variant} to={to} onClick={onClick} loading={loading} disabled={disabled}>
+    <Btn kind={kind} size="sm" variant={variant} to={to} onClick={onClick} loading={loading} disabled={disabled}>
       {label}
     </Btn>
   )

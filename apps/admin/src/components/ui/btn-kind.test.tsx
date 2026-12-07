@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+/**
+ * Btn kinds (ADR 0130): a button that does something has a solid cell, one that only opens or
+ * closes has none, destructive is dashed, and the accessible name never changes.
+ */
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUTTON_KINDS, installButtonPress, type ButtonKind } from '../../lib/buttonKind'
+import { Btn, IntentDot } from './forms'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+/** Render into a fresh host, replacing the last one. */
+function show(ui: ReactNode): HTMLElement {
+  clear()
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  act(() => root!.render(ui))
+  return host
+}
+function clear() {
+  if (root) act(() => root!.unmount())
+  host?.remove()
+  root = host = null
+}
+afterEach(clear)
+const cell = (b: HTMLElement) => b.querySelector('span[class*="inset-y-0"]')
+
+describe('Btn kind', () => {
+  it('gives every kind that does something a cell, and only those', () => {
+    for (const kind of Object.keys(BUTTON_KINDS) as ButtonKind[]) {
+      const b = show(<Btn kind={kind} variant="ghost">Go</Btn>).querySelector('button')!
+      expect(b.textContent).toBe('Go')
+      expect(b.dataset.buttonKind).toBe(kind)
+      expect(!!cell(b), kind).toBe(BUTTON_KINDS[kind].cell)
+    }
+  })
+
+  it('a filled Open is an outline, not a fill', () => {
+    const link = show(<MemoryRouter><Btn kind="open" to="/fixes">Open fixes</Btn></MemoryRouter>).querySelector('a')!
+    expect(link.className).toContain('inset-ring-2')
+    expect(link.className).not.toMatch(/bg-(brand|act|danger)/)
+  })
+
+  it('keeps one arrow, and the spinner takes the icon’s place', () => {
+    expect(show(<Btn kind="open">Triage →</Btn>).querySelector('svg')).toBeNull()
+    const busy = show(<Btn kind="run" loading>Run scan</Btn>)
+    expect(busy.querySelectorAll('svg')).toHaveLength(1)
+    expect(busy.querySelector('button')!.disabled).toBe(true)
+  })
+
+  it('a button without a kind looks as it did, and intent names one', () => {
+    const el = show(<><Btn variant="ghost">Plain</Btn><Btn intent="fix">Fix</Btn><IntentDot intent="triage" /></>)
+    const [plain, fix] = [...el.querySelectorAll('button')]
+    expect(plain!.dataset.buttonKind).toBeUndefined()
+    expect(fix!.dataset.buttonKind).toBe('fix')
+    expect(el.querySelector('[data-intent="triage"] svg')).not.toBeNull()
+  })
+
+  it('moves the icon once on press, and not under reduced motion', () => {
+    installButtonPress()
+    let reduce = false
+    vi.stubGlobal('matchMedia', () => ({ matches: reduce }))
+    const el = show(<Btn kind="send">Merge</Btn>)
+    const animate = vi.fn()
+    el.querySelector<HTMLElement>('[data-button-glyph]')!.animate = animate
+    const press = () => el.querySelector('button')!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    press()
+    expect(animate).toHaveBeenCalledTimes(1)
+    reduce = true
+    press()
+    expect(animate).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
+})

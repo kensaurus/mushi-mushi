@@ -137,7 +137,7 @@ export function ConnectionStatus({ state, label, detail, expiresAt, action, clas
       <StatusPill status={pillStatus(state, label)} label={text} className="shrink-0" />
       {detail ? <span className="text-xs text-fg-secondary leading-snug min-w-0">{detail}</span> : null}
       {action ? (
-        <Btn kind="open"
+        <Btn kind={action.to ? 'open' : 'bring'}
           size="sm"
           variant={state === 'not_connected' ? 'primary' : 'ghost'}
           to={action.to}

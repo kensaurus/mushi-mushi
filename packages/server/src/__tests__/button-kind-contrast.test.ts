@@ -1,0 +1,98 @@
+/**
+ * Button kinds (ADR 0130, apps/admin/src/lib/buttonKind.ts) in dark, light and high contrast:
+ * label and icon ink at least 4.5:1, edges at least 3:1, and the solid fills far enough apart to
+ * tell from each other and from the status colours. Read from the real recipes and tokens.
+ * Server suite for the same reason as console-tone-contrast.test.ts.
+ */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { contrastRatio, parseCssColor, type Rgba } from '../../supabase/functions/_shared/design-color.ts'
+
+const admin = resolve(__dirname, '../../../../apps/admin/src')
+const read = (rel: string) => readFileSync(resolve(admin, rel), 'utf8')
+
+function tokens(css: string, marker: string): Map<string, string> {
+  const start = css.indexOf(marker)
+  if (start < 0) throw new Error(`missing ${marker}`)
+  const block = css.slice(start, css.indexOf('\n}', start))
+  return new Map([...block.matchAll(/\n\s*--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]))
+}
+
+const base = read('styles/base-and-density.css')
+const dark = tokens(read('styles/theme-tokens.css'), '@theme {')
+const THEMES = {
+  dark,
+  light: new Map([...dark, ...tokens(base, 'html[data-theme="light"] {\n  --color-surface-root')]),
+  'high-contrast': new Map([...dark, ...tokens(base, 'html[data-theme="high-contrast"] {')]),
+}
+
+function color(theme: Map<string, string>, name: string): Rgba {
+  const c = parseCssColor(theme.get(name) ?? '')
+  if (!c) throw new Error(`--color-${name}: ${theme.get(name)}`)
+  return c
+}
+
+/** [solid, ink on it, soft fill, label ink, edge] for each kind with a hue. */
+const HUES = {
+  save: ['brand', 'brand-fg', 'brand-subtle', 'brand-foreground', 'brand-edge'],
+  fix: ['danger', 'danger-fg', 'danger-muted', 'danger-foreground', 'danger-edge'],
+  triage: ['warn-fill', 'warn-fill-fg', 'warn-muted', 'warn-foreground', 'warn-edge'],
+  run: ['act-run', 'act-run-fg', 'act-run-muted', 'act-run-foreground', 'act-run-edge'],
+  send: ['act-send', 'act-send-fg', 'act-send-muted', 'act-send-foreground', 'act-send-edge'],
+  bring: ['act-bring', 'act-bring-fg', 'act-bring-muted', 'act-bring-foreground', 'act-bring-edge'],
+} as const
+const SURFACES = ['surface', 'surface-raised', 'surface-overlay']
+
+/** OKLab of the token itself (every compared token is written as oklch). */
+function lab(theme: Map<string, string>, name: string): [number, number, number] {
+  const m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(theme.get(name) ?? '')
+  if (!m) throw new Error(`--color-${name} is not oklch`)
+  const h = (Number(m[3]) * Math.PI) / 180
+  return [Number(m[1]), Number(m[2]) * Math.cos(h), Number(m[2]) * Math.sin(h)]
+}
+const distance = (t: Map<string, string>, a: string, b: string) => Math.hypot(...lab(t, a).map((v, i) => v - lab(t, b)[i]!))
+
+describe('button kinds', () => {
+  const src = read('lib/buttonKind.ts')
+
+  it('the recipes use the tokens measured here', () => {
+    for (const [solid, on, soft, ink, edge] of Object.values(HUES)) {
+      expect(src).toContain(`main: 'bg-${solid} text-${on}`)
+      expect(src).toContain(`second: 'bg-${soft} text-${ink} inset-ring inset-ring-${edge}`)
+      expect(src).toContain(`cellOn: { main: 'bg-${on} text-${solid}', rest: 'bg-${solid} text-${on}' }`)
+    }
+  })
+
+  it('open and quiet never take a hue, and only destructive is dashed', () => {
+    const block = (k: string) => src.slice(src.indexOf(`\n  ${k}: {`), src.indexOf('\n  },', src.indexOf(`\n  ${k}: {`)))
+    for (const k of ['open', 'quiet']) {
+      expect(block(k)).toContain('cell: false')
+      expect(block(k)).not.toMatch(/bg-(brand|danger|warn|act)/)
+    }
+    for (const k of ['save', 'fix', 'triage', 'run', 'send', 'bring', 'open', 'quiet']) expect(block(k)).not.toContain('dashed')
+    expect(block('destructive').match(/dashed/g)).toHaveLength(3)
+  })
+
+  for (const [name, theme] of Object.entries(THEMES)) {
+    for (const [kind, [solid, on, soft, ink, edge]] of Object.entries(HUES)) {
+      it(`${name} ${kind}: ink ≥ 4.5:1, edge ≥ 3:1`, () => {
+        expect(contrastRatio(color(theme, on), color(theme, solid))).toBeGreaterThanOrEqual(4.5)
+        for (const s of [soft, ...SURFACES]) {
+          expect(contrastRatio(color(theme, ink), color(theme, s)), `ink on ${s}`).toBeGreaterThanOrEqual(4.5)
+          expect(contrastRatio(color(theme, edge), color(theme, s)), `edge on ${s}`).toBeGreaterThanOrEqual(3)
+        }
+      })
+    }
+    it(`${name}: the open and quiet outline ≥ 3:1`, () => {
+      for (const s of SURFACES) expect(contrastRatio(color(theme, 'neutral-edge'), color(theme, s))).toBeGreaterThanOrEqual(3)
+    })
+    it(`${name}: plum, teal and cyan are ≥ 0.12 from each other, the other kinds and the status hues`, () => {
+      for (const a of ['act-run', 'act-send', 'act-bring']) {
+        for (const b of ['act-run', 'act-send', 'act-bring', 'brand', 'danger', 'warn-fill', 'ok', 'info', 'accent', 'sev-medium']) {
+          if (a !== b) expect(distance(theme, a, b), `${a} / ${b}`).toBeGreaterThanOrEqual(0.12)
+        }
+      }
+    })
+  }
+})

@@ -214,8 +214,8 @@ and texts … not minimally dense". Density comes from removing boxes, not from 
   `SettingsCard`-style frames to "group" it. Use a row, a divider or white space.
   `Card` enforces it for `ContainedBlock`: inside a card the block draws no box (a tinted
   one keeps a 2 px rule in its hue); `boxed` is for a code well that must read as one.
-- A row's next step is a quiet `sm` button with a dot in its intent's hue (`IntentDot`),
-  the same weight on every row; the dot carries the urgency, not a filled block.
+- A row's next step is a quiet `sm` button with a small icon in its intent's hue (`IntentDot`),
+  the same weight on every row; the sealed icon (ADR 0130) carries the urgency, not a filled block.
 - Selectable option tiles (radio cards) and pop-over dialogs are controls, not
   wrappers, so they may sit inside a row.
 - Endpoints, ids, raw counts and other developer-only values go in the collapsed
@@ -332,6 +332,10 @@ Rules:
   `*-foreground` ink + `inset-ring`) is for surfaces only: banners (`Callout`), icon wells,
   buttons, selected tiles. ESLint `mushi-mushi/no-ad-hoc-tinted-chip` fails a hand-rolled
   `<span>` that paints a tone (a recipe, a page map or a `${tone}` variable); `pnpm check:tinted-text` fails a tinted fill with no edge.
+- **A button says what kind of action it is (2026-12-07, [ADR 0130](./adr/0130-a-button-shows-what-kind-of-action-it-is.md)).**
+  Every `Btn` has a `kind`: `save`, `fix`, `triage`, `run`, `send` (merge, message, publish, pay),
+  `bring` (refresh, copy, import), `open`, `destructive` or `quiet`. `variant` only says how strong it is. Pick the kind
+  from what the handler does, not from the label. `pnpm check:button-kinds` fails a new `Btn` without one.
 - **Actions take an intent, not a colour (2026-11-27).** Row and inline actions pass
   `intent` to `Btn` (or `btnClassName({ intent })`): `fix` red, `triage` amber with dark
   ink, `primary` brand, `neutral` ghost, `destructive` red confirm. The hues are the
