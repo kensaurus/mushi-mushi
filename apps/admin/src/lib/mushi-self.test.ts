@@ -6,7 +6,7 @@
  *              which left a bare `import("@mushi-mushi/web")` in the
  *              production chunk that every browser rejects);
  *            - init labels console analytics with the 'console' surface and
- *              keeps the launcher hidden behind the BetaBanner;
+ *              shows the bug launcher on the page (hidden only for a modal);
  *            - it stays a no-op when the self-project env vars are absent.
  */
 
@@ -18,6 +18,7 @@ const web = vi.hoisted(() => {
   const instance = {
     setTrigger: vi.fn(),
     hide: vi.fn(),
+    show: vi.fn(),
     identify: vi.fn(),
     setMetadata: vi.fn(),
     track: vi.fn(),
@@ -64,7 +65,7 @@ describe('mushi-self', () => {
     expect(web.init).not.toHaveBeenCalled()
   })
 
-  it('initialises with the console analytics surface and a hidden launcher', async () => {
+  it('initialises with the console analytics surface and a visible launcher', async () => {
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
     vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')
     vi.stubEnv('VITE_MUSHI_SELF_API_ENDPOINT', '')
@@ -82,13 +83,58 @@ describe('mushi-self', () => {
         apiEndpoint: 'https://api.example.test/functions/v1/api',
         runtimeConfig: false,
         analytics: { surface: 'console', idleTimeoutMs: 30 * 60_000 },
-        widget: expect.objectContaining({ trigger: 'hidden' }),
+        widget: expect.objectContaining({
+          trigger: 'auto',
+          hideOnSelector: '[aria-modal="true"], dialog[open]',
+        }),
       }),
     )
-    expect(web.instance.setTrigger).toHaveBeenCalledWith('hidden')
-    expect(web.instance.hide).toHaveBeenCalled()
+    expect(web.instance.setTrigger).not.toHaveBeenCalled()
+    expect(web.instance.hide).not.toHaveBeenCalled()
     expect(web.instance.identify).toHaveBeenCalledWith('user-1', {})
     expect(web.instance.setMetadata).toHaveBeenCalledWith('active_project_id', 'proj-a')
+  })
+
+  // mushi-report: f859755d-dc4b-4845-930d-bf84ab4d3914
+  it('shows the bug launcher on the current page and hides it while a dialog is open', async () => {
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
+    vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')
+    const { initMushiSelf } = await freshModule()
+
+    await initMushiSelf()
+
+    // The launcher is this page's button, so the screenshot and URL are this page.
+    expect(web.init).toHaveBeenCalledWith(
+      expect.objectContaining({
+        widget: expect.objectContaining({
+          trigger: 'auto',
+          hideOnSelector: '[aria-modal="true"], dialog[open]',
+        }),
+      }),
+    )
+    expect(web.instance.setTrigger).not.toHaveBeenCalledWith('hidden')
+    expect(web.instance.hide).not.toHaveBeenCalled()
+
+    const help = document.createElement('div')
+    help.setAttribute('role', 'dialog')
+    help.setAttribute('aria-modal', 'false')
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('aria-modal', 'true')
+    try {
+      document.body.appendChild(help)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(web.instance.hide).not.toHaveBeenCalled()
+      help.remove()
+
+      document.body.appendChild(dialog)
+      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalled())
+      dialog.remove()
+      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalled())
+    } finally {
+      help.remove()
+      dialog.remove()
+    }
   })
 
   it('attributes a later sign-in to the SDK the pre-login call created', async () => {
