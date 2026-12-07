@@ -50,7 +50,11 @@
       "highlights": [
         {
           "tone": "note",
-          "text": "Nothing you made is deleted. Until the next release, which removes the pages' code, a plugin can still be installed with the API (POST /v1/admin/plugins)."
+          "text": "Nothing is deleted in this release. Until the next one, which removes the pages' code, a plugin can still be installed with the API (POST /v1/admin/plugins)."
+        },
+        {
+          "tone": "note",
+          "text": "Self-hosting: the console build no longer reads VITE_ACTIVATION_COCKPIT_V2. The activation checklist on Set up is always on, so the variable can be removed from your environment."
         }
       ]
     },
