@@ -29,6 +29,7 @@ import { useSessionWatcher } from './lib/sessionWatcher'
 import { initMushiSelf } from './lib/mushi-self'
 import { recordRouteView } from './lib/routeViews'
 import { setupCopilotRedirectTarget } from './lib/setupCopilotView'
+import { RetiredPageRedirect } from './lib/retiredPages'
 
 // SentryRoutes = Routes (no wrapper).
 //
@@ -81,14 +82,12 @@ const PersonasPage = lazy(() => import('./pages/PersonasPage').then(m => ({ defa
 const JourneysPage = lazy(() => import('./pages/JourneysPage').then(m => ({ default: m.JourneysPage })))
 const AppsPage = lazy(() => import('./pages/AppsPage').then(m => ({ default: m.AppsPage })))
 const PromptLabPage = lazy(() => import('./pages/PromptLabPage').then(m => ({ default: m.PromptLabPage })))
-const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage })))
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })))
 import { IntegrationsRouteGate } from './pages/IntegrationsRouteGate'
 const ConnectPage = lazy(() => import('./pages/ConnectPage').then(m => ({ default: m.ConnectPage })))
 const McpPage = lazy(() => import('./pages/McpPage').then(m => ({ default: m.McpPage })))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then(m => ({ default: m.FeedbackPage })))
-const FeatureBoardPage = lazy(() => import('./pages/FeatureBoardPage').then(m => ({ default: m.FeatureBoardPage })))
 const HealthPage = lazy(() => import('./pages/HealthPage').then(m => ({ default: m.HealthPage })))
 const QaCoveragePage = lazy(() => import('./pages/QaCoveragePage').then(m => ({ default: m.QaCoveragePage })))
 const AntiGamingPage = lazy(() => import('./pages/AntiGamingPage').then(m => ({ default: m.AntiGamingPage })))
@@ -100,7 +99,6 @@ const LessonsPage = lazy(() => import('./pages/LessonsPage').then(m => ({ defaul
 const ReleasesPage = lazy(() => import('./pages/ReleasesPage').then(m => ({ default: m.ReleasesPage })))
 const IteratePage = lazy(() => import('./pages/IteratePage').then(m => ({ default: m.IteratePage })))
 const SkillPipelinesPage = lazy(() => import('./pages/SkillPipelinesPage').then(m => ({ default: m.SkillPipelinesPage })))
-const ExperimentsPage = lazy(() => import('./pages/ExperimentsPage').then(m => ({ default: m.ExperimentsPage })))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then(m => ({ default: m.NotificationsPage })))
 const OrganizationSettingsPage = lazy(() => import('./pages/OrganizationSettingsPage').then(m => ({ default: m.OrganizationSettingsPage })))
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then(m => ({ default: m.AcceptInvitePage })))
@@ -448,7 +446,7 @@ export function App() {
                   <Route path="/portfolio" element={<AppsPage />} />
                   <Route path="/prompt-lab" element={<OperatorRoute><PromptLabPage /></OperatorRoute>} />
                   <Route path="/fine-tuning" element={<Navigate to="/prompt-lab?tab=fine-tuning" replace />} />
-                  <Route path="/marketplace" element={<MarketplacePage />} />
+                  <Route path="/marketplace" element={<RetiredPageRedirect path="/marketplace" />} />
                   <Route path="/integrations/config" element={<IntegrationsPage />} />
                   <Route path="/mcp" element={<McpPage />} />
                   <Route path="/mcp/manual" element={<McpManualRedirect />} />
@@ -474,7 +472,7 @@ export function App() {
                   {/* One setup path (Plan 021): Setup Copilot is the Diagnose tab of /onboarding. */}
                   <Route path="/setup-copilot" element={<SetupCopilotRedirect />} />
                   <Route path="/feedback" element={<FeedbackPage />} />
-                  <Route path="/feature-board" element={<FeatureBoardPage />} />
+                  <Route path="/feature-board" element={<RetiredPageRedirect path="/feature-board" />} />
                   <Route path="/health" element={<HealthPage />} />
                   <Route path="/qa-coverage" element={<QaCoveragePage />} />
                   {/* Legacy Slack notification link format → redirect to query-param deep-link */}
@@ -486,7 +484,7 @@ export function App() {
                   <Route path="/releases" element={<ReleasesPage />} />
                   <Route path="/iterate" element={<IteratePage />} />
                   <Route path="/skills" element={<SkillPipelinesPage />} />
-                  <Route path="/experiments" element={<ExperimentsPage />} />
+                  <Route path="/experiments" element={<RetiredPageRedirect path="/experiments" />} />
                   <Route path="/notifications" element={<NotificationsPage />} />
                   {/* ADR 0093: finish linking a Slack user to your account (one-time link from a Slack button). */}
                   <Route path="/slack/link" element={<SlackLinkPage />} />

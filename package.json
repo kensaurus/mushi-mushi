@@ -331,7 +331,10 @@
         "entry": [
           "src/stubs/rrweb.ts",
           "public/runtime-config.js",
-          "legacy-origin/*.js"
+          "legacy-origin/*.js",
+        "src/pages/ExperimentsPage.tsx!",
+        "src/pages/MarketplacePage.tsx!",
+        "src/pages/FeatureBoardPage.tsx!"
         ],
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,css}!",

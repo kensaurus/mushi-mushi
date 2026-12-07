@@ -93,8 +93,7 @@ describe('every page has a place in the sidebar', () => {
       '/inbox',
       // A one-time Slack account-link landing, reached only from a link Slack sends (ADR 0093).
       '/slack/link',
-      // Retired from the nav 2026-12-06 (no use in 90+ days). The page still opens at its URL for one
-      // release, then its code goes and the URL redirects (housekeeping P2.6).
+      // Retired (MB-013): out of the nav since 2026-12-06, and their URLs redirect (lib/retiredPages.tsx).
       '/experiments', '/marketplace', '/feature-board',
     ])
     const bases = [...registryPaths].map((p) => p.split('?')[0] as string)
