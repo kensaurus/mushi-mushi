@@ -319,6 +319,40 @@ describe('shipScanMergedPr', () => {
     })
   })
 
+  // R11 (2026-12-07): #1348 was folded into a batch whose body said "Closes #1348" and carried all
+  // 11 of its lines, squashed. "Closes" read as "replaced", so neither path read the batch.
+  describe('a merged PR that says it closes the fix ships it on 90% of its lines, not less', () => {
+    const LINES = ['const a = shipped(1)', 'const b = shipped(2)', 'const c = shipped(3)', 'return a + b + c', 'log(a, b)', 'export const DONE = true']
+    const filePatch = (ls: string[]) => [{ filename: 'src/thing.ts', patch: ['@@ -1 +1,9 @@', ...ls.map((l) => `+${l}`)].join('\n') }]
+    const closing = rawPull(1350, { merged_at: '2026-11-23T10:00:00Z', closed_at: '2026-11-23T10:00:00Z', title: 'fix(console): tidy the list (#1350)', body: 'Closes #1214', head: { ref: 'fix/tidy', sha: 'd'.repeat(40) } })
+    const gh = (batchLines: string[]) =>
+      new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === base) return json({ default_branch: 'master' })
+        if (u.pathname === `${base}/pulls`) return json([closing])
+        if (u.pathname === `${base}/pulls/1214`) return json(rawPull(1214))
+        if (u.pathname === `${base}/pulls/1214/files`) return json(filePatch(LINES))
+        if (u.pathname === `${base}/pulls/1350/files`) return json(filePatch(batchLines))
+        if (u.pathname === `${base}/pulls/1350/commits`) return json([{ sha: 'd'.repeat(40) }])
+        if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 40)
+
+    it('the sweep finds it by content', async () => {
+      expect(await findReleaseForClosedFix(gh(LINES), REPO, toPullFacts(rawPull(1214))!, NOW)).toMatchObject({ evidence: 'content', release: { number: 1350 } })
+      expect(await findReleaseForClosedFix(gh(LINES.slice(0, 3)), REPO, toPullFacts(rawPull(1214))!, NOW)).toBeNull()
+    })
+
+    it('the merged-PR webhook ships it by content', async () => {
+      const { db } = scripted({ closed: [{ ...ATTEMPT, commit_sha: 'c'.repeat(40) }] })
+      expect(await shipScanMergedPr(db as never, gh(LINES), { repo: REPO, release: toPullFacts(closing)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(1)
+      const { db: db2 } = scripted({ closed: [{ ...ATTEMPT, commit_sha: 'c'.repeat(40) }] })
+      expect(await shipScanMergedPr(db2 as never, gh(LINES.slice(0, 3)), { repo: REPO, release: toPullFacts(closing)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(0)
+    })
+  })
+
   it('a revert or a PR into another branch promotes nothing', async () => {
     const { db } = scripted()
     const { gh } = github()

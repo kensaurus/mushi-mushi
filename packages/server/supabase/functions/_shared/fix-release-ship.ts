@@ -96,9 +96,12 @@ export async function findReleaseForClosedFix(
   const pool = merged.filter((r) => r.number !== fix.number && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
   // "Folded into #N" on the fix PR, by someone with write access, names N as the PR that ships it.
   const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
-  const listed = pool.filter((r) => r.number === foldedInto || prReference(r.title, r.body, fix.number, fix.reportId) === 'listed')
-  const releaseLike = pool.filter((r) => !listed.includes(r) && looksLikeRelease(r) && prReference(r.title, r.body, fix.number, fix.reportId) !== 'replaced')
-  const pick = [...listed, ...releaseLike].slice(0, MAX_RELEASES_READ)
+  const refOf = (r: (typeof pool)[number]) => prReference(r.title, r.body, fix.number, fix.reportId)
+  const listed = pool.filter((r) => r.number === foldedInto || refOf(r) === 'listed')
+  // "Closes #N": read it, but only its commit or 90% of the fix's lines ship the fix (findShippingRelease).
+  const closing = pool.filter((r) => !listed.includes(r) && refOf(r) === 'closed')
+  const releaseLike = pool.filter((r) => !listed.includes(r) && !closing.includes(r) && looksLikeRelease(r) && refOf(r) !== 'replaced')
+  const pick = [...listed, ...closing, ...releaseLike].slice(0, MAX_RELEASES_READ)
   let fixLines: AddedLines | null | undefined
   for (const r of pick) {
     const facts: MergedPrFacts = { ...r, commitShas: await gh.commitShas(repo, r.number) }
@@ -441,13 +444,14 @@ export async function shipScanMergedPr(
       const ref = prReference(release.title, release.body, n, a.report_id)
       const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
       const confirmed = named.has(a.report_id)
-      if (!carried && ref !== 'listed' && !confirmed) continue
+      if (!carried && ref !== 'listed' && ref !== 'closed' && !confirmed) continue
       if (reads++ >= MAX_FIX_READS || gh.exhausted) break
       const pull = await gh.pull(repo, n)
       if (!pull || pull.merged || pull.state !== 'closed') continue
       const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt, reportId: a.report_id }
       let match = findShippingRelease(fix, [facts], { defaultBranch: base })
-      if (!match && ref === 'listed') {
+      // 'closed' reads the lines too, but findShippingRelease ships it only at 90% (content), never as listed.
+      if (!match && (ref === 'listed' || ref === 'closed')) {
         const fixLines = await gh.addedLines(repo, n)
         if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
         match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
