@@ -32,6 +32,7 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
@@ -157,6 +158,17 @@ registerCursorTurnsRoutes(app)
 registerSchemaRoutes(app)
 // The codebase digest, moved from api for its upload budget (release 15).
 registerRepoDigestRoutes(app)
+
+// Fix together and Start over moved to api-loop in release 15. The release 14 `api` still sends them
+// here: while a deploy runs (api goes last) and after a rollback of api alone. Remove after release 15.
+for (const path of ['/v1/admin/projects/:id/fixes/together', '/v1/admin/projects/:id/fixes/redo']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
