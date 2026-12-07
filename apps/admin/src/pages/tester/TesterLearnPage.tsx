@@ -11,9 +11,10 @@ import {
   TesterPointsEconomyStrip,
 } from '../../components/tester/TesterVisuals'
 import { TesterPageIntro, TESTER_PANEL, TesterPrimaryCta, TesterHelpBanner } from '../../components/tester/tester-ui'
-import { Btn } from '../../components/ui'
+import { Btn, SelectField } from '../../components/ui'
 import { useToast } from '../../lib/toast'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { countryOptions } from '../../lib/countries'
 
 interface GuideItem {
   id: string
@@ -130,6 +131,9 @@ function LearnEnrollStrip() {
   const toast = useToast()
   const { enroll } = useTesterStatus()
   const [termsAccepted, setTermsAccepted] = useState(false)
+  const [country, setCountry] = useState('')
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const countries = useMemo(countryOptions, [])
   const [busy, setBusy] = useState(false)
 
   const handleEnroll = async () => {
@@ -139,11 +143,12 @@ function LearnEnrollStrip() {
     }
     setBusy(true)
     try {
-      const ok = await enroll({ acceptedTerms: true })
-      if (ok) {
+      const res = await enroll({ acceptedTerms: true, country })
+      if (res.ok) {
         toast.success('Profile activated — head to Apps to join your first program.')
       } else {
-        toast.error('We could not activate your profile — check your connection and try again, or sign out and back in.')
+        // The server says why: no country, or a country Bounties is not open to yet.
+        setRefusal(res.message ?? 'We could not activate your profile — check your connection and try again, or sign out and back in.')
       }
     } finally {
       setBusy(false)
@@ -164,8 +169,30 @@ function LearnEnrollStrip() {
           />
           <span>I agree to the Mushi Mushi Bounties tester terms</span>
         </label>
+        <div className="mt-2 max-w-xs">
+          <SelectField
+            label="Country you live in"
+            value={country}
+            onChange={(e) => {
+              setCountry(e.target.value)
+              setRefusal(null)
+            }}
+          >
+            <option value="">Choose a country</option>
+            {countries.map((o) => (
+              <option key={o.code} value={o.code}>
+                {o.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        {refusal && (
+          <p role="alert" className="mt-2 text-xs text-danger">
+            {refusal}
+          </p>
+        )}
       </div>
-      <Btn variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted}>
+      <Btn variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted || !country}>
         Activate profile
       </Btn>
     </div>

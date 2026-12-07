@@ -25,7 +25,7 @@ import { refreshTesterStatus, useTesterStatus } from './useTesterStatus'
 
 type Seen = { isTester: boolean; balance: number } | null
 const seen: Record<string, Seen> = {}
-let enrollFn: (() => Promise<boolean>) | null = null
+let enrollFn: (() => Promise<unknown>) | null = null
 
 function Probe({ name }: { name: string }) {
   const { data, enroll } = useTesterStatus()
