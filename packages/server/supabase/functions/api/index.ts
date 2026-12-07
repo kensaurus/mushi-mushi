@@ -729,9 +729,10 @@ registerCliAuthRoutes(app);
 // endpoints delegate here.
 registerMcpOauthRoutes(app);
 
-// Closed-loop evolution + experiment routes. Lessons and clusters (lessons.ts) run in api-more
-// (api upload budget, 2026-12-04 r2); exact paths, so sync.ts's /v1/sync/lessons/:id stays here.
-forwardToApiMore([
+// Closed-loop evolution + experiment routes. Lessons and clusters (lessons.ts) run in api-loop
+// (api upload budget 2026-12-04 r2 -> api-more; api-more's 2026-12-07 -> api-loop); exact paths,
+// so sync.ts's /v1/sync/lessons/:id stays here.
+forwardToApiLoop([
   '/v1/admin/clusters', '/v1/admin/clusters/:id', '/v1/admin/clusters/:id/promote',
   '/v1/admin/lessons', '/v1/admin/lessons/:id', '/v1/admin/lessons/:id/approve', '/v1/admin/lessons/:id/reports',
   '/v1/admin/lessons/approve-many', '/v1/admin/lessons/reject-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats',
