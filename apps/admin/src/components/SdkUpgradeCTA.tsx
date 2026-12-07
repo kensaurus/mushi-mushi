@@ -13,7 +13,7 @@ import { useState } from 'react'
 import { Btn, Tooltip } from './ui'
 import { JobStatusPill } from './ui/job-status-pill'
 import { CodeInline, CodePanel } from './CodePanel'
-import { IconTerminal, IconBolt, IconExternalLink } from './icons'
+import { IconTerminal, IconBolt } from './icons'
 import { resolveSdkDisplay } from '../lib/sdkVersionCompare'
 import { useSdkUpgrade } from '../lib/useSdkUpgrade'
 import {

@@ -21,7 +21,6 @@ import { deriveUpdateCenterView, type UpdateCenterView } from '../../lib/updateC
 import type { SdkStatus } from '../SdkVersionBadge'
 import {
   IconGit,
-  IconExternalLink,
   IconAlertTriangle,
   IconArrowRight,
 } from '../icons'
