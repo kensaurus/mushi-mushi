@@ -35,7 +35,7 @@ const TEST_FILE = /\.(test|spec)\.[^/]+$/
 const TEST_DIR = /(^|\/)(__tests__|e2e|test|tests)\//
 
 /**
- * @typedef {{ id: string, label: string, pattern: RegExp, max: number, exclude?: (rel: string) => boolean }} Metric
+ * @typedef {{ id: string, label: string, pattern: RegExp, max: number, exclude?: (rel: string) => boolean, skipText?: (text: string) => boolean }} Metric
  */
 
 /** @type {Metric[]} */
@@ -64,6 +64,17 @@ const METRICS = [
     label: ': any | as any',
     pattern: /:\s*any\b|\bas any\b/g,
     max: 6,
+  },
+  {
+    // DC4 (console-design, 2026-12-07): a table that sorts or selects rows is DataTable; every
+    // other table sits inside ResponsiveTable (row density, scroll shadow, sticky columns). This
+    // counts <table> tags in admin files that use neither. Move a table in, then lower the max.
+    id: 'bare-table',
+    label: '<table> outside ResponsiveTable / DataTable',
+    pattern: /<table[\s>]/g,
+    max: 73,
+    exclude: (rel) => !rel.startsWith('apps/admin/'),
+    skipText: (text) => /\b(ResponsiveTable|DataTable)\b/.test(text),
   },
 ]
 
@@ -104,7 +115,7 @@ const results = new Map(METRICS.map((m) => [m.id, { count: 0, hits: [] }]))
 for (const { abs, rel } of inScope) {
   const text = readFileSync(abs, 'utf8')
   for (const metric of METRICS) {
-    if (metric.exclude?.(rel)) continue
+    if (metric.exclude?.(rel) || metric.skipText?.(text)) continue
     metric.pattern.lastIndex = 0
     let match
     while ((match = metric.pattern.exec(text))) {
