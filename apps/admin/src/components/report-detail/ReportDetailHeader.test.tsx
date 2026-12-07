@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReportDeployLive, ReportDetail } from './types'
 
 vi.mock('../../lib/reportPresence', () => ({ useReportPresence: () => ({ others: [] }) }))
+vi.mock('./DeleteReportMenu', () => ({ DeleteReportMenu: () => null }))
 
 import { ReportDetailHeader } from './ReportDetailHeader'
 import { deployLiveLabel } from './deployLive'

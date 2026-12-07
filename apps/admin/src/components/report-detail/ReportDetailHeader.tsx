@@ -3,6 +3,7 @@ import { ReportSourceTag } from '../reports/ReportSourceTag'
 import { REPORT_SOURCE_META, reportSourceKind, reportSourceLabel } from '../../lib/reportSourceKind'
 import { DEPLOY_LIVE_TONE, deployLiveLabel, deployLiveTitle } from './deployLive'
 import { MetaChip } from './ReportSurface'
+import { DeleteReportMenu } from './DeleteReportMenu'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from '../reports/reportRunStatus'
 import { statusLabel, severityGlowClass } from '../../lib/tokens'
@@ -183,6 +184,8 @@ export function ReportDetailHeader({
         </div>
       </div>
       <PresenceBadges reportId={report.id} projectId={report.project_id} />
+      {/* At the far end, never beside Fix: owners and admins only. */}
+      <DeleteReportMenu reportId={report.id} />
       </div>
     </div>
   )
