@@ -472,6 +472,24 @@ describe('sitemap', () => {
     expect(map.totalPages).toBe(7)
   })
 
+  // A hash router keeps the path at "/", so every screen's bugs landed on Home (user-walk UW-P5).
+  it('a hash route counts on its own page; "#/" is the home page and "#top" an anchor', () => {
+    const map = buildSitemap({
+      views: ['/', '/', '/lessons'],
+      viewsCapped: false,
+      bugUrls: ['https://app.test/#/', 'https://app.test/#/accounts', 'https://app.test/?ref=x#/accounts?tab=2', '/#/posts/42', 'https://app.test/lessons?x=1#top', 'https://app.test/lessons?to=/a'],
+      brokenUrls: [],
+    })
+    expect(map.pages.map((p) => [p.path, p.depth, p.views, p.bugs])).toEqual([
+      ['/', 0, 2, 1],
+      ['/lessons', 1, 1, 2],
+      ['/#/accounts', 1, 0, 2],
+      ['/#/posts', 1, 0, 0],
+      ['/#/posts/:id', 2, 0, 1],
+    ])
+    expect(map.totalPages).toBe(4)
+  })
+
   it('is empty with no signal at all', () => {
     expect(buildSitemap({ views: [], viewsCapped: false, bugUrls: [], brokenUrls: [] }).pages).toEqual([])
   })

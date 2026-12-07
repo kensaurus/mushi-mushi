@@ -561,15 +561,19 @@ export async function readProjectHome(
   })
 
   // ── Release ──
+  // THE open bugs (_shared/open-bugs.ts), read once: the severity bar tallies them and Pages places
+  // them, so the two cannot disagree (Pages said "5 bugs", all fixed, beside "0 open bugs").
+  const openBugsP = settle(rows<{ severity: string | null; url: string | null }>(
+    'open bugs',
+    openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { columns: 'severity, url:environment->>url' }).limit(WEEK_SERIES_ROW_CAP),
+  ))
   const waitingP = timed('waiting', settle(
     (async () => {
-      // THE open bugs (_shared/open-bugs.ts): the Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
+      // The Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
       // MB-089: one read of the open bugs' severities, tallied exactly as the five head counts did
       // (an exact severity match; unrated = no severity). Over the cap, the head counts run instead.
-      const openRows = await rows<{ severity: string | null }>(
-        'open bugs',
-        openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { columns: 'severity' }).limit(rowCap),
-      ).catch(() => null)
+      const openRead = await openBugsP
+      const openRows = openRead.ok ? openRead.value : null
       if (openRows && openRows.length < rowCap) {
         const n = (s: string | null) => openRows.filter((r) => r.severity === s).length
         return waitingBySeverity({ critical: n('critical'), high: n('high'), medium: n('medium'), low: n('low'), unrated: n(null) } satisfies Record<SeverityKey, number>)
@@ -657,7 +661,10 @@ export async function readProjectHome(
     (async () => {
       const [views, bugs, sdkOrigins, keyRows, watchRow, sites, broken] = await Promise.all([
         rows<{ route: string }>('session_page_views', db.from('session_page_views').select('route').eq('project_id', id).gte('ts', weekStart).order('ts', { ascending: false }).limit(PAGE_VIEW_SAMPLE)),
-        rows<{ url: string | null }>('report urls', db.from('reports').select('url:environment->>url').eq('project_id', id).or(NOT_SAMPLE).gte('created_at', priorStart).limit(2000)),
+        openBugsP.then((r) => {
+          if (!r.ok) throw r.error
+          return r.value
+        }),
         // Where the SDK ran (preview deploys too). Optional: an older self-host without the table keeps every URL.
         rows<{ origin_sample: string | null }>('key origins', db.from('project_api_key_origins').select('origin_sample').eq('project_id', id).order('last_seen_at', { ascending: false }).limit(100)).catch(() => []),
         keysP,

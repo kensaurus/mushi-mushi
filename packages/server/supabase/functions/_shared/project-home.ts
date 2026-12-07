@@ -738,11 +738,27 @@ export function normalizeRoute(raw: string | null | undefined): string | null {
   return out.length > 120 ? out.slice(0, 120) : out
 }
 
+/**
+ * The page a URL shows, hash routers included: `https://app/#/accounts?x=1` is
+ * `/#/accounts`, the name the web SDK's inventory gives it (deriveRoute). `#/`
+ * is the router's home, so it stays on the URL's own path, and `#section` is an
+ * anchor. Home's page list only: the journey map reads scanned links, which
+ * carry no hash, so a hash page there would look like one nothing links to.
+ */
+function sitemapPath(raw: string): string | null {
+  const at = raw.indexOf('#/')
+  if (at >= 0 && at === raw.indexOf('#')) {
+    const inner = normalizeRoute(raw.slice(at + 1))
+    if (inner && inner !== '/') return `/#${inner}`
+  }
+  return normalizeRoute(raw)
+}
+
 export interface SitemapInput {
   /** Routes from page views (one entry per view). */
   views: string[]
   viewsCapped: boolean
-  /** URLs of recent reports (one entry per report). */
+  /** URLs of the open bugs (one entry per bug; _shared/open-bugs.ts). */
   bugUrls: string[]
   /** URLs of open broken pages. */
   brokenUrls: string[]
@@ -827,7 +843,7 @@ export function belongsToApp(raw: string, addresses: AppAddress[]): boolean {
 export function buildSitemap(input: SitemapInput): SitemapView {
   const stats = new Map<string, { views: number; bugs: number; broken: boolean }>()
   const bump = (raw: string, key: 'views' | 'bugs' | 'broken') => {
-    const path = normalizeRoute(raw)
+    const path = sitemapPath(raw)
     if (!path) return
     const s = stats.get(path) ?? { views: 0, bugs: 0, broken: false }
     if (key === 'broken') s.broken = true
@@ -846,7 +862,8 @@ export function buildSitemap(input: SitemapInput): SitemapView {
   const sections = new Map<string, string[]>()
   for (const path of chosen.keys()) {
     if (path === '/') continue
-    const head = `/${path.split('/')[1]}`
+    // A hash page (/#/accounts) has no "/#" page above it.
+    const head = path.startsWith('/#/') ? `/#/${path.split('/')[2]}` : `/${path.split('/')[1]}`
     sections.set(head, [...(sections.get(head) ?? []), path])
   }
   const zero = { views: 0, bugs: 0, broken: false }

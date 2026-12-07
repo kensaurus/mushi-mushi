@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/home/SitemapCard.tsx
  * PURPOSE: A small map of the app's busiest pages (last 7 days of visits,
- *          14 days of bug reports, the live-site watch's broken pages), as
+ *          open bugs, the live-site watch's broken pages), as
  *          a two-level tree with a badge for visits, bugs and broken pages.
  *          Plain list markup: no canvas, works at phone width. The full
  *          picture (moves between pages, findings) is /journeys.
@@ -41,7 +41,7 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
                 ))}
               </ul>
               <p className="mt-2 text-2xs text-fg-faint">
-                {rows.length} of {Math.max(map.totalPages, rows.length)} pages, by {VISIT_NAMES.pageViews7d}{map.sampled ? ' (from the latest 5,000 page views)' : ''}, bug reports in the last 14 days and broken pages.
+                {rows.length} of {Math.max(map.totalPages, rows.length)} pages, by {VISIT_NAMES.pageViews7d}{map.sampled ? ' (from the latest 5,000 page views)' : ''}, open bugs and broken pages.
               </p>
             </>
           )
@@ -77,9 +77,9 @@ function PageRow({ page: p }: { page: SitemapNode }) {
         <span className="ml-auto flex shrink-0 flex-wrap items-center gap-1">
           {p.views > 0 && <Badge tone="neutral">{p.views} {p.views === 1 ? 'page view' : 'page views'}</Badge>}
           {p.bugs > 0 && (
-            <Link to="/reports?days=14" aria-label={`${p.bugs} bug reports on ${p.path}`}>
+            <Link to="/reports?status=open" aria-label={`${p.bugs} open ${p.bugs === 1 ? 'bug' : 'bugs'} on ${p.path}`}>
               <Badge tone="warn">
-                {p.bugs} {p.bugs === 1 ? 'bug' : 'bugs'}
+                {p.bugs} open {p.bugs === 1 ? 'bug' : 'bugs'}
               </Badge>
             </Link>
           )}

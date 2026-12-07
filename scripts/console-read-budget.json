@@ -12,13 +12,13 @@
     "GET /v1/admin/billing": 19
   },
   "pages": {
-    "GET /v1/admin/projects/:id/home": 44
+    "GET /v1/admin/projects/:id/home": 43
   },
   "navigation": {
     "batch": 60,
     "navMeta": 46,
     "activity": 3,
     "shell": 109,
-    "withHome": 153
+    "withHome": 152
   }
 }
