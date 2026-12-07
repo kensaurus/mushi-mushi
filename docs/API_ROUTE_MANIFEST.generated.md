@@ -496,6 +496,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/codebase/wiki/sources` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | POST | `/v1/admin/projects/:id/codebase/wiki/sources` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | POST | `/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
+| GET | `/v1/admin/projects/:id/cursor-payers` | `jwtAuth` | `packages/server/supabase/functions/api/routes/cursor-payers.ts` |
 | GET | `/v1/admin/projects/:id/db-advisors` | `jwtAuth` | `packages/server/supabase/functions/api/routes/db-advisors.ts` |
 | GET | `/v1/admin/projects/:id/design` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | POST | `/v1/admin/projects/:id/design/changes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
