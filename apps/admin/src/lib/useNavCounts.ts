@@ -14,7 +14,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './supabase'
 import { useRealtimeReload } from './realtime'
 import { getIdleState, onIdleResume } from './userIdle'
-import { getActiveProjectIdSnapshot, useActiveProjectSignal } from './activeProject'
+import { getActiveProjectIdForApi, useActiveProjectSignal } from './activeProject'
 import { getActiveOrgIdSnapshot, useActiveOrgSignal } from './activeOrg'
 import type { ProjectsStats } from '../components/projects/types'
 import type { MembersStats } from '../components/members/types'
@@ -309,7 +309,7 @@ async function runLoad(ctx: LoadContext, fresh: boolean): Promise<void> {
     } else if (isRouteMissing(res.error)) {
       // Only an API build without nav-meta takes the per-slice fallback; on
       // a 5xx that fan-out would multiply the load on a struggling API.
-      const projectId = getActiveProjectIdSnapshot()
+      const projectId = getActiveProjectIdForApi()
       const orgId = getActiveOrgIdSnapshot()
       const [fallbackSlices, projectsStatsRes, membersStatsRes] = await Promise.all([
         fetchNavSlicesFallback(projectId),

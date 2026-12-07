@@ -81,6 +81,14 @@ describe('mushi-self', () => {
     expect(web.init).not.toHaveBeenCalled()
   })
 
+  it('never asks for the newest SDK version: the console ships the one it was built with', async () => {
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
+    vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')
+    const { initMushiSelf } = await freshModule()
+    await initMushiSelf()
+    expect(web.init).toHaveBeenCalledWith(expect.objectContaining({ widget: expect.objectContaining({ outdatedBanner: 'off' }) }))
+  })
+
   it('initialises with the console analytics surface and a visible launcher', async () => {
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
     vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')

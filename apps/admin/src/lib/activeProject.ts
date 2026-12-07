@@ -179,14 +179,19 @@ export function useProjectDataEpoch(): number {
 }
 
 /**
- * React-friendly signal used by data hooks. The return value changes whenever
- * ProjectSwitcher updates the active project, forcing GET hooks to refetch even
- * when their path string stays the same (for example `/v1/admin/settings`).
+ * React-friendly signal used by data hooks: the app API calls are sent for. It
+ * changes when the person switches app, so GET hooks refetch even when their
+ * path string stays the same (for example `/v1/admin/settings`).
+ *
+ * It was the stored app. A link to another app than the last one
+ * (`?project=B`, stored A) read every panel for B, then the switcher stored B,
+ * the signal moved from A to B and every panel read B again (2026-12-07: five
+ * reads twice on one cold Security load).
  */
 export function useActiveProjectSignal(): string {
   return useSyncExternalStore(
     subscribeActiveProject,
-    () => getActiveProjectIdSnapshot() ?? '',
+    () => getActiveProjectIdForApi() ?? '',
     () => SERVER_SNAPSHOT,
   )
 }
