@@ -105,6 +105,7 @@ export async function paidPlanCustomerFor(
 // Wave 9: Import centralized sanctions module (replaces inline OFAC set).
 import { checkSanctions } from '../../_shared/sanctions.ts'
 import { checkTesterCountry, regionRuleFrom } from '../../_shared/tester-region.ts'
+import { accountState } from '../../_shared/account-ban.ts'
 import { hashTesterTin, normalizeTin } from '../../_shared/tin-hash.ts'
 import { reporterKey } from '../../_shared/reporter-token.ts'
 import { parseSentryDsn, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
@@ -1236,6 +1237,11 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const supabase = getServiceClient()
     const tester = await resolveTester(supabase, authUserId)
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
+    // A banned sign-in redeems nothing, before anything is deducted or created: its token can
+    // outlive the ban by up to an hour (account-ban.ts).
+    const account = await accountState(supabase, authUserId)
+    if (account.state === 'banned') return c.json({ ok: false, error: { code: 'account_banned', message: 'This account is suspended, so it cannot redeem points.' } }, 403)
+    if (account.state === 'unknown') return c.json({ ok: false, error: { code: 'account_unavailable', message: 'We could not check your account. Try again in a minute.' } }, 503)
 
     const body = await c.req.json() as {
       catalogItemId?: string
