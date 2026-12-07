@@ -299,7 +299,7 @@ Guardrails: listing text and policies are untrusted input (wrapped before prompt
 
 - `screenshot_platform_mismatch`: image dimensions and device-frame heuristics (status bar shape, navigation bar, aspect ratio) against the store's device class. iOS screenshots taken on an Android emulator are flagged.
 - `screenshot_stale`: the screenshots predate the last N releases, or the routes they show no longer exist in the inventory.
-- Fix path: a prompt, or a QA story that captures fresh screenshots (`qa-story-runner` evidence already stores screenshots), proposed into `listingDir` as a draft PR.
+- Fix path: a prompt, or a QA story that captures fresh screenshots (`qa-story-runner` does not store screenshots yet, so this needs that upload first), proposed into `listingDir` as a draft PR.
 
 ### 5.5 Review-risk prediction
 

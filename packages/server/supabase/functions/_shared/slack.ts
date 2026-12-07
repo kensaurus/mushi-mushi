@@ -452,7 +452,6 @@ export interface QaRunPayload {
   errorMessage: string | null
   assertionFailures: Array<{ step: string; expected: string | null; actual: string | null }>
   consecutiveFailures: number
-  screenshotBase64?: string | null
   runUrl: string | null
 }
 
@@ -509,19 +508,6 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
     text: { type: 'mrkdwn', text: bodyText },
   }
 
-  // Attach screenshot thumbnail if available
-  if (payload.screenshotBase64) {
-    const screenshotUrl = base
-      ? `${base}/api/qa-evidence/${payload.runId}/screenshot`
-      : null
-    if (screenshotUrl) {
-      summaryBlock.accessory = {
-        type: 'image',
-        image_url: screenshotUrl,
-        alt_text: 'Screenshot from failed run',
-      }
-    }
-  }
   blocks.push(summaryBlock)
 
   // Assertion failures (up to 5)

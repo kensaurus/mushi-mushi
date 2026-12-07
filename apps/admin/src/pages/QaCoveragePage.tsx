@@ -309,7 +309,8 @@ export function StoryCard({
 
 // ── Expanded run detail row ────────────────────────────────────────────────
 
-function RunDetail({
+/** Exported for the evidence test. */
+export function RunDetail({
   run,
   projectId,
   storyId,
@@ -325,7 +326,8 @@ function RunDetail({
     `/v1/admin/projects/${projectId}/qa-stories/${storyId}/runs/${run.id}/evidence`,
     { deps: [run.id] },
   )
-  const evidence = evData?.evidence ?? []
+  // Only evidence with a file behind it. An older server may still send rows with none.
+  const evidence = (evData?.evidence ?? []).filter((ev): ev is QaEvidence & { signed_url: string } => Boolean(ev.signed_url))
 
   const durationSecs =
     run.latency_ms != null
@@ -448,7 +450,7 @@ function RunDetail({
                   ) : (
                     <video src={ev.signed_url} controls className="w-full max-h-48" />
                   )
-                ) : ev.signed_url ? (
+                ) : (
                   <div className="px-2.5 py-2">
                     <a
                       href={ev.signed_url}
@@ -459,10 +461,6 @@ function RunDetail({
                       <IconExternalLink className="h-3 w-3" />
                       Download {ev.kind}
                     </a>
-                  </div>
-                ) : (
-                  <div className="px-2.5 py-2 text-2xs text-fg-faint italic">
-                    {ev.storage_path}
                   </div>
                 )}
               </div>
@@ -1043,7 +1041,7 @@ export function QaCoveragePage() {
         icon={<IconQaCoverage />}
         projectScope={appName}
         helpTitle="About Scheduled tests"
-        helpWhatIsIt="Automated user-story tests that run on a schedule via Playwright (local), Browserbase (cloud), or Firecrawl. Each story is a natural-language prompt or a full Playwright script. Results appear in the run history with screenshots and console logs."
+        helpWhatIsIt="Automated user-story tests that run on a schedule via Playwright (local), Browserbase (cloud), or Firecrawl. Each story is a natural-language prompt or a full Playwright script. Results appear in the run history: status, the failed assertions and, on Browserbase, a replay link."
         helpUseCases={[
           'Catch regressions in critical user flows before a release',
           'Run a test on demand after a deploy to verify the fix landed',
@@ -1187,7 +1185,7 @@ export function QaCoveragePage() {
       {!loading && !error && coverage.length === 0 && (
         <EmptyState
           title="No scheduled tests yet"
-          description="A scheduled test walks through one user flow on a timer and sends screenshots when it fails. Start with a Firecrawl story: no setup needed."
+          description="A scheduled test walks through one user flow on a timer and tells you when it fails. Start with a Firecrawl story: no setup needed."
           action={
             <Btn size="sm" className="whitespace-nowrap" disabled={!canEditProject} title={canEditProject ? undefined : 'Viewers have read-only access. Ask a team owner or admin.'} onClick={() => setShowCreate(true)}>
               + New test
