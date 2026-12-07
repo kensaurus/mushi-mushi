@@ -35,6 +35,8 @@ describe('retry agent (QA 241)', () => {
       agentOverride: 'cursor_cloud',
     })
     expect(JSON.parse(retryDispatchBody('r1', 'p1', 'auto'))).toEqual({ reportId: 'r1', projectId: 'p1' })
+    expect(JSON.parse(retryDispatchBody('r1', 'p1', 'cursor_cloud', '11111111-1111-4111-8111-111111111111')).cursorKeyId).toBe('11111111-1111-4111-8111-111111111111')
+    expect(JSON.parse(retryDispatchBody('r1', 'p1', 'cursor_cloud', 'auto'))).not.toHaveProperty('cursorKeyId')
   })
 })
 

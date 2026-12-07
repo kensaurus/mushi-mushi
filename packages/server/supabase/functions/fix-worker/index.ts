@@ -188,6 +188,7 @@ import {
   recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
+import { cursorPayerForDispatch } from '../_shared/cursor-payer-db.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
 import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftConfirmRefusal, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
@@ -2503,6 +2504,23 @@ async function dispatchToCloudAgent(
   // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
   // off): the request wins, then the setting. The prompt and Cursor both hear it.
   const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
+  // Spend-down names its key. Otherwise Who pays: a chosen account, or Mushi's rotation.
+  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
+  const cursorChoice = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
+  let chosenCursorKeyId: string | undefined;
+  let paidBy: string | null = null;
+  if (requestedAgent === 'cursor_cloud' && !pinnedCursorKeyId) {
+    const picked = await cursorPayerForDispatch(db, dispatch.project_id, cursorChoice).catch((err: unknown) => {
+      if (cursorChoice) throw err;
+      log.warn('Cursor accounts unread; Mushi picks by the usual order', { err: err instanceof Error ? err.message : String(err) });
+      return null;
+    });
+    if (cursorChoice && !picked) throw new Error('That Cursor account cannot pay for this fix. Pick another, or let Mushi pick.');
+    if (picked) {
+      paidBy = picked.label;
+      chosenCursorKeyId = picked.id;
+    }
+  }
   const withPrior = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
   // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
   const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
@@ -2516,6 +2534,7 @@ async function dispatchToCloudAgent(
     kind: requestedAgent,
     existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
     autoCreatePR,
+    paidBy,
   });
   const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
@@ -2529,9 +2548,6 @@ async function dispatchToCloudAgent(
 
   const adapter = getCloudAgentAdapter(requestedAgent);
   const dispatchSpan = trace.span('cloud.dispatch');
-  // Spend-down stored the key it is billing. Pin it so the Cursor call does
-  // not resolve the pool again and land on a quota-held key.
-  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
   const result = await adapter.dispatch({
     db,
     projectId: dispatch.project_id,
@@ -2546,6 +2562,7 @@ async function dispatchToCloudAgent(
     name: `Mushi fix ${dispatch.report_id.slice(0, 8)}`,
     autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
+    ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
   });
   dispatchSpan.end({
     agent: requestedAgent,

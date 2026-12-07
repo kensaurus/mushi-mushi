@@ -128,11 +128,18 @@ async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
 export async function cursorKeyForNewWork(
   db: SupabaseClient,
   projectId: string,
-  opts: { repoUrl?: string | null; model?: string | null } & CursorKeyOptions = {},
+  opts: { repoUrl?: string | null; model?: string | null; preferKeyId?: string | null } & CursorKeyOptions = {},
 ): Promise<CursorKeyPick | null> {
-  const { repoUrl, model, ...keyOpts } = opts
+  const { repoUrl, model, preferKeyId, ...keyOpts } = opts
   const first = await resolveCursorApiKeyWithSource(db, projectId, keyOpts)
-  if (!first?.keyId) return first
+  if (!first?.key) return null
+  // The Integrations key has no pool id. A named account still pays when Mushi picked one.
+  if (!first.keyId) {
+    if (!preferKeyId) return first
+    const named = (await resolveLlmKeys(db, projectId, 'cursor')).find((c) => c.keyId === preferKeyId)
+    if (named?.key) return { key: named.key, keyId: named.keyId ?? null, source: 'pool', label: named.label ?? null }
+    return first
+  }
   const [exhausted, reach, pool] = await Promise.all([
     exhaustedCursorKeyIds(db),
     repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
@@ -141,6 +148,11 @@ export async function cursorKeyForNewWork(
   const blocked = (id: string) => canReach(reach.get(id) ?? null, repoUrl ?? null) === false
   const ids = [...new Set([first.keyId, ...pool.map((c) => c.keyId).filter((id): id is string => !!id)])]
   const { order, setAside } = orderCursorKeys(await loadKeyCandidates(db, ids), model ?? null, new Date())
+  // A Start a fix "Mushi picks" names the next healthy account. Use it when it still has room.
+  if (preferKeyId && !exhausted.has(preferKeyId) && !blocked(preferKeyId) && !setAside.has(preferKeyId)) {
+    const row = pool.find((c) => c.keyId === preferKeyId)
+    if (row?.key) return { key: row.key, keyId: row.keyId ?? null, source: 'pool', label: row.label ?? null }
+  }
   const pick = order.find((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
   if (pick === first.keyId) return first
   const next = pick ? pool.find((c) => c.keyId === pick) : undefined

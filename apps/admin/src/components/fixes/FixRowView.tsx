@@ -155,9 +155,14 @@ function FixRowState({
   )
 }
 
-/** The agent's short name. */
-function FixRowAgent({ model }: { model: FixRowModel }) {
-  return <span className="text-2xs text-fg-faint font-mono truncate">{model.agentShort}</span>
+/** The agent's short name, and the Cursor account that paid when the run recorded one. */
+function FixRowAgent({ model, payer }: { model: FixRowModel; payer?: string | null }) {
+  const text = payer ? `${model.agentShort} · ${payer}` : model.agentShort
+  return (
+    <span className="text-2xs text-fg-faint font-mono truncate" data-testid="fix-row-payer" title={text}>
+      {text}
+    </span>
+  )
 }
 
 /** The report it fixes, then one line: why it stopped, what it did, its screens, where it shipped. */
@@ -369,7 +374,7 @@ function FixRowViewInner({
             onSelectChange={onSelectChange}
             selectionDisabled={selectionDisabled}
           />
-          <FixRowAgent model={model} />
+          <FixRowAgent model={model} payer={fix.payer_label} />
         </div>
       </td>
       <td className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 align-middle min-w-0 overflow-hidden`}>
@@ -438,7 +443,7 @@ function FixRowCardInner({
               selectionDisabled={selectionDisabled}
             />
             <span className="flex min-w-0 items-baseline gap-1 text-2xs text-fg-muted" data-testid="fix-row-started-phone">
-              <FixRowAgent model={model} />
+              <FixRowAgent model={model} payer={fix.payer_label} />
               <span aria-hidden>·</span>
               <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted whitespace-nowrap" />
             </span>

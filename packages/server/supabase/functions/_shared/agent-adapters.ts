@@ -52,6 +52,7 @@ import { moveCombinedReportsToFixing } from './fix-together-fanout.ts'
 import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
 import { applyNoPrVerdict } from './agent-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
+import { paidByLine } from './cursor-payer.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { AI_GENERATED_LABEL, withAiGeneratedLine } from './ai-disclosure.ts'
 import {
@@ -191,6 +192,10 @@ export interface CloudDispatchInput {
    * after its cooldown, which would bill the key spend-down skipped.
    */
   pinnedCursorKeyId?: string
+  /** The person chose this saved Cursor account on Who pays. It pays, or the dispatch fails. */
+  chosenCursorKeyId?: string
+  /** Mushi picks: try this account first. The usual order still runs if it cannot. */
+  preferCursorKeyId?: string
   /**
    * false = branch-only: the agent pushes a branch and Cursor opens no pull
    * request (`mushi fix --no-auto-pr`, or the app's `cursor_auto_create_pr`).
@@ -413,6 +418,8 @@ export interface CloudAgentPromptContext {
    * a pushed branch and no pull request. Default true.
    */
   autoCreatePR?: boolean
+  /** The Cursor account that pays, by its label. The pull request description names it. */
+  paidBy?: string | null
 }
 
 /**
@@ -437,6 +444,7 @@ export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptC
     : pr
     ? `3. Keep #${pr.number} a DRAFT against \`${ctx.baseRef}\`. Rewrite its description: keep the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
     : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\`. In the description put the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
+  const pay = ctx.paidBy && !branchOnly ? ` Put the line \`${paidByLine(ctx.paidBy)}\` in the description.` : ''
   // The LLM fix path's own task ("output a structured fix plan") is not this
   // agent's: it gets the shared contract instead (fix-agent-contract.ts).
   // The output format (the contract's evidence footer and verdict line)
@@ -449,7 +457,7 @@ You have the full repository \`${ctx.repoOwner}/${ctx.repoName}\` checked out. T
 
 ${step1}
 2. Fix it as described under "How to fix it" below.
-${step3}
+${step3}${pay}
 4. Never merge, never force-push, never touch secrets or CI credentials. A person can read every line before it merges.
 5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.`)}
 
@@ -494,13 +502,20 @@ const cursorAdapter: CloudAgentAdapter = {
     // A spend-down run names its key. Do not resolve the pool: that still
     // returns a quota-held row, and the call would be billed to the key
     // spend-down skipped.
-    const pinned = input.pinnedCursorKeyId
-      ? await cursorKeyPinned(input.db, input.projectId, input.pinnedCursorKeyId)
-      : null
-    if (input.pinnedCursorKeyId && !pinned) {
-      throw new Error('Spend-down Cursor key is not usable for this app.')
+    const lockedId = input.chosenCursorKeyId ?? input.pinnedCursorKeyId
+    const locked = lockedId ? await cursorKeyPinned(input.db, input.projectId, lockedId) : null
+    if (lockedId && !locked) {
+      throw new Error(
+        input.chosenCursorKeyId
+          ? 'That Cursor account cannot pay for this fix. Pick another, or let Mushi pick.'
+          : 'Spend-down Cursor key is not usable for this app.',
+      )
     }
-    const picked = pinned ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null }))
+    const picked = locked ?? (await cursorKeyForNewWork(input.db, input.projectId, {
+      repoUrl: input.repoUrl,
+      model: input.model ?? null,
+      preferKeyId: input.preferCursorKeyId ?? null,
+    }))
     if (!picked?.key) {
       // Keys exist, but none whose account reaches this repo: say that, not "not configured".
       const block = input.pinnedCursorKeyId ? null : await cursorReachBlock(input.db, input.projectId, input.repoUrl).catch(() => null)
@@ -550,7 +565,7 @@ const cursorAdapter: CloudAgentAdapter = {
         }
         if (!key.keyId || !isCursorKeyLimitError(message)) throw err
         await markCursorKeyExhausted(input.db, key.keyId, message)
-        if (input.pinnedCursorKeyId) throw err
+        if (lockedId) throw err
         const next = limitSwaps++ === 0
           ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: legacyRefused })
           : null
@@ -576,10 +591,16 @@ const cursorAdapter: CloudAgentAdapter = {
  * @internal Exported for tests.
  */
 export function cursorPayerRef(
-  key: Pick<CursorKeyPick, 'keyId' | 'source'>,
+  key: Pick<CursorKeyPick, 'keyId' | 'source' | 'label'>,
   legacyRefused = false,
-): { key_id: string | null; key_source: CursorKeySource; legacy_key_refused?: true } {
-  return { key_id: key.keyId, key_source: key.source, ...(legacyRefused ? { legacy_key_refused: true as const } : {}) }
+): { key_id: string | null; key_source: CursorKeySource; key_label?: string; legacy_key_refused?: true } {
+  const label = typeof key.label === 'string' && key.label.trim() ? key.label.trim().slice(0, 80) : ''
+  return {
+    key_id: key.keyId,
+    key_source: key.source,
+    ...(label ? { key_label: label } : {}),
+    ...(legacyRefused ? { legacy_key_refused: true as const } : {}),
+  }
 }
 
 export type CursorPayerRef = ReturnType<typeof cursorPayerRef>
