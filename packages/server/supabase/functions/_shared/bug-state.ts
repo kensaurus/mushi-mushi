@@ -37,6 +37,7 @@ import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 import type { AskStatus } from './person-changes-status.ts'
+import { clipAtBoundary } from './clip-text.ts'
 
 type BugStateName =
   | 'new'
@@ -101,6 +102,8 @@ interface BugState {
   action: BugAction
   /** The bug may lead with Fix (review B1). The Bugs list's row button reads it. */
   fix_offered: boolean
+  /** An agent's whole answer to "Ask for changes" when `line` had to be shortened (the bug page shows it on request). */
+  answer?: string
   /**
    * The coding agent's own answer when it opened no PR (needs_human,
    * already_fixed, not_actionable, wrong_repo). The Fixes queue offers the
@@ -547,10 +550,13 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     // A person asked for changes: an agent is making them, or it could not and the person decides.
     // Either says more than a review of the commit they asked to change.
     const ask = pr ? input.asks?.get(pr.combined_into ?? pr.id) : null
-    const askLine = ask && ask.line.length > ASK_LINE_MAX ? `${ask.line.slice(0, ASK_LINE_MAX - 1).trimEnd()}…` : ask?.line
+    // Shortened at a sentence or a word, never mid-word or inside a code span (live test run 3, 2026-12-07).
+    const askLine = ask ? clipAtBoundary(ask.line, ASK_LINE_MAX) : undefined
     if (ask?.state === 'making') return { ...make('drafting', askLine!, NONE, fixOffered), label: 'Changing' }
     if (ask?.state === 'needs_person') {
-      return make('needs_you', askLine!, { kind: 'review_pr', label: prLabel('Open', pr), url: pr?.pr_url ?? null }, fixOffered)
+      const state = make('needs_you', askLine!, { kind: 'review_pr', label: prLabel('Open', pr), url: pr?.pr_url ?? null }, fixOffered)
+      // The agent's whole answer (up to 1000 characters, as stored) when the line had to be shortened.
+      return askLine !== ask.line ? { ...state, answer: ask.line } : state
     }
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''

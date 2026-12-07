@@ -25,6 +25,7 @@ import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { asksTableMissing } from '../_shared/person-changes-db.ts'
 import { afterRun, buildPersonChangesPrompt, fallbackModelFor } from '../_shared/person-changes.ts'
 import { askIsActive } from '../_shared/person-changes-status.ts'
+import { clipAtBoundary } from '../_shared/clip-text.ts'
 import {
   FOLLOWUP_CLAIM_STALE_MS,
   FOLLOWUP_REASONS,
@@ -128,7 +129,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     if (!row.fix_attempt_id) return
     const { error } = await db.from('fix_events').insert({
       fix_attempt_id: row.fix_attempt_id, project_id: row.project_id, kind: 'followup', status, label,
-      detail: detail.slice(0, 500), at: nowIso, dedupe_key: `ask-${step}:${row.id}`, payload: { askId: row.id },
+      detail: clipAtBoundary(detail, 500), at: nowIso, dedupe_key: `ask-${step}:${row.id}`, payload: { askId: row.id },
     })
     if (error && error.code !== '23505') log.warn('ask event not saved', { askId: row.id, err: error.message })
   }
