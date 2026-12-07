@@ -54,7 +54,7 @@ Every per-report reader reads that report's attempts: the report page, `bug_stat
     - The text (at most 8,000 characters, refused when longer, never cut) lives only in `fix_change_requests`. Jobs, queue rows and claims carry the ask's id. It is erased with any report of the fix, unless the app has a legal hold.
     - The prompt holds the person's words whole and the AI review's earlier findings. Where they disagree, the person decides.
     - One agent per branch: an active ask blocks merges, auto-decide, review follow-ups and other fixes on every report of the fix, for at most 14 hours. Then it needs the person.
-    - A Cursor run that ends in an error with no message and no push is tried once on the fallback model (`project_settings.cursor_fallback_model`, else the team's last-round model). Every other end without a push needs the person, with the PR still open.
+    - A Cursor run that ends in an error with no message and no push is tried once on the fallback model, at least 5 minutes later. Cursor can report a failure and push anyway (#1415), so if a commit arrived, no second agent starts and the person decides. The fallback is `project_settings.cursor_fallback_model`, else the team's last-round model. Every other end without a push needs the person, with the PR still open.
     - A branch that is gone, in a fork or in conflict with its base is refused, and the dialog offers Start over.
 
 ## Consequences

@@ -172,6 +172,8 @@ describe('ending', () => {
     const t = setup(out(), ended('ERROR'))
     await t.tick()
     expect(t.row()).toMatchObject({ status: 'queued', retried: true, failed_model: 'grok-4.7', model: 'claude-opus-5-5', key_id: 'key1', cursor_agent_id: null })
+    // The next 10-minute tick: a retry first waits 5 minutes for a late push.
+    t.row().updated_at = '2026-12-07T09:50:00Z'
     await t.tick()
     expect(t.calls.create).toHaveLength(1)
     expect(t.calls.create[0]!.input.model).toBe('claude-opus-5-5')
@@ -335,5 +337,38 @@ describe('the pull request says which model ran', () => {
     await t.tick()
     expect(t.row().status).toBe('completed')
     expect(t.calls.reviews).toBe(1)
+  })
+})
+
+// #1415, 2026-12-07: Cursor said it failed, and its commit reached the branch two minutes later.
+describe('a push after the failure', () => {
+  const retry = (minutesAgo: number) => ask({ retried: true, failed_model: 'grok-4.7', model: 'claude-opus-5-5', updated_at: new Date(NOW.getTime() - minutesAgo * 60_000).toISOString() })
+
+  it('the retry waits 5 minutes for it, then starts when the branch has not moved', async () => {
+    const early = setup(retry(2))
+    await early.tick()
+    expect(early.calls.create).toEqual([])
+    expect(early.row()).toMatchObject({ status: 'queued', run_id: null })
+    const later = setup(retry(6))
+    await later.tick()
+    expect(later.calls.create).toHaveLength(1)
+  })
+
+  it('no second agent starts when a commit came: it is reviewed, and the person decides', async () => {
+    for (const minutes of [1, 10]) {
+      const t = setup(retry(minutes), {}, { head: 'head2' })
+      await t.tick()
+      expect(t.calls.create).toEqual([])
+      expect(t.row()).toMatchObject({ status: 'needs_person', head_sha_before: 'head1', reason: expect.stringContaining('A commit arrived after grok-4.7 failed') })
+      // The console then says "Someone pushed a change after this. Ready to review?" (pushedAfterAsk).
+      expect(Date.parse(String(t.row().finished_at))).toBe(NOW.getTime() - minutes * 60_000)
+      expect(t.calls.reviews).toBe(1)
+    }
+  })
+
+  it('a first run still builds on a commit that came after the person asked', async () => {
+    const t = setup(ask({ updated_at: NOW.toISOString() }), {}, { head: 'head2' })
+    await t.tick()
+    expect(t.row()).toMatchObject({ status: 'dispatched', head_sha_before: 'head2' })
   })
 })
