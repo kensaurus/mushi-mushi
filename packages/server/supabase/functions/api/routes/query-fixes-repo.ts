@@ -749,8 +749,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         if (sc?.label && sc.status && sc.status !== 'not_needed') screens.set(q.fix_attempt_id, { line: sc.label.slice(0, 160), status: sc.status, verdict: q.verdict, headSha: q.head_sha });
       }
     }
-    // MB-007: the newest "Ask for changes" on each fix, never its words.
-    const asks = await loadAskStatuses(db as never, fixes.filter((f) => f.pr_url).map((f) => f.id as string));
+    // MB-007: the newest "Ask for changes" on each open pull request, never its words.
+    const asks = await loadAskStatuses(db as never, fixes.filter((f) => f.pr_url && !f.merged_at && (f.pr_state === 'open' || f.pr_state === 'draft')).map((f) => f.id as string));
     const enriched = fixes.map((f) => {
       const row = f as typeof f & { external_agent_ref?: unknown }
       const { external_agent_ref, ...rest } = row
