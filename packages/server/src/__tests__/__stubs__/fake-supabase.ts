@@ -450,6 +450,14 @@ export class FakeDb {
     if (fn === 'project_access_role') return this.projectAccessRole(args)
     // migration 20261212600300 (MB-106): the membership change itself. The keys, apps and audit
     // rows its trigger moves are proved on Postgres in team-removal-takes-access.runtime.test.ts.
+    // migration 20261212600300: the team's owner while still one of its owners, else its oldest other owner.
+    if (fn === 'team_heir') {
+      const owners = this.table('organization_members').filter((m) => m.organization_id === args.p_org && m.role === 'owner' && m.user_id !== args.p_user)
+      const ownerId = this.table('organizations').find((o) => o.id === args.p_org)?.owner_id
+      if (ownerId && ownerId !== args.p_user && owners.some((m) => m.user_id === ownerId)) return { data: ownerId, error: null }
+      const oldest = [...owners].sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')) || String(a.user_id).localeCompare(String(b.user_id)))[0]
+      return { data: oldest?.user_id ?? null, error: null }
+    }
     if (fn === 'team_set_member_role' || fn === 'team_remove_member') {
       const rows = this.table('organization_members')
       const i = rows.findIndex((m) => m.organization_id === args.p_org && m.user_id === args.p_user)

@@ -5,16 +5,17 @@
  *            GET  /v1/admin/me/export  "Download my data first", one page at a time
  *            POST /v1/admin/me/close   { confirm_email }
  *
- * Teams only they belong to are deleted, every app through deleteProjectCompletely. They leave teams
- * with other members, and those keep working. Leaving a team is one membership delete, and the
- * database does the rest in that delete's transaction (20261212600300, MB-106): apps they created and
- * keys acting as them go to the team's owner (keys cascade with their owner, so the app's report
- * button would otherwise stop), keys they made that do more are revoked. A team they are not in but
- * still own a published app or a report key in has no membership row, so that handover is done here.
- * Every key of theirs still active at the end is revoked. What belongs to a team that stays, stays, with the link to
- * the person set to null (20261212500000); only their own things go (lead, 2026-12-07). Their
- * workers and their own AI keys go, so the dialog names each team that loses one, and its owners
- * get one email.
+ * Teams only they belong to are deleted, every app through deleteProjectCompletely. They leave
+ * teams with other members, and those keep working. Leaving a team is one membership delete, and
+ * the database does the rest in that delete's transaction (20261212600300, MB-106): apps they
+ * created and keys acting as them go to the team's owner (keys cascade with their owner, so the
+ * app's report button would otherwise stop); keys they made that also send reports keep only that;
+ * their other keys are revoked. A team they are not in but still own a published app or a report
+ * key in has no membership row, so that handover is done here, to the same heir (team_heir).
+ * Every key of theirs still active at the end is revoked. What belongs to a team that stays,
+ * stays, with the link to the person set to null (20261212500000); only their own things go
+ * (lead, 2026-12-07). Their workers and their own AI keys go, so the dialog names each team that
+ * loses one, and its owners get one email.
  *
  * The sign-in goes last. Anything that stops it earlier leaves an account that still works, and the
  * same call again finishes. Old access tokens are checked without the auth server, so one can live up
@@ -78,6 +79,17 @@ async function done(query: PromiseLike<{ error: { message: string } | null }>): 
 
 const list = (names: string[]) => names.map((n) => `"${n}"`).join(', ');
 
+/**
+ * Who takes over from this person in a team: the database's team_heir (20261212600300), the one
+ * definition the membership delete's trigger uses too, so published apps and invitations go to the
+ * same owner as the apps and keys. A failed read stops the close (the caller answers 500).
+ */
+async function teamHeir(db: Db, teamId: string, userId: string): Promise<string | null> {
+  const { data, error } = await db.rpc('team_heir', { p_org: teamId, p_user: userId });
+  if (error) throw new Error(`team_heir: ${error.message}`);
+  return typeof data === 'string' && data ? data : null;
+}
+
 async function planClose(db: Db, userId: string): Promise<ClosePlan> {
   const mine = await rows<{ organization_id: string; role: string }>(db.from('organization_members').select('organization_id, role').eq('user_id', userId));
   const owned = await rows<{ id: string }>(db.from('organizations').select('id').eq('owner_id', userId));
@@ -101,8 +113,8 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
     const isOwner = team.owner_id === userId || mine.some((m) => m.organization_id === team.id && m.role === 'owner');
     // The last owner's membership cannot go (guard_last_organization_owner), so that is a blocker.
     if (!otherOwner && isOwner) onlyOwner.push(team.name);
-    // A member who is not an owner hands their things to the team's owner.
-    const heir = otherOwner ?? (team.owner_id !== userId ? team.owner_id : null);
+    // The same heir the membership delete's trigger hands apps and keys to (MB-106).
+    const heir = await teamHeir(db, team.id, userId);
     const owners = [...new Set([...others.filter((m) => m.role === 'owner').map((m) => m.user_id), ...(team.owner_id !== userId ? [team.owner_id] : [])])];
     plan.leaveTeams.push({ id: team.id, name: team.name, heir, others: others.length, member: true, owners });
   }
@@ -119,7 +131,7 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
   const strayTeams = outside([...published.map((p) => p.organization_id), ...keyTeams]);
   if (strayTeams.length) {
     for (const team of await rows<{ id: string; name: string; owner_id: string }>(db.from('organizations').select('id, name, owner_id').in('id', strayTeams))) {
-      if (team.owner_id !== userId) plan.leaveTeams.push({ id: team.id, name: team.name, heir: team.owner_id, others: 0, member: false, owners: [team.owner_id] });
+      if (team.owner_id !== userId) plan.leaveTeams.push({ id: team.id, name: team.name, heir: (await teamHeir(db, team.id, userId)) ?? team.owner_id, others: 0, member: false, owners: [team.owner_id] });
     }
   }
 

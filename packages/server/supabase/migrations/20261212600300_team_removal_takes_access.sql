@@ -404,6 +404,8 @@ REVOKE ALL ON FUNCTION public.team_remove_member(uuid, uuid, uuid, uuid[]) FROM 
 REVOKE ALL ON FUNCTION public.team_set_member_role(uuid, uuid, text, uuid, uuid[]) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.project_api_key_created_by() FROM public, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.team_access_plan(uuid, uuid, text, uuid) TO service_role;
+-- account-close.ts asks it, so a closing account's published apps and invitations go to the same owner.
+GRANT EXECUTE ON FUNCTION public.team_heir(uuid, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.team_remove_member(uuid, uuid, uuid, uuid[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.team_set_member_role(uuid, uuid, text, uuid, uuid[]) TO service_role;
 

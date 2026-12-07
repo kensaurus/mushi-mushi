@@ -254,7 +254,9 @@ describe('migration 20261212600300_team_removal_takes_access', () => {
     for (const fn of ['public.team_remove_member(uuid, uuid, uuid, uuid[])', 'public.team_set_member_role(uuid, uuid, text, uuid, uuid[])', 'public.team_access_plan(uuid, uuid, text, uuid)']) {
       expect([await can('anon', fn), await can('authenticated', fn), await can('service_role', fn)], fn).toEqual([false, false, true])
     }
-    expect([await can('authenticated', 'public.team_heir(uuid, uuid)'), await can('service_role', 'public.team_heir(uuid, uuid)')]).toEqual([false, false])
+    // account-close.ts asks for the heir, so the service role may; nobody else.
+    expect([await can('authenticated', 'public.team_heir(uuid, uuid)'), await can('service_role', 'public.team_heir(uuid, uuid)')]).toEqual([false, true])
+    expect(await can('authenticated', 'public.api_key_made_by(uuid, uuid, uuid)')).toBe(false)
     expect(await can('authenticated', 'public.team_access_change()')).toBe(false)
     expect(await can('authenticated', 'public.app_member_removed()')).toBe(false)
   })
@@ -284,6 +286,22 @@ describe('migration 20261212600300_team_removal_takes_access', () => {
     expect(await active()).toContain(k(1))
     expect(await rows('select id from public.project_api_keys where is_active and owner_user_id = $1', [LEAVER])).toEqual([])
     expect(await rows(`select 1 from public.audit_logs where action = 'team_member.access_removed' and organization_id = '${PERSONAL}'`)).toEqual([])
+  })
+
+  it("team_heir: the team's owner while still an owner, else the oldest other owner by when they joined", async () => {
+    const LATE = '00000000-0000-4000-8000-0000000000a3'
+    await db.exec(`
+      insert into auth.users values ('${LATE}');
+      insert into public.organization_members (organization_id, user_id, role, created_at) values
+        ('${TEAM}', '${LATE}', 'owner', '2026-06-01'), ('${TEAM}', '${OWNER2}', 'owner', '2026-03-01');
+    `)
+    const heir = async (user: string) => (await one<{ h: string | null }>('select public.team_heir($1, $2) as h', [TEAM, user])).h
+    expect(await heir(LEAVER)).toBe(OWNER)
+    // The team's owner leaving: the oldest other owner, not the one listed first.
+    expect(await heir(OWNER)).toBe(OWNER2)
+    await db.exec(`update public.organization_members set role = 'admin' where organization_id = '${TEAM}' and user_id = '${OWNER}'`)
+    // owner_id still names someone who is no longer an owner: the oldest owner instead.
+    expect(await heir(LEAVER)).toBe(OWNER2)
   })
 
   it('runs twice without harm', async () => {

@@ -89,8 +89,11 @@ beforeEach(() => {
     byok_audit_log: [{ id: 'b', actor_user_id: ME }],
     end_users: [{ id: 'person', external_user_id: ME }],
   })
+  const realRpc = db.rpc.bind(db)
   Object.assign(db as unknown as Record<string, unknown>, {
     rpc: async (fn: string, args: Record<string, unknown>) => {
+      // The heir comes from the database's team_heir (MB-106); the fake answers it the same way.
+      if (fn === 'team_heir') return realRpc(fn, args)
       log.push(`${fn} ${String(args.p_end_user_id)}`)
       return { data: {}, error: null }
     },
@@ -259,6 +262,36 @@ describe('closing', () => {
     expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
     // The report key goes to BOSS through the membership delete's trigger (MB-106, proved on Postgres).
     expect(db.table('organization_members').filter((m) => m.organization_id === OTHER).map((m) => m.user_id)).toEqual([BOSS])
+  })
+
+  it("hands the team to the same owner the database's trigger uses: the team's owner first, else the oldest other owner", async () => {
+    const LATE = 'a000000c-0000-4000-8000-000000000000'
+    db.table('organizations').push({ id: OTHER, name: 'Two owners', owner_id: BOSS })
+    // The later owner comes first in the table; the team's owner_id names BOSS.
+    db.table('organization_members').push(
+      { organization_id: OTHER, user_id: LATE, role: 'owner', created_at: '2026-06-01' },
+      { organization_id: OTHER, user_id: BOSS, role: 'owner', created_at: '2026-01-01' },
+      { organization_id: OTHER, user_id: ME, role: 'admin', created_at: '2026-02-01' },
+    )
+    db.table('projects').push({ id: THEIRS, name: 'Boss app', slug: 'boss', organization_id: OTHER, owner_id: BOSS })
+    db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
+    expect((await close()).json.data).toEqual({ closed: true })
+    expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
+    expect(db.rpcCalls.filter((c) => c.fn === 'team_heir').map((c) => c.args.p_org)).toContain(OTHER)
+  })
+
+  it('when they are the team owner_id, the oldest other owner takes the team and its published apps', async () => {
+    const LATE = 'a000000c-0000-4000-8000-000000000000'
+    db.table('organizations').push({ id: OTHER, name: 'Mine with owners', owner_id: ME })
+    db.table('organization_members').push(
+      { organization_id: OTHER, user_id: LATE, role: 'owner', created_at: '2026-06-01' },
+      { organization_id: OTHER, user_id: BOSS, role: 'owner', created_at: '2026-01-01' },
+      { organization_id: OTHER, user_id: ME, role: 'owner', created_at: '2025-12-01' },
+    )
+    db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
+    expect((await close()).json.data).toEqual({ closed: true })
+    expect(db.table('organizations').find((o) => o.id === OTHER)!.owner_id).toBe(BOSS)
+    expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
   })
 
   it('a published app or report key in a team they are not in goes to that team owner, and is not listed as a team they leave', async () => {
