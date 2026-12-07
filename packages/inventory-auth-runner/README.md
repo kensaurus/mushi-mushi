@@ -71,8 +71,9 @@ npx --yes -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh
 pnpm add -D @mushi-mushi/inventory-auth-runner
 ```
 
-The `mushi-mushi-auth` bin is exposed by the package; `npx mushi-mushi-auth refresh`
-works once it's installed.
+The package installs the `mushi-mushi-auth` command. Run it as
+`npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh`,
+installed or not.
 
 ## Use
 

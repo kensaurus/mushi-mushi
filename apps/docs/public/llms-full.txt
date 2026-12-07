@@ -335,6 +335,7 @@ The hosted server speaks Streamable HTTP at
 `https://kensaur.us/mushi-mushi/hosted-mcp/`. The server card at
 `https://kensaur.us/mushi-mushi/hosted-mcp/.well-known/mcp/server-card.json`
 lists every tool for directory scanners.
+It is also listed in Glama's directory: [Mushi Mushi on Glama](https://glama.ai/mcp/connectors/io.github.kensaurus/mushi-mushi).
 
   Run `npx mushi-mushi project create` on a brand-new machine to sign up,
   mint a project, and write `.env.local` + `.cursor/mcp.json` in one flow.
@@ -10458,11 +10459,10 @@ TEST_USER_EMAIL=user@acme.test \
 TEST_USER_PASSWORD=… \
 MUSHI_API_KEY=mushi_… \
 MUSHI_PROJECT=<project-uuid> \
-npx mushi-mushi-auth refresh
+npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh
 ```
 
-Without installing, use
-`npx --yes -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh`.
+In CI, add `--yes` after `npx` so it does not ask before installing.
 `MUSHI_API_KEY` needs the `mcp:write` scope. `MUSHI_API_ENDPOINT` is only
 for self-hosting.
 
@@ -15970,7 +15970,7 @@ your local server:
 ```bash
 export MUSHI_PLUGIN_SECRET=dev-secret
 export MUSHI_PLUGIN_URL=http://localhost:3000/mushi/webhook   # default: http://localhost:3000/webhook
-npx mushi-plugin simulate report.classified
+npx -p @mushi-mushi/plugin-sdk mushi-plugin simulate report.classified
 ```
 
 To test against Mushi Mushi itself, expose your endpoint over HTTPS (for example `ngrok http 3000`), install the plugin with that URL, then press **Test** on it under **Marketplace → Installed**. The test sends a `test.delivery` event with `data: { test: true }`, and the result shows on the **Deliveries** tab.

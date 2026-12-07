@@ -62,11 +62,10 @@ TEST_USER_EMAIL=user@acme.test \
 TEST_USER_PASSWORD=… \
 MUSHI_API_KEY=mushi_… \
 MUSHI_PROJECT=<project-uuid> \
-npx mushi-mushi-auth refresh
+npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh
 ```
 
-Without installing, use
-`npx --yes -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh`.
+In CI, add `--yes` after `npx` so it does not ask before installing.
 `MUSHI_API_KEY` needs the `mcp:write` scope. `MUSHI_API_ENDPOINT` is only
 for self-hosting.
 

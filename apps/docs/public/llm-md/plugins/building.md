@@ -92,7 +92,7 @@ your local server:
 ```bash
 export MUSHI_PLUGIN_SECRET=dev-secret
 export MUSHI_PLUGIN_URL=http://localhost:3000/mushi/webhook   # default: http://localhost:3000/webhook
-npx mushi-plugin simulate report.classified
+npx -p @mushi-mushi/plugin-sdk mushi-plugin simulate report.classified
 ```
 
 To test against Mushi Mushi itself, expose your endpoint over HTTPS (for example `ngrok http 3000`), install the plugin with that URL, then press **Test** on it under **Marketplace → Installed**. The test sends a `test.delivery` event with `data: { test: true }`, and the result shows on the **Deliveries** tab.
