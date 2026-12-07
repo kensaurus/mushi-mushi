@@ -32,7 +32,7 @@ export async function loadCursorPayerAccounts(db: SupabaseClient, projectId: str
   if (res.error) return []
   const now = Date.now()
   const out: CursorPayerAccount[] = []
-  for (const row of (res.data ?? []) as Array<Record<string, unknown>>) {
+  for (const row of (res.data ?? []) as unknown as Array<Record<string, unknown>>) {
     const id = typeof row.id === 'string' ? row.id : ''
     if (!id) continue
     const scope = keyScopeFor(
