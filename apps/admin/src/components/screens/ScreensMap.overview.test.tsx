@@ -46,8 +46,7 @@ describe('Screens overview order', () => {
   it('lists screens worst first, in groups whose counts filter the grid, with a list mode', () => {
     act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
     const map = host.querySelector('[data-testid="screens-map"]')!
-    const tileText = (name: string) => [...map.querySelectorAll('button')].filter((b) => !b.getAttribute('data-testid')?.startsWith('screens-group-')).map((b) => b.textContent ?? '')
-    const names = tileText('')
+    const names = [...map.querySelectorAll('button')].filter((b) => !b.getAttribute('data-testid')?.startsWith('screens-group-')).map((b) => b.textContent ?? '')
     const zeta = names.findIndex((t) => t.includes('Zeta'))
     const low = names.findIndex((t) => t.includes('Low'))
     const alpha = names.findIndex((t) => t.includes('Alpha'))
