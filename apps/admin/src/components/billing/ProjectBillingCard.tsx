@@ -157,7 +157,7 @@ export function ProjectBillingCard({
             </Btn>
           )}
           {project.customer?.stripe_customer_id && !isComplimentary && (
-            <Btn kind="open"
+            <Btn external kind="open"
               variant="ghost"
               onClick={onManage}
               disabled={actioning === `portal:${project.project_id}`}

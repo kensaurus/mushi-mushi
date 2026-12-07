@@ -65,7 +65,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         subtitle="Stripe couldn't charge the card on file — update payment method or ingest may stop."
         action={
           onManage ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={onManage}>
+            <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
               {actions.payment ?? 'Update payment'}
             </Btn>
           ) : null
@@ -130,7 +130,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         }
         action={
           onManage ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={onManage}>
+            <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
               {actions.manage ?? 'Manage in Stripe'}
             </Btn>
           ) : null
@@ -162,7 +162,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         subtitle={`Stripe customer exists for ${projectLabel} but default payment isn't confirmed — open Manage to verify card on file.`}
         action={
           onManage ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={onManage}>
+            <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
               {actions.manage ?? 'Open portal'}
             </Btn>
           ) : null

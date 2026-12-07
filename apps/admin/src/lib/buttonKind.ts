@@ -24,7 +24,7 @@ export type ButtonKind = 'save' | 'fix' | 'triage' | 'run' | 'send' | 'bring' | 
 export type ButtonStrength = 'main' | 'second' | 'third'
 /** A more exact icon for the same kind; `none` where the button already is an icon. */
 export type ButtonGlyph =
-  | 'check' | 'wrench' | 'flag' | 'play' | 'plane' | 'tray' | 'chevron' | 'down' | 'bin'
+  | 'check' | 'wrench' | 'flag' | 'play' | 'plane' | 'tray' | 'chevron' | 'down' | 'external' | 'bin'
   | 'refresh' | 'copy' | 'merge' | 'download' | 'plus' | 'edit' | 'stop' | 'cross' | 'undo' | 'pay' | 'key' | 'link' | 'none'
 
 interface KindSpec {

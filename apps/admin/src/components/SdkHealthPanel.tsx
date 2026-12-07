@@ -310,7 +310,7 @@ function ProblemRow({
         ) : (
           <Btn kind="open" glyph="none" size="sm" variant="ghost" href={problem.link.href} className="shrink-0 gap-1 self-start" data-testid={`sdk-health-link-${problem.id}`}>
             {problem.link.label}
-            <IconExternalLink className="h-3 w-3" aria-hidden />
+            
           </Btn>
         ))}
     </li>

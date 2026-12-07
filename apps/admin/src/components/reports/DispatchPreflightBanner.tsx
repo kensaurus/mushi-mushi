@@ -124,7 +124,7 @@ export function DispatchPreflightBanner({ preflight, projectId = null, className
                 ) : null}
               </div>
             </div>
-            <Btn
+            <Btn external={action.href.startsWith('http')}
               variant="ghost"
               size="sm"
               loading={inPlace && autofix.saving}

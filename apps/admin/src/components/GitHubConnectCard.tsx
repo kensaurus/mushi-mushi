@@ -235,7 +235,7 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
 
       {(phase.kind === 'idle' || phase.kind === 'starting' || phase.kind === 'done') && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Btn kind="send" glyph="link"
+          <Btn external kind="send" glyph="link"
             variant={connectedName && !accessMissing ? 'ghost' : 'primary'}
             size="sm"
             loading={phase.kind === 'starting'}

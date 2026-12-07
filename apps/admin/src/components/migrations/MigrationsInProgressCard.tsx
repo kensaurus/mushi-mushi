@@ -225,7 +225,7 @@ export function MigrationsInProgressCard({
                   </span>
                 </div>
               </div>
-              <Btn kind="open"
+              <Btn external kind="open"
                 size="sm"
                 variant="ghost"
                 onClick={() => {

@@ -5,6 +5,9 @@
  * or an `intent` that already names one. A button that only navigates (`to`, `href`) is `open`:
  * merging, messaging people or spending must never look like opening a page, or the reverse.
  *
+ * A Btn whose own handler calls `window.open` or sets `window.location.href` leaves Mushi, so it says
+ * `external` (the external-link icon); an `href` Btn gets the icon by itself.
+ *
  * A ConfirmDialog with `tone="danger"` names its `confirmKind`: danger is not always a delete.
  *
  * HELD: screens being rewritten in r14. Anything goes there until their branches land.
@@ -107,6 +110,8 @@ export function scanFile(source) {
     const kind = own.match(/(?:^|\s)kind="([^"]*)"/)?.[1]
     if (!/(?:^|\s)(kind|intent)=/.test(own)) plain.push(line)
     if (kind !== undefined && !KINDS.includes(kind)) wrong.push(`${line} unknown kind "${kind}"`)
+    // `_self` is a deeplink into the person's editor, not another site.
+    if (/window\.open\((?![^)]*_self)|window\.location\.href\s*=/.test(e.attrs) && !/(?:^|\s)external(?:=|\s|$)/.test(own)) wrong.push(`${line} opens another site in its handler: add \`external\``)
     if (kind && kind !== 'open' && kind !== 'quiet' && /(?:^|\s)(to|href)=/.test(own)) wrong.push(`${line} kind="${kind}" on a link: it only opens something, so kind="open"`)
   }
   const danger = elements(src, 'ConfirmDialog').filter((e) => /(?:^|\s)tone=(?:"danger"|\{[^]*?'danger')/.test(e.attrs) && !/(?:^|\s)confirmKind=/.test(ownAttrs(e.attrs))).map((e) => lineAt(src, e.start))

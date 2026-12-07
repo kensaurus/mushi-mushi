@@ -228,6 +228,12 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    */
   intent?: ActionIntent
   /**
+   * It opens another site (Stripe, GitHub, Slack, Linear), so it shows the external-link icon and nobody expects
+   * it to stay in Mushi. Default: an `href` that is not a #anchor or a mailto: link. A button that calls
+   * `window.open` or sets `window.location.href` in its own handler must say it (check:button-kinds).
+   */
+  external?: boolean
+  /**
    * What KIND of action this is (lib/buttonKind.ts, ADR 0130): its hue, icon and press motion.
    * `variant` then only says how strong it is: primary = filled, ghost = tinted, link = words.
    * Required on every new Btn (check:button-kinds).
@@ -377,6 +383,7 @@ export function Btn({
   intent,
   kind: kindProp,
   glyph,
+  external: externalProp,
   size = 'md',
   children,
   className = '',
@@ -393,6 +400,7 @@ export function Btn({
   const sentenceLink = kind === 'open' && variant === 'linkAccent'
   // On every Btn, kind or not: a test asks for "the one main button" by this, not by a colour class.
   const strength = strengthOf(variant, kind)
+  const external = externalProp ?? (!!href && !/^(#|mailto:)/.test(href))
   const isDisabled = disabled || loading
 
   let classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`
@@ -406,13 +414,14 @@ export function Btn({
     const spec = BUTTON_KINDS[kind]
     const name = glyph ?? spec.glyph
     const px = size === 'md' ? 14 : 12
-    const icon = leadingIcon || (name === 'none' ? null : <ButtonGlyphIcon name={name} size={px} />)
+    // An external link shows the external-link icon after its words, in place of the chevron.
+    const icon = leadingIcon || (name === 'none' || (external && !spec.cell) ? null : <ButtonGlyphIcon name={name} size={px} />)
     // A tinted button's cell runs its full height at the left edge. A filled button's cell is inset, so
     // the button keeps its outline on a white page. A words-only button gets a round seal: a square one
     // with a check looked like a ticked checkbox.
     const cell = spec.cell && icon != null && !(kind === 'bring' && strength === 'third')
     const flush = cell && strength !== 'third'
-    const trailing = !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
+    const trailing = !external && !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
     const mark = loading ? <BtnSpinner size={size} /> : icon
     const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : kind === 'bring' && strength === 'third' ? 'px-1.5!' : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
     classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${KIND_TOUCH} ${spec.box[strength]} ${pad} ${className}`
@@ -431,6 +440,7 @@ export function Btn({
           <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span>
         )}
         {children}
+        {external && !loading && !hasArrow(children) ? <span data-button-glyph="" aria-hidden="true" className="grid place-items-center"><ButtonGlyphIcon name="external" size={px} /></span> : null}
         {trailing && !loading && !hasArrow(children) ? <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span> : null}
       </>
     )

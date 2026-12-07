@@ -32,6 +32,13 @@ test('a link only opens something, and a kind must exist', () => {
   assert.deepEqual(scanFile('<Btn kind="open" to="/fixes">Open fixes</Btn>').wrong, [])
 })
 
+test('a handler that opens another site says external', () => {
+  assert.equal(scanFile('<Btn kind="open" onClick={() => window.open(url)}>Open guide</Btn>').wrong.length, 1)
+  assert.deepEqual(scanFile('<Btn kind="open" external onClick={() => window.open(url)}>Open guide</Btn>').wrong, [])
+  assert.deepEqual(scanFile('<Btn kind="open" href="https://stripe.com">Portal</Btn>').wrong, [])
+  assert.deepEqual(scanFile("<Btn kind=\"open\" onClick={() => window.open(url, '_self')}>Open again</Btn>").wrong, [])
+})
+
 test('a danger dialog names its confirmKind', () => {
   assert.deepEqual(scanFile('<ConfirmDialog tone="danger" confirmLabel="Retry 7" />').danger, [1])
   assert.deepEqual(scanFile("<ConfirmDialog tone={bad ? 'danger' : 'default'} />").danger, [1])

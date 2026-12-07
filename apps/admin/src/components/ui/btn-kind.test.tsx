@@ -62,6 +62,17 @@ describe('Btn kind', () => {
     expect(cls(<Btn kind="quiet" variant="link">Cancel</Btn>).join(' ')).not.toContain('forced-colors:border')
   })
 
+  it('shows the external-link icon after the words when it opens another site', () => {
+    const icons = (ui: ReactNode) => show(ui).querySelectorAll('svg').length
+    const link = show(<Btn kind="open" href="https://billing.example.test/portal">Manage in Stripe</Btn>)
+    expect(link.querySelectorAll('svg')).toHaveLength(1)
+    expect(link.querySelector('a')!.lastElementChild!.tagName).toBe('SPAN')
+    expect(icons(<Btn kind="open" href="#dns">Show DNS records</Btn>)).toBe(0)
+    expect(icons(<Btn kind="open" external>Open Stripe</Btn>)).toBe(1)
+    expect(icons(<Btn kind="send" external>Add to Slack</Btn>)).toBe(2)
+    expect(icons(<Btn kind="open" external>Open ↗</Btn>)).toBe(0)
+  })
+
   it('a filled Open is an outline, not a fill', () => {
     const link = show(<MemoryRouter><Btn kind="open" to="/fixes">Open fixes</Btn></MemoryRouter>).querySelector('a')!
     expect(link.className).toContain('inset-ring-2')

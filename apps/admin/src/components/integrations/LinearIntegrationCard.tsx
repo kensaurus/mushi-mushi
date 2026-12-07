@@ -211,7 +211,7 @@ export function LinearIntegrationCard({
 
           {/* Not repeated when the status line already offers it. */}
           {linearConnected && connectionAction?.label !== 'Reconnect' && (
-          <Btn kind="send" glyph="link"
+          <Btn external kind="send" glyph="link"
             type="button"
             variant="ghost"
             size="sm"

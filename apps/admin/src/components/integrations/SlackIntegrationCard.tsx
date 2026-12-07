@@ -344,7 +344,7 @@ export function SlackIntegrationCard({
             </Btn>
           )}
           {connectionAction?.label !== 'Add to Slack' && !installUnavailable && (
-          <Btn kind="send" glyph="link"
+          <Btn external kind="send" glyph="link"
             type="button"
             variant={slackConfigured ? 'ghost' : 'accent'}
             size="sm"
@@ -416,7 +416,7 @@ export function SlackIntegrationCard({
                   {/* Scope errors are fixed by re-auth; auth/token errors too */}
                   {(channelErrorCode === 'missing_scope' ||
                     ['invalid_auth', 'not_authed', 'account_inactive', 'token_revoked'].includes(channelErrorCode ?? '')) && (
-                    <Btn kind="send" glyph="link"
+                    <Btn external kind="send" glyph="link"
                       type="button"
                       variant="ghost"
                       size="sm"

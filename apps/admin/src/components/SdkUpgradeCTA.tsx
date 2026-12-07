@@ -49,7 +49,7 @@ function UpgradePrButton({
     return (
       <span className="inline-flex items-center gap-1">
         <Btn kind="open" glyph="none" size="sm" variant="ghost" href={state.prUrl} className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}>
-          <IconExternalLink className="h-3.5 w-3.5" aria-hidden />
+          
           <span className={compact ? 'text-xs' : undefined}>View PR</span>
         </Btn>
         <Btn kind="bring" glyph="refresh"

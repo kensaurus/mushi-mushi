@@ -229,7 +229,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 className="gap-2"
                 href={state.prUrl}
               >
-                <IconExternalLink className="h-3.5 w-3.5" aria-hidden />
+                
                 View PR {prNumberFrom(state.prUrl) ?? ''}
               </Btn>
             ) : null}
