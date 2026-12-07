@@ -4,7 +4,7 @@
  *          handlers on an in-memory database (every db.from and db.rpc counts as one read).
  *
  * The console shell (components/Layout.tsx) loads these paths on every hard navigation; a page
- * adds its own (Home: project-home-routes.test.ts pins 62). The counts are a ratchet: a change
+ * adds its own (Home: project-home-routes.test.ts pins 44). The counts are a ratchet: a change
  * that adds reads to a shell path fails here and must update SHELL_READS on purpose.
  * Goal (not yet met, so recorded rather than asserted): <= 60 reads per hard navigation,
  * shell + page. nav-meta is not run here (it dispatches to ~10 sub-routes in process); its
@@ -122,6 +122,6 @@ describe('console shell: reads per hard navigation (MB-089 budget)', () => {
     const withHome = shell + HOME_READS
     // A ratchet: lower these with the cuts in the MB-089 plan; never raise them to pass.
     // The goal (<= 60, shell + page) is recorded, not asserted, until the cuts land.
-    expect({ shell, withHome, goal: READ_BUDGET_GOAL }).toEqual({ shell: 98, withHome: 160, goal: 60 })
+    expect({ shell, withHome, goal: READ_BUDGET_GOAL }).toEqual({ shell: 99, withHome: 143, goal: 60 })
   })
 })

@@ -160,6 +160,8 @@ function setup(opts: {
   /** Replace the pipeline read (e.g. a slow or hanging one). */
   readPipeline?: (...args: unknown[]) => Promise<unknown>
   sectionMs?: number
+  /** MB-089: the series row cap; 1 forces every window count back to its head count. */
+  seriesRowCap?: number
   /** ADR 0128: the starting_point flag for this app, and the goal steps' signal read. */
   startingPointOn?: boolean
   goalSignals?: (...args: unknown[]) => Promise<unknown>
@@ -189,6 +191,7 @@ function setup(opts: {
     // The mocked pipeline.ts above.
     readPipeline: (opts.readPipeline ?? routes.defaultProjectHomeDeps.readPipeline) as never,
     ...(opts.sectionMs ? { sectionMs: opts.sectionMs } : {}),
+    ...(opts.seriesRowCap ? { seriesRowCap: opts.seriesRowCap } : {}),
     resolveFirecrawl: (async () => state.firecrawl) as never,
     captureThumbnail: (async (_db: unknown, _id: string, url: string) => {
       state.captures.push(url)
@@ -608,14 +611,38 @@ describe('GET /home: the 10 s memo', () => {
   })
 })
 
-// MB-089 budget: one Home load on this seed costs 62 PostgREST reads (every db.from and rpc;
-// reports 20, fix_attempts 8, projects 5, byok_keys 4, ...). The pipeline read and the access RPC
+// MB-089 budget: one Home load on this seed costs 44 PostgREST reads (every db.from and rpc;
+// 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
 // are mocked here, so a live load costs more. A repeat inside the 10 s memo costs 1 (the access
 // check's project row). The number lives in scripts/console-read-budget.json (HOME_READS);
 // apps/admin/src/lib/realtimeBudget.test.ts multiplies reloads by it: keep HOME_READS_PER_LOAD
 // there equal. A section that adds reads must update both.
+// MB-089: counts inside the 14-day window come from the series rows; a capped series falls back
+// to the head counts. Both paths must give Home the same answer.
+describe('GET /home: window counts from the series rows', () => {
+  it('the series path and the head-count path give the same numbers', async () => {
+    const fromSeries = (await setup().app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    const fromCounts = (await setup({ seriesRowCap: 1 }).app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    // The whole answer (errors, waiting, week, activity) except the sparklines, which a capped series
+    // drops by design (the cap of 1 here).
+    const noDaily = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'daily' ? undefined : x)))
+    expect(noDaily(fromSeries)).toEqual(noDaily(fromCounts))
+    expect(JSON.stringify(fromSeries)).toContain('daily')
+  })
+
+  it('the head-count fallback reads more: the series saves the window counts', async () => {
+    const reads = async (cap?: number) => {
+      const { app, db } = setup(cap ? { seriesRowCap: cap } : {})
+      const from = vi.spyOn(db, 'from')
+      await app.call('GET', '/v1/admin/projects/:id/home')
+      return from.mock.calls.length
+    }
+    expect(await reads(1)).toBeGreaterThan((await reads()) + 15)
+  })
+})
+
 describe('GET /home: reads per load (budget)', () => {
-  it('one load costs HOME_READS (62) reads on the seed; a repeat inside 10 s costs 1', async () => {
+  it('one load costs HOME_READS (44) reads on the seed; a repeat inside 10 s costs 1', async () => {
     const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')
     const { app, db } = setup()
     const from = vi.spyOn(db, 'from')

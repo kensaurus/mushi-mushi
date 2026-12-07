@@ -170,6 +170,8 @@ export interface ProjectHomeDeps {
   fixQueueCounts?: (db: Db, projectId: string, now: Date) => Promise<FixQueue['counts']>
   /** The deadline for the reads behind a dependency (pipeline, Firecrawl key, workers, health checks). Default 12 s. */
   sectionMs?: number
+  /** Rows a 14-day series or open-bugs read may return before Home falls back to head counts (tests). */
+  seriesRowCap?: number
   /** The account's A1-A3 activation steps (activation-steps.ts); the default reads them for the app's organization. */
   activationSteps?: typeof loadActivationSteps
   /** Is ring flag `starting_point` on for this app (ADR 0128)? The default reads rollout.ts. */
@@ -281,6 +283,7 @@ export async function readProjectHome(
   const id = project.id
   const now = deps.now()
   const depMs = deps.sectionMs ?? SECTION_MS
+  const rowCap = deps.seriesRowCap ?? WEEK_SERIES_ROW_CAP
   const iso = (msAgo: number) => new Date(now.getTime() - msAgo).toISOString()
   // The report list's calendar windows (UTC midnight), so `/reports?days=N` shows the same count.
   const todayStart = reportWindowStartIso(1, now)
@@ -307,6 +310,46 @@ export async function readProjectHome(
   // uses, so no section waits behind another section's slow read.
 
   // Reads several sections share.
+  // MB-089: the last 14 days of bug reports, shipped fixes and visits, read once. The week's
+  // sparklines draw from these rows, and every count inside the window (today, yesterday, this
+  // week, the week before, critical) is counted from them when the read was not capped, so it
+  // stays exact. A capped or failed read falls back to the head count it replaces.
+  const seriesP = Promise.all([
+    rows<{ created_at: string; severity: string | null }>(
+      'reports series',
+      db.from('reports').select('created_at, severity').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(rowCap),
+    ).catch(() => null),
+    rows<{ merged_at: string | null }>(
+      'merged series',
+      db.from('fix_attempts').select('merged_at:shipped_at').eq('project_id', id).gte('shipped_at', priorStart).order('shipped_at', { ascending: true }).limit(rowCap),
+    ).catch(() => null),
+    rows<{ started_at: string | null }>(
+      'sessions series',
+      db.from('end_user_sessions').select('started_at').eq('project_id', id).gte('started_at', priorStart).order('started_at', { ascending: true }).limit(rowCap),
+    ).catch(() => null),
+  ])
+  const uncapped = <T,>(list: T[] | null) => (list && list.length < rowCap ? list : null)
+  const inWindow = (at: string | null | undefined, start: string, end?: string) => {
+    const t = at ? Date.parse(at) : NaN
+    return Number.isFinite(t) && t >= Date.parse(start) && (end === undefined || t < Date.parse(end))
+  }
+  /** Bug reports in [start, end), critical only when asked: from the series rows, else a head count. */
+  const reportsIn = async (what: string, start: string, end?: string, critical = false): Promise<number> => {
+    const list = uncapped((await seriesP)[0])
+    if (list) return list.filter((r) => inWindow(r.created_at, start, end) && (!critical || r.severity === 'critical')).length
+    let q = reportCount().gte('created_at', start)
+    if (end !== undefined) q = q.lt('created_at', end)
+    if (critical) q = q.eq('severity', 'critical')
+    return count(what, q)
+  }
+  /** Fixes shipped in [start, end): from the series rows, else a head count. */
+  const mergedIn = async (what: string, start: string, end?: string): Promise<number> => {
+    const list = uncapped((await seriesP)[1])
+    if (list) return list.filter((r) => inWindow(r.merged_at, start, end)).length
+    let q = mergedCount().gte('shipped_at', start)
+    if (end !== undefined) q = q.lt('shipped_at', end)
+    return count(what, q)
+  }
   // J7: its own read, so Home still loads if the column is not there yet (code before migration).
   const noLiveSiteP = db.from('projects').select('no_live_site').eq('id', id).maybeSingle().then(
     (r) => !r.error && (r.data as { no_live_site?: boolean } | null)?.no_live_site === true,
@@ -452,9 +495,9 @@ export async function readProjectHome(
           .or(combineOrGroups([NOT_SAMPLE, ...(userOnly.kind === 'or' ? userOnly.groups : [])]) ?? NOT_SAMPLE)
           .gte('created_at', todayStart)
       const [todayCount, yesterdayCount, criticalToday, ever, latest, fromUsersToday, keys] = await Promise.all([
-        count('reports today', reportCount().gte('created_at', todayStart)),
-        count('reports yesterday', reportCount().gte('created_at', yesterdayStart).lt('created_at', todayStart)),
-        count('critical today', reportCount().gte('created_at', todayStart).eq('severity', 'critical')),
+        reportsIn('reports today', todayStart),
+        reportsIn('reports yesterday', yesterdayStart, todayStart),
+        reportsIn('critical today', todayStart, undefined, true),
         count('reports ever', reportCount()),
         one<{ created_at: string }>('latest report', db.from('reports').select('created_at').eq('project_id', id).or(NOT_SAMPLE).order('created_at', { ascending: false }).limit(1).maybeSingle()),
         // A failed count only drops the "where from" note, never the tile
@@ -521,6 +564,16 @@ export async function readProjectHome(
   const waitingP = timed('waiting', settle(
     (async () => {
       // THE open bugs (_shared/open-bugs.ts): the Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
+      // MB-089: one read of the open bugs' severities, tallied exactly as the five head counts did
+      // (an exact severity match; unrated = no severity). Over the cap, the head counts run instead.
+      const openRows = await rows<{ severity: string | null }>(
+        'open bugs',
+        openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { columns: 'severity' }).limit(rowCap),
+      ).catch(() => null)
+      if (openRows && openRows.length < rowCap) {
+        const n = (s: string | null) => openRows.filter((r) => r.severity === s).length
+        return waitingBySeverity({ critical: n('critical'), high: n('high'), medium: n('medium'), low: n('low'), unrated: n(null) } satisfies Record<SeverityKey, number>)
+      }
       const open = () => openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
       const sev = (s: string) => count(`open ${s}`, open().eq('severity', s))
       const [critical, high, medium, low, unrated] = await Promise.all([
@@ -538,39 +591,32 @@ export async function readProjectHome(
   const weekP = timed('week', settle(
     (async () => {
       const sessions = () => db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', id)
-      // The sparkline beside each row: the same rows per UTC day. Read
-      // apart from the counts (which stay exact), so a failed or capped read
-      // only drops that row's sparkline, never the section.
-      const capped = <T,>(list: T[] | null) => (list && list.length < WEEK_SERIES_ROW_CAP ? list : null)
-      const seriesP = Promise.all([
-        rows<{ created_at: string; severity: string | null }>(
-          'reports series',
-          db.from('reports').select('created_at, severity').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
-        ).catch(() => null),
-        rows<{ merged_at: string | null }>(
-          'merged series',
-          db.from('fix_attempts').select('merged_at:shipped_at').eq('project_id', id).gte('shipped_at', priorStart).order('shipped_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
-        ).catch(() => null),
-        rows<{ started_at: string | null }>(
-          'sessions series',
-          db.from('end_user_sessions').select('started_at').eq('project_id', id).gte('started_at', priorStart).order('started_at', { ascending: true }).limit(WEEK_SERIES_ROW_CAP),
-        ).catch(() => null),
-      ])
+      // Visits in [start, end) from the shared series rows (MB-089), else a head count; a missing
+      // table (the SDK session tracker is optional) reads as null and hides the row.
+      const sessionsIn = async (what: string, start: string, end?: string): Promise<number | null> => {
+        const list = uncapped((await seriesP)[2])
+        if (list) return list.filter((r) => inWindow(r.started_at, start, end)).length
+        let q = sessions().gte('started_at', start)
+        if (end !== undefined) q = q.lt('started_at', end)
+        return count(what, q).catch(() => null)
+      }
+      // The sparkline beside each row: the same rows per UTC day (the shared series read above).
+      // A failed or capped read only drops that row's sparkline, never the section.
       const [r0, r1, c0, c1, m0, m1, s0, s1] = await Promise.all([
-        count('reports 7d', reportCount().gte('created_at', weekStart)),
-        count('reports prior 7d', reportCount().gte('created_at', priorStart).lt('created_at', weekStart)),
-        count('critical 7d', reportCount().eq('severity', 'critical').gte('created_at', weekStart)),
-        count('critical prior 7d', reportCount().eq('severity', 'critical').gte('created_at', priorStart).lt('created_at', weekStart)),
-        count('merged 7d', mergedCount().gte('shipped_at', weekStart)),
-        count('merged prior 7d', mergedCount().gte('shipped_at', priorStart).lt('shipped_at', weekStart)),
+        reportsIn('reports 7d', weekStart),
+        reportsIn('reports prior 7d', priorStart, weekStart),
+        reportsIn('critical 7d', weekStart, undefined, true),
+        reportsIn('critical prior 7d', priorStart, weekStart, true),
+        mergedIn('merged 7d', weekStart),
+        mergedIn('merged prior 7d', priorStart, weekStart),
         // Visits are optional (the SDK session tracker); no table or no rows hides the row.
-        count('sessions 7d', sessions().gte('started_at', weekStart)).catch(() => null),
-        count('sessions prior 7d', sessions().gte('started_at', priorStart).lt('started_at', weekStart)).catch(() => null),
+        sessionsIn('sessions 7d', weekStart),
+        sessionsIn('sessions prior 7d', priorStart, weekStart),
       ])
       const [reportRows, mergedRows, sessionRows] = await seriesP
-      const reportSeries = capped(reportRows)
-      const mergedSeries = capped(mergedRows)
-      const sessionSeries = capped(sessionRows)
+      const reportSeries = uncapped(reportRows)
+      const mergedSeries = uncapped(mergedRows)
+      const sessionSeries = uncapped(sessionRows)
       return buildWeek({
         reports: [r0, r1],
         critical: [c0, c1],
@@ -588,10 +634,10 @@ export async function readProjectHome(
   const activityP = timed('activity', settle(
     (async () => {
       const [reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, versionsWeek, deploy] = await Promise.all([
-        count('reports today', reportCount().gte('created_at', todayStart)),
-        count('reports week', reportCount().gte('created_at', weekStart)),
-        count('merged today', mergedCount().gte('shipped_at', todayStart)),
-        count('merged week', mergedCount().gte('shipped_at', weekStart)),
+        reportsIn('reports today', todayStart),
+        reportsIn('reports week', weekStart),
+        mergedIn('merged today', todayStart),
+        mergedIn('merged week', weekStart),
         // One per pull request: a combined fix's children share its PR (ADR 0111).
         count('prs week', mergedCount().not('pr_url', 'is', null).is('combined_into', null).gte('created_at', weekStart)),
         // A row is one deploy check, not one deploy: count the versions the checks saw.

@@ -5,7 +5,8 @@
  *
  * Reloads per minute come from simulatedReloads (the same debounce and maxWait as
  * useRealtimeReload). Queries per reload come from the server pin in
- * packages/server/src/__tests__/project-home-routes.test.ts ("reads per load"): 62 on its seed,
+ * packages/server/src/__tests__/project-home-routes.test.ts ("reads per load"): 44 on its seed
+ * (62 before MB-089 counted the 14-day window from one series read),
  * with the pipeline and access reads mocked, so live costs are higher. These are attended-tab
  * numbers: the idle gate (lib/userIdle.ts) cuts an unattended tab to one reload per 5 minutes.
  */
@@ -18,7 +19,9 @@ import { simulatedReloads } from './realtime'
 import { HOME_RELOAD_TABLES, HOME_RELOAD_TIMING } from './homeRealtime'
 
 /** Keep equal to the server pin (project-home-routes.test.ts, "reads per load"). */
-const HOME_READS_PER_LOAD = 62
+const HOME_READS_PER_LOAD = 44
+/** One Home load before MB-089 (the "before" figures below). */
+const HOME_READS_BEFORE = 62
 /** Home before MB-089: the same timing, and fix_events too. */
 const HOME_TABLES_BEFORE = ['reports', 'fix_attempts', 'fix_events', 'fix_dispatch_jobs'] as const
 
@@ -52,7 +55,7 @@ describe('Home request budget (an attended tab, one app)', () => {
     const after = reloadsPerMinute(events, HOME_RELOAD_TABLES)
     expect(before).toBe(3)
     expect(after).toBe(0)
-    expect(before * HOME_READS_PER_LOAD).toBe(186)
+    expect(before * HOME_READS_BEFORE).toBe(186)
     expect(after * HOME_READS_PER_LOAD).toBeLessThanOrEqual(30)
   })
 
@@ -60,6 +63,8 @@ describe('Home request budget (an attended tab, one app)', () => {
     const events = busyMinute(30_000)
     expect(reloadsPerMinute(events, HOME_TABLES_BEFORE)).toBe(3)
     expect(reloadsPerMinute(events, HOME_RELOAD_TABLES)).toBe(1)
+    // 186 reads a minute before; 44 now (one reload of the cheaper Home).
+    expect(reloadsPerMinute(events, HOME_RELOAD_TABLES) * HOME_READS_PER_LOAD).toBe(44)
   })
 
   it('Home no longer listens to fix_events', () => {

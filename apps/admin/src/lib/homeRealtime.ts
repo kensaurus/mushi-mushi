@@ -5,7 +5,7 @@
  *
  * Only this app's rows that carry a status: a new or changed report, a fix attempt, a dispatch
  * job. Not fix_events: a busy pipeline appends one every few seconds and none of them changes
- * Home until its attempt's status moves. One /home read is 62+ PostgREST reads, so at most one
+ * Home until its attempt's status moves. One /home read is 44+ PostgREST reads, so at most one
  * reload per 5 s after the last change and one per 15 s while changes keep coming.
  */
 
