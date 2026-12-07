@@ -1,13 +1,28 @@
 /**
  * FILE: apps/admin/src/lib/mushi-self.test.ts
- * PURPOSE: The console dogfoods the Mushi web SDK. These tests pin the three
- *          things that decide whether it reports anything once deployed:
- *            - the SDK import is one Vite can bundle (no `@vite-ignore`,
- *              which left a bare `import("@mushi-mushi/web")` in the
- *              production chunk that every browser rejects);
- *            - init labels console analytics with the 'console' surface and
- *              shows the bug launcher on the page (hidden only for a modal);
- *            - it stays a no-op when the self-project env vars are absent.
+ * PURPOSE: Verify the admin console's self-reporting SDK initialization and
+ *          page-level bug launcher behavior.
+ *
+ * OVERVIEW:
+ * - Pins the Vite-compatible SDK import and disabled configuration behavior.
+ * - Verifies console analytics metadata and modal-aware launcher visibility.
+ * - Covers mounted dialogs, hidden ancestors, native dialogs, and transitions.
+ *
+ * DEPENDENCIES:
+ * - Vitest and jsdom provide module mocks, DOM APIs, and async assertions.
+ * - `mushi-self.ts` and `consoleDialogLauncher.ts` provide the tested behavior.
+ *
+ * USAGE:
+ * - Runs through the `@mushi-mushi/admin` Vitest suite.
+ * - Mocks `@mushi-mushi/web` so assertions observe SDK calls without ingest.
+ *
+ * TECHNICAL DETAILS:
+ * - Fresh module imports reset singleton initialization between test cases.
+ * - Mutation and transition checks assert launcher hide/show synchronization.
+ *
+ * NOTES:
+ * - Tests must clean up DOM nodes and the document modal marker.
+ * - Environment values are synthetic and never reach an external service.
  */
 
 import { readFileSync } from 'node:fs'
@@ -150,13 +165,40 @@ describe('mushi-self', () => {
       await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalledTimes(2))
       expect(document.querySelector(CONSOLE_MODAL_SELECTOR)).toBeNull()
 
+      // A visibility transition can finish after the class mutation that
+      // starts it. No later DOM mutation occurs when computed visibility flips.
+      wrap.hidden = false
+      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalledTimes(3))
+      const originalGetComputedStyle = window.getComputedStyle
+      let transitionVisible = true
+      const styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+        if (element === wrap) {
+          return {
+            display: 'block',
+            visibility: transitionVisible ? 'visible' : 'hidden',
+          } as CSSStyleDeclaration
+        }
+        return originalGetComputedStyle(element)
+      })
+      wrap.classList.add('closing')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(web.instance.show).toHaveBeenCalledTimes(2)
+      transitionVisible = false
+      const transitionEnd = new Event('transitionend', { bubbles: true })
+      Object.defineProperty(transitionEnd, 'propertyName', { value: 'visibility' })
+      wrap.dispatchEvent(transitionEnd)
+      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalledTimes(3))
+      expect(document.querySelector(CONSOLE_MODAL_SELECTOR)).toBeNull()
+      styleSpy.mockRestore()
+      wrap.hidden = true
+
       document.body.appendChild(native)
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(web.instance.hide).toHaveBeenCalledTimes(2)
+      expect(web.instance.hide).toHaveBeenCalledTimes(3)
       native.open = true
-      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalledTimes(3))
+      await vi.waitFor(() => expect(web.instance.hide).toHaveBeenCalledTimes(4))
       native.open = false
-      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalledTimes(3))
+      await vi.waitFor(() => expect(web.instance.show).toHaveBeenCalledTimes(4))
       expect(native.isConnected).toBe(true)
       expect(native.getAttribute('aria-modal')).toBe('true')
       expect(document.querySelector(CONSOLE_MODAL_SELECTOR)).toBeNull()
