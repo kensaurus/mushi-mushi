@@ -10,7 +10,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ScreensDownload } from './ScreensDownload'
+import { NOTHING_TO_DOWNLOAD, ScreensDownload } from './ScreensDownload'
 
 let host: HTMLDivElement
 let root: Root
@@ -51,5 +51,16 @@ describe('Screens download', () => {
       off.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
     })
     expect(onDownload).toHaveBeenCalledTimes(1)
+  })
+
+  // R4 run 3: a disabled Download gave no reason. The line beside it says why, and the button points to it.
+  it('says why it is off when there is nothing to save', () => {
+    act(() => root.render(createElement(ScreensDownload, { label: 'Download all', busy: null, disabled: true, onDownload: () => {} })))
+    const line = host.querySelector('[data-testid="screens-download-line"]')!
+    expect(line.textContent).toBe(NOTHING_TO_DOWNLOAD)
+    const off = host.querySelector('button')!
+    expect(off.getAttribute('aria-describedby')).toBe(line.id)
+    act(() => root.render(createElement(ScreensDownload, { label, busy: null, disabled: false, onDownload: () => {} })))
+    expect(host.querySelector('[data-testid="screens-download-line"]')!.textContent).toBe(label)
   })
 })
