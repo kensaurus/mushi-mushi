@@ -110,6 +110,7 @@ export function useConfirmedDispatch(input: {
         onChange={(e) => setInstructions(e.currentTarget.value)}
         placeholder="For example: keep the public API, add a test"
         data-testid="dispatch-instructions"
+        data-autofocus
       />
       <WordsCount text={instructions}>The agent reads it with the report. It cannot change what the agent may touch.</WordsCount>
       <WhoPaysField who={who} />

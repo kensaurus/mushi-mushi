@@ -237,6 +237,7 @@ export function AgentVerdictChoices({
               placeholder="For example: pin version 0.0.86, and put the test in tests/config.test.ts."
               className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               data-testid="fixes-queue-answer-text"
+              data-autofocus
             />
             <WordsCount text={answer}>The agent reads it as your decision for this fix. It never widens what the agent may touch.</WordsCount>
             <WhoPaysField who={who} />

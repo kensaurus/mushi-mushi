@@ -266,6 +266,7 @@ function WhatToChange({ id, text, setText }: { id: string; text: string; setText
         placeholder="For example: keep the Playwright server, pinned to 0.0.86 with its arguments. Remove only Bash(*). No new guard script."
         className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         data-testid="fix-ask-for-changes-text"
+        data-autofocus
       />
       <WordsCount text={text}>The agent reads it as your decision for this fix. It never widens what the agent may touch.</WordsCount>
     </>

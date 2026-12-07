@@ -104,7 +104,10 @@ export function Modal({
       'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href]',
     )
     const primary = panel?.querySelector<HTMLElement>('[data-primary]:not([disabled])')
-    ;(primary ?? focusable?.[0] ?? panel)?.focus()
+    // A dialog whose first job is typing marks that field: it starts there, never on the close
+    // button, where Enter would close it.
+    const preferred = panel?.querySelector<HTMLElement>('[data-autofocus]:not([disabled])')
+    ;(preferred ?? primary ?? focusable?.[0] ?? panel)?.focus()
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissible) {
