@@ -67,6 +67,8 @@ export interface DecideInput {
   ci: OwnCi
   /** A review follow-up or CI-repair agent is queued or running on this PR. */
   repairActive: boolean
+  /** A person's "Ask for changes" is being worked on (person-changes.ts askIsActive): nothing closes or queues the PR. */
+  askActive?: boolean
   /** Pull requests this report has had, this one included. */
   prAttempts: number
   now: Date
@@ -115,6 +117,7 @@ export function decideFix(input: DecideInput): Decision {
   const { pr, review, now } = input
   if (pr.merged) return { do: 'synced', reason: 'Merged on GitHub.' }
   if (!pr.open) return { do: 'synced', reason: 'Closed on GitHub.' }
+  if (input.askActive) return { do: 'wait', reason: 'A person asked for changes, and an agent is making them.' }
   if (input.report.closed) return { do: 'close_superseded', reason: 'The report is already closed, so this pull request is no longer needed.' }
   if (input.superseded) return { do: 'close_superseded', reason: 'Another open pull request for the same report is further along.' }
 
