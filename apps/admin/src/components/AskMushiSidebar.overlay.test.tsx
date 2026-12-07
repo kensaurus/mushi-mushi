@@ -124,5 +124,11 @@ describe('Ask Mushi drawer', () => {
     // Shots 2026-12-06: a glow behind the empty state and tinted suggestion buttons were left.
     expect(css).not.toMatch(/radial-gradient/)
     expect(css).not.toMatch(/\.ask-mushi-scroll button\s*\{/)
+    // MB-015: it forced every form control in the console dark; the theme sets color-scheme on <html>.
+    expect(css).not.toMatch(/color-scheme/)
+    const base = readFileSync(join(__dirname, '../styles/base-and-density.css'), 'utf8')
+    expect(base).toMatch(/html\s*\{\s*color-scheme:\s*dark;\s*\}/)
+    expect(base).toMatch(/html\[data-theme="light"\]\s*\{\s*color-scheme:\s*light;\s*\}/)
+    expect(base).not.toMatch(/\]\s*(select|input|textarea)[^{]*\{\s*color-scheme/)
   })
 })
