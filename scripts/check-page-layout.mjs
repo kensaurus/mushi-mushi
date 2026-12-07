@@ -97,6 +97,13 @@ const FAKE_JWT = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: FAKE_USER.id
 const LAST_APP = '00000000-0000-4000-8000-0000000000bb'
 const FAKE_SESSION = { access_token: FAKE_JWT, token_type: 'bearer', expires_in: 31536000, expires_at: 4102444800, refresh_token: 'fixture', user: FAKE_USER }
 
+/**
+ * Answer orders a first load is run in besides the plain one, each a fixed shuffle: a page must not
+ * ask for the same thing twice because one answer came back late (2026-12-07: a link to an app the
+ * browser had not stored loaded its page twice when the project list was slow).
+ */
+const LATE_ANSWERS = [1, 2]
+
 /** App time a request takes, the same for every one: longer than the shell batch's 25 ms window. */
 const ROUND_TRIP_MS = 50
 /** A first load is over after this much app time with nothing asked for. */
@@ -110,15 +117,23 @@ const MAX_LOAD_MS = 30_000
  * split the shell's batched reads. Each step lets the page finish its work, moves the clock one round trip,
  * then answers what was asked for, in order.
  */
-async function appClock(ctx) {
+async function appClock(ctx, shuffle = 0) {
   // A realtime socket that opens and says nothing: never the live one, and no reload when it drops.
   await ctx.routeWebSocket(/.*/, () => {})
   await ctx.clock.install({ time: new Date('2026-12-07T06:00:00Z') })
   const waiting = []
+  let round = 0
+  let seed = shuffle
+  // Up to 40 round trips (2 s) late, the same on every run.
+  const late = () => {
+    if (!shuffle) return 0
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return Math.floor((seed / 2147483648) * 40)
+  }
   const done = async (req) => { await (await req.response())?.finished() }
   return {
     /** Hold a request until its round trip is over; `answer` then fulfils or continues it. */
-    hold: (req, answer) => new Promise((resolve) => waiting.push(async () => { resolve(); await answer(); await done(req).catch(() => null) })),
+    hold: (req, answer) => new Promise((resolve) => waiting.push({ due: round + late(), go: async () => { resolve(); await answer(); await done(req).catch(() => null) } })),
     start: (page) => page.clock.pauseAt(new Date('2026-12-07T06:00:01Z')),
     /** Run the page for `ms` of app time with nothing asked for; false when it never gets there. */
     async run(page, ms) {
@@ -130,7 +145,11 @@ async function appClock(ctx) {
         await page.clock.runFor(ROUND_TRIP_MS)
         await idle()
         quiet = waiting.length ? 0 : quiet + ROUND_TRIP_MS
-        for (const answer of waiting.splice(0)) await answer()
+        round += 1
+        for (const w of waiting.filter((x) => x.due < round)) {
+          waiting.splice(waiting.indexOf(w), 1)
+          await w.go()
+        }
       }
       return true
     },
@@ -138,9 +157,9 @@ async function appClock(ctx) {
 }
 
 /** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
-async function measure(browser, base, route, fixture, shell, shots = null) {
+async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
-  const clock = await appClock(ctx)
+  const clock = await appClock(ctx, shuffle)
   await ctx.addInitScript(([session, lastApp]) => {
     if (!localStorage.getItem('mushi:active_project_id')) localStorage.setItem('mushi:active_project_id', lastApp)
     const get = Storage.prototype.getItem
@@ -181,6 +200,11 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   const projectId = shell['GET /v1/admin/projects']?.data?.projects?.[0]?.id
   await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'commit' })
   const settled = await clock.run(page, QUIET_MS)
+  const twice = () => [...new Set(calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i))]
+  if (shuffle) {
+    await ctx.close()
+    return { settled, repeats: twice() }
+  }
   const view = () => page.evaluate((maxLines) => {
     const main = document.querySelector('main') ?? document.body
     let h = document.scrollingElement.scrollHeight
@@ -259,7 +283,13 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     for (const route of routes) {
       const fx = fixtureOf(route)
       if (!fx) { notMeasured.push(route); continue }
-      measured.push(await measure(browser, base, route, fx, shell, shots))
+      const m = await measure(browser, base, route, fx, shell, shots)
+      for (const shuffle of LATE_ANSWERS) {
+        const late = await measure(browser, base, route, fx, shell, null, shuffle)
+        m.settled &&= late.settled
+        m.repeats = [...new Set([...m.repeats, ...late.repeats])]
+      }
+      measured.push(m)
     }
   } finally {
     await browser.close()
