@@ -38,6 +38,7 @@ import {
   type SignupSource,
 } from '../lib/signupAttribution'
 import { Mascot } from '../components/mascot/Mascot'
+import { TermsNotice } from '../components/TermsNotice'
 import { loginGuide } from '../lib/fieldGuide'
 
 type HealthStatus = 'checking' | 'ok' | 'error' | 'unknown'
@@ -439,6 +440,9 @@ export function LoginPage() {
               </div>
             ) : null}
 
+            {/* Above every way to create an account, so it is read first. */}
+            {cloud && mode === 'signup' && <TermsNotice mode="signup" />}
+
             {/* OAuth sign-in — only render providers the backend has enabled
                 (fetched from GoTrue /settings). While that resolves we withhold
                 the buttons so we never flash a provider we're about to hide.
@@ -488,6 +492,7 @@ export function LoginPage() {
                     Continue with GitHub
                   </Btn>
                 )}
+                {cloud && mode === 'login' && <TermsNotice mode="login" />}
                 <div className="relative flex items-center gap-2">
                   <div className="h-px flex-1 bg-edge-subtle" />
                   <span className="text-2xs text-fg-faint">or</span>
@@ -663,25 +668,6 @@ export function LoginPage() {
                     ? 'Create account'
                     : 'Sign in'}
             </Btn>
-
-            {/* Informational notice only. The Terms are still a draft (governing
-                law unconfirmed), so the form must not claim the user agrees to
-                them. Once the founder finalises docs/legal/terms, restore
-                "By creating an account you agree to the Terms and Privacy Policy." */}
-            {mode === 'signup' && (
-              <p className="text-center text-2xs text-fg-faint leading-relaxed">
-                How we handle your data:{' '}
-                <a
-                  href="https://kensaur.us/mushi-mushi/docs/legal/privacy"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2 hover:text-fg"
-                >
-                  Privacy Policy
-                </a>
-                .
-              </p>
-            )}
 
             {/* Secondary ways in are links under the one solid button (ADR 0099), not two more boxes. */}
             {mode === 'login' && (
