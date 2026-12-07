@@ -44,6 +44,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'compliance.dsar.created' | 'compliance.dsar.updated'
   // Console DSAR buttons (dsar-actions.ts); written before the action runs.
   | 'compliance.dsar.exported' | 'compliance.dsar.erased'
+  // "Erase anyway" under a legal hold, with the typed reason.
+  | 'compliance.dsar.erased_despite_hold'
   | 'compliance.soc2.evidence_refreshed'
   // v2 inventory + gates audit actions (whitepaper §4.1, §5)
   | 'inventory.ingest' | 'inventory.reconcile' | 'inventory.gates_run'
