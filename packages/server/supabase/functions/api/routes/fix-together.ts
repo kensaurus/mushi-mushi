@@ -45,6 +45,7 @@ import { CONTINUE_PR_TAKE, OLD_WORKER_ANSWER_MAX, parsePersonAnswer, PERSON_ANSW
 import type { GithubRepoRef } from '../../_shared/github.ts'
 import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
 import { releaseAskWork } from '../../_shared/work-asks.ts'
+import { askForChanges, askOptions, defaultFixAskDeps, type FixAskDeps } from './fix-ask.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -117,7 +118,10 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
   comment: async (token, ref, n, body) => (await import('../../_shared/github-pr.ts')).commentOnPullRequest(token, ref, n, body),
 }
 
-export function registerFixTogetherRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps): void {
+export function registerFixTogetherRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps, ask: FixAskDeps = defaultFixAskDeps): void {
+  // Ask for changes that continues the pull request (fix-ask.ts, MB-007); /redo starts over.
+  app.get('/v1/admin/projects/:id/fixes/:fixId/ask-options', deps.jwtAuth, (c) => askOptions(c, deps, ask))
+  app.post('/v1/admin/projects/:id/fixes/ask', deps.jwtAuth, (c) => askForChanges(c, deps, ask))
   app.post('/v1/admin/projects/:id/fixes/together', deps.jwtAuth, (c) => fixTogether(c, deps))
   app.post('/v1/admin/projects/:id/fixes/redo', deps.jwtAuth, (c) => fixRedo(c, deps))
 }
@@ -134,7 +138,7 @@ interface LaneRow {
 type MyLane = LaneRow & { together: boolean; answers: boolean; longAnswers: boolean }
 
 /** The caller's own fix lanes for the app, with whether their machine takes combined fixes and a person's changes. */
-async function myFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
+export async function myFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
   const { data: hosts, error } = await db.from('work_hosts').select('id, takes').eq('owner_user_id', userId).is('revoked_at', null)
   if (error || !hosts?.length) return []
   const takes = new Map((hosts as Array<{ id: string; takes: string[] | null }>).map((h) => [h.id, Array.isArray(h.takes) ? h.takes : []]))
@@ -213,7 +217,7 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
 }
 
 /** The app's own stops on this way of fixing, or null when it may start. */
-async function fixHeld(c: Context, deps: FixTogetherDeps, db: Db, projectId: string, via: 'worker' | 'cloud', autofixEnabled: boolean): Promise<Response | null> {
+export async function fixHeld(c: Context, deps: FixTogetherDeps, db: Db, projectId: string, via: 'worker' | 'cloud', autofixEnabled: boolean): Promise<Response | null> {
   if (via === 'cloud' && !autofixEnabled) {
     return jsonError(c, 'AUTOFIX_DISABLED', 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.', 400)
   }

@@ -1221,6 +1221,16 @@ export function pickFollowupBatch<T extends { project_id: string }>(rows: T[], b
  * dispatch, leaving the row queued for a later tick; polling running agents
  * is never gated. The default is off, so callers that pass none run as before.
  */
+const runAsks = (db: SupabaseClient, d: Required<FollowupDeps>) =>
+  runPersonChanges(db, {
+    deps: d,
+    readAttempt,
+    livePr: (c, attempt) => livePr(c, d, attempt),
+    changedFiles: (c, attempt) => changedFiles(c, d, attempt),
+    projectContext,
+    asFindings,
+  })
+
 export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps = {}, gate: HealthGate = OFF_GATE): Promise<FollowupRunSummary> {
   const now = (deps.now ?? (() => new Date()))()
   const summary: FollowupRunSummary = {
@@ -1250,15 +1260,7 @@ export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps 
     log.warn('settling verdicts failed (next tick)', { err: err instanceof Error ? err.message : String(err) })
   }
   // What a person asked for goes first; a follow-up on the same pull request then waits for it.
-  const d = defaults(deps)
-  await runPersonChanges(db, {
-    deps: d,
-    readAttempt,
-    livePr: (c, attempt) => livePr(c, d, attempt),
-    changedFiles: (c, attempt) => changedFiles(c, d, attempt),
-    projectContext,
-    asFindings,
-  })
+  await runAsks(db, defaults(deps))
   summary.discovered = await discover(db, now)
 
   const nowIso = now.toISOString()
@@ -1323,8 +1325,13 @@ export async function handler(req: Request): Promise<Response> {
   }
   const unauthorized = requireServiceRoleAuth(req)
   if (unauthorized) return unauthorized
-  const raw = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { trigger?: unknown }) : {}
+  const raw = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { trigger?: unknown; asksOnly?: unknown }) : {}
   const db = getServiceClient()
+  // The console just stored an ask for changes (fix-ask.ts): start it now; the rest keeps its 10-minute tick.
+  if (raw?.asksOnly === true) {
+    const asks = await runAsks(db, defaults({}))
+    return new Response(JSON.stringify({ ok: true, data: { asks: asks.length } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
   const cronRun = await startCronRun(db, 'review-followup', raw?.trigger === 'cron' ? 'cron' : 'http')
   try {
     const summary = await runReviewFollowups(db, {}, await createHealthGate(db, 'review-followup'))

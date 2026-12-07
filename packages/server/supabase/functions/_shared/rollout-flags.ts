@@ -80,6 +80,13 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'ask_continues_pr',
+    description: "Ask for changes adds to a fix's open pull request, on its own branch, instead of closing it and starting again. Starting over is a separate choice. Before any app outside the owner's own gets this, the Privacy policy must say how long what people ask for is kept.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'pr_check_deleted_copy_note',
     description: "When a pull request deletes a whole screen or copy file (a feature removed), the facts in its words are listed as a note in Mushi check, not held. Legal and plan files deleted whole still hold.",
     stage: 'ring0',

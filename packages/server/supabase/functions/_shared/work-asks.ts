@@ -84,7 +84,7 @@ export interface ContinueTarget {
 export type ReadPull = (
   db: SupabaseClient,
   fix: { project_id: string; pr_url: string | null; repo_id: string | null },
-) => Promise<{ open: boolean; headSha: string | null; headRef: string | null; headRepoId: number | null; baseRepoId: number | null; files: Parameters<typeof screenFindings>[1] | null } | null>
+) => Promise<{ open: boolean; headSha: string | null; headRef: string | null; headRepoId: number | null; baseRepoId: number | null; /** False: it conflicts with its base; null: GitHub has not said yet. */ mergeable?: boolean | null; files: Parameters<typeof screenFindings>[1] | null } | null>
 
 export const readPullLive: ReadPull = async (db, fix) => {
   const pr = fix.pr_url ? parsePullRequestUrl(fix.pr_url) : null
@@ -102,6 +102,7 @@ export const readPullLive: ReadPull = async (db, fix) => {
       headRef: live.headRef ?? null,
       headRepoId: live.headRepoId ?? null,
       baseRepoId: live.baseRepoId ?? null,
+      mergeable: live.mergeable ?? null,
       files: listed && { files: listed.files.map((f) => ({ filename: f.filename, previousFilename: f.previousFilename ?? null })), complete: listed.complete, patches: listed.files.map((f) => f.patch ?? '') },
     }
   } catch (err) {

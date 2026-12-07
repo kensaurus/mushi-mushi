@@ -108,7 +108,7 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // ADR 0129: bug guards (coverage, a report's guards, retire one, the guard policy).
   { file: 'bug-guards', register: 'registerBugGuardRoutes', count: 4 },
   // ADR 0111: fix selected findings together in one pull request.
-  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
+  { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 4 },
   // ADR 0109: reading a Cursor key's usage meter on or off.
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // ADR 0115: use the Supabase token saved for another app (list the candidates, reuse one).
