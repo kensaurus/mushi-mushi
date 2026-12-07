@@ -178,6 +178,8 @@ describe('changes a person asked for', () => {
     expect(line()).toBeNull()
     render(fix({ changes: { state: 'making', line: 'Cursor (grok-4.7) is making the changes a person asked for.' } }))
     expect(line()!.textContent).toBe('Cursor (grok-4.7) is making the changes a person asked for.')
+    // One word per status everywhere: the Queue says Changing too.
+    expect(pills()).toEqual(expect.arrayContaining([['running', 'Changing']]))
     render(fix({ changes: { state: 'needs_person', line: 'The changes a person asked for were not made. The pull request is still open.' } }))
     expect(line()!.textContent).toBe('Needs you: The changes a person asked for were not made. The pull request is still open.')
   })

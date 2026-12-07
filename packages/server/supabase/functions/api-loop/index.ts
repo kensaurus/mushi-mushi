@@ -59,6 +59,7 @@ import { registerReleaseKitRoutes } from '../api/routes/release-kits.ts'
 import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
 import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
 import { registerFixAskRoutes } from '../api/routes/fix-ask.ts'
+import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
@@ -148,7 +149,8 @@ registerBreakEvenRoutes(app)
 registerWhoFixesRoutes(app)
 // Ops alert rules (ADR 0120): escalations, the daily digest and the quiet-hours flush, every 5 min.
 registerOpsSweepRoutes(app)
-// Ask for changes that continues a fix's pull request (MB-007, 2026-12-07), for api-more's upload budget.
+// Fix together, Start over and Ask for changes (ADR 0111, MB-007), from api-more for its upload budget (2026-12-07).
+registerFixTogetherRoutes(app)
 registerFixAskRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))

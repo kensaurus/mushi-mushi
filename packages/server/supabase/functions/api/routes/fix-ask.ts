@@ -14,7 +14,7 @@
  *     { fixId, answer, runner: 'cursor_cloud' | 'worker' | 'builtin', laneId?, cursorKeyId? }
  *   → { askId, runner, lane, pr: { number, url } }
  *
- * Served by api-loop (api forwards both paths): api-more is at its upload budget.
+ * Served by api-loop with fix-together.ts (api forwards the paths), for api-more's upload budget.
  *
  * Nothing here closes the pull request. A branch that is gone, in a fork or
  * in conflict with its base is refused with `startOver: true`, so the dialog

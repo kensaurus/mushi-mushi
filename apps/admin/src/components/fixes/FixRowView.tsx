@@ -144,6 +144,9 @@ function FixRowState({
       ) : null}
       {model.superseded ? (
         <StatusPill status="idle" label="Superseded" className="w-fit max-w-full min-w-0 truncate" />
+      ) : fix.changes?.state === 'making' ? (
+        // An agent is making the changes a person asked for: the Queue's word, never the attempt's old "Completed".
+        <StatusPill status="running" label="Changing" className="w-fit max-w-full min-w-0 truncate" />
       ) : (
         <StatusPill
           status={fixRunStatus(fix.status)}
