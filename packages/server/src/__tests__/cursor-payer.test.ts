@@ -99,6 +99,12 @@ describe('a chosen account', () => {
     expect(await resolveChosenCursorKey(db as never, PROJECT, K(9), Q)).toMatchObject({ ok: false })
   })
 
+  it("a universal key's label never reaches the fix's error text, which the whole team reads", async () => {
+    const mine = { organization_id: null, owner_user_id: ME, label: 'private-handle' }
+    expect(await resolveChosenCursorKey(world([key(1, mine)]) as never, PROJECT, K(1), { repoUrl: REPO, model: null })).toMatchObject({ ok: true, key: { label: 'The chosen account' } })
+    expect(await resolveChosenCursorKey(world([key(1, { ...mine, status: 'auth_failed' })]) as never, PROJECT, K(1), { repoUrl: REPO, model: null })).toEqual({ ok: false, message: "The chosen account can't pay: its key does not work right now." })
+  })
+
   it('that runs out is never sent again on another key by spend-down', () => {
     const refusal = chosenAccountRefusal('Account 2 is out of usage.')
     expect(isChosenAccountRefusal(refusal)).toBe(true)

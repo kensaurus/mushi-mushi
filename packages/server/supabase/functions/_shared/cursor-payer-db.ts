@@ -100,10 +100,12 @@ export async function resolveChosenCursorKey(
   }
   if (!found) return { ok: false, message: 'This app can no longer use the account you chose.' }
   const { row, payer } = found
-  if (payer.problem) return { ok: false, message: `${payer.label} can't pay: ${payer.problem}` }
+  // Goes into the fix's error, which the whole team reads: a universal key's label stays out.
+  const name = row.owner_user_id ? 'The chosen account' : payer.label
+  if (payer.problem) return { ok: false, message: `${name} can't pay: ${payer.problem}` }
   const secret = await resolveVaultRef(db, row.vault_secret_id ? `vault://${row.vault_secret_id}` : null)
-  if (!secret) return { ok: false, message: `${payer.label} can't pay: its key could not be read.` }
-  return { ok: true, key: { key: secret, keyId: row.id, source: 'pool', label: row.label } }
+  if (!secret) return { ok: false, message: `${name} can't pay: its key could not be read.` }
+  return { ok: true, key: { key: secret, keyId: row.id, source: 'pool', label: name } }
 }
 
 /**
