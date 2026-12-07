@@ -173,7 +173,7 @@ describe('ending', () => {
     await t.tick()
     expect(t.row()).toMatchObject({ status: 'queued', retried: true, failed_model: 'grok-4.7', model: 'claude-opus-5-5', key_id: 'key1', cursor_agent_id: null })
     // The next 10-minute tick: a retry first waits 5 minutes for a late push.
-    t.row().updated_at = '2026-12-07T09:50:00Z'
+    t.row().finished_at = '2026-12-07T09:50:00Z'
     await t.tick()
     expect(t.calls.create).toHaveLength(1)
     expect(t.calls.create[0]!.input.model).toBe('claude-opus-5-5')
@@ -352,6 +352,19 @@ describe('a push after the failure', () => {
     const later = setup(retry(6))
     await later.tick()
     expect(later.calls.create).toHaveLength(1)
+  })
+
+  // Every tick writes updated_at, so a wait measured from it never ended when ticks came often (lead, 2026-12-07).
+  it('real ticks at 0, 2, 4, 6 and 8 minutes: no second agent until 6, then exactly one', async () => {
+    let minute = 0
+    const t = setup(out(), { ...ended('ERROR'), now: () => new Date(NOW.getTime() + minute * 60_000) })
+    const started: number[] = []
+    for (minute of [0, 2, 4, 6, 8]) {
+      await t.tick()
+      started.push(t.calls.create.length)
+    }
+    expect(started).toEqual([0, 0, 0, 1, 1])
+    expect(t.row()).toMatchObject({ status: 'needs_person', reason: expect.stringContaining('failed twice') })
   })
 
   it('no second agent starts when a commit came: it is reviewed, and the person decides', async () => {

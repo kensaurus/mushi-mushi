@@ -45,7 +45,7 @@ import type { FollowupDeps } from './index.ts'
 const log = rootLog.child('person-changes')
 const BATCH = 20
 const COLUMNS =
-  'id, project_id, fix_attempt_id, report_id, report_count, pr_url, body, runner, status, head_sha_before, model, failed_model, retried, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at, created_at, updated_at'
+  'id, project_id, fix_attempt_id, report_id, report_count, pr_url, body, runner, status, head_sha_before, model, failed_model, retried, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at, created_at, updated_at, finished_at'
 
 export interface AskRow {
   id: string
@@ -71,6 +71,8 @@ export interface AskRow {
   dispatched_at: string | null
   created_at: string
   updated_at: string
+  /** On a queued retry: when the first run was judged failed. Written once, cleared when the retry starts. */
+  finished_at: string | null
   failed_model: string | null
 }
 
@@ -100,8 +102,8 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   const now = d.now()
   const nowIso = now.toISOString()
   const runId = d.newRunId()
-  // Read before the claim below writes it: for a retry, when the first run was judged failed.
-  const lastWrite = row.updated_at
+  // A retry's wait starts here. updated_at, which every tick writes, is only for a row from before finished_at was set.
+  const failedAt = row.finished_at ?? row.updated_at
   const { data: claimed, error: claimErr } = await db
     .from('fix_change_requests')
     .update({ run_id: runId, claimed_at: nowIso, updated_at: nowIso })
@@ -224,7 +226,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     if (next === 'retry') {
       const saved = await save({
         status: 'queued', retried: true, failed_model: row.model, model: rest.model, head_sha_before: head,
-        cursor_agent_id: null, cursor_run_id: null, cursor_agent_url: null, dispatched_at: null,
+        cursor_agent_id: null, cursor_run_id: null, cursor_agent_url: null, dispatched_at: null, finished_at: nowIso,
         reason: `${model(row.model)} failed with no message. Trying ${model(rest.model!)}.`,
       })
       if (!saved) return 'not_claimed'
@@ -275,14 +277,14 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   if (row.retried && live.headSha !== row.head_sha_before) {
     // The failed agent may have pushed after all: a second one would redo or undo its work. The ask
     // ended when that run failed, so the console reads this commit as pushed after it.
-    const done = await needsPerson(`A commit arrived after ${model(row.failed_model)} failed, so no other model was tried. Check whether it has your changes.`, { finished_at: lastWrite })
+    const done = await needsPerson(`A commit arrived after ${model(row.failed_model)} failed, so no other model was tried. Check whether it has your changes.`, { finished_at: failedAt })
     if (done === 'needs_person') {
       const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now })
       if (!res.queued) log.warn('late push not queued for review', { askId: row.id, err: res.error ?? null })
     }
     return done
   }
-  if (row.retried && now.getTime() - Date.parse(lastWrite) < LATE_PUSH_MS) return wait(`${model(row.failed_model)} failed. Waiting a few minutes in case it still pushes, then trying ${model(row.model)}.`)
+  if (row.retried && now.getTime() - Date.parse(failedAt) < LATE_PUSH_MS) return wait(`${model(row.failed_model)} failed. Waiting a few minutes in case it still pushes, then trying ${model(row.model)}.`)
   if (await branchBusy(db, row.id, fixId, now)) return wait('An agent is already working on this pull request.')
   const safety = await d.safety(db, row.project_id)
   if (!safety.allowed) return wait(safety.reason)
@@ -360,7 +362,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   }
   const saved = await save({
     status: 'dispatched', cursor_agent_id: agentId, cursor_run_id: created.runId, cursor_agent_url: created.url,
-    key_id: key.keyId, key_kind: key.source, model: checked.model, head_sha_before: live.headSha, dispatched_at: nowIso, reason: null,
+    key_id: key.keyId, key_kind: key.source, model: checked.model, head_sha_before: live.headSha, dispatched_at: nowIso, finished_at: null, reason: null,
   })
   if (!saved) return 'not_claimed'
   await event('pending', 'Making the changes you asked for', `${model(checked.model)} on Cursor is working on the pull request's own branch.`, row.retried ? 'dispatched-2' : 'dispatched')
