@@ -123,7 +123,7 @@ export function FeedbackPage() {
   const ticketsQuery = usePageData<{ tickets: SupportTicket[]; total?: number; limit?: number }>(ticketsUrl)
   const ticketsTotal = ticketsQuery.data?.total ?? null
   const ticketPageCount = ticketsTotal !== null ? Math.max(1, Math.ceil(ticketsTotal / TICKETS_PAGE_SIZE)) : 1
-  const projectsQuery = usePageData<{ projects: { id: string; name: string }[] }>('/v1/admin/projects')
+  const projectsQuery = usePageData<{ projects: { id: string; name: string }[] }>('/v1/admin/projects?view=switcher')
 
   const tickets = ticketsQuery.data?.tickets ?? []
   const projects = projectsQuery.data?.projects ?? []

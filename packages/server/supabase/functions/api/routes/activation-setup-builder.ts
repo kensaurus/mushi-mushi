@@ -105,10 +105,10 @@ export async function buildSetupResponse(
   const { data: projects } = accessibleIds.length
     ? await db
         .from('projects')
-        .select('id, name, slug, created_at, organization_id')
+        .select('id, name, slug, created_at, organization_id, owner_id')
         .in('id', accessibleIds)
         .order('created_at', { ascending: true })
-    : { data: [] as Array<{ id: string; name: string; slug: string; created_at: string; organization_id: string | null }> };
+    : { data: [] as Array<{ id: string; name: string; slug: string; created_at: string; organization_id: string | null; owner_id: string | null }> };
 
   if (!projects || projects.length === 0) {
     return {
@@ -122,7 +122,10 @@ export async function buildSetupResponse(
   // One shared loader, including each key's SDK heartbeat (`last_seen_*`), so
   // the console can prove the SDK reached THIS backend without waiting for a
   // real report (migration 20260505000000_project_api_keys_last_seen.sql).
-  const signalsByProject = await loadProjectSetupSignals(db, projects.map((p) => p.id));
+  // The rows just read, so the signals do not read them again (MB-089). owner_id stays server-side.
+  const signalsByProject = await loadProjectSetupSignals(db, projects.map((p) => p.id), {
+    projects: projects.map((p) => ({ id: p.id, organization_id: p.organization_id ?? null, owner_id: (p as { owner_id?: string | null }).owner_id ?? null })),
+  });
 
   return {
     // Surfaced so the console can compare each project's last SDK endpoint

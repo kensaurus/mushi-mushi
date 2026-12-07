@@ -22,7 +22,8 @@ import { fetchEpss, fetchKev, fetchReleaseLines, type ReleaseLine } from './vuln
 import { detectRuntimes, FLOOR_PINS, isRuntimeFile, type Runtime, type RuntimePin } from './runtime-detect.ts'
 import { matchRuntimeAdvisory, mergeRuntimeAdvisories, RUNTIME_OSV_PACKAGE, runtimeAdvisoryFromRow, type RuntimeAdvisory } from './runtime-advisories.ts'
 import { endOfLifePins, groupMatches, radarResults, reportForGroup, severityFor, type ScanOutcome, type VulnGroup, type VulnMatch } from './vuln-watch.ts'
-import { RADAR_VULN_GATE, recordRun, type RadarRunSummary } from './radar/run.ts'
+import { RADAR_VULN_GATE } from './radar/gates.ts'
+import { recordRun, type RadarRunSummary } from './radar/record.ts'
 import { runNativeConfigCheck, type NativeConfigRunSummary } from './native-config-db.ts'
 import type { PluginFacts } from './native-config/plugin-facts.ts'
 

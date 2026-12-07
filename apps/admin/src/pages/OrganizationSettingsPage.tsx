@@ -42,6 +42,7 @@ import { MembersSnapshotStrip } from '../components/members/MembersSnapshotStrip
 import { OrgRoleGuideCard } from '../components/members/OrgRoleGuideCard'
 import { SeatBillingCallout } from '../components/members/SeatBillingCallout'
 import { OrgAiKeysPanel } from '../components/members/OrgAiKeysPanel'
+import { AccessChangeList } from '../components/members/AccessChangeList'
 import { membersSeatCalloutHasNews, orgRoleDefinition } from '../lib/orgRoleGuide'
 import {
   EMPTY_MEMBERS_STATS,
@@ -283,6 +284,9 @@ export function OrganizationSettingsPage() {
     toRole: OrgRole
   } | null>(null)
   const [roleChangeLoading, setRoleChangeLoading] = useState(false)
+  // MB-106: keys with no recorded maker that the person removing or demoting someone ticked.
+  const [revokeTicked, setRevokeTicked] = useState<string[]>([])
+  useEffect(() => setRevokeTicked([]), [pendingRemove?.user_id, roleChangeTarget?.userId, roleChangeTarget?.toRole])
   const path = activeOrgId ? `/v1/org/${activeOrgId}/members` : null
   const statsPath = activeOrgId ? `/v1/org/${activeOrgId}/members/stats` : null
   const { data, loading, error, reload, lastFetchedAt, isValidating } = usePageData<MembersResponse>(path)
@@ -524,11 +528,11 @@ export function OrganizationSettingsPage() {
     }
   }
 
-  async function changeRole(userId: string, nextRole: OrgRole) {
+  async function changeRole(userId: string, nextRole: OrgRole, revokeKeyIds: string[] = []) {
     if (!activeOrgId) return
     const res = await apiFetch(`/v1/org/${activeOrgId}/members/${userId}`, {
       method: 'PATCH',
-      body: JSON.stringify({ role: nextRole }),
+      body: JSON.stringify({ role: nextRole, revokeKeyIds }),
     })
     if (!res.ok) {
       toast.error('Could not update role', apiErrorText(res.error, 'Try again in a moment.'))
@@ -542,7 +546,7 @@ export function OrganizationSettingsPage() {
   async function confirmRoleChange() {
     if (!roleChangeTarget) return
     setRoleChangeLoading(true)
-    const ok = await changeRole(roleChangeTarget.userId, roleChangeTarget.toRole)
+    const ok = await changeRole(roleChangeTarget.userId, roleChangeTarget.toRole, revokeTicked)
     setRoleChangeLoading(false)
     if (ok) setRoleChangeTarget(null)
   }
@@ -567,6 +571,7 @@ export function OrganizationSettingsPage() {
     setRemoving(true)
     const res = await apiFetch<{ left?: boolean; alreadyRemoved?: boolean }>(`/v1/org/${orgId}/members/${member.user_id}`, {
       method: 'DELETE',
+      body: JSON.stringify({ revokeKeyIds: isSelf ? [] : revokeTicked }),
     })
     setRemoving(false)
     if (!res.ok) {
@@ -1334,7 +1339,10 @@ export function OrganizationSettingsPage() {
         pendingRemove.user_id === currentUserId ? (
           <ConfirmDialog
             title={`Leave ${data?.organization?.name ?? 'this team'}?`}
-            body="You lose access to every project in this team right away. An owner or admin can invite you back."
+            body="You lose access to every project in this team within a minute. An owner or admin can invite you back."
+            details={activeOrgId ? (
+              <AccessChangeList orgId={activeOrgId} userId={pendingRemove.user_id} change="remove" selfLeaving ticked={[]} onTickedChange={() => {}} />
+            ) : undefined}
             confirmLabel="Leave team"
             cancelLabel="Stay"
             tone="danger"
@@ -1347,7 +1355,10 @@ export function OrganizationSettingsPage() {
         ) : (
           <ConfirmDialog
             title="Remove this teammate?"
-            body={`${pendingRemove.email ?? 'This teammate'} loses access to every project in ${data?.organization?.name ?? 'this team'} right away. You can invite them again later.`}
+            body={`${pendingRemove.email ?? 'This teammate'} loses access to every project in ${data?.organization?.name ?? 'this team'} within a minute. You can invite them again later.`}
+            details={activeOrgId ? (
+              <AccessChangeList orgId={activeOrgId} userId={pendingRemove.user_id} change="remove" ticked={revokeTicked} onTickedChange={setRevokeTicked} />
+            ) : undefined}
             confirmLabel="Remove member"
             cancelLabel="Keep member"
             tone="danger"
@@ -1379,6 +1390,10 @@ export function OrganizationSettingsPage() {
         <ConfirmDialog
           title={`Change role for ${roleChangeTarget.email}?`}
           body={`${roleChangeTarget.fromRole} → ${roleChangeTarget.toRole}. Owners can manage billing and delete the org; admins can invite and configure integrations.`}
+          details={activeOrgId && (roleChangeTarget.fromRole === 'owner' || roleChangeTarget.fromRole === 'admin')
+            && (roleChangeTarget.toRole === 'member' || roleChangeTarget.toRole === 'viewer') ? (
+              <AccessChangeList orgId={activeOrgId} userId={roleChangeTarget.userId} change="demote" ticked={revokeTicked} onTickedChange={setRevokeTicked} />
+            ) : undefined}
           confirmLabel="Change role"
           cancelLabel="Cancel"
           tone="danger"

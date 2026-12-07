@@ -570,6 +570,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
 
+    const countsOnly = c.req.query('counts') === '1';
     const [{ data, error }, { data: poolKeys, error: poolError }, integrationSignals] = await Promise.all([
       db
         .from('project_settings')
@@ -590,7 +591,8 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       // exists without failing when it doesn't, in this one round trip. This
       // route returns counts only, never the rows.
       db.from('byok_keys').select('*').or(keyOwnerFilter(await appKeyOwner(db, project))),
-      loadIntegrationSignals(db, [project.id]),
+      // ?counts=1 (nav-meta include=sidebar): the key counts and two flags, not Slack's post check (MB-089).
+      countsOnly ? null : loadIntegrationSignals(db, [project.id]),
     ]);
 
     if (error) return dbError(c, error);
@@ -658,6 +660,13 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     const byokAnthropicConfigured = savedProviders.has('anthropic');
     const byokOpenaiConfigured = savedProviders.has('openai');
     const byokFirecrawlConfigured = savedProviders.has('firecrawl');
+    const slackConfigured = Boolean(row.slack_webhook_url) || Boolean(row.slack_channel_id) || Boolean(row.slack_bot_token_ref);
+    if (countsOnly) {
+      return c.json({
+        ok: true,
+        data: { byokKeysFailing, byokKeysNeedingAction, byokKeysUntested, byokKeysExpiring, byokKeysConfigured, slackConfigured, githubRepoConfigured: Boolean(row.github_repo_url) },
+      });
+    }
 
     return c.json({
       ok: true,
@@ -665,16 +674,13 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         projectId: project.id,
         projectName: project.name,
         updatedAt: (row.updated_at as string | null) ?? null,
-        slackConfigured:
-          Boolean(row.slack_webhook_url) ||
-          Boolean(row.slack_channel_id) ||
-          Boolean(row.slack_bot_token_ref),
+        slackConfigured,
         slackTeamName: (row.slack_team_name as string | null) ?? null,
         slackChannelId: (row.slack_channel_id as string | null) ?? null,
         // Whether something can actually post: a webhook, or a channel plus a
         // bot token. slackConfigured stays "any Slack setting exists" so the
         // card still shows the channel picker after Add to Slack.
-        slackCanPost: integrationSignals.get(project.id)?.hasSlack ?? false,
+        slackCanPost: integrationSignals?.get(project.id)?.hasSlack ?? false,
         discordConfigured: Boolean(row.discord_webhook_url),
         teamsConfigured: Boolean(row.teams_webhook_url),
         notificationPrefs: (row.notification_prefs as Record<string, unknown> | null) ?? null,

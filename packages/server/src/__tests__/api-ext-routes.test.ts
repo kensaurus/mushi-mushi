@@ -43,6 +43,8 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
 // loop's groups run in api-loop. api forwards them there, not to api-ext.
 const LOOP: Array<{ file: string; register: string; count: number }> = [
+  // 2026-12-07: api-more's upload budget (MB-106 batch): lessons and clusters (+ /v1/sync/lessons).
+  { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
@@ -108,8 +110,7 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'ai-scan', register: 'registerAiScanRoutes', count: 6 },
   // ADR 0107: endpoint probes (read, set up or remove, prove, run, "runs no tools"); ADR 0114: the QA mailbox's latest code.
   { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 6 },
-  // 2026-12-04 r2, api's upload budget: lessons and clusters (+ /v1/sync/lessons), content quality.
-  { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
+  // 2026-12-04 r2, api's upload budget: content quality (lessons moved on to api-loop, 2026-12-07).
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
   // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze),
   // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship),

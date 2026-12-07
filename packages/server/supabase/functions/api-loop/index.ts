@@ -82,6 +82,7 @@ import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
+import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 
 ensureSentry('api-loop')
 
@@ -155,6 +156,8 @@ registerFixTogetherRoutes(app)
 registerFixAskRoutes(app)
 // A UX run in the cloud, moved from api for its upload budget (release 15).
 registerUxCloudRoutes(app)
+// Lessons and clusters (+ /v1/sync/lessons), from api-more (its upload budget, 2026-12-07).
+registerLessonsRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

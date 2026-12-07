@@ -50,7 +50,7 @@ import { calendarAppsFrom, releaseCalendar } from '../../_shared/store-review.ts
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type Db = ReturnType<typeof getServiceClient>

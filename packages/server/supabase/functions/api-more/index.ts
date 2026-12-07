@@ -10,7 +10,7 @@
  *            - the AI and agents scan (ADR 0101), from api-loop;
  *            - endpoint probes (ADR 0107), from api-ext.
  *          Also groups moved for the same budgets: the quality gate (ADR 0102,
- *          from api-ext), lessons and clusters and content quality (from api),
+ *          from api-ext), content quality (from api; lessons moved on to api-loop 2026-12-07),
  *          the Codebase Atlas (from api-ext) and the Costs page (from api), 2026-12-05.
  *          the design CI push and recipe drift (recipe-ingest.ts, from api-ext,
  *          2026-12-05). Release 8 (2026-12-06): local workers (work.ts) from
@@ -37,7 +37,6 @@ import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
 import { registerAiProbeRoutes } from '../api/routes/ai-probes.ts'
-import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerBugGuardRoutes } from '../api/routes/bug-guards.ts'
@@ -91,8 +90,8 @@ registerQualityGateRoutes(app)
 // Bug guards (ADR 0129): coverage, a report's guards, retire one, the guard policy.
 registerBugGuardRoutes(app)
 
-// Moved from api for its upload budget (2026-12-04 r2): lessons and clusters, content quality.
-registerLessonsRoutes(app)
+// Moved from api for its upload budget (2026-12-04 r2): content quality. Lessons and clusters
+// moved on to api-loop (MB-106 batch, 2026-12-07): api-more needed room.
 registerContentQualityRoutes(app)
 
 // Reading a Cursor key's usage meter on or off (ADR 0109).

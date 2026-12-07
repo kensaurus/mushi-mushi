@@ -532,6 +532,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     since.setUTCDate(since.getUTCDate() - 29)
     since.setUTCHours(0, 0, 0, 0)
 
+    // ?counts=1: the sidebar's three numbers (nav-meta include=sidebar), without the GitHub,
+    // index and dispatch reads the banner needs (MB-089). The same access checks ran above.
+    const countsOnly = c.req.query('counts') === '1'
+    const skipped = Promise.resolve({ data: null, count: 0, error: null })
     const [attemptsRes, integrationRes, codebaseRes, inflightRes] = await Promise.all([
       db.from('fix_attempts')
         .select('id, report_id, check_run_conclusion, ci_infra, spec_validation_warnings')
@@ -541,14 +545,14 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       // Check project_settings for GitHub connectivity — the fix-worker uses
       // github_installation_token_ref + github_repo_url (not project_integrations).
       // project_integrations uses integration_type/is_active columns (not provider/enabled).
-      db.from('project_settings')
+      countsOnly ? skipped : db.from('project_settings')
         .select('github_repo_url, github_installation_token_ref')
         .eq('project_id', pid)
         .maybeSingle(),
-      db.from('project_codebase_files')
+      countsOnly ? skipped : db.from('project_codebase_files')
         .select('id', { count: 'exact', head: true })
         .eq('project_id', pid),
-      db.from('fix_dispatch_jobs')
+      countsOnly ? skipped : db.from('fix_dispatch_jobs')
         .select('report_id')
         .eq('project_id', pid)
         .in('status', ['queued', 'running'])
@@ -571,6 +575,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       const w = a.spec_validation_warnings as unknown
       return Array.isArray(w) && w.length > 0
     }).length
+
+    if (countsOnly) return c.json({ ok: true, data: { failed, inProgress, specWarnings } })
 
     const topEntry = truth.failureBreakdown[0]
 

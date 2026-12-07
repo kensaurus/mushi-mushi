@@ -1416,7 +1416,7 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
   const { data: providers, loading, error, reload: reloadProviders } = usePageData<IdentityProvider[]>('/v1/admin/rewards/identity-providers')
   // GET /v1/admin/projects answers { projects, admin_host, … }, not an array:
   // mapping the object threw and the error boundary replaced the whole tab.
-  const { data: projectsPayload } = usePageData<{ projects?: ProjectOption[] }>('/v1/admin/projects')
+  const { data: projectsPayload } = usePageData<{ projects?: ProjectOption[] }>('/v1/admin/projects?view=switcher')
   const projects = projectsPayload?.projects ?? []
 
   const [showForm, setShowForm] = useState(false)

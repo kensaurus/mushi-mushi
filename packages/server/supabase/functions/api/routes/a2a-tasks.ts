@@ -70,7 +70,7 @@ import { streamSSE } from 'npm:hono@4/streaming';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { invokeFixWorker } from '../helpers.ts';
-import { callerCanAccessProject } from '../shared.ts';
+import { callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
 import { sanitizeSseString, toSseEvent, sseHeartbeat } from '../../_shared/sse.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { childTraceparent, extractInboundTraceparent } from '../../_shared/trace.ts';
@@ -601,6 +601,14 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       }
 
       while (elapsed < MAX_DURATION_MS && !stream.aborted) {
+        // MB-106: someone removed from the team, or a revoked key, stops watching within a minute.
+        if (elapsed > 0 && elapsed % STREAM_ACCESS_RECHECK_MS < POLL_EVERY_MS) {
+          const still = await stillHasAccess(c, db, userId, row.project_id).catch(() => null);
+          if (still !== true) {
+            await stream.write(toSseEvent({ code: still === null ? 'ACCESS_CHECK_FAILED' : 'ACCESS_ENDED' }, { event: 'task.error' }));
+            break;
+          }
+        }
         const { data: latest } = await db
           .from('fix_dispatch_jobs')
           .select('*')

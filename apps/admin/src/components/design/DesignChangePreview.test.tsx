@@ -22,7 +22,7 @@ vi.mock('../../lib/usePageData', () => ({
     reload: vi.fn(),
   }),
 }))
-vi.mock('../../lib/activeOrg', () => ({ useActiveOrgSignal: () => ORG }))
+vi.mock('../../lib/activeOrg', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), useActiveOrgSignal: () => ORG }))
 vi.mock('../../lib/activeProject', () => ({ useActiveProjectSignal: () => '' }))
 
 import { DesignChangePreview } from './DesignChangePreview'

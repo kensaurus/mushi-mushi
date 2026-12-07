@@ -9,8 +9,9 @@
  *          apiFetch (supabase.ts) owns when to read and write here. Every entry is keyed by the
  *          signed-in user plus apiFetch's own key (team, project, scope, path), holds only a
  *          successful answer, and is dropped when it is older than its max-age. Every write
- *          the console makes, invalidateApiCache, a reload (`cache: 'no-store'`), sign-out and a
- *          change of user clear it. It saves round trips only: the server still authorizes
+ *          the console makes (before and after it lands), invalidateApiCache, a reload
+ *          (`cache: 'no-store'`, that path's answers), a 401/403 or an app out of reach, sign-out,
+ *          and a change of user or team clear it. It saves round trips only: the server still authorizes
  *          every call that goes out, and nothing here is older than a minute or five.
  *
  *          localStorage, so a second tab benefits too. Any storage error (Safari private mode,

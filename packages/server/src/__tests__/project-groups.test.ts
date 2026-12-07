@@ -22,7 +22,7 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   adminOrApiKey: () => async (_c: unknown, next: () => Promise<void>) => next(),
 }))
-vi.mock('../../supabase/functions/api/routes/portfolio.ts', () => ({
+vi.mock('../../supabase/functions/api/routes/portfolio-access.ts', () => ({
   portfolioAccess: async () => ({ ok: true, orgId: ORG, orgName: 'Acme', projectIds: state.visible }),
 }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({

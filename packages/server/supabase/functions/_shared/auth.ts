@@ -16,6 +16,7 @@ import { mfaDenial } from './mfa-policy.ts'
 import { requestBucketDenial } from './request-bucket-gate.ts'
 import { noteRevokedKeyUse } from './revoked-key.ts'
 import { isWriteMethod, runForRequestMethod } from './request-write-scope.ts'
+import { runAsConsoleRead, runAsKeyRequest } from './request-access-scope.ts'
 import { consoleWriteHappened } from './console-write-hooks.ts'
 
 export interface ProjectContext {
@@ -818,7 +819,7 @@ export async function apiKeyAuth(c: Context, next: Next) {
     apiKeyPrefix: keyRow.key_prefix ?? undefined,
   })
   // A changing request checks project access afresh (request-write-scope.ts).
-  await runForRequestMethod(c.req.method, () => next())
+  await runAsKeyRequest(() => runForRequestMethod(c.req.method, () => next()))
 }
 
 /**
@@ -957,7 +958,8 @@ export async function jwtAuth(c: Context, next: Next) {
     c.set('userEmail', preVerified.email ?? undefined)
     c.set('authMethod', 'jwt')
     applyLogContext(c, { authMethod: 'jwt', userId: preVerified.id })
-    await runForRequestMethod(c.req.method, () => next())
+    if (isWriteMethod(c.req.method)) await runForRequestMethod(c.req.method, () => next())
+    else await runAsConsoleRead(preVerified.id, () => next())
     return
   }
 
@@ -1007,10 +1009,14 @@ export async function jwtAuth(c: Context, next: Next) {
     recordOrgMemberActivity({ db, orgId: activeOrgId, userId: user.id })
   }
 
-  // A changing request checks project access afresh (request-write-scope.ts). A console
+  // Every console request reads project access afresh; a read shares one lookup
+  // (request-access-scope.ts), a changing one asks each time (request-write-scope.ts). A console
   // write can add or remove projects and members, so this worker forgets what it kept for
   // reads (console-write-hooks.ts); other workers follow within their TTL.
-  if (!isWriteMethod(c.req.method)) return next()
+  if (!isWriteMethod(c.req.method)) {
+    await runAsConsoleRead(user.id, () => next())
+    return
+  }
   try {
     await runForRequestMethod(c.req.method, () => next())
   } finally {
@@ -1072,10 +1078,10 @@ async function runAfterApiKey(c: Context, next: Next): Promise<void> {
   const allowed = c.get('keyAllowedProjectIds') as string[] | null | undefined
   const ownerId = c.get('userId') as string | undefined
   if (allowed && ownerId) {
-    await runWithKeyProjectScope(ownerId, allowed, () => runForRequestMethod(c.req.method, () => next()))
+    await runAsKeyRequest(() => runWithKeyProjectScope(ownerId, allowed, () => runForRequestMethod(c.req.method, () => next())))
     return
   }
-  await runForRequestMethod(c.req.method, () => next())
+  await runAsKeyRequest(() => runForRequestMethod(c.req.method, () => next()))
 }
 
 export function adminOrApiKey(options: AdminOrApiKeyOptions = {}) {
