@@ -1,6 +1,43 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-retired-pages",
+      "date": "2026-12-08",
+      "title": "Experiments, Plugins and Feature requests are retired",
+      "summary": "These three pages left the sidebar on 6 December after 90 days with no use. Their old links now open Settings (Experiments, Plugins) or Help & support (Feature requests), in the same app.",
+      "highlights": [
+        {
+          "tone": "note",
+          "text": "Nothing is deleted in this release. Until the next one, which removes the pages' code, a plugin can still be installed with the API (POST /v1/admin/plugins)."
+        },
+        {
+          "tone": "note",
+          "text": "Self-hosting: the console build no longer reads VITE_ACTIVATION_COCKPIT_V2. The activation checklist on Set up is always on, so the variable can be removed from your environment."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-agent-answers-whole-late-ships-quiet",
+      "date": "2026-12-08",
+      "title": "You can read an agent's whole answer, and fixes found late close quietly",
+      "summary": "When an agent answers \"Ask for changes\" without changing code, its answer is no longer cut mid-word: the bug shows the gist, and Read the agent's whole answer opens the rest. A fix Mushi finds more than a day after it shipped still closes its bug, but no longer notifies anyone about it.",
+      "upgrade": {
+        "change": "Two changes. (1) An agent's answer to \"Ask for changes\" is kept whole up to 900 characters and shortened at a sentence when longer, never mid-word; the bug page shows all of it on request. (2) When Mushi finds a fix more than 24 hours after its pull request merged (for example a batch it reads later), the bug still becomes Fixed and the timeline says where it shipped, but the reporter is not notified, no report.status_changed event is sent, and it is not counted as a billed fix. A bug you marked Resolved is never changed to Fixed by this.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off. To tell a reporter about a fix found late, reply on the bug page; to mark a Resolved bug Fixed, change its status yourself."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "An agent's answer to Ask for changes is no longer cut mid-word; the whole answer is one click away."
+        },
+        {
+          "tone": "fix",
+          "text": "A fix found more than a day after it shipped closes its bug without notifying anyone weeks late."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-screenshot-links-on-open",
       "date": "2026-12-07",
       "title": "Screenshot links are made when you open a report",
@@ -39,22 +76,6 @@
         {
           "tone": "feature",
           "text": "Needs you asks \"Did #N ship this fix?\" when a batch merged without its lines, with It didn't ship beside the Shipped in form."
-        }
-      ]
-    },
-    {
-      "id": "2026-12-07-retired-pages",
-      "date": "2026-12-07",
-      "title": "Experiments, Plugins and Feature requests are retired",
-      "summary": "These three pages left the sidebar on 6 December after 90 days with no use. Their old links now open Settings (Experiments, Plugins) or Help & support (Feature requests), in the same app.",
-      "highlights": [
-        {
-          "tone": "note",
-          "text": "Nothing is deleted in this release. Until the next one, which removes the pages' code, a plugin can still be installed with the API (POST /v1/admin/plugins)."
-        },
-        {
-          "tone": "note",
-          "text": "Self-hosting: the console build no longer reads VITE_ACTIVATION_COCKPIT_V2. The activation checklist on Set up is always on, so the variable can be removed from your environment."
         }
       ]
     },
@@ -1048,27 +1069,6 @@
         {
           "tone": "note",
           "text": "Who decided each fix (a person, a batch PR, Mushi itself) is recorded from now on, so a later release can adapt to your repo. A merge by a GitHub account alone does not count as a person's review."
-        }
-      ]
-    },
-    {
-      "id": "2026-12-07-agent-answers-whole-late-ships-quiet",
-      "date": "2026-12-07",
-      "title": "You can read an agent's whole answer, and fixes found late close quietly",
-      "summary": "When an agent answers \"Ask for changes\" without changing code, its answer is no longer cut mid-word: the bug shows the gist, and Read the agent's whole answer opens the rest. A fix Mushi finds more than a day after it shipped still closes its bug, but no longer notifies anyone about it.",
-      "upgrade": {
-        "change": "Two changes. (1) An agent's answer to \"Ask for changes\" is kept whole up to 900 characters and shortened at a sentence when longer, never mid-word; the bug page shows all of it on request. (2) When Mushi finds a fix more than 24 hours after its pull request merged (for example a batch it reads later), the bug still becomes Fixed and the timeline says where it shipped, but the reporter is not notified, no report.status_changed event is sent, and it is not counted as a billed fix. A bug you marked Resolved is never changed to Fixed by this.",
-        "default": "safer",
-        "turnOff": "Nothing to turn off. To tell a reporter about a fix found late, reply on the bug page; to mark a Resolved bug Fixed, change its status yourself."
-      },
-      "highlights": [
-        {
-          "tone": "fix",
-          "text": "An agent's answer to Ask for changes is no longer cut mid-word; the whole answer is one click away."
-        },
-        {
-          "tone": "fix",
-          "text": "A fix found more than a day after it shipped closes its bug without notifying anyone weeks late."
         }
       ]
     },
