@@ -40,8 +40,12 @@ describe('retired console pages', () => {
   })
 
   it('keeps the app and other params, drops the old page tab, keeps the hash', () => {
-    expect(retiredPageTarget('/marketplace', '?project=p1&tab=installed&from=slack', '#top')).toBe('/settings?project=p1&from=slack#top')
+    expect(retiredPageTarget('/experiments', '?project=p1&tab=new&from=slack', '#top')).toBe('/settings?project=p1&from=slack#top')
     expect(retiredPageTarget('/feature-board', '')).toBe('/feedback')
+  })
+
+  it('tells someone who followed an old Plugins link where plugins went (lead 2026-12-07)', () => {
+    expect(retiredPageTarget('/marketplace', '?project=p1&tab=installed')).toBe('/settings?project=p1&retired=plugins')
   })
 
   for (const path of Object.keys(RETIRED_PAGES) as RetiredPath[]) {
@@ -60,7 +64,8 @@ describe('retired console pages', () => {
           ),
         ),
       )
-      expect(host.querySelector('[data-testid="landed"]')?.textContent).toBe(`${RETIRED_PAGES[path]}?project=p1`)
+      const note = path === '/marketplace' ? '&retired=plugins' : ''
+      expect(host.querySelector('[data-testid="landed"]')?.textContent).toBe(`${RETIRED_PAGES[path]}?project=p1${note}`)
     })
 
     it(`App.tsx routes ${path} to the redirect, not the old page`, () => {

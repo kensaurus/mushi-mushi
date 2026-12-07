@@ -22,6 +22,9 @@ export const RETIRED_PAGES = {
 
 export type RetiredPath = keyof typeof RETIRED_PAGES
 
+/** A retired page whose old link lands with a line saying where it went (`?retired=`). */
+const RETIRED_NOTE: Partial<Record<RetiredPath, string>> = { '/marketplace': 'plugins' }
+
 /**
  * Where a retired page's URL goes. `tab` named one of the old page's tabs, so it is dropped.
  * @internal Exported for tests.
@@ -29,6 +32,8 @@ export type RetiredPath = keyof typeof RETIRED_PAGES
 export function retiredPageTarget(path: RetiredPath, search: string, hash = ''): string {
   const params = new URLSearchParams(search)
   params.delete('tab')
+  const note = RETIRED_NOTE[path]
+  if (note) params.set('retired', note)
   const query = params.toString()
   return `${RETIRED_PAGES[path]}${query ? `?${query}` : ''}${hash}`
 }
