@@ -94,8 +94,8 @@ async function decodeRgba(png: Uint8Array): Promise<{ width: number; height: num
   return { width, height, data: rgba }
 }
 
-/** The CLI's dHash, from RGBA bytes. @internal */
-export function dHashRgba(width: number, height: number, data: Uint8Array, barShare = 0): string {
+/** The CLI's dHash, from RGBA bytes. */
+function dHashRgba(width: number, height: number, data: Uint8Array, barShare = 0): string {
   const cols = 9
   const rows = 8
   const top = Math.floor(height * Math.min(Math.max(barShare, 0), 0.25))
