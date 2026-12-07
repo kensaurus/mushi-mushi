@@ -1247,6 +1247,10 @@ const EXTRA_ROUTE_TITLE_MATCHERS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/rewards\/tester-review$/, 'Review submissions'],
   [/^\/integrations$/, 'Integrations'],
   [/^\/fine-tuning$/, 'AI prompts'],
+  // Retired pages (MB-013, lib/retiredPages.tsx): named after where they redirect.
+  [/^\/experiments$/, 'Settings'],
+  [/^\/marketplace$/, 'Settings'],
+  [/^\/feature-board$/, 'Help & support'],
   [/^\/console$/, 'Home'],
   [/^\/mcp\/manual$/, 'Editor agents'],
   [/^\/org\/.+\/settings/, 'Organization settings'],
