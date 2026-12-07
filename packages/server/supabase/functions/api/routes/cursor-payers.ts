@@ -2,36 +2,66 @@
 // Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
 /**
  * FILE: packages/server/supabase/functions/api/routes/cursor-payers.ts
- * PURPOSE: The Cursor accounts a fix dialog may offer for one app. A console
- *          session only: the dialog lists them and the person picks. The list
- *          uses the same eligibility as a dispatch: in scope, not in error,
- *          not at its cap, and not recorded as unable to reach the repo.
+ * PURPOSE: What a fix dialog needs for "Who pays" (#1417), in one read when it
+ *          opens. A console session only. Served by api-more.
+ *
+ *   GET /v1/admin/projects/:id/cursor-payers?agent=project|cursor_cloud&targetRepoId=
+ *
+ *   cursor    does this fix run on Cursor? false = nothing to choose.
+ *   accounts  the saved accounts that can pay for it: id, label, % left. Nothing else.
+ *   auto      can "Mushi picks" start it? (the dispatch's own pick)
+ *   note      one sentence when there is no account to choose, else null.
+ *
+ * The repo and the model are the ones fix-worker will use, so an account
+ * offered here is one the dispatch accepts (cursor-payer-db.ts checks both).
  */
 
-import type { Hono } from 'npm:hono@4'
+import type { Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
-import { eligibleCursorPayers } from '../../_shared/cursor-payer-db.ts'
-import { callerCanAccessProject } from '../shared.ts'
+import { resolveRequestedAgent } from '../../_shared/fix-agent-choice.ts'
+import { cursorKeyForNewWork } from '../../_shared/cursor-keys.ts'
+import { listCursorPayers } from '../../_shared/cursor-payer-db.ts'
+import { callerCanAccessProject, dbError } from '../shared.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.get('/v1/admin/projects/:id/cursor-payers', jwtAuth, async (c) => {
+export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, deps: { getServiceClient: typeof getServiceClient; auth: MiddlewareHandler } = { getServiceClient, auth: jwtAuth as MiddlewareHandler }): void {
+  app.get('/v1/admin/projects/:id/cursor-payers', deps.auth, async (c) => {
     const projectId = c.req.param('id') ?? ''
-    if (!UUID_RE.test(projectId)) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'project id is not valid' } }, 400)
-    const db = getServiceClient()
-    const access = await callerCanAccessProject(c, db, c.get('userId') as string, projectId)
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
-    const repo = c.req.query('repo') ?? null
-    const accounts = await eligibleCursorPayers(db, projectId, repo)
-    return c.json({
-      ok: true,
-      data: {
-        accounts: accounts.map((a) => ({ id: a.id, label: a.label, remaining: a.remaining })),
-        defaultId: accounts[0]?.id ?? null,
-      },
-    })
+    const targetRepoId = c.req.query('targetRepoId') ?? ''
+    if (!UUID_RE.test(projectId) || (targetRepoId && !UUID_RE.test(targetRepoId))) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The app or repository id is not valid.' } }, 400)
+    const db = deps.getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404)
+    const [settings, repos] = await Promise.all([
+      db.from('project_settings').select('autofix_agent, cursor_default_model, github_repo_url, codebase_repo_url').eq('project_id', projectId).maybeSingle(),
+      db.from('project_repos').select('id, repo_url, is_primary').eq('project_id', projectId),
+    ])
+    if (settings.error) return dbError(c, settings.error)
+    if (repos.error) return dbError(c, repos.error)
+    const s = (settings.data ?? {}) as Record<string, string | null>
+    const agent = resolveRequestedAgent(c.req.query('agent') === 'cursor_cloud' ? 'cursor_cloud' : null, s.autofix_agent)
+    if (agent !== 'cursor_cloud') return c.json({ ok: true, data: { cursor: false, accounts: [], auto: true, note: null } })
+    const linked = (repos.data ?? []) as Array<{ id: string; repo_url: string; is_primary: boolean }>
+    const repoUrl = linked.find((r) => r.id === targetRepoId)?.repo_url ?? linked.find((r) => r.is_primary)?.repo_url ?? s.github_repo_url ?? s.codebase_repo_url ?? null
+    const model = s.cursor_default_model?.trim() || null
+    let all
+    let pick
+    try {
+      all = await listCursorPayers(db, projectId, { repoUrl, model, viewerId: userId })
+      pick = await cursorKeyForNewWork(db, projectId, { repoUrl, model, purpose: 'probe' })
+    } catch {
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi could not read the Cursor accounts. Try again.' } }, 503)
+    }
+    const accounts = all.filter((a) => !a.problem).map((a) => ({ id: a.id, label: a.label, remaining: a.remaining }))
+    const note = accounts.length ? null
+      : pick?.source === 'legacy' ? "This app's Cursor key from Integrations pays. There is no other account to choose."
+      : pick?.source === 'env' ? "This server's Cursor key pays. There is no other account to choose."
+      : all.length ? all.map((a) => `${a.label}: ${a.problem}`).join(' ')
+      : 'No Cursor account is saved for this app. Add one in Settings, AI keys.'
+    return c.json({ ok: true, data: { cursor: true, accounts, auto: !!pick, note } })
   })
 }

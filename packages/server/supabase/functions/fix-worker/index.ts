@@ -187,8 +187,8 @@ import {
   pinnedCursorKeyIdFromDispatch,
   recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
+import { isChosenAccountRefusal } from '../_shared/cursor-payer.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
-import { cursorPayerForDispatch } from '../_shared/cursor-payer-db.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
 import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftConfirmRefusal, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
@@ -2016,6 +2016,9 @@ ${
         // spend-down, not a server bug. 47 of the 59 "Fix worker failed"
         // events by 2026-10-23 (MUSHI-MUSHI-SERVER-28).
         log.warn('Fix worker stopped: Cursor account out of usage', logFields);
+      } else if (isChosenAccountRefusal(errMsg)) {
+        // The account a person chose cannot pay: shown on the fix, and they choose again.
+        log.warn('Fix worker stopped: the chosen Cursor account cannot pay', logFields);
       } else if (failureCategory === 'cursor_api_error' && isSpendDownPinnedKeyUnavailable(errMsg)) {
         // The key spend-down pinned was already unusable. The next tick pins
         // another key and sends this report again. Not a server bug.
@@ -2118,7 +2121,7 @@ function categorizeFailure(err: unknown, msg: string): string {
   const m = (msg || '').toLowerCase();
   // Pinned spend-down key was already unusable. Same retry as a usage limit
   // (reportsToRetryAfterKeyLimit), and not a Sentry error.
-  if (isSpendDownPinnedKeyUnavailable(msg)) return 'cursor_api_error';
+  if (isSpendDownPinnedKeyUnavailable(msg) || isChosenAccountRefusal(msg)) return 'cursor_api_error';
   // AI-SDK structured-output failures — we throw `LLM call failed: …` and
   // the inner error name is in the message.
   if (m.includes('noobjectgeneratederror') || m.includes('no_object')) return 'llm_no_object';
@@ -2504,24 +2507,6 @@ async function dispatchToCloudAgent(
   // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
   // off): the request wins, then the setting. The prompt and Cursor both hear it.
   const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
-  // Spend-down names its key. A person who confirmed an account locks that one,
-  // after the same eligibility check as the dialog. Otherwise
-  // cursorKeyForNewWork picks (accounts at the same place take turns), and a
-  // usage-limit refusal can still move to the next eligible key.
-  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
-  const cursorChoice = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
-  const repoUrlForPayer = `https://github.com/${repo.owner}/${repo.repo}`;
-  let chosenCursorKeyId: string | undefined;
-  if (requestedAgent === 'cursor_cloud' && !pinnedCursorKeyId) {
-    if (cursorChoice) {
-      const picked = await cursorPayerForDispatch(db, dispatch.project_id, cursorChoice, repoUrlForPayer).catch((err: unknown) => {
-        log.warn('Cursor account check failed', { err: err instanceof Error ? err.message : String(err) });
-        return null;
-      });
-      if (!picked) throw new Error('That Cursor account cannot pay for this fix. Pick another saved account.');
-      chosenCursorKeyId = picked.id;
-    }
-  }
   const withPrior = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
   // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
   const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
@@ -2536,7 +2521,7 @@ async function dispatchToCloudAgent(
     existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
     autoCreatePR,
   });
-  const repoUrl = repoUrlForPayer;
+  const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
   const model = cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model);
   const now = new Date().toISOString();
@@ -2548,6 +2533,11 @@ async function dispatchToCloudAgent(
 
   const adapter = getCloudAgentAdapter(requestedAgent);
   const dispatchSpan = trace.span('cloud.dispatch');
+  // Spend-down stored the key it is billing. Pin it so the Cursor call does
+  // not resolve the pool again and land on a quota-held key.
+  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
+  // "Who pays" (#1417): the account the person chose. The adapter checks it and never swaps it.
+  const chosenCursorKeyId = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
   const result = await adapter.dispatch({
     db,
     projectId: dispatch.project_id,

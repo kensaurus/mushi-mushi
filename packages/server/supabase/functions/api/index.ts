@@ -19,7 +19,6 @@ import {
 } from './routes/discovery.ts';
 import { registerEnterpriseIntegrationsRoutes } from './routes/enterprise-integrations.ts';
 import { registerFixDispatchRoutes } from './routes/fix-dispatch.ts';
-import { registerCursorPayerRoutes } from './routes/cursor-payers.ts';
 import { registerApprovalsRoutes } from './routes/approvals.ts';
 import { registerOrganizationRoutes } from './routes/organizations.ts';
 import { registerPublicRoutes } from './routes/public.ts';
@@ -528,8 +527,6 @@ registerPostRegionDiscoveryRoutes(app);
 registerPublicRoutes(app);
 
 registerFixDispatchRoutes(app);
-
-registerCursorPayerRoutes(app);
 
 registerCodebaseRoutes(app);
 
@@ -1067,7 +1064,7 @@ registerSlackEventsRoutes(app);
 // needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9), served by api-more.
 forwardToApiMore(['/v1/admin/needs-you/counts']);
 // fix-agent.ts: who writes an app's fixes (user-walk, r9), served by api-more.
-forwardToApiMore(['/v1/admin/projects/:id/fix-agent']);
+forwardToApiMore(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);

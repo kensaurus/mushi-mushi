@@ -151,6 +151,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // Release 9 (user-walk 2026-12-06): who writes an app's fixes (GET and PUT, one path); the public
   // JSON schemas, moved from api to keep its upload budget.
   { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
+  // #1417: the Cursor accounts a fix dialog may offer.
+  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
   { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
   // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },

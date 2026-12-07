@@ -61,6 +61,7 @@ import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
 import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerFixAgentRoutes } from '../api/routes/fix-agent.ts'
+import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
@@ -150,6 +151,8 @@ registerA2ATaskRoutes(app)
 registerGrowthRoutes(app)
 // Who writes an app's fixes (user-walk 2026-12-06, release 9): the console's choice.
 registerFixAgentRoutes(app)
+// "Who pays" on the fix dialogs (#1417).
+registerCursorPayerRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
 registerSchemaRoutes(app)
 

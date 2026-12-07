@@ -73,7 +73,6 @@ import {
   pinnedCursorKeyIdFromDispatch,
   pollResultToOutcome,
   cursorKeyForNewWork,
-  cursorPayerRef,
   cursorKeyForRun,
   cursorKeyRestUntil,
   discloseCloudPr,
@@ -992,7 +991,7 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     ))
     const err = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db)).then(() => null, (e: unknown) => e)
     expect(err).toBeInstanceOf(Error)
-    expect(cursorPayerOfError(err)).toEqual({ key_id: 'shared-1', key_source: 'pool', key_label: 'Team key', legacy_key_refused: true })
+    expect(cursorPayerOfError(err)).toEqual({ key_id: 'shared-1', key_source: 'pool', legacy_key_refused: true })
 
     // Integrations key refused and no pool key: the refused key is named.
     mocks.resolveLlmKey.mockResolvedValue(null)
@@ -1363,36 +1362,38 @@ describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
     expect(runs.slice(4)).toEqual(['Bearer crsr_b', 'Bearer crsr_b'])
   })
 
-  it('stores a payer label only after the email and key filter', () => {
-    const ref = (label: string) => cursorPayerRef({ keyId: 'k', source: 'pool', label }).key_label
-    expect(ref('Team key')).toBe('Team key')
-    for (const bad of ['someone@example.com', 'Work (someone@example.co.jp)', 'crsr_abc123', 'sk-abc123']) expect(ref(bad), bad).toBe('Cursor account')
-  })
-
   // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
-  it('a chosen Cursor account is the one that pays, and the attempt records its label', async () => {
+  it('a chosen account is the one Cursor bills; when it runs out the fix stops and nobody else pays', async () => {
     const spare = {
-      id: 'spare', provider_slug: 'cursor', project_id: null, organization_id: 'org-1', status: 'active',
-      vault_secret_id: 'vault-spare', exhausted_until: null, label: 'kenji.sakuramoto',
+      id: 'spare', provider_slug: 'cursor', project_id: null, organization_id: 'org-1', status: 'active', test_status: 'ok',
+      cooldown_until: null, vault_secret_id: 'vault-spare', exhausted_until: null, label: 'Second account',
     }
     const { db } = createFakeDb((q) => {
       if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_spare' }
       if (q.table === 'projects') return { data: { organization_id: 'org-1' } }
       if (q.table === 'organization_members') return { data: [] }
-      if (q.table === 'byok_keys' && q.op === 'select' && eqValue(q, 'id') === 'spare') return { data: spare }
+      if (q.table === 'byok_keys' && q.op === 'select') return { data: eqValue(q, 'id') === 'spare' ? spare : [spare] }
       return { data: null }
     })
     const seen: string[] = []
+    let spent = false
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
       seen.push(init.headers.Authorization)
+      if (spent) return new Response(JSON.stringify({ error: { code: 'usage_limit_exceeded', message: 'On-demand usage is required.' } }), { status: 400 })
       return new Response(JSON.stringify({ agent: { id: 'bc-spare', url: 'https://cursor.com/agents/bc-spare' }, run: { id: 'run-spare', status: 'CREATING' } }), { status: 201 })
     }))
-    const result = await getCloudAgentAdapter('cursor_cloud')!.dispatch({
+    mocks.resolveLlmKey.mockClear()
+    const fix = () => getCloudAgentAdapter('cursor_cloud')!.dispatch({
       db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
       repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it', chosenCursorKeyId: 'spare',
     })
-    expect(seen).toEqual(['Bearer crsr_spare'])
-    expect(result.ref).toMatchObject({ key_id: 'spare', key_label: 'kenji.sakuramoto' })
+    expect((await fix()).ref).toMatchObject({ key_id: 'spare', key_label: 'Second account', key_chosen: true })
+    spent = true
+    const err = await fix().then(() => null, (e: unknown) => e as Error)
+    expect(err?.message).toBe('The Cursor run did not start: Second account is out of usage. No other account was billed. Press Retry and choose who pays.')
+    expect(cursorPayerOfError(err)).toMatchObject({ key_id: 'spare', key_chosen: true })
+    expect(seen).toEqual(['Bearer crsr_spare', 'Bearer crsr_spare'])
+    // The pool is never asked for another key.
     expect(mocks.resolveLlmKey).not.toHaveBeenCalled()
   })
 
@@ -1634,6 +1635,26 @@ describe('discloseCloudPr', () => {
     const patch = gh.calls.find((c) => c.method === 'PATCH')
     expect(patch?.url).toBe('https://api.github.com/repos/acme/shop/pulls/42')
     expect((patch?.body as { body: string }).body).toMatch(/^> \*\*AI-generated\.\*\* .*\n\nFixes the cart total\.$/s)
+  })
+
+  it('names the Cursor account that paid on a private repository only', async () => {
+    const bodyFor = async (isPrivate: boolean | undefined) => {
+      mocks.resolveProjectGithubToken.mockResolvedValue('tok')
+      const patched: string[] = []
+      const fetchImpl = (async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') patched.push((JSON.parse(String(init.body)) as { body: string }).body)
+        return new Response(JSON.stringify({ body: 'Fixes the cart total.', ...(isPrivate === undefined ? {} : { base: { repo: { private: isPrivate } } }) }), { status: 200 })
+      }) as unknown as typeof fetch
+      const world = makeFakeDb({
+        project_repos: [{ project_id: 'p1', repo_url: 'https://github.com/acme/shop', github_app_installation_id: 7 }],
+        fix_attempts: [{ id: 'fa', external_agent_ref: { key_id: 'k', key_label: 'Second account' } }],
+      })
+      await discloseCloudPr(world as never, { projectId: 'p1', attemptId: 'fa' }, PR_URL, fetchImpl)
+      return patched[0]
+    }
+    expect(await bodyFor(true)).toContain('Cursor account that paid: `Second account`')
+    expect(await bodyFor(false)).not.toContain('Second account')
+    expect(await bodyFor(undefined)).not.toContain('Second account')
   })
 
   it('leaves a description that already says it alone', async () => {

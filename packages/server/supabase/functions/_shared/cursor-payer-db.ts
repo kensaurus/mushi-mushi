@@ -2,85 +2,124 @@
 // Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
 /**
  * FILE: packages/server/supabase/functions/_shared/cursor-payer-db.ts
- * PURPOSE: Load the Cursor accounts an app may use and pick who pays for the
- *          next fix. A person can name one. Otherwise the eligible account
- *          with the most credit left pays, on every run.
+ * PURPOSE: The saved Cursor accounts an app may bill (#1417). One check serves
+ *          the dialog's list and the dispatch: in the app's scope, healthy,
+ *          under its saved cap for the model the fix runs, and not recorded as
+ *          unable to reach the repo. A failed read throws: it is never an
+ *          empty list.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { keyOwnerFilter, keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
+import { isRunnableByokPoolState } from './byok-validation.ts'
 import { canReach, loadCursorReach } from './cursor-repo-reach.ts'
 import { capsOf, freshUsage, keyRoom, poolForModel, storedUsage } from './cursor-usage.ts'
-import {
-  chooseCursorPayer,
-  cursorAccountError,
-  healthyPayers,
-  payerLabel,
-  remainingFromUsage,
-  type CursorPayerAccount,
-} from './cursor-payer.ts'
+import { resolveVaultRef, type CursorKeyPick } from './cursor-keys.ts'
+import { payerLabel, TEAMMATE_ACCOUNT } from './cursor-payer.ts'
 
-const BASE_COLS = 'id, label, status, test_status, last_error, exhausted_until, project_id, organization_id'
+export interface CursorPayer {
+  id: string
+  /** Filtered; someone else's universal key is "A teammate's account". */
+  label: string
+  /** Percent of the pool this fix bills that is still unused; null without a fresh reading. */
+  remaining: number | null
+  /** Why it cannot pay for this fix; null when it can. */
+  problem: string | null
+}
 
-/** Saved Cursor accounts this app may use, including ones that cannot pay. */
-export async function loadCursorPayerAccounts(db: SupabaseClient, projectId: string): Promise<CursorPayerAccount[]> {
-  const owner = await projectKeyOwner(db, projectId)
-  const ready = await ownerUserColumnReady(db).catch(() => false)
-  const filter = keyOwnerFilter(owner)
-  let res = await db.from('byok_keys').select(withOwnerUserColumn(`${BASE_COLS}, usage_reading`, ready)).eq('provider_slug', 'cursor').or(filter)
-  if (res.error) res = await db.from('byok_keys').select(withOwnerUserColumn(BASE_COLS, ready)).eq('provider_slug', 'cursor').or(filter)
-  if (res.error) return []
-  const now = Date.now()
-  const out: CursorPayerAccount[] = []
-  for (const row of (res.data ?? []) as unknown as Array<Record<string, unknown>>) {
-    const id = typeof row.id === 'string' ? row.id : ''
-    if (!id) continue
-    const scope = keyScopeFor(
-      {
-        project_id: (row.project_id as string | null) ?? null,
-        organization_id: (row.organization_id as string | null) ?? null,
-        owner_user_id: (row.owner_user_id as string | null) ?? null,
-      },
-      owner,
-    )
-    if (!scope) continue
-    const usage = storedUsage(row.usage_reading)
-    const fresh = freshUsage(usage, new Date(now))
-    const room = keyRoom(fresh, poolForModel(null, fresh), capsOf(row as { usage_cap_first?: unknown; usage_cap_other?: unknown }))
-    let error = cursorAccountError(
-      {
-        status: typeof row.status === 'string' ? row.status : null,
-        test_status: typeof row.test_status === 'string' ? row.test_status : null,
-        last_error: typeof row.last_error === 'string' ? row.last_error : null,
-        exhausted_until: typeof row.exhausted_until === 'string' ? row.exhausted_until : null,
-      },
-      now,
-    )
-    if (!error && room.state === 'at_cap') error = 'at its cap'
-    out.push({
-      id,
-      label: payerLabel(typeof row.label === 'string' ? row.label : null),
-      remaining: remainingFromUsage(row.usage_reading),
-      error,
-    })
+interface Row {
+  id: string
+  label: string | null
+  status: string
+  test_status: string | null
+  cooldown_until: string | null
+  exhausted_until: string | null
+  project_id: string | null
+  organization_id: string | null
+  owner_user_id?: string | null
+  vault_secret_id: string | null
+  usage_reading?: unknown
+  usage_cap_first?: unknown
+  usage_cap_other?: unknown
+}
+
+export interface PayerQuery {
+  repoUrl: string | null
+  model: string | null
+  /** The person asking; null in a worker. */
+  viewerId?: string | null
+}
+
+async function readPayers(db: SupabaseClient, projectId: string, q: PayerQuery): Promise<Array<{ row: Row; payer: CursorPayer }>> {
+  const [owner, ready] = await Promise.all([projectKeyOwner(db, projectId), ownerUserColumnReady(db)])
+  const { data, error } = await db
+    .from('byok_keys')
+    .select(withOwnerUserColumn('id, label, status, test_status, cooldown_until, exhausted_until, project_id, organization_id, vault_secret_id, usage_reading, usage_cap_first, usage_cap_other', ready))
+    .eq('provider_slug', 'cursor')
+    .or(keyOwnerFilter(owner))
+  if (error) throw new Error(`Cursor accounts read failed: ${error.message}`)
+  const rows = ((data ?? []) as unknown as Row[]).filter((r) => keyScopeFor(r, owner))
+  const reach = q.repoUrl && rows.length ? await loadCursorReach(db, rows.map((r) => r.id)) : new Map()
+  const now = new Date()
+  return rows.map((row) => {
+    const usage = freshUsage(storedUsage(row.usage_reading), now)
+    const room = keyRoom(usage, poolForModel(q.model, usage), capsOf(row))
+    const problem =
+      row.status !== 'active' || !isRunnableByokPoolState(row as never, now.getTime()) ? 'its key does not work right now.'
+      : row.exhausted_until && Date.parse(row.exhausted_until) > now.getTime() ? 'it is out of usage.'
+      : room.state === 'at_cap' ? 'it has reached the usage cap saved for it.'
+      : canReach(reach.get(row.id) ?? null, q.repoUrl) === false ? "it can't reach this repository."
+      : null
+    const theirs = !!row.owner_user_id && row.owner_user_id !== q.viewerId
+    return {
+      row,
+      payer: { id: row.id, label: theirs ? TEAMMATE_ACCOUNT : payerLabel(row.label), remaining: room.state === 'unknown' ? null : Math.max(0, Math.round(100 - room.used)), problem },
+    }
+  })
+}
+
+/** Every saved Cursor account the app may use, the ones that cannot pay included, most unused first. */
+export async function listCursorPayers(db: SupabaseClient, projectId: string, q: PayerQuery): Promise<CursorPayer[]> {
+  return (await readPayers(db, projectId, q))
+    .map((p) => p.payer)
+    .sort((a, b) => (b.remaining ?? -1) - (a.remaining ?? -1) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
+}
+
+/** The account a person chose, ready to pay for this fix, or why it cannot. Never another account. */
+export async function resolveChosenCursorKey(
+  db: SupabaseClient,
+  projectId: string,
+  keyId: string,
+  q: PayerQuery,
+): Promise<{ ok: true; key: CursorKeyPick } | { ok: false; message: string }> {
+  let found: { row: Row; payer: CursorPayer } | undefined
+  try {
+    found = (await readPayers(db, projectId, q)).find((p) => p.row.id === keyId)
+  } catch {
+    return { ok: false, message: 'Mushi could not check the account you chose.' }
   }
-  return out
+  if (!found) return { ok: false, message: 'This app can no longer use the account you chose.' }
+  const { row, payer } = found
+  if (payer.problem) return { ok: false, message: `${payer.label} can't pay: ${payer.problem}` }
+  const secret = await resolveVaultRef(db, row.vault_secret_id ? `vault://${row.vault_secret_id}` : null)
+  if (!secret) return { ok: false, message: `${payer.label} can't pay: its key could not be read.` }
+  return { ok: true, key: { key: secret, keyId: row.id, source: 'pool', label: row.label } }
 }
 
 /**
- * Accounts a fix for this repo may bill: in scope, not in error, not at the
- * cap, and not recorded as unable to reach the repo. Most credit left first.
+ * The payer's name for a fix attempt: the filtered label, or for a universal
+ * key only whose it is (payerNameFromRef decides what each viewer reads). An
+ * unreadable row names nobody.
  */
-export async function eligibleCursorPayers(db: SupabaseClient, projectId: string, repoUrl: string | null): Promise<CursorPayerAccount[]> {
-  const accounts = await loadCursorPayerAccounts(db, projectId)
-  if (!repoUrl) return healthyPayers(accounts)
-  const reach = await loadCursorReach(db, accounts.map((a) => a.id)).catch(() => new Map())
-  return healthyPayers(
-    accounts.map((a) => (a.error || canReach(reach.get(a.id) ?? null, repoUrl) !== false ? a : { ...a, error: 'cannot reach this repo' })),
-  )
-}
-
-/** The confirmed account, when it is eligible for this repo. Null when it cannot pay. */
-export async function cursorPayerForDispatch(db: SupabaseClient, projectId: string, choice: string, repoUrl: string | null): Promise<CursorPayerAccount | null> {
-  return chooseCursorPayer(await eligibleCursorPayers(db, projectId, repoUrl), choice)
+export async function payerNameFields(db: SupabaseClient, keyId: string | null): Promise<{ key_label?: string; key_owner?: string }> {
+  if (!keyId) return {}
+  try {
+    const { data, error } = await db.from('byok_keys').select(withOwnerUserColumn('label, project_id, organization_id', await ownerUserColumnReady(db))).eq('id', keyId).maybeSingle()
+    const r = data as unknown as { label?: string | null; project_id?: string | null; organization_id?: string | null; owner_user_id?: string | null } | null
+    if (error || !r) return {}
+    if (r.owner_user_id) return { key_owner: r.owner_user_id }
+    return r.project_id || r.organization_id ? { key_label: payerLabel(r.label) } : {}
+  } catch {
+    return {}
+  }
 }

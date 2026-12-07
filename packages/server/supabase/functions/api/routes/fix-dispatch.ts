@@ -217,6 +217,10 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   if (!cursorKeyChoice.ok) {
     return c.json({ ok: false, error: { code: 'INVALID_CURSOR_KEY', message: cursorKeyChoice.message } }, 400);
   }
+  // Choosing whose account is billed is a person's call, made in the console.
+  if (cursorKeyChoice.id && c.get('authMethod') !== 'jwt') {
+    return c.json({ ok: false, error: { code: 'CONSOLE_ONLY', message: 'Choose who pays in the console. Leave cursorKeyId out and Mushi picks.' } }, 403);
+  }
 
   const db = getServiceClient();
 
@@ -442,7 +446,6 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
           targetRepoId: targetRepo?.id ?? null,
           cursorModel,
           ...(autoCreatePr !== null ? { cursorAutoCreatePR: autoCreatePr } : {}),
-          ...(cursorKeyChoice.id ? { cursorKeyId: cursorKeyChoice.id } : {}),
           inventoryActionNodeId: body.inventoryActionNodeId ?? null,
         },
         summary: `Start a fix agent on report ${body.reportId.slice(0, 8)}${agentOverride ? ` (${agentOverride})` : ''}`,

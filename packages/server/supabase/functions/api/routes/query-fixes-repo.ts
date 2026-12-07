@@ -26,7 +26,7 @@ import { createNotification, buildNotificationMessage } from '../../_shared/noti
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { stripTerminalCodes } from '../../_shared/terminal-text.ts';
-import { payerLabelFromRef } from '../../_shared/cursor-payer.ts';
+import { payerNameFromRef } from '../../_shared/cursor-payer.ts';
 import { createExternalIssue } from '../../_shared/integrations.ts';
 import { getActivePlugins, dispatchPluginEventDetached } from '../../_shared/plugins.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
@@ -755,7 +755,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       const report = loaded.reports.get(f.report_id as string);
       return {
         ...rest,
-        payer_label: payerLabelFromRef(external_agent_ref),
+        payer_label: payerNameFromRef(external_agent_ref, (c.get('userId') as string | undefined) ?? null),
         // Older workers stored hook output with its colour codes.
         error: stripTerminalCodes(f.error as string | null),
         report_title: reportTitle(report),
