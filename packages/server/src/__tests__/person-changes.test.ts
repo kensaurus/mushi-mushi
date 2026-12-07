@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { decideFix, type DecideInput } from '../../supabase/functions/_shared/auto-decide.ts'
-import { afterRun, askIsActive, ASK_MAX_AGE_MS, askStatus, buildPersonChangesPrompt, fallbackModelFor } from '../../supabase/functions/_shared/person-changes.ts'
+import { afterRun, askIsActive, ASK_MAX_AGE_MS, askStatus, pushedAfterAsk, buildPersonChangesPrompt, fallbackModelFor } from '../../supabase/functions/_shared/person-changes.ts'
 import { FOLLOWUP_PROMPT_MAX_CHARS } from '../../supabase/functions/_shared/review-followup.ts'
 
 const now = new Date('2026-12-07T12:00:00Z')
@@ -119,5 +119,18 @@ describe('what the console says about an ask', () => {
   it('needs the person with the reason, and after 14 hours without an answer', () => {
     expect(askStatus(row({ status: 'needs_person', reason: 'The agent failed twice. The pull request is still open.' }), at)).toEqual({ state: 'needs_person', line: 'The changes a person asked for were not made. The agent failed twice. The pull request is still open.' })
     expect(askStatus(row({ created_at: '2026-12-06T11:00:00.000Z' }), at).state).toBe('needs_person')
+  })
+})
+
+describe('a commit after an ask that failed', () => {
+  const ask = (o: Record<string, unknown> = {}) => ({ status: 'needs_person', created_at: '2026-12-07T09:00:00Z', finished_at: '2026-12-07T10:00:00Z', head_sha_before: 'h1', head_sha_after: null, runner: 'cursor_cloud', model: null, reason: null, ...o }) as never
+  const review = (head_sha: string | null, created_at: string) => [{ head_sha, created_at }]
+  it('counts a review of another commit queued after the ask ended, and nothing less', () => {
+    expect(pushedAfterAsk(ask(), review('h2', '2026-12-07T10:30:00Z'))).toBe(true)
+    expect(pushedAfterAsk(ask(), review('h1', '2026-12-07T10:30:00Z')), 'the same commit, reviewed again').toBe(false)
+    expect(pushedAfterAsk(ask({ head_sha_after: 'h2' }), review('h2', '2026-12-07T10:30:00Z')), 'the head when it ended').toBe(false)
+    expect(pushedAfterAsk(ask(), review('h0', '2026-12-07T08:00:00Z')), 'an older review').toBe(false)
+    expect(pushedAfterAsk(ask(), review(null, '2026-12-07T10:30:00Z'))).toBe(false)
+    expect(pushedAfterAsk(ask({ status: 'completed' }), review('h2', '2026-12-07T10:30:00Z'))).toBe(false)
   })
 })

@@ -81,7 +81,9 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'ask_continues_pr',
-    description: "Ask for changes adds to a fix's open pull request, on its own branch, instead of closing it and starting again. Starting over is a separate choice. Before any app outside the owner's own gets this, the Privacy policy must say how long what people ask for is kept.",
+    description: "Ask for changes adds to a fix's open pull request, on its own branch, instead of closing it and starting again. Starting over is a separate choice. For now this is on only in Mushi's own apps.",
+    // ask-flag.ts adds the owner check. Before any other app gets this, early access included, tell
+    // the Privacy policy's owner: it must first say how long what people ask for is kept.
     stage: 'ring0',
     added: '2026-12-07',
     removeBy: '2027-01-06',

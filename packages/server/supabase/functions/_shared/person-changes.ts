@@ -32,7 +32,8 @@ export function askIsActive(ask: { status: string; created_at: string }, now: Da
 
 /** An ask as the console shows it. Never the person's words. */
 export interface AskStatus {
-  state: 'making' | 'needs_person' | 'made'
+  /** `changed`: the ask failed, and a commit came after it. */
+  state: 'making' | 'needs_person' | 'made' | 'changed'
   line: string
 }
 
@@ -42,12 +43,28 @@ export interface AskStatusRow {
   runner: string
   model: string | null
   reason: string | null
+  head_sha_before?: string | null
+  head_sha_after?: string | null
+  finished_at?: string | null
+}
+
+/**
+ * Whether a commit came after an ask that was not done. The proof is a review
+ * queued for another commit after the ask ended: a stored head that lags
+ * behind GitHub would look like a push.
+ */
+export function pushedAfterAsk(a: AskStatusRow, reviews: ReadonlyArray<{ head_sha: string | null; created_at: string }>): boolean {
+  const ended = Date.parse(a.finished_at ?? '')
+  if (a.status !== 'needs_person' || !Number.isFinite(ended)) return false
+  const head = a.head_sha_after ?? a.head_sha_before
+  return reviews.some((r) => !!r.head_sha && r.head_sha !== head && Date.parse(r.created_at) > ended)
 }
 
 const ASK_RUNNER: Readonly<Record<string, string>> = { cursor_cloud: 'Cursor', worker: 'Your worker', builtin: "Mushi's fixer" }
 
 /** What the newest ask on a pull request says: who is making the changes, or why a person is needed. */
-export function askStatus(a: AskStatusRow, now: Date): AskStatus {
+export function askStatus(a: AskStatusRow, now: Date, pushedAfter = false): AskStatus {
+  if (pushedAfter) return { state: 'changed', line: 'Someone pushed a change after this. Ready to review?' }
   const name = ASK_RUNNER[a.runner] ?? 'An agent'
   const who = a.runner === 'cursor_cloud' && a.model ? `${name} (${modelName(a.model)})` : name
   const why = a.reason?.trim()

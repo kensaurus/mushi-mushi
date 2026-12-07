@@ -300,6 +300,8 @@ export function PlatformIntegrationCard({
   const hasDependencyBlock = def.dependsOn != null && !dependencyOk
 
   // Summarise inheritance sources for badge display
+  // The server leaves the fallback model out where it does nothing (release flag ask_continues_pr).
+  const fields = def.fields.filter((f) => f.name !== 'cursor_fallback_model' || 'cursor_fallback_model' in config)
   const orgFields = def.fields.filter((f) => sourceByField?.[f.name] === 'org').length
   const envFields = def.fields.filter((f) => sourceByField?.[f.name] === 'env').length
   const projectFields = def.fields.filter((f) => sourceByField?.[f.name] === 'project').length
@@ -492,7 +494,7 @@ export function PlatformIntegrationCard({
           <p className="text-2xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{def.whyItMatters}</p>
 
           {requiredOk && !isEditing && (
-            <IntegrationCredentialChips fields={def.fields} config={config} />
+            <IntegrationCredentialChips fields={fields} config={config} />
           )}
 
           {def.webhookPath && requiredOk && <WebhookReceiveUrl path={def.webhookPath} latest={latestDelivery} />}
@@ -566,7 +568,7 @@ export function PlatformIntegrationCard({
               </a>
             </p>
           )}
-          {def.fields.map((field) => {
+          {fields.map((field) => {
             // The catalog belongs to the saved Cursor key; an unsaved key may not offer it.
             const cursorKeyChanged =
               def.kind === 'cursor_cloud' &&

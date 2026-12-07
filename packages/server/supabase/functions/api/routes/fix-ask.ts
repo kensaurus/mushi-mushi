@@ -1,8 +1,8 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/fix-ask.ts
  * PURPOSE: "Ask for changes" that continues a fix's open pull request
- *          (MB-007, ADR 0111 section 11 as amended). Ring 0 first: release
- *          flag ask_continues_pr. Starting over stays POST .../fixes/redo.
+ *          (MB-007, ADR 0111 section 12). The owner's own apps first:
+ *          _shared/ask-flag.ts. Starting over stays POST .../fixes/redo.
  *
  *   GET  /v1/admin/projects/:id/fixes/:fixId/ask-options
  *   → { continues, runner, builtin, lanes: [{ id, name, ready }], laneId, startWith, repoId }
@@ -29,7 +29,7 @@ import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
 import { resolveChosenCursorKey } from '../../_shared/cursor-payer-db.ts'
 import { enqueueReports } from '../../_shared/work-claims.ts'
 import { readPullLive, type ReadPull } from '../../_shared/work-asks.ts'
-import { releaseFlagOn } from '../../_shared/rollout.ts'
+import { asksContinuePr } from '../../_shared/ask-flag.ts'
 import { jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { fixHeld, myFixLanes, type FixTogetherDeps } from './fix-together.ts'
@@ -37,7 +37,6 @@ import { fixHeld, myFixLanes, type FixTogetherDeps } from './fix-together.ts'
 type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('fix-ask')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const ASK_FLAG = 'ask_continues_pr'
 /** The app's own Integrations key as a "Who pays" choice: "This app's Cursor connection". */
 export const INTEGRATIONS_KEY = 'integrations'
 const RUNNERS = ['cursor_cloud', 'worker', 'builtin'] as const
@@ -55,7 +54,7 @@ export interface FixAskDeps {
 }
 
 export const defaultFixAskDeps: FixAskDeps = {
-  flagOn: (db, projectId) => releaseFlagOn(db as never, projectId, ASK_FLAG).catch(() => false),
+  flagOn: (db, projectId) => asksContinuePr(db as never, projectId),
   readPull: readPullLive,
   integrationsKey: async (db, projectId) => {
     const { resolveCursorApiKeyWithSource } = await import('../../_shared/cursor-keys.ts')

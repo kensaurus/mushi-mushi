@@ -5,7 +5,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { askIsActive, askStatus, type AskStatus, type AskStatusRow } from './person-changes.ts'
+import { askIsActive, askStatus, pushedAfterAsk, type AskStatus, type AskStatusRow } from './person-changes.ts'
 
 /** The table does not exist yet (before migration 20261212200000). */
 const TABLE_MISSING = new Set(['42P01', 'PGRST205'])
@@ -19,7 +19,7 @@ export async function loadAskStatuses(db: SupabaseClient, attemptIds: readonly s
   const ids = [...new Set(attemptIds)]
   const newest = new Map<string, AskStatusRow>()
   const read = async (part: string[]) => {
-    const { data } = await db.from('fix_change_requests').select('fix_attempt_id, status, runner, model, reason, created_at').in('fix_attempt_id', part)
+    const { data } = await db.from('fix_change_requests').select('fix_attempt_id, status, runner, model, reason, created_at, finished_at, head_sha_before, head_sha_after').in('fix_attempt_id', part)
     for (const a of (data ?? []) as Array<AskStatusRow & { fix_attempt_id: string }>) {
       const seen = newest.get(a.fix_attempt_id)
       if (!seen || Date.parse(a.created_at) > Date.parse(seen.created_at)) newest.set(a.fix_attempt_id, a)
@@ -27,7 +27,14 @@ export async function loadAskStatuses(db: SupabaseClient, attemptIds: readonly s
   }
   const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100))
   await Promise.all(parts.map(read)).catch(() => {})
-  return new Map([...newest].map(([id, a]) => [id, askStatus(a, now)]))
+  // Read only when an ask failed, which is rare.
+  const failed = [...newest].filter(([, a]) => a.status === 'needs_person').map(([id]) => id)
+  const reviews = new Map<string, Array<{ head_sha: string | null; created_at: string }>>()
+  if (failed.length) {
+    const { data } = await Promise.resolve(db.from('fix_reviews').select('fix_attempt_id, head_sha, created_at').in('fix_attempt_id', failed.slice(0, 100))).catch(() => ({ data: null }))
+    for (const r of (data ?? []) as Array<{ fix_attempt_id: string; head_sha: string | null; created_at: string }>) reviews.set(r.fix_attempt_id, [...(reviews.get(r.fix_attempt_id) ?? []), r])
+  }
+  return new Map([...newest].map(([id, a]) => [id, askStatus(a, now, pushedAfterAsk(a, reviews.get(id) ?? []))]))
 }
 
 /** The fixes among `attemptIds` whose pull request an ask is being worked on. Throws when the read failed. */

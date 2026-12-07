@@ -556,7 +556,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     }
     return make(
       'ready_to_review',
-      `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
+      ask?.state === 'changed' ? ask.line : `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
       { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
       fixOffered,
     )

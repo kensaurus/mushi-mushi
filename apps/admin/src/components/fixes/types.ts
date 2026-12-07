@@ -100,7 +100,7 @@ export interface FixAttempt {
   screens_status?: 'pass' | 'fail' | 'needs_person' | 'not_checked' | null;
   quality_verdict?: 'ship' | 'hold' | 'needs_you' | null;
   /** The newest "Ask for changes" on this fix's pull request (MB-007); null when nobody asked. */
-  changes?: { state: 'making' | 'needs_person' | 'made'; line: string } | null;
+  changes?: { state: 'making' | 'needs_person' | 'made' | 'changed'; line: string } | null;
 }
 
 export interface DispatchJob {
@@ -173,4 +173,3 @@ export const DISPATCH_STATUS_LABEL: Record<DispatchJob['status'], string> = {
   skipped: 'Skipped',
   skipped_no_sandbox: 'Skipped — sandbox required',
 };
-
