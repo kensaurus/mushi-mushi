@@ -120,6 +120,7 @@ Primary work UI
 - `node scripts/audit-admin-hint-duplication.mjs` — PageHeaderBar hint dedupe audit
 - Playwright [`examples/e2e-dogfood/tests/admin-chrome-budget.spec.ts`](../../../../examples/e2e-dogfood/tests/admin-chrome-budget.spec.ts) — posture row budget + contrast spot-checks (`/health`, `/reports`, `/marketplace`)
 - Playwright [`examples/e2e-dogfood/tests/admin-visual-regression.spec.ts`](../../../../examples/e2e-dogfood/tests/admin-visual-regression.spec.ts) — visual baseline (extend before adding Storybook/Chromatic)
+- Page layout, one job per view: [`docs/design/one-job-per-view.md`](../../../../docs/design/one-job-per-view.md)
 - Cross-surface governance: [`docs/DESIGN-SYSTEM.md`](../../../../docs/DESIGN-SYSTEM.md)
 - Open burndown: [`docs/plan-uiux-unification.md`](../../../../docs/plan-uiux-unification.md)
 - Wave 2 Connect/chrome: [`docs/admin/CONSOLE-UIUX-UNIFICATION-WAVE2.md`](../../../../docs/admin/CONSOLE-UIUX-UNIFICATION-WAVE2.md)
