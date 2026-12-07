@@ -171,10 +171,9 @@ export function ReportDetailHeader({
             </MetaChip>
           )}
           {report.screenshot_url && (
+            // The picture on this page refreshes its link; a raw link here would expire after an hour.
             <a
-              href={report.screenshot_url}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#report-screenshot"
               className="flex flex-col gap-0.5 rounded border border-edge bg-surface-overlay px-2 py-1 text-xs hover:bg-surface-raised transition-opacity"
             >
               <span className="text-2xs font-semibold text-fg-secondary">Screenshot</span>

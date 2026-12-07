@@ -33,6 +33,7 @@ import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_sha
 import { buildReportFixPacket } from './report-agent-context.ts';
 import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
 import { getStorageAdapter } from '../../_shared/storage.ts';
+import { signStoredObject } from '../../_shared/report-objects.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
@@ -781,7 +782,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_url, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -1317,25 +1318,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       data: {
         ...data,
         diagnose_again,
-        // Re-sign screenshot URL when the original signed URL is stale/missing
-        // but the storage path is present (e.g. old reports whose signed URL
-        // expired, or reports where upload succeeded but the URL write failed).
-        screenshot_url: await (async () => {
-          if (data.screenshot_url) return data.screenshot_url as string;
-          const storagePath = data.screenshot_path as string | null;
-          if (!storagePath) return null;
-          try {
-            // storagePath format: storage://supabase/<bucket>/<key>
-            const match = storagePath.match(/^storage:\/\/supabase\/([^/]+)\/(.+)$/);
-            if (!match) return null;
-            const [, , key] = match;
-            const adapter = await getStorageAdapter(data.project_id as string);
-            return await adapter.signedUrl(key, 220_752_000);
-          } catch (err) {
-            log.warn('Failed to re-sign screenshot URL on detail fetch', { err: String(err) });
-            return null;
-          }
-        })(),
+        // Signed now, for at most an hour, after the access check above. A stored link is never returned.
+        screenshot_url: await signStoredObject(db, data.project_id as string, data.screenshot_path as string | null),
         llm_invocations: invocationsRes.data ?? [],
         fix_attempts: fixesRes.data ?? [],
         deploy_live,
