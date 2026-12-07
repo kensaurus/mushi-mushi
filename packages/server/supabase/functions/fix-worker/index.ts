@@ -2504,21 +2504,25 @@ async function dispatchToCloudAgent(
   // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
   // off): the request wins, then the setting. The prompt and Cursor both hear it.
   const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
-  // Spend-down names its key. Otherwise Who pays: a chosen account, or Mushi's rotation.
+  // Spend-down names its key. A person who confirmed an account locks that one,
+  // after the same eligibility check as the dialog. Otherwise the eligible
+  // account with the most credit left pays, and a usage-limit refusal can
+  // still move to the next eligible key.
   const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
   const cursorChoice = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
+  const repoUrlForPayer = `https://github.com/${repo.owner}/${repo.repo}`;
   let chosenCursorKeyId: string | undefined;
-  let paidBy: string | null = null;
+  let rankCursorByCredit = false;
   if (requestedAgent === 'cursor_cloud' && !pinnedCursorKeyId) {
-    const picked = await cursorPayerForDispatch(db, dispatch.project_id, cursorChoice).catch((err: unknown) => {
-      if (cursorChoice) throw err;
-      log.warn('Cursor accounts unread; Mushi picks by the usual order', { err: err instanceof Error ? err.message : String(err) });
-      return null;
-    });
-    if (cursorChoice && !picked) throw new Error('That Cursor account cannot pay for this fix. Pick another, or let Mushi pick.');
-    if (picked) {
-      paidBy = picked.label;
+    if (cursorChoice) {
+      const picked = await cursorPayerForDispatch(db, dispatch.project_id, cursorChoice, repoUrlForPayer).catch((err: unknown) => {
+        log.warn('Cursor account check failed', { err: err instanceof Error ? err.message : String(err) });
+        return null;
+      });
+      if (!picked) throw new Error('That Cursor account cannot pay for this fix. Pick another saved account.');
       chosenCursorKeyId = picked.id;
+    } else {
+      rankCursorByCredit = true;
     }
   }
   const withPrior = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
@@ -2534,9 +2538,8 @@ async function dispatchToCloudAgent(
     kind: requestedAgent,
     existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
     autoCreatePR,
-    paidBy,
   });
-  const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
+  const repoUrl = repoUrlForPayer;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
   const model = cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model);
   const now = new Date().toISOString();
@@ -2563,6 +2566,7 @@ async function dispatchToCloudAgent(
     autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
     ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
+    ...(rankCursorByCredit ? { rankCursorByCredit: true } : {}),
   });
   dispatchSpan.end({
     agent: requestedAgent,

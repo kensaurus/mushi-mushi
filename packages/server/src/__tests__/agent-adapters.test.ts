@@ -164,16 +164,6 @@ describe('prompt + branch conventions', () => {
     expect(prompt).toContain('`develop`')
     expect(prompt).toContain(`MUSHI-${REPORT}`)
     expect(prompt).toContain('Never merge')
-    const named = buildCloudAgentPrompt('## Bug Report\nx', {
-      reportId: REPORT,
-      repoOwner: 'o',
-      repoName: 'r',
-      baseRef: 'develop',
-      branchName: `bugfix/MUSHI-${REPORT}-cursor-cloud`,
-      kind: 'cursor_cloud',
-      paidBy: 'kensaurus',
-    })
-    expect(named).toContain('Paid by: kensaurus')
     // A run with no PR states its verdict on the first line (cloud-agent-no-pr.ts reads it).
     expect(prompt).toContain('`Mushi verdict: <verdict>`')
     for (const v of ['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human']) expect(prompt).toContain(`\`${v}\``)
@@ -1297,14 +1287,30 @@ describe('cursorKeyForNewWork: a used-up key hands new agents to the next (2026-
   })
 
   // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
-  it('a named account pays even when another key would be first', async () => {
+  it('an unattended fix keeps billing the eligible account with the most credit left', async () => {
     mocks.resolveLlmKey.mockResolvedValue({ source: 'byok', key: 'crsr_a', keyId: 'ayako', shared: false, label: 'kensaurus' })
     mocks.resolveLlmKeys.mockResolvedValue([
       { source: 'byok', key: 'crsr_a', keyId: 'ayako', label: 'kensaurus' },
       { source: 'byok', key: 'crsr_s', keyId: 'spare', label: 'kenji.sakuramoto' },
     ])
-    const { db } = createFakeDb(() => ({ data: [] }))
-    expect(await cursorKeyForNewWork(db, PROJECT, { preferKeyId: 'spare' })).toMatchObject({ keyId: 'spare', key: 'crsr_s', label: 'kenji.sakuramoto' })
+    const at = new Date().toISOString()
+    const reading = (used: number) => ({ at, first: used, other: used, total: used, resetAt: null, onDemand: null, firstModels: null, plan: null })
+    const { db } = createFakeDb((q) => {
+      if (q.table === 'byok_keys' && q.op === 'select' && q.columns?.includes('usage_reading')) {
+        return {
+          data: [
+            { id: 'ayako', project_id: PROJECT, priority: 1, usage_reading: reading(80) },
+            { id: 'spare', project_id: PROJECT, priority: 2, usage_reading: reading(10) },
+          ],
+        }
+      }
+      if (q.table === 'byok_keys') return { data: [] }
+      return { data: null }
+    })
+    const first = await cursorKeyForNewWork(db, PROJECT, { rankByCredit: true })
+    const second = await cursorKeyForNewWork(db, PROJECT, { rankByCredit: true })
+    expect(first).toMatchObject({ keyId: 'spare', key: 'crsr_s' })
+    expect(second).toMatchObject({ keyId: 'spare' })
   })
 })
 

@@ -15,17 +15,18 @@
  *          (user-walk 2026-12-06: there was nowhere to say what you wanted).
  *
  *          Who pays (report e25e66ef): with Cursor accounts saved, the dialog
- *          lists the healthy ones by label. Mushi picks is the default.
+ *          shows the eligible ones by label. The one with the most credit left
+ *          is selected, and confirming sends that account id.
  */
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { WhoPaysSelect } from '../fixes/WhoPaysSelect'
 import { Textarea } from '../ui'
 import { useToast } from '../../lib/toast'
 import { dispatchBlock, dispatchConfirmBody } from '../../lib/dispatchConfirm'
 import { dispatchSetupSteps, type DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
-import type { WhoPaysAccount } from '../../lib/whoPaysChoice'
+import type { CursorPayersState } from '../../lib/whoPaysChoice'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
 import type { ReportDetail } from './types'
@@ -60,8 +61,8 @@ export function useConfirmedDispatch(input: {
   busy: boolean
   /** The report's fix PR that is still open (dispatchBlock blocks a second fix). */
   openPr?: { number: number | null } | null
-  /** Saved Cursor accounts. The dialog lists the healthy ones under Who pays. */
-  payers?: readonly WhoPaysAccount[]
+  /** Saved Cursor accounts for this app. Empty until the project list loads. */
+  payers?: CursorPayersState
   /** Starts the fix. `cursorKeyId` is the account the person chose. */
   dispatch: (input?: { instructions?: string; cursorKeyId?: string }) => void | Promise<void>
 }): ConfirmedDispatch {
@@ -85,9 +86,14 @@ export function useConfirmedDispatch(input: {
       return
     }
     setInstructions('')
-    setPayerId('auto')
+    setPayerId(payers?.defaultId ?? '')
     setOpen(true)
-  }, [blocked, reason, toast])
+  }, [blocked, reason, toast, payers?.defaultId])
+
+  useEffect(() => {
+    if (!open || !payers?.cursor) return
+    setPayerId((cur) => (cur && payers.accounts.some((a) => a.id === cur) ? cur : (payers.defaultId ?? '')))
+  }, [open, payers])
 
   const target = repoChoice?.target
   const dialog = open ? (
@@ -99,18 +105,27 @@ export function useConfirmedDispatch(input: {
           : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch },
       )}
       confirmLabel="Start a fix"
+      confirmDisabled={Boolean(payers?.cursor && (payers.loading || payers.error || !payerId))}
       onCancel={() => setOpen(false)}
       onConfirm={() => {
         setOpen(false)
         const note = instructions.trim()
-        const cursorKeyId = payers?.length && payerId !== 'auto' ? payerId : undefined
+        const cursorKeyId = payers?.cursor && payerId ? payerId : undefined
         void dispatch({
           ...(note ? { instructions: note } : {}),
           ...(cursorKeyId ? { cursorKeyId } : {}),
         })
       }}
     >
-      <WhoPaysSelect accounts={payers ?? []} value={payerId} onChange={setPayerId} />
+      {payers?.cursor ? (
+        payers.loading ? (
+          <p className="text-xs text-fg-muted" data-testid="who-pays-loading">Checking which Cursor account pays…</p>
+        ) : payers.error ? (
+          <p className="text-xs text-danger" role="alert" data-testid="who-pays-error">{payers.error}</p>
+        ) : (
+          <WhoPaysSelect accounts={payers.accounts} value={payerId} onChange={setPayerId} />
+        )
+      ) : null}
       <Textarea
         label="Anything the agent should know? (optional)"
         value={instructions}

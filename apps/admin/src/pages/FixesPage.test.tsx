@@ -246,6 +246,7 @@ describe('FixesPage', () => {
     const select = document.querySelector('select[aria-label="Agent for the retry"]') as HTMLSelectElement
     expect(select.value).toBe('cursor_cloud')
     expect(mocks.apiFetch.mock.calls.some(([p]) => p === '/v1/admin/fixes/dispatch')).toBe(false)
+    await flush()
 
     click(buttons('Retry').find((b) => !b.closest('tr')))
     await flush()
@@ -276,6 +277,7 @@ describe('FixesPage', () => {
     const box = () => document.querySelector('input[aria-label="Select the fix for Login loops"]') as HTMLInputElement
     click(box())
     click(buttons('Retry 1').find((b) => b.closest('[data-testid="fixes-bulk-action-bar"]')))
+    await flush()
     click(buttons('Retry').find((b) => !b.closest('tr')))
     await flush()
     expect(box().disabled).toBe(true)
@@ -523,6 +525,7 @@ describe('FixesPage', () => {
       click(document.querySelector('[data-testid="fixes-stopped-sandbox_timeout-retry"]'))
       expect(document.body.textContent).toContain('stopped by "Ran out of time"')
       expect(mocks.apiFetch.mock.calls.some(([p]) => p === '/v1/admin/fixes/dispatch')).toBe(false)
+      await flush()
       click(buttons('Retry').find((b) => b.closest('[role="dialog"]')))
       await flush()
       const calls = mocks.apiFetch.mock.calls.filter(([p]) => p === '/v1/admin/fixes/dispatch')

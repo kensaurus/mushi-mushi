@@ -25,7 +25,7 @@
  *          the agent (POST /v1/admin/fixes/dispatch { answer }, person-answer.ts).
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { WhoPaysSelect } from './WhoPaysSelect'
@@ -36,7 +36,7 @@ import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
 import { useCursorPayers } from '../../lib/useCursorPayers'
-import type { WhoPaysAccount } from '../../lib/whoPaysChoice'
+import type { CursorPayersState } from '../../lib/whoPaysChoice'
 
 type Close = 'fixed' | 'dismissed'
 
@@ -100,8 +100,8 @@ export function AgentVerdictChoices({
   checkCommit?: boolean
   /** The agent's question in its own words, shown above the answer box. */
   question?: string | null
-  /** Saved Cursor accounts. When omitted, the open dialog loads them. */
-  payers?: readonly WhoPaysAccount[]
+  /** Saved Cursor accounts. When omitted, the open dialog loads them for this app. */
+  payers?: CursorPayersState
 }) {
   const toast = useToast()
   const [asking, setAsking] = useState<Close | null>(null)
@@ -111,9 +111,13 @@ export function AgentVerdictChoices({
   const [check, setCheck] = useState<CommitCheck | null>(null)
   const [answering, setAnswering] = useState(false)
   const [answer, setAnswer] = useState('')
-  const [payerId, setPayerId] = useState('auto')
+  const [payerId, setPayerId] = useState('')
   const loadedPayers = useCursorPayers(payers || !answering ? null : projectId)
-  const accounts = payers ?? loadedPayers
+  const payerState = payers ?? loadedPayers
+  useEffect(() => {
+    if (!answering || !payerState.cursor) return
+    setPayerId((cur) => (cur && payerState.accounts.some((a) => a.id === cur) ? cur : (payerState.defaultId ?? '')))
+  }, [answering, payerState])
   const answerable = ANSWERABLE.has(verdict) && projectId !== null
   // The row's one recommended action, from its state: the agent asked a question, so answer it;
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
@@ -121,7 +125,7 @@ export function AgentVerdictChoices({
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   const runAction = (action: RowAction) => {
     if (action === 'answer') {
-      setPayerId('auto')
+      setPayerId(payers?.defaultId ?? '')
       setAnswering(true)
       return
     }
@@ -145,7 +149,7 @@ export function AgentVerdictChoices({
     const text = answer.trim()
     if (!text || !projectId) return
     setBusy(true)
-    const cursorKeyId = accounts.length && payerId !== 'auto' ? payerId : undefined
+    const cursorKeyId = payerState.cursor && payerId ? payerId : undefined
     const res = await apiFetchMutate('/v1/admin/fixes/dispatch', {
       method: 'POST',
       body: JSON.stringify({ reportId, projectId, answer: text, ...(cursorKeyId ? { cursorKeyId } : {}) }),
@@ -230,7 +234,7 @@ export function AgentVerdictChoices({
           body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
           confirmLabel="Try again with my answer"
           loading={busy}
-          confirmDisabled={!answer.trim() || answer.trim().length > ANSWER_MAX}
+          confirmDisabled={!answer.trim() || answer.trim().length > ANSWER_MAX || Boolean(payerState.cursor && (payerState.loading || payerState.error || !payerId))}
           onCancel={() => setAnswering(false)}
           onConfirm={() => retryWithAnswer()}
         >
@@ -240,7 +244,15 @@ export function AgentVerdictChoices({
                 The coding agent: “{question}”
               </blockquote>
             ) : null}
-            <WhoPaysSelect accounts={accounts} value={payerId} onChange={setPayerId} />
+            {payerState.cursor ? (
+              payerState.loading ? (
+                <p className="text-xs text-fg-muted" data-testid="who-pays-loading">Checking which Cursor account pays…</p>
+              ) : payerState.error ? (
+                <p className="text-xs text-danger" role="alert">{payerState.error}</p>
+              ) : (
+                <WhoPaysSelect accounts={payerState.accounts} value={payerId} onChange={setPayerId} />
+              )
+            ) : null}
             <label className="block text-xs font-medium text-fg-secondary" htmlFor={`answer-${reportId}`}>
               Your answer
             </label>

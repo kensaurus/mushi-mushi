@@ -1,39 +1,46 @@
 /**
  * FILE: apps/admin/src/lib/useCursorPayers.ts
- * PURPOSE: The saved Cursor accounts a fix dialog can offer under Who pays.
- *          Loads them when this app's fixes run on Cursor, or when a retry
- *          forces Cursor. The key itself never leaves this hook.
+ * PURPOSE: Cursor accounts one app may bill, from the project-scoped payer
+ *          list. A project change clears the previous app's accounts before
+ *          the next list arrives. The key itself is not in the response.
  */
 
 import { useEffect, useState } from 'react'
 import { apiFetch } from './supabase'
-import { whoPaysAccounts, type WhoPaysAccount } from './whoPaysChoice'
+import { CURSOR_PAYERS_IDLE, type CursorPayersState, type WhoPaysAccount } from './whoPaysChoice'
 
-export function useCursorPayers(projectId: string | null | undefined, opts?: { force?: boolean }): WhoPaysAccount[] {
+export function useCursorPayers(projectId: string | null | undefined, opts?: { force?: boolean }): CursorPayersState {
   const force = opts?.force === true
-  const [rows, setRows] = useState<WhoPaysAccount[]>([])
+  const [state, setState] = useState<CursorPayersState>(CURSOR_PAYERS_IDLE)
   useEffect(() => {
     if (!projectId) {
-      setRows([])
+      setState(CURSOR_PAYERS_IDLE)
       return
     }
     let alive = true
+    setState({ accounts: [], defaultId: null, loading: true, error: null, cursor: force })
     void (async () => {
       if (!force) {
         const agent = await apiFetch<{ agent?: string }>(`/v1/admin/projects/${projectId}/fix-agent`)
         if (!alive) return
         if (!agent.ok || agent.data?.agent !== 'cursor_cloud') {
-          setRows([])
+          setState(CURSOR_PAYERS_IDLE)
           return
         }
       }
-      const keys = await apiFetch<{ keys?: Record<string, unknown>[] }>('/v1/admin/byok/keys')
+      const res = await apiFetch<{ accounts?: WhoPaysAccount[]; defaultId?: string | null }>(`/v1/admin/projects/${projectId}/cursor-payers`)
       if (!alive) return
-      setRows(keys.ok && Array.isArray(keys.data?.keys) ? whoPaysAccounts(keys.data.keys) : [])
+      if (!res.ok) {
+        setState({ accounts: [], defaultId: null, loading: false, error: res.error?.message ?? 'Could not load Cursor accounts.', cursor: true })
+        return
+      }
+      const accounts = Array.isArray(res.data?.accounts) ? res.data.accounts.map((a) => ({ ...a, error: null })) : []
+      const defaultId = typeof res.data?.defaultId === 'string' ? res.data.defaultId : (accounts[0]?.id ?? null)
+      setState({ accounts, defaultId, loading: false, error: null, cursor: true })
     })()
     return () => {
       alive = false
     }
   }, [projectId, force])
-  return rows
+  return state
 }

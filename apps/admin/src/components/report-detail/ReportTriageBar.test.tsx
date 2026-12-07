@@ -77,8 +77,14 @@ function Harness(props: {
   offerFix?: boolean
   showDispatch?: boolean
   dispatchState?: DispatchState
-  /** Saved Cursor accounts for the Who pays choice. The dialog must list the healthy ones. */
-  payers?: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
+  /** Saved Cursor accounts for the Who pays choice. The dialog must list the eligible ones. */
+  payers?: {
+    accounts: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
+    defaultId: string | null
+    loading: boolean
+    error: string | null
+    cursor: boolean
+  }
 }) {
   const report = props.report ?? REPORT
   const confirmed = useConfirmedDispatch({
@@ -120,7 +126,13 @@ async function render(
     offerFix?: boolean
     showDispatch?: boolean
     dispatchState?: DispatchState
-    payers?: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
+    payers?: {
+      accounts: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
+      defaultId: string | null
+      loading: boolean
+      error: string | null
+      cursor: boolean
+    }
   } = {},
 ): Promise<void> {
   await act(async () => {
@@ -175,32 +187,39 @@ describe('ReportTriageBar Repo select', () => {
 
 // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
 describe('Start a fix Who pays', () => {
-  const payers = [
-    { id: 'k-ken', label: 'kensaurus', remaining: 12, error: null },
+  const accounts = [
     { id: 'k-sak', label: 'kenji.sakuramoto', remaining: 80, error: null },
-    { id: 'k-bad', label: 'broken-account', remaining: 99, error: 'the key check failed' },
+    { id: 'k-ken', label: 'kensaurus', remaining: 12, error: null },
   ]
+  const ready = { accounts, defaultId: 'k-sak', loading: false, error: null, cursor: true }
 
-  it('lists only healthy Cursor accounts, defaults to Mushi picks, and sends the account the person chose', async () => {
+  it('shows the account with the most credit left, and sends that id', async () => {
     const onDispatch = vi.fn()
-    await render(choice([FRONTEND], 'repo-front'), onDispatch, { payers })
+    await render(choice([FRONTEND], 'repo-front'), onDispatch, { payers: ready })
     await act(async () => buttonByText('Start a fix')?.click())
     const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
     const select = dialog?.querySelector('[data-testid="who-pays"]') as HTMLSelectElement | null
     expect(select).not.toBeNull()
-    expect(select!.value).toBe('auto')
+    expect(select!.value).toBe('k-sak')
     const labels = Array.from(select!.options).map((o) => o.textContent ?? '')
-    expect(labels.some((t) => t.includes('Mushi picks'))).toBe(true)
     expect(labels.some((t) => t.includes('kenji.sakuramoto') && t.includes('80%'))).toBe(true)
     expect(labels.some((t) => t.includes('kensaurus') && t.includes('12%'))).toBe(true)
     expect(labels.some((t) => t.includes('broken-account'))).toBe(false)
     expect(dialog?.textContent).not.toMatch(/crsr_|sk-/)
-    await act(async () => {
-      select!.value = 'k-sak'
-      select!.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    await act(async () => Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
+    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
+    await act(async () => confirm?.click())
     expect(onDispatch).toHaveBeenCalledWith(expect.objectContaining({ cursorKeyId: 'k-sak' }))
+  })
+
+  it('does not confirm a Cursor charge while the account list is still loading', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), {
+      payers: { accounts: [], defaultId: null, loading: true, error: null, cursor: true },
+    })
+    await act(async () => buttonByText('Start a fix')?.click())
+    const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
+    const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
+    expect(confirm?.disabled).toBe(true)
+    expect(dialog?.textContent).toContain('Checking which Cursor account pays')
   })
 })
 

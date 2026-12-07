@@ -3,8 +3,8 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/cursor-payer.ts
  * PURPOSE: Which saved Cursor account pays for a fix. The Start a fix dialog
- *          lists healthy accounts by label. "Mushi picks" rotates them, most
- *          remaining credit first, and skips an account with an error.
+ *          lists eligible accounts by label. The default is the one with the
+ *          most credit left, on every run. A failing account is left out.
  *          Pure: no Deno globals, so vitest imports it directly.
  */
 
@@ -65,30 +65,24 @@ export function healthyPayers(accounts: readonly CursorPayerAccount[]): CursorPa
   return accounts.filter((a) => a.id && !a.error).sort(byCredit)
 }
 
-/** Dialog options: Mushi picks, then each healthy account. A failing account is left out. */
+/** Dialog options: each eligible account, most credit left first. A failing account is left out. */
 export function payerOptions(accounts: readonly CursorPayerAccount[]): Array<{ id: string; label: string }> {
-  const healthy = healthyPayers(accounts)
-  if (!healthy.length) return []
-  return [
-    { id: 'auto', label: 'Mushi picks' },
-    ...healthy.map((a) => ({ id: a.id, label: a.remaining == null ? a.label : `${a.label} · ${a.remaining}% left` })),
-  ]
+  return healthyPayers(accounts).map((a) => ({ id: a.id, label: a.remaining == null ? a.label : `${a.label} · ${a.remaining}% left` }))
+}
+
+/** The eligible account with the most credit left, or null when none can pay. */
+export function defaultPayerId(accounts: readonly CursorPayerAccount[]): string | null {
+  return healthyPayers(accounts)[0]?.id ?? null
 }
 
 /**
- * The account that pays. A chosen id is that healthy account, or null when it
- * cannot. Automatic choice rotates healthy accounts, most credit first.
+ * The account that pays. A chosen id is that eligible account, or null when it
+ * cannot. With no choice, the one with the most credit left pays again.
  */
-export function chooseCursorPayer(
-  accounts: readonly CursorPayerAccount[],
-  choice: string | null | undefined,
-  lastId: string | null,
-): CursorPayerAccount | null {
+export function chooseCursorPayer(accounts: readonly CursorPayerAccount[], choice: string | null | undefined): CursorPayerAccount | null {
   const healthy = healthyPayers(accounts)
   if (choice && choice !== 'auto') return healthy.find((a) => a.id === choice) ?? null
-  if (!healthy.length) return null
-  const i = lastId ? healthy.findIndex((a) => a.id === lastId) : -1
-  return healthy[(i + 1) % healthy.length] ?? null
+  return healthy[0] ?? null
 }
 
 /** `cursorKeyId` on a dispatch: omitted or "auto" lets Mushi pick; otherwise a key id. */
@@ -99,11 +93,6 @@ export function parseCursorKeyChoice(raw: unknown): { ok: true; id: string | nul
   if (!id || id === 'auto') return { ok: true, id: null }
   if (!UUID_RE.test(id)) return { ok: false, message: 'cursorKeyId must be a saved Cursor account id.' }
   return { ok: true, id }
-}
-
-/** The line a pull request description uses for the account that paid. */
-export function paidByLine(label: string | null | undefined): string {
-  return `Paid by: ${payerLabel(label)}`
 }
 
 /** The account name stored on a fix attempt, or null when the attempt did not record one. */
