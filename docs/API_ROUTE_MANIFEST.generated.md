@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-07 · **1082** routes.
+> Generated: 2026-12-07 · **1083** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 64 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 552 |
+| `jwtAuth` | 553 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 40 |
@@ -496,6 +496,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/codebase/wiki/sources` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | POST | `/v1/admin/projects/:id/codebase/wiki/sources` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | POST | `/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
+| GET | `/v1/admin/projects/:id/cursor-payers` | `jwtAuth` | `packages/server/supabase/functions/api/routes/cursor-payers.ts` |
 | GET | `/v1/admin/projects/:id/db-advisors` | `jwtAuth` | `packages/server/supabase/functions/api/routes/db-advisors.ts` |
 | GET | `/v1/admin/projects/:id/design` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | POST | `/v1/admin/projects/:id/design/changes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
