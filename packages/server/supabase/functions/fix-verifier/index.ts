@@ -155,6 +155,7 @@ import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, failing
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
+import { recordRecentRecurrences, recordShippedGuards } from '../_shared/bug-guards-db.ts'
 
 const log = rootLog.child('fix-verifier')
 
@@ -1393,9 +1394,13 @@ export async function handler(req: Request): Promise<Response> {
     const summary = await runFixVerifier(db, body, { quality: liveQualityGate })
     // Merged → Live, on the cron tick only (a single fix's re-check skips it).
     const live = body.fixAttemptId ? null : await runFixLive(db)
+    // ADR 0129: shipped fixes that have no guard yet get the guards their proof names (cron tick only).
+    const guards = body.fixAttemptId ? null : await recordShippedGuards(db as never)
+    // ADR 0129 §4: bugs a Sentry issue or CloudWatch alarm brought back mark their guards lax (cron tick only).
+    const recurrences = body.fixAttemptId ? null : await recordRecentRecurrences(db as never)
     await cronRun.finish({
       rowsAffected: summary.checked + summary.regressions,
-      metadata: { ...summary, results: summary.results.slice(0, 20), live },
+      metadata: { ...summary, results: summary.results.slice(0, 20), live, guards, recurrences },
     })
     return new Response(JSON.stringify({ ok: true, data: { ...summary, live } }), {
       status: 200,

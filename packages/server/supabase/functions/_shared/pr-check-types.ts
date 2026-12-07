@@ -37,7 +37,7 @@ interface PrCheckHit {
 }
 
 export type PrCheckOutcome = 'pass' | 'hold' | 'not_checked'
-export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies' | 'migrations' | 'tests' | 'api_contract'
+export type PrCheckItemId = 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies' | 'migrations' | 'tests' | 'api_contract' | 'guards'
 export type PrCheckItemStatus = 'pass' | 'fail' | 'not_checked' | 'not_needed'
 
 export interface PrCheckItem {

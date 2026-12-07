@@ -100,6 +100,9 @@ import { combineOrGroups, reportWindowStartIso } from '../../_shared/report-list
 import { reportSourceKindFilter } from '../../_shared/report-source-kind.ts'
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts'
 import { loadActivationSteps } from '../../_shared/activation-steps-load.ts'
+import { computeGoalSteps, parseGoal, type GoalId } from '../../_shared/goal-steps.ts'
+import { loadGoalSignals } from '../../_shared/goal-steps-load.ts'
+import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { openBugsQuery } from '../../_shared/open-bugs.ts'
@@ -147,6 +150,10 @@ export interface ProjectHomeDeps {
   sectionMs?: number
   /** The account's A1-A3 activation steps (activation-steps.ts); the default reads them for the app's organization. */
   activationSteps?: typeof loadActivationSteps
+  /** Is ring flag `starting_point` on for this app (ADR 0128)? The default reads rollout.ts. */
+  startingPointOn?: (db: Db, projectId: string) => Promise<boolean>
+  /** The signals one goal's First steps read (goal-steps-load.ts by default). */
+  goalSignals?: typeof loadGoalSignals
 }
 
 async function workerFlags(db: Db, userId: string, projectId: string, now: Date): Promise<WorkerFlag[]> {
@@ -213,6 +220,7 @@ function settle<T>(p: Promise<T>): Promise<Settled<T>> {
 }
 
 interface KeyRow {
+  id: string
   label: string | null
   scopes: string[] | null
   is_active: boolean
@@ -245,6 +253,8 @@ export async function readProjectHome(
   timings: Record<string, number> = {},
   /** The caller's role on this project; owners and admins see lessons waiting for their approval. */
   role: string | null = null,
+  /** The starting point the caller picked (ADR 0128), validated by the route; null shows no goal steps. */
+  goal: GoalId | null = null,
 ) {
   const id = project.id
   const now = deps.now()
@@ -281,7 +291,7 @@ export async function readProjectHome(
     () => false,
   )
   const keysP = timed('keys', settle(
-    rows<KeyRow>('project_api_keys', db.from('project_api_keys').select('label, scopes, is_active, created_at, last_seen_at, last_seen_origin, last_seen_user_agent').eq('project_id', id)),
+    rows<KeyRow>('project_api_keys', db.from('project_api_keys').select('id, label, scopes, is_active, created_at, last_seen_at, last_seen_origin, last_seen_user_agent').eq('project_id', id)),
   ))
   // UW-KEY: a revoked SDK key the app still sends. Its own read, so a database before
   // 20261208120000 (no such column) only loses this line, never the SDK tile.
@@ -340,6 +350,29 @@ export async function readProjectHome(
   // The account's three first steps (ADR 0075 §10): Home lists them until all are done.
   const activationP = project.organization_id
     ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
+    : null
+  // ADR 0128: the starting point's First steps, only for an app in the flag's ring and a goal the
+  // client sent (the token's metadata lags a pick, so the client's copy is the one read). The goal
+  // only picks which steps to show: it is a preference, never access or plan.
+  const startingPointP = settle(
+    within((deps.startingPointOn ?? ((d: Db, pid: string) => releaseFlagOn(d as never, pid, 'starting_point')))(db, id), 'starting point flag', depMs),
+  )
+  const firstStepsP = goal
+    ? timed('firstSteps', settle(within((async () => {
+        const on = await startingPointP
+        if (!on.ok || !on.value) return null
+        const [keys, act] = await Promise.all([keysP, activationP ?? Promise.resolve(null)])
+        const keyRows = keys.ok ? keys.value : []
+        const signals = await (deps.goalSignals ?? loadGoalSignals)(db as never, {
+          projectId: id,
+          organizationId: project.organization_id,
+          userId,
+          keyIds: keyRows.map((k) => k.id).filter(Boolean),
+          sdkInstalled: !!latestSeen(keyRows.filter((k) => isSdkKey(k.scopes))),
+          activation: act && act.ok ? act.value : null,
+        }, goal)
+        return computeGoalSteps(goal, signals)
+      })(), 'first steps', depMs)))
     : null
   // J5: a fix still runs when someone presses Fix it (the rule Spend credits uses too).
   const fixerOnRequestP = settle(within(readFixerOnRequest(db, id), 'fix availability', depMs))
@@ -792,6 +825,14 @@ export async function readProjectHome(
       hlog.warn('home: activation steps read failed', { projectId: id, err: String(r.error instanceof Error ? r.error.message : r.error) })
       return null
     })) ?? null,
+    // ADR 0128: is the starting point on for this app, and the goal's steps (null when off, no goal
+    // or a failed read: the console then keeps the A1-A3 rows).
+    startingPoint: await startingPointP.then((r) => r.ok && r.value === true),
+    firstSteps: (await firstStepsP?.then((r) => {
+      if (r.ok) return r.value
+      hlog.warn('home: first steps read failed', { projectId: id, goal, err: String(r.error instanceof Error ? r.error.message : r.error) })
+      return null
+    })) ?? null,
     // Reads Needs you could not use, so the console can say the list may be incomplete.
     partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes'].filter(Boolean) as string[],
   }
@@ -825,7 +866,7 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     if ('response' in p) return p.response
     const timings: Record<string, number> = {}
     const started = performance.now()
-    const data = await readProjectHome(db, p.project, deps, c.get('userId') as string, timings, p.role)
+    const data = await readProjectHome(db, p.project, deps, c.get('userId') as string, timings, p.role, parseGoal(c.req.query('goal')))
     const total = Math.round(performance.now() - started)
     // Which section held Home up: DevTools shows Server-Timing on the request.
     c.header('Server-Timing', [...Object.entries(timings).map(([name, ms]) => `${name};dur=${ms}`), `total;dur=${total}`].join(', '))

@@ -104,6 +104,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship),
   // + ADR 0117 POST /v1/admin/quality/held-reverts (Keep the fix on a revert Mushi held for a person).
   { file: 'quality-gate', register: 'registerQualityGateRoutes', count: 11 },
+  // ADR 0129: bug guards (coverage, a report's guards, retire one, the guard policy).
+  { file: 'bug-guards', register: 'registerBugGuardRoutes', count: 4 },
   // ADR 0111: fix selected findings together in one pull request.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
   // ADR 0109: reading a Cursor key's usage meter on or off.

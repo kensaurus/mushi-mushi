@@ -34,7 +34,8 @@ import { policyRefsOf, type PolicyRef } from '../rls-blast-radius.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import { declaredIn, driftRemoveOf, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, setDriftChoices, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
 import type { RepoMigrations } from './drift-repo.ts'
-import { attributeDrift, type Sibling } from './drift-owner.ts'
+import { attributeDrift, attributeDriftV2, outsideGroups, type DriftOwnershipV2, type Sibling } from './drift-owner.ts'
+import { releaseFlagOn } from '../rollout.ts'
 import { driftRemovalAwaitingConfirm } from './drift-confirm.ts'
 import {
   applyAuthSettings,
@@ -63,6 +64,7 @@ import {
   type StoragePolicyRow,
 } from './check.ts'
 import { anonListProbe, anonReadProbe, assertPublicKey, crossUserProbe, MAX_PROBES, readAuthSettings, scanServedKeys, type ProbeFetch, type ProbeTarget, type TestLogin } from './probe.ts'
+import { mergedFixOf } from '../bug-guards-ship.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -134,6 +136,8 @@ export interface SecurityRunSummary {
   filed: number
   reopened: number
   closed: Array<{ reportId: string; key: string; proof: string }>
+  /** v2 drift reports closed because their objects now show where they belong (not fixed). */
+  moved?: Array<{ reportId: string; key: string; proof: string }>
   mergedStillOpen: number
   capped: number
   /** One line for the page: never "secure". */
@@ -298,7 +302,7 @@ async function siblingsOf(db: Db, projectId: string, ref: string, deps: Security
   }))
 }
 
-async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[] } | { ok: false; reason: string }> {
+async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[]; moves: DriftMoves | null } | { ok: false; reason: string }> {
   if (!deps.repoMigrations) return { ok: false, reason: 'This server cannot read GitHub repos yet.' }
   const repo = await deps.repoMigrations(db, projectId).catch((e) => ({ ok: false as const, reason: `Mushi could not read your repo: ${String((e as Error)?.message ?? e).slice(0, 160)}.` }))
   if (!repo.ok) return repo
@@ -314,12 +318,31 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
   )
   // A database other apps use too: only this app's own objects go in the draft (drift-owner.ts).
   const siblings = await siblingsOf(db, projectId, ref, deps)
-  const owner = siblings ? attributeDrift(all, declared, siblings) : null
-  const only = owner ? owner.owned : all
-  const unclaimed = owner ? [...owner.unclaimed.policies.map((p) => `${p.schema}.${p.table}.${p.name}`), ...owner.unclaimed.definers.map((f) => `${f.schema}.${f.name}`)] : []
-  const shared = owner && siblings
-    ? { sharedWith: siblings.map((s) => s.name).slice(0, 20), owned: [...only.policies.map((p) => `${p.schema}.${p.table}.${p.name}`), ...only.definers.map((f) => `${f.schema}.${f.name}`)].slice(0, MAX_DRIFT_TARGETS), unclaimed: unclaimed.slice(0, MAX_DRIFT_TARGETS), unclaimedCount: unclaimed.length, excludedCount: owner.excludedCount, ownerNote: owner.failClosed }
+  // v2 (release flag drift_attribution_v2): every object has one place: this app, another connected
+  // app, or "outside" (no connected app made it), shown once on the database's holder app.
+  const v2 = siblings ? await releaseFlagOn(db, projectId, DRIFT_ATTRIBUTION_FLAG).catch(() => false) : false
+  const owner = siblings && !v2 ? attributeDrift(all, declared, siblings) : null
+  const owner2: DriftOwnershipV2 | null = siblings && v2 ? attributeDriftV2(all, declared, siblings) : null
+  const only = owner ? owner.owned : owner2 ? owner2.owned : all
+  const unclaimedObjs = owner ? owner.unclaimed : owner2 ? owner2.unclaimed : null
+  const unclaimed = unclaimedObjs ? [...unclaimedObjs.policies.map(policyKey), ...unclaimedObjs.definers.map(definerKey)] : []
+  const otherTotal = owner2 ? Object.values(owner2.otherApps).reduce((a, b) => a + b, 0) : 0
+  const outside = owner2 ? [...owner2.outside.policies.map(policyKey), ...owner2.outside.definers.map(definerKey)] : []
+  const holder = owner2 && outside.length ? await driftHolder(db, projectId, ref) : null
+  const isHolder = !holder || holder.id === projectId
+  const shared = (owner || owner2) && siblings
+    ? { sharedWith: siblings.map((s) => s.name).slice(0, 20), owned: [...only.policies.map(policyKey), ...only.definers.map(definerKey)].slice(0, MAX_DRIFT_TARGETS), unclaimed: unclaimed.slice(0, MAX_DRIFT_TARGETS), unclaimedCount: unclaimed.length, excludedCount: owner ? owner.excludedCount : otherTotal, ownerNote: owner ? owner.failClosed : owner2!.failClosed, ...(owner2 ? { otherApps: owner2.otherApps } : {}) }
     : null
+  // The sentence added to this app's own finding about objects it does not list as its own.
+  const extraSentence = (): string => {
+    if (!shared) return ''
+    if (!owner2) return shared.unclaimedCount ? ` ${unclaimedSentence(shared.unclaimedCount, shared.sharedWith)}` : ''
+    const parts: string[] = []
+    if (shared.unclaimedCount) parts.push(ambiguousSentence(shared.unclaimedCount, owner2.failClosed))
+    if (otherTotal) parts.push(otherAppsSentence(owner2.otherApps))
+    if (outside.length && !isHolder && holder) parts.push(`${outside.length} more that no connected app made ${outside.length === 1 ? 'is' : 'are'} listed once, on ${holder.name}.`)
+    return parts.length ? ` ${parts.join(' ')}` : ''
+  }
   const policyNames = only.policies.slice(0, MAX_DRIFT_TARGETS)
   const definerNames = only.definers.slice(0, MAX_DRIFT_TARGETS)
   // Full text only for what the drafts copy (at most 50 of each).
@@ -336,18 +359,97 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
   const repoAt = `${repo.repo}@${repo.sha.slice(0, 7)}`
   const findings = evaluateDrift(repoAt, policies, definers, (message, facts, migration) => {
     const targets = [...((facts.targets as string[] | undefined) ?? []), ...(shared?.unclaimed ?? [])].slice(0, MAX_DRIFT_TARGETS)
-    const f = baseFinding('live_only', 'drift', 'objects', 'medium', shared?.unclaimedCount ? `${message} ${unclaimedSentence(shared.unclaimedCount, shared.sharedWith)}` : message, { ...facts, targets, targetCount: only.policies.length + only.definers.length + (shared?.unclaimedCount ?? 0), ...(shared ?? {}) }, migration)
+    const f = baseFinding('live_only', 'drift', 'objects', 'medium', `${message}${extraSentence()}`, { ...facts, targets, targetCount: only.policies.length + only.definers.length + (shared?.unclaimedCount ?? 0), ...(shared ?? {}) }, migration)
     f.title = 'Policies and functions made outside your migrations'
     return f
   })
   // Shared, and none of it is this app's: one read-only finding that lists them, with no draft.
   if (!findings.length && shared && shared.unclaimedCount) {
-    const f = baseFinding('live_only', 'drift', 'objects', 'medium', unclaimedSentence(shared.unclaimedCount, shared.sharedWith), { repo: repoAt, targets: shared.unclaimed, targetCount: shared.unclaimedCount, policyCount: 0, functionCount: 0, ...shared }, null)
+    const f = baseFinding('live_only', 'drift', 'objects', 'medium', extraSentence().trim(), { repo: repoAt, targets: shared.unclaimed, targetCount: shared.unclaimedCount, policyCount: 0, functionCount: 0, ...shared }, null)
     f.title = 'Policies and functions made outside your migrations'
     findings.push(f)
   }
-  return { ok: true, findings }
+  // v2: objects no connected app made, ONE read-only finding on the database's holder app.
+  if (owner2 && outside.length && isHolder) {
+    const groups = outsideGroups([...owner2.outside.policies.map((p) => (p.schema === 'storage' && p.table === 'objects' ? p.name : p.table)), ...owner2.outside.definers.map((d) => d.name)])
+    const shown = groups.slice(0, 8).map((g) => `${g.prefix} ${g.count}`).join(' · ') + (groups.length > 8 ? ` · ${groups.length - 8} more name${groups.length - 8 === 1 ? '' : 's'}` : '')
+    const where = holder ? `Shown on ${holder.name} because it was the first connected to this database.` : 'Shown on this app because Mushi could not tell which app was connected to this database first.'
+    const n = outside.length
+    const message = `${n} ${n === 1 ? 'policy or function' : 'policies and functions'} in this database ${n === 1 ? 'is' : 'are'} not in any connected app's migrations: ${shown}. ${where} If an app or tool of yours makes them, connect it to Mushi and its own scan claims them; otherwise mark this as meant to be this way. They are listed, never dropped.`
+    const f = baseFinding('live_only', 'drift', 'outside', 'low', message, {
+      repo: repoAt,
+      targets: outside.slice(0, MAX_DRIFT_TARGETS),
+      targetCount: n,
+      policyCount: owner2.outside.policies.length,
+      functionCount: owner2.outside.definers.length,
+      sharedWith: siblings!.map((s) => s.name).slice(0, 20),
+      owned: [],
+      unclaimed: outside.slice(0, MAX_DRIFT_TARGETS),
+      unclaimedCount: n,
+      excludedCount: 0,
+      ownerNote: where,
+      groups: groups.slice(0, 50),
+      holder: holder?.name ?? null,
+    }, null)
+    f.title = 'Policies and functions no connected app made'
+    findings.push(f)
+  }
+  const moves: DriftMoves | null = owner2
+    ? { liveOnly: new Set([...all.policies.map(policyKey), ...all.definers.map(definerKey)]), holder: holder?.name ?? null, isHolder, otherApps: owner2.otherApps }
+    : null
+  return { ok: true, findings, moves }
 }
+
+/** v2: what a vanished drift report's objects became (run.ts close step). */
+interface DriftMoves {
+  /** Every object this app's migrations do not make that still exists live. */
+  liveOnly: Set<string>
+  holder: string | null
+  isHolder: boolean
+  otherApps: Record<string, number>
+}
+
+const DRIFT_ATTRIBUTION_FLAG = 'drift_attribution_v2'
+
+function policyKey(p: { schema: string; table: string; name: string }): string {
+  return `${p.schema}.${p.table}.${p.name}`
+}
+
+function definerKey(f: { schema: string; name: string }): string {
+  return `${f.schema}.${f.name}`
+}
+
+function ambiguousSentence(n: number, why: string | null): string {
+  return `${n} more ${n === 1 ? 'is' : 'are'} listed, never dropped: ${why ?? 'Mushi cannot tell which app made them.'}`
+}
+
+function otherAppsSentence(otherApps: Record<string, number>): string {
+  const list = Object.entries(otherApps).sort((a, b) => b[1] - a[1]).map(([name, c]) => `${name} ${c}`)
+  const total = Object.values(otherApps).reduce((a, b) => a + b, 0)
+  return `${total} more belong${total === 1 ? 's' : ''} to other connected apps (${list.join(', ')}) and ${total === 1 ? 'is' : 'are'} on their own findings.`
+}
+
+/**
+ * The database's holder app: the earliest-created Mushi app in this app's workspace connected to
+ * the same Supabase project. Null when it cannot be read (this app then shows the objects itself).
+ */
+async function driftHolder(db: Db, projectId: string, ref: string): Promise<{ id: string; name: string } | null> {
+  const { data, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref)
+  if (error) return null
+  const ids = ((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)
+  if (!ids.length) return null
+  const { data: rows, error: e2 } = await db.from('projects').select('id, name, organization_id, created_at').in('id', ids)
+  if (e2) return null
+  const all = (rows ?? []) as Array<{ id: string; name: string | null; organization_id: string | null; created_at: string | null }>
+  const me = all.find((r) => r.id === projectId)
+  if (!me) return null
+  const first = all
+    .filter((r) => r.organization_id === me.organization_id)
+    .sort((a, b) => (a.created_at ?? '9999').localeCompare(b.created_at ?? '9999') || a.id.localeCompare(b.id))[0]
+  return first ? { id: first.id, name: first.name ?? 'another app' } : null
+}
+
+
 
 function unclaimedSentence(n: number, sharedWith: readonly string[]): string {
   return `${n} more in this database ${n === 1 ? 'is' : 'are'} in no connected app's migrations. This database is shared with ${sharedWith.join(', ') || 'other apps'}, so Mushi cannot tell which app or tool made ${n === 1 ? 'it' : 'them'}: ${n === 1 ? 'it is' : 'they are'} listed, never dropped.`
@@ -516,6 +618,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
 
   // ── 3b. Made outside your migrations: live policies and definers no repo SQL file creates ──
   const drift = await checkDrift(db, projectId, ref, mcp, deps)
+  const driftMoves = drift.ok ? drift.moves : null
   if (drift.ok) {
     checked.push('drift')
     readOk.drift = true
@@ -687,8 +790,15 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     const r = reportForSecFinding(f)
     if (prev && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
       // Fresh evidence and severity on the open report.
-      await db.from('reports').update({ severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
-      summaryFindings.push({ ...base, reportId: prev.id, state: 'open' })
+      // ADR 0129 §4: a fix merged or shipped while the report stayed open (it never says "fixed" over this
+      // scan): the live project still shows it, so it reads "merged, still open", as a fixed report did before.
+      const merged = mergedFixOf(prev.custom_metadata)
+      await db.from('reports').update({
+        severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso,
+        ...(merged ? { custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } } } : {}),
+      }).eq('id', prev.id).eq('status', prev.status)
+      if (merged) mergedStillOpen++
+      summaryFindings.push({ ...base, reportId: prev.id, state: merged ? 'merged_still_open' : 'open' })
       continue
     }
     // An advisor lint accepted for named targets that now names more: its report was dismissed by
@@ -772,12 +882,38 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   // Close what this run proves gone.
   const present = new Set(findings.map((f) => f.key))
   const closed: SecurityRunSummary['closed'] = []
+  const movedReports: NonNullable<SecurityRunSummary['moved']> = []
   for (const r of existing) {
     if (!r.pattern_key || present.has(r.pattern_key) || newest.get(r.pattern_key)?.id !== r.id) continue
     if (!(SEC_OPEN_STATUSES as readonly string[]).includes(r.status) && r.status !== MERGED_STATUS) continue
     const sc = ((r.environment ?? {}) as { securityCheck?: { ruleId?: SecRuleId; target?: { kind?: string; name?: string }; probe?: string | null } }).securityCheck
     const ruleId = sc?.ruleId
     if (!ruleId || !(ruleId in RULE_CHECK) || !readOk[RULE_CHECK[ruleId]]) continue
+    // v2 (drift_attribution_v2): a drift report gone only because its objects now show where they
+    // belong was not fixed. Objects it listed still exist, so it closes as moved, never as verified.
+    if (ruleId === 'live_only' && driftMoves) {
+      const listed = ((r.environment ?? {}) as { securityCheck?: { facts?: { targets?: unknown } } }).securityCheck?.facts?.targets
+      const still = (Array.isArray(listed) ? listed : []).filter((t): t is string => typeof t === 'string' && driftMoves.liveOnly.has(t))
+      if (still.length) {
+        const to: string[] = []
+        if (driftMoves.holder) to.push(driftMoves.isHolder ? 'this app\'s finding "Policies and functions no connected app made"' : `${driftMoves.holder}'s finding of objects no connected app made`)
+        for (const name of Object.keys(driftMoves.otherApps)) to.push(`${name}'s own finding`)
+        const proof = `Moved, not fixed: ${still.length} object${still.length === 1 ? '' : 's'} it listed still exist${still.length === 1 ? 's' : ''}${to.length ? `, now shown on ${to.join(' and ')}` : ''}.`
+        const { data: shifted } = await db
+          .from('reports')
+          .update({
+            status: 'dismissed',
+            closed_reason: 'moved_to_other_app',
+            updated_at: nowIso,
+            custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'drift_moved', proof, still: still.length, to, runId, at: nowIso } },
+          })
+          .eq('id', r.id)
+          .eq('status', r.status)
+          .select('id')
+        if (shifted && (shifted as unknown[]).length) movedReports.push({ reportId: r.id, key: r.pattern_key, proof })
+        continue
+      }
+    }
     let proof = `The check no longer finds it: ${SEC_CHECK_LABELS[RULE_CHECK[ruleId]].toLowerCase()} read this run show it gone.`
     let evidence: ProbeEvidence | null = null
     if (target && sc?.target?.name && (sc.probe === 'anon_read' || sc.probe === 'anon_list')) {
@@ -816,7 +952,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       : emptyResultSentence(notChecked)
   if (capped) warnings.push(`${capped} more finding${capped === 1 ? ' is' : 's are'} listed here and filed on the next run (limit ${MAX_NEW_REPORTS} a run).`)
   slog.info('security check', { projectId, findings: findings.length, filed, reopened, closed: closed.length, notChecked: notChecked.length })
-  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, mergedStillOpen, capped, sentence, warnings, liveTests: live, ...(policyRefs ? { policyRefs } : {}) }
+  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, ...(movedReports.length ? { moved: movedReports } : {}), mergedStillOpen, capped, sentence, warnings, liveTests: live, ...(policyRefs ? { policyRefs } : {}) }
 }
 
 /**

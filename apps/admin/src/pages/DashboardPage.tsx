@@ -13,7 +13,7 @@
  *          only; each section is a component in components/home/*.
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
@@ -48,6 +48,8 @@ import { ScreensCard } from '../components/home/ScreensCard'
 import { HowThisWorks } from '../components/home/HowThisWorks'
 import { ActivationChecklist } from '../components/home/ActivationChecklist'
 import { activationChecklist } from '../lib/activationChecklist'
+import { firstStepsChecklist } from '../lib/firstStepsCopy'
+import { rememberGoalFirstStepDone, rememberStartingPointFlag, setStartingPoint, useStartingPoint } from '../lib/startingPoint'
 import type { ProjectHome } from '../lib/projectHome'
 import { ctaTarget, dedupeHomeSections, healthWithoutRepeatedConnects, homeCardsWithContent } from '../lib/homeView'
 import { homeViewRedirect } from '../lib/pageHubs'
@@ -68,9 +70,24 @@ export function DashboardPage() {
 function HomeToday() {
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
+  // The person's starting point rides on the Home read (ADR 0128): a new goal is a new read.
+  const goal = useStartingPoint()
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<ProjectHome>(
-    activeProjectId ? `/v1/admin/projects/${activeProjectId}/home` : null,
+    activeProjectId ? `/v1/admin/projects/${activeProjectId}/home${goal ? `?goal=${goal}` : ''}` : null,
   )
+  // Whether the starting point applies to this app, as the server says (release flag
+  // `starting_point`); pages that do not read Home follow what Home last read.
+  const startingPointOn = data?.startingPoint === true
+  const goalFirstDone = data?.firstSteps?.rows[0]?.done === true
+  useEffect(() => {
+    if (!activeProjectId || !data) return
+    rememberStartingPointFlag(activeProjectId, startingPointOn)
+    rememberGoalFirstStepDone(activeProjectId, goalFirstDone)
+  }, [activeProjectId, data, startingPointOn, goalFirstDone])
+  const activeGoal = startingPointOn ? goal : null
+  // A goal that does not start with the report button (ADR 0128 decision 5): the open SDK and
+  // first-report setup steps stop claiming Home; the setup checklist stays one click away.
+  const sdkFree = activeGoal === 'pr_check' || activeGoal === 'self_host'
   const ent = useEntitlements()
   const toast = useToast()
   const navigate = useNavigate()
@@ -134,13 +151,15 @@ function HomeToday() {
 
   const project = setup.activeProject
   const sdkInstalled = project ? !setup.isStepIncomplete('sdk_installed') : false
-  const showFirstReportHero = !!project && sdkInstalled && project.report_count === 0
+  const showFirstReportHero = !sdkFree && !!project && sdkInstalled && project.report_count === 0
   const setupIncomplete = !!project && !setup.selectors.done && setup.selectors.required_complete < setup.selectors.required_total
   // While a required step is open the checklist leads the page and marks it
   // "Do this next" with its fix. A hero card above it named the same step with
   // the same button and a second count (owner, 2026-10-27: unnecessary
   // information), so the checklist is the one place.
-  const openStep = setupIncomplete ? (project?.steps.find((s) => s.required && !s.complete) ?? null) : null
+  const openStep = setupIncomplete
+    ? (project?.steps.find((s) => s.required && !s.complete && !(sdkFree && (s.id === 'sdk_installed' || s.id === 'first_report_received'))) ?? null)
+    : null
 
   // The checklist owns the report-button step while it is open: Needs you and the health lights
   // drop their copies of it, and the release / pages / week cards (all empty on a new app) wait
@@ -161,7 +180,13 @@ function HomeToday() {
   const sparse = !!openStep || !project || (project.report_count === 0 && !hasFixes)
   // The account's three first steps (ADR 0075 §10), only while one is open and no other
   // "do this next" (the setup checklist, the first-report card) holds the page.
-  const firstSteps = activationChecklist(data?.activation, { otherNextStepShown: !!openStep || showFirstReportHero })
+  // With a starting point, its steps replace the three (ADR 0128 decision 5): never a second card.
+  const otherNextStepShown = !!openStep || showFirstReportHero
+  // A goal whose steps are all done shows nothing; the three come back only when the goal's
+  // steps could not be read.
+  const firstSteps = activeGoal && data?.firstSteps
+    ? firstStepsChecklist(data.firstSteps, data.activation, { otherNextStepShown })
+    : activationChecklist(data?.activation, { otherNextStepShown })
   const needsYouHasItems = needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0
 
   return (
@@ -240,7 +265,13 @@ function HomeToday() {
         <HomeSkeleton />
       ) : (
         <>
-          {firstSteps && <ActivationChecklist view={firstSteps} quiet={needsYouHasItems || hasRootCauses} />}
+          {firstSteps && (
+            <ActivationChecklist
+              view={firstSteps}
+              quiet={needsYouHasItems || hasRootCauses}
+              startingPoint={startingPointOn ? { goal, onChoose: (g) => void setStartingPoint(g, 'home') } : undefined}
+            />
+          )}
           {/* Needs you leads (ADR 0069), one button per item; nothing to do is one calm line. */}
           {needsYou && !needsRowEmpty && (
             <div data-testid="home-needs-row">

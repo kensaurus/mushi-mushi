@@ -565,7 +565,7 @@ describe('Fix all', () => {
     state.data = response({ findings: findings() })
     state.respond = (path) =>
       path.endsWith('/fixes/together')
-        ? { ok: true, data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'f1', reportIds: ['f1'], dispatchId: 'd1' }], skipped: [{ reportId: 'f2', code: 'already_fixing', reason: 'A fix is already running for it.' }], splitReason: null, notStarted: [] } }
+        ? { ok: true, data: { via: 'cloud', lane: null, agent: 'claude_code', groups: [{ leadReportId: 'f1', reportIds: ['f1'], dispatchId: 'd1' }], skipped: [{ reportId: 'f2', code: 'already_fixing', reason: 'A fix is already running for it.' }], splitReason: null, notStarted: [] } }
         : { ok: true, data: {} }
     render()
     await act(async () => (host.querySelector('[data-testid="security-fix-all"]') as HTMLButtonElement).click())

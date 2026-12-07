@@ -81,3 +81,36 @@ test('escapeRe makes every regex metacharacter match literally', () => {
   // Unescaped, `a\b` reads as "a, a word boundary, b" and never matches the backslash.
   assert.equal(new RegExp(`^${gen.escapeRe(backslash)}$`).test('ab'), false)
 })
+
+test('a local alias for an auth middleware labels the route (readAuth, deps.workerAuth)', () => {
+  const source = [
+    "export function registerX(app: Hono) {",
+    "  const readAuth = adminOrApiKey({ scope: 'mcp:read' })",
+    "  app.get('/v1/x', readAuth, async (c) => c.json({}))",
+    "}",
+    "const DEFAULT_DEPS = {",
+    "  workerAuth: adminOrApiKey({ scope: 'worker:run' }) as MiddlewareHandler,",
+    "}",
+    "export function registerY(app: Hono, deps = DEFAULT_DEPS) {",
+    "  app.post('/v1/y', deps.workerAuth, (c) => c.json({}))",
+    "}",
+  ].join('\n')
+  const routes = gen.routesOf(source, 'routes/x.ts')
+  assert.deepEqual(routes.map((r) => [r.path, r.auth]), [['/v1/x', 'adminOrApiKey'], ['/v1/y', 'adminOrApiKey']])
+})
+
+test('an unrelated local name never becomes auth', () => {
+  const aliases = gen.authAliasesOf("const limit = 5\nconst label = 'jwt'\n")
+  assert.equal(aliases.size, 0)
+})
+
+test('the checked-in manifest leaves at most one route with unknown auth', () => {
+  const manifest = readFileSync(new URL('../docs/API_ROUTE_MANIFEST.generated.md', import.meta.url), 'utf8')
+  const unknown = Number(/\| `unknown` \| (\d+) \|/.exec(manifest)?.[1] ?? 0)
+  assert.ok(unknown <= 1, `unknown auth rows: ${unknown}`)
+})
+
+test('an inline (c, next) middleware is not mistaken for the handler', () => {
+  const rest = " async (c, next) => {\n  if (c.req.header('X-Mushi-Api-Key')) return apiKeyAuth(c, next)\n  return jwtAuth(c, next)\n},\nasync (c) => c.json({}))"
+  assert.equal(inferAuth(rest), 'apiKeyAuth')
+})

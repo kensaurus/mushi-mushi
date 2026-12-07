@@ -7,7 +7,7 @@
  *
  *   POST /v1/admin/projects/:id/fixes/together
  *     { reportIds: string[], via?: 'auto' | 'worker' | 'cloud', laneId?: string }
- *   → { via, lane, groups: [{ leadReportId, reportIds, dispatchId? }],
+ *   → { via, lane, agent (cloud: the app's agent), groups: [{ leadReportId, reportIds, dispatchId? }],
  *       skipped: [{ reportId, code, reason }], splitReason, notStarted? }
  *
  * The answer is the console's result panel: what went in (one line per pull
@@ -48,6 +48,7 @@ import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
+import { resolveRequestedAgent } from '../../_shared/fix-agent-choice.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('fix-together')
@@ -206,12 +207,12 @@ async function startFixes(
   const { via, lane } = input.way
 
   const [settingsRes, reposRes, reportsRes] = await Promise.all([
-    db.from('project_settings').select('autofix_enabled, github_repo_url').eq('project_id', projectId).maybeSingle(),
+    db.from('project_settings').select('autofix_enabled, github_repo_url, autofix_agent').eq('project_id', projectId).maybeSingle(),
     db.from('project_repos').select('id, repo_url, is_primary').eq('project_id', projectId),
     db.from('reports').select(REPORT_COLUMNS).in('id', ids),
   ])
   if (settingsRes.error || reportsRes.error) return jsonError(c, 'DB_ERROR', 'Could not read the findings. Try again.', 500)
-  const settings = settingsRes.data as { autofix_enabled?: boolean | null; github_repo_url?: string | null } | null
+  const settings = settingsRes.data as { autofix_enabled?: boolean | null; github_repo_url?: string | null; autofix_agent?: string | null } | null
   const held = await fixHeld(c, deps, db, projectId, via, settings?.autofix_enabled === true)
   if (held) return held
 
@@ -313,6 +314,8 @@ async function startFixes(
     data: {
       via,
       lane: via === 'worker' ? { id: lane!.id, name: lane!.name } : null,
+      // Who runs a cloud fix: the app's agent, as the fix worker resolves it (no override is sent).
+      agent: via === 'cloud' ? resolveRequestedAgent(undefined, settings?.autofix_agent) : null,
       groups,
       skipped: plan.skipped,
       splitReason: plan.splitReason,

@@ -42,6 +42,7 @@ import { FixBulkActionBar } from '../components/fixes/FixBulkActionBar'
 import { canMergeFix, isFixMerged, mergeFixAttempt } from '../lib/mergeFix'
 import { queueMerges } from '../lib/mergeQueue'
 import { MergeQueuePanel } from '../components/fixes/MergeQueuePanel'
+import { BugGuardsTile } from '../components/fixes/BugGuardsTile'
 import { heldReasonOf } from '../lib/heldReason'
 import { failureCause, fixCauseLabel, fixReportLabel, needsAttention, retryCandidates } from '../lib/fixReportTruth'
 import {
@@ -1109,6 +1110,8 @@ export function FixesPage() {
                 <MergeQueuePanel projectId={activeProjectId ?? null} refreshKey={queueRefresh} onMerged={loadFixes} />
               )}
               {fixes.length > 0 && <FixesReleaseTrain pipeline={pipelineData ?? null} projectId={activeProjectId ?? null} />}
+              {/* ADR 0129: how many fixed bugs a test guards, and the guard policy. */}
+              {fixes.length > 0 && <BugGuardsTile projectId={activeProjectId ?? null} />}
             </div>
           </DisclosurePanel>
         </section>

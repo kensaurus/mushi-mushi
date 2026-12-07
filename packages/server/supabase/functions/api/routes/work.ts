@@ -256,7 +256,7 @@ interface ClaimRow {
 
 const CLAIM_COLUMNS = 'id, lane_id, host_id, project_id, report_id, kind, merge_queue_id, ux_run_id, head_after, status, from_queue, claimed_at, lease_until, finished_at, outcome, failure_kind, auto_requeued, fix_attempt_id, pr_url, detail, combined_into'
 const REPORT_DETAIL_COLUMNS =
-  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, screenshot_url, bug_ontology_tags, created_at'
+  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, repro_timeline, screenshot_url, bug_ontology_tags, created_at'
 const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_at, error, created_at, failure_category'
 
 /** The worker's own lane: the lane's host sends this key and is not revoked. */

@@ -15,6 +15,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { humanizeApiError } from '../lib/humanizeApiError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { useActiveGoal } from '../lib/startingPoint'
+import { connectStepsFor, type StepKey } from '../lib/connectSteps'
 import {
   ACTIVE_PROJECT_QUERY_PARAM,
   setActiveProjectIdSnapshot,
@@ -80,15 +82,6 @@ export function isExpoReporterNeverConnected(project: Pick<ProjectRow, 'sdk_pack
 interface ProjectsPayload {
   projects: ProjectRow[]
 }
-
-type StepKey = 'sdk' | 'editor' | 'github'
-
-/** The three steps, in the order a new app needs them. Each id is the anchor other pages link to. */
-const CONNECT_STEPS: ReadonlyArray<{ key: StepKey; id: string; label: string; verbObject: string }> = [
-  { key: 'sdk', id: 'connect-sdk', label: 'Report button', verbObject: 'app key' },
-  { key: 'editor', id: 'connect-studio', label: 'Editor', verbObject: 'editor' },
-  { key: 'github', id: 'connect-github', label: 'GitHub', verbObject: 'repo' },
-]
 
 /** The step a link opens. SDK health links land on the report button until there is an SDK to check. */
 function stepForHash(hash: string, sdkHealthShown: boolean): StepKey | null {
@@ -175,6 +168,7 @@ export function ConnectPage() {
   const mcpStatsQuery = usePageData<McpStats>('/v1/admin/mcp/stats')
   const mcpStats = mcpStatsQuery.data ?? EMPTY_MCP_STATS
   const preflight = useDispatchPreflight(activeProjectId)
+  const steps = connectStepsFor(useActiveGoal(activeProjectId))
 
   useEffect(() => {
     if (searchParams.get('section') === 'mcp') {
@@ -233,7 +227,7 @@ export function ConnectPage() {
     editor: connectStepState(done.editor, editor?.lastSeenAt) === 'silent',
     github: false,
   }
-  const firstOpen = CONNECT_STEPS.find((s) => !done[s.key])?.key ?? null
+  const firstOpen = steps.find((s) => !done[s.key])?.key ?? null
   const hashStep = stepForHash(location.hash, sdkCheckedIn)
   // A click opens or closes a step until the next navigation; a link's #hash wins over the
   // default, which is the first step not done yet (none once all three are).
@@ -383,7 +377,7 @@ export function ConnectPage() {
       )}
 
       <ol className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface" aria-label="Connect your app" data-testid="connect-steps">
-        {CONNECT_STEPS.map((step, i) => {
+        {steps.map((step, i) => {
           const open = expanded === step.key
           const isDone = done[step.key]
           const isNext = !isDone && firstOpen === step.key

@@ -29,6 +29,7 @@ import {
 import { screenPairFor } from './screen-pair-db.ts'
 import { pagesAwaitingLook, PAIRWISE_WAIT_MS } from './screen-pairwise.ts'
 import { releaseFlagOn } from './rollout.ts'
+import { guardCheckFor } from './bug-guards-db.ts'
 import { queueBranchCapture } from './branch-capture-queue.ts'
 
 /** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
@@ -287,11 +288,13 @@ export async function evaluateFixQuality(
   const listed = await input.files()
   const madeBy = await fixMadeBy(db, attempt)
   const pairwise = await releaseFlagOn(db, attempt.project_id, 'pairwise_screen_hold')
-  const [screenPair, journeys, modelRecord, aiReview] = await Promise.all([
+  const [screenPair, journeys, modelRecord, aiReview, guard] = await Promise.all([
     screenPairFor(db, attempt.project_id, attempt.id, headSha),
     journeysFor(db, attempt.project_id, headSha, attempt.branch),
     madeBy.model ? modelRecordFor(db, attempt.project_id, madeBy.model, now) : Promise.resolve(null),
     aiReviewFor(db, attempt.id, headSha),
+    // ADR 0129 §3 (flag fix_guard_gate): null when off; advisory in warn.
+    guardCheckFor(db, attempt, headSha),
   ])
   const result = evaluateQuality({
     // Mushi could not list the files: nothing is known, so treat it as an unread screen change.
@@ -308,6 +311,7 @@ export async function evaluateFixQuality(
     pairwise,
     // Past the wait a missing look is no longer awaited: the fix still waits for a person, and says why.
     pairwiseTimedOut: pairwise && screenPair !== null ? await captureOlderThan(db, attempt, headSha, now, PAIRWISE_WAIT_MS) : false,
+    guard,
   })
   // A screen change with no capture of this head: queue one for a worker of the app (ADR 0112), and say
   // on the fix what happens next, or why it cannot (no serve command, no pull request).

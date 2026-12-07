@@ -116,3 +116,115 @@ export function attributeDrift(
   }
   return out
 }
+
+// ── v2 (release flag drift_attribution_v2, ADR 0095 amendment 2026-12-07) ──────────────────
+// v1 above lets only this app's own prefix claim an object, so an object another
+// connected app plainly made (its prefix, a table its migrations create) showed as
+// "unclaimed" on every app that shares the database, and every app listed the same
+// hundreds of objects no connected app made. v2 gives each object one place:
+//   1. an app's migrations declare it                      -> that app
+//   2. a policy on a table exactly one app's migrations create -> that app
+//   3. its name starts with exactly one app's prefix        -> that app
+//      (a function's name, a policy's table, or for storage.objects the policy's own name)
+//   4. otherwise                                            -> outside: no connected app made it
+// Two apps matching, or a sibling whose repo could not be read, never makes an object
+// this app's or "outside": it stays unclaimed (listed read-only), as in v1.
+
+export interface DriftOwnershipV2 {
+  owned: { policies: LivePolicyName[]; definers: LiveDefinerName[] }
+  /** Objects another connected app made, counted by that app's name. Never listed here. */
+  otherApps: Record<string, number>
+  /** Made by no connected app: shown once, on the database's holder app (run.ts). */
+  outside: { policies: LivePolicyName[]; definers: LiveDefinerName[] }
+  /** Could not be told apart (two apps match, or an unread repo): listed read-only, never drafted. */
+  unclaimed: { policies: LivePolicyName[]; definers: LiveDefinerName[] }
+  prefix: string | null
+  /** Why some objects could not be placed, in plain words; null when every object was. */
+  failClosed: string | null
+}
+
+interface AppClaim {
+  name: string
+  self: boolean
+  declared: Declared
+  prefix: string | null
+}
+
+/** The name a prefix is tested on in v2: a storage policy's own name (storage.objects is shared by every app). */
+function subjectV2(o: { kind: 'policy'; p: LivePolicyName } | { kind: 'function'; f: LiveDefinerName }): string {
+  if (o.kind === 'policy' && o.p.schema === 'storage' && o.p.table === 'objects') return o.p.name.toLowerCase()
+  return subject(o)
+}
+
+export function attributeDriftV2(
+  only: { policies: readonly LivePolicyName[]; definers: readonly LiveDefinerName[] },
+  own: Declared,
+  siblings: readonly Sibling[],
+): DriftOwnershipV2 {
+  const out: DriftOwnershipV2 = {
+    owned: { policies: [], definers: [] },
+    otherApps: {},
+    outside: { policies: [], definers: [] },
+    unclaimed: { policies: [], definers: [] },
+    prefix: null,
+    failClosed: null,
+  }
+  const readable = siblings.filter((s): s is Sibling & { declared: Declared } => s.declared !== null)
+  const unread = siblings.filter((s) => s.declared === null).map((s) => s.name)
+  const apps: AppClaim[] = [
+    { name: '', self: true, declared: own, prefix: namePrefix(declaredNames(own)) },
+    ...readable.map((s) => ({ name: s.name, self: false, declared: s.declared, prefix: namePrefix(declaredNames(s.declared)) })),
+  ]
+  out.prefix = apps[0]!.prefix
+  if (unread.length) out.failClosed = `Mushi could not read the migrations of ${unread.join(', ')}, which use${unread.length === 1 ? 's' : ''} this database too.`
+  const declares = (a: AppClaim, p: LivePolicyName | null, f: LiveDefinerName | null) => {
+    const left = liveOnly({ policies: p ? [p] : [], definers: f ? [f] : [] }, a.declared)
+    return left.policies.length + left.definers.length === 0
+  }
+  const place = (o: { kind: 'policy'; p: LivePolicyName } | { kind: 'function'; f: LiveDefinerName }): AppClaim | 'outside' | 'unclaimed' => {
+    const p = o.kind === 'policy' ? o.p : null
+    const f = o.kind === 'function' ? o.f : null
+    // 1. Declared by another app (this app's own declarations are not live-only).
+    const byDecl = apps.filter((a) => !a.self && declares(a, p, f))
+    if (byDecl.length) return byDecl[0]!
+    // 2. A policy on a table exactly one app creates.
+    if (p && p.schema === 'public') {
+      const makers = apps.filter((a) => a.declared.tables?.has(p.table.toLowerCase()))
+      if (makers.length === 1 && (makers[0]!.self ? !unread.length : true)) return makers[0]!
+      if (makers.length > 1) return 'unclaimed'
+    }
+    // 3. Exactly one app's prefix.
+    const name = subjectV2(o)
+    const byPrefix = apps.filter((a) => a.prefix !== null && name.startsWith(a.prefix))
+    if (byPrefix.length === 1) return byPrefix[0]!.self && unread.length ? 'unclaimed' : byPrefix[0]!
+    if (byPrefix.length > 1) return 'unclaimed'
+    // 4. No connected app made it; only certain when every app's repo was read.
+    return unread.length ? 'unclaimed' : 'outside'
+  }
+  const put = (where: AppClaim | 'outside' | 'unclaimed', o: { kind: 'policy'; p: LivePolicyName } | { kind: 'function'; f: LiveDefinerName }) => {
+    const bucket = where === 'outside' ? out.outside : where === 'unclaimed' ? out.unclaimed : where.self ? out.owned : null
+    if (bucket) {
+      if (o.kind === 'policy') bucket.policies.push(o.p)
+      else bucket.definers.push(o.f)
+      return
+    }
+    const other = where as AppClaim
+    out.otherApps[other.name] = (out.otherApps[other.name] ?? 0) + 1
+  }
+  for (const p of only.policies) put(place({ kind: 'policy', p }), { kind: 'policy', p })
+  for (const f of only.definers) put(place({ kind: 'function', f }), { kind: 'function', f })
+  if (!out.failClosed && out.unclaimed.policies.length + out.unclaimed.definers.length > 0) {
+    out.failClosed = 'Some objects match more than one app on this database, so Mushi cannot tell whose they are.'
+  }
+  return out
+}
+
+/** Outside objects grouped by their leading `word_` (or the whole name when it has none), largest first. */
+export function outsideGroups(names: readonly string[]): Array<{ prefix: string; count: number }> {
+  const counts = new Map<string, number>()
+  for (const n of names) {
+    const key = n.includes('_') ? `${n.split('_')[0]}_` : n
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return [...counts].map(([prefix, count]) => ({ prefix, count })).sort((a, b) => b.count - a.count || a.prefix.localeCompare(b.prefix))
+}

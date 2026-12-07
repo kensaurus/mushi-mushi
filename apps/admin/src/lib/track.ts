@@ -8,7 +8,8 @@
  * Two entry points:
  *
  *   trackSelf(event, props)  — funnel events from the Mushi taxonomy
- *     (`packages/core/src/analytics-taxonomy.ts`, MUSHI_EVENTS). The console
+ *     (`packages/core/src/analytics-taxonomy.ts`, MUSHI_EVENTS, plus the console-only
+ *     events in `console-events.ts`). The console
  *     surface owns `signup_completed`, `report_opened`, `fix_context_pulled`,
  *     `fix_dispatched`, `invite_sent`, `upgrade_clicked`, `test_report_sent`
  *     and `loop_signup`. Only taxonomy names, and each event's `required`
@@ -34,16 +35,24 @@
  * enforces the last two itself.
  */
 
-import { EVENT_NAME_RE, MUSHI_EVENTS, type MushiEventName } from '@mushi-mushi/core'
+import { EVENT_NAME_RE, MUSHI_EVENTS } from '@mushi-mushi/core'
+import { CONSOLE_EVENTS } from '@mushi-mushi/core/console-events'
 import { debugWarn } from './debug'
 import { getMushiSelf, initMushiSelf, isMushiSelfEnabled } from './mushi-self'
+
+/**
+ * The SDK's taxonomy plus the console-only events, which the SDK entry leaves out so apps that
+ * install it don't carry them (packages/core/src/console-events.ts).
+ */
+const TAXONOMY = { ...MUSHI_EVENTS, ...CONSOLE_EVENTS }
+type MushiEventName = keyof typeof TAXONOMY
 
 type TrackValue = string | number | boolean | null
 
 type TrackProps = Record<string, TrackValue>
 
 /** The property keys the taxonomy marks `required` for event `E`. */
-type RequiredKey<E extends MushiEventName> = (typeof MUSHI_EVENTS)[E]['required'][number]
+type RequiredKey<E extends MushiEventName> = (typeof TAXONOMY)[E]['required'][number]
 
 /**
  * Properties for event `E`: free-form extras plus every required key with a
@@ -60,11 +69,11 @@ type TrackArgs<E extends MushiEventName> = [RequiredKey<E>] extends [never]
 type AdHocName<N extends string> = N extends MushiEventName ? never : N
 
 function isTaxonomyEvent(name: string): name is MushiEventName {
-  return Object.prototype.hasOwnProperty.call(MUSHI_EVENTS, name)
+  return Object.prototype.hasOwnProperty.call(TAXONOMY, name)
 }
 
 function missingRequired(event: MushiEventName, props: TrackProps): string[] {
-  const required: readonly string[] = MUSHI_EVENTS[event].required
+  const required: readonly string[] = TAXONOMY[event].required
   return required.filter((key) => props[key] === undefined || props[key] === null)
 }
 

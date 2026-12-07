@@ -33,14 +33,17 @@ import { releaseFlagOn } from './rollout.ts'
 import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
 import { computeExpectation, withExpectationBlock, type Expectation } from './expectation-contract.ts'
 import { isApiPath, SPEC_CHECK_WINDOW_DAYS, type ApiContractState, type ApiFinding } from './api-contract-item.ts'
+import { isAgentPr } from './bug-guards.ts'
+import { BUG_GUARD_FLAGS, loadLiveGuards } from './bug-guards-db.ts'
 
 const plog = log.child('pr-check')
 
 /** At most this many screen files are read whole at the head (the rest use the patch's new side). */
 export const PR_CHECK_HEAD_FILES = 40
 /**
- * Items stored per check (pr_checks.checks). Eight always, plus Policies,
- * Migrations, Tests and API contract when their release flags are on.
+ * Items stored per check (pr_checks.checks). Seven always, plus Policies,
+ * Migrations, Tests, Bug guards (ADR 0129) and API contract when their release
+ * flags are on: twelve at most.
  */
 const PR_CHECK_MAX_ITEMS = 12
 /** A file larger than this is not read whole. */
@@ -70,7 +73,7 @@ export interface PrCheckGithub {
     repo: string,
     prNumber: number,
     range?: { baseRef: string; headSha: string },
-  ): Promise<{ files: Array<{ filename: string; status: string; patch: string | null }>; complete: boolean; headDate?: string } | null>
+  ): Promise<{ files: Array<{ filename: string; status: string; patch: string | null; previous_filename?: string | null; changes?: number | null }>; complete: boolean; headDate?: string } | null>
   readFile(token: string, repo: string, path: string, sha: string): Promise<string | null>
   /** The PR as it is now (for "Check this pull request now"); null when it is gone. */
   readPull(token: string, repo: string, prNumber: number): Promise<Omit<PrEvent, 'installationId' | 'repo' | 'prNumber'> & { open: boolean; body: string | null } | null>
@@ -341,7 +344,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
       const policyScan = await policyScanFor(db, row.project_id, files.files, detailsUrl)
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, headRef)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
@@ -357,7 +360,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
       : { state: 'none', why: q.message }
   }
   const policyScan = await policyScanFor(db, row.project_id, files.files, detailsUrl)
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, headRef)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result, files)
 }
 
@@ -369,18 +372,33 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
  */
 async function ruleItemsFor(
   db: SupabaseClient,
-  row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number' | 'head_sha'>,
+  row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number' | 'head_sha'> & Partial<Pick<PrCheckRow, 'author' | 'checks'>>,
   files: readonly PrCheckFile[],
-): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote'>> {
-  const [migrationSafety, tests, api, rulesAdvisory, deletedCopyNote] = await Promise.all([
+  /**
+   * The pull request's branch, from the GitHub event (runCheck). A later re-check that has no event
+   * (the sweep) passes nothing and keeps the agent-or-person answer its first run stored.
+   */
+  headRef?: string | null,
+): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote' | 'guards'>> {
+  const [migrationSafety, tests, api, rulesAdvisory, deletedCopyNote, guards] = await Promise.all([
     releaseFlagOn(db, row.project_id, 'pr_check_migration_safety').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_test_weakening').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_api_contract').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_rules_advisory').catch(() => false),
     releaseFlagOn(db, row.project_id, 'pr_check_deleted_copy_note').catch(() => false),
+    releaseFlagOn(db, row.project_id, BUG_GUARD_FLAGS.prCheck).catch(() => false),
   ])
-  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote'> = { migrationSafety, rulesAdvisory, deletedCopyNote }
-  if (tests) out.testWeakening = { agentPr: (await fixOfPr(db, row).catch(() => null)) !== null }
+  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote' | 'guards'> = { migrationSafety, rulesAdvisory, deletedCopyNote }
+  const fix = tests || guards ? await fixOfPr(db, row).catch(() => null) : null
+  if (tests) out.testWeakening = { agentPr: fix !== null }
+  // ADR 0129 §2: an agent's or Mushi's pull request holds on a weakened guard; a person's gets a note.
+  if (guards) {
+    // An agent's branch under a person's login (Cursor, Claude, Codex, MUSHI-) is still an agent's
+    // change: the event's branch counts, not only a Mushi fix's (pipeline-rethink review).
+    const stored = (row.checks ?? []).find((c) => c?.id === 'guards')?.evidence as { agentPr?: unknown } | undefined
+    const agentPr = isAgentPr({ mushiFix: fix !== null, author: row.author ?? null, headRef: headRef ?? fix?.branch ?? null }) || (headRef === undefined && stored?.agentPr === true)
+    out.guards = { agentPr, live: await loadLiveGuards(db, row.project_id, row.repo).catch(() => []) }
+  }
   if (api) out.apiContract = await apiContractFor(db, row, files)
   return out
 }
@@ -491,7 +509,7 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
       head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
       if (head !== null && head.length > PR_CHECK_HEAD_BYTES) head = null
     }
-    files.push({ filename: f.filename, status: f.status, patch: f.patch, head })
+    files.push({ filename: f.filename, status: f.status, patch: f.patch, head, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}), ...(typeof f.changes === 'number' ? { changes: f.changes } : {}) })
   }
   return { files, complete: listed.complete, headDate: listed.headDate ?? null }
 }

@@ -10,6 +10,7 @@
  */
 
 import { act, createElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -270,5 +271,43 @@ describe('the settings slot', () => {
     const firstGroup = host.querySelector('section[data-testid^="open-prs-"]')!
     expect(heading.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(slot.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+// User walk 2026-12-06: the review surface offered only Merge; "Ask for changes" lived in the fix panel only.
+describe('Ask for changes beside Merge', () => {
+  const FIX = '2000000f-0000-4000-8000-000000000000'
+  const fixPr = (number: number, fixId: string | null) => ({
+    ...pr(number, [check('gate', 'success')]),
+    review: { state: 'merge', label: 'AI review: merge', fixId, verdict: 'merge' },
+  })
+  function renderRouted(pullRequests: unknown[]) {
+    mocks.usePageData.mockReturnValue({ data: { pullRequests, repos: ['o/web'] }, loading: false, error: null, reload: vi.fn() })
+    act(() => root.render(createElement(MemoryRouter, null, createElement(OpenPullRequests, { projectId: P }))))
+  }
+
+  it('a Mushi fix PR row offers it next to Merge, and it opens the same dialog', async () => {
+    renderRouted([fixPr(21, FIX)])
+    const ask = host.querySelector('[data-testid="fix-ask-for-changes"]') as HTMLButtonElement | null
+    expect(ask?.textContent).toBe('Ask for changes')
+    expect(button('Merge')?.parentElement).toBe(ask!.parentElement)
+    await act(async () => ask!.click())
+    expect(document.body.textContent).toContain('Mushi closes pull request #21 and does this fix again with your words')
+    expect(document.querySelector('[data-testid="fix-ask-for-changes-text"]')).not.toBeNull()
+  })
+
+  it('a PR that is not a Mushi fix, or one just merged here, does not offer it', async () => {
+    renderRouted([fixPr(22, null)])
+    expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).toBeNull()
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    mocks.apiFetchMutate.mockResolvedValue({ ok: true, data: { merged: true, alreadyMerged: false } })
+    renderRouted([fixPr(23, FIX)])
+    expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).not.toBeNull()
+    await act(async () => button('Merge')!.click())
+    await act(async () => button('Confirm merge')!.click())
+    expect(host.textContent).toContain('Merged')
+    expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).toBeNull()
   })
 })

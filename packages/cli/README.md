@@ -36,6 +36,8 @@ For your editor, `mushi setup` writes the hosted MCP entry by default: the edito
 | Ship | `sourcemaps upload`, `deploy check`, `migrate`, `audit`, `releases` |
 | Test and UX | `qa stories/runs/run`, `tdd gen/pending/approve/improve`, `stories map`, `ux` (including `ux fresh-eyes`, the first-time user test) |
 | CI | `runner status/compare/bill`: where your tests run, what they cost, and whether a red check was your code or the machine |
+| Security | `security scan` (the AI and agents scan on your computer; `--push` sends the result to the Security page), `security show`, `security tokens` (where the app's model tokens go, per stage) |
+| Skills | `skills list/show/sync` (the agent skill catalog from your skill sources), `pipeline` and `console` (skill pipeline runs) |
 | Account | `whoami`, `status`, `usage`, `billing`, `keys`, `integrations`, `slack` |
 
 `mushi --help` and `mushi <command> --help` list every command and flag.

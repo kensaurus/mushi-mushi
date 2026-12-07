@@ -132,6 +132,15 @@ const lines = [
   curated("@mushi-mushi/mcp", "/sdks/mcp"),
   curated("MCP tools reference", "/sdks/mcp-tools"),
   "",
+  // Generated from the code (gen-rest-reference.mjs, gen-mcp-tools-doc.mjs), so an
+  // agent can read the API and the MCP tools without scraping pages.
+  "## API reference",
+  "",
+  curated("REST API reference", "/reference/rest-api"),
+  `- [OpenAPI contract (openapi.json)](${BASE}/openapi.json): the stable REST operations, OpenAPI 3.1`,
+  `- [Every external REST route (api-routes.json)](${BASE}/api-routes.json): method, path, auth and status of each route an API key can call`,
+  `- [Every MCP tool (mcp-tools.json)](${BASE}/mcp-tools.json): name, scope, toolset, hints and input schema of each tool`,
+  "",
   "## All pages",
   "",
 ]

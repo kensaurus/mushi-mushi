@@ -86,6 +86,8 @@ import { settingsLinks } from '../lib/statCardLinks';
 import { useRealtimeReload } from '../lib/realtime';
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton';
 import { IconSettings } from '../components/icons';
+import { StartingPointSettings } from '../components/settings/StartingPointSettings';
+import { useStartingPointOn } from '../lib/startingPoint';
 
 /** Sections behind the General tab's "Fixes and CI" toggle that links point at. */
 const FIXES_AND_CI_ANCHORS: readonly string[] = [
@@ -127,6 +129,8 @@ function SettingsPageBody({
   }, [fixesAndCiLinked, location.key]);
   const [focusMode, setFocusMode] = useFocusMode();
   const setup = useSetupStatus(activeProjectId);
+  // ADR 0128: the starting point applies to this app (Home last read the flag) or to every account.
+  const startingPointApplies = useStartingPointOn(activeProjectId) || setup.data?.starting_point_everyone === true;
   const projectName = setup.activeProject?.project_name ?? null;
   const projectSlug = setup.activeProject?.project_slug ?? null;
 
@@ -400,6 +404,7 @@ function SettingsPageBody({
               <p className="text-xs text-fg-muted">Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.</p>
               <DisplayPreferences layout="page" focusMode={focusMode} onFocusChange={setFocusMode} />
             </Card>
+            <StartingPointSettings applies={startingPointApplies} />
             <div id={SETTINGS_SECTION_IDS.sidebarPages} className="scroll-mt-6 space-y-4">
               <LabsPanel />
             </div>

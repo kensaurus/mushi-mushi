@@ -562,6 +562,14 @@ forwardToApiMore([
   '/v1/public/diagrams/:owner/:repo',
 ]);
 
+// Bug guards (ADR 0129, bug-guards.ts): served by api-more, api is near its upload budget.
+forwardToApiMore([
+  '/v1/admin/projects/:id/guards',
+  '/v1/admin/projects/:id/reports/:reportId/guards',
+  '/v1/admin/projects/:id/guards/:guardId/retire',
+  '/v1/admin/projects/:id/guards/policy',
+]);
+
 // Screens' "Score the rest" (g17, ux-scorecard-budget.ts): served by api-more, api and api-loop are at their budgets.
 forwardToApiMore(['/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget']);
 

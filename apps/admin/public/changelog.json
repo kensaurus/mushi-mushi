@@ -1,6 +1,112 @@
 {
   "entries": [
     {
+      "id": "2026-12-12-starting-point",
+      "date": "2026-12-07",
+      "title": "First steps follow what you want Mushi to do first",
+      "summary": "Early access first, for apps in ring 0 only: a new account is asked one question: what do you want Mushi to do first? Web bug fixes, pull request checks, a mobile app, a coding agent, your own server, or just looking. Home's First steps, Connect's order and a few empty pages then follow the answer. Pages and the sidebar stay the same.",
+      "upgrade": {
+        "change": "Behind the ring-0 flag starting_point. For an app in ring 0, Home's First steps show the steps of the starting point you pick (Change on Home, in Settings › Display or ⌘K), Connect opens your goal's step first, and the coach-mark tour is gone. Every other app keeps today's three first steps and the tour. New accounts are asked the question only once the flag reaches everyone.",
+        "default": "opt-in",
+        "turnOff": "Take the app out of ring 0, or pick \"Just looking\" to keep the three first steps."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Pick a starting point and Home's First steps follow it."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-bug-guards",
+      "date": "2026-12-07",
+      "title": "Each fixed bug keeps the test that proved its fix",
+      "summary": "When a Mushi fix ships, the tests Mushi verify saw fail without the fix and pass with it become that bug's guards. Fixes shows how many fixed bugs a test guards, and Mushi's check notices a pull request that deletes, skips or weakens one. Early access first.",
+      "upgrade": {
+        "change": "Four release flags, early access first: bug_guard_registry records guards when a fix ships; pr_check_bug_guards holds an agent's or Mushi's pull request that deletes, skips or weakens a guard, and adds a note on a person's; fix_guard_gate shows in the quality gate whether a fix has a proven guard (a stop only when an app chooses \"Require a guard\"); guard_recurrence_link records a fixed bug that comes back by the same Sentry issue or CloudWatch alarm as a recurrence and marks its guard as too lax. A merge or release never marks a security or AI scan finding fixed while the scan still finds it.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops, or set the flags off there."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "A test only counts as a guard when it failed on an assertion without the fix and passed with it."
+        },
+        {
+          "tone": "note",
+          "text": "The same error in a new report is shown as a possible regression; Mushi never reopens a report on its own."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-shared-database-drift",
+      "date": "2026-12-07",
+      "title": "Shared database drift shows on one app",
+      "summary": "On a Supabase project several of your apps share, each object made outside migrations now shows on one app only: the app that made it, or the first app connected there. Early access first.",
+      "upgrade": {
+        "change": "Behind the release flag drift_attribution_v2. Objects no connected app made become one read-only finding on the earliest-connected app. A drift report whose objects all moved to another app closes as dismissed with the reason \"moved to another app\", never as fixed.",
+        "default": "opt-in",
+        "turnOff": "Untick \"Get Mushi changes first\" in Health > Safety stops, or set drift_attribution_v2 off there."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "The same live-only table no longer shows as drift on every app that shares the database."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-rest-reference",
+      "date": "2026-12-07",
+      "title": "A full REST API reference, and MCP tool details",
+      "summary": "The docs have a generated REST API reference, and the OpenAPI contract (2.1.0) covers 14 more operations. The MCP tools page lists each tool's parameters and hints. The Claude Code plugin's mushi-debugger agent can call the Mushi MCP tools (plugin 1.1.1).",
+      "upgrade": {
+        "change": "New docs files: openapi.json, api-routes.json and mcp-tools.json, and Reference > REST API. Three heavy operations document their 423 LOAD_FROZEN answer. No API behaviour changes.",
+        "default": "unchanged",
+        "turnOff": "Nothing to turn off."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Every external route is either in the OpenAPI contract or listed with a reason it is not."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-pr-ask-for-changes",
+      "date": "2026-12-07",
+      "title": "Ask for changes from the Pull requests list",
+      "summary": "Each open Mushi fix pull request in Fixes › Pull requests has \"Ask for changes\" beside Merge. It opens the same dialog as the fix panel: write what to change, and Mushi closes the pull request and does the fix again with your words.",
+      "upgrade": {
+        "change": "No API change: the button uses the existing redo call (POST /v1/admin/projects/:id/fixes/redo). It shows only on a pull request a Mushi fix opened, and not after the pull request merges.",
+        "default": "unchanged",
+        "turnOff": "Leave it: nothing changes until you press it, and Merge works as before."
+      },
+      "highlights": [
+        {
+          "tone": "feature",
+          "text": "Fixes › Pull requests: \"Ask for changes\" next to Merge on Mushi fix pull requests."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-07-no-live-site-release",
+      "date": "2026-12-07",
+      "title": "An app with no live site ends at Merged on Fixes too",
+      "summary": "On an app you marked \"No live site\", the \"On the way to a release\" stations in Fixes › Automation no longer count merged fixes as \"Merged, not deployed yet\". A merge is the end for such an app, as Home already showed.",
+      "upgrade": {
+        "change": "GET /v1/admin/pipeline also returns the release stations (stations) and whether every app in scope has no live site (noLiveSite), built by the same rule as Home. An app with no live site has no deploy station: one \"Fixes merged (no live site)\" station, never stuck. Across all apps, the deploy station stays unless every app has no live site.",
+        "default": "safer",
+        "turnOff": "Choose \"It has a live site\" on Home › Health for the app."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Fixes: an app with no live site no longer shows fixes waiting for a deploy that cannot happen."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-pr-check-1411",
       "date": "2026-12-06",
       "title": "Mushi's check reads styling as styling, and checks new files GitHub sent without a diff",

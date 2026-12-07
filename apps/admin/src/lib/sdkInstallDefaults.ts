@@ -6,6 +6,7 @@
 
 import { detectFromPackageJson } from './frameworkDetect'
 import type { Framework } from './sdkSnippets'
+import type { GoalId } from './startingPoint'
 
 const MOBILE_FRAMEWORKS = new Set<Framework>(['react-native', 'expo', 'capacitor'])
 
@@ -47,6 +48,8 @@ export function resolveDefaultSdkFramework(
   /** Unused since ADR 0072: the default follows the app's package.json, never its name. */
   _slug: string | null | undefined,
   packageJsonText?: string | null,
+  /** The person's starting point (ADR 0128): a mobile goal starts on Expo when nothing is detected. */
+  goal?: GoalId | null,
 ): Framework {
 
   if (packageJsonText?.trim()) {
@@ -63,5 +66,6 @@ export function resolveDefaultSdkFramework(
   // every web host with no build step, and it is the Lovable / Bolt path
   // (ADR 0056 lists it first). The React default with an inlined key was the
   // first thing a Lovable owner saw, with no word on where it goes.
+  if (goal === 'mobile') return 'expo'
   return 'loader'
 }

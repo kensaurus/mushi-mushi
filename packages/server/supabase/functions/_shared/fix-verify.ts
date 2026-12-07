@@ -763,6 +763,8 @@ export const verifyResultSchema = z.object({
   runner: z.string().max(200).nullable().optional(),
   duration_s: z.number().nonnegative().nullable().optional(),
   log_tail: z.string().nullable().optional(),
+  /** ADR 0129: the action judged the base run's failure (an assertion, not a load error). Absent = an older action. */
+  reason_checked: z.boolean().optional(),
 })
 
 export type VerifyResult = z.infer<typeof verifyResultSchema>
@@ -844,6 +846,8 @@ export function readVerifyCheck(checkRun: VerifyCheckRunLike, headSha: string): 
     command: result.command ?? null,
     resultHeadSha: result.head_sha,
     baseSha: result.base_sha ?? null,
+    // ADR 0129: a guard from this proof is "by an assertion" only when the action said so.
+    reasonChecked: result.reason_checked === true,
   }
   if (result.head_sha.toLowerCase() !== headSha.toLowerCase() && !headSha.toLowerCase().startsWith(result.head_sha.toLowerCase())) {
     return {

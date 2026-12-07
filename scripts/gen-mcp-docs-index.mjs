@@ -70,6 +70,8 @@ for (const line of llmsSrc.split('\n')) {
   if (!m) continue
   const [, title, url] = m
   if (!url.startsWith(BASE)) continue
+  // A data file the docs site serves (openapi.json, mcp-tools.json) is not a page.
+  if (/\.(json|txt|yaml|yml)$/.test(url)) continue
   const existing = pages.get(url)
   if (section === 'All pages') {
     // Canonical title wins; anything seen earlier becomes an alias.

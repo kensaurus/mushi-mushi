@@ -18,7 +18,16 @@
 import { useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { useToast } from '../../lib/toast'
-import { ASK_FOR_CHANGES_MAX, fixRedoHeadline, startFixRedo, type FixTogetherVia } from '../../lib/fixTogether'
+import { usePageData } from '../../lib/usePageData'
+import {
+  ASK_FOR_CHANGES_MAX,
+  cloudAgentLabel,
+  cloudChoiceLabel,
+  fixAgentPath,
+  fixRedoHeadline,
+  startFixRedo,
+  type FixTogetherVia,
+} from '../../lib/fixTogether'
 import type { FixAttempt } from './types'
 
 interface Props {
@@ -38,6 +47,9 @@ export function AskForChanges({ fix, onDone }: Props) {
   const [text, setText] = useState('')
   const [via, setVia] = useState<FixTogetherVia>('auto')
   const [busy, setBusy] = useState(false)
+  // Read only once the dialog is open: a list renders this on every row.
+  const agentPage = usePageData<{ agent?: string | null }>(open && fix.project_id ? fixAgentPath(fix.project_id) : null, { scope: 'project' })
+  const agent = agentPage.data?.agent
   if (!canAskForChanges(fix)) return null
   const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
   const trimmed = text.trim()
@@ -101,11 +113,11 @@ export function AskForChanges({ fix, onDone }: Props) {
               <legend className="font-medium">Who redoes it</legend>
               <label className="flex items-center gap-1.5">
                 <input type="radio" name={`ask-via-${fix.id}`} checked={via === 'auto'} onChange={() => setVia('auto')} data-testid="fix-ask-via-auto" />
-                The worker that made it (Mushi cloud if none did)
+                The worker that made it ({cloudAgentLabel(agent) ?? "the app's cloud agent"} if none did)
               </label>
               <label className="flex items-center gap-1.5">
                 <input type="radio" name={`ask-via-${fix.id}`} checked={via === 'cloud'} onChange={() => setVia('cloud')} data-testid="fix-ask-via-cloud" />
-                Mushi cloud
+                <span data-testid="fix-ask-cloud-label">{cloudChoiceLabel(agent)}</span>
               </label>
             </fieldset>
           </div>

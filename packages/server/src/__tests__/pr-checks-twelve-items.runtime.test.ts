@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterAll(async () => db.close())
 
 describe('migration 20261208170000', () => {
-  it('ring 0 makes 11 items, which pr-check-db.ts stores and the table must accept', () => {
+  it('ring 0 makes 12 items (Bug guards, ADR 0129, is the twelfth), which pr-check-db.ts stores and the table must accept', () => {
     const r = evaluatePrCheck({
       files: [],
       filesComplete: true,
@@ -42,9 +42,10 @@ describe('migration 20261208170000', () => {
       policyScan: { scan: null },
       migrationSafety: true,
       testWeakening: { agentPr: false },
+      guards: { agentPr: false, live: [] },
       apiContract: { state: 'no_spec' },
     })
-    expect(r.checks.length).toBe(11)
+    expect(r.checks.length).toBe(12)
     expect(r.checks.length).toBeLessThanOrEqual(MAX_ITEMS)
     expect(TABLE_LIMIT).toBe(MAX_ITEMS)
   })

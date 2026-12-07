@@ -46,6 +46,7 @@ import {
 import { accountKeyForProject, mcpJsonDraftCheck } from '../lib/mcpSetupView'
 import type { AccountKeyRow } from '../components/mcp/McpAccountKeysList'
 import { PageLoadError } from '../components/PageLoadError'
+import { StartingPointHint } from '../components/onboarding/StartingPointHint'
 
 export function McpPage() {
   const activeProjectId = useActiveProjectId()
@@ -369,6 +370,8 @@ export function McpPage() {
       ariaLabel="MCP sections"
       size="sm"
     />
+
+      {activeTab === 'overview' && stats.connectedKeyCount === 0 && <StartingPointHint projectId={activeProjectId} surface="editor_agents" />}
 
       {activeTab === 'overview' && (
         <McpOverviewPanel

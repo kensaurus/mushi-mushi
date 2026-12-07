@@ -95,6 +95,8 @@ export const SetupResponseSchema = z
      * deploys.
      */
     admin_endpoint_host: z.string().nullable().optional(),
+    /** ADR 0128: the `starting_point` flag reached everyone (new accounts get the question). */
+    starting_point_everyone: z.boolean().optional(),
   })
   .passthrough()
 

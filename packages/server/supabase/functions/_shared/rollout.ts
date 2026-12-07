@@ -53,6 +53,15 @@ async function stageOf(db: SupabaseClient, name: string, now: number): Promise<R
   return overrides.rows.get(name) ?? code.stage
 }
 
+/**
+ * The flag's stage on its own, for a question with no app behind it (a new account has no ring,
+ * ADR 0128). Null for an unknown flag or an unread override (nothing already shipped to everyone
+ * is pulled back: an unread override keeps `everyone`).
+ */
+export async function releaseFlagStage(db: SupabaseClient, name: string, now = Date.now()): Promise<ReleaseStage | null> {
+  return stageOf(db, name, now)
+}
+
 /** Is `name` on for this app? */
 export async function releaseFlagOn(db: SupabaseClient, projectId: string, name: string, now = Date.now()): Promise<boolean> {
   const stage = await stageOf(db, name, now)

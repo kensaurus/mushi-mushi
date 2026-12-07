@@ -16,6 +16,7 @@ import { awardPoints } from '../_shared/reputation.ts'
 import { createNotification, buildNotificationMessage } from '../_shared/notifications.ts'
 import { buildReportGraph, detectRegression } from '../_shared/knowledge-graph.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { linkFingerprint } from '../_shared/bug-guards-db.ts'
 import { getPromptForStage } from '../_shared/prompt-ab.ts'
 import { buildStage1UserPrompt, stage1Schema, STAGE1_DEFAULT_PROMPT as SYSTEM_PROMPT, type Stage1Result } from '../_shared/stage1-prompt.ts'
 import { extractAnthropicCacheUsage, logLlmInvocation } from '../_shared/telemetry.ts'
@@ -426,6 +427,10 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         if (regression.isRegression) {
           log.warn('REGRESSION detected', { originalGroupId: regression.originalGroupId })
         }
+        // ADR 0129 §4 (flag guard_recurrence_link): store the error fingerprint and link a possible
+        // regression of a report closed as fixed. Never reopens from a widget report.
+        const fp = await linkFingerprint(db, { projectId, reportId, consoleLogs: report.console_logs })
+        if (fp.possibleOf) log.info('Same error as a fixed report', { reportId, possibleOf: fp.possibleOf })
       })
       .catch((err) => log.error('Embedding/dedup/graph pipeline failed', { err: String(err) }))
 

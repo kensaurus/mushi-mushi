@@ -39,7 +39,9 @@ export function reportQaStoryRow(input: {
     browser_provider: 'local',
     schedule_cron: '0 6 * * 1', // weekly Monday 06:00: regression guards are low-frequency
     byok_provider: null,
-    enabled: true,
+    // ADR 0129: off until a person turns it on. The cloud runner skips `local` stories, so an
+    // enabled one would read as a guard that runs weekly when it never does.
+    enabled: false,
     user_story_node_id: null,
     // The link back: which report this story guards, and the draft PR that carries the spec.
     source: 'test_gen_from_report',

@@ -351,10 +351,15 @@ export function tailText(text, max = LOG_TAIL_MAX) {
   return `…\n${body}`.slice(-max)
 }
 
-/** The check-run JSON (Plan 024 contract, schema 1). */
+/**
+ * The check-run JSON (Plan 024 contract, schema 1). `reason_checked` (ADR 0129, optional in the
+ * schema): this action judges the base run (judgeBaseRun), so a fail_to_pass here failed on an
+ * assertion, not on a load error. Mushi records a guard from it as "proven by an assertion".
+ */
 export function buildResult({ headSha, baseSha, tests, head, base, verdict, command, runner, durationS, log }) {
   return {
     schema: 1,
+    reason_checked: true,
     head_sha: headSha,
     base_sha: baseSha ?? null,
     tests,

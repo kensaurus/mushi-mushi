@@ -302,6 +302,13 @@ export interface PipelineData {
     apps: Array<{ projectId: string; rejected: number; byReason: Array<{ reason: string; count: number }>; sdkPackages: string[]; lastAt: string | null }>
   } | null
   ciReadable: boolean
+  /**
+   * The release stations, by Home's rule (server `buildStations`): an app with no live site has no
+   * deploy step (F4). Absent from an older server: then `stationsFromStages` builds them here.
+   */
+  stations?: Array<{ id: 'waiting' | 'fix' | 'ci' | 'train' | 'merged' | 'deployed'; label: string; count: number; stuck: number; failed?: number }>
+  /** Every app in scope has no live site (projects.no_live_site). Absent from an older server. */
+  noLiveSite?: boolean
 }
 
 const ACTIONS_PATH = '/v1/admin/pipeline/actions'
