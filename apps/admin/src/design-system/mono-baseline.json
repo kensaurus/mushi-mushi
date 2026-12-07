@@ -1,9 +1,9 @@
 {
   "components/AskMushiComposer.tsx": 2,
+  "components/BackendDiagnostics.tsx": 1,
   "components/CliSetupGuide.tsx": 1,
   "components/CodePanel.tsx": 2,
   "components/ConfigHelp.tsx": 1,
-  "components/ConnectionStatus.tsx": 1,
   "components/EditorialErrorState.tsx": 2,
   "components/FeedbackModal.tsx": 1,
   "components/FixGitGraph.tsx": 11,

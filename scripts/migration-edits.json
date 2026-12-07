@@ -1,0 +1,297 @@
+{
+  "$comment": "Applied migrations whose code was edited after their first commit (scripts/check-migration-edits.mjs, MB-119). Each pins the code hash it has now and says why hosted is fine. A fix to an applied migration is a new migration, not an entry here.",
+  "edits": {
+    "deploy/helm/migrations/20260509200000_advisor_cleanup.sql": {
+      "reason": "Helm copy. Self-host idempotency (#1168): the pg_net/citext moves now run only for an extension in public that can move. Hosted ran the first body in May 2026: citext is in extensions, pg_net stayed in public (it cannot be moved); the new guard leaves that same state (checked 2026-12-08).",
+      "hash": "c798216014afd626"
+    },
+    "deploy/helm/migrations/20260511120500_revoke_anon_security_definer.sql": {
+      "reason": "Helm copy. Self-host idempotency (#1168): the REVOKE runs only if public.rls_auto_enable() exists. Hosted ran the first body, where it exists; same grants.",
+      "hash": "614820f93094af88"
+    },
+    "deploy/helm/migrations/20260511130000_security_cleanup_anon_graphql_and_functions.sql": {
+      "reason": "Helm copy. Self-host idempotency (#1168): seven REVOKEs run only if the function exists. Hosted ran the first body, where they exist; same grants.",
+      "hash": "f707079bba2c1664"
+    },
+    "deploy/helm/migrations/20260517000000_rewards_program.sql": {
+      "reason": "Helm copy brought in line with the server migration by sync-helm-migrations; the server file is unchanged since its first commit.",
+      "hash": "f86e69475733dbca"
+    },
+    "deploy/helm/migrations/20260520000000_mistake_clusters.sql": {
+      "reason": "Helm copy. Self-host idempotency (#1168): CREATE TYPE IF NOT EXISTS (not valid SQL) became DO blocks that skip duplicate_object. Hosted ran the first body before the types existed; same types.",
+      "hash": "d606c05cfae6bc9b"
+    },
+    "deploy/helm/migrations/20260520920000_anomaly_detector_cron.sql": {
+      "reason": "Helm copy. Dollar-quote tag $$ became $cron$ (d179e342c). Hosted ran the first body; the scheduled command text is the same.",
+      "hash": "9b415ff9f30dc320"
+    },
+    "deploy/helm/migrations/20260520930000_publish_synthetic_runs_realtime.sql": {
+      "reason": "Helm copy. ALTER PUBLICATION ADD TABLE now runs only if the table is not already published (d179e342c). Hosted ran the first body; synthetic_runs is published.",
+      "hash": "5b2df511c5a2924e"
+    },
+    "deploy/helm/migrations/20260521210000_round_9_advisor_cleanup.sql": {
+      "reason": "Helm copy. Policy changes guarded by pg_policies checks (d179e342c), same USING clauses. Hosted ran the first body; same policies.",
+      "hash": "f5aa8c80912d9da6"
+    },
+    "deploy/helm/migrations/20260523020000_tremendous_redemption_worker_cron.sql": {
+      "reason": "Helm copy. Dollar-quote tag $$ became $cron$ (d179e342c). Hosted ran the first body; the scheduled command text is the same.",
+      "hash": "2bb464ec87797134"
+    },
+    "deploy/helm/migrations/20260523030000_recompute_tester_reputation_cron.sql": {
+      "reason": "Helm copy. Dollar-quote tag $$ became $cron$ (d179e342c). Hosted ran the first body; the scheduled command text is the same.",
+      "hash": "3ae420e8a16bdc7e"
+    },
+    "deploy/helm/migrations/20260610160000_sdk_versions_1_7_catalog.sql": {
+      "reason": "Helm copy brought in line with the server migration by sync-helm-migrations; the server file is unchanged since its first commit.",
+      "hash": "4da03e45ccf13625"
+    },
+    "deploy/helm/migrations/20260912003000_voice_intake_bucket.sql": {
+      "reason": "Helm copy. On conflict the bucket is also forced private (bb6887818), for Helm re-runs. Hosted ran the first body; voice-intake is private (checked 2026-12-08).",
+      "hash": "fc19aa37a2f3cc42"
+    },
+    "deploy/helm/migrations/20260922000010_cron_repairs_and_http_watchdog.sql": {
+      "reason": "Helm copy. create schema if not exists mushi added for self-host (#1168). Hosted ran the first body; the schema exists.",
+      "hash": "cb4946db2e8d080d"
+    },
+    "deploy/helm/migrations/20260922000011_db_hygiene_initplan_grants.sql": {
+      "reason": "Helm copy. Self-host idempotency (#1168): sixteen ALTER POLICY statements run only if the policy exists, same clauses. Hosted ran the first body; same policies.",
+      "hash": "be88677a26443f16"
+    },
+    "deploy/helm/migrations/20260922000019_reporter_key_verifier.sql": {
+      "reason": "Helm copy. Self-host idempotency (#1168): the five trigger disable/enable pairs in mushi.rekey_reporter_tokens() became guarded. Hosted ran the first body; 20261213100000 now applies the guarded body there (MB-119).",
+      "hash": "fb0c75e5ede77c53"
+    },
+    "deploy/helm/migrations/20260923000003_nl_query_role_containment.sql": {
+      "reason": "Helm copy. GRANT ... WITH SET TRUE, INHERIT FALSE only on Postgres 16+, plain GRANT before (bb6887818, #1168). Hosted ran the first body on 17; same membership.",
+      "hash": "f0922675812d8a2a"
+    },
+    "deploy/helm/migrations/20260923000004_nl_query_run_execute_grant.sql": {
+      "reason": "Helm copy. set local role became set role ... reset role (bb6887818). Hosted applied neither body as committed; its end state matches: postgres may execute mushi_nl.run(text, uuid) (checked 2026-12-08).",
+      "hash": "cc81d7eb480b5a1a"
+    },
+    "deploy/helm/migrations/20261002170000_settings_secrets_vault_refs.sql": {
+      "reason": "Helm copy. Four ADD COLUMN IF NOT EXISTS on organization_integration_settings added for self-host (#1168). Hosted ran the first body and lacks github_user_token_ref there; nothing reads it (the code reads project_settings.github_user_token_ref, which exists).",
+      "hash": "5837f0e60f99fbba"
+    },
+    "deploy/helm/migrations/20261031061600_integration_health_daily_rollup.sql": {
+      "reason": "BEGIN/COMMIT added so Supabase CLI 3.x, which runs a file without a transaction, can apply it on a fresh local stack (qa-grant, r16 4b1b1623a). Prod had already applied it (per that commit); nothing changes there.",
+      "hash": "e951737d45d633b0"
+    },
+    "deploy/helm/migrations/20261113090100_graph_nodes_one_per_label.sql": {
+      "reason": "BEGIN/COMMIT added so Supabase CLI 3.x, which runs a file without a transaction, can apply it on a fresh local stack (qa-grant, r16 4b1b1623a). Prod had already applied it (per that commit); nothing changes there.",
+      "hash": "e82db28c202f24d8"
+    },
+    "deploy/helm/migrations/20261202220000_audit_trail_tamper_evident.sql": {
+      "reason": "BEGIN/COMMIT added so Supabase CLI 3.x, which runs a file without a transaction, can apply it on a fresh local stack (qa-grant, r16 4b1b1623a). Prod had already applied it (per that commit); nothing changes there.",
+      "hash": "360127361a468345"
+    },
+    "deploy/helm/migrations/20261202260100_publish_hosted_default_prompts.sql": {
+      "reason": "Helm copy. Edited before hosted applied it; hosted ran this body (9af682825 release: console batch 2026-12-03 (worker fixes, flat consol).",
+      "hash": "1489e1f15463dec8"
+    },
+    "deploy/helm/migrations/20261208150100_skill_recommendation_clear_legacy.sql": {
+      "reason": "Helm copy. Edited before hosted applied it; hosted ran this body (0b3d52517 release: console batch 2026-12-06-r9 (fewer false alarms, ho).",
+      "hash": "ce04589c7c64993d"
+    },
+    "packages/server/supabase/migrations/20260416000000_phase0_initial_schema.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (795cf1405 feat: Wave A/B/C release — plugin marketplace, agents, cloud).",
+      "hash": "eaac8bd4a308528b"
+    },
+    "packages/server/supabase/migrations/20260416100000_phase1_intelligence_layer.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (795cf1405 feat: Wave A/B/C release — plugin marketplace, agents, cloud).",
+      "hash": "8d9f63ca0beb7ed3"
+    },
+    "packages/server/supabase/migrations/20260416200000_phase15_self_improvement.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (795cf1405 feat: Wave A/B/C release — plugin marketplace, agents, cloud).",
+      "hash": "87b594767727aff9"
+    },
+    "packages/server/supabase/migrations/20260416700000_schema_hardening.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (795cf1405 feat: Wave A/B/C release — plugin marketplace, agents, cloud).",
+      "hash": "1804fe3d09312a3f"
+    },
+    "packages/server/supabase/migrations/20260417000000_telemetry_and_realtime.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (b7751547a feat(admin,server): /repo page, fix_events stream, interacti).",
+      "hash": "a68152bbe8e80163"
+    },
+    "packages/server/supabase/migrations/20260418000300_codebase_indexer.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (b7751547a feat(admin,server): /repo page, fix_events stream, interacti; 9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "eea647acdaddd0ee"
+    },
+    "packages/server/supabase/migrations/20260418000600_mcp_agent_enum.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (b7751547a feat(admin,server): /repo page, fix_events stream, interacti).",
+      "hash": "7329fb2f6c1a9e21"
+    },
+    "packages/server/supabase/migrations/20260418000700_prompt_versions_unique.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (b7751547a feat(admin,server): /repo page, fix_events stream, interacti).",
+      "hash": "6d1770d2ad3a2f46"
+    },
+    "packages/server/supabase/migrations/20260418000800_byok_keys.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (b7751547a feat(admin,server): /repo page, fix_events stream, interacti; 9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "ef191aea6cfaa5b9"
+    },
+    "packages/server/supabase/migrations/20260418001500_byo_storage.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "ef3b46d347152eb9"
+    },
+    "packages/server/supabase/migrations/20260418001600_byok_key_source.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "cd172f78e7ce1952"
+    },
+    "packages/server/supabase/migrations/20260418001700_plugin_marketplace.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "f3f8fb53948f2cfc"
+    },
+    "packages/server/supabase/migrations/20260418001800_billing.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "95ed6da866e267a7"
+    },
+    "packages/server/supabase/migrations/20260418001900_multi_repo_fixes.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "851c9accdb64e5e0"
+    },
+    "packages/server/supabase/migrations/20260418005000_firecrawl_byok.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "536e4d10d459e26b"
+    },
+    "packages/server/supabase/migrations/20260418005300_fix_attempts_augment.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library).",
+      "hash": "763a1de7825c55e8"
+    },
+    "packages/server/supabase/migrations/20260420000000_blast_radius_indexes.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9522a360d feat: Waves S1–S5 + G1–G4 — audit remediation + glue-library; 805c0db04 feat(launchers): harden npm launchers — security, UX, supply).",
+      "hash": "53ae31757876b58d"
+    },
+    "packages/server/supabase/migrations/20260421000100_nl_query_harden.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (b3f7de4c9 feat: SDK robustness + integrator glue (W3C trace, std webho).",
+      "hash": "35a1c17ce741eafb"
+    },
+    "packages/server/supabase/migrations/20260421001000_db_cleanup_wave_s2.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (b7751547a feat(admin,server): /repo page, fix_events stream, interacti).",
+      "hash": "a32a06f1877cd9a5"
+    },
+    "packages/server/supabase/migrations/20260424000000_report_bulk_mutations_log.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (797781aec fix(server,admin): unbreak https://kensaur.us live demo (COR).",
+      "hash": "035a7b28c6af0152"
+    },
+    "packages/server/supabase/migrations/20260429000000_sdk_versions.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (2db918a51 fix(server): root-cause RCA on three Sentry server issues (H).",
+      "hash": "fc4264aeacc97820"
+    },
+    "packages/server/supabase/migrations/20260430000000_two_way_reply.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (2db918a51 fix(server): root-cause RCA on three Sentry server issues (H).",
+      "hash": "f4d2be67eff6ca25"
+    },
+    "packages/server/supabase/migrations/20260509200000_advisor_cleanup.sql": {
+      "reason": "Self-host idempotency (#1168): the pg_net/citext moves now run only for an extension in public that can move. Hosted ran the first body in May 2026: citext is in extensions, pg_net stayed in public (it cannot be moved); the new guard leaves that same state (checked 2026-12-08).",
+      "hash": "c798216014afd626"
+    },
+    "packages/server/supabase/migrations/20260511120500_revoke_anon_security_definer.sql": {
+      "reason": "Self-host idempotency (#1168): the REVOKE runs only if public.rls_auto_enable() exists. Hosted ran the first body, where it exists; same grants.",
+      "hash": "614820f93094af88"
+    },
+    "packages/server/supabase/migrations/20260511130000_security_cleanup_anon_graphql_and_functions.sql": {
+      "reason": "Self-host idempotency (#1168): seven REVOKEs run only if the function exists. Hosted ran the first body, where they exist; same grants.",
+      "hash": "f707079bba2c1664"
+    },
+    "packages/server/supabase/migrations/20260520000000_mistake_clusters.sql": {
+      "reason": "Self-host idempotency (#1168): CREATE TYPE IF NOT EXISTS (not valid SQL) became DO blocks that skip duplicate_object. Hosted ran the first body before the types existed; same types.",
+      "hash": "d606c05cfae6bc9b"
+    },
+    "packages/server/supabase/migrations/20260520920000_anomaly_detector_cron.sql": {
+      "reason": "Dollar-quote tag $$ became $cron$ (d179e342c). Hosted ran the first body; the scheduled command text is the same.",
+      "hash": "9b415ff9f30dc320"
+    },
+    "packages/server/supabase/migrations/20260520930000_publish_synthetic_runs_realtime.sql": {
+      "reason": "ALTER PUBLICATION ADD TABLE now runs only if the table is not already published (d179e342c). Hosted ran the first body; synthetic_runs is published.",
+      "hash": "5b2df511c5a2924e"
+    },
+    "packages/server/supabase/migrations/20260521210000_round_9_advisor_cleanup.sql": {
+      "reason": "Policy changes guarded by pg_policies checks (d179e342c), same USING clauses. Hosted ran the first body; same policies.",
+      "hash": "f5aa8c80912d9da6"
+    },
+    "packages/server/supabase/migrations/20260523020000_tremendous_redemption_worker_cron.sql": {
+      "reason": "Dollar-quote tag $$ became $cron$ (d179e342c). Hosted ran the first body; the scheduled command text is the same.",
+      "hash": "2bb464ec87797134"
+    },
+    "packages/server/supabase/migrations/20260523030000_recompute_tester_reputation_cron.sql": {
+      "reason": "Dollar-quote tag $$ became $cron$ (d179e342c). Hosted ran the first body; the scheduled command text is the same.",
+      "hash": "3ae420e8a16bdc7e"
+    },
+    "packages/server/supabase/migrations/20260602000000_byok_multikey_pool.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (e8cd6fd03 feat(integrations,qa,web): notifications wave + trace propag).",
+      "hash": "c97fac8fd2122a3d"
+    },
+    "packages/server/supabase/migrations/20260602000001_story_map_runs.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (e8cd6fd03 feat(integrations,qa,web): notifications wave + trace propag).",
+      "hash": "ca10c6c29060f7be"
+    },
+    "packages/server/supabase/migrations/20260602000002_qa_stories_tdd_columns.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (e8cd6fd03 feat(integrations,qa,web): notifications wave + trace propag).",
+      "hash": "54a1d70162619d61"
+    },
+    "packages/server/supabase/migrations/20260602000003_pdca_qa_improve_cron.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (e8cd6fd03 feat(integrations,qa,web): notifications wave + trace propag).",
+      "hash": "39b3958e36dfef00"
+    },
+    "packages/server/supabase/migrations/20260602100000_content_quality_issues.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (e8cd6fd03 feat(integrations,qa,web): notifications wave + trace propag).",
+      "hash": "d981d9b45293f067"
+    },
+    "packages/server/supabase/migrations/20260602110000_crawl_quota_settings.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (e8cd6fd03 feat(integrations,qa,web): notifications wave + trace propag).",
+      "hash": "05aea51149657aaa"
+    },
+    "packages/server/supabase/migrations/20260602150000_revoke_anon_select_tdd_byok_tables.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (e8cd6fd03 feat(integrations,qa,web): notifications wave + trace propag).",
+      "hash": "9a61720a686206b8"
+    },
+    "packages/server/supabase/migrations/20260912003000_voice_intake_bucket.sql": {
+      "reason": "On conflict the bucket is also forced private (bb6887818), for Helm re-runs. Hosted ran the first body; voice-intake is private (checked 2026-12-08).",
+      "hash": "fc19aa37a2f3cc42"
+    },
+    "packages/server/supabase/migrations/20260922000010_cron_repairs_and_http_watchdog.sql": {
+      "reason": "create schema if not exists mushi added for self-host (#1168). Hosted ran the first body; the schema exists.",
+      "hash": "cb4946db2e8d080d"
+    },
+    "packages/server/supabase/migrations/20260922000011_db_hygiene_initplan_grants.sql": {
+      "reason": "Self-host idempotency (#1168): sixteen ALTER POLICY statements run only if the policy exists, same clauses. Hosted ran the first body; same policies.",
+      "hash": "be88677a26443f16"
+    },
+    "packages/server/supabase/migrations/20260922000019_reporter_key_verifier.sql": {
+      "reason": "Self-host idempotency (#1168): the five trigger disable/enable pairs in mushi.rekey_reporter_tokens() became guarded. Hosted ran the first body; 20261213100000 now applies the guarded body there (MB-119).",
+      "hash": "fb0c75e5ede77c53"
+    },
+    "packages/server/supabase/migrations/20260923000003_nl_query_role_containment.sql": {
+      "reason": "GRANT ... WITH SET TRUE, INHERIT FALSE only on Postgres 16+, plain GRANT before (bb6887818, #1168). Hosted ran the first body on 17; same membership.",
+      "hash": "f0922675812d8a2a"
+    },
+    "packages/server/supabase/migrations/20260923000004_nl_query_run_execute_grant.sql": {
+      "reason": "set local role became set role ... reset role (bb6887818). Hosted applied neither body as committed; its end state matches: postgres may execute mushi_nl.run(text, uuid) (checked 2026-12-08).",
+      "hash": "cc81d7eb480b5a1a"
+    },
+    "packages/server/supabase/migrations/20261002170000_settings_secrets_vault_refs.sql": {
+      "reason": "Four ADD COLUMN IF NOT EXISTS on organization_integration_settings added for self-host (#1168). Hosted ran the first body and lacks github_user_token_ref there; nothing reads it (the code reads project_settings.github_user_token_ref, which exists).",
+      "hash": "5837f0e60f99fbba"
+    },
+    "packages/server/supabase/migrations/20261031061600_integration_health_daily_rollup.sql": {
+      "reason": "BEGIN/COMMIT added so Supabase CLI 3.x, which runs a file without a transaction, can apply it on a fresh local stack (qa-grant, r16 4b1b1623a). Prod had already applied it (per that commit); nothing changes there.",
+      "hash": "e951737d45d633b0"
+    },
+    "packages/server/supabase/migrations/20261113090100_graph_nodes_one_per_label.sql": {
+      "reason": "BEGIN/COMMIT added so Supabase CLI 3.x, which runs a file without a transaction, can apply it on a fresh local stack (qa-grant, r16 4b1b1623a). Prod had already applied it (per that commit); nothing changes there.",
+      "hash": "e82db28c202f24d8"
+    },
+    "packages/server/supabase/migrations/20261202220000_audit_trail_tamper_evident.sql": {
+      "reason": "BEGIN/COMMIT added so Supabase CLI 3.x, which runs a file without a transaction, can apply it on a fresh local stack (qa-grant, r16 4b1b1623a). Prod had already applied it (per that commit); nothing changes there.",
+      "hash": "360127361a468345"
+    },
+    "packages/server/supabase/migrations/20261202260100_publish_hosted_default_prompts.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (9af682825 release: console batch 2026-12-03 (worker fixes, flat consol).",
+      "hash": "1489e1f15463dec8"
+    },
+    "packages/server/supabase/migrations/20261208150100_skill_recommendation_clear_legacy.sql": {
+      "reason": "Edited before hosted applied it; hosted ran this body (0b3d52517 release: console batch 2026-12-06-r9 (fewer false alarms, ho).",
+      "hash": "ce04589c7c64993d"
+    }
+  }
+}

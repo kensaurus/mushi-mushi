@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const src = readFileSync(join(__dirname, 'ConnectionStatus.tsx'), 'utf8')
+const src = readFileSync(join(__dirname, 'BackendDiagnostics.tsx'), 'utf8')
 
-describe('ConnectionStatus labels', () => {
+describe('BackendDiagnostics labels', () => {
   it('names each check in plain words', () => {
     const checks = src.slice(src.indexOf('useState<Check[]>(['), src.indexOf('])', src.indexOf('useState<Check[]>([')))
     expect(checks).toContain("'Sign-in'")

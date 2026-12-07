@@ -1,5 +1,5 @@
 /**
- * FILE: apps/admin/src/components/ConnectionStatus.tsx
+ * FILE: apps/admin/src/components/BackendDiagnostics.tsx
  * PURPOSE: Reusable diagnostics component that checks backend connectivity.
  *          Tests Supabase REST, Auth, and Edge Functions health endpoints.
  *          Used on SetupGatePage, SettingsPage, and OnboardingPage.
@@ -39,12 +39,12 @@ async function timedFetch(url: string, init?: RequestInit): Promise<{ ok: boolea
   }
 }
 
-interface ConnectionStatusProps {
+interface BackendDiagnosticsProps {
   compact?: boolean
   className?: string
 }
 
-export function ConnectionStatus({ compact, className = '' }: ConnectionStatusProps) {
+export function BackendDiagnostics({ compact, className = '' }: BackendDiagnosticsProps) {
   // Plain names: a new user on Set up read "Authentication (GoTrue)" and
   // "LLM pipeline and report ingest" (first-time user test, 2026-10-28).
   const [checks, setChecks] = useState<Check[]>([

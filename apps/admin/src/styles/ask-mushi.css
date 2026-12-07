@@ -356,8 +356,3 @@ html[data-theme='dark'] [data-surface='ask-mushi'] .ask-mushi-resume-btn__cost {
 .sidebar-rail-nav-wrap nav:is(:hover, :focus-within)::-webkit-scrollbar {
   width: 4px;
 }
-
-/* Select elements — force dark in browser chrome */
-select, input, textarea {
-  color-scheme: dark;
-}

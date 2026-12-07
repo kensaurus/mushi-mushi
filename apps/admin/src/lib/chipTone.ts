@@ -209,12 +209,6 @@ export function prStateTone(state: string | null | undefined): ChipToneKey {
   return (state ? PR_STATE_TONE_KEY[state as keyof typeof PR_STATE_TONE_KEY] : undefined) ?? 'neutral'
 }
 
-/** Chip classes for a PR state; undefined for a state GitHub doesn't define, so callers keep their own fallback. */
-export function prStateChipTone(state: string | null | undefined): string | undefined {
-  const key = state ? PR_STATE_TONE_KEY[state as keyof typeof PR_STATE_TONE_KEY] : undefined
-  return key ? CHIP_TONE[key] : undefined
-}
-
 /** Map IA severity labels to the canonical CHIP_TONE entry (consolidates ad-hoc pill classes). */
 export type StatusSeverity = 'ok' | 'warn' | 'danger' | 'neutral' | 'info'
 

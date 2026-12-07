@@ -565,6 +565,12 @@ jobs:
         # 400s and bare-slug rendering on the in-progress card.
         run: pnpm check:migration-catalog
 
+      # MB-119: an applied migration is never edited in place (hosted never runs the edit). Each
+      # file's code must match its first committed version, or scripts/migration-edits.json lists
+      # it with a reason and its current hash. Needs the full history (fetch-depth: 0 above).
+      - name: Check applied migrations were not edited
+        run: pnpm check:migration-edits
+
       - name: Check Edge Function import boundaries
         # Regression guard for the 2026-05-05 inventory-crawler / synthetic-
         # monitor deploy failure: `_shared/inventory-guards.ts` reached

@@ -257,6 +257,18 @@ describe('AskForChanges that continues the pull request', () => {
     expect(done).toHaveBeenCalledTimes(1)
   })
 
+  // Live test run 3 (2026-12-07, lead: r17): a question that asked for no change got "Changes sent. Cursor adds
+  // them to…". Telling a question from a change request is guesswork, so one neutral line serves both.
+  it('the toast says where the ask went, not that changes are coming', async () => {
+    // With no ToastProvider, useToast() logs each toast (lib/toast.tsx): success goes to console.log.
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await open()
+    await write('Do not change any code. Answer here only: is the group reachable from the keyboard?')
+    await click(confirmBtn())
+    expect(logged.mock.calls.find((c) => c[0] === '[toast:success]')).toEqual(['[toast:success]', 'Sent to Cursor on pull request #1435', 'It stays open until Cursor is done.'])
+    logged.mockRestore()
+  })
+
   it('waits for a choice when the account that paid cannot pay now', async () => {
     await open({ startWith: 'gone' })
     await write('Keep it.')

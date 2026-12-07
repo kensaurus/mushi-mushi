@@ -146,6 +146,9 @@ kind of ai slop". This overrides the card rules below where they disagree.
 - Data as graphics: a trend has an axis (a max tick, a baseline, a period divider); a
   distribution is a chart (`components/charts/ScoreHistogram.tsx`, `StackedShareBar`);
   table numbers are right-aligned, tabular, with units and deltas.
+- Tables: one that sorts or selects rows is `components/DataTable.tsx`; every other
+  `<table>` sits inside `components/ResponsiveTable.tsx`. `check:residue` counts the bare ones
+  (73 on 2026-12-07) and only lets the count fall.
 - Light is the default: the light page is white, the first paint is light
   (`index.html`), and only an explicit theme choice is stored.
 

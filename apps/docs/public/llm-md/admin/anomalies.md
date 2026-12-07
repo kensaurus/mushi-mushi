@@ -119,4 +119,3 @@ PATCH /v1/admin/anomalies/<id>
 
 - [Bugs](/admin/reports) — auto-filed regression reports appear here
 - [Releases](/admin/releases) — the releases drawn on each metric chart
-- [Experiments](/admin/experiments) — A/B test changes that might affect your metrics

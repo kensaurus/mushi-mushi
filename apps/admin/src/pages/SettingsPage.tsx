@@ -22,6 +22,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout';
 import { Btn, Card, PageScopeHint, SegmentedControl, StatCard, ErrorAlert } from '../components/ui';
 import { PageHeaderBar } from '../components/PageHeaderBar';
+import { docsUrl } from '../lib/docsUrl';
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture';
 import { GeneralPanel } from '../components/settings/GeneralPanel';
 import { AutofixModePanel } from '../components/settings/AutofixModePanel';
@@ -293,6 +294,17 @@ function SettingsPageBody({
           'Each tab is a list. Every row says what it does, whether it works, and the one thing to do next.'
         }
       />
+
+      {/* An old /marketplace link lands here (MB-013, lib/retiredPages.tsx): say where plugins went. */}
+      {searchParams.get('retired') === 'plugins' ? (
+        <p className="max-w-reading text-sm text-fg-secondary" role="status" data-testid="settings-retired-plugins">
+          The Plugins page is retired. Plugins are installed through the API for now:{' '}
+          <a href={docsUrl('/plugins')} target="_blank" rel="noreferrer" className="font-medium text-fg underline">
+            see the plugin docs
+          </a>
+          .
+        </p>
+      ) : null}
 
       <PagePosture
         slots={[

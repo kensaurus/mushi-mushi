@@ -9,7 +9,9 @@ description: The Plugins page in the Mushi Mushi console installs outbound plugi
 
 # Plugins
 
-**Route:** `/marketplace` (no longer in the sidebar or ⌘K since 2026-12-06: it had no use in 90 days. The page still opens at this URL for one release)
+**Route:** `/marketplace` now redirects to Settings, keeping the app you had open.
+
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. No app has ever installed a plugin. Its code is removed in the next release. Until then a plugin can still be installed with `POST /v1/admin/plugins`; what happens to plugins after that is decided with the code removal. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
 
 The Plugins page lets you install outbound plugins that receive signed webhook events
 from Mushi Mushi, for example when a report is classified or a fix is requested. The

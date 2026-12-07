@@ -1247,16 +1247,16 @@ const EXTRA_ROUTE_TITLE_MATCHERS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/rewards\/tester-review$/, 'Review submissions'],
   [/^\/integrations$/, 'Integrations'],
   [/^\/fine-tuning$/, 'AI prompts'],
+  // Retired pages (MB-013, lib/retiredPages.tsx): named after where they redirect.
+  [/^\/experiments$/, 'Settings'],
+  [/^\/marketplace$/, 'Settings'],
+  [/^\/feature-board$/, 'Help & support'],
   [/^\/console$/, 'Home'],
   [/^\/mcp\/manual$/, 'Editor agents'],
   [/^\/org\/.+\/settings/, 'Organization settings'],
   [/^\/invite\/accept$/, 'Accept invite'],
   // Inside <Layout> with no registry row: without a name it read "Page not found".
   [/^\/slack\/link$/, 'Link Slack account'],
-  // Retired from the nav 2026-12-06 (housekeeping); the page still opens at its URL for one release.
-  [/^\/experiments$/, 'Experiments'],
-  [/^\/marketplace$/, 'Plugins'],
-  [/^\/feature-board$/, 'Feature requests'],
   [/^\/login$/, 'Sign in'],
   [/^\/reset-password$/, 'Reset password'],
   [/^\/tester\/apps$/, 'Tester · Apps'],

@@ -180,7 +180,6 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
     { to: '/mcp', label: 'Editor agents', blurb: 'Connect your editor' },
     { to: '/skills', label: 'Agent skills', blurb: 'Skills your agent can run' },
     { to: '/notifications', label: 'Reporter updates', blurb: 'What reporters see' },
-    { to: '/marketplace', label: 'Plugins', blurb: 'More connections' },
     { to: '/health', label: 'Mushi Mushi health', blurb: 'Probe history' },
   ],
   mcp: [

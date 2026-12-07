@@ -214,6 +214,30 @@ export function isSelfVisitReferrerSpam(
   return isSelfProject && VISIT_EVENT_NAMES.has(eventName) && isSpamReferrerUrl(properties.$referrer);
 }
 
+/** Why events of a batch were not stored. `identify` is the stitching pseudo-event, never stored. */
+export type EventDropReason =
+  | 'automated_agent' | 'disabled' | 'name_cap' | 'server_owned' | 'too_large'
+  | 'spam_referrer' | 'surface' | 'duplicate' | 'identify';
+
+/**
+ * One info line when a batch stored fewer events than it carried, with the counts per reason, so a
+ * 200 that stored nothing can be explained from the logs (2026-12-07: a day was spent on batches
+ * that only carried identify). Silent when everything was stored. Counts and the project id's last
+ * four characters only: never event names or properties.
+ */
+export function logEventDrops(
+  sink: { info: (msg: string, fields: Record<string, unknown>) => void },
+  projectId: string,
+  received: number,
+  accepted: number,
+  drops: Partial<Record<EventDropReason, number>>,
+): boolean {
+  if (accepted >= received) return false;
+  const byReason = Object.fromEntries(Object.entries(drops).filter(([, n]) => (n ?? 0) > 0));
+  sink.info('events: batch not fully stored', { project: projectId.slice(-4), received, accepted, ...byReason });
+  return true;
+}
+
 /** MUSHI_SELF_PROJECT_ID, read per request (never at module load: Deno tests run without --allow-env). */
 function selfProjectIdOrNull(): string | null {
   try {
@@ -371,12 +395,14 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
     const batch: EventBatch = parsed.data;
     if (isAutomatedUserAgent(c.req.header('user-agent'))) {
       // Accepted-but-dropped: a test runner must not retry, and must not count.
+      logEventDrops(log, projectId, batch.events.length, 0, { automated_agent: batch.events.length });
       return c.json({ ok: true, data: { accepted: 0, dropped: batch.events.length, reason: 'automated_agent' } });
     }
     const meta = await loadProjectMeta(db, projectId);
     const anonKey = await reporterKeyOrNull(batch.anon_id);
     if (!meta.enabled) {
       // Accepted-but-dropped keeps well-behaved clients from retrying.
+      logEventDrops(log, projectId, batch.events.length, 0, { disabled: batch.events.length });
       return c.json({ ok: true, data: { accepted: 0, dropped: batch.events.length, reason: 'disabled' } });
     }
 
@@ -415,6 +441,11 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
     const rows: Record<string, unknown>[] = [];
     let dropped = 0;
     let identifyRequested = false;
+    const drops: Partial<Record<EventDropReason, number>> = {};
+    const drop = (reason: EventDropReason) => {
+      drops[reason] = (drops[reason] ?? 0) + 1;
+      dropped += 1;
+    };
 
     // Cardinality cap: past maxEventNamesPerProject distinct names, new names
     // are dropped (known names keep flowing), so a runaway `track(\`${id}\`)`
@@ -423,6 +454,7 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
     const storable = batch.events.filter((ev) => ev.name !== 'identify');
     const { admitted, overCap } = admitEventNames(storable, known, EVENT_PROPERTY_LIMITS.maxEventNamesPerProject);
     dropped += overCap;
+    if (overCap > 0) drops.name_cap = overCap;
     if (overCap > 0) log.warn('events: event-name cap reached', { projectId, overCap });
     identifyRequested = storable.length !== batch.events.length;
 
@@ -432,13 +464,13 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
       // ('identify' is a pseudo-event: stitching only, never stored — filtered above.)
       // Server milestones (first_report_received, project_created, …) are
       // written only by emitProductEvent; a public key must not forge them.
-      if (SERVER_OWNED_EVENTS.has(ev.name)) { dropped += 1; continue; }
+      if (SERVER_OWNED_EVENTS.has(ev.name)) { drop('server_owned'); continue; }
       const { properties } = sanitizeProperties(ev.properties);
-      if (JSON.stringify(properties).length > EVENT_PROPERTY_LIMITS.maxBytes) { dropped += 1; continue; }
-      if (isSelfVisitReferrerSpam(ev.name, properties, isSelfProject)) { dropped += 1; continue; }
+      if (JSON.stringify(properties).length > EVENT_PROPERTY_LIMITS.maxBytes) { drop('too_large'); continue; }
+      if (isSelfVisitReferrerSpam(ev.name, properties, isSelfProject)) { drop('spam_referrer'); continue; }
       const surface = batch.surface ?? (typeof properties.$surface === 'string' ? properties.$surface : 'web');
       // Unknown surfaces would violate the DB CHECK and 500 the whole batch.
-      if (!PUBLIC_SURFACES.has(surface)) { dropped += 1; continue; }
+      if (!PUBLIC_SURFACES.has(surface)) { drop('surface'); continue; }
       const { ts, clamped } = clampEventTs(ev.ts, receivedAtMs);
       if (clamped && ev.ts) properties.$client_ts = ev.ts.slice(0, EVENT_PROPERTY_LIMITS.maxValueLength);
       rows.push({
@@ -481,6 +513,10 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
       if (bfErr) log.warn('events: identify backfill failed', { err: bfErr.message, projectId });
     }
 
+    const identifies = batch.events.length - storable.length;
+    if (identifies > 0) drops.identify = identifies;
+    if (rows.length > accepted) drops.duplicate = rows.length - accepted;
+    logEventDrops(log, projectId, batch.events.length, accepted, drops);
     return c.json({ ok: true, data: { accepted, dropped } });
   });
 }

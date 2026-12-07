@@ -9,7 +9,9 @@ description: The Feature requests board in Mushi Mushi collects requests from su
 
 # Feature requests
 
-**Route:** `/feature-board` (no longer in the sidebar or ⌘K since 2026-12-06: it had no use in 90 days. The page still opens at this URL for one release)
+**Route:** `/feature-board` now redirects to Help & support (`/feedback`), keeping the app you had open.
+
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
 
 > **Scenario:** Users keep asking for the same product capability, and you want a
 > board to upvote requests and mark them shipped.
