@@ -7,34 +7,36 @@
   @font-face { font-family: Mono; src: url(../../../apps/admin/src/assets/fonts/jbmono-latin.woff2); font-weight: 100 900 }
   * { box-sizing: border-box; margin: 0 }
   html { background: linear-gradient(transparent, transparent) } /* keeps the corners clear */
-  body { width: 1200px; height: 630px; overflow: hidden; background: #f8f4ed; border: 3px solid #cfc5b4; border-radius: 22px; color: #0e0d0b; font: 600 39px/1.1 Inter; display: grid; grid-template-columns: 530px 664px; letter-spacing: -.02em }
-  section { padding: 26px 20px 0 30px }
+  /* Small canvas, big type: at 390 px wide the page shows it at about 0.38x, so 44 px type reads as about 16 px. */
+  body { width: 900px; height: 560px; overflow: hidden; background: #f8f4ed; border: 3px solid #cfc5b4; border-radius: 22px; color: #0e0d0b; font: 650 44px/1 Inter; display: grid; grid-template-columns: 384px 510px; letter-spacing: -.025em }
+  section { padding: 22px 0 0 20px }
   .with { background: #fff; border-left: 3px solid #cfc5b4; border-radius: 0 19px 19px 0 }
-  h2 { font: 700 37px/1 Inter; height: 54px; letter-spacing: -.02em }
+  h2 { font: 750 40px/1 Inter; height: 58px; letter-spacing: -.03em; white-space: nowrap }
   .without h2 { color: #6b655b } .with h2 { color: #c32f20 }
-  .row { height: 106px; display: flex; align-items: center; gap: 22px; white-space: nowrap; position: relative }
+  .row { height: 95px; display: flex; align-items: center; gap: 14px; position: relative }
+  .row span { white-space: nowrap; overflow: hidden; flex: 1; padding-right: 10px }
   .without .row { color: #5d574e }
-  .row svg { width: 74px; height: 74px; flex: none; overflow: visible }
-  .row + .row::before { content: ''; position: absolute; left: 35px; top: -13px; width: 4px; height: 26px; background: #cfc5b4; border-radius: 2px }
+  .row svg { width: 58px; height: 58px; flex: none; overflow: visible }
+  .row + .row::before { content: ''; position: absolute; left: 27px; top: -14px; width: 4px; height: 24px; background: #cfc5b4; border-radius: 2px }
   .with .row + .row::before { background: #e03c2c }
-  code { font: 600 37px/1 Mono; background: #f8e3df; color: #a3261a; padding: 7px 12px; border-radius: 9px; letter-spacing: -.05em }
+  code { font: 700 36px/1 Mono; background: #f8e3df; color: #a3261a; padding: 6px 8px; border-radius: 9px; letter-spacing: -.06em }
 </style>
 <body>
 <section class="without">
-  <h2>Without Mushi Mushi</h2>
-  <div class="row"><svg viewBox="0 0 74 74"><path d="M6 12h62v40H34L20 66V52H6z" fill="#e6dfd2"/><path d="M18 26h38M18 38h24" stroke="#8a8274" stroke-width="5" stroke-linecap="round"/></svg>“It’s broken”</div>
-  <div class="row"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="31" fill="#e6dfd2"/><path d="M27 29c0-14 21-13 21 0 0 8-11 8-11 17" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round"/><circle cx="37" cy="56" r="4" fill="#8a8274"/></svg>Which page? When?</div>
-  <div class="row"><svg viewBox="0 0 74 74"><rect x="8" y="13" width="58" height="53" rx="8" fill="#e6dfd2"/><path d="M8 28h58M22 7v12M52 7v12" stroke="#8a8274" stroke-width="5" stroke-linecap="round"/><path d="m18 40 9 12m0-12-9 12m15-12 9 12m0-12-9 12m15-12 9 12m0-12-9 12" stroke="#8a8274" stroke-width="4" stroke-linecap="round"/></svg>Days of guessing</div>
-  <div class="row"><svg viewBox="0 0 74 74"><path d="M60 37a23 23 0 1 1-7-16" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round"/><path d="M56 7v17H39" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Explain it to your AI</div>
-  <div class="row"><svg viewBox="0 0 74 74"><path d="M12 8h34v58H12z" fill="#e6dfd2"/><path d="M34 37h32M55 25l12 12-12 12" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>They’ve left your app</div>
+  <h2>Without it</h2>
+  <div class="row"><svg viewBox="0 0 74 74"><path d="M6 12h62v40H34L20 66V52H6z" fill="#e6dfd2"/><path d="M18 26h38M18 38h24" stroke="#8a8274" stroke-width="5" stroke-linecap="round"/></svg><span data-fit>“It’s broken”</span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="31" fill="#e6dfd2"/><path d="M27 29c0-14 21-13 21 0 0 8-11 8-11 17" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round"/><circle cx="37" cy="56" r="4" fill="#8a8274"/></svg><span data-fit>Which page?</span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><rect x="8" y="13" width="58" height="53" rx="8" fill="#e6dfd2"/><path d="M8 28h58M22 7v12M52 7v12" stroke="#8a8274" stroke-width="5" stroke-linecap="round"/><path d="m18 40 9 12m0-12-9 12m15-12 9 12m0-12-9 12m15-12 9 12m0-12-9 12" stroke="#8a8274" stroke-width="4" stroke-linecap="round"/></svg><span data-fit>Days lost</span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><path d="M60 37a23 23 0 1 1-7-16" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round"/><path d="M56 7v17H39" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-fit>Guess a fix</span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><path d="M12 8h34v58H12z" fill="#e6dfd2"/><path d="M34 37h32M55 25l12 12-12 12" fill="none" stroke="#8a8274" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-fit>They leave</span></div>
 </section>
 <section class="with">
   <h2>With Mushi Mushi</h2>
-  <div class="row"><svg viewBox="0 0 74 74"><rect x="15" y="2" width="44" height="70" rx="9" fill="#fff" stroke="#0e0d0b" stroke-width="4"/><path d="M25 18h24M25 29h16" stroke="#cfc5b4" stroke-width="5" stroke-linecap="round"/><circle class="ring" cx="47" cy="56" r="11" fill="none" stroke="#e03c2c" stroke-width="4" opacity="0"/><circle cx="47" cy="56" r="10" fill="#e03c2c"/></svg>A user taps the button</div>
-  <div class="row"><svg viewBox="0 0 74 74"><rect x="3" y="11" width="68" height="52" rx="8" fill="#f8e3df" stroke="#0e0d0b" stroke-width="4"/><rect x="15" y="39" width="44" height="13" rx="6" fill="#e03c2c"/><path d="M15 25h30" stroke="#0e0d0b" stroke-width="5" stroke-linecap="round"/></svg>A sentence + screenshot</div>
-  <div class="row"><svg viewBox="0 0 74 74"><circle cx="31" cy="31" r="22" fill="#f8e3df" stroke="#0e0d0b" stroke-width="5"/><path d="m48 48 19 19" stroke="#0e0d0b" stroke-width="8" stroke-linecap="round"/><circle cx="31" cy="31" r="7" fill="#e03c2c"/></svg>Cause: <code>checkout.tsx:42</code></div>
-  <div class="row"><svg viewBox="0 0 74 74"><rect x="3" y="9" width="68" height="56" rx="8" fill="#0e0d0b"/><path d="M15 27h30" stroke="#f08a7e" stroke-width="7" stroke-linecap="round"/><path d="M15 46h42" stroke="#7fd19a" stroke-width="7" stroke-linecap="round"/></svg>Your AI editor fixes it</div>
-  <div class="row"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="32" fill="#2c7a4b"/><path d="m22 38 11 11 20-23" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>The user hears: “Fixed!”</div>
+  <div class="row"><svg viewBox="0 0 74 74"><rect x="15" y="2" width="44" height="70" rx="9" fill="#fff" stroke="#0e0d0b" stroke-width="4"/><path d="M25 18h24M25 29h16" stroke="#cfc5b4" stroke-width="5" stroke-linecap="round"/><circle class="ring" cx="47" cy="56" r="11" fill="none" stroke="#e03c2c" stroke-width="4" opacity="0"/><circle cx="47" cy="56" r="10" fill="#e03c2c"/></svg><span data-fit>They tap the button</span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><rect x="3" y="11" width="68" height="52" rx="8" fill="#f8e3df" stroke="#0e0d0b" stroke-width="4"/><rect x="15" y="39" width="44" height="13" rx="6" fill="#e03c2c"/><path d="M15 25h30" stroke="#0e0d0b" stroke-width="5" stroke-linecap="round"/></svg><span data-fit>+ screenshot, logs</span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><circle cx="31" cy="31" r="22" fill="#f8e3df" stroke="#0e0d0b" stroke-width="5"/><path d="m48 48 19 19" stroke="#0e0d0b" stroke-width="8" stroke-linecap="round"/><circle cx="31" cy="31" r="7" fill="#e03c2c"/></svg><span data-fit>Cause: <code>cart.tsx:42</code></span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><rect x="3" y="9" width="68" height="56" rx="8" fill="#0e0d0b"/><path d="M15 27h30" stroke="#f08a7e" stroke-width="7" stroke-linecap="round"/><path d="M15 46h42" stroke="#7fd19a" stroke-width="7" stroke-linecap="round"/></svg><span data-fit>Your AI fixes it</span></div>
+  <div class="row"><svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="32" fill="#2c7a4b"/><path d="m22 38 11 11 20-23" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-fit>You can tell them</span></div>
 </section>
 <script>
   // Frame 0 is the finished picture. Then both lanes replay one row at a time, left first.
@@ -46,11 +48,9 @@
     if (i === 0) script.push({ l: 1, r: 1, tap: 1, ms: 130 }, { l: 1, r: 1, tap: 2, ms: 130 }, { l: 1, r: 1, tap: 3, ms: 130 })
     script.push({ l: i + 1, r: i + 1, ms: 780 })
   }
-  const place = (rows, shown) => rows.forEach((row, i) => {
-    const part = Math.max(0, Math.min(1, shown - i))
-    row.style.opacity = .16 + part * .84
-  })
+  const place = (rows, shown) => rows.forEach((row, i) => { row.style.opacity = .16 + Math.max(0, Math.min(1, shown - i)) * .84 })
   window.storyboard = {
+    size: [900, 560],
     frames: script.map((s) => s.ms),
     draw(i) {
       const { l, r, tap = 0 } = script[i]
