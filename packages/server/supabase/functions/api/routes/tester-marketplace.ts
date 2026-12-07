@@ -175,10 +175,10 @@ async function forwardToSentryDsn(
 async function resolveTester(
   supabase: ReturnType<typeof getServiceClient>,
   authUserId: string,
-): Promise<{ id: string; country_code: string | null; public_handle: string | null } | null> {
+): Promise<{ id: string; country_code: string | null; public_handle: string | null; created_at: string | null } | null> {
   const { data } = await supabase
     .from('mushi_testers')
-    .select('id, country_code, public_handle')
+    .select('id, country_code, public_handle, created_at')
     .eq('auth_user_id', authUserId)
     .maybeSingle()
   return data ?? null
@@ -943,7 +943,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
 
     // Where they live now, as they told us (legal review L10).
-    const region = checkTesterCountry(tester.country_code)
+    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at })
     if (!region.ok) {
       const message = region.code === 'country_required' ? 'Add the country you live in under Settings first.' : region.message
       return c.json({ ok: false, error: { code: region.code, message } }, 403)
@@ -1067,7 +1067,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const tester = await resolveTester(supabase, authUserId)
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
     // Where they live now, as they told us (legal review L10).
-    const region = checkTesterCountry(tester.country_code)
+    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at })
     if (!region.ok) {
       const message = region.code === 'country_required' ? 'Add the country you live in under Settings first.' : region.message
       return c.json({ ok: false, error: { code: region.code, message } }, 403)
