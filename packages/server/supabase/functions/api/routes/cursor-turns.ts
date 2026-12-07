@@ -97,7 +97,7 @@ export function registerCursorTurnsRoutes(app: Hono<{ Variables: Variables }>, d
     const { error } = await db.from('project_settings').upsert({ project_id: projectId, cursor_turn_key_ids: keyIds.length ? keyIds : null }, { onConflict: 'project_id' })
     if (error) {
       if (error.code === '42703' || error.code === 'PGRST204') {
-        return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: 'This server cannot store this yet (migration 20261212100000_cursor_accounts_take_turns is not applied).' } }, 409)
+        return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: 'This server cannot store this yet (migration 20261212400000_cursor_accounts_take_turns is not applied).' } }, 409)
       }
       return dbError(c, error)
     }

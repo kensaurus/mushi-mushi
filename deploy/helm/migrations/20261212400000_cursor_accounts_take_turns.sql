@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261212100000_cursor_accounts_take_turns
+-- Migration: 20261212400000_cursor_accounts_take_turns
 -- Purpose:   Per app: the Cursor accounts (byok_keys ids) that share its fixes
 --            in turns (ADR 0109, amendment 2026-12-07). Null = off, the default.
 --            No foreign key: an id that no longer serves the app is ignored.

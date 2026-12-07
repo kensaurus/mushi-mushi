@@ -182,7 +182,7 @@ export async function cursorKeyForNewWork(
 export async function cursorTurnKeyIds(db: SupabaseClient, projectId: string): Promise<string[]> {
   const { data, error } = await db.from('project_settings').select('cursor_turn_key_ids').eq('project_id', projectId).maybeSingle()
   if (error) {
-    // Before migration 20261212100000 nobody can have turned it on.
+    // Before migration 20261212400000 nobody can have turned it on.
     if (/42703|PGRST204/.test(error.code ?? '')) return []
     throw new Error(`Mushi could not read which Cursor accounts take turns: ${error.message}`)
   }
