@@ -176,7 +176,7 @@ export async function mergeGithubPullRequest(
  * report-deploy-live places deploy runs before or after `fix_attempts.merged_at`,
  * so the noticed-at time would misplace a run taken inside that lag.
  */
-/** A merge or ship recorded later than this after it happened writes no fixes_succeeded (a billing meter). */
+/** A merge or ship recorded later than this after it happened sends no notice and writes no fixes_succeeded (a billing meter). */
 export const LATE_SHIP_UNMETERED_MS = 24 * 3600_000;
 
 export function resolveMergedAt(githubMergedAt: string | null | undefined, now: Date): string {
@@ -484,31 +484,35 @@ export async function finalizeFixMerge(
     });
     void keepAlive(emitFirstFixMerged(db, attempt, meta.actorUserId ?? null));
 
-    dispatchPluginEventDetached(db, attempt.project_id, 'fix.applied', {
-      report: { id: attempt.report_id },
-      fix: {
-        id: attempt.id,
-        agent: attempt.agent,
-        branch: attempt.branch,
-        prUrl: meta.prUrl,
-        prNumber: meta.prNumber ?? attempt.pr_number,
-        commitSha: attempt.commit_sha,
-        repository: meta.repository,
-      },
-    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.applied', err: String(e) }));
-
-    void notifyTeamFixEvent(db, attempt.project_id, attempt.report_id, 'fix_merged', {
-      prUrl: meta.prUrl,
-      prNumber: meta.prNumber ?? attempt.pr_number,
-      branch: attempt.branch,
-    }).catch((e) => log.warn('Team fix notification failed', { event: 'fix_merged', err: String(e) }));
-
-    // fixes_succeeded is a Stripe meter (usage-aggregator). A merge or ship seen more than 24 h after it
-    // happened (a sweep catching up, a person's late link) is recorded but never metered: no customer is
-    // charged for an old fix after the fact (lead, R11 2026-12-07).
+    // A merge or ship seen more than 24 h after it happened (a sweep catching up, a person's late link)
+    // is recorded (the attempt, the report, its timeline) but sends no notice and is never metered:
+    // fixes_succeeded is a Stripe meter (usage-aggregator), and a "fix merged" notice weeks late only
+    // confuses people (lead, R11 2026-12-07).
     const lateMs = nowDate.getTime() - Date.parse(shippedAt);
     const meter = !(Number.isFinite(lateMs) && lateMs > LATE_SHIP_UNMETERED_MS);
-    if (!meter) log.info('late merge or ship recorded without a usage event', { fixAttemptId: attempt.id, shippedAt, source: meta.source ?? null });
+    if (!meter) log.info('late merge or ship recorded without notices or a usage event', { fixAttemptId: attempt.id, shippedAt, source: meta.source ?? null });
+
+    if (meter) {
+      dispatchPluginEventDetached(db, attempt.project_id, 'fix.applied', {
+        report: { id: attempt.report_id },
+        fix: {
+          id: attempt.id,
+          agent: attempt.agent,
+          branch: attempt.branch,
+          prUrl: meta.prUrl,
+          prNumber: meta.prNumber ?? attempt.pr_number,
+          commitSha: attempt.commit_sha,
+          repository: meta.repository,
+        },
+      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.applied', err: String(e) }));
+
+      void notifyTeamFixEvent(db, attempt.project_id, attempt.report_id, 'fix_merged', {
+        prUrl: meta.prUrl,
+        prNumber: meta.prNumber ?? attempt.pr_number,
+        branch: attempt.branch,
+      }).catch((e) => log.warn('Team fix notification failed', { event: 'fix_merged', err: String(e) }));
+    }
+
     const { data: existing } = meter
       ? await db
           .from('usage_events')

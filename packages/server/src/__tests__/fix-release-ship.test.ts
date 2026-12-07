@@ -39,6 +39,8 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({
 
 import { findFoldingPr, findReleaseForClosedFix, promoteShippedFix, reconcileReleaseShips, shipCheckClosedFix, shipScanMergedPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
 import { ShipGithub, toPullFacts } from '../../supabase/functions/_shared/release-ship-github.ts'
+import { dispatchPluginEventDetached } from '../../supabase/functions/_shared/plugins.ts'
+import { notifyTeamFixEvent } from '../../supabase/functions/_shared/team-notify.ts'
 
 const REPO = 'kensaurus/mushi-mushi'
 const FIX_SHA = 'f'.repeat(40)
@@ -159,16 +161,23 @@ describe('promoteShippedFix', () => {
   // R11 (lead, 2026-12-07): fixes_succeeded is a Stripe meter (usage-aggregator). A fix found to have
   // shipped more than 24 h after its PR merged (the post-deploy sweep, a late link) is recorded as
   // shipped but never metered, so no customer is charged for an old fix after the fact.
-  it('a ship recorded more than 24 h after the merge is recorded but not metered', async () => {
+  // Lead, same day: and no "fix merged" notice to the team or the fix.applied plugin event weeks late.
+  // The ship stays on the bug's timeline ("Shipped in #N"), so the console still shows it.
+  it('a ship recorded more than 24 h after the merge is recorded but not metered, and sends no notice', async () => {
     vi.setSystemTime(new Date('2026-11-24T12:00:00Z'))
     const { db, queries } = scripted()
     expect((await promoteShippedFix(db as never, ATTEMPT, MATCH, REPO)).promoted).toBe(true)
     expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ merged_via_pr_number: 1217 })
+    expect(findQueries(queries, 'fix_events', 'insert')[0]!.payload).toMatchObject({ label: 'Shipped in #1217' })
     expect(findQueries(queries, 'usage_events', 'insert').filter((q) => (q.payload as { event_name?: string }).event_name === 'fixes_succeeded')).toHaveLength(0)
+    expect(vi.mocked(dispatchPluginEventDetached).mock.calls.filter((c) => c[2] === 'fix.applied')).toHaveLength(0)
+    expect(vi.mocked(notifyTeamFixEvent)).not.toHaveBeenCalled()
     vi.setSystemTime(new Date('2026-11-23T09:59:00Z'))
     const fresh = scripted()
     await promoteShippedFix(fresh.db as never, ATTEMPT, MATCH, REPO)
     expect(findQueries(fresh.queries, 'usage_events', 'insert').filter((q) => (q.payload as { event_name?: string }).event_name === 'fixes_succeeded').length).toBeGreaterThan(0)
+    expect(vi.mocked(dispatchPluginEventDetached)).toHaveBeenCalledWith(expect.anything(), ATTEMPT.project_id, 'fix.applied', expect.anything())
+    expect(vi.mocked(notifyTeamFixEvent)).toHaveBeenCalledWith(expect.anything(), ATTEMPT.project_id, ATTEMPT.report_id, 'fix_merged', expect.anything())
   })
 
   // R11: the close check now ships named folds, and one owner report it reaches is already Verified.
