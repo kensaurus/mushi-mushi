@@ -20,7 +20,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { testReportHref, useSendTestReport } from '../lib/useSendTestReport'
 import { invalidateTimeToFirstDiagnosis } from '../lib/useTimeToFirstDiagnosis'
-import { usePageData } from '../lib/usePageData'
 import { buildSetupRail, setupProgressLabel } from '../lib/setupRail'
 import { SETUP_STEP_NAMES } from '../lib/setupStepWords'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -30,7 +29,7 @@ import { TimeToFirstDiagnosisCard } from '../components/onboarding/TimeToFirstDi
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { OnboardingSetupReadout } from '../components/onboarding/OnboardingSetupReadout'
 import { SetupGapsSection } from '../components/onboarding/SetupGapsSection'
-import { EMPTY_ONBOARDING_STATS, type OnboardingStats, type OnboardingTabId } from '../components/onboarding/types'
+import { EMPTY_ONBOARDING_STATS, type OnboardingTabId } from '../components/onboarding/types'
 import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
 import { useRealtimeReload } from '../lib/realtime'
@@ -41,7 +40,7 @@ import { SetupChecklist } from '../components/SetupChecklist'
 import { SdkInstallCard } from '../components/SdkInstallCard'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { withSetupRequiredCounts } from '../lib/setupProgress'
-import { isActivationCockpitV2Enabled, useActivationStatus } from '../lib/useActivationStatus'
+import { useActivationStatus } from '../lib/useActivationStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useToast } from '../lib/toast'
 import { PLAN_APP_LIMIT_TITLE, PLANS_HREF, useCreateProject } from '../lib/useCreateProject'
@@ -150,23 +149,20 @@ export function OnboardingPage() {
   const toast = useToast()
   const sendTestReport = useSendTestReport()
   const activeProjectId = useActiveProjectId()
-  const activationEnabled = isActivationCockpitV2Enabled()
   const activation = useActivationStatus(activeProjectId)
   const legacySetup = useSetupStatus(activeProjectId)
-  const setup = activationEnabled
-    ? {
-        data: activation.setup,
-        loading: activation.loading,
-        error: activation.error,
-        reload: activation.reload,
-        hasAnyProject: activation.hasAnyProject,
-        resolved: activation.resolved,
-        activeProject: activation.activeProject,
-        selectors: activation.selectors,
-        isStepIncomplete: activation.isStepIncomplete,
-        getStep: activation.getStep,
-      }
-    : legacySetup
+  const setup = {
+    data: activation.setup,
+    loading: activation.loading,
+    error: activation.error,
+    reload: activation.reload,
+    hasAnyProject: activation.hasAnyProject,
+    resolved: activation.resolved,
+    activeProject: activation.activeProject,
+    selectors: activation.selectors,
+    isStepIncomplete: activation.isStepIncomplete,
+    getStep: activation.getStep,
+  }
   const copy = usePageCopy('/onboarding')
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -174,19 +170,10 @@ export function OnboardingPage() {
   const setupCliMode = isCliSetupMode(searchParams)
   const activeTab: OnboardingTabId = isOnboardingTab(tabParam) ? tabParam : 'overview'
 
-  const {
-    data: legacyStatsData,
-    loading: legacyStatsLoading,
-    error: legacyStatsError,
-    reload: legacyReloadStats,
-  } = usePageData<OnboardingStats>(
-    activationEnabled ? null : '/v1/admin/onboarding/stats',
-  )
-
-  const statsData = activationEnabled ? activation.stats : legacyStatsData
-  const statsLoading = activationEnabled ? activation.loading : legacyStatsLoading
-  const statsError = activationEnabled ? activation.error : legacyStatsError
-  const reloadStats = activationEnabled ? activation.reload : legacyReloadStats
+  const statsData = activation.stats
+  const statsLoading = activation.loading
+  const statsError = activation.error
+  const reloadStats = activation.reload
   // Required counts and "ready" follow GET /v1/admin/setup (see withSetupRequiredCounts).
   const stats = withSetupRequiredCounts(statsData ?? EMPTY_ONBOARDING_STATS, legacySetup.activeProject)
 

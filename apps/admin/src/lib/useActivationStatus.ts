@@ -34,20 +34,8 @@ export interface ActivationResponse {
   feature_flags?: { activation_cockpit_v2?: boolean }
 }
 
-export function isActivationCockpitV2Enabled(): boolean {
-  if (typeof import.meta.env.VITE_ACTIVATION_COCKPIT_V2 === 'string') {
-    return import.meta.env.VITE_ACTIVATION_COCKPIT_V2 !== 'false'
-  }
-  return true
-}
-
 export function useActivationStatus(projectId: string | null) {
-  const enabled = isActivationCockpitV2Enabled()
-  const path = enabled
-    ? projectId
-      ? `/v1/admin/activation?project_id=${encodeURIComponent(projectId)}`
-      : '/v1/admin/activation'
-    : null
+  const path = projectId ? `/v1/admin/activation?project_id=${encodeURIComponent(projectId)}` : '/v1/admin/activation'
 
   // `ActivationResponseSchema` uses `.passthrough()`, so its inferred output
   // type carries an index signature that isn't structurally identical to the

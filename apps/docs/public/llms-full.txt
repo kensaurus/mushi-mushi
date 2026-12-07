@@ -18600,7 +18600,6 @@ Build-time values for the admin console. Vite bakes them into the bundle, so cha
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `VITE_MUSHI_ASK_STREAMING` | Optional | — | Ask streaming defaults on. Set 0 to opt out of production builds. |
-| `VITE_ACTIVATION_COCKPIT_V2` | Optional | — | Activation cockpit defaults on. Set false to disable. |
 
 ---
 
