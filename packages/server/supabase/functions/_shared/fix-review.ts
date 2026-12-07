@@ -74,7 +74,7 @@ export const agentPrReviewSchema = z.object({
   scope_files: z
     .array(z.string())
     .nullable()
-    .describe('When scope_creep is true: each file, exactly as in the diff, that changes more than the report asked for. Empty or null otherwise.'),
+    .describe('When scope_creep is true: each file, exactly as in the diff, with a change the report did not ask for. Leave out every file the fix itself needs. Empty or null otherwise.'),
   needs_human_decision: z
     .string()
     .nullable()
@@ -466,7 +466,7 @@ Check, in this order:
 2. Regressions: new failure modes the change introduces, such as a reload or retry guard that can loop or leave a blank page, a lost error path, a null that is no longer handled, a race, a changed default.
 3. Removed behaviour: every feature, setting, flow or piece of user state the diff deletes, disables or bypasses, even when it looks intended (for example a "resume where you left off" flow, or ignoring the user's chosen level). List each in removes_behavior.
 4. Decisions taken silently: product, copy, pricing, default or design choices, or visual changes across the app (images, layout, theme) with no screenshots, that an owner would want to make. Put the decision in needs_human_decision.
-5. Scope: changes the report did not ask for. When <bug_report> holds several numbered reports (one combined fix), a change any of them needs is in scope, and members gets one entry per report. These are in scope, not scope creep: the same key added to every language when the repository's own check requires each language to have it; the same vulnerable package moved to the fixed version wherever else the repository pins it; the same error handled the same way in its sibling cases on the same call (another server status, or a network failure). Name each file you count as scope creep in scope_files.
+5. Scope: changes the report did not ask for. When <bug_report> holds several numbered reports (one combined fix), a change any of them needs is in scope, and members gets one entry per report. These are in scope, not scope creep: the same key added to every language when the repository's own check requires each language to have it; the same vulnerable package moved to the fixed version wherever else the repository pins it; the same error handled the same way in its sibling cases on the same call (another server status, or a network failure). Name each file you count as scope creep in scope_files, and leave out every file the fix itself needs: its tests, and the same text fixed in its other languages.
 6. Tests: do new or changed tests fail without the fix and pass with it? Tests that only render, snapshot or mock the thing under test, and deleted or weakened assertions, are findings.
 7. Security: secrets, injection, removed auth or permission checks, unsafe HTML, new network calls or dependencies. Exploit or proof-of-concept code for a vulnerability (a payload, an attack script, a test that performs the attack) is a blocker; a fix for a known advisory needs only the upgrade and, at most, a test that the fixed version is installed.
 8. Conventions visible in the diff: private or internal framework APIs (for example React's private hooks or __SECRET_INTERNALS), unstable or deprecated APIs, dead code and unused exports, disabled lint or type checks (eslint-disable, @ts-ignore, any), hard-coded colours or spacing where the code uses tokens, lock file edits without a matching manifest change.
