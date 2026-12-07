@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
 /**
  * FILE: packages/core/src/console-events.ts
  * PURPOSE: Product-analytics events only Mushi's own console emits. They are kept out of the SDK
