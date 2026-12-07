@@ -192,7 +192,7 @@ describe('one report window (#231, #77)', () => {
   })
 
   it('?apps=all counts every project the caller can open', () => {
-    const helper = routeBody(REPORTS, 'async function unpinnedReportStats', 4500)
+    const helper = routeBody(REPORTS, 'async function unpinnedReportStats', 5000)
     expect(helper).toContain(".in('project_id', projectIds)")
     expect(helper).toContain('apps=all')
     expect(helper).toContain("projectName: 'All apps'")
