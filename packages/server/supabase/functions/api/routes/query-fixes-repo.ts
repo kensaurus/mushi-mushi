@@ -397,12 +397,16 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
 
-    const { data } = await db
+    // Two foreign keys join these tables (reports.report_group_id and
+    // report_groups.canonical_report_id), so the embed must name one: without it
+    // PostgREST refuses the query and every group list read as empty.
+    const { data, error } = await db
       .from('report_groups')
-      .select('*, reports:reports(id, summary, category, severity, status, created_at)')
+      .select('*, reports:reports!reports_report_group_id_fkey(id, summary, category, severity, status, created_at)')
       .in('project_id', projectIds)
       .order('created_at', { ascending: false })
       .limit(50);
+    if (error) return dbError(c, error);
 
     return c.json({ ok: true, data: { groups: data ?? [] } });
   });
