@@ -55,6 +55,16 @@ describe('the meter', () => {
     expect(poolForModel(null, null)).toBe('first')
   })
 
+  // 2026-12-07 (user-walk, #1421): the app's model is "grok-4.7?reasoning_effort=xhigh&context=500k".
+  // Its parameters hid it from the account's first-party list, so "% left" (and the pick) read the Other pool.
+  it('a model with parameters bills the pool of its name', () => {
+    const u = usage({ firstModels: ['grok-4.7', 'grok-4.7-xhigh', 'composer-2'] })
+    expect(poolForModel('grok-4.7?reasoning_effort=xhigh&context=500k', u)).toBe('first')
+    expect(poolForModel('Composer-2?context=200k', u)).toBe('first')
+    expect(poolForModel('claude-opus-5-5?reasoning_effort=high', u)).toBe('other')
+    expect(poolForModel('grok-4.7?x=1', null)).toBe('first')
+  })
+
   it('on-demand spend that rises in the same cycle is billing past the plan', () => {
     expect(onDemandRose(usage({ onDemand: { enabled: true, spentCents: 10 } }), usage({ onDemand: { enabled: true, spentCents: 25 } }))).toBe(true)
     expect(onDemandRose(usage({ onDemand: { enabled: true, spentCents: 10 } }), usage({ resetAt: at(40 * DAY), onDemand: { enabled: true, spentCents: 25 } }))).toBe(false)
