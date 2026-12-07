@@ -59,6 +59,7 @@ import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
 import { registerPushRoutes } from './routes/push.ts';
 import { registerReportFileRoutes } from './routes/report-file.ts';
 import { registerReportDeleteRoute } from './routes/report-delete.ts';
+import { registerAccountCloseRoutes } from './routes/account-close.ts';
 import { registerRunnerIngestRoute } from './routes/ci-runner-ingest.ts';
 import { registerWorkerHeartbeatRoute } from './routes/work-heartbeat.ts';
 
@@ -1076,6 +1077,7 @@ forwardToApiExt(['/v1/admin/projects/:id/sentry/import']);
 forwardToApiExt(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
 registerReportFileRoutes(app);
 registerReportDeleteRoute(app);
+registerAccountCloseRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
 // The runner push (about one a minute per runner) is served here, not
 // forwarded: a forward costs a second edge invocation (2026-11-11 audit).

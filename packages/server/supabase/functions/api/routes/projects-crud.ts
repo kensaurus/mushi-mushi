@@ -1,5 +1,3 @@
-import { readPublicPageStoreConfig, regeneratePublicSitemap, removeProjectPublicPage } from '../../_shared/public-page-store.ts';
-import { deleteProjectFiles } from '../../_shared/project-files.ts';
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -16,9 +14,9 @@ import { apiKeyAuth, jwtAuth } from '../../_shared/auth.ts';
 import { logAuditRequired, requireAudit } from '../../_shared/audit-required.ts';
 import { emitProductEvent } from '../../_shared/product-events.ts';
 import { dbError, enumerateAccessibleProjectIds } from '../shared.ts';
+import { deleteProjectCompletely } from '../project-delete.ts';
 import { resolvePlanForScope } from '../../_shared/entitlements.ts';
 import { appLimitDenial } from '../../_shared/plan-app-limit.ts';
-import { moveBillingAnchors } from '../../_shared/org-billing.ts';
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts';
 import { SAMPLE_REPORT_OR_FILTER, seedSampleReport } from '../../_shared/sample-report.ts';
 import { failedFixPreviews, loadRecentFixTruths } from '../../_shared/fix-report-truth-load.ts';
@@ -1380,125 +1378,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       );
     }
 
-    // Audit first (ADR 0090): nothing is removed without its record.
-    const refused = await requireAudit(c, db, {
-      projectId,
-      actorId: userId,
-      action: 'project.deleted',
-      resourceType: 'project',
-      resourceId: projectId,
-      metadata: { slug: project.slug, name: project.name, organization_id: project.organization_id },
-      email: (c.get('userEmail') as string | undefined) ?? null,
-    });
-    if (refused) return refused;
-
-    // The team's plan names the app it was bought from, and its billing rows
-    // cascade with that app. Move them to another app in the team first; the
-    // team's last app cannot go while the team still pays (cancel first).
-    if (project.organization_id) {
-      let anchors: Awaited<ReturnType<typeof moveBillingAnchors>>;
-      try {
-        anchors = await moveBillingAnchors(db, project.organization_id, projectId);
-      } catch (err) {
-        return dbError(c, { message: err instanceof Error ? err.message : String(err) });
-      }
-      if (anchors === 'last_app_pays') {
-        return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'LAST_APP_HAS_PLAN',
-              message: "This is the last app in a team with a paid plan. Cancel the plan under Billing → Manage first, then delete the app.",
-            },
-          },
-          409,
-        );
-      }
-    }
-
-    // A published diagram page lives in S3, outside the cascade: remove it
-    // while the publication row still names it. If that fails, stop: deleting
-    // the project would drop the only record of a page that stays public.
-    const pageRemoval = await removeProjectPublicPage(
-      db,
-      projectId,
-      readPublicPageStoreConfig((name) => Deno.env.get(name)),
-      (err) => log.error('project delete: public diagram page removal failed', { project_id: projectId, error: String(err) }),
-    );
-    if (pageRemoval === 'failed') {
-      return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'PUBLIC_PAGE_REMOVAL_FAILED',
-            message: "Could not remove this project's public diagram page. Try again in a minute, or unpublish it first.",
-          },
-        },
-        503,
-      );
-    }
-
-    // Stored files (screenshots, replays, voice audio, captures, thumbnails,
-    // release kits, fine-tune exports) are outside the cascade: delete them
-    // first, and stop if any fails so a retry can finish.
-    const { deleteProjectTrainingFiles } = await import('../../_shared/fine-tune-vendor.ts');
-    const training = await deleteProjectTrainingFiles(db, projectId);
-    if (training.status === 'retry') {
-      return c.json(
-        { ok: false, error: { code: 'FILE_REMOVAL_FAILED', message: 'OpenAI could not delete a fine-tune training file of this app just now. The app is still here. Try again in a minute.' } },
-        503,
-      );
-    }
-    const stored = await deleteProjectFiles(db, projectId);
-    if (stored.status !== 'done') {
-      log.error('project delete: stored files not all deleted', { project_id: projectId, status: stored.status, deleted: stored.deleted, error: stored.error });
-      return c.json(
-        {
-          ok: false,
-          error:
-            stored.status === 'unfinished'
-              ? { code: 'FILE_REMOVAL_UNFINISHED', message: `Deleted ${stored.deleted} stored files so far, and there are more. The app is still here. Delete it again to finish.` }
-              : { code: 'FILE_REMOVAL_FAILED', message: 'Could not delete all of this app\'s stored files. The app is still here. Try again in a minute.' },
-        },
-        503,
-      );
-    }
-
-    const { error: deleteErr } = await db.from('projects').delete().eq('id', projectId);
-    // The database refuses an app on legal hold, also one set while the files were going.
-    if (deleteErr?.message?.includes('LEGAL_HOLD')) {
-      return c.json({ ok: false, error: { code: 'LEGAL_HOLD', message: 'This app is on legal hold, so it cannot be deleted. End the hold first.' } }, 409);
-    }
-    if (deleteErr) return dbError(c, deleteErr);
-
-    // An upload that was under way can land after the first pass.
-    const late = await deleteProjectFiles(db, projectId, 15_000);
-    if (late.status !== 'done') log.error('project delete: files that arrived late are still stored', { project_id: projectId, status: late.status, error: late.error });
-
-    // The cascade dropped the publication row; drop its URL from the /r/
-    // sitemap too. Best-effort: a failure leaves one dead URL until the next
-    // publish or unpublish rewrites the file.
-    if (pageRemoval === 'deleted') {
-      await regeneratePublicSitemap(
-        db,
-        readPublicPageStoreConfig((name) => Deno.env.get(name)),
-        (err) => log.warn('project delete: /r/ sitemap regeneration failed', { project_id: projectId, error: String(err) }),
-      );
-    }
-
-    // Sentry breadcrumb-style log. Real monitoring hook: filter by
-    // `category:project.deleted` to spot accidental mass-deletions.
-    try {
-      log.info('project.deleted', {
-        project_id: project.id,
-        project_slug: project.slug,
-        project_name: project.name,
-        organization_id: project.organization_id,
-        deleted_by: userId,
-      });
-    } catch {
-      // Logger failures must never block the delete from succeeding.
-    }
+    const gone = await deleteProjectCompletely(c, db, project);
+    if (gone instanceof Response) return gone;
 
     return c.json({
       ok: true,
@@ -1507,7 +1388,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         slug: project.slug,
         name: project.name,
         // Training files on the customer's own OpenAI account that OpenAI would not let us delete.
-        ...(training.left > 0 ? { training_files_left: training.left } : {}),
+        ...(gone.trainingFilesLeft > 0 ? { training_files_left: gone.trainingFilesLeft } : {}),
       },
     });
   });
