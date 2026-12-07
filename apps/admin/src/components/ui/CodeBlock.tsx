@@ -36,6 +36,14 @@ export function CodeBlock({ title, code, language = 'text', defaultOpen = false,
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const bodyId = useId()
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  // A new draft starts over: "Copied" and "Show all" belonged to the old text.
+  const [shownCode, setShownCode] = useState(code)
+  if (shownCode !== code) {
+    setShownCode(code)
+    setAll(false)
+    setCopied(false)
+    setCopyFailed(false)
+  }
 
   const lines = code.replace(/\n+$/, '').split('\n')
   const long = lines.length > maxLines

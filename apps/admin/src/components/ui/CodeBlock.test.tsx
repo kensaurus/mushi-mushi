@@ -62,6 +62,36 @@ describe('CodeBlock', () => {
     expect(by('code-block-copy-failed')!.textContent).toContain('Copy failed.')
   })
 
+  it('a copy that fails still leaves the whole text on screen, one block, selectable', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true })
+    act(() => root.render(createElement(CodeBlock, { title: 'View SQL', code: SQL, language: 'sql' })))
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Copy"]')!.click())
+    expect(by('code-block-copy-failed')!.textContent).toContain('show all the lines')
+    act(() => by('code-block-toggle')!.click())
+    act(() => by('code-block-all')!.click())
+    const blocks = host.querySelectorAll('pre')
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]!.textContent).toBe(SQL)
+    // Nothing on the code stops a person selecting it by hand.
+    for (const el of [blocks[0]!, ...blocks[0]!.querySelectorAll('*')]) expect(el.className).not.toMatch(/select-none/)
+  })
+
+  it('a new draft resets the block: no "Copied" or "Show all" left over from the old one', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    act(() => root.render(createElement(CodeBlock, { title: 'View SQL', code: SQL, language: 'sql' })))
+    act(() => by('code-block-toggle')!.click())
+    act(() => by('code-block-all')!.click())
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Copy"]')!.click())
+    const copyLabel = () => host.querySelector('button[aria-label*="opied"], button[aria-label^="Copy"]')!.getAttribute('aria-label')
+    expect(copyLabel()).toMatch(/copied/i)
+    const next = SQL.replace('p0 ', 'p0_renamed ')
+    act(() => root.render(createElement(CodeBlock, { title: 'View SQL', code: next, language: 'sql' })))
+    expect(copyLabel()).not.toMatch(/copied/i)
+    expect(host.querySelector('pre')!.textContent!.split('\n')).toHaveLength(20)
+    expect(by('code-block-all')!.textContent).toBe('Show all 342 lines')
+  })
+
   it('a short block has no "Show all"', () => {
     act(() => root.render(createElement(CodeBlock, { title: 'View the command', code: 'npx mushi-mushi', defaultOpen: true })))
     expect(host.querySelector('pre')!.textContent).toBe('npx mushi-mushi')
