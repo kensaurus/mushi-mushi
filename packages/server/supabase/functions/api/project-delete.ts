@@ -32,6 +32,13 @@ export async function deleteProjectCompletely(
   const projectId = project.id;
   const userId = c.get('userId') as string;
 
+  // A legal hold keeps the app and its files. Before anything else: the files go before the row, so
+  // a refusal at the row would come too late. A hold that cannot be read counts as held.
+  const { data: hold, error: holdErr } = await db.from('project_retention_policies').select('legal_hold').eq('project_id', projectId).maybeSingle();
+  if (holdErr || (hold as { legal_hold?: boolean } | null)?.legal_hold === true) {
+    return c.json({ ok: false, error: { code: 'LEGAL_HOLD', message: 'This app is on legal hold, so it cannot be deleted. End the hold under Compliance first. Nothing was deleted.' } }, 409);
+  }
+
   // Audit first (ADR 0090): nothing is removed without its record.
   const refused = await requireAudit(c, db, {
     projectId,

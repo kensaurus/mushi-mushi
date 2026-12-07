@@ -147,6 +147,18 @@ describe('deleting a project', () => {
     expect(left()).toEqual([])
   })
 
+  it('an app on legal hold keeps its row and every file, and nothing is audited as deleted', async () => {
+    db.table('project_retention_policies').push({ project_id: P, legal_hold: true })
+    const before = left()
+    const res = await del()
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('LEGAL_HOLD')
+    expect(left()).toEqual(before)
+    expect(projectThere()).toBe(true)
+    expect(openai).toEqual([])
+    expect(db.table('audit_logs')).toHaveLength(0)
+  })
+
   it('says why when the database refuses an app on legal hold', async () => {
     const from = db.from.bind(db)
     ;(db as unknown as { from: unknown }).from = (t: string) => {
