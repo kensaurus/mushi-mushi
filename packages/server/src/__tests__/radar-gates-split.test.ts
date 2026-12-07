@@ -18,6 +18,10 @@ describe('radar gate names apart from the runner', () => {
     expect([gates.RADAR_GATE, gates.RADAR_CI_GATE, gates.RADAR_VULN_GATE]).toEqual(['portfolio_radar', 'portfolio_radar_ci', 'portfolio_radar_vulns'])
   })
 
+  it('gates.ts imports nothing, so it can never drag a module back into api', () => {
+    expect(read('_shared/radar/gates.ts')).not.toMatch(/^\s*(import|export \{[^}]*\} from|export \* from)/m)
+  })
+
   it('run.ts re-exports the same names, so its readers are unchanged', () => {
     const run = read('_shared/radar/run.ts')
     expect(run).toContain("from './gates.ts'")
