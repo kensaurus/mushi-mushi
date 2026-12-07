@@ -73,9 +73,10 @@ describe('hosted MCP tool surface', () => {
     expect(listed.length).toBeLessThan(names.filter((n) => !isAlias(n)).length)
   })
 
-  it('defaults a request without ?features= to DEFAULT_FEATURE_GROUPS', () => {
+  // What each address lists is run for real in mcp-read-only-path.test.ts.
+  it('defaults a request without ?features= to DEFAULT_FEATURE_GROUPS, and /read-only to the chat preset', () => {
     expect(SOURCE).toMatch(
-      /url\.searchParams\.has\('features'\)\s*\?\s*parseFeaturesParam\(url\.searchParams\.get\('features'\)\)\s*:\s*DEFAULT_FEATURE_GROUPS/,
+      /url\.searchParams\.has\('features'\)\s*\?\s*parseFeaturesParam\(url\.searchParams\.get\('features'\)\)\s*:[^\n]*\n\s*namesReadOnlyPath\(url\.pathname\)\s*\?\s*READ_ONLY_PRESETS\s*:\s*DEFAULT_FEATURE_GROUPS/,
     )
   })
 

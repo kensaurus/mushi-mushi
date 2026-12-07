@@ -21,7 +21,8 @@ const OAUTH = readFileSync(resolve(FN, 'api/routes/mcp-oauth.ts'), 'utf8')
 
 describe('hosted chat connection wiring', () => {
   it('a URL naming only read-only presets makes the connection read-only', () => {
-    expect(MCP).toMatch(/const readOnlyMode = url\.searchParams\.get\('read_only'\) === '1' \|\| featuresImplyReadOnly\(features\)/)
+    // isReadOnlyUrl itself runs in mcp-read-only-path.test.ts.
+    expect(MCP).toMatch(/const readOnlyMode = isReadOnlyUrl\(url\)/)
     // readOnlyMode is what drops an mcp:write key to mcp:read for list and call.
     expect(MCP).toMatch(/if \(ctx\.readOnlyMode && ctx\.scope === 'mcp:write'\) return 'mcp:read'/)
   })

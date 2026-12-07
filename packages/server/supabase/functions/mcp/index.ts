@@ -157,6 +157,7 @@ import {
   ENABLEABLE_TOOLSETS,
   TOOL_FEATURE_MAP,
   featuresImplyReadOnly,
+  READ_ONLY_PRESETS,
   CHAT_SERVER_INSTRUCTIONS,
   type FeatureFilter,
 } from './feature-groups.ts'
@@ -169,7 +170,9 @@ import {
   buildOAuthProtectedResourceMetadata,
   bearerWwwAuthenticateResourceMetadata,
   mcpOAuthDiscoveryDocument,
+  isFullMcpPath,
   mcpProtectedResourceMetadataUrl,
+  namesReadOnlyPath,
   MCP_OAUTH_METADATA_HEADERS,
 } from '../_shared/mcp-oauth-metadata.ts'
 import {
@@ -2039,7 +2042,7 @@ function requireString(v: unknown, name: string): asserts v is string {
 interface CallContext {
   authHeaders: Record<string, string>
   scope: 'mcp:read' | 'mcp:write' | null
-  /** When `?read_only=1`, write tools are hidden and blocked even for mcp:write keys. */
+  /** On a read-only URL (isReadOnlyUrl), write tools are hidden and blocked even for mcp:write keys. */
   readOnlyMode: boolean
   /** When `?features=` is set, only tools in those groups are listed/callable. */
   features: FeatureFilter
@@ -3016,6 +3019,20 @@ async function assertPinnedProjectReachable(
   pinChecks.set(cacheKey, Date.now() + PIN_CHECK_TTL_MS)
 }
 
+/**
+ * Whether this URL is a read-only connection (ADR 0097): any path but the bare
+ * address (`/read-only`), `?read_only=1`, or only read-only presets
+ * (`?features=chat`). Write tools are then hidden and refused even for an
+ * mcp:write key, and the 401 asks the client to sign in for mcp:read only.
+ */
+function isReadOnlyUrl(url: URL): boolean {
+  return (
+    !isFullMcpPath(url.pathname) ||
+    url.searchParams.get('read_only') === '1' ||
+    (url.searchParams.has('features') && featuresImplyReadOnly(parseFeaturesParam(url.searchParams.get('features'))))
+  )
+}
+
 async function resolveAuth(
   req: Request,
   requestId: string,
@@ -3027,11 +3044,11 @@ async function resolveAuth(
   // lean default as stdio; `?features=all` opts into the full surface.
   const features = url.searchParams.has('features')
     ? parseFeaturesParam(url.searchParams.get('features'))
+    : // /read-only is the chat connector's address (directory listings, whose URL takes no query).
+    namesReadOnlyPath(url.pathname)
+    ? READ_ONLY_PRESETS
     : DEFAULT_FEATURE_GROUPS
-  // `?read_only=1`, or a URL that names only read-only presets
-  // (`?features=chat`, ADR 0097): write tools are hidden and refused even for
-  // an mcp:write key, so a chat connection can only read.
-  const readOnlyMode = url.searchParams.get('read_only') === '1' || featuresImplyReadOnly(features)
+  const readOnlyMode = isReadOnlyUrl(url)
   const pinnedProjectId = pinnedProjectFromUrl(url)
   // Project API keys arrive as X-Mushi-Api-Key (legacy configs) OR as an
   // OAuth bearer token — the token minted by the /oauth flow IS a `mushi_`
@@ -3363,13 +3380,10 @@ async function proxyMcpOauthPost(
 
 function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_REQUEST, invalidToken = false): Response {
   const reqUrl = new URL(req.url)
-  // A read-only URL (?features=chat or read_only=1) asks the client to sign in
-  // for mcp:read only, in the 401 and in the metadata it points at. Claude
-  // sends the metadata's resource (no query), so the scope is the signal the
-  // consent page sees.
-  const readOnlyUrl =
-    reqUrl.searchParams.get('read_only') === '1' ||
-    (reqUrl.searchParams.has('features') && featuresImplyReadOnly(parseFeaturesParam(reqUrl.searchParams.get('features'))))
+  // A read-only URL asks for mcp:read only, in the 401 and in the metadata it
+  // points at. Claude sends the metadata's resource (no query), so the scope
+  // (or the /read-only resource) is the signal the consent page sees.
+  const readOnlyUrl = isReadOnlyUrl(reqUrl)
   const metadataUrl = mcpProtectedResourceMetadataUrl(reqUrl, req.headers, { readOnly: readOnlyUrl })
   return new Response(
     JSON.stringify({ jsonrpc: '2.0', id: null, error: { code, message } }),

@@ -126,6 +126,20 @@ the mobile apps alike, with OAuth and dynamic client registration
    user holds a connection or a sign-in with it; a metadata-document client
    is never deleted.
 
+10. **A plain read-only address (amended 2026-12-07).** Claude's connector
+    directory refuses a server address with a query, so `<base>/read-only` is
+    the read-only server. Only the bare address may write (`isFullMcpPath`:
+    the function root, its trailing slash, and the `/index.html` CloudFront's
+    default root object makes of `/hosted-mcp/`); every other path is
+    read-only, so no spelling of `/read-only` reaches a write tool. With no
+    `?features=` it lists the `chat` preset, because a listed address cannot
+    be edited to add one. It is its own OAuth resource with its own protected
+    resource metadata (`mcp:read` only) and the same authorization server. A
+    sign-in for it never grants write, asked for or ticked, so its token is
+    read-only on every address. `?read_only=1` and `?features=chat` are
+    unchanged. Publish the CloudFront well-known function
+    (`deploy-hosted-mcp.yml`) with the mcp and api functions.
+
 ## Rejected
 
 - **MCPB desktop bundle:** the Claude directory no longer accepts it, and it

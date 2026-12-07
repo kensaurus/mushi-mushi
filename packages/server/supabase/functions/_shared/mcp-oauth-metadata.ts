@@ -90,20 +90,55 @@ function mcpResourceBase(url: URL, headers: Headers): string {
   return mcpSupabaseFnBase(url)
 }
 
+/** The read-only server's own address: `<base>/read-only` (ADR 0097 amendment 2026-12-07). */
+const READ_ONLY_PATH = '/read-only'
+
+/** True when a path names the read-only address, in any case or percent-encoding. */
+export function namesReadOnlyPath(pathname: string): boolean {
+  let path = pathname
+  try {
+    for (let i = 0; i < 3; i++) path = decodeURIComponent(path)
+  } catch {
+    // Keep what decoded so far.
+  }
+  return /(^|\/)read-only(\/|$)/i.test(path)
+}
+
+/**
+ * True only for the bare MCP address, the one path that may write. Any other
+ * path is read-only, so no spelling of /read-only can reach a write tool.
+ * CloudFront turns `/hosted-mcp/` into `/index.html` (its default root
+ * object), so that is the bare address too.
+ */
+export function isFullMcpPath(pathname: string): boolean {
+  return /^(\/functions\/v1)?(\/mcp)?(\/+|\/index\.html)?$/.test(pathname)
+}
+
+/** True when an RFC 8707 `resource` is the read-only address: its sign-in never grants write. */
+export function isReadOnlyResource(resource: string | null | undefined): boolean {
+  try {
+    return Boolean(resource) && namesReadOnlyPath(new URL(resource!.trim()).pathname)
+  } catch {
+    return false
+  }
+}
+
 export function buildOAuthProtectedResourceMetadata(url: URL, headers: Headers): string {
   const base = mcpResourceBase(url, headers)
+  const readOnlyPath = namesReadOnlyPath(url.pathname)
+  const resource = readOnlyPath ? `${base}${READ_ONLY_PATH}` : base
   // A document fetched from a well-known URL describes the resource the
   // suffix was attached to, which is the slash-less base. A GET on the bare
   // resource URL (Smithery setup) describes the URL it was sent to, so a
   // trailing slash there is echoed back to match what that client stored.
   const bareResourceWithSlash = !url.pathname.includes('/.well-known/') && url.pathname.endsWith('/')
   return JSON.stringify({
-    resource: bareResourceWithSlash ? `${base}/` : base,
+    resource: bareResourceWithSlash ? `${resource}/` : resource,
     authorization_servers: [base],
     bearer_methods_supported: ['header'],
     // A read-only URL's 401 points here with ?read_only=1: a client that
     // ignores the 401's scope still asks for read access only (ADR 0097).
-    scopes_supported: url.searchParams.get('read_only') === '1' ? ['mcp:read'] : SCOPES_SUPPORTED,
+    scopes_supported: readOnlyPath || url.searchParams.get('read_only') === '1' ? ['mcp:read'] : SCOPES_SUPPORTED,
     resource_documentation: RESOURCE_DOCUMENTATION,
   })
 }
@@ -160,7 +195,8 @@ export function mcpOAuthIssuerForResource(resource: string | null | undefined, f
     try {
       const requested = new URL(resource.trim())
       const base = new URL(publicBase)
-      const samePath = requested.pathname.replace(/\/+$/, '') === base.pathname.replace(/\/+$/, '')
+      const basePath = base.pathname.replace(/\/+$/, '')
+      const samePath = [basePath, `${basePath}${READ_ONLY_PATH}`].includes(requested.pathname.replace(/\/+$/, ''))
       if (requested.origin === base.origin && samePath) return publicBase
     } catch {
       // Not a URL: fall through to the Supabase issuer.
@@ -231,7 +267,9 @@ export function mcpOAuthIssuer(url: URL, headers: Headers): string {
 
 /** RFC 9728 Protected Resource Metadata document URL for the resource this request addressed. */
 export function mcpProtectedResourceMetadataUrl(url: URL, headers: Headers, opts: { readOnly?: boolean } = {}): string {
-  return `${mcpResourceBase(url, headers)}/.well-known/oauth-protected-resource${opts.readOnly ? '?read_only=1' : ''}`
+  const base = mcpResourceBase(url, headers)
+  if (namesReadOnlyPath(url.pathname)) return `${base}${READ_ONLY_PATH}/.well-known/oauth-protected-resource`
+  return `${base}/.well-known/oauth-protected-resource${opts.readOnly ? '?read_only=1' : ''}`
 }
 
 /**
@@ -267,7 +305,7 @@ export function normalizeResource(resource: string): string | null {
 
 /**
  * True when an RFC 8707 `resource` names this deployment's MCP endpoint (the
- * public proxy base or the Supabase function URL). Tokens are issued only
+ * public proxy base or the Supabase function URL, or /read-only under either). Tokens are issued only
  * for these, so a token minted here is bound to this server's MCP endpoint.
  */
 export function isOwnMcpResource(resource: string, fallbackOrigin: string): boolean {
@@ -276,5 +314,5 @@ export function isOwnMcpResource(resource: string, fallbackOrigin: string): bool
   const own = [publicBaseFromEnv(), mcpSupabaseFnBase(new URL(fallbackOrigin))]
     .filter((v): v is string => Boolean(v))
     .map((v) => normalizeResource(v))
-  return own.includes(wanted)
+  return own.some((base) => wanted === base || wanted === `${base}${READ_ONLY_PATH}`)
 }
