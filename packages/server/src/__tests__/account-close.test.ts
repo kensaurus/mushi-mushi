@@ -96,7 +96,7 @@ beforeEach(() => {
     },
     auth: {
       admin: {
-        getUserById: async () => ({ data: { user: { email: 'Me@Example.com', created_at: '2026-01-01' } }, error: null }),
+        getUserById: async (id: string) => ({ data: { user: { email: id === MATE ? 'mate@example.com' : 'Me@Example.com', created_at: '2026-01-01' } }, error: null }),
         signOut: async (_t: string, scope: string) => {
           log.push(`signOut ${scope}`)
           return { error: null }
@@ -138,6 +138,7 @@ describe('before closing', () => {
       reports: 2,
       teams_deleted: 1,
       teams_left: [{ name: 'Crew', members_staying: 1 }],
+      teams_losing: [],
       blockers: [],
     })
   })
@@ -198,6 +199,38 @@ describe('closing', () => {
     expect(db.table('organizations')[0].owner_id).toBe(MATE)
     expect(db.table('projects')[0].owner_id).toBe(MATE)
     expect(db.table('organization_members').filter((m) => m.organization_id === TEAM).map((m) => m.user_id)).toEqual([MATE])
+  })
+
+  it('what belongs to the team stays: pending invitations go out in an owner’s name, finished jobs stay, queued ones go', async () => {
+    db.table('invitations').push(
+      { id: 'pending', organization_id: TEAM, invited_by: ME, accepted_at: null, revoked_at: null },
+      { id: 'accepted', organization_id: TEAM, invited_by: ME, accepted_at: '2026-11-01', revoked_at: null },
+    )
+    db.table('intelligence_generation_jobs').push(
+      { id: 'queued', project_id: SHARED, requested_by: ME, status: 'queued' },
+      { id: 'done', project_id: SHARED, requested_by: ME, status: 'completed' },
+    )
+    expect((await close()).json.data).toEqual({ closed: true })
+    expect(db.table('invitations').map((i) => [i.id, i.invited_by])).toEqual([['pending', MATE], ['accepted', ME]])
+    expect(ids('intelligence_generation_jobs')).toEqual(['done'])
+  })
+
+  it('names what a staying team loses before the close, and tells its owners once after', async () => {
+    db.table('work_hosts').push({ id: 'h1', owner_user_id: ME, hostname: 'abc', revoked_at: null })
+    db.table('work_lanes').push({ id: 'l1', host_id: 'h1', project_id: SHARED })
+    db.table('byok_keys').push({ id: 'k1', owner_user_id: ME })
+    Object.assign(db.table('organizations').find((o) => o.id === TEAM)!, { review_followup_enabled: true, review_followup_key_id: 'k1' })
+    expect((await call('GET', '/v1/admin/me/close')).json.data!.teams_losing).toEqual([
+      { name: 'Crew', lines: ['The worker "abc" stops.', 'Review follow-ups turn off: they use your own Cursor key.'] },
+    ])
+    await close()
+    const toMate = mails.filter((m) => m.to === 'mate@example.com')
+    expect(toMate.map((m) => m.subject)).toEqual(['Me@Example.com closed their Mushi Mushi account'])
+  })
+
+  it('a team that loses nothing gets no email', async () => {
+    await close()
+    expect(mails.map((m) => m.to)).toEqual(['Me@Example.com'])
   })
 
   it('a member who is not an owner hands their published app and report key to the team owner', async () => {

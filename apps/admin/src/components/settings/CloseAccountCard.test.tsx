@@ -52,6 +52,12 @@ describe('CloseAccountCard', () => {
     expect(button('Download my data first')).toBeDefined()
   })
 
+  it("names each team that loses something that was yours before you confirm", async () => {
+    api.fetch.mockResolvedValueOnce({ ok: true, data: { ...PREVIEW, teams_losing: [{ name: 'Crew', lines: ['The worker "abc" stops.', 'Review follow-ups turn off: they use your own Cursor key.'] }] } })
+    await press('Close account…')
+    expect(document.body.textContent).toContain('Crew: The worker "abc" stops. Review follow-ups turn off: they use your own Cursor key. Its owners get one email about it.')
+  })
+
   it('needs the email typed, and keeps going while apps are left', async () => {
     api.fetch.mockResolvedValueOnce({ ok: true, data: PREVIEW })
     await press('Close account…')

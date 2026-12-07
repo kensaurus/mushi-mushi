@@ -18,6 +18,8 @@ interface ClosePreview {
   reports: number
   teams_deleted: number
   teams_left: Array<{ name: string; members_staying: number }>
+  /** Teams that stay but lose something that was yours (a worker, your own AI key). */
+  teams_losing?: Array<{ name: string; lines: string[] }>
   blockers: Array<{ code: string; message: string }>
 }
 
@@ -134,6 +136,11 @@ export function CloseAccountCard({ id }: { id?: string }) {
               {preview.teams_left.map((t) => (
                 <li key={t.name}>
                   You leave {t.name}. {count(t.members_staying, 'other member stays', 'other members stay')}, and its apps keep working.
+                </li>
+              ))}
+              {(preview.teams_losing ?? []).map((t) => (
+                <li key={`losing-${t.name}`}>
+                  {t.name}: {t.lines.join(' ')} Its owners get one email about it.
                 </li>
               ))}
               <li>Invoices are kept as tax law requires.</li>

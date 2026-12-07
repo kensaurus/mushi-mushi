@@ -8,7 +8,10 @@
  * Teams only they belong to are deleted, every app through deleteProjectCompletely. They leave teams
  * with other members, and those keep working: a key that sends an app's reports is handed to another
  * owner with report:write only (keys cascade with their owner, so the app's report button would stop);
- * every other key of theirs is revoked.
+ * every other key of theirs is revoked. What belongs to a team that stays, stays, with the link to
+ * the person set to null (20261211120000); only their own things go (lead, 2026-12-07). Their
+ * workers and their own AI keys go, so the dialog names each team that loses one, and its owners
+ * get one email.
  *
  * The sign-in goes last. Anything that stops it earlier leaves an account that still works, and the
  * same call again finishes. Old access tokens are checked without the auth server, so one can live up
@@ -50,7 +53,12 @@ interface ClosePlan {
    * Teams that stay, and the owner who takes over what was theirs. `member: false` is a team they
    * are not in that still has a published app or a report key in their name.
    */
-  leaveTeams: Array<{ id: string; name: string; heir: string | null; others: number; member: boolean }>;
+  leaveTeams: Array<{ id: string; name: string; heir: string | null; others: number; member: boolean; owners: string[] }>;
+  /**
+   * What a team that stays loses because it was the person's own (their workers, their AI key),
+   * shown before they confirm, and sent once to the team's owners after the close.
+   */
+  losses: Array<{ teamId: string; team: string; owners: string[]; lines: string[] }>;
   blockers: Blocker[];
 }
 
@@ -78,7 +86,7 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
       ])
     : [[], []];
 
-  const plan: ClosePlan = { apps: [], reports: 0, deleteTeams: [], leaveTeams: [], blockers: [] };
+  const plan: ClosePlan = { apps: [], reports: 0, deleteTeams: [], leaveTeams: [], losses: [], blockers: [] };
   const onlyOwner: string[] = [];
   for (const team of teams) {
     const others = members.filter((m) => m.organization_id === team.id && m.user_id !== userId);
@@ -92,7 +100,8 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
     if (!otherOwner && isOwner) onlyOwner.push(team.name);
     // A member who is not an owner hands their things to the team's owner.
     const heir = otherOwner ?? (team.owner_id !== userId ? team.owner_id : null);
-    plan.leaveTeams.push({ id: team.id, name: team.name, heir, others: others.length, member: true });
+    const owners = [...new Set([...others.filter((m) => m.role === 'owner').map((m) => m.user_id), ...(team.owner_id !== userId ? [team.owner_id] : [])])];
+    plan.leaveTeams.push({ id: team.id, name: team.name, heir, others: others.length, member: true, owners });
   }
   // published_apps.owner_user_id blocks the delete, and a report key goes with its owner, so the
   // ones in teams they are not in go to that team's owner too.
@@ -107,7 +116,7 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
   const strayTeams = outside([...published.map((p) => p.organization_id), ...keyTeams]);
   if (strayTeams.length) {
     for (const team of await rows<{ id: string; name: string; owner_id: string }>(db.from('organizations').select('id, name, owner_id').in('id', strayTeams))) {
-      if (team.owner_id !== userId) plan.leaveTeams.push({ id: team.id, name: team.name, heir: team.owner_id, others: 0, member: false });
+      if (team.owner_id !== userId) plan.leaveTeams.push({ id: team.id, name: team.name, heir: team.owner_id, others: 0, member: false, owners: [team.owner_id] });
     }
   }
 
@@ -140,7 +149,41 @@ async function planClose(db: Db, userId: string): Promise<ClosePlan> {
     const open = await rows(db.from('tester_redemptions').select('id').in('tester_id', testers.map((t) => t.id)).in('status', OPEN_REDEMPTIONS));
     if (open.length) plan.blockers.push({ code: 'GIFT_CARD_PENDING', message: 'A gift card you redeemed as a tester is still on its way. Close your account once it has arrived.' });
   }
+  plan.losses = await teamLosses(db, userId, plan.leaveTeams);
   return plan;
+}
+
+/**
+ * The person's own things that teams which stay were using: a worker they registered stops for
+ * that team's apps, and review follow-ups that use their own Cursor key turn off.
+ */
+async function teamLosses(db: Db, userId: string, teams: ClosePlan['leaveTeams']): Promise<ClosePlan['losses']> {
+  if (!teams.length) return [];
+  const teamIds = teams.map((t) => t.id);
+  const lines = new Map<string, string[]>();
+  const add = (teamId: string, line: string) => {
+    const list = lines.get(teamId) ?? [];
+    if (!list.includes(line)) list.push(line);
+    lines.set(teamId, list);
+  };
+  const hosts = await rows<{ id: string; hostname: string }>(db.from('work_hosts').select('id, hostname').eq('owner_user_id', userId).is('revoked_at', null));
+  if (hosts.length) {
+    const lanes = await rows<{ host_id: string; project_id: string }>(db.from('work_lanes').select('host_id, project_id').in('host_id', hosts.map((h) => h.id)));
+    const apps = lanes.length
+      ? await rows<{ id: string; organization_id: string | null }>(db.from('projects').select('id, organization_id').in('id', [...new Set(lanes.map((l) => l.project_id))]))
+      : [];
+    for (const lane of lanes) {
+      const team = apps.find((a) => a.id === lane.project_id)?.organization_id;
+      const host = hosts.find((h) => h.id === lane.host_id);
+      if (team && host && teamIds.includes(team)) add(team, `The worker "${host.hostname}" stops.`);
+    }
+  }
+  const keys = (await rows<{ id: string }>(db.from('byok_keys').select('id').eq('owner_user_id', userId))).map((k) => k.id);
+  if (keys.length) {
+    const followUps = await rows<{ id: string }>(db.from('organizations').select('id').in('id', teamIds).eq('review_followup_enabled', true).in('review_followup_key_id', keys));
+    for (const org of followUps) add(org.id, 'Review follow-ups turn off: they use your own Cursor key.');
+  }
+  return teams.filter((t) => lines.has(t.id)).map((t) => ({ teamId: t.id, team: t.name, owners: t.owners, lines: lines.get(t.id)! }));
 }
 
 /** Hand a team over before its leaver's account takes their rows along. */
@@ -156,6 +199,8 @@ async function leaveTeam(db: Db, userId: string, team: ClosePlan['leaveTeams'][n
     const sdk = keys.filter((k) => k.scopes?.includes('report:write')).map((k) => k.id);
     if (sdk.length) await done(db.from('project_api_keys').update({ owner_user_id: team.heir, scopes: ['report:write'] }).in('id', sdk));
   }
+  // Invitations they sent stay valid, sent in the owner's name (20261211120000 keeps the rest with no sender).
+  if (team.heir) await done(db.from('invitations').update({ invited_by: team.heir }).eq('organization_id', team.id).eq('invited_by', userId).is('accepted_at', null).is('revoked_at', null));
   await done(db.from('organization_members').delete().eq('organization_id', team.id).eq('user_id', userId));
 }
 
@@ -191,6 +236,8 @@ async function closeAccount(c: Context): Promise<Response> {
     // What Mushi Mushi itself recorded about the person's use of the console.
     for (const p of await rows<{ id: string }>(db.from('end_users').select('id').eq('external_user_id', userId))) await done(db.rpc('erase_end_user', { p_end_user_id: p.id }));
     await done(db.from('project_api_keys').update({ is_active: false, revoked_at: new Date().toISOString() }).eq('owner_user_id', userId).eq('is_active', true));
+    // Intelligence reports they asked for that have not started go; finished ones stay with the team.
+    await done(db.from('intelligence_generation_jobs').delete().eq('requested_by', userId).eq('status', 'queued'));
     // These name the person without a cascade, so they would block the delete.
     await done(db.from('byok_audit_log').update({ actor_user_id: null }).eq('actor_user_id', userId));
     await done(db.from('plugin_submissions').update({ reviewed_by: null }).eq('reviewed_by', userId));
@@ -212,8 +259,27 @@ async function closeAccount(c: Context): Promise<Response> {
     replyTo: SUPPORT_EMAIL,
     idempotencyKey: `account-closed-${userId}`,
   }).catch((err) => log.warn('account close: confirmation email failed', { error: String(err) }));
+  await tellTeamOwners(db, email, userId, plan.losses);
   log.info('account.closed', { user_id: userId, apps: plan.apps.length, teams_deleted: plan.deleteTeams.length, teams_left: plan.leaveTeams.length });
   return c.json({ ok: true, data: { closed: true } });
+}
+
+/** One email to each owner of a team that lost something, after the close went through. */
+async function tellTeamOwners(db: Db, closedEmail: string, userId: string, losses: ClosePlan['losses']): Promise<void> {
+  for (const loss of losses) {
+    for (const owner of loss.owners) {
+      const { data } = await db.auth.admin.getUserById(owner);
+      const to = data?.user?.email;
+      if (!to) continue;
+      await sendTransactionalEmail({
+        to,
+        subject: `${closedEmail} closed their Mushi Mushi account`,
+        text: `${closedEmail} closed their Mushi Mushi account and left ${loss.team}. What was theirs went with them:\n\n${loss.lines.map((l) => `- ${l}`).join('\n')}\n\nEverything else in ${loss.team} stays. Open the console to register another worker or pick another key.\n\nQuestions: ${SUPPORT_EMAIL}`,
+        replyTo: SUPPORT_EMAIL,
+        idempotencyKey: `account-closed-team-${userId}-${loss.teamId}-${owner}`,
+      }).catch((err) => log.warn('account close: team owner email failed', { team_id: loss.teamId, error: String(err) }));
+    }
+  }
 }
 
 async function previewClose(c: Context): Promise<Response> {
@@ -227,6 +293,7 @@ async function previewClose(c: Context): Promise<Response> {
         reports: plan.reports,
         teams_deleted: plan.deleteTeams.length,
         teams_left: plan.leaveTeams.filter((t) => t.member).map((t) => ({ name: t.name, members_staying: t.others })),
+        teams_losing: plan.losses.map((l) => ({ name: l.team, lines: l.lines })),
         blockers: plan.blockers,
       },
     });
