@@ -307,13 +307,16 @@ describe('a running scan', () => {
     vi.useRealTimers()
   })
 
-  it('refreshes both checks every few seconds while one runs, so the result lands without a reload', () => {
+  // MB-089: a scan being watched polls every 10 s (LIVE_RUN_POLL_MS), only while the tab is visible.
+  it('refreshes both checks every 10 s while one runs, so the result lands without a reload', () => {
     vi.useFakeTimers()
     state.data = response()
     state.ai = { available: true, githubConnected: true, running: true, lastRun: null, findings: [] }
     render()
     expect(host.querySelector('[data-testid="security-status-ai"]')!.textContent).toContain('Scanning your repo now')
-    act(() => vi.advanceTimersByTime(8_100))
+    act(() => vi.advanceTimersByTime(9_900))
+    expect(state.reloads).toEqual([])
+    act(() => vi.advanceTimersByTime(10_200))
     expect(state.reloads).toEqual(['sec', 'ai', 'sec', 'ai'])
   })
 
@@ -328,7 +331,7 @@ describe('a running scan', () => {
     const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
     await act(async () => scan.click())
     state.reloads = []
-    act(() => vi.advanceTimersByTime(4_100))
+    act(() => vi.advanceTimersByTime(10_100))
     expect(state.reloads).toEqual(['sec', 'ai'])
 
     act(() => vi.advanceTimersByTime(120_000))

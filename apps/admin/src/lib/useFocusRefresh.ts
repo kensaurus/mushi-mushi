@@ -18,9 +18,9 @@ export const MIN_BACKGROUND_REFRESH_MS = 30_000
 /** A live run the person started and is watching (a scan, a capture, a job): poll this often, while visible. */
 export const LIVE_RUN_POLL_MS = 10_000
 
-/** True while the tab is on screen (a poll skips its read otherwise). */
+/** False only while the tab is hidden (a poll skips its read then); same rule as useVisiblePolling. */
 export function tabVisible(): boolean {
-  return typeof document === 'undefined' || document.visibilityState === 'visible'
+  return typeof document === 'undefined' || document.visibilityState !== 'hidden'
 }
 
 export interface FocusRefreshOptions {
@@ -32,7 +32,7 @@ export interface FocusRefreshOptions {
 }
 
 /** The interval actually used: at least 30 s, or 10 s for a live run being watched. */
-export function refreshIntervalFor(intervalMs: number | undefined, live = false): number | null {
+function refreshIntervalFor(intervalMs: number | undefined, live = false): number | null {
   if (intervalMs == null) return null
   return Math.max(intervalMs, live ? LIVE_RUN_POLL_MS : MIN_BACKGROUND_REFRESH_MS)
 }

@@ -72,7 +72,7 @@ export function useRealtime(opts: UseRealtimeOptions, onChange: () => void): voi
  * arrived at `firstPendingAt`: the debounce, cut short so a reload happens at least every
  * `maxWaitMs` while events keep coming. Pure, so the page budgets can be simulated (MB-089).
  */
-export function reloadDelay(firstPendingAt: number, now: number, debounceMs: number, maxWaitMs?: number): number {
+function reloadDelay(firstPendingAt: number, now: number, debounceMs: number, maxWaitMs?: number): number {
   return maxWaitMs == null ? debounceMs : Math.max(0, Math.min(debounceMs, firstPendingAt + maxWaitMs - now))
 }
 
