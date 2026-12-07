@@ -319,11 +319,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const typical = runTypical(data!)
   const duplicates = data!.rows.filter((r) => r.sameAs).length
   const counted = data!.rows.filter((r) => !r.sameAs)
+  // The legend counts the same scores the chart draws, never a second source.
+  const bands = { needsWork: counted.filter((r) => r.overall <= 4).length, ok: counted.filter((r) => r.overall >= 5 && r.overall <= 6).length, good: counted.filter((r) => r.overall >= 7).length }
   const summary = data!.summary ?? {
     screens: counted.length,
     duplicates,
     typical,
-    bands: { needsWork: counted.filter((r) => r.overall <= 4).length, ok: counted.filter((r) => r.overall >= 5 && r.overall <= 6).length, good: counted.filter((r) => r.overall >= 7).length },
+    bands,
     serious: counted.reduce((n, r) => n + screenProblems(r).serious, 0),
     other: counted.reduce((n, r) => n + screenProblems(r).other, 0),
     manyScreens: manyScreenCauses(data!.causes, data!.rows).length,
@@ -550,7 +552,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   key: 'typical',
                   label: 'Typical score',
                   value: summary.typical != null ? `${summary.typical}/10` : '—',
-                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`,
+                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${bands.needsWork} need work · ${bands.ok} OK with problems · ${bands.good} good`,
                 },
                 // R6: how often the review was right, from your marks on every check.
                 { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
@@ -582,13 +584,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 <figcaption className="text-2xs leading-relaxed text-fg-muted">
                   <span className="block font-medium text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</span>
                   <span className="block">
-                    <span className="text-danger-foreground">■</span> 1–4 need work {summary.bands.needsWork}
+                    <span className="text-danger-foreground">■</span> 1–4 need work {bands.needsWork}
                   </span>
                   <span className="block">
-                    <span className="text-warn-foreground">■</span> 5–6 OK with problems {summary.bands.ok}
+                    <span className="text-warn-foreground">■</span> 5–6 OK with problems {bands.ok}
                   </span>
                   <span className="block">
-                    <span className="text-ok-foreground">■</span> 7–10 good {summary.bands.good}
+                    <span className="text-ok-foreground">■</span> 7–10 good {bands.good}
                   </span>
                 </figcaption>
               </figure>

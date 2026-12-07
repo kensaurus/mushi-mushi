@@ -390,7 +390,7 @@ export function SecurityPage() {
       {result && <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} />}
 
       {/* One job per view (r13): "Ready to ship?" above links each check to its view. */}
-      {data && <TabbedSubNav ariaLabel="Security views" tabs={SECURITY_VIEWS.map((v) => ({ to: securityViewHref(v.id, location.search), label: v.label, match: () => pageView === v.id }))} />}
+      {data && <TabbedSubNav flush ariaLabel="Security views" tabs={SECURITY_VIEWS.map((v) => ({ to: securityViewHref(v.id, location.search), label: v.label, match: () => pageView === v.id }))} />}
 
       {data?.available && !data.supabaseConnected && (
         <EmptyState

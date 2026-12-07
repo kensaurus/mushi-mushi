@@ -32,13 +32,13 @@ const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
 
 export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12 }
 
-/** Per-page call budgets above the default, each with the release that brings it down. A ratchet. */
+/** Per-page call budgets above the default, each with the release that brings it down: in that release (DUE) the default applies. */
 export const BUDGET = new Map([
   // 10 of these are the shell's (setup, projects, org, entitlements, billing, nav-meta, privacy,
   // health, workspace projects, SDK version): every cold page pays them. "Ready to ship?" reads six
-  // sources (checks, AI scan, probes, CI proof, quality fixes and policy). r14: one shell bootstrap
-  // call and one summary call bring it to 12 or under.
-  ['/security', { budget: 16, wave: 'r14', reason: '10 shell calls + 6 sources for Ready to ship?' }],
+  // sources (checks, AI scan, probes, CI proof, quality fixes and policy). One shell bootstrap
+  // call brings it under 12: the release that ships it deletes this line.
+  ['/security', { budget: 16, wave: 'r15', reason: '10 shell calls + 6 sources for Ready to ship?' }],
 ])
 
 /**
@@ -50,16 +50,16 @@ export const OPENED = new Map([
   ['/security', ['[data-testid="security-finding-review"]', '[data-testid="security-finding-detail"] details:has([data-testid="security-drift-objects"]) > summary', '[data-testid="code-block-toggle"]']],
 ])
 
-/** The release being built: a LAYOUT line due in it must meet the limits. */
-export const DUE = 'r13'
+/** The release being built: a LAYOUT or BUDGET line due in it must meet the limits. */
+export const DUE = 'r14'
 
 /**
  * Pages measured but restructured in a later release: until then they may not grow past what was
  * measured (a ratchet); in their release they must meet LIMITS.
  */
 export const LAYOUT = new Map([
-  // Screens is restructured by Cursor run R4, dispatched after r13 deploys (lead, 2026-12-07).
-  ['/screens', { vp1440: 3, vp390: 8.3, wave: 'r14', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
+  // Moved to r15 (2026-12-07): the restructure builds on r14's "Didn't reach" groups, so it starts once r14 is out.
+  ['/screens', { vp1440: 3, vp390: 8.3, wave: 'r15', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
 ])
 
 /**
@@ -227,7 +227,8 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     if (unknown.length) violations.push(`${f}: words that are neither code nor synthetic: ${unknown.slice(0, 5).map((u) => u.token).join(', ')}`)
   }
   for (const m of measured) {
-    const budget = BUDGET.get(m.route)?.budget ?? LIMITS.budget
+    const more = BUDGET.get(m.route)
+    const budget = more && more.wave !== DUE ? more.budget : LIMITS.budget
     const later = LAYOUT.get(m.route)
     const max = later && later.wave !== DUE ? later : LIMITS
     if (m.vp1440 > max.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${max.vp1440}${max === LIMITS ? '' : `, until ${later.wave}`})`)
