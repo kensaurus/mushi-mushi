@@ -29,6 +29,8 @@
 //      first real report is kept, so a returning new user still sees
 //      their first diagnosis (keepsFirstReport / firstRealReportId), but
 //      only until it is FIRST_REPORT_KEEP_DAYS old (DPA review G-03).
+//      QA run evidence (qa_story_evidence) older than the same cutoff goes
+//      with them, its files first (deleteOldQaEvidence).
 //   3. Deletes synthetic fresh-eyes accounts past their 24 h, with the
 //      projects and organizations they alone own (ADR 0053,
 //      _shared/fresh-eyes-cleanup.ts).
@@ -104,6 +106,8 @@ interface SweepStat {
   screenshots_deleted?: number
   /** Rows kept because their screenshot could not be deleted; retried next run. */
   screenshot_delete_failed?: number
+  /** QA run evidence rows past the window (deleteOldQaEvidence). */
+  qa_evidence_deleted?: number
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -216,6 +220,7 @@ export async function recordSweep(
       legal_hold: stat.legal_hold,
       screenshots_deleted: stat.screenshots_deleted ?? 0,
       screenshot_delete_failed: stat.screenshot_delete_failed ?? 0,
+      qa_evidence_deleted: stat.qa_evidence_deleted ?? 0,
       cutoff: detail.cutoff,
       outcome: detail.outcome,
       ...(detail.error ? { error: detail.error.slice(0, 300) } : {}),
@@ -316,10 +321,16 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
       if (keptForObject.length >= 500) break
     }
 
+    // QA run evidence follows the app's own window too (no first-report exception: it is not a report).
+    const qa = await deleteOldQaEvidence(db, proj.id, cutoff)
+    if (qa.error) rlog.error('qa_evidence_delete_failed', { project_id: proj.id, err: qa.error })
+
     const stat: SweepStat = {
       project_id: proj.id, retention_days, plan_id, source, deleted_count: totalDeleted, legal_hold: false,
       screenshots_deleted: screenshotsDeleted, screenshot_delete_failed: keptForObject.length,
+      qa_evidence_deleted: qa.deleted,
     }
+    if (!batchError && qa.error) batchError = `QA run evidence: ${qa.error}`
     if (!batchError && keptForObject.length > 0) {
       batchError = `${keptForObject.length} report(s) kept: their screenshot could not be deleted`
       rlog.error('screenshot_delete_failed', { project_id: proj.id, kept: keptForObject.length })
@@ -329,6 +340,48 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
   }
 
   return stats
+}
+
+export const QA_EVIDENCE_BUCKET = 'qa-evidence'
+
+/**
+ * Delete a project's QA run evidence captured before `cutoff`, files first: a row whose file
+ * could not be deleted stays, so tomorrow's run finds the file again. A missing bucket holds no
+ * files. Rows are stored as "qa-evidence/{projectId}/{runId}/{file}" (with the bucket prefix).
+ */
+export async function deleteOldQaEvidence(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  cutoff: string,
+  batchSize = BATCH_SIZE,
+  maxBatches = 50,
+): Promise<{ deleted: number; error: string | null }> {
+  let deleted = 0
+  for (let i = 0; i < maxBatches; i++) {
+    const { data, error } = await db
+      .from('qa_story_evidence')
+      .select('id, storage_path, qa_story_runs!inner(project_id)')
+      .eq('qa_story_runs.project_id', projectId)
+      .lt('captured_at', cutoff)
+      .order('captured_at', { ascending: true })
+      .limit(batchSize)
+    if (error) return { deleted, error: error.message }
+    const rows = (data ?? []) as Array<{ id: string; storage_path: string | null }>
+    if (rows.length === 0) break
+    const paths = rows
+      .map((r) => r.storage_path)
+      .filter((p): p is string => !!p)
+      .map((p) => (p.startsWith(`${QA_EVIDENCE_BUCKET}/`) ? p.slice(QA_EVIDENCE_BUCKET.length + 1) : p))
+    if (paths.length) {
+      const { error: rmErr } = await db.storage.from(QA_EVIDENCE_BUCKET).remove(paths)
+      if (rmErr && !/bucket not found/i.test(rmErr.message)) return { deleted, error: rmErr.message }
+    }
+    const { error: delErr } = await db.from('qa_story_evidence').delete().in('id', rows.map((r) => r.id))
+    if (delErr) return { deleted, error: delErr.message }
+    deleted += rows.length
+    if (rows.length < batchSize) break
+  }
+  return { deleted, error: null }
 }
 
 /** How long a free project's first real report outlives the plan window (G-03). */
