@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-07 · **1085** routes.
+> Generated: 2026-12-07 · **1092** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 64 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 555 |
+| `jwtAuth` | 562 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 40 |
@@ -342,6 +342,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/mcp/projects` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/mcp-admin.ts` |
 | GET | `/v1/admin/mcp/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/mcp-admin.ts` |
 | GET | `/v1/admin/mcp/test-connection` | `jwtAuth` | `packages/server/supabase/functions/api/routes/mcp-admin.ts` |
+| GET | `/v1/admin/me/close` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
+| POST | `/v1/admin/me/close` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
+| GET | `/v1/admin/me/export` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
 | GET | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
 | PUT | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
 | GET | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
@@ -778,6 +781,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/reporter-updates-mode` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | PUT | `/v1/admin/reporter-updates-mode` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | GET | `/v1/admin/reports` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
+| DELETE | `/v1/admin/reports/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/report-delete.ts` |
 | GET | `/v1/admin/reports/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | PATCH | `/v1/admin/reports/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/blast-radius` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-agent-context.ts` |
