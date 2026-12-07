@@ -788,6 +788,13 @@ describe('a person\'s ask for changes on a lane', () => {
     expect(s.queue()).toHaveLength(1)
   })
 
+  it('a row left behind by an ended ask is not run as a plain fix by an older daemon', async () => {
+    const s = await asked({ takes: ['person_answer', 'fix_together'], ask: { status: 'needs_person' } })
+    s.db.table('fix_attempts')[0]!.pr_state = 'closed'
+    s.db.table('reports')[0]!.status = 'classified'
+    expect(await s.claim()).toBeNull()
+  })
+
   it('waits while another agent may push, or GitHub cannot be read', async () => {
     for (const o of [{ seed: { fix_dispatch_jobs: [{ id: 'j', report_id: R(2), status: 'running' }] } }, { pull: null }]) {
       const s = await asked(o)
