@@ -1171,9 +1171,9 @@ Some places, such as connector directories, take only a plain address. Use this 
 https://kensaur.us/mushi-mushi/hosted-mcp/read-only
 ```
 
-It lists the same tools. A sign-in made for it can only ever read: the approval page offers no
-write option, and its token cannot change anything on the main address either. Connections that
-use `?features=chat` or `?read_only=1` keep working.
+It lists the same tools. A sign-in for this address can only read: the approval page has no
+**Also allow changes** box, and the key it makes cannot change anything, even on the main address.
+Connections that use `?features=chat` or `?read_only=1` keep working.
 
 ### Run checks from Claude
 
@@ -1199,9 +1199,9 @@ the checks.
 
 | Problem | Fix |
 | --- | --- |
-| "Couldn't connect" or sign-in fails | Use the exact `kensaur.us` URL above, with `?features=chat`. Sign-in does not work on a `supabase.co` URL. |
+| "Couldn't connect" or sign-in fails | Copy a `kensaur.us` URL from this page exactly. Sign-in does not work on a `supabase.co` URL. |
 | Claude says it can't change a report | The chat connection only reads. Use the console or an editor connection. |
-| Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL. |
+| Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL (`?project=<project-id>` on the address without a `?`). |
 | No screenshot in the answer | The report has none, or it is larger than 96 KB. Ask for the report detail; the link is still there. |
 | You want to disconnect | In the Mushi Mushi console, open **Editor agents → Connected apps** and click **Remove** next to Claude. Its keys stop working at once. Then remove the connector in Claude (**Customize → Connectors**). |
 
