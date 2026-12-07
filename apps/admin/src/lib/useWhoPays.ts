@@ -22,6 +22,10 @@ interface CursorPayers {
   auto: boolean
   /** Why there is no account to choose. */
   note: string | null
+  /** The account "Mushi picks" would bill now; null when not known (an older server). */
+  pick?: { id: string; label: string; remaining: number | null } | null
+  /** The app's Cursor model spec. */
+  model?: string | null
 }
 
 const MUSHI_PICKS = 'auto'
@@ -39,6 +43,8 @@ export interface WhoPays {
   retry: () => void
   ready: boolean
   cursorKeyId: string | undefined
+  /** On Cursor: the app's model spec, for the dialog's line. */
+  model?: string | null
 }
 
 /** Same-named accounts are numbered, so two options never read alike. */
@@ -119,6 +125,10 @@ export function useWhoPays(input: {
     ? data.note
     : !value
       ? wanted === MUSHI_PICKS ? 'Choose who pays.' : "The account you used can't pay for this fix now. Choose who pays."
-      : value === MUSHI_PICKS ? 'Mushi picks a saved account that can pay.' : 'Only this account is billed. If it runs out, the fix stops and asks you.'
-  return { ...base, state: 'choose', options, value, note, noAccount: !data.accounts.length && !data.auto, ready: value !== '', cursorKeyId: value && value !== MUSHI_PICKS ? value : undefined }
+      : value === MUSHI_PICKS
+        ? data.pick
+          ? `Mushi picks ${data.pick.label} now${data.pick.remaining == null ? '' : ` (${data.pick.remaining}% left)`}. If it is out of usage when the fix starts, the next account takes over.`
+          : 'Mushi picks a saved account that can pay.'
+        : 'Only this account is billed. If it runs out, the fix stops and asks you.'
+  return { ...base, state: 'choose', model: data.model ?? null, options, value, note, noAccount: !data.accounts.length && !data.auto, ready: value !== '', cursorKeyId: value && value !== MUSHI_PICKS ? value : undefined }
 }

@@ -10,6 +10,7 @@
  * their window) and then count with `summarizeFixTruths`.
  */
 
+import { scopeIsOnlyObjection } from './scope-decision.ts'
 import {
   deriveReportFixTruths,
   type ReportFixTruth,
@@ -106,6 +107,8 @@ export interface LoadedFixTruths {
    * "Ready to review" (live bug page, 2026-12-01).
    */
   reviewVerdicts?: Map<string, string | null>
+  /** With `reviews`: the scope note of each attempt whose latest review only objects to scope. */
+  scopeNotes?: Map<string, string>
   /** The newest "Ask for changes" per attempt that owns an open PR (`asks: true` only, MB-007). */
   asks?: Map<string, AskStatus>
 }
@@ -132,15 +135,23 @@ export function latestReviewVerdicts(rows: ReadonlyArray<{ fix_attempt_id: strin
   return out
 }
 
-async function loadReviewVerdicts(db: TruthDb, attemptIds: string[]): Promise<Map<string, string | null>> {
-  const rows: Array<{ fix_attempt_id: string; verdict: string | null; created_at: string | null }> = []
+async function loadReviewVerdicts(db: TruthDb, attemptIds: string[]): Promise<{ verdicts: Map<string, string | null>; notes: Map<string, string> }> {
+  const rows: Array<{ fix_attempt_id: string; verdict: string | null; created_at: string | null; needs_human_decision?: string | null }> = []
   await Promise.all(
     chunk(attemptIds, ID_CHUNK).map(async (part) => {
-      const { data } = await db.from('fix_reviews').select('fix_attempt_id, verdict, created_at').in('fix_attempt_id', part)
+      const { data } = await db.from('fix_reviews').select('fix_attempt_id, verdict, created_at, needs_human_decision').in('fix_attempt_id', part)
       for (const r of (data ?? []) as typeof rows) rows.push(r)
     }),
   )
-  return latestReviewVerdicts(rows)
+  const verdicts = latestReviewVerdicts(rows)
+  // The note of the same row that gave the verdict: the latest one.
+  const newest = new Map<string, (typeof rows)[number]>()
+  for (const r of rows) {
+    const seen = newest.get(r.fix_attempt_id)
+    if (!seen || (Date.parse(r.created_at ?? '') || 0) > (Date.parse(seen.created_at ?? '') || 0)) newest.set(r.fix_attempt_id, r)
+  }
+  const notes = new Map([...newest].filter(([, r]) => scopeIsOnlyObjection(r)).map(([id, r]) => [id, r.needs_human_decision as string]))
+  return { verdicts, notes }
 }
 
 interface KeyHealth {
@@ -227,8 +238,8 @@ export async function loadReportFixTruths(
   const asksRead = askIds.length ? loadAskStatuses(db as never, askIds) : Promise.resolve(new Map<string, AskStatus>())
   // A failed review read leaves the verdicts out: the PR then reads as before, never as an error.
   const reviewsRead = openIds.length
-    ? loadReviewVerdicts(db, openIds).catch(() => new Map<string, string | null>())
-    : Promise.resolve(new Map<string, string | null>())
+    ? loadReviewVerdicts(db, openIds).catch(() => ({ verdicts: new Map<string, string | null>(), notes: new Map<string, string>() }))
+    : Promise.resolve({ verdicts: new Map<string, string | null>(), notes: new Map<string, string>() })
 
   const projectIds = [...new Set([...reports.values()].map((r) => r.project_id).filter(Boolean) as string[])]
   const prefetched = opts.keyHealth
@@ -268,7 +279,7 @@ export async function loadReportFixTruths(
     truths,
     reports,
     attemptsByReport,
-    ...(opts.reviews ? { reviewVerdicts: await reviewsRead } : {}),
+    ...(opts.reviews ? await reviewsRead.then((r) => ({ reviewVerdicts: r.verdicts, scopeNotes: r.notes })) : {}),
     ...(opts.asks ? { asks: await asksRead } : {}),
   }
 }

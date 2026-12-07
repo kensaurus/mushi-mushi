@@ -29,7 +29,7 @@ import { foldedIntoOf } from './fix-loop-status.ts'
 import { recordMergedHead } from './fix-verify-db.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
-import { fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
+import { CONTENT_ONLY_RATIO, contentOverlap, fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
 import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -85,6 +85,8 @@ export async function findReleaseForClosedFix(
   fix: Pick<PullFacts, 'number' | 'headSha' | 'createdAt'> & { reportId?: string | null },
   now: Date,
   windowDays = SHIP_WINDOW_DAYS,
+  /** The PR the report records as its fold (reports.custom_metadata.folded_into, same repo). */
+  recordedFold: number | null = null,
 ): Promise<ShipMatch | null> {
   const base = await gh.defaultBranch(repo)
   if (!base) return null
@@ -93,12 +95,16 @@ export async function findReleaseForClosedFix(
   const since = Math.max(windowStart, Number.isFinite(created) ? created : 0)
   const merged = await gh.mergedInto(repo, base, new Date(windowStart).toISOString())
   if (!merged) return null
-  const pool = merged.filter((r) => r.number !== fix.number && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
+  // Fork PRs never ship a fix (R11, lead 2026-12-07); findShippingRelease refuses them too.
+  const pool = merged.filter((r) => r.number !== fix.number && !r.fromFork && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
   // "Folded into #N" on the fix PR, by someone with write access, names N as the PR that ships it.
   const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
-  const listed = pool.filter((r) => r.number === foldedInto || prReference(r.title, r.body, fix.number, fix.reportId) === 'listed')
-  const releaseLike = pool.filter((r) => !listed.includes(r) && looksLikeRelease(r) && prReference(r.title, r.body, fix.number, fix.reportId) !== 'replaced')
-  const pick = [...listed, ...releaseLike].slice(0, MAX_RELEASES_READ)
+  const refOf = (r: (typeof pool)[number]) => prReference(r.title, r.body, fix.number, fix.reportId)
+  const listed = pool.filter((r) => r.number === foldedInto || r.number === recordedFold || refOf(r) === 'listed')
+  // "Closes #N": read it, but only its commit or 90% of the fix's lines ship the fix (findShippingRelease).
+  const closing = pool.filter((r) => !listed.includes(r) && refOf(r) === 'closed')
+  const releaseLike = pool.filter((r) => !listed.includes(r) && !closing.includes(r) && looksLikeRelease(r) && refOf(r) !== 'replaced')
+  const pick = [...listed, ...closing, ...releaseLike].slice(0, MAX_RELEASES_READ)
   let fixLines: AddedLines | null | undefined
   for (const r of pick) {
     const facts: MergedPrFacts = { ...r, commitShas: await gh.commitShas(repo, r.number) }
@@ -115,6 +121,8 @@ export async function findReleaseForClosedFix(
       if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release: r, evidence: 'listed_content', overlap: ov.ratio }
     }
   }
+  // A PR named on purpose (the recorded fold, a "Mushi report:" line) still needs the fix's content:
+  // a reworked fix waits for a person ("It shipped in PR #N", linkShippedIn). Lead, R11 2026-12-07.
   return null
 }
 
@@ -132,7 +140,7 @@ async function overlapAtMerge(gh: ShipGithub, repo: string, fixLines: AddedLines
 }
 
 /** Why a person's "it shipped in #N" was not recorded. */
-export type ShippedInRefusal = 'unreadable' | 'not_merged' | 'not_default_branch' | 'merged_before_fix' | 'revert' | 'same_pr' | 'not_named' | 'already_merged' | 'sibling_merged'
+export type ShippedInRefusal = 'unreadable' | 'not_merged' | 'not_default_branch' | 'merged_before_fix' | 'revert' | 'same_pr' | 'not_named' | 'already_merged' | 'sibling_merged' | 'fork_needs_owner'
 
 /**
  * A person says in the console that a closed fix shipped in merged PR #n
@@ -142,13 +150,17 @@ export type ShippedInRefusal = 'unreadable' | 'not_merged' | 'not_default_branch
  * revert, and names the fix: its body lists the report (`Mushi report:
  * <id>`), it refers to the fix PR, or the fix PR says "Folded into #n".
  * Evidence 'confirmed'; never a second merged fix for one report.
+ *
+ * A PR from a fork (a contributor's) is linked only when `allowFork`: the route sets it for an
+ * owner or admin and audits who vouched (R11, lead 2026-12-07). The automatic paths never ship one.
  */
 export async function linkShippedIn(
   db: Db,
   gh: ShipGithub,
   attempt: ShipAttemptRow,
   n: number,
-): Promise<{ linked: true; release: { number: number; url: string } } | { linked: false; reason: ShippedInRefusal }> {
+  opts: { allowFork?: boolean } = {},
+): Promise<{ linked: true; fromFork?: true; release: { number: number; url: string } } | { linked: false; reason: ShippedInRefusal }> {
   const repo = repoOfPrUrl(attempt.pr_url)
   const fixNumber = prNumberOfAttempt(attempt)
   if (!repo || !fixNumber) return { linked: false, reason: 'unreadable' }
@@ -158,6 +170,7 @@ export async function linkShippedIn(
   if (!pull || !base) return { linked: false, reason: 'unreadable' }
   if (!pull.merged || !pull.mergedAt) return { linked: false, reason: 'not_merged' }
   if (pull.baseRef !== base) return { linked: false, reason: 'not_default_branch' }
+  if (pull.fromFork && !opts.allowFork) return { linked: false, reason: 'fork_needs_owner' }
   if (isRevertTitle(pull.title)) return { linked: false, reason: 'revert' }
   const created = attempt.created_at ? Date.parse(attempt.created_at) : NaN
   if (Number.isFinite(created) && Date.parse(pull.mergedAt) < created) return { linked: false, reason: 'merged_before_fix' }
@@ -166,7 +179,7 @@ export async function linkShippedIn(
   const release = toMerged(pull)
   const { promoted, reason } = await promoteShippedFix(db, attempt, { release, evidence: 'confirmed', overlap: null }, repo)
   if (!promoted) return { linked: false, reason: reason === 'sibling_merged' ? 'sibling_merged' : 'already_merged' }
-  return { linked: true, release: { number: release.number, url: release.url } }
+  return { linked: true, ...(pull.fromFork ? { fromFork: true as const } : {}), release: { number: release.number, url: release.url } }
 }
 
 /** The batch PR a closed fix PR was folded into. */
@@ -193,7 +206,8 @@ export async function findFoldingPr(
     const n = prNumberOfAttempt(attempt)
     if (!repo || !attempt.report_id) return null
     const foldedInto = n ? foldedIntoFromComments((await gh.comments(repo, n)) ?? []) : null
-    const lists = (p: { number: number; body: string | null }) => p.number !== n && (p.number === foldedInto || listsMushiReport(p.body, attempt.report_id))
+    // A fork PR never holds a bug in Fixing as its fold (R11, lead 2026-12-07).
+    const lists = (p: { number: number; body: string | null; fromFork?: boolean }) => p.number !== n && !p.fromFork && (p.number === foldedInto || listsMushiReport(p.body, attempt.report_id))
     const open = (await gh.openPulls(repo)) ?? []
     const hit = open.find(lists)
     if (hit) return { number: hit.number, url: hit.url }
@@ -208,6 +222,39 @@ export async function findFoldingPr(
   } catch (err) {
     log.warn('folded-PR check failed (non-fatal)', { prUrl: attempt.pr_url, err: err instanceof Error ? err.message : String(err) })
     return null
+  }
+}
+
+/**
+ * The batch a report records as its fold merged without proof that it carried the fix (R11, lead
+ * 2026-12-07: a reworked fix waits for a person). Writes folded_into.merged_at, so the bug asks
+ * "Did #N ship this fix?" (bug-state link_shipped) instead of waiting out the 14-day hold. Only while
+ * the report is in Fixing and records this batch; never throws.
+ */
+export async function noteFoldMergedWithoutProof(
+  db: Db,
+  attempt: Pick<FixAttemptMergeRow, 'report_id' | 'project_id'>,
+  batch: { number: number; mergedAt: string | null },
+): Promise<boolean> {
+  try {
+    if (!batch.mergedAt) return false
+    const { data: rep } = await db.from('reports').select('status, custom_metadata').eq('id', attempt.report_id).eq('project_id', attempt.project_id).maybeSingle()
+    const row = rep as { status?: string; custom_metadata?: unknown } | null
+    const fold = foldedIntoOf(row?.custom_metadata)
+    if (!row || row.status !== 'fixing' || !fold || fold.pr_number !== batch.number || fold.merged_at) return false
+    const meta = row.custom_metadata as Record<string, unknown>
+    const { data: done } = await db
+      .from('reports')
+      .update({ custom_metadata: { ...meta, folded_into: { ...(meta.folded_into as Record<string, unknown>), merged_at: batch.mergedAt } } })
+      .eq('id', attempt.report_id)
+      .eq('project_id', attempt.project_id)
+      .eq('status', 'fixing')
+      .select('id')
+      .maybeSingle()
+    return !!done
+  } catch (err) {
+    log.warn('fold merged note failed (non-fatal)', { reportId: attempt.report_id, err: err instanceof Error ? err.message : String(err) })
+    return false
   }
 }
 
@@ -283,7 +330,21 @@ export async function shipCheckClosedFix(
     if (!repo || !n || attempt.merged_at || attempt.shipped_at) return { match: null, promoted: false }
     const pull = opts.pull ?? (await gh.pull(repo, n))
     if (!pull || pull.merged || pull.state !== 'closed') return { match: null, promoted: false }
-    const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays)
+    // The fold the close recorded on the report (closeUnmergedBookkeeping), same repo only. A read error loses only it.
+    const { data: rep } = await db.from('reports').select('custom_metadata').eq('id', attempt.report_id).eq('project_id', attempt.project_id).maybeSingle()
+    const fold = foldedIntoOf((rep as { custom_metadata?: unknown } | null)?.custom_metadata)
+    const recordedFold = fold && repoOfPrUrl(fold.pr_url) === repo ? fold.pr_number : null
+    const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays, recordedFold)
+    // Its recorded batch merged into the default branch after the fix opened, from this repo, and did
+    // not carry it: say so on the report, so a person is asked (R11). One more read, only for a fold.
+    if (!match && !opts.dryRun && recordedFold != null && !fold?.merged_at) {
+      const batch = await gh.pull(repo, recordedFold)
+      const base = batch?.merged && batch.mergedAt && !batch.fromFork ? await gh.defaultBranch(repo) : null
+      const created = Date.parse(pull.createdAt ?? '')
+      if (batch?.mergedAt && base && batch.baseRef === base && !(Number.isFinite(created) && Date.parse(batch.mergedAt) < created)) {
+        await noteFoldMergedWithoutProof(db, attempt, { number: batch.number, mergedAt: batch.mergedAt })
+      }
+    }
     if (!match || opts.dryRun) return { match, promoted: false }
     const { promoted } = await promoteShippedFix(db, attempt, match, repo)
     return { match, promoted }
@@ -410,7 +471,7 @@ export async function shipScanMergedPr(
 ): Promise<number> {
   try {
     const { repo, release } = input
-    if (!release.merged || !release.mergedAt || isRevertTitle(release.title) || input.projectIds.length === 0) return 0
+    if (!release.merged || !release.mergedAt || release.fromFork || isRevertTitle(release.title) || input.projectIds.length === 0) return 0
     const base = input.defaultBranch ?? (await gh.defaultBranch(repo))
     if (!base || release.baseRef !== base) return 0
     const { data, error } = await db
@@ -441,22 +502,29 @@ export async function shipScanMergedPr(
       const ref = prReference(release.title, release.body, n, a.report_id)
       const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
       const confirmed = named.has(a.report_id)
-      if (!carried && ref !== 'listed' && !confirmed) continue
+      if (!carried && ref !== 'listed' && ref !== 'closed' && !confirmed) continue
       if (reads++ >= MAX_FIX_READS || gh.exhausted) break
       const pull = await gh.pull(repo, n)
       if (!pull || pull.merged || pull.state !== 'closed') continue
       const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt, reportId: a.report_id }
       let match = findShippingRelease(fix, [facts], { defaultBranch: base })
-      if (!match && ref === 'listed') {
-        const fixLines = await gh.addedLines(repo, n)
+      // 'closed' reads the lines too, but findShippingRelease ships it only at 90% (content), never as listed.
+      let fixLines: AddedLines | null = null
+      if (!match && (ref === 'listed' || ref === 'closed' || confirmed)) {
+        fixLines = await gh.addedLines(repo, n)
         if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
         match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
       }
+      // Named on purpose (recorded fold, "Mushi report:" line) ships it only with its content: 90% of
+      // its lines, however few. A reworked fix waits for a person (lead, R11 2026-12-07; it shipped
+      // with no content check from SBC #1423, 2026-12-05).
       const created = a.created_at ? Date.parse(a.created_at) : NaN
-      if (!match && confirmed && !(Number.isFinite(created) && Date.parse(release.mergedAt) < created)) {
-        match = { release: toMerged(release), evidence: 'confirmed', overlap: null }
+      if (!match && confirmed && fixLines && facts.addedLines && !(Number.isFinite(created) && Date.parse(release.mergedAt) < created)) {
+        const ov = contentOverlap(fixLines, facts.addedLines)
+        if (ov.total > 0 && ov.ratio >= CONTENT_ONLY_RATIO) match = { release: toMerged(release), evidence: 'confirmed', overlap: ov.ratio }
       }
       if (match && (await promoteShippedFix(db, a, match, repo)).promoted) promoted++
+      else if (!match) await noteFoldMergedWithoutProof(db, a, { number: release.number, mergedAt: release.mergedAt })
     }
     return promoted
   } catch (err) {

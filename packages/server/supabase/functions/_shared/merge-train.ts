@@ -63,6 +63,8 @@ export interface TrainCandidate {
   verdictHead: string | null
   /** A hold on any review of this PR (also an older commit). */
   held: boolean
+  /** Its review's only objection is scope: a person decides (scope-decision.ts). */
+  personDecides?: boolean
   prOpen: boolean
   /** reports.severity of the fix's report. */
   severity: string | null

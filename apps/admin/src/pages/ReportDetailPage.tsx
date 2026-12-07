@@ -77,7 +77,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
 import { ReportFixActions } from '../components/report-detail/ReportFixActions'
-import { ReportShippedIn } from '../components/report-detail/ReportShippedIn'
+import { foldMergedOf, ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
 import { WaitingOnOwnerControl } from '../components/report-detail/WaitingOnOwnerControl'
 import { ReportPdcaStory } from '../components/report-detail/ReportPdcaStory'
@@ -784,7 +784,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
 
       {/* A fix PR closed without merging because its change shipped in another PR (a batch):
           link that PR here, whatever the report's status, then "Shipped in PR #N" (F1). */}
-      <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} />
+      <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} reportId={report.id} foldMerged={foldMergedOf(report)} />
 
       <RegressionChain report={report} className="mb-3" />
 

@@ -133,8 +133,8 @@ export function isClosingAction(action: PipelineAction): boolean {
 const AGENT_OUTCOME_GROUP_IDS: ReadonlySet<string> = new Set(['agent_failed', 'agent_failed_person', 'agent_failed_nothing', 'agent_said_fixed'])
 const AGENT_OUTCOME_HEADING = "Agent couldn't fix"
 
-const VERDICT_STATUS: Record<string, RunStatus> = { merge: 'passed', fix_first: 'slow', hold: 'failed' }
-const VERDICT_LABEL: Record<string, string> = { merge: 'AI review: merge', fix_first: 'AI review: fix first', hold: 'AI review: hold' }
+const VERDICT_STATUS: Record<string, RunStatus> = { merge: 'passed', fix_first: 'slow', hold: 'failed', person_decides: 'slow' }
+const VERDICT_LABEL: Record<string, string> = { merge: 'AI review: merge', fix_first: 'AI review: fix first', hold: 'AI review: hold', person_decides: 'AI review: a person decides' }
 
 /** Where the person fixes what blocks an action, when it is a setting. */
 /** A group's signal as a RunStatus, for the per-app header counts. */

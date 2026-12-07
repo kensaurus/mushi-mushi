@@ -95,6 +95,10 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // so api-more keeps more than 20 KB of upload headroom.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
   { file: 'fix-ask', register: 'registerFixAskRoutes', count: 2 },
+  // Release 16: who writes an app's fixes (GET and PUT, one path) and Who pays (#1417), beside the
+  // dialogs that use them, so api-more keeps more than 20 KB of upload headroom.
+  { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
+  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
 ]
 
 /**
@@ -158,11 +162,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'community', register: 'registerCommunityRoutes', count: 5 },
   // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
-  // Release 9 (user-walk 2026-12-06): who writes an app's fixes (GET and PUT, one path); the public
-  // JSON schemas, moved from api to keep its upload budget.
-  { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
-  // #1417: the Cursor accounts a fix dialog may offer.
-  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
+  // Release 9: the public JSON schemas, moved from api to keep its upload budget. Which Cursor accounts
+  // take turns stays here beside settings-research's key guards.
   { file: 'cursor-turns', register: 'registerCursorTurnsRoutes', count: 1 },
   { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
   // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.

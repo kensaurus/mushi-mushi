@@ -3,7 +3,7 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/cursor-payers.ts
  * PURPOSE: What a fix dialog needs for "Who pays" (#1417), in one read when it
- *          opens. A console session only. Served by api-more.
+ *          opens. A console session only. Served by api-loop since release 16 (api-more budget).
  *
  *   GET /v1/admin/projects/:id/cursor-payers?agent=project|cursor_cloud&targetRepoId=
  *
@@ -68,6 +68,9 @@ export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, d
       : pick?.source === 'env' ? "This server's Cursor key pays. There is no other account to choose."
       : all.length ? `No Cursor account can pay for this fix. ${all.map((a) => `${a.label}: ${a.problem}`).join(' ')}`
       : 'No Cursor account is saved for this app.'
-    return c.json({ ok: true, data: { cursor: true, accounts, auto: !!pick, note } })
+    // Who "Mushi picks" would bill now (user-walk 2026-12-07): the same pick the worker makes, by its listed name.
+    const pickId = pick?.keyId ?? (pick?.source === 'legacy' ? INTEGRATIONS : null)
+    const picked = pickId ? accounts.find((a) => a.id === pickId) ?? null : null
+    return c.json({ ok: true, data: { cursor: true, accounts, auto: !!pick, note, pick: picked, model } })
   })
 }

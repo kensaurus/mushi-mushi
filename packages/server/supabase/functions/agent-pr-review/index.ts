@@ -913,6 +913,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   const normalized: NormalizedReview = normalizeReview(result.object, {
     ciFailed: ci.failed,
     diffTruncated: diff.truncated,
+    changedFiles: listed.files.map((f) => f.filename),
     sourceOmitted: diff.sourceOmitted.length > 0,
     fileListIncomplete: diff.fileListIncomplete,
     ...(members.length && attempt.report_id ? { memberReportIds: [attempt.report_id, ...members.map((m) => m.id)] } : {}),
@@ -999,7 +1000,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     const queued = await enqueueReviewFollowup(
       db,
       {
-        review: { id: row.id, fix_attempt_id: row.fix_attempt_id, project_id: attempt.project_id, report_id: attempt.report_id, status: 'completed', verdict: 'fix_first', head_sha: details.headSha },
+        review: { id: row.id, fix_attempt_id: row.fix_attempt_id, project_id: attempt.project_id, report_id: attempt.report_id, status: 'completed', verdict: 'fix_first', head_sha: details.headSha, needs_human_decision: review.needs_human_decision },
         attempt,
         requireEnabled: true,
       },

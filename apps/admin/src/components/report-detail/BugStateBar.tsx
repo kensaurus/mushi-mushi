@@ -238,6 +238,13 @@ function MainAction({
           {action.label}
         </Btn>
       )
+    case 'link_shipped':
+      // The batch merged without this fix's lines (R11): the "Shipped in PR #" form (ReportShippedIn).
+      return (
+        <Btn {...common} intent="triage" onClick={() => jumpTo('report-shipped-in')}>
+          {action.label}
+        </Btn>
+      )
     case 'promote':
       return onPromote ? (
         <Btn {...common} intent="triage" loading={promoteBusy} onClick={onPromote}>

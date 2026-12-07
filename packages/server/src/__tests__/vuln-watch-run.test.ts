@@ -406,6 +406,75 @@ describe('runVulnWatch', () => {
   })
 })
 
+// R11 (lead, 2026-12-07; flag scan_closes_advisory): the scan closes a known-hole report only on
+// positive evidence (the package read again, past the fix, no match), reopens it when the hole
+// comes back, and never closes on a partial read or a package that vanished.
+describe('the scan closes and reopens known-hole reports', () => {
+  const on = { scanCloses: async () => true }
+  const lodashReport = (db: FakeDb) => db.table('reports').find((r) => r.component === 'lodash')!
+  const phpReport = (db: FakeDb) => db.table('reports').find((r) => r.component === 'PHP')!
+  const withoutLodash = (): Record<string, string> => {
+    const files = repoFiles()
+    const lock = JSON.parse(files['package-lock.json'])
+    delete lock.packages['node_modules/lodash']
+    delete lock.packages[''].dependencies
+    return { ...files, 'package.json': JSON.stringify({ name: 'app', devDependencies: { minimist: '^1.2.5' } }), 'package-lock.json': JSON.stringify(lock) }
+  }
+
+  it('an upgrade past the fix closes the report as fixed outside Mushi, naming the run', async () => {
+    const db = seed()
+    await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles(), on))
+    const out = await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles('4.17.21'), on))
+    expect(lodashReport(db)).toMatchObject({ status: 'fixed', closed_via: 'automatic', fixed_at: NOW.toISOString() })
+    expect((lodashReport(db).custom_metadata as Record<string, unknown>).scan_close).toEqual({
+      run_id: out.runId, commit_sha: SHA, at: NOW.toISOString(), by: 'vuln-watch',
+      label: 'Fixed outside Mushi (version now lodash 4.17.21)', versions: [{ name: 'lodash', version: '4.17.21' }],
+    })
+    // Its runtime hole is still there; runtime pins are a person's call anyway.
+    expect(phpReport(db).status).toBe('classified')
+    expect(db.table('usage_events' as never) ?? []).toHaveLength(0)
+  })
+
+  it('with the flag off, nothing closes', async () => {
+    const db = seed()
+    await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles(), { scanCloses: async () => false }))
+    await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles('4.17.21'), { scanCloses: async () => false }))
+    expect(lodashReport(db).status).toBe('classified')
+  })
+
+  it('a package that vanished, or a lockfile that would not parse, closes nothing', async () => {
+    const gone = seed()
+    await watch.runVulnWatch(gone as never, P, deps(freshCalls(), repoFiles(), on))
+    await watch.runVulnWatch(gone as never, P, deps(freshCalls(), withoutLodash(), on))
+    expect(gone.table('dependency_vulns').find((r) => r.package_name === 'lodash')?.status).toBe('fixed')
+    expect(lodashReport(gone).status).toBe('classified')
+
+    const partial = seed()
+    await watch.runVulnWatch(partial as never, P, deps(freshCalls(), repoFiles(), on))
+    await watch.runVulnWatch(partial as never, P, deps(freshCalls(), { ...repoFiles('4.17.21'), 'web/package-lock.json': '{ not json' }, on))
+    expect(lodashReport(partial).status).toBe('classified')
+  })
+
+  it('a hole that comes back reopens the report the scan closed, and says which', async () => {
+    const db = seed()
+    await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles(), on))
+    await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles('4.17.21'), on))
+    expect(lodashReport(db).status).toBe('fixed')
+    const out = await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles('4.17.15'), on))
+    expect(lodashReport(db)).toMatchObject({ status: 'reopened', closed_via: null })
+    expect((lodashReport(db).custom_metadata as Record<string, unknown>).scan_reopen).toMatchObject({ run_id: out.runId, advisories: ['GHSA-35jh-r3h4-6jhm'] })
+    expect(db.table('reports')).toHaveLength(2)
+  })
+
+  it('a report a person closed is never reopened by the scan', async () => {
+    const db = seed()
+    await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles(), on))
+    lodashReport(db).status = 'fixed'
+    await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles(), on))
+    expect(lodashReport(db).status).toBe('fixed')
+  })
+})
+
 describe('vulnerability routes', () => {
   function app(db: FakeDb, role: string | null = 'owner') {
     const invoked: string[] = []

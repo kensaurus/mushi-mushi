@@ -1,6 +1,31 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-shipped-fixes-need-their-lines",
+      "date": "2026-12-07",
+      "title": "A fix counts as shipped only when its change is in the merged PR",
+      "summary": "When you fold fix PRs into one batch PR, Mushi now marks a fix shipped only if the batch carries the fix's commit or its lines. A fix you rewrote while folding asks you instead. A pull request from a fork never ships a fix on its own, and the AI review leaves scope creep to you.",
+      "upgrade": {
+        "change": "Four changes. (1) A batch PR that names a fix (a \"Mushi report:\" line, a recorded fold, or \"Closes #N\") ships it only when it carries the fix's head commit or its lines; before, naming it was enough. (2) A pull request from a fork never ships a fix or keeps a bug in Fixing by itself. (3) When a batch merged without a folded fix's lines, the bug says Needs you: \"Did #N ship this fix?\", instead of waiting 14 days in Fixing. (4) When the only objection in the AI review is that the PR also changes files beyond the bug, it says \"a person decides\" and names those files; Decide for me and the merge queue never merge it for you.",
+        "default": "safer",
+        "turnOff": "To record a rewritten or forked fix as shipped, open the bug and answer \"Did #N ship this fix?\", or use the Shipped in PR # form on the bug page (an owner or admin can vouch for a fork PR). To accept scope creep, merge the PR yourself after reading the files it names."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A batch that rewrote a fix no longer marks it shipped by its name alone."
+        },
+        {
+          "tone": "fix",
+          "text": "A pull request from a fork never ships a fix automatically."
+        },
+        {
+          "tone": "feature",
+          "text": "Needs you asks \"Did #N ship this fix?\" when a batch merged without its lines, with It didn't ship beside the Shipped in form."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-fine-tune-operators-only",
       "date": "2026-12-07",
       "title": "Starting a fine-tune is for platform operators only, for now",

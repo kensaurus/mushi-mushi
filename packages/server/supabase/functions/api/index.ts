@@ -1071,8 +1071,10 @@ registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
 // needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9), served by api-more.
 forwardToApiMore(['/v1/admin/needs-you/counts']);
-// fix-agent.ts: who writes an app's fixes (user-walk, r9), served by api-more.
-forwardToApiMore(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers', '/v1/admin/projects/:id/cursor-turns']);
+// fix-agent.ts (who writes an app's fixes, r9) and Who pays: api-loop since release 16 (api-more upload budget).
+forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
+// cursor-turns.ts (which accounts take turns) stays on api-more beside settings-research's key guards.
+forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);

@@ -59,10 +59,8 @@ import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budg
 import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
 import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
-import { registerGrowthRoutes } from '../api/routes/growth.ts'
-import { registerFixAgentRoutes } from '../api/routes/fix-agent.ts'
-import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
 import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
+import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
@@ -148,19 +146,18 @@ registerBackendRoutes(app)
 registerA2ATaskRoutes(app)
 // Release 9, api upload budget: the growth funnel (admin, rarely called).
 registerGrowthRoutes(app)
-// Who writes an app's fixes (user-walk 2026-12-06, release 9): the console's choice.
-registerFixAgentRoutes(app)
-// "Who pays" on the fix dialogs (#1417).
-registerCursorPayerRoutes(app)
-registerCursorTurnsRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
+// Which Cursor accounts take turns (cursor-turns); it shares settings-research's key guards, already here.
+registerCursorTurnsRoutes(app)
 registerSchemaRoutes(app)
 // The codebase digest, moved from api for its upload budget (release 15).
 registerRepoDigestRoutes(app)
 
-// Fix together and Start over moved to api-loop in release 15. The release 14 `api` still sends them
-// here: while a deploy runs (api goes last) and after a rollback of api alone. Remove after release 15.
-for (const path of ['/v1/admin/projects/:id/fixes/together', '/v1/admin/projects/:id/fixes/redo']) {
+// Who writes the fixes and Who pays (fix-agent, cursor-payers) moved to api-loop in release
+// 16 for this function's upload budget. The release 15 `api` still sends them here: while a deploy runs
+// (api goes last) and after a rollback of api alone. Remove after release 16. (Release 15's pass-through
+// for Fix together and Start over is gone: release 15's api sends those to api-loop itself.)
+for (const path of ['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',

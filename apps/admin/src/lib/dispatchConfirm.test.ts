@@ -26,6 +26,14 @@ describe('featureRequestDispatchBlock (console mirror of the server gate)', () =
 })
 
 describe('dispatchConfirmBody', () => {
+  // user-walk 2026-12-07: a Cursor run uses Cursor credit, not the LLM budget, and the model is named.
+  it('on Cursor, says whose credit pays and which model runs', () => {
+    const body = dispatchConfirmBody({ repoUrl: 'https://github.com/acme/shop', baseBranch: 'main', cursor: { model: 'grok-4.7?reasoning_effort=xhigh' } })
+    expect(body).toMatch(/^Cursor reads the code, drafts a change with the credit of the account below, and opens a draft PR on acme\/shop against the main branch\./)
+    expect(body).toContain('It runs Grok 4.7')
+    expect(body).not.toContain('LLM budget')
+    expect(dispatchConfirmBody({ repoUrl: null, baseBranch: null, cursor: { model: null } })).not.toContain('It runs')
+  })
   it('names the target repo, the base branch and the draft PR', () => {
     const body = dispatchConfirmBody({
       repoUrl: 'https://github.com/kensaurus/mushi-mushi',

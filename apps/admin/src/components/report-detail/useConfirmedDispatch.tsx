@@ -89,11 +89,10 @@ export function useConfirmedDispatch(input: {
   const dialog = open ? (
     <ConfirmDialog
       title="Start a fix for this report?"
-      body={dispatchConfirmBody(
-        target
-          ? { repoUrl: target.repo_url, baseBranch: target.default_branch }
-          : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch },
-      )}
+      body={dispatchConfirmBody({
+        ...(target ? { repoUrl: target.repo_url, baseBranch: target.default_branch } : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch }),
+        cursor: who.state === 'choose' ? { model: who.model } : null,
+      })}
       confirmLabel="Start a fix"
       confirmDisabled={!who.ready || instructions.trim().length > AGENT_WORDS_MAX}
       onCancel={() => setOpen(false)}

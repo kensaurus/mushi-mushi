@@ -1002,6 +1002,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       if (!Number.isSafeInteger(shippedIn) || shippedIn <= 0) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'shippedIn must be a PR number' } }, 400);
       if (c.get('authMethod') !== 'jwt' || access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
     }
+    // A contributor's fork PR: only an owner or admin may vouch that it shipped the fix (R11, lead 2026-12-07).
+    const allowFork = access.role === 'owner' || access.role === 'admin';
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const internalSecret =
@@ -1017,7 +1019,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           Authorization: `Bearer ${internalSecret}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ fix_attempt_id: fixId, ...(shippedIn !== null ? { shipped_in: shippedIn } : {}) }),
+        body: JSON.stringify({ fix_attempt_id: fixId, ...(shippedIn !== null ? { shipped_in: shippedIn, allow_fork: allowFork } : {}) }),
         signal: AbortSignal.timeout(shippedIn !== null ? 25_000 : 15_000),
       });
       const body = await res.json().catch(() => ({}));
@@ -1042,7 +1044,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
 
       const shipped = body?.data?.shipped ?? null;
       if (shipped?.linked) {
-        await logAudit(db, attempt.project_id, userId, 'fix.merge', 'fix_attempt', fixId, { shippedIn: shippedIn, evidence: 'confirmed' });
+        await logAudit(db, attempt.project_id, userId, 'fix.merge', 'fix_attempt', fixId, { shippedIn: shippedIn, evidence: 'confirmed', fromFork: shipped.fromFork === true, role: access.role });
       }
       return c.json({ ok: true, data: { ...(refreshed ?? body?.data ?? {}), ...(shippedIn !== null ? { shipped } : {}) } });
     } catch (err) {
