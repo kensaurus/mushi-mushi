@@ -299,7 +299,7 @@ export interface UxScorecardData {
   rows: UxScorecardRow[]
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
   /** budgetLeft: the check's AI budget ran out before this screen; "Score the rest" sends its facts and shots. */
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; budgetLeft?: boolean; facts?: unknown; shots?: string[] }>
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; notReached?: boolean; deepLink?: string | null; budgetLeft?: boolean; facts?: unknown; shots?: string[] }>
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string
@@ -509,6 +509,20 @@ export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<
 
 /** The page note a phone screen closes with when its capture did not check it (the server's UX_NOT_CHECKED_NOTE). */
 const NOT_CHECKED_NOTE = 'Not checked: '
+
+/**
+ * The deep link a missed screen shows, or '' when it did not reach and the link was not stored.
+ * Null when this page is not that case.
+ */
+export function notReachedLink(page: { notReached?: boolean; deepLink?: string | null; note?: string | null } | null | undefined): string | null {
+  if (!page?.notReached) return null
+  const link = page.deepLink?.trim()
+  if (link) return link
+  const note = page.note?.trim() ?? ''
+  const prefix = "Didn't reach this screen: "
+  if (note.startsWith(prefix)) return note.slice(prefix.length).trim()
+  return ''
+}
 
 /** Why a phone screen was not checked, from its page note ("The app showed Launch screen instead. …"), or a plain fallback. */
 export function notCheckedReason(note: string | null | undefined): string {

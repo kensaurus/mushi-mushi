@@ -312,6 +312,7 @@ export function screenSection(key: string): string {
 
 /** "practice" → "Practice", "home" → "Home". */
 export function sectionLabel(section: string): string {
+  if (section === 'not-reached') return "Didn't reach"
   if (section === PAGES_SECTION) return 'Pages'
   const s = section.replace(/[-_]+/g, ' ')
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -326,9 +327,11 @@ const PAGES_SECTION = 'pages'
  * screen share one "Pages" row, Home first. A glot walk had 37 routes in 35
  * sections and the map became one endless column (live test 2026-11-30).
  */
-export function groupScreens<T extends { key: string }>(items: readonly T[]): Array<{ section: string; items: T[] }> {
+export function groupScreens<T extends { key: string; group?: string }>(items: readonly T[]): Array<{ section: string; items: T[] }> {
+  const missed = items.filter((it) => it.group === 'not-reached')
+  const rest = items.filter((it) => it.group !== 'not-reached')
   const groups = new Map<string, T[]>()
-  for (const it of items) {
+  for (const it of rest) {
     const s = screenSection(it.key)
     groups.set(s, [...(groups.get(s) ?? []), it])
   }
@@ -336,6 +339,7 @@ export function groupScreens<T extends { key: string }>(items: readonly T[]): Ar
   const singles = [...groups.entries()].filter(([, list]) => list.length === 1).map(([section, list]) => ({ section, item: list[0]! }))
   singles.sort((x, y) => (x.section === 'home' ? -1 : y.section === 'home' ? 1 : 0))
   const out = singles.length ? [{ section: PAGES_SECTION, items: singles.map((x) => x.item) }, ...multi] : multi
+  if (missed.length) out.push({ section: 'not-reached', items: missed })
   return out
 }
 

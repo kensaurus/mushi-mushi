@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crc32, groupScreens, pageKeyOf, readBuild, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, zipName, zipStore } from './screens'
+import { crc32, groupScreens, pageKeyOf, readBuild, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, sectionLabel, zipName, zipStore } from './screens'
 
 /** A minimal PNG header (signature + IHDR) of the given size, padded with `fill`. */
 function png(width: number, height: number, fill = 0): Uint8Array {
@@ -129,6 +129,17 @@ describe('the screens map', () => {
     expect(g[0]!.items.map((i) => i.key)).toEqual(['/', '/chat'])
     expect(g[1]!.items).toHaveLength(2)
     expect(screenSection('/culture/wai-greeting')).toBe('culture')
+  })
+
+  it('groups screens the capture did not reach into one row, even a single one', () => {
+    const g = groupScreens([
+      { key: '/' },
+      { key: '/changelog', group: 'not-reached' },
+      { key: '/open', group: 'not-reached' },
+    ])
+    expect(g.map((x) => x.section)).toEqual(['pages', 'not-reached'])
+    expect(g.at(-1)!.items.map((i) => i.key)).toEqual(['/changelog', '/open'])
+    expect(sectionLabel('not-reached')).toBe("Didn't reach")
   })
 
   it('gives each screen a file name a zip can hold', () => {

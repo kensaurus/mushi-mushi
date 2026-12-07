@@ -29,6 +29,11 @@ describe("a screen's line under its picture", () => {
     expect(tileStatus({ row: null, notLoaded: true }, null, none)).toBe('Did not finish loading')
     expect(tileStatus({ row }, 'Launch screen', none)).toBe('Same as Launch screen')
   })
+
+  it('says a capture that landed on another screen did not reach this one, and names the link', () => {
+    expect(tileStatus({ row, notReached: '/changelog' }, null, { serious: 2, other: 1 })).toBe("Didn't reach this screen · /changelog")
+    expect(tileStatus({ row: null, notReached: '' }, null, none)).toBe("Didn't reach this screen")
+  })
 })
 
 // ADR 0078: a desktop capture forced into a 9:16 box showed a thin slice of the page.
