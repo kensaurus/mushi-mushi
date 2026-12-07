@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   background: [] as string[],
   captures: [] as string[],
   pipelineFails: false,
+  userId: 'u1',
 }))
 
 const fakeLog = vi.hoisted(() => {
@@ -96,7 +97,7 @@ class FakeApp {
   async call(method: string, path: string): Promise<Res> {
     const route = this.routes.find((r) => r.method === method && r.path === path)
     if (!route) throw new Error(`no route ${method} ${path}`)
-    const vars: Record<string, unknown> = { userId: 'u1' }
+    const vars: Record<string, unknown> = { userId: state.userId }
     const headers: Record<string, string> = {}
     const c = {
       header: (k: string, v: string) => { headers[k] = v },
@@ -171,6 +172,8 @@ function setup(opts: {
     from: () => ({ createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://x.supabase.co/sign/${path}?token=t` }, error: null }) }),
   }
   state.db = db
+  // Each setup is a fresh worker: nothing kept from an earlier setup in the same test (the /home memo).
+  ;(globalThis as { __mushiTtlCaches?: Set<{ clear(): void }> }).__mushiTtlCaches?.forEach((c) => c.clear())
   state.accessible = [P]
   state.roles = {}
   state.params = { id: P }
@@ -179,6 +182,7 @@ function setup(opts: {
   state.captures = []
   state.pipelineFails = false
   state.firecrawl = null
+  state.userId = 'u1'
   const app = new FakeApp()
   routes.registerProjectHomeRoutes(app as never, {
     now: () => NOW,
@@ -390,6 +394,9 @@ describe('GET /v1/admin/projects/:id/home', () => {
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(state.background).toEqual([])
     state.firecrawl = { key: 'fc-own', source: 'byok' }
+    // Saving the Firecrawl key is a console write: it drops the worker's kept Home answers (MB-089).
+    const { consoleWriteHappened } = await import('../../supabase/functions/_shared/console-write-hooks.ts')
+    consoleWriteHappened()
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(state.background).toEqual(['home-thumbnail-auto'])
   })
@@ -541,5 +548,62 @@ describe('GET /v1/admin/projects/:id/home: starting point', () => {
     const res = await app.call('GET', '/v1/admin/projects/:id/home')
     expect(res.status).toBe(200)
     expect(res.body.data!.firstSteps).toBeNull()
+  })
+})
+
+// MB-089: one Home answer per (user, app, query) is kept 10 s on the worker; access is checked on
+// every call; another user never gets it; a console write on the worker drops it.
+describe('GET /home: the 10 s memo', () => {
+  const reads = (db: FakeDb) => vi.spyOn(db, 'from')
+
+  it('a second call inside 10 s reads nothing; after 10 s it reads again', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-07T02:00:00Z'))
+    try {
+      const { app, db } = setup()
+      const from = reads(db)
+      const first = await app.call('GET', '/v1/admin/projects/:id/home')
+      expect(first.status).toBe(200)
+      const afterFirst = from.mock.calls.length
+      expect(afterFirst).toBeGreaterThan(5)
+      vi.setSystemTime(new Date('2026-12-07T02:00:09Z'))
+      const second = await app.call('GET', '/v1/admin/projects/:id/home')
+      expect(second.body).toEqual(first.body)
+      // Only the access check's own project row is read again (projectFor runs on every call).
+      expect(from.mock.calls.length).toBe(afterFirst + 1)
+      vi.setSystemTime(new Date('2026-12-07T02:00:10Z'))
+      await app.call('GET', '/v1/admin/projects/:id/home')
+      expect(from.mock.calls.length).toBeGreaterThan(afterFirst)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('another user is never served the answer kept for the first', async () => {
+    const { app, db } = setup()
+    const from = reads(db)
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    const afterFirst = from.mock.calls.length
+    state.userId = 'u2'
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(from.mock.calls.length).toBeGreaterThan(afterFirst)
+  })
+
+  it('access is checked on every call: a member removed inside 10 s gets 404, not the kept answer', async () => {
+    const { app } = setup()
+    expect((await app.call('GET', '/v1/admin/projects/:id/home')).status).toBe(200)
+    state.accessible = []
+    expect((await app.call('GET', '/v1/admin/projects/:id/home')).status).toBe(404)
+  })
+
+  it('a console write on the worker drops the kept answer', async () => {
+    const { consoleWriteHappened } = await import('../../supabase/functions/_shared/console-write-hooks.ts')
+    const { app, db } = setup()
+    const from = reads(db)
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    const afterFirst = from.mock.calls.length
+    consoleWriteHappened()
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(from.mock.calls.length).toBeGreaterThan(afterFirst)
   })
 })

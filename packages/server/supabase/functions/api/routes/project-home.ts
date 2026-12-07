@@ -106,6 +106,8 @@ import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { openBugsQuery } from '../../_shared/open-bugs.ts'
+import { createTtlCache } from '../../_shared/ttl-cache.ts'
+import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 
 const hlog = log.child('project-home')
 
@@ -118,6 +120,26 @@ const DAY = 24 * HOUR
 const SECTION_MS = 12_000
 /** A Home call slower than this logs which section held it up. */
 const SLOW_HOME_MS = 3000
+
+/**
+ * One Home answer per (user, role, app, query), kept 10 s on this worker (MB-089). Home is ~40 reads;
+ * Realtime reloads it every 5-15 s while a pipeline writes and a second tab asks the same. GET
+ * only, never shared across users (the answer depends on the role). Access is still checked on
+ * every call (projectFor). A console write on this worker drops every kept answer
+ * (console-write-hooks.ts); another worker's answer is at most 10 s old.
+ */
+const HOME_MEMO_MS = 10_000
+const homeMemo = createTtlCache<unknown>(HOME_MEMO_MS, 500)
+onConsoleWrite(() => homeMemo.clear())
+
+/** The query string of a Home call (its part of the memo key); empty when there is none. */
+function homeQuery(url: string | undefined): string {
+  try {
+    return url ? new URL(url).search : ''
+  } catch {
+    return ''
+  }
+}
 const PAGE_VIEW_SAMPLE = 5000
 /**
  * Rows read for one week-row sparkline. At or above it the series is left
@@ -864,9 +886,17 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     const db = getServiceClient()
     const p = await projectFor(c, db)
     if ('response' in p) return p.response
+    // The role is part of the key: a lowered role never sees the answer kept for the higher one.
+    const memoKey = `${c.get('userId') as string}:${p.role}:${p.project.id}:${homeQuery(c.req.url)}`
+    const kept = homeMemo.get(memoKey)
+    if (kept) {
+      c.header('Server-Timing', 'memo;dur=0')
+      return c.json({ ok: true, data: kept.value })
+    }
     const timings: Record<string, number> = {}
     const started = performance.now()
     const data = await readProjectHome(db, p.project, deps, c.get('userId') as string, timings, p.role, parseGoal(c.req.query('goal')))
+    homeMemo.set(memoKey, data)
     const total = Math.round(performance.now() - started)
     // Which section held Home up: DevTools shows Server-Timing on the request.
     c.header('Server-Timing', [...Object.entries(timings).map(([name, ms]) => `${name};dur=${ms}`), `total;dur=${total}`].join(', '))

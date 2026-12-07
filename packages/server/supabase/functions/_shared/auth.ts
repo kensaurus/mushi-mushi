@@ -16,7 +16,7 @@ import { mfaDenial } from './mfa-policy.ts'
 import { requestBucketDenial } from './request-bucket-gate.ts'
 import { noteRevokedKeyUse } from './revoked-key.ts'
 import { isWriteMethod, runForRequestMethod } from './request-write-scope.ts'
-import { forgetAccessibleProjects } from './accessible-projects-cache.ts'
+import { consoleWriteHappened } from './console-write-hooks.ts'
 
 export interface ProjectContext {
   projectId: string
@@ -1008,13 +1008,13 @@ export async function jwtAuth(c: Context, next: Next) {
   }
 
   // A changing request checks project access afresh (request-write-scope.ts). A console
-  // write can add or remove projects and members, so this worker forgets the access answers
-  // it kept for reads (accessible-projects-cache.ts); other workers follow within 30 s.
+  // write can add or remove projects and members, so this worker forgets what it kept for
+  // reads (console-write-hooks.ts); other workers follow within their TTL.
   if (!isWriteMethod(c.req.method)) return next()
   try {
     await runForRequestMethod(c.req.method, () => next())
   } finally {
-    forgetAccessibleProjects()
+    consoleWriteHappened()
   }
 }
 

@@ -11,7 +11,7 @@
  * Writes never use it: a changing request (request-write-scope.ts) reads afresh,
  * so a removed member or a lowered role takes effect on writes at once. A fresh
  * read also replaces the kept answer. A console write on this worker forgets
- * every kept answer (auth.ts jwtAuth), so a project created, an invitation
+ * every kept answer (auth.ts jwtAuth, console-write-hooks.ts), so a project created, an invitation
  * accepted or a member removed shows on this worker's next read; another worker
  * follows within the TTL. Only complete answers are kept: a lenient read that
  * failed part-way is never cached.
@@ -20,10 +20,12 @@
  */
 
 import { createTtlCache } from './ttl-cache.ts'
+import { onConsoleWrite } from './console-write-hooks.ts'
 
 export const ACCESSIBLE_PROJECTS_CACHE_MS = 30_000
 
 const cache = createTtlCache<readonly string[]>(ACCESSIBLE_PROJECTS_CACHE_MS, 2_000)
+onConsoleWrite(() => cache.clear())
 
 /** A kept answer for `userId`, or null. Callers must not use it inside a write request. */
 export function keptAccessibleProjects(userId: string, now?: number): string[] | null {
