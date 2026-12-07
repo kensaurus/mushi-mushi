@@ -16,8 +16,8 @@ import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const ALLOWED: Record<string, string> = {
-  report_comments: 'Team notes on a report. Policies tie each row to its author and their project; nothing else reads it as a decision.',
-  report_presence: 'Who is looking at a report now. Short-lived, own row only, shown to the same team.',
+  report_comments: 'Team notes on a report. Policies tie each row to its author, a project they are on, and the report\'s own project (20261212300200).',
+  report_presence: 'Who is looking at a report now. Short-lived, own row only, on the report\'s own project, shown to the same team.',
 }
 
 const MIGRATIONS = resolve(__dirname, '../../supabase/migrations')
