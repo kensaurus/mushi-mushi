@@ -36,6 +36,10 @@ export function B() { return <details open={true}><summary>s</summary><AcceptFor
   assert.deepEqual(scanFile(src).map((x) => x.holds), [['form', 'input']])
 })
 
+test('a CodeBlock opened by default is open code', () => {
+  assert.deepEqual(scanFile('export function D() { return <CodeBlock title="View SQL" code={sql} defaultOpen /> }').map((x) => x.holds), [['CodeBlock']])
+})
+
 test('leaves closed, explicitly closed and controlled-closed disclosures alone', () => {
   const src = `
 export function C() {

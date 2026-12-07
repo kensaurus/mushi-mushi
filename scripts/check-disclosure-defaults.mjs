@@ -26,6 +26,10 @@ export const KNOWN = new Map([
   ['apps/admin/src/components/pipeline/WhoPaysSection.tsx', { count: 1, reason: 'opens only while its own form has unsaved changes; closed on load' }],
   // Integrations is a setup page; when the Slack app install is unavailable, this webhook form is the only way in.
   ['apps/admin/src/components/integrations/SlackIntegrationCard.tsx', { count: 1, reason: 'the only setup path when the Slack app install is unavailable, on a setup page' }],
+  // Rendered bare only after the fix row's own "Agent log" toggle asked for the log.
+  ['apps/admin/src/components/fixes/ProposedFix.tsx', { count: 1, reason: 'bare body shows after the fix row "Agent log" toggle; the person asked for it' }],
+  // Query is a workspace page: the SQL is the person's own query, and code is the job there.
+  ['apps/admin/src/pages/QueryPage.tsx', { count: 1, reason: 'workspace page: a raw query shows its own SQL' }],
 ])
 
 const OPEN_DETAILS = /(^|\s)open(\s*=\s*\{(?!\s*false\s*\})[^}]*\}|\s*=\s*["'][^"']*["']|(?=[\s/]|$))/
@@ -53,6 +57,7 @@ export function scanFile(src) {
   ]
   for (const e of candidates) {
     const holds = [...usesTags(e.inner, [...CONTROL_TAGS, ...CODE_TAGS], locals)]
+    if (e.tag === 'CodeBlock') holds.push('CodeBlock')
     if (holds.length) out.push({ line: lineAt(src, e.start), tag: e.tag, holds: holds.sort() })
   }
   return out.sort((a, b) => a.line - b.line)
