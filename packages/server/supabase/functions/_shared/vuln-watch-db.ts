@@ -21,7 +21,8 @@ import { fetchOsvVuln, fixedVersionFor, normalizeAdvisory, queryOsvBatch, type A
 import { fetchEpss, fetchKev, fetchReleaseLines, type ReleaseLine } from './vuln-feeds.ts'
 import { detectRuntimes, FLOOR_PINS, isRuntimeFile, type Runtime, type RuntimePin } from './runtime-detect.ts'
 import { matchRuntimeAdvisory, mergeRuntimeAdvisories, RUNTIME_OSV_PACKAGE, runtimeAdvisoryFromRow, type RuntimeAdvisory } from './runtime-advisories.ts'
-import { endOfLifePins, groupMatches, radarResults, reportForGroup, severityFor, type ScanOutcome, type VulnGroup, type VulnMatch } from './vuln-watch.ts'
+import { advisoryReportClose, endOfLifePins, groupMatches, radarResults, reportForGroup, scanFixedLabel, severityFor, type AdvisoryRowFacts, type ScanOutcome, type ScanReadFacts, type VulnGroup, type VulnMatch } from './vuln-watch.ts'
+import { releaseFlagOn } from './rollout.ts'
 import { RADAR_VULN_GATE, recordRun, type RadarRunSummary } from './radar/run.ts'
 import { runNativeConfigCheck, type NativeConfigRunSummary } from './native-config-db.ts'
 import type { PluginFacts } from './native-config/plugin-facts.ts'
@@ -112,6 +113,8 @@ export interface VulnWatchDeps {
    * lockfiles. `false` turns it off (tests of the vulnerability path alone).
    */
   nativeConfig?: false | { factsCache?: Map<string, PluginFacts | null> }
+  /** May this run close and reopen known-hole reports (flag scan_closes_advisory)? Tests answer directly. */
+  scanCloses?: (db: Db, projectId: string) => Promise<boolean>
 }
 
 export interface RunLease {
@@ -497,9 +500,14 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
   // Parse: coordinates only from here on.
   const installed: Installed[] = []
   const readSources = new Set<string>()
+  // A lockfile that would not parse: this run did not read the whole repo, so it closes no report.
+  let unparsed = 0
   for (const l of read.lockfiles) {
     const parsed = parseLockfile(l.path, l.text, read.manifests)
-    if (!parsed) continue
+    if (!parsed) {
+      unparsed++
+      continue
+    }
     for (const w of parsed.warnings.slice(0, 3)) warnings.push(`${l.path}: ${w}`)
     readSources.add(l.path)
     outcome.lockfiles.push(l.path)
@@ -706,6 +714,22 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
     })
   }
 
+  // What this run read, for closing known-hole reports below. Taken before filing, whose daily cap
+  // adds a warning that says nothing about how much of the repo was read.
+  const versionsIn = new Map<string, string[]>()
+  for (const p of installed) {
+    const key = `${p.sourcePath}\u0000${p.ecosystem}\u0000${p.name}`
+    const list = versionsIn.get(key) ?? []
+    if (!list.includes(p.version)) list.push(p.version)
+    versionsIn.set(key, list)
+  }
+  const readFacts: ScanReadFacts = {
+    complete: osvAnswered && outcome.runtimeError == null && treePaths != null && unparsed === 0 && warnings.length === 0,
+    readSources,
+    versionsIn,
+    matched: seen,
+  }
+
   // File reports (ADR 0038 decision 4), one per group, capped per app per day.
   let filed = 0
   let capped = 0
@@ -805,6 +829,91 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
     filed,
     capped,
   })
-  vlog.info('vuln-watch run', { projectId, lockfiles: outcome.lockfiles.length, packages: installed.length, matches: matches.length, filed, capped })
+  // After the run is recorded, so a close or reopen names it (R11, flag scan_closes_advisory). Never throws.
+  let settled = { closed: 0, reopened: 0 }
+  if (await (deps.scanCloses ?? ((d, p) => releaseFlagOn(d as never, p, 'scan_closes_advisory')))(db, projectId).catch(() => false)) {
+    settled = await settleAdvisoryReports(db, { projectId, repoId, runId: run.runId, sha, now, facts: readFacts }).catch((err) => {
+      vlog.warn('known-hole report close failed (non-fatal)', { projectId, err: errText(err) })
+      return { closed: 0, reopened: 0 }
+    })
+  }
+  vlog.info('vuln-watch run', { projectId, lockfiles: outcome.lockfiles.length, packages: installed.length, matches: matches.length, filed, capped, ...settled })
   return { status: run.status, runId: run.runId, commitSha: sha, lockfiles: outcome.lockfiles.length, packages: installed.length, matches: matches.length, groups: outcome.groups.length, filed, capped, warnings }
+}
+
+/** Report statuses a scan may close: open ones, and Fixing (a fix PR open, or stuck after a fold). */
+const SCAN_CLOSABLE = new Set(OPEN_REPORT_STATUSES)
+
+/**
+ * Close the known-hole reports this run proved fixed, and reopen the ones it closed before whose hole
+ * is back (R11, lead 2026-12-07). Only reports filed by this scan (source security_advisory) in this
+ * repo. A close is automatic (closed_via), says what the scan saw ("Fixed outside Mushi (version now
+ * …)") and names the run and commit in custom_metadata.scan_close; no fixes_succeeded is recorded.
+ * Each write is guarded by the status it read.
+ */
+async function settleAdvisoryReports(
+  db: Db,
+  i: { projectId: string; repoId: string; runId: string | null; sha: string; now: Date; facts: ScanReadFacts },
+): Promise<{ closed: number; reopened: number }> {
+  const out = { closed: 0, reopened: 0 }
+  const { data: rows, error } = await db
+    .from('dependency_vulns')
+    .select('report_id, status, kind, ecosystem, package_name, installed_version, source_path, advisory_id, fixed_version')
+    .eq('repo_id', i.repoId)
+    .not('report_id', 'is', null)
+    .limit(20_000)
+  if (error) throw new Error(`could not read dependency_vulns: ${error.message}`)
+  const byReport = new Map<string, AdvisoryRowFacts[]>()
+  for (const r of (rows ?? []) as Array<AdvisoryRowFacts & { report_id: string }>) {
+    const list = byReport.get(r.report_id) ?? []
+    list.push(r)
+    byReport.set(r.report_id, list)
+  }
+  if (byReport.size === 0) return out
+  const { data: reps, error: repErr } = await db
+    .from('reports')
+    .select('id, status, source, custom_metadata')
+    .eq('project_id', i.projectId)
+    .in('id', [...byReport.keys()].slice(0, 500))
+  if (repErr) throw new Error(`could not read reports: ${repErr.message}`)
+  const at = i.now.toISOString()
+  const ran = { run_id: i.runId, commit_sha: i.sha, at, by: 'vuln-watch' }
+  for (const rep of (reps ?? []) as Array<{ id: string; status: string; source: string | null; custom_metadata: unknown }>) {
+    if (rep.source !== 'security_advisory') continue
+    const linked = byReport.get(rep.id) ?? []
+    const meta = rep.custom_metadata && typeof rep.custom_metadata === 'object' && !Array.isArray(rep.custom_metadata) ? (rep.custom_metadata as Record<string, unknown>) : {}
+    const back = linked.filter((r) => r.status === 'open')
+    // A report this scan closed, with a hole open again: reopen it and say which.
+    if (rep.status === 'fixed' && meta.scan_close && back.length > 0) {
+      const { data: done } = await db
+        .from('reports')
+        .update({ status: 'reopened', closed_via: null, updated_at: at, custom_metadata: { ...meta, scan_reopen: { ...ran, advisories: [...new Set(back.map((r) => r.advisory_id))] } } })
+        .eq('id', rep.id)
+        .eq('project_id', i.projectId)
+        .eq('status', 'fixed')
+        .select('id')
+        .maybeSingle()
+      if (done) out.reopened++
+      continue
+    }
+    if (!SCAN_CLOSABLE.has(rep.status)) continue
+    const verdict = advisoryReportClose(linked, i.facts)
+    if (!verdict.close) continue
+    const { data: done } = await db
+      .from('reports')
+      .update({
+        status: 'fixed',
+        fixed_at: at,
+        updated_at: at,
+        closed_via: 'automatic',
+        custom_metadata: { ...meta, scan_close: { ...ran, label: scanFixedLabel(verdict.now), versions: verdict.now } },
+      })
+      .eq('id', rep.id)
+      .eq('project_id', i.projectId)
+      .eq('status', rep.status)
+      .select('id')
+      .maybeSingle()
+    if (done) out.closed++
+  }
+  return out
 }

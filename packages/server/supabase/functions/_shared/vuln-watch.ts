@@ -407,3 +407,67 @@ export function radarResults(o: ScanOutcome): DetectorResult[] {
   }
   return [kvd, eol]
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The scan closes a known-hole report (R11, lead 2026-12-07; flag scan_closes_advisory)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** One dependency_vulns row linked to the report, as it stands after this run's writes. */
+export interface AdvisoryRowFacts {
+  status: string
+  kind: string
+  ecosystem: string
+  package_name: string
+  installed_version: string
+  source_path: string
+  advisory_id: string
+  fixed_version: string | null
+}
+
+/** What this run read. */
+export interface ScanReadFacts {
+  /** OSV answered, the whole tree and every lockfile were read, nothing was cut short, no warning. */
+  complete: boolean
+  /** Sources read in full this run. */
+  readSources: ReadonlySet<string>
+  /** Versions of a package read this run, by `${source}\0${ecosystem}\0${name}`. */
+  versionsIn: ReadonlyMap<string, readonly string[]>
+  /** `${source}\0${ecosystem}\0${name}\0${version}\0${advisoryId}` of every match this run. */
+  matched: ReadonlySet<string>
+}
+
+export type AdvisoryClose = { close: true; now: Array<{ name: string; version: string }> } | { close: false; why: string }
+
+/**
+ * Close only on positive evidence for every linked hole a person did not dismiss: the same package,
+ * read this run from a fully read source, at versions that no longer match it and are at or past its
+ * fix. A vanished package or lockfile proves nothing (it may live elsewhere now), and runtime pins
+ * are left to a person. Any row still open keeps the report open.
+ */
+export function advisoryReportClose(rows: readonly AdvisoryRowFacts[], facts: ScanReadFacts): AdvisoryClose {
+  if (!facts.complete) return { close: false, why: 'partial scan' }
+  const live = rows.filter((r) => r.status !== 'dismissed')
+  if (live.length === 0) return { close: false, why: 'no hole left that a person did not dismiss' }
+  const now = new Map<string, Set<string>>()
+  for (const r of live) {
+    if (r.status === 'open') return { close: false, why: `${r.advisory_id} is still open` }
+    if (r.kind !== 'package') return { close: false, why: 'runtime pins are closed by a person' }
+    if (!facts.readSources.has(r.source_path)) return { close: false, why: `${r.source_path} was not read in full` }
+    const versions = facts.versionsIn.get(`${r.source_path}\u0000${r.ecosystem}\u0000${r.package_name}`) ?? []
+    if (versions.length === 0) return { close: false, why: `${r.package_name} is not in ${r.source_path} any more` }
+    for (const v of versions) {
+      if (v === r.installed_version) return { close: false, why: `${r.package_name} ${v} is still installed` }
+      if (facts.matched.has(`${r.source_path}\u0000${r.ecosystem}\u0000${r.package_name}\u0000${v}\u0000${r.advisory_id}`)) return { close: false, why: `${r.package_name} ${v} still has ${r.advisory_id}` }
+      if (r.fixed_version && compareVersions(v, r.fixed_version) < 0) return { close: false, why: `${r.package_name} ${v} is below the fix ${r.fixed_version}` }
+    }
+    const set = now.get(r.package_name) ?? new Set<string>()
+    for (const v of versions) set.add(v)
+    now.set(r.package_name, set)
+  }
+  return { close: true, now: [...now].flatMap(([name, vs]) => [...vs].sort(compareVersions).map((version) => ({ name, version }))) }
+}
+
+/** The line a scan close shows. Never "Shipped by Mushi": the scan saw the version, not who changed it. */
+export function scanFixedLabel(now: ReadonlyArray<{ name: string; version: string }>): string {
+  return `Fixed outside Mushi (version now ${now.map((n) => `${n.name} ${n.version}`).join(', ')})`
+}
