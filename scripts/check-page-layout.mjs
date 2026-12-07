@@ -37,6 +37,18 @@ export const BUDGET = new Map([
   ['/security', { budget: 16, wave: 'r14', reason: '10 shell calls + 6 sources for Ready to ship?' }],
 ])
 
+/** The release being built: a LAYOUT line due in it must meet the limits. */
+export const DUE = 'r13'
+
+/**
+ * Pages measured but restructured in a later release: until then they may not grow past what was
+ * measured (a ratchet); in their release they must meet LIMITS.
+ */
+export const LAYOUT = new Map([
+  // Screens is restructured by Cursor run R4, dispatched after r13 deploys (lead, 2026-12-07).
+  ['/screens', { vp1440: 3.3, vp390: 10.2, wave: 'r14', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
+])
+
 /**
  * Routes with no fixture yet: the burndown. Each gains one with its restructure (r13: Security and
  * Screens; r14: the audit table's next pages). A route that has a fixture may not stay here.
@@ -173,8 +185,10 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
   const violations = []
   for (const m of measured) {
     const budget = BUDGET.get(m.route)?.budget ?? LIMITS.budget
-    if (m.vp1440 > LIMITS.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${LIMITS.vp1440})`)
-    if (m.vp390 > LIMITS.vp390) violations.push(`${m.route}: C1b ${m.vp390} viewports at 390 (at most ${LIMITS.vp390})`)
+    const later = LAYOUT.get(m.route)
+    const max = later && later.wave !== DUE ? later : LIMITS
+    if (m.vp1440 > max.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${max.vp1440}${max === LIMITS ? '' : `, until ${later.wave}`})`)
+    if (m.vp390 > max.vp390) violations.push(`${m.route}: C1b ${m.vp390} viewports at 390 (at most ${max.vp390}${max === LIMITS ? '' : `, until ${later.wave}`})`)
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)

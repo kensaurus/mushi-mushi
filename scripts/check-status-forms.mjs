@@ -33,7 +33,7 @@ const OVERLAY_TAGS = ['Drawer', 'Modal', 'ConfirmDialog', 'AnchoredPopoverPanel'
  */
 export const KNOWN = new Map([
   // r13: the exemplar and the owner-named page.
-  ['/screens', { count: 2, wave: 'r13', reason: 'add-screens, site and signed-in checks move to a "Set up checks" drawer (Cursor run R4)' }],
+  ['/screens', { count: 16, wave: 'r14', reason: 'add-screens, site and signed-in checks move to a "Set up checks" drawer (Cursor run R4, dispatched after r13 deploys)' }],
   // r14: page by page, with the audit table.
   ['/releases', { count: 18, wave: 'r14', reason: 'auto-release, store upload and release-kit setup move to Settings or drawers' }],
   ['/inventory', { count: 17, wave: 'r14', reason: 'crawler settings move to Settings' }],
@@ -149,5 +149,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error('\nA status page renders no form control but search and filters (IA rule 5). Move setup to Settings or a "Set up …" drawer.')
     process.exit(1)
   }
-  console.log(`✅ check-status-forms: ${r.pages} pages have a kind; no status page renders a form.`)
+  console.log(`✅ check-status-forms: ${r.pages} pages have a kind; no status page renders a form beyond its burndown line (${KNOWN.size} pages, each with its release).`)
 }
