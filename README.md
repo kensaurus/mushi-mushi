@@ -1,12 +1,14 @@
 <div align="center">
 
+<img src="./apps/docs/public/icon-192.png" width="88" height="88" alt="Mushi Mushi icon: a ladybug under a magnifying glass">
+
 # Mushi Mushi
 
 **The bug button for apps built with AI.**
 
 A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
-<img src="./docs/media/before-after.gif" alt="Without Mushi Mushi: a user says 'It's broken', you ask which page and when, spend days guessing, explain it to your AI, and they have left your app. With Mushi Mushi: a user taps the button and sends a sentence with a screenshot, you get the cause at checkout.tsx line 42, your AI editor fixes it, and the user hears it is fixed." width="720" />
+<img src="./docs/media/before-after.gif" alt="Without Mushi Mushi: a user says it is broken, you ask which page, days are lost, you guess at a fix, and they leave. With Mushi Mushi: they tap the button, a screenshot and logs come with their words, the cause is found at cart.tsx line 42, your AI fixes it, and you can tell them it is fixed." width="720" />
 
 In your app's folder:
 
@@ -14,7 +16,7 @@ In your app's folder:
 npx mushi-mushi
 ```
 
-One command. It signs you in through your browser, installs the report button and shows the few lines to paste.
+One command. It signs you in through your browser, installs the report button and shows the few lines to paste. Free for 3 apps and 300 diagnoses a month, no card.
 
 **[Check your live app free](https://kensaur.us/mushi-mushi/docs/check?src=github-readme)** (no sign-up) · **[Add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme)** · **[See a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme)**
 
@@ -31,9 +33,9 @@ Sentry starts from the errors your code throws. Mushi Mushi starts from what a u
 
 | | Without Mushi Mushi | With Mushi Mushi |
 | --- | --- | --- |
-| **Someone hits a bug** | They write "it's broken" somewhere, or just leave | They tap the button and write one sentence. Mushi Mushi adds a screenshot, the page and the error log |
+| **Someone hits a bug** | They write "it's broken" somewhere, or just leave | They tap the button and write one sentence. Mushi Mushi adds a screenshot, the page, and the console and network log |
 | **You hear about it** | Days later, or never | Right away. Twenty reports of one bug are one row |
-| **You find the cause** | Guess, add logs, ask them for steps | Read it in plain English, with the file and line |
+| **You find the cause** | Guess, add logs, ask them for steps | Read it in plain English, with the file and line. It is worked out from that evidence and your code, so it finds bugs that never throw an error |
 | **You fix it** | Explain it to your AI editor again | Your editor reads the diagnosis and fixes it. Or an agent opens a draft pull request you review |
 | **The person who reported it** | Never hears back | Can be told when it is fixed |
 
@@ -46,6 +48,7 @@ Sentry starts from the errors your code throws. Mushi Mushi starts from what a u
 - **You run several apps.** See [one list for all of them](https://kensaur.us/mushi-mushi/docs/admin/portfolio?src=github-readme). The free plan covers three.
 - **You already have Sentry.** Keep it. [Its errors join the same list](https://kensaur.us/mushi-mushi/docs/plugins/sentry?src=github-readme).
 - **Your data must stay with you.** [Run it on your own server](#run-it-yourself), free.
+- **Your app is not JavaScript.** Use [React Native, Capacitor or the native previews](https://kensaur.us/mushi-mushi/docs/quickstart?src=github-readme), or [send reports over HTTP](https://kensaur.us/mushi-mushi/docs/quickstart/http-api?src=github-readme).
 
 Small team or agency? Start at [who it's for](https://kensaur.us/mushi-mushi/docs/who-its-for?src=github-readme).
 
@@ -64,14 +67,7 @@ Then ask it: *"Get the latest Mushi Mushi report and fix it."* Other editors: [C
 
 ## Where it plugs in
 
-```mermaid
-flowchart LR
-    U["Your users<br/>tap the button"] --> M["Mushi Mushi<br/>one list, with causes"]
-    S["Sentry and others<br/>(optional)"] -.-> M
-    M --> E["Your AI editor<br/>or an agent"]
-    E --> P["Draft pull request<br/>you review it"]
-    P --> R["Release<br/>the user can be told"]
-```
+<img src="./docs/media/plug-in.gif" width="720" alt="Reports come into Mushi Mushi from your users, and optionally from Sentry and Slack. Mushi Mushi keeps one list, each bug with its cause. The fix goes to your AI editor, then to a draft pull request on GitHub, then it is released and the user can be told.">
 
 Nothing gets ripped out: Sentry, Linear, Jira, GitHub Issues and Slack stay.
 
@@ -163,4 +159,18 @@ Questions: [Discussions](https://github.com/kensaurus/mushi-mushi/discussions). 
 
 SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md) · [Vision](./docs/VISION.md)
 
-<sub>Repo at a glance (run `pnpm docs-stats`): ~810K TS lines · ~3,500 source files · 45 workspace / 37 npm packages · 83 edge functions · 707 SQL migrations · 19 pipeline agents. More from the same maker: [kensaur.us](https://kensaur.us/?utm_source=github&utm_medium=readme&utm_campaign=kensaurus-family).</sub>
+<sub>Repo at a glance (run `pnpm docs-stats`): ~810K TS lines · ~3,500 source files · 45 workspace / 37 npm packages · 83 edge functions · 707 SQL migrations · 19 pipeline agents.</sub>
+
+### More apps from the same maker
+
+<!-- apps:start (generated from kensaur.us/apps.json: node scripts/gen-readme-apps.mjs) -->
+| | |
+| --- | --- |
+| <img src="https://tsumagoi.kensaur.us/apple-touch-icon.png" width="20" height="20" alt="Tsumagoi Work&Camp icon"> **[Tsumagoi Work&Camp](https://tsumagoi.kensaur.us/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: A 24-hour mountain lounge, run by us | <img src="https://raw.githubusercontent.com/kensaurus/lazycow-studio/main/server/brand/icon-192.png" width="20" height="20" alt="Lazycow Studio icon"> **[Lazycow Studio](https://github.com/kensaurus/lazycow-studio?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: Turns your own footage into reels and books the posts; you only approve |
+| <img src="https://solo-boss.kensaur.us/apple-touch-icon.png" width="20" height="20" alt="Solo Boss icon"> **[Solo Boss](https://solo-boss.kensaur.us/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: Bookkeeping through to tax filing, for one-person companies | <img src="https://kensaurus.github.io/skills/logo.png" width="20" height="20" alt="kenji skills icon"> **[kenji skills](https://github.com/kensaurus/skills?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: Step-by-step playbooks that keep AI coding assistants on track |
+| <img src="https://kensaur.us/tsumagoi-plan/cabbage-icon.svg" width="20" height="20" alt="Ranch Plan icon"> **[Ranch Plan](https://kensaur.us/tsumagoi-plan/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: The business plan behind Tsumagoi Work&Camp | <img src="https://kensaur.us/daily-reports/favicon.svg" width="20" height="20" alt="Project Ledger icon"> **[Project Ledger](https://kensaur.us/daily-reports/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: A daily work log for a team’s projects |
+| <img src="https://kensaur.us/skin-analysis/apple-touch-icon.png" width="20" height="20" alt="Skin Analysis icon"> **[Skin Analysis](https://kensaur.us/skin-analysis/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: Skin scores and care tips from one selfie | <img src="https://kensaur.us/project-flow/favicon.svg" width="20" height="20" alt="ProjectFlow icon"> **[ProjectFlow](https://kensaur.us/project-flow/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: Projects, estimates, invoices and delivery in one place |
+| <img src="https://kensaur.us/glot-it/icon-512.png" width="20" height="20" alt="glot.it icon"> **[glot.it](https://kensaur.us/glot-it/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: A Thai learning app with an AI tutor | <img src="https://kensaur.us/cheezu/assets/apple-touch-icon.png" width="20" height="20" alt="Cheezu icon"> **[Cheezu](https://kensaur.us/cheezu/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: Every guest gets a disposable camera |
+| <img src="https://kensaur.us/yen-yen/apple-icon.png" width="20" height="20" alt="yen-yen icon"> **[yen-yen](https://kensaur.us/yen-yen/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: A shared household money book, no bank login | <img src="https://kensaur.us/the-wanting-mind/pwa-512x512.png" width="20" height="20" alt="the wanting mind icon"> **[the wanting mind](https://kensaur.us/the-wanting-mind/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: A book about why we want, free to read online |
+| <img src="https://talk.kensaur.us/pwa-192.png" width="20" height="20" alt="lets-talk icon"> **[lets-talk](https://talk.kensaur.us/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family)**: Score a tense text before you send |  |
+<!-- apps:end -->

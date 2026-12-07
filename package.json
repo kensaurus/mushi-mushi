@@ -141,6 +141,7 @@
     "check:console-voice": "node scripts/check-console-voice.mjs",
     "check:pkg-meta": "node scripts/normalize-package-metadata.mjs",
     "gen:readme-comparison": "node scripts/gen-readme-comparison.mjs",
+    "gen:readme-apps": "node scripts/gen-readme-apps.mjs README.md:en packages/launcher/README.md:en",
     "check:readme-comparison": "node scripts/gen-readme-comparison.mjs --check",
     "check:narrative": "pnpm check:readme-comparison && pnpm check:tagline && pnpm check:positioning && pnpm check:canonical-urls && pnpm check:public-voice && pnpm check:license && pnpm check:pkg-meta",
     "check:license": "node scripts/check-license-consistency.mjs",
