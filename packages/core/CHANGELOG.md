@@ -1,5 +1,17 @@
 # @mushi-mushi/core
 
+## 1.42.0
+
+### Minor Changes
+
+- 0aa4edc: New option `analytics.idleTimeoutMs`, off by default: idle tabs can stop counting. Set it (for example `1_800_000`, 30 minutes, the usual analytics session timeout) and a visible tab nobody has used for that long stops sending its once-a-minute session heartbeat, so an open, forgotten tab no longer stretches session length or sends a request every minute for as long as it stays open. The next click, key, scroll, touch or pointer move resumes it: the same session when its last request was within the timeout, otherwise a new session (a new session id and `session_start`). The same rule decides a tab that comes back from hidden or from the back/forward cache. Closing a tab that already went idle sends no `session_end`, so the idle stretch is not counted as time on the page. Values below 60,000 ms are raised to 60,000. Unset or `0` keeps the earlier behaviour exactly: a visible tab sends heartbeats for as long as it is open, and a tab back from hidden carries on its session.
+- ea0bea3: Widget switch (ADR 0122). The app's owner or admin can turn the widget off on the app's sites from the console (Health > Safety stops > Widget on your sites), for every SDK version or only listed versions. The Mushi operator can do the same for every app during an incident. The runtime config (`GET /v1/sdk/config`) then carries `paused`, and this SDK unmounts the widget, stops capture and polling, and stays off on that device until a later config lifts the pause (at most 24 hours without a fresh config confirming it). It fails open: a config that cannot be read never turns the widget off. Nothing changes unless someone turns the switch on. `runtimeConfig: false` opts a site out, as it does for every console setting.
+
+### Patch Changes
+
+- ab7069a: Events only Mushi's own console sends now live in a separate entry, `@mushi-mushi/core/console-events`, which the SDK entry never imports, so apps that install the SDK don't carry them. `starting_point_chosen` is the first to move. Nothing to do on upgrade: the SDK's `MUSHI_EVENTS` and `Mushi.track()` are unchanged for every event an app sends.
+- f1a80bc: A report sent while the page still has a revoked or changed project key is kept, not dropped. The server answers 401 (`INVALID_API_KEY`); the widget used to call that a quota or billing problem and lose the report. Now the reporter reads "This app's Mushi key was revoked or changed; your report is saved and will be sent when it's fixed.", the report waits in the offline queue, and the queue retries with a growing wait (1 minute, doubling to 30 minutes) until the page has a valid key, without charging those tries against its give-up limit. Queued reports still leave after 24 hours, as before. A 403 (a key without the report scope) is still dropped at once. Upgrade: nothing to change. Rollback: pin the previous version; queued rows are kept in the same format.
+
 ## 1.41.0
 
 ### Minor Changes
