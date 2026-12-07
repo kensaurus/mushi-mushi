@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+/**
+ * Console IA guards C1, C1b, C3b and C5 (r13, "one job per view"), measured in a real browser on
+ * the built console with synthetic fixtures:
+ *   C1   a page's default view is at most 2.5 viewports tall at 1440×900;
+ *   C1b  at most 4 viewports at 390×900;
+ *   C3b  no visible code block over 20 lines outside a collapse;
+ *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
+ *        GET twice (2026-12-07: console pages fanning out to the API took prod Postgres down).
+ *
+ * Every NAV_REGISTRY route is listed. A route is measured when scripts/page-layout/fixtures/ has
+ * its fixture; until then it sits in NO_FIXTURE with a reason (the burndown, release by release).
+ * Fixtures are synthetic: shapes of the API, text written for the test, ids made up.
+ *
+ * Needs the built console (pnpm --filter @mushi-mushi/admin build) and Playwright's Chromium.
+ * Run: pnpm check:page-layout [--route /security] [--json] [--shots <dir>]
+ */
+
+import { createServer } from 'node:http'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { dirname, extname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { navEntries } from './check-status-forms.mjs'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = join(ROOT, 'apps/admin/dist')
+const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
+
+export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12 }
+
+/** Per-page call budgets above the default, each with the release that brings it down. A ratchet. */
+export const BUDGET = new Map([])
+
+/**
+ * Routes with no fixture yet: the burndown. Each gains one with its restructure (r13: Security and
+ * Screens; r14: the audit table's next pages). A route that has a fixture may not stay here.
+ */
+export const NO_FIXTURE_REASON = 'no fixture yet: measured when its restructure lands (audit table burndown, r14)'
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' }
+
+function serveDist() {
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    let file = join(DIST, decodeURIComponent(url.pathname))
+    if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html')
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' })
+    res.end(readFileSync(file))
+  })
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, base: `http://127.0.0.1:${server.address().port}` })))
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+/** A request's fixture key: method, the API path from /v1 (or /health), ids as :project, the query kept. */
+export function fixtureKey(method, href) {
+  const u = new URL(href)
+  // The API is the `api` edge function: …/functions/v1/api/v1/admin/… → /v1/admin/…; …/api/health → /health.
+  const m = u.pathname.match(/\/api(\/v1\/.*|\/health)$/)
+  if (!m) return null
+  return `${method} ${m[1].replace(UUID, ':project')}${u.search.replace(UUID, ':project')}`
+}
+
+const FAKE_USER = { id: '00000000-0000-4000-8000-0000000000aa', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.test', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-11-30T10:00:00Z' }
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const FAKE_JWT = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: FAKE_USER.id, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.fixture`
+const FAKE_SESSION = { access_token: FAKE_JWT, token_type: 'bearer', expires_in: 31536000, expires_at: 4102444800, refresh_token: 'fixture', user: FAKE_USER }
+
+/** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
+async function measure(browser, base, route, fixture, shell, shots = null) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  await ctx.addInitScript((session) => {
+    const get = Storage.prototype.getItem
+    Storage.prototype.getItem = function (k) { return /^sb-.*-auth-token$/.test(k) ? JSON.stringify(session) : get.call(this, k) }
+  }, FAKE_SESSION)
+  const calls = []
+  const misses = []
+  let inFlight = 0
+  let last = Date.now()
+  await ctx.route('**/*', async (r) => {
+    const req = r.request()
+    const href = req.url()
+    if (href.startsWith(base)) return r.continue()
+    if (/\/auth\/v1\/user/.test(href)) return r.fulfill({ json: FAKE_USER })
+    if (/\/auth\/v1\/token/.test(href)) return r.fulfill({ json: FAKE_SESSION })
+    const key = fixtureKey(req.method(), href)
+    if (req.method() === 'OPTIONS') return r.abort()
+    // Any other read of the API or the database is unhandled: a failure, never an empty render.
+    if (!key) {
+      if (/\/(rest|functions)\/v1\//.test(href)) misses.push(`${req.method()} ${new URL(href).pathname}`)
+      return r.abort()
+    }
+    calls.push(key)
+    inFlight += 1
+    last = Date.now()
+    const body = fixture.responses[key] ?? fixture.responses[key.split('?')[0]] ?? shell[key] ?? shell[key.split('?')[0]]
+    if (req.method() !== 'GET') { inFlight -= 1; return r.fulfill({ json: { ok: true, data: null } }) }
+    if (!body) misses.push(key)
+    await r.fulfill(body ? { json: body } : { status: 404, json: { ok: false, error: { code: 'NO_FIXTURE', message: key } } })
+    inFlight -= 1
+    last = Date.now()
+  })
+  const page = await ctx.newPage()
+  const projectId = shell['GET /v1/admin/projects']?.data?.projects?.[0]?.id
+  await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'domcontentloaded' })
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline && (inFlight > 0 || Date.now() - last < 1500)) await page.waitForTimeout(250)
+  const view = () => page.evaluate((maxLines) => {
+    const main = document.querySelector('main') ?? document.body
+    let h = document.scrollingElement.scrollHeight
+    for (let e = main; e; e = e.parentElement) {
+      const oy = getComputedStyle(e).overflowY
+      if ((oy === 'auto' || oy === 'scroll') && e.scrollHeight > e.clientHeight + 4) { h = e.scrollHeight; break }
+    }
+    const visible = (e) => !!(e.offsetParent || e.getClientRects().length) && !e.closest('details:not([open])')
+    const longCode = [...main.querySelectorAll('pre')].filter(visible).map((e) => e.textContent.split('\n').length).filter((n) => n > maxLines)
+    return { vp: Math.round((h / window.innerHeight) * 100) / 100, longCode, title: document.title }
+  }, LIMITS.codeLines)
+  const shot = async (w) => {
+    if (!shots) return
+    const name = `${shots}/${route.slice(1).replace(/\//g, '_') || 'home'}-${w}`
+    await page.screenshot({ path: `${name}.png` })
+    // The page scrolls inside its own container: give the window its full height for the tall picture.
+    const h = await page.evaluate(() => Math.max(...[...document.querySelectorAll('*')].map((e) => e.scrollHeight)))
+    const vh = page.viewportSize().height
+    await page.setViewportSize({ width: w, height: Math.min(Math.max(vh, h + 60), 12000) })
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${name}-tall.png` })
+    await page.setViewportSize({ width: w, height: vh })
+    await page.waitForTimeout(300)
+  }
+  const at1440 = await view()
+  await shot(1440)
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.waitForTimeout(600)
+  const at390 = await view()
+  await shot(390)
+  await ctx.close()
+  const repeats = calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i)
+  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, calls: calls.length, repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
+}
+
+/** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
+export async function checkPageLayout({ only = null, shots = null } = {}) {
+  const nav = navEntries(readFileSync(join(ROOT, 'apps/admin/src/lib/navRegistry.ts'), 'utf8'))
+  const routes = [...new Set(nav.map((e) => e.path))].filter((p) => !only || p === only)
+  const shell = JSON.parse(readFileSync(join(FIXTURES, '_shell.json'), 'utf8'))
+  const fixtureOf = (route) => {
+    const f = join(FIXTURES, `${route.slice(1).replace(/\//g, '_') || 'home'}.json`)
+    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
+  }
+  if (!existsSync(join(DIST, 'index.html'))) throw new Error(`No built console at ${DIST}. Run: pnpm --filter @mushi-mushi/admin build`)
+  const { chromium } = await import('playwright')
+  const { server, base } = await serveDist()
+  const browser = await chromium.launch()
+  const measured = []
+  const notMeasured = []
+  try {
+    for (const route of routes) {
+      const fx = fixtureOf(route)
+      if (!fx) { notMeasured.push(route); continue }
+      measured.push(await measure(browser, base, route, fx, shell, shots))
+    }
+  } finally {
+    await browser.close()
+    server.close()
+  }
+  const violations = []
+  for (const m of measured) {
+    const budget = BUDGET.get(m.route)?.budget ?? LIMITS.budget
+    if (m.vp1440 > LIMITS.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${LIMITS.vp1440})`)
+    if (m.vp390 > LIMITS.vp390) violations.push(`${m.route}: C1b ${m.vp390} viewports at 390 (at most ${LIMITS.vp390})`)
+    if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
+    if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
+    if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)
+    if (m.misses.length) violations.push(`${m.route}: fixture has no answer for ${m.misses.join(', ')}`)
+  }
+  return { measured, notMeasured, violations }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const only = process.argv.includes('--route') ? process.argv[process.argv.indexOf('--route') + 1] : null
+  const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null
+  const r = await checkPageLayout({ only, shots })
+  if (process.argv.includes('--json')) console.log(JSON.stringify(r))
+  for (const m of r.measured) console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}`)
+  console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)
+  for (const v of r.violations) console.error(`✗ ${v}`)
+  if (r.violations.length) {
+    console.error('\nOne job per view: a default view fits 2.5 viewports at 1440 and 4 at 390, shows no long code, and loads with a small, non-repeating set of calls.')
+    process.exit(1)
+  }
+  console.log(`✅ check-page-layout: ${r.measured.length} pages measured.`)
+}
