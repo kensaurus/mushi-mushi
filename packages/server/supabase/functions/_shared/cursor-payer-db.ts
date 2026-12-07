@@ -3,15 +3,18 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/cursor-payer-db.ts
  * PURPOSE: Load the Cursor accounts an app may use and pick who pays for the
- *          next fix. A person can name one. Otherwise Mushi rotates the
- *          healthy accounts, most remaining credit first.
+ *          next fix. A person can name one. Otherwise the eligible account
+ *          with the most credit left pays, on every run.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { keyOwnerFilter, keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
+import { canReach, loadCursorReach } from './cursor-repo-reach.ts'
+import { capsOf, freshUsage, keyRoom, poolForModel, storedUsage } from './cursor-usage.ts'
 import {
   chooseCursorPayer,
   cursorAccountError,
+  healthyPayers,
   payerLabel,
   remainingFromUsage,
   type CursorPayerAccount,
@@ -41,51 +44,43 @@ export async function loadCursorPayerAccounts(db: SupabaseClient, projectId: str
       owner,
     )
     if (!scope) continue
+    const usage = storedUsage(row.usage_reading)
+    const fresh = freshUsage(usage, new Date(now))
+    const room = keyRoom(fresh, poolForModel(null, fresh), capsOf(row as { usage_cap_first?: unknown; usage_cap_other?: unknown }))
+    let error = cursorAccountError(
+      {
+        status: typeof row.status === 'string' ? row.status : null,
+        test_status: typeof row.test_status === 'string' ? row.test_status : null,
+        last_error: typeof row.last_error === 'string' ? row.last_error : null,
+        exhausted_until: typeof row.exhausted_until === 'string' ? row.exhausted_until : null,
+      },
+      now,
+    )
+    if (!error && room.state === 'at_cap') error = 'at its cap'
     out.push({
       id,
       label: payerLabel(typeof row.label === 'string' ? row.label : null),
       remaining: remainingFromUsage(row.usage_reading),
-      error: cursorAccountError(
-        {
-          status: typeof row.status === 'string' ? row.status : null,
-          test_status: typeof row.test_status === 'string' ? row.test_status : null,
-          last_error: typeof row.last_error === 'string' ? row.last_error : null,
-          exhausted_until: typeof row.exhausted_until === 'string' ? row.exhausted_until : null,
-        },
-        now,
-      ),
+      error,
     })
   }
   return out
 }
 
-/** The Cursor account that paid for this app's newest cloud fix, if one was recorded. */
-export async function lastCursorPayerId(db: SupabaseClient, projectId: string): Promise<string | null> {
-  const { data, error } = await db
-    .from('fix_attempts')
-    .select('external_agent_ref')
-    .eq('project_id', projectId)
-    .eq('agent', 'cursor_cloud')
-    .order('created_at', { ascending: false })
-    .limit(5)
-  if (error) return null
-  for (const row of (data ?? []) as Array<{ external_agent_ref?: { key_id?: unknown } | null }>) {
-    const id = row.external_agent_ref?.key_id
-    if (typeof id === 'string' && id) return id
-  }
-  return null
+/**
+ * Accounts a fix for this repo may bill: in scope, not in error, not at the
+ * cap, and not recorded as unable to reach the repo. Most credit left first.
+ */
+export async function eligibleCursorPayers(db: SupabaseClient, projectId: string, repoUrl: string | null): Promise<CursorPayerAccount[]> {
+  const accounts = await loadCursorPayerAccounts(db, projectId)
+  if (!repoUrl) return healthyPayers(accounts)
+  const reach = await loadCursorReach(db, accounts.map((a) => a.id)).catch(() => new Map())
+  return healthyPayers(
+    accounts.map((a) => (a.error || canReach(reach.get(a.id) ?? null, repoUrl) !== false ? a : { ...a, error: 'cannot reach this repo' })),
+  )
 }
 
-/**
- * Who pays for this dispatch. `choice` is a saved account id, or null when
- * Mushi picks. Null when a chosen account cannot pay, or when none are healthy.
- */
-export async function cursorPayerForDispatch(
-  db: SupabaseClient,
-  projectId: string,
-  choice: string | null,
-): Promise<CursorPayerAccount | null> {
-  const accounts = await loadCursorPayerAccounts(db, projectId)
-  const last = choice ? null : await lastCursorPayerId(db, projectId)
-  return chooseCursorPayer(accounts, choice, last)
+/** The confirmed account, when it is eligible for this repo. Null when it cannot pay. */
+export async function cursorPayerForDispatch(db: SupabaseClient, projectId: string, choice: string, repoUrl: string | null): Promise<CursorPayerAccount | null> {
+  return chooseCursorPayer(await eligibleCursorPayers(db, projectId, repoUrl), choice)
 }

@@ -51,6 +51,7 @@ import {
   commonRetryAgent,
   otherRetryAgent,
   retryAgentFor,
+  retryChargesCursor,
   retryDispatchBody,
   type RetryAgent,
 } from '../lib/fixRetry'
@@ -218,6 +219,11 @@ export function FixesPage() {
   const [retryRequest, setRetryRequest] = useState<RetryRequest | null>(null)
   const [retryPayer, setRetryPayer] = useState('auto')
   const retryPayers = useCursorPayers(activeProjectId, { force: retryRequest?.agent === 'cursor_cloud' })
+  const retryOnCursor = retryRequest ? retryChargesCursor(retryRequest.agent, retryPayers.cursor) : false
+  useEffect(() => {
+    if (!retryOnCursor) return
+    setRetryPayer((cur) => (cur && cur !== 'auto' && retryPayers.accounts.some((a) => a.id === cur) ? cur : (retryPayers.defaultId ?? '')))
+  }, [retryOnCursor, retryPayers])
   // Bulk selection on the Attempts tab. Set of fix_attempt ids.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -1279,9 +1285,10 @@ export function FixesPage() {
             cancelLabel="Cancel"
             tone="danger"
             loading={busy}
+            confirmDisabled={retryOnCursor && (retryPayers.loading || Boolean(retryPayers.error) || (retryPayers.accounts.length > 0 && (!retryPayer || retryPayer === 'auto')))}
             onConfirm={() => {
               const req = retryRequest
-              const payer = retryPayer
+              const payer = retryOnCursor ? retryPayer : undefined
               setRetryRequest(null)
               if (req.kind === 'one') void retryOne(req.reportId, req.agent, payer)
               else if (req.kind === 'all') void retryAllFailed(req.agent, payer)
@@ -1305,8 +1312,14 @@ export function FixesPage() {
                 ))}
               </select>
             </label>
-            {retryRequest.agent === 'cursor_cloud' ? (
-              <WhoPaysSelect accounts={retryPayers} value={retryPayer} onChange={setRetryPayer} />
+            {retryOnCursor ? (
+              retryPayers.loading ? (
+                <p className="mt-3 text-xs text-fg-muted" data-testid="who-pays-loading">Checking which Cursor account pays…</p>
+              ) : retryPayers.error ? (
+                <p className="mt-3 text-xs text-danger" role="alert">{retryPayers.error}</p>
+              ) : (
+                <WhoPaysSelect accounts={retryPayers.accounts} value={retryPayer} onChange={setRetryPayer} />
+              )
             ) : null}
           </ConfirmDialog>
         )

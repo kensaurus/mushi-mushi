@@ -15,7 +15,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { canReach, loadCursorReach, noReachMessage, repoKey } from './cursor-repo-reach.ts'
-import { capsOf, orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
+import { capsOf, freshUsage, orderCursorKeys, storedUsage, type KeyCandidate } from './cursor-usage.ts'
 
 const klog = log.child('cursor-keys')
 
@@ -114,6 +114,16 @@ async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
   return new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id))
 }
 
+/** Among eligible keys, the one with the most fresh credit left. No reading sorts last. */
+function mostCredit(cands: readonly KeyCandidate[], ids: readonly string[], now: Date): string | undefined {
+  const left = (id: string) => {
+    const u = freshUsage(cands.find((c) => c.keyId === id)?.usage ?? null, now)
+    const used = u ? (u.total ?? u.first ?? u.other) : null
+    return used == null ? -1 : 100 - used
+  }
+  return [...ids].sort((a, b) => left(b) - left(a) || a.localeCompare(b))[0]
+}
+
 /**
  * The key for a new agent (ADR 0109): the pool's keys in the order their
  * accounts should pay (cursor-usage.ts orderCursorKeys: the owner's order,
@@ -123,23 +133,19 @@ async function exhaustedCursorKeyIds(db: SupabaseClient): Promise<Set<string>> {
  * (cursor-repo-reach.ts: only a recorded "cannot reach" skips a key). Null
  * when every key with a known reach list is blocked from the repo: no agent
  * would get far, so none is started. The app's Integrations key (no pool row)
- * stays first, as before.
+ * stays first, as before. `rankByCredit` (an unattended fix) then picks the
+ * eligible key with the most credit left, and the usage-limit fallback still
+ * runs on the next call.
  */
+
 export async function cursorKeyForNewWork(
   db: SupabaseClient,
   projectId: string,
-  opts: { repoUrl?: string | null; model?: string | null; preferKeyId?: string | null } & CursorKeyOptions = {},
+  opts: { repoUrl?: string | null; model?: string | null; rankByCredit?: boolean } & CursorKeyOptions = {},
 ): Promise<CursorKeyPick | null> {
-  const { repoUrl, model, preferKeyId, ...keyOpts } = opts
+  const { repoUrl, model, rankByCredit, ...keyOpts } = opts
   const first = await resolveCursorApiKeyWithSource(db, projectId, keyOpts)
-  if (!first?.key) return null
-  // The Integrations key has no pool id. A named account still pays when Mushi picked one.
-  if (!first.keyId) {
-    if (!preferKeyId) return first
-    const named = (await resolveLlmKeys(db, projectId, 'cursor')).find((c) => c.keyId === preferKeyId)
-    if (named?.key) return { key: named.key, keyId: named.keyId ?? null, source: 'pool', label: named.label ?? null }
-    return first
-  }
+  if (!first?.keyId) return first
   const [exhausted, reach, pool] = await Promise.all([
     exhaustedCursorKeyIds(db),
     repoUrl ? loadCursorReach(db) : Promise.resolve(new Map()),
@@ -147,13 +153,11 @@ export async function cursorKeyForNewWork(
   ])
   const blocked = (id: string) => canReach(reach.get(id) ?? null, repoUrl ?? null) === false
   const ids = [...new Set([first.keyId, ...pool.map((c) => c.keyId).filter((id): id is string => !!id)])]
-  const { order, setAside } = orderCursorKeys(await loadKeyCandidates(db, ids), model ?? null, new Date())
-  // A Start a fix "Mushi picks" names the next healthy account. Use it when it still has room.
-  if (preferKeyId && !exhausted.has(preferKeyId) && !blocked(preferKeyId) && !setAside.has(preferKeyId)) {
-    const row = pool.find((c) => c.keyId === preferKeyId)
-    if (row?.key) return { key: row.key, keyId: row.keyId ?? null, source: 'pool', label: row.label ?? null }
-  }
-  const pick = order.find((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
+  const candidates = await loadKeyCandidates(db, ids)
+  const { order, setAside } = orderCursorKeys(candidates, model ?? null, new Date())
+  const eligible = order.filter((id) => !exhausted.has(id) && !blocked(id) && !setAside.has(id))
+  const ranked = rankByCredit ? mostCredit(candidates, eligible, new Date()) : eligible[0]
+  const pick = ranked
   if (pick === first.keyId) return first
   const next = pick ? pool.find((c) => c.keyId === pick) : undefined
   if (next) {

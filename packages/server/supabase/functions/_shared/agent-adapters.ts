@@ -52,7 +52,6 @@ import { moveCombinedReportsToFixing } from './fix-together-fanout.ts'
 import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
 import { applyNoPrVerdict } from './agent-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
-import { paidByLine } from './cursor-payer.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { AI_GENERATED_LABEL, withAiGeneratedLine } from './ai-disclosure.ts'
 import {
@@ -192,10 +191,10 @@ export interface CloudDispatchInput {
    * after its cooldown, which would bill the key spend-down skipped.
    */
   pinnedCursorKeyId?: string
-  /** The person chose this saved Cursor account on Who pays. It pays, or the dispatch fails. */
+  /** The person confirmed this saved Cursor account. It pays, or the dispatch fails. */
   chosenCursorKeyId?: string
-  /** Mushi picks: try this account first. The usual order still runs if it cannot. */
-  preferCursorKeyId?: string
+  /** No account was confirmed: among eligible keys, the most credit left pays. Fallback stays. */
+  rankCursorByCredit?: boolean
   /**
    * false = branch-only: the agent pushes a branch and Cursor opens no pull
    * request (`mushi fix --no-auto-pr`, or the app's `cursor_auto_create_pr`).
@@ -418,8 +417,6 @@ export interface CloudAgentPromptContext {
    * a pushed branch and no pull request. Default true.
    */
   autoCreatePR?: boolean
-  /** The Cursor account that pays, by its label. The pull request description names it. */
-  paidBy?: string | null
 }
 
 /**
@@ -444,7 +441,6 @@ export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptC
     : pr
     ? `3. Keep #${pr.number} a DRAFT against \`${ctx.baseRef}\`. Rewrite its description: keep the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
     : `3. Open the pull request as a DRAFT against \`${ctx.baseRef}\`. Title it \`fix: <short summary> (MUSHI-${ctx.reportId})\`. In the description put the line \`Mushi report: ${ctx.reportId}\`, then say what broke, what you changed, and paste the evidence footer.`
-  const pay = ctx.paidBy && !branchOnly ? ` Put the line \`${paidByLine(ctx.paidBy)}\` in the description.` : ''
   // The LLM fix path's own task ("output a structured fix plan") is not this
   // agent's: it gets the shared contract instead (fix-agent-contract.ts).
   // The output format (the contract's evidence footer and verdict line)
@@ -457,7 +453,7 @@ You have the full repository \`${ctx.repoOwner}/${ctx.repoName}\` checked out. T
 
 ${step1}
 2. Fix it as described under "How to fix it" below.
-${step3}${pay}
+${step3}
 4. Never merge, never force-push, never touch secrets or CI credentials. A person can read every line before it merges.
 5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.`)}
 
@@ -514,7 +510,7 @@ const cursorAdapter: CloudAgentAdapter = {
     const picked = locked ?? (await cursorKeyForNewWork(input.db, input.projectId, {
       repoUrl: input.repoUrl,
       model: input.model ?? null,
-      preferKeyId: input.preferCursorKeyId ?? null,
+      rankByCredit: input.rankCursorByCredit === true,
     }))
     if (!picked?.key) {
       // Keys exist, but none whose account reaches this repo: say that, not "not configured".

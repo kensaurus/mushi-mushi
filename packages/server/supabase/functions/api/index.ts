@@ -19,6 +19,7 @@ import {
 } from './routes/discovery.ts';
 import { registerEnterpriseIntegrationsRoutes } from './routes/enterprise-integrations.ts';
 import { registerFixDispatchRoutes } from './routes/fix-dispatch.ts';
+import { registerCursorPayerRoutes } from './routes/cursor-payers.ts';
 import { registerApprovalsRoutes } from './routes/approvals.ts';
 import { registerOrganizationRoutes } from './routes/organizations.ts';
 import { registerPublicRoutes } from './routes/public.ts';
@@ -527,6 +528,8 @@ registerPostRegionDiscoveryRoutes(app);
 registerPublicRoutes(app);
 
 registerFixDispatchRoutes(app);
+
+registerCursorPayerRoutes(app);
 
 registerCodebaseRoutes(app);
 
