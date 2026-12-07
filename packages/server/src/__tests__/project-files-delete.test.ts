@@ -186,6 +186,20 @@ describe('deleting a project', () => {
     expect(db.table('audit_logs')).toHaveLength(0)
   })
 
+  // MB-104: a hold that cannot be read still keeps everything, but is not called a hold.
+  it('a hold that cannot be read keeps the app and its files, and says the check failed', async () => {
+    Object.assign(db.options, { failRead: (t: string) => (t === 'project_retention_policies' ? 'db down' : null) })
+    const before = left()
+    const res = await del()
+    expect(res.status).toBe(503)
+    expect(res.text).toContain('LEGAL_HOLD_UNREADABLE')
+    expect(res.text).not.toContain('is on legal hold')
+    expect(left()).toEqual(before)
+    expect(projectThere()).toBe(true)
+    expect(openai).toEqual([])
+    expect(db.table('audit_logs')).toHaveLength(0)
+  })
+
   it('says why when the database refuses an app on legal hold', async () => {
     const from = db.from.bind(db)
     ;(db as unknown as { from: unknown }).from = (t: string) => {
