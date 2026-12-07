@@ -38,7 +38,6 @@ const FUNCTIONS_DIR = join(SERVER_ROOT, 'supabase/functions')
  * not have yet. Drop an entry once the snapshot is refreshed after its deploy.
  */
 const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> = {
-  project_retention_policies: { migration: '20261212300400_legal_hold_before_erasure', columns: ['legal_hold_review_at'] },
   automation_switches: { migration: '20261207130000_load_freeze_switch', columns: ['load_frozen'] },
   reports: { migration: '20261207140000_reports_reporter_kind', columns: ['reporter_kind'] },
   work_hosts: {

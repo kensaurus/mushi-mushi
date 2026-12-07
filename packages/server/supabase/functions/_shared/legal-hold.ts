@@ -7,7 +7,8 @@
  * legalHoldFor reads the app's hold. A read that fails counts as held, so an
  * unreadable hold never lets an erasure through. The database checks again
  * inside erase_subject / erase_end_user and refuses to delete a held project
- * (migration 20261212300400).
+ * (migration 20261212300400). It reads only columns that existed before that
+ * migration, so an API deployed first does not mistake the missing column for a hold.
  */
 import type { getServiceClient } from './db.ts';
 
@@ -15,18 +16,18 @@ type Db = ReturnType<typeof getServiceClient>;
 
 export type LegalHold =
   | { held: false }
-  | { held: true; reason: string | null; reviewAt: string | null; unreadable?: true };
+  | { held: true; reason: string | null; unreadable?: true };
 
 export async function legalHoldFor(db: Db, projectId: string): Promise<LegalHold> {
   const { data, error } = await db
     .from('project_retention_policies')
-    .select('legal_hold, legal_hold_reason, legal_hold_review_at')
+    .select('legal_hold, legal_hold_reason')
     .eq('project_id', projectId)
     .maybeSingle();
-  if (error) return { held: true, reason: null, reviewAt: null, unreadable: true };
-  const row = data as { legal_hold?: boolean | null; legal_hold_reason?: string | null; legal_hold_review_at?: string | null } | null;
+  if (error) return { held: true, reason: null, unreadable: true };
+  const row = data as { legal_hold?: boolean | null; legal_hold_reason?: string | null } | null;
   if (!row?.legal_hold) return { held: false };
-  return { held: true, reason: row.legal_hold_reason ?? null, reviewAt: row.legal_hold_review_at ?? null };
+  return { held: true, reason: row.legal_hold_reason ?? null };
 }
 
 /** True when a database error is the LEGAL_HOLD refusal from migration 20261212300400. */

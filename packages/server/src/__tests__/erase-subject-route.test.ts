@@ -61,7 +61,7 @@ function fakeDb() {
     q.maybeSingle = async () => {
       calls.push(`read:${table}`);
       if (held === 'unreadable') return { data: null, error: { message: 'down' } };
-      return { data: held ? { legal_hold: true, legal_hold_reason: 'claim', legal_hold_review_at: '2027-03-01' } : null, error: null };
+      return { data: held ? { legal_hold: true, legal_hold_reason: 'claim' } : null, error: null };
     };
     q.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res);
     q.insert = async (row: Record<string, unknown>) => {
