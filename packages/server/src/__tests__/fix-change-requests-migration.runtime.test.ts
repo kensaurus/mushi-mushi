@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { ASK_MAX_AGE_MS } from '../../supabase/functions/_shared/person-changes.ts'
 
 const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261212200000_fix_change_requests.sql', import.meta.url), 'utf8')
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
@@ -98,10 +99,62 @@ it('deleting the fix or the project removes everything, active or not', async ()
   }
 })
 
-it('one active ask per fix, and nobody but the service role reads either table', async () => {
+const create = (over: Record<string, string> = {}) => {
+  const a = { project: `'${P}'`, fix: `'${FIX}'`, reports: `array['${ANN}','${BOB}']::uuid[]`, url: "'https://github.com/O/R/pull/7/'", body: "'Keep both.'", ...over }
+  return db.query<{ id: string }>(`select public.create_fix_change_request(p_project_id => ${a.project}, p_fix_id => ${a.fix}, p_report_ids => ${a.reports}, p_pr_url => ${a.url}, p_body => ${a.body}, p_asked_by => null, p_runner => 'cursor_cloud', p_head_sha => 'h') id`)
+}
+const count = async (t: string) => Number((await db.query<{ n: string }>(`select count(*) n from ${t}`)).rows[0]!.n)
+
+it('creates the ask and every link together, or nothing', async () => {
+  await create({ reports: `array['${ANN}','${BOB}','${ANN}']::uuid[]` })
+  expect(await row()).toMatchObject({ status: 'queued', body: 'Keep both.', report_id: ANN, report_count: 2, fix_attempt_id: FIX, fix_id: FIX, pr_url: 'https://github.com/o/r/pull/7' })
+  expect(await count('fix_change_request_reports')).toBe(2)
+  await db.exec('delete from fix_change_requests')
+  // A report deleted just before: no ask is left without its link.
+  await expect(create({ reports: `array['${ANN}','${id(9)}']::uuid[]` })).rejects.toThrow(/not in this project/)
+  await expect(create({ reports: "array[]::uuid[]" })).rejects.toThrow(/at least one report/)
+  await expect(create({ fix: `'${id(9)}'` })).rejects.toThrow(/not in this project/)
+  expect([await count('fix_change_requests'), await count('fix_change_request_reports')]).toEqual([0, 0])
+})
+
+it("the trigger finds an ask by its lead report even without a link", async () => {
   await ask('running')
-  await expect(db.exec(`insert into fix_change_requests (project_id, fix_attempt_id, fix_id, pr_url, body, runner, head_sha_before) values ('${P}', '${FIX}', '${FIX}', 'x', 'y', 'builtin', 'h')`)).rejects.toThrow(/uq_fix_change_requests_active/)
-  for (const role of ['anon', 'authenticated']) for (const t of ['fix_change_requests', 'fix_change_request_reports']) {
-    expect((await db.query<{ ok: boolean }>(`select has_table_privilege('${role}', 'public.${t}', 'select') ok`)).rows[0]!.ok).toBe(false)
+  await db.exec(`delete from fix_change_request_reports; delete from reports where id = '${ANN}'`)
+  expect(await row()).toMatchObject({ ...gone, fix_attempt_id: null, fix_id: FIX })
+})
+
+it('one active ask per pull request: a detached ask, or another fix on the same pull request, still blocks a new one', async () => {
+  await create()
+  await expect(create({ fix: `'${CHILD}'`, url: "'https://github.com/o/r/pull/7'" })).rejects.toThrow(/uq_fix_change_requests_active/)
+  await db.exec(`delete from reports where id = '${ANN}'`)
+  expect((await row())!.fix_attempt_id).toBeNull()
+  await expect(create({ fix: `'${CHILD}'`, reports: `array['${BOB}']::uuid[]` })).rejects.toThrow(/uq_fix_change_requests_active/)
+  // Another pull request is free.
+  await create({ fix: `'${CHILD}'`, reports: `array['${BOB}']::uuid[]`, url: "'https://github.com/o/r/pull/8'" })
+})
+
+it('an ask past its age limit is closed, not a block: the same 14 hours as the worker', async () => {
+  await create()
+  await db.exec(`update fix_change_requests set created_at = now() - interval '${ASK_MAX_AGE_MS / 60_000 - 1} minutes'`)
+  await expect(create()).rejects.toThrow(/uq_fix_change_requests_active/)
+  await db.exec(`update fix_change_requests set created_at = now() - interval '${ASK_MAX_AGE_MS / 60_000} minutes'`)
+  await create()
+  expect((await db.query('select status, finished_at is not null as ended from fix_change_requests order by created_at')).rows).toEqual([{ status: 'needs_person', ended: true }, { status: 'queued', ended: false }])
+})
+
+it('nobody but the service role reads the tables or creates an ask', async () => {
+  const fn = 'public.create_fix_change_request(uuid, uuid, uuid[], text, text, uuid, text, text, uuid, uuid, text)'
+  const may = async (sql: string) => (await db.query<{ ok: boolean }>(`select ${sql} ok`)).rows[0]!.ok
+  for (const role of ['anon', 'authenticated']) {
+    for (const t of ['fix_change_requests', 'fix_change_request_reports']) expect(await may(`has_table_privilege('${role}', 'public.${t}', 'select')`)).toBe(false)
+    expect(await may(`has_function_privilege('${role}', '${fn}', 'execute')`)).toBe(false)
   }
+  expect(await may(`has_function_privilege('service_role', '${fn}', 'execute')`)).toBe(true)
+})
+
+it('waits at most 5 seconds for a lock, from its first statement, and leaves the session as it was', async () => {
+  const sql = MIGRATION.replace(/^\s*--.*$/gm, '').trim()
+  expect(sql.startsWith("set lock_timeout = '5s';")).toBe(true)
+  expect(sql.endsWith('reset lock_timeout;')).toBe(true)
+  expect((await db.query('show lock_timeout')).rows).toEqual([{ lock_timeout: '0' }])
 })

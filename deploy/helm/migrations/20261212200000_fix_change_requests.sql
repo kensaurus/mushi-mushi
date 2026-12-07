@@ -41,10 +41,17 @@
 --   Then, only if it has to go:
 --   drop trigger if exists fix_change_requests_on_report_delete on public.reports;
 --   drop function if exists public.fix_change_requests_on_report_delete();
+--   drop function if exists public.create_fix_change_request(uuid, uuid, uuid[], text, text, uuid, text, text, uuid, uuid, text);
 --   drop table if exists public.fix_change_request_reports, public.fix_change_requests;
 --   alter table public.project_settings drop column if exists cursor_fallback_model;
 --   and the previous work_hosts_takes_check (20261205951700) once no host sends continue_pr.
 -- =============================================================================
+
+-- The foreign keys and the trigger lock reports, projects, fix_attempts and others
+-- against writes until this commits. Fail and try again instead of queueing every
+-- new report behind it. Plain SET: it holds in one transaction (db push, the API)
+-- and statement by statement (psql).
+set lock_timeout = '5s';
 
 create table if not exists public.fix_change_requests (
   id               uuid primary key default gen_random_uuid(),
@@ -104,15 +111,15 @@ create index if not exists idx_fix_change_request_reports_report
 comment on table public.fix_change_request_reports is
   'Every report of the fix an ask for changes is about. Deleting any of them erases the ask''s text (fix_change_requests_on_report_delete). Service role only.';
 
--- One ask at a time per pull request.
+-- One ask at a time per pull request: by its address, because a detached ask has no
+-- fix and two fixes can share a pull request. A merge looks an ask up by it too.
 create unique index if not exists uq_fix_change_requests_active
-  on public.fix_change_requests (fix_attempt_id)
+  on public.fix_change_requests (pr_url)
   where status in ('queued', 'dispatched', 'running');
 create index if not exists idx_fix_change_requests_attempt
   on public.fix_change_requests (fix_attempt_id, created_at desc);
-create index if not exists idx_fix_change_requests_pr
-  on public.fix_change_requests (pr_url)
-  where status in ('queued', 'dispatched', 'running');
+create index if not exists idx_fix_change_requests_report
+  on public.fix_change_requests (report_id);
 create index if not exists idx_fix_change_requests_project
   on public.fix_change_requests (project_id, dispatched_at);
 
@@ -150,7 +157,8 @@ as $fn$
 declare
   v_hold boolean;
 begin
-  if not exists (select 1 from public.fix_change_request_reports l where l.report_id = old.id)
+  if (not exists (select 1 from public.fix_change_request_reports l where l.report_id = old.id)
+      and not exists (select 1 from public.fix_change_requests a where a.report_id = old.id))
      -- The whole project is going: its own cascade removes the asks.
      or not exists (select 1 from public.projects p where p.id = old.project_id) then
     return old;
@@ -170,8 +178,8 @@ begin
              then null
            else a.fix_attempt_id end,
          updated_at = now()
-    from public.fix_change_request_reports l
-   where l.request_id = a.id and l.report_id = old.id;
+   where a.report_id = old.id
+      or a.id in (select l.request_id from public.fix_change_request_reports l where l.report_id = old.id);
   return old;
 end;
 $fn$;
@@ -182,6 +190,61 @@ create trigger fix_change_requests_on_report_delete
   before delete on public.reports
   for each row execute function public.fix_change_requests_on_report_delete();
 
+-- The only way to make an ask: the row and its links together, so a report deleted
+-- meanwhile either stops it here or is seen by the trigger above. An ask past its
+-- 14 hours (person-changes.ts ASK_MAX_AGE_MS) is closed first, so a dead row never
+-- blocks its pull request. Another active one: unique_violation.
+create or replace function public.create_fix_change_request(
+  p_project_id uuid,
+  p_fix_id     uuid,
+  p_report_ids uuid[],
+  p_pr_url     text,
+  p_body       text,
+  p_asked_by   uuid,
+  p_runner     text,
+  p_head_sha   text,
+  p_lane_id    uuid default null,
+  p_key_id     uuid default null,
+  p_key_kind   text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+  v_url   text := lower(rtrim(btrim(p_pr_url), '/'));
+  v_count integer;
+  v_id    uuid;
+begin
+  select count(distinct x) into v_count from unnest(p_report_ids) x;
+  if v_count = 0 then
+    raise exception 'an ask needs at least one report' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.fix_attempts f where f.id = p_fix_id and f.project_id = p_project_id)
+     or (select count(*) from public.reports r where r.id = any(p_report_ids) and r.project_id = p_project_id) <> v_count then
+    raise exception 'the fix or a report is not in this project' using errcode = '23503';
+  end if;
+
+  update public.fix_change_requests
+     set status = 'needs_person', reason = 'The changes were not finished in time.', finished_at = now(), updated_at = now()
+   where pr_url = v_url
+     and status in ('queued', 'dispatched', 'running')
+     and created_at <= now() - interval '14 hours';
+
+  insert into public.fix_change_requests
+    (project_id, fix_attempt_id, fix_id, report_id, report_count, pr_url, body, asked_by, runner, lane_id, head_sha_before, key_id, key_kind)
+  values
+    (p_project_id, p_fix_id, p_fix_id, p_report_ids[1], v_count, v_url, p_body, p_asked_by, p_runner, p_lane_id, p_head_sha, p_key_id, p_key_kind)
+  returning id into v_id;
+  insert into public.fix_change_request_reports (request_id, report_id)
+  select distinct v_id, x from unnest(p_report_ids) x;
+  return v_id;
+end;
+$fn$;
+revoke all on function public.create_fix_change_request(uuid, uuid, uuid[], text, text, uuid, text, text, uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.create_fix_change_request(uuid, uuid, uuid[], text, text, uuid, text, text, uuid, uuid, text) to service_role;
+
 alter table public.project_settings add column if not exists cursor_fallback_model text;
 comment on column public.project_settings.cursor_fallback_model is
   'Cursor model for the one retry when a run on an ask for changes fails with no message. Null: the team''s review escalation model, else no retry.';
@@ -190,3 +253,5 @@ alter table public.work_hosts drop constraint if exists work_hosts_takes_check;
 alter table public.work_hosts
   add constraint work_hosts_takes_check
     check (takes <@ array['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer', 'continue_pr']::text[]);
+
+reset lock_timeout;
