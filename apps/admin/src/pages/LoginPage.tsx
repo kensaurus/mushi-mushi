@@ -286,6 +286,12 @@ export function LoginPage() {
               {LOGIN_HERO.signupNext}
             </p>
           )}
+          {track === 'tester' && (mode === 'signup' || mode === 'magic') && !success && (
+            <p className="text-xs text-fg-secondary mt-2 leading-relaxed max-w-xs mx-auto" data-testid="tester-region">
+              New testers: Bounties is not open to people who live in the EU or EEA for now, because of new EU rules on
+              platform work.
+            </p>
+          )}
         </div>
 
         {/* The field guide greets a first visit and says what this form does.

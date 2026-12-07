@@ -30,7 +30,7 @@ let enrollFn: (() => Promise<boolean>) | null = null
 function Probe({ name }: { name: string }) {
   const { data, enroll } = useTesterStatus()
   seen[name] = data ? { isTester: data.isTester, balance: data.balance } : null
-  if (name === 'form') enrollFn = () => enroll({ acceptedTerms: true })
+  if (name === 'form') enrollFn = () => enroll({ acceptedTerms: true, country: 'JP' })
   return null
 }
 
