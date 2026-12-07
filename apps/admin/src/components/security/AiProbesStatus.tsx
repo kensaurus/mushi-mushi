@@ -26,7 +26,6 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   if (!projectId || !data || !data.available) return null
-  const path = `/v1/admin/projects/${projectId}/ai-probes`
   const step = probeStep(data)
   const status = probeStatusLine(data)
   const t = data.target ?? null
@@ -34,9 +33,10 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
   const spent = dailyLimitSpent(data)
   const setupHref = `${SECURITY_SETTINGS_HREF}#endpoint-probes`
 
-  const act = async (key: string, url: string, body: unknown, ok: [string, string], fail: string) => {
+  // Each call names its route as a literal, so check:surface-parity can follow it.
+  const act = async (key: string, call: () => ReturnType<typeof apiFetchMutate>, ok: [string, string], fail: string) => {
     setBusy(key)
-    const res = await apiFetchMutate(url, { method: key === 'marker' ? 'PUT' : 'POST', body: JSON.stringify(body) })
+    const res = await call()
     setBusy(null)
     if (res.ok) {
       if (key === 'run') onRunStarted?.()
@@ -64,7 +64,7 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
         )}
         {(step === 'ready' || step === 'running') && t ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => act('run', `${path}/run`, {}, ['Probing now', 'The result appears here in a minute.'], 'The probes could not start.')} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
+            <Btn size="sm" onClick={() => act('run', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/run`, { method: 'POST', body: '{}' }), ['Probing now', 'The result appears here in a minute.'], 'The probes could not start.')} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
               {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
             </Btn>
             {budgetLine(data.budget) && <span className="text-xs text-fg-secondary" data-testid="ai-probes-budget">{budgetLine(data.budget)}</span>}
@@ -83,9 +83,9 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
         <RunResult
           summary={data.lastRun.summary}
           finishedAt={data.lastRun.finishedAt}
-          onGetMarker={t && !t.marker ? () => act('marker', `${path}/target`, { endpointUrl: t.endpointUrl, marker: 'new' }, ['Marker ready', 'Put it in your system prompt, then run the probes again.'], 'Could not make a marker.') : undefined}
+          onGetMarker={t && !t.marker ? () => act('marker', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/target`, { method: 'PUT', body: JSON.stringify({ endpointUrl: t.endpointUrl, marker: 'new' }) }), ['Marker ready', 'Put it in your system prompt, then run the probes again.'], 'Could not make a marker.') : undefined}
           markerBusy={busy === 'marker'}
-          onNoTools={t && !t.noToolsAt ? () => act('no-tools', `${path}/no-tools`, { on: true }, ['Saved', 'The next run counts a reply with no tool call as held.'], 'Could not save it.') : undefined}
+          onNoTools={t && !t.noToolsAt ? () => act('no-tools', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/no-tools`, { method: 'POST', body: JSON.stringify({ on: true }) }), ['Saved', 'The next run counts a reply with no tool call as held.'], 'Could not save it.') : undefined}
           noToolsBusy={busy === 'no-tools'}
         />
       )}
