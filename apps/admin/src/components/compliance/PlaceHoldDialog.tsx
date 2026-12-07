@@ -9,7 +9,7 @@ import { Modal } from '../Modal'
 import { Btn, Input, Textarea } from '../ui'
 
 /** YYYY-MM-DD, `months` from today (UTC). */
-export function isoDateInMonths(months: number, from = new Date()): string {
+function isoDateInMonths(months: number, from = new Date()): string {
   const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + months, from.getUTCDate()))
   return d.toISOString().slice(0, 10)
 }
