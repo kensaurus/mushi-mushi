@@ -1175,6 +1175,11 @@ It lists the same tools. A sign-in for this address can only read: the approval 
 **Also allow changes** box, and the key it makes cannot change anything, even on the main address.
 Connections that use `?features=chat` or `?read_only=1` keep working.
 
+Claude tells Mushi Mushi which address it is signing in to. With an MCP client that leaves this
+out (the OAuth `resource` parameter), you see the normal approval page. If that client asks for
+write access and you tick **Also allow changes**, its key can make changes on the main address.
+On this address it can still only read.
+
 ### Run checks from Claude
 
 To let Claude start checks as well as read them, use this URL instead:
