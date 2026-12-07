@@ -7,12 +7,12 @@
  * two screens and left twenty-three unscored was one alphabetical grid.
  */
 
-import { screenSection } from './screens'
+import { groupScreens, screenSection, sectionLabel } from './screens'
 
 export type ScreenSort = 'worst' | 'name' | 'area'
 export type ScreenLayout = 'tiles' | 'list'
-export type ScreenGroupId = 'needsWork' | 'ok' | 'good' | 'same' | 'launch' | 'unreached' | 'unscored'
-export type GroupTone = 'danger' | 'warn' | 'ok' | 'neutral'
+type ScreenGroupId = 'needsWork' | 'ok' | 'good' | 'same' | 'launch' | 'unreached' | 'unscored'
+type GroupTone = 'danger' | 'warn' | 'ok' | 'neutral'
 
 export interface OverviewScreen {
   key: string
@@ -36,7 +36,7 @@ const LABEL: Record<ScreenGroupId, string> = {
 }
 
 /** Which status group a screen belongs in. Launch-lookalikes and screens the capture did not reach stay in their own groups. */
-export function screenGroupId(s: OverviewScreen): ScreenGroupId {
+function screenGroupId(s: OverviewScreen): ScreenGroupId {
   if (s.notReached != null) return 'unreached'
   if (s.looksLikeHome) return 'launch'
   if (s.row?.sameAs) return 'same'
@@ -47,7 +47,7 @@ export function screenGroupId(s: OverviewScreen): ScreenGroupId {
 }
 
 /** The chip colour: the worst score in the group, grey when nothing was scored. */
-export function groupTone(worst: number | null): GroupTone {
+function groupTone(worst: number | null): GroupTone {
   if (worst == null) return 'neutral'
   if (worst <= 4) return 'danger'
   if (worst <= 6) return 'warn'
@@ -55,7 +55,7 @@ export function groupTone(worst: number | null): GroupTone {
 }
 
 /** Unscored groups start closed so the tall tiles do not fill the page. */
-export function groupCollapsed(id: ScreenGroupId): boolean {
+function groupCollapsed(id: ScreenGroupId): boolean {
   return id === 'same' || id === 'launch' || id === 'unreached' || id === 'unscored'
 }
 
@@ -69,11 +69,16 @@ function byLabel(a: { label: string; key: string }, b: { label: string; key: str
   return a.label.localeCompare(b.label) || a.key.localeCompare(b.key)
 }
 
+/** Area order follows the map's sections: one-screen sections share Pages, home first, then each section's own screens. */
+function byArea<T extends OverviewScreen>(items: readonly T[]): T[] {
+  return groupScreens(items).flatMap((g) => [...g.items].sort((a, b) => sectionLabel(screenSection(a.key)).localeCompare(sectionLabel(screenSection(b.key))) || byLabel(a, b)))
+}
+
 /** Worst score first. Screens with no score follow the ones that have one. */
-export function sortScreens<T extends OverviewScreen>(items: readonly T[], sort: ScreenSort): T[] {
+function sortScreens<T extends OverviewScreen>(items: readonly T[], sort: ScreenSort): T[] {
   const out = [...items]
   if (sort === 'name') return out.sort(byLabel)
-  if (sort === 'area') return out.sort((a, b) => screenSection(a.key).localeCompare(screenSection(b.key)) || byLabel(a, b))
+  if (sort === 'area') return byArea(out)
   return out.sort((a, b) => {
     const as = countedScore(a)
     const bs = countedScore(b)
