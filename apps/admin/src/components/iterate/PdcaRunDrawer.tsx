@@ -10,6 +10,7 @@ import { ScoreBar } from './ScoreBar'
 import type { PdcaIteration, PdcaRun } from './types'
 import { RUN_STATE, STATUS_LABEL, personaLabel, scoreBarClass } from './types'
 import { StatusPill } from '../signal/StatusMark'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 interface Props {
   run: PdcaRun
@@ -34,7 +35,9 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   useEffect(() => {
     if (run.status === 'running' || run.status === 'queued') {
-      pollRef.current = setInterval(onRefresh, 3000)
+      pollRef.current = setInterval(() => {
+        if (tabVisible()) onRefresh()
+      }, LIVE_RUN_POLL_MS)
     }
     return () => {
       if (pollRef.current) {

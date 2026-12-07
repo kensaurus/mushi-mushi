@@ -69,6 +69,7 @@ import { QaProviderGuideCard } from '../components/qa-coverage/QaProviderGuideCa
 import { useEntitlements } from '../lib/useEntitlements'
 import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
 import { qaCoverageLinks } from '../lib/statCardLinks'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -553,11 +554,13 @@ function StoryDrawer({
     }
   }, [recentRuns, expandedRunId])
 
-  // Auto-poll every 3 s while a run is active
+  // Poll every 10 s, while visible, while a run is active
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   useEffect(() => {
     if (hasActiveRun) {
-      pollRef.current = setInterval(() => void reloadRuns(), 3000)
+      pollRef.current = setInterval(() => {
+        if (tabVisible()) void reloadRuns()
+      }, LIVE_RUN_POLL_MS)
     } else {
       if (pollRef.current) clearInterval(pollRef.current)
     }

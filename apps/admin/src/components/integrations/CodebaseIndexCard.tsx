@@ -62,6 +62,7 @@ import {
 } from '../../lib/codebaseCoverage'
 import { githubAccessMissingSentence, plainIndexError, type GithubAccess } from '../../lib/githubAccess'
 import { repoFullName } from '../../lib/githubConnect'
+import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 const SUPPORTED_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'pyi', 'go', 'rs']
 const PATH_GLOB_PRESETS = ['src/**', 'app/**', 'apps/*/src/**', 'packages/*/src/**']
@@ -235,7 +236,9 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
 
   useEffect(() => {
     if (!shouldPollCodebaseStats(stats, editing)) return
-    const t = setInterval(() => { void loadStats() }, 5000)
+    const t = setInterval(() => {
+      if (tabVisible()) void loadStats()
+    }, MIN_BACKGROUND_REFRESH_MS)
     return () => clearInterval(t)
   }, [editing, stats, loadStats])
 

@@ -36,6 +36,7 @@ import type {
   RecipeChangeJobStatus,
   RecipeChangeStreamStatus,
 } from '../../lib/recipeTypes'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 
 type Phase = 'idle' | 'previewing' | 'previewed' | 'submitting' | 'following' | 'done' | 'error'
 
@@ -59,7 +60,7 @@ export interface RecipeChangeState {
 
 const IDLE: RecipeChangeState = { phase: 'idle', preview: null, job: null, error: null, note: null }
 const TERMINAL: readonly RecipeChangeJobStatus[] = ['pr_opened', 'failed', 'rejected']
-const POLL_MS = 2_000
+const POLL_MS = LIVE_RUN_POLL_MS
 const POLL_MAX_MS = 10 * 60_000
 /**
  * Consecutive transient poll failures (network, 5xx) tolerated before the error is shown.

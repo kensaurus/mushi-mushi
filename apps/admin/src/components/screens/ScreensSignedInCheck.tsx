@@ -18,6 +18,7 @@ import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
+import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 type RunnerState = 'ready' | 'busy' | 'paused' | 'outdated' | 'offline' | 'none'
 
@@ -89,7 +90,9 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
   // A check on its way: look again every 20 seconds until it lands.
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => q.reload(), 20_000)
+    const t = setInterval(() => {
+      if (tabVisible()) q.reload()
+    }, MIN_BACKGROUND_REFRESH_MS)
     return () => clearInterval(t)
   }, [running, q.reload])
 

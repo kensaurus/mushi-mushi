@@ -47,6 +47,7 @@ import {
   type ReportTrail,
 } from '../../lib/reportPipelineTrail'
 import { consoleDate } from '../../lib/format'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 
 interface Props {
   reportId: string
@@ -68,7 +69,7 @@ interface Props {
   stateInHeader?: boolean
 }
 
-const POLL_MS = 8_000
+const POLL_MS = LIVE_RUN_POLL_MS
 
 export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, hasFixActions, onReportChanged, children, stateInHeader = false }: Props) {
   const toast = useToast()

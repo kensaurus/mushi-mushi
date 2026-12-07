@@ -86,9 +86,10 @@ import {
   withDecisions,
   type SecurityCheckResponse,
 } from '../lib/securityCheckView'
+import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
 
 /** While a check runs, the page refreshes itself until the result lands. */
-const SCAN_POLL_MS = 4_000
+const SCAN_POLL_MS = LIVE_RUN_POLL_MS
 /** After a scan starts, keep refreshing this long even before the run says "running". */
 const SCAN_WATCH_MS = 90_000
 

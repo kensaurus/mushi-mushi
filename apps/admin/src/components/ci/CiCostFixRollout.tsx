@@ -32,9 +32,10 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Modal } from '../Modal'
 import { Btn } from '../ui'
 import { IconExternalLink } from '../icons'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 
 /** How often a bundle in flight is read again, and for how long. */
-const BUNDLE_POLL_MS = 3_000
+const BUNDLE_POLL_MS = LIVE_RUN_POLL_MS
 const BUNDLE_POLL_LIMIT = 60
 
 const KIND_LABEL: Record<string, string> = {

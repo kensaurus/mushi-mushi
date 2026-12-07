@@ -53,6 +53,7 @@ import {
   type CleanupView,
 } from '../../lib/repoCleanup'
 import { consoleDate } from '../../lib/format'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 type Notice = { tone: 'info' | 'danger'; text: string } | null
 type ListAction = 'delete_branches' | 'close_prs'
@@ -206,11 +207,13 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
   }, [data, ran, runIds])
   const lastRuns = useMemo(() => runIds.map((id) => actions.find((a) => a.id === id)).filter((a): a is CleanupAction => !!a), [actions, runIds])
   const waiting = useMemo(() => actions.filter((a) => !runIds.includes(a.id) && (a.status === 'pending_approval' || a.status === 'approved' || a.status === 'executing')), [actions, runIds])
-  // A long run answers 202 and goes on: read again every 5 s while one started in the last 10 minutes is running.
+  // A long run answers 202 and goes on: read again every 10 s (while visible) while one started in the last 10 minutes is running.
   const running = actions.some((a) => a.status === 'executing' && !!a.executedAt && Date.now() - Date.parse(a.executedAt) < 10 * 60_000)
   useEffect(() => {
     if (!running) return
-    const t = setInterval(reload, 5000)
+    const t = setInterval(() => {
+      if (tabVisible()) reload()
+    }, LIVE_RUN_POLL_MS)
     return () => clearInterval(t)
   }, [running, reload])
   // A run that just finished changed the repos: read their lists again.

@@ -20,11 +20,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import type { DesignDevianceResponse, DevianceRun } from '../../lib/recipeTypes'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 
 /** @internal Exported for tests. */
-export const DEVIANCE_POLL_MS = 5_000
+export const DEVIANCE_POLL_MS = LIVE_RUN_POLL_MS
 /** 200 polls × 5 s ≈ 16.7 min — just past the server's 15-minute stale cut-off. */
-const MAX_POLLS = 200
+// The same ~17 minutes before giving up as 200 polls at 5 s were.
+const MAX_POLLS = 100
 const MAX_CONSECUTIVE_FAILURES = 3
 
 export type DevianceSettle =

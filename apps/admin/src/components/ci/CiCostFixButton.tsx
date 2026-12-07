@@ -26,9 +26,10 @@ import {
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Btn, CodeChip } from '../ui'
 import { IconExternalLink } from '../icons'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 
 /** How often a job in flight is read again. */
-const COST_FIX_POLL_MS = 3_000
+const COST_FIX_POLL_MS = LIVE_RUN_POLL_MS
 
 /** The key a job and an advice target share. */
 export function costFixKey(f: { projectId: string; repo: string; workflowPath: string; kind: string }): string {

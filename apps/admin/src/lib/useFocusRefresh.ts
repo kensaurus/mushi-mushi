@@ -12,8 +12,16 @@
 import { useEffect, useRef } from 'react'
 import { useIdleGatedReload } from './userIdle'
 
-/** The slowest a background page refresh may run without someone watching a live run. */
+/** The fastest a background page refresh may run without someone watching a live run. */
 export const MIN_BACKGROUND_REFRESH_MS = 30_000
+
+/** A live run the person started and is watching (a scan, a capture, a job): poll this often, while visible. */
+export const LIVE_RUN_POLL_MS = 10_000
+
+/** True while the tab is on screen (a poll skips its read otherwise). */
+export function tabVisible(): boolean {
+  return typeof document === 'undefined' || document.visibilityState === 'visible'
+}
 
 export interface FocusRefreshOptions {
   enabled?: boolean
@@ -26,7 +34,7 @@ export interface FocusRefreshOptions {
 /** The interval actually used: at least 30 s, or 10 s for a live run being watched. */
 export function refreshIntervalFor(intervalMs: number | undefined, live = false): number | null {
   if (intervalMs == null) return null
-  return Math.max(intervalMs, live ? 10_000 : MIN_BACKGROUND_REFRESH_MS)
+  return Math.max(intervalMs, live ? LIVE_RUN_POLL_MS : MIN_BACKGROUND_REFRESH_MS)
 }
 
 export function useFocusRefresh(reload: () => void, opts: FocusRefreshOptions = {}): void {
