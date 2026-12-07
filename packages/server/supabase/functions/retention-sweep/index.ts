@@ -64,6 +64,7 @@ import { listPlans, type PricingPlan } from '../_shared/plans.ts'
 import { resolveProjectRetention } from '../_shared/retention-policy.ts'
 import { logAudit } from '../_shared/audit.ts'
 import { deleteStoredObject, REPORT_OBJECT_COLUMNS, reportObjectPaths } from '../_shared/report-objects.ts'
+import { deleteProjectFiles } from '../_shared/project-files.ts'
 import { firstRealReportId, type OldestReportRow } from '../_shared/first-report.ts'
 import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cleanup.ts'
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
@@ -125,7 +126,7 @@ const handler = async (req: Request): Promise<Response> => {
     const uxBaselines = await sweepUxBaselines(db)
     // Fresh-eyes test accounts past their 24 h (ADR 0053).
     const freshEyesShots = await sweepFreshEyesShots(db)
-    const synthetic = await sweepSyntheticAccounts(db as unknown as CleanupDb, new Date(), (msg, ctx) => rlog.warn(msg, ctx))
+    const synthetic = await sweepSyntheticAccounts(db as unknown as CleanupDb, new Date(), (msg, ctx) => rlog.warn(msg, ctx), (id) => deleteProjectFiles(db, id))
     // Free Production Check reports after 90 days.
     const productionChecks = await sweepProductionChecks(db, new Date())
     // Local models P0: shadow answers after 90 days, unanswered shadow jobs after a day.

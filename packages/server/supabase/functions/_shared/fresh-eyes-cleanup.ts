@@ -4,7 +4,8 @@
  *          from the daily retention sweep. Per account, in order:
  *            1. product events about its projects or its person row (a
  *               second line behind emitProductEvent's own skip);
- *            2. the projects it owns (their reports, keys and runs cascade);
+ *            2. the projects it owns: their stored files, then the rows (their
+ *               reports, keys and runs cascade);
  *            3. the organizations it alone owns (no other member, no one
  *               else's project);
  *            4. its person rows (end_users keyed on its user id);
@@ -36,7 +37,7 @@ export interface SyntheticSweepStats {
   failed: number
 }
 
-export async function sweepSyntheticAccounts(db: CleanupDb, now: Date, warn: (msg: string, ctx: Record<string, unknown>) => void = () => {}): Promise<SyntheticSweepStats> {
+export async function sweepSyntheticAccounts(db: CleanupDb, now: Date, warn: (msg: string, ctx: Record<string, unknown>) => void = () => {}, deleteFiles: (projectId: string) => Promise<{ status: string; error?: string }> = async () => ({ status: 'done' })): Promise<SyntheticSweepStats> {
   const stats: SyntheticSweepStats = { accounts_deleted: 0, projects_deleted: 0, orgs_deleted: 0, failed: 0 }
   const { data: rows, error } = (await db.from('synthetic_accounts').select('user_id, expires_at').lte('expires_at', now.toISOString()).limit(50)) as Res<Array<{ user_id: string; expires_at: string }>>
   if (error) {
@@ -105,7 +106,15 @@ export async function sweepSyntheticAccounts(db: CleanupDb, now: Date, warn: (ms
     }
     if (stop) continue
 
-    // 2. its projects
+    // 2. its projects, files first
+    for (const pid of projectIds) {
+      const files = await deleteFiles(pid)
+      if (files.status === 'done') continue
+      fail('project_files', { message: files.error ?? files.status })
+      stop = true
+      break
+    }
+    if (stop) continue
     if (projectIds.length) {
       const r = (await db.from('projects').delete().in('id', projectIds)) as Res<unknown>
       if (r.error) {

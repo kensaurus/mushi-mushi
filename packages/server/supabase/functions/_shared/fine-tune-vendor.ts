@@ -176,6 +176,11 @@ export async function deleteTrainingFile(db: SupabaseClient, job: FineTuningJobR
   if (error) console.warn('[fine-tune] could not record the training file delete', error.message)
 }
 
+/** deleteTrainingFile for a job the webhook ended; /poll does it inside the adapter. */
+export async function deleteEndedJobTrainingFile(db: SupabaseClient, job: FineTuningJobRow): Promise<void> {
+  if (resolveVendor(job.base_model) === 'openai') await deleteTrainingFile(db, job, await resolveOpenAIKey(db, job.project_id))
+}
+
 const openaiAdapter: VendorAdapter = {
   async submit(db, job) {
     if (!job.export_storage_path) throw new Error('job has no export_storage_path — run export step first')

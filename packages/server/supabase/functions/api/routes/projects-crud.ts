@@ -1,5 +1,5 @@
 import { readPublicPageStoreConfig, regeneratePublicSitemap, removeProjectPublicPage } from '../../_shared/public-page-store.ts';
-import { deleteProjectScreenshots } from '../../_shared/report-objects.ts';
+import { deleteProjectFiles } from '../../_shared/project-files.ts';
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -1438,24 +1438,19 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       );
     }
 
-    // Report screenshots live in storage, outside the cascade, and the report
-    // rows are the only record of their keys: delete them first, and stop if
-    // any fails so a retry can still find them.
-    let shots: { deleted: number; failed: number };
-    try {
-      shots = await deleteProjectScreenshots(db, projectId);
-    } catch (err) {
-      log.error('project delete: screenshot listing failed', { project_id: projectId, error: String(err) });
-      shots = { deleted: 0, failed: 1 };
-    }
-    if (shots.failed > 0) {
+    // Stored files (screenshots, replays, voice audio, captures, thumbnails,
+    // release kits, fine-tune exports) are outside the cascade: delete them
+    // first, and stop if any fails so a retry can finish.
+    const stored = await deleteProjectFiles(db, projectId);
+    if (stored.status !== 'done') {
+      log.error('project delete: stored files not all deleted', { project_id: projectId, status: stored.status, deleted: stored.deleted, error: stored.error });
       return c.json(
         {
           ok: false,
-          error: {
-            code: 'SCREENSHOT_REMOVAL_FAILED',
-            message: `Could not delete ${shots.failed} stored screenshot${shots.failed === 1 ? '' : 's'}. Nothing else was deleted. Try again in a minute.`,
-          },
+          error:
+            stored.status === 'unfinished'
+              ? { code: 'FILE_REMOVAL_UNFINISHED', message: `Deleted ${stored.deleted} stored files so far, and there are more. The app is still here. Delete it again to finish.` }
+              : { code: 'FILE_REMOVAL_FAILED', message: 'Could not delete all of this app\'s stored files. The app is still here. Try again in a minute.' },
         },
         503,
       );
@@ -1463,6 +1458,10 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
 
     const { error: deleteErr } = await db.from('projects').delete().eq('id', projectId);
     if (deleteErr) return dbError(c, deleteErr);
+
+    // An upload that was under way can land after the first pass.
+    const late = await deleteProjectFiles(db, projectId, 15_000);
+    if (late.status !== 'done') log.error('project delete: files that arrived late are still stored', { project_id: projectId, status: late.status, error: late.error });
 
     // The cascade dropped the publication row; drop its URL from the /r/
     // sitemap too. Best-effort: a failure leaves one dead URL until the next
