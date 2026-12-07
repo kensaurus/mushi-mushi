@@ -64,7 +64,8 @@ export interface CapturedScreen {
   /** Why this screen was not checked (its folder's not-checked.txt): its picture is kept, it is never scored. */
   notChecked?: string
   /** The deep link this capture opened when the picture is another screen. Kept, never scored. */
-  notReached?: string
+  /** The capture did not reach this screen: the link it recorded, or null. Never scored. */
+  missed?: { deepLink: string | null }
 }
 
 /** Next to a screen's settled.png: why the capture did not check it (a phone capture's link showed another screen, ADR 0113). @internal Exported for tests only. */
@@ -179,13 +180,13 @@ export function readScreens(dir: string, opts: { scale?: number; phone?: boolean
     .map((s) => ({ key: s.facts.key, label: s.facts.label, shotHash: settledShotHash(s.folder, true), deepLink: attemptedLink(s.facts, s.facts.key), text: s.facts.text, controls: s.facts.controls }))
   for (const m of missedScreens(shots)) {
     const s = out.find((x) => x.facts.key === m.key)
-    if (s) s.notReached = m.deepLink
+    if (s) s.missed = { deepLink: m.deepLink }
   }
   // A low-text screen that is another screen's picture, and is not the home screen, stays the old
   // "same picture" note. It is not "didn't reach": nothing says which route opened.
   const same = samePictureAs(
     out
-      .filter((s) => !s.notChecked && !s.notReached && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
+      .filter((s) => !s.notChecked && !s.missed && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
       .map((s) => ({ key: s.facts.key, label: s.facts.label, hash: settledShotHash(s.folder, true) })),
   )
   for (const s of out) {
@@ -374,9 +375,9 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
 
   // Score on the server: one model call a screen, on the run's reservation.
   const scores = new Map<string, UxPageScore>()
-  const reached = new Map<string, string>()
+  const reached = new Map<string, string | null>()
   // A screen the capture did not check (its link showed another screen) keeps its picture and is never scored.
-  const toScore = screens.filter((s) => !s.notChecked && !s.notReached)
+  const toScore = screens.filter((s) => !s.notChecked && !s.missed)
   if (toScore.length < screens.length) progress(`${screens.length - toScore.length} screen(s) not checked: kept with their picture, not scored`)
   const labels = toScore.map((s) => s.facts.label)
   // The run's budget ran out (402 RUN_BUDGET_SPENT): the screens after it are not sent, and close
@@ -405,7 +406,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     if (!r.ok && r.status !== 402) r = await ask()
     const data = (r.body as { data?: { score?: UxPageScore; notReached?: boolean; deepLink?: string } } | null)?.data
     if (r.ok && data?.notReached) {
-      reached.set(s.facts.key, typeof data.deepLink === 'string' && data.deepLink ? data.deepLink : s.facts.path)
+      reached.set(s.facts.key, typeof data.deepLink === 'string' && data.deepLink ? data.deepLink : null)
       progress(`${s.facts.key}: didn't reach this screen`)
       return
     }
@@ -440,8 +441,8 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     })
   }
   const closePage = (s: CapturedScreen) => {
-    const link = s.notReached ?? reached.get(s.facts.key)
-    const error = scores.has(s.facts.key) ? undefined : link ? notReachedNote(link) : s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : budgetLeft.has(s.facts.key) ? budgetNotScoredNote(scores.size) : 'Not scored.'
+    const miss = s.missed ?? (reached.has(s.facts.key) ? { deepLink: reached.get(s.facts.key) ?? null } : undefined)
+    const error = scores.has(s.facts.key) ? undefined : miss ? notReachedNote(miss.deepLink) : s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : budgetLeft.has(s.facts.key) ? budgetNotScoredNote(scores.size) : 'Not scored.'
     return { facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(error ? { error } : {}) }
   }
   result.scored = scores.size
@@ -465,10 +466,10 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         started_at: startedAt,
         finished_at: new Date().toISOString(),
         error: null,
-        // A check sent in parts closes from the pages the server holds. A screen that did not reach
-        // its link still rides along, so that note is stored before the pending pages are closed.
+        // A check sent in parts closes from the pages the server holds, and names the screens the
+        // capture did not reach apart, so their note is stored before the pending pages are closed.
         ...(parts.length > 1
-          ? { pages: screens.filter((s) => s.notReached || reached.has(s.facts.key)).map((s) => closePage(s)), fromSaved: true }
+          ? { pages: [], fromSaved: true, notReached: screens.filter((s) => s.missed || reached.has(s.facts.key)).map((s) => ({ key: s.facts.key, deepLink: (s.missed ?? { deepLink: reached.get(s.facts.key) ?? null }).deepLink })) }
           : { pages: screens.map((s) => closePage(s)) }),
         causes: result.causes,
       }),

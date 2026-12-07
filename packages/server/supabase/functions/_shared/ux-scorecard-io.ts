@@ -145,6 +145,11 @@ export const UxScorecardSnapshot = z.object({
    * reviewed.". `pages` is then empty (re-score 2026-12-04).
    */
   fromSaved: z.boolean().optional(),
+  /**
+   * Closing in parts: the screens the capture did not reach, with the link it recorded. Kept
+   * apart from `pages`, so `fromSaved` still means "no pages sent". Optional: older CLIs omit it.
+   */
+  notReached: boundedArray(z.object({ key: z.string().min(1).max(500), deepLink: z.string().max(300).nullable().optional() }), UX_SCORECARD_MAX_PAGES).optional(),
   /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
   ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */

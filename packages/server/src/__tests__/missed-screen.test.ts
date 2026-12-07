@@ -18,7 +18,8 @@ describe('a capture that did not reach its screen', () => {
       { key: '/', label: 'Launch screen', shotHash: home, deepLink: '/' },
       { key: '/changelog', label: 'Changelog', shotHash: home, deepLink: '/changelog' },
     ])
-    expect(missed).toEqual([{ key: '/changelog', shown: 'Launch screen', deepLink: '/changelog' }])
+    // Neither capture read words: the picture alone, not a confirmed miss.
+    expect(missed).toEqual([{ key: '/changelog', shown: 'Launch screen', deepLink: '/changelog', confirmed: false }])
     expect(notReachedNote('/changelog')).toBe("Didn't reach this screen: /changelog")
   })
 
@@ -49,7 +50,7 @@ describe('a capture that did not reach its screen', () => {
       { key: '/', label: 'Launch screen', shotHash: home },
       { key: '/changelog', label: 'Changelog', shotHash: home, deepLink: 'cheezu://changelog' },
     ])
-    expect(missed).toEqual([{ key: '/changelog', shown: 'Launch screen', deepLink: 'cheezu://changelog' }])
+    expect(missed).toEqual([{ key: '/changelog', shown: 'Launch screen', deepLink: 'cheezu://changelog', confirmed: false }])
     expect(deepLinkOf({ link: 'cheezu://changelog', path: '/changelog' }, '/changelog')).toBe('cheezu://changelog')
   })
 
@@ -64,7 +65,19 @@ describe('a capture that did not reach its screen', () => {
       { key: '/', label: 'Launch screen', shotHash: home, ...homeWords },
       { key: '/open', label: 'Open', shotHash: near, ...homeWords, deepLink: 'cheezu://open' },
     ])
-    expect(same).toEqual([{ key: '/open', shown: 'Launch screen', deepLink: 'cheezu://open' }])
+    expect(same).toEqual([{ key: '/open', shown: 'Launch screen', deepLink: 'cheezu://open', confirmed: true }])
+  })
+
+  // Mushi's review of #1415: a stored route or screen key is not the link that was tried.
+  it('names only a link the capture recorded; without one the note has no link', () => {
+    expect(deepLinkOf({ path: '/changelog' }, '/changelog')).toBeNull()
+    expect(deepLinkOf({}, '/changelog')).toBeNull()
+    expect(deepLinkOf({ link: 'not a link' }, '/x')).toBeNull()
+    expect(notReachedNote(null)).toBe("Didn't reach this screen.")
+    expect(missedScreens([
+      { key: '/', label: 'Launch screen', shotHash: home },
+      { key: '/changelog', label: 'Changelog', shotHash: home, deepLink: null },
+    ])).toEqual([{ key: '/changelog', shown: 'Launch screen', deepLink: null, confirmed: false }])
   })
 
   it('compares pictures for a phone capture and for a run that recorded no platform', () => {

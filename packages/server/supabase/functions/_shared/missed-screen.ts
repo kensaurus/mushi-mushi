@@ -8,6 +8,16 @@
  *          upload that reads the pictures. Keep the two copies the same.
  *
  * No I/O. Vitest and the edge function both load it as is.
+ *
+ * Two kinds of match (Mushi's review of #1415): CONFIRMED is the home picture
+ * (within 2 bits) and the same captured words; PICTURE is the home picture where
+ * a side read no words. A confirmed miss is never scored as its page, and a
+ * score it was given before is cleared. A picture-only match sets aside only a
+ * screen with no score: a score already given stays, since the picture alone
+ * does not prove where the capture landed.
+ *
+ * The link shown is the one the capture recorded (facts.link). Without it no
+ * link is shown: a route or a screen key is not the link that was tried.
  */
 
 /** The page note a missed screen closes with. The Screens page reads this prefix. */
@@ -42,7 +52,10 @@ export interface MissedScreen {
   key: string
   /** The screen the picture actually is. */
   shown: string
-  deepLink: string
+  /** The link the capture recorded, or null when it recorded none. */
+  deepLink: string | null
+  /** The same picture and the same words as home. False: the picture alone (a side read no words). */
+  confirmed: boolean
 }
 
 /** Pure: a 16-hex shot hash, or null. */
@@ -74,14 +87,11 @@ export function hammingHex(a: string, b: string): number {
 
 const ATTEMPTED_LINK = /^(?:[a-z][a-z0-9+.-]*:\/\/\S+|\/\S+)$/i
 
-/** Pure: the link the capture tried. A full app URI in facts.link wins over the route. */
-export function deepLinkOf(facts: unknown, key: string): string {
-  const rec = facts && typeof facts === 'object' ? (facts as { link?: unknown; path?: unknown }) : {}
+/** Pure: the link the capture recorded (facts.link), or null. A route or a key is not the link that was tried. */
+export function deepLinkOf(facts: unknown, _key?: string): string | null {
+  const rec = facts && typeof facts === 'object' ? (facts as { link?: unknown }) : {}
   const link = typeof rec.link === 'string' ? rec.link.trim() : ''
-  if (link && ATTEMPTED_LINK.test(link)) return link.slice(0, 300)
-  const path = typeof rec.path === 'string' ? rec.path.trim() : ''
-  const chosen = path && path !== '/' ? path : key
-  return chosen.slice(0, 300)
+  return link && ATTEMPTED_LINK.test(link) ? link.slice(0, 300) : null
 }
 
 /** Pure: the deep link in a missed-screen note, or null when the note is something else. */
@@ -90,9 +100,14 @@ export function deepLinkFromNote(note: string | null | undefined): string | null
   return note.slice(NOT_REACHED_NOTE.length).trim().slice(0, 300) || null
 }
 
-/** Pure: the note stored on a screen the capture did not reach. */
-export function notReachedNote(deepLink: string): string {
-  return `${NOT_REACHED_NOTE}${deepLink}`.slice(0, 300)
+/** Pure: the note stored on a screen the capture did not reach, with its link when one was recorded. */
+export function notReachedNote(deepLink: string | null): string {
+  return deepLink ? `${NOT_REACHED_NOTE}${deepLink}`.slice(0, 300) : "Didn't reach this screen."
+}
+
+/** Pure: a page note that says the capture did not reach the screen, with or without a link. */
+export function isNotReachedNote(note: string | null | undefined): boolean {
+  return !!note?.startsWith("Didn't reach this screen")
 }
 
 /** Pure: thumbs with the picture hash kept beside the screenshot names. */
@@ -128,15 +143,16 @@ function capturedWords(page: ShotPage): string | null {
  * layout, so different words keep the score. No words: the picture decides.
  * The score-cache hash includes the path, so it never counts.
  */
-export function sameCapture(a: ShotPage, b: ShotPage): boolean {
+export function captureMatch(a: ShotPage, b: ShotPage): 'confirmed' | 'picture' | null {
   const x = normalizeShot(a.shotHash)
   const y = normalizeShot(b.shotHash)
-  if (!x || !y || (x !== y && hammingHex(x, y) > NEAR_PICTURE_BITS)) return false
+  if (!x || !y || (x !== y && hammingHex(x, y) > NEAR_PICTURE_BITS)) return null
   const wa = capturedWords(a)
   const wb = capturedWords(b)
-  if (wa && wb) return wa === wb
-  return true
+  if (wa && wb) return wa === wb ? 'confirmed' : null
+  return 'picture'
 }
+
 
 const PHONE_PLATFORMS = new Set(['ios', 'android', 'flutter', 'react_native', 'capacitor'])
 
@@ -155,9 +171,9 @@ export function comparesPictures(run: { start_url?: string | null; platform?: st
   return platform === '' || PHONE_PLATFORMS.has(platform)
 }
 
-function mark(out: Map<string, MissedScreen>, page: ShotPage, shown: string): void {
+function mark(out: Map<string, MissedScreen>, page: ShotPage, shown: string, confirmed: boolean): void {
   if (out.has(page.key)) return
-  out.set(page.key, { key: page.key, shown, deepLink: (page.deepLink || page.key).slice(0, 300) })
+  out.set(page.key, { key: page.key, shown, deepLink: page.deepLink ? page.deepLink.slice(0, 300) : null, confirmed })
 }
 
 /**
@@ -169,7 +185,11 @@ export function missedScreens(pages: readonly ShotPage[]): MissedScreen[] {
   const missed = new Map<string, MissedScreen>()
   const home = pages.find((p) => isHomeScreen(p.key, p.label) && !!normalizeShot(p.shotHash))
   if (!home) return []
-  for (const p of pages) if (p.key !== home.key && sameCapture(p, home)) mark(missed, p, home.label)
+  for (const p of pages) {
+    if (p.key === home.key) continue
+    const m = captureMatch(p, home)
+    if (m) mark(missed, p, home.label, m === 'confirmed')
+  }
   return [...missed.values()]
 }
 

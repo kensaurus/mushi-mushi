@@ -200,7 +200,7 @@ describe("Screens' read of a check whose budget ran out", () => {
     for (const row of db.table('ux_surfaces')) {
       if (row.path === '/' || row.path === '/camera') {
         row.thumbs = { ...(row.thumbs as object), shot }
-        row.facts = { ...(row.facts as object), text, controls: ['Today'] }
+        row.facts = { ...(row.facts as object), text, controls: ['Today'], ...(row.path === '/camera' ? { link: 'cheezu://camera' } : {}) }
       }
     }
     const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
@@ -208,7 +208,7 @@ describe("Screens' read of a check whose budget ran out", () => {
     const data = res.body.data as { rows: Array<{ key: string }>; unscored: Array<{ key: string; notReached?: boolean; deepLink?: string | null }>; summary: { screens: number; notReached: number } }
     expect(data.rows.map((r) => r.key)).not.toContain('/camera')
     expect(data.rows.map((r) => r.key)).toContain('/')
-    expect(data.unscored.find((u) => u.key === '/camera')).toMatchObject({ notReached: true, deepLink: '/camera' })
+    expect(data.unscored.find((u) => u.key === '/camera')).toMatchObject({ notReached: true, deepLink: 'cheezu://camera' })
     expect(data.summary.screens).toBe(1)
     expect(data.summary.notReached).toBe(1)
   })
@@ -232,11 +232,11 @@ describe("Screens' read of a check whose budget ran out", () => {
     const home = db.table('ux_surfaces').find((r) => r.path === '/')
     home!.thumbs = { shot }
     state.modelCalls = 0
-    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: { ...facts('/changelog', 'Changelog'), text: 'Launch screen screen', controls: ['Back'] }, shots: [], shot_hash: shot })
+    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: { ...facts('/changelog', 'Changelog'), text: 'Launch screen screen', controls: ['Back'], link: 'cheezu://changelog' }, shots: [], shot_hash: shot })
     expect(res.status).toBe(200)
-    expect(res.body.data).toMatchObject({ notReached: true, deepLink: '/changelog', score: null })
+    expect(res.body.data).toMatchObject({ notReached: true, deepLink: 'cheezu://changelog', score: null })
     expect(state.modelCalls).toBe(0)
-    expect(db.table('ux_surfaces').find((r) => r.path === '/changelog')).toMatchObject({ score: null, status: 'blocked', note: "Didn't reach this screen: /changelog" })
+    expect(db.table('ux_surfaces').find((r) => r.path === '/changelog')).toMatchObject({ score: null, status: 'blocked', note: "Didn't reach this screen: cheezu://changelog" })
   })
 
   it('does not call the model when the home picture is already stored and this screen is scored first', async () => {
@@ -357,7 +357,8 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(data.rows.map((r) => r.key).sort()).toEqual(['/', '/settings'])
     expect(data.summary.screens).toBe(2)
     expect(data.summary.notReached).toBe(7)
-    for (const key of seven) expect(data.unscored.find((u) => u.key === key)).toMatchObject({ notReached: true, budgetLeft: false, deepLink: key })
+    // These captures recorded no link: none is shown, never the route posing as the link tried.
+    for (const key of seven) expect(data.unscored.find((u) => u.key === key)).toMatchObject({ notReached: true, budgetLeft: false, deepLink: null, note: "Didn't reach this screen." })
     const waiting = data.unscored.filter((u) => u.budgetLeft)
     expect(waiting).toHaveLength(16)
     expect(waiting.every((u) => u.notReached !== true)).toBe(true)
@@ -366,6 +367,120 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(held.status).toBe(200)
     expect(held.body.data).toMatchObject({ screens: 16 })
     expect(state.modelCalls).toBe(0)
+  })
+
+  // Mushi's review of #1415: the score route compared with a home that had no words, so a real
+  // screen near home's picture was set aside before it was scored.
+  it('scores a screen near home\'s picture when its words differ from the words home has stored', async () => {
+    const home = db.table('ux_surfaces').find((r) => r.path === '/')!
+    home.thumbs = { ...(home.thumbs as object), shot: 'aaaaaaaaaaaaaaaa' }
+    home.facts = { ...(home.facts as object), text: 'What are you doing today? Pick one.', controls: ['Today'] }
+    state.modelCalls = 0
+    const res = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: { ...facts('/open', 'Open'), text: 'Open a direct chat with someone new.', controls: ['Send'] }, shots: [], shot_hash: 'aaaaaaaaaaaaaaab' })
+    expect(res.status).toBe(200)
+    expect(res.body.data).not.toMatchObject({ notReached: true })
+    expect(state.modelCalls).toBe(1)
+  })
+
+  it('a scored screen that matches home\'s picture only (no words to compare) keeps its score', async () => {
+    const shot = 'aaaaaaaaaaaaaaaa'
+    for (const row of db.table('ux_surfaces')) {
+      if (row.path === '/') row.thumbs = { ...(row.thumbs as object), shot }
+      // An app that never went idle: the capture read no words.
+      if (row.path === '/camera') { row.thumbs = { ...(row.thumbs as object), shot }; row.facts = { ...(row.facts as object), text: '', controls: [] } }
+    }
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const data = res.body.data as { rows: Array<{ key: string }>; summary: { notReached: number } }
+    expect(data.rows.map((r) => r.key).sort()).toEqual(['/', '/camera'])
+    expect(data.summary.notReached).toBe(0)
+  })
+
+  it('a score saved while the screens are settled is not erased by the older read', async () => {
+    const shot = 'aaaaaaaaaaaaaaaa'
+    const words = { text: 'What are you doing today? Pick one.', controls: ['Today'] }
+    const camera = db.table('ux_surfaces').find((r) => r.path === '/camera')!
+    camera.thumbs = { ...(camera.thumbs as object), shot }
+    camera.facts = { ...(camera.facts as object), ...words }
+    const home = db.table('ux_surfaces').find((r) => r.path === '/')!
+    home.facts = { ...(home.facts as object), ...words }
+    // Just before the settle writes /camera, a new capture of it lands with its own words and score.
+    let landed = false
+    const realFrom = db.from.bind(db)
+    ;(db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+      const q = realFrom(t) as { update: (p: Record<string, unknown>) => unknown }
+      if (t === 'ux_surfaces') {
+        const realUpdate = q.update.bind(q)
+        q.update = (payload: Record<string, unknown>) => {
+          if (!landed && payload.note && String(payload.note).startsWith("Didn't reach")) {
+            landed = true
+            Object.assign(camera, { score: 9, updated_at: '2026-12-07T09:00:00Z', facts: { ...(camera.facts as object), text: 'Point the camera at your partner.', controls: ['Shoot'] } })
+          }
+          return realUpdate(payload)
+        }
+      }
+      return q
+    }
+    await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/score', { pid: P, runId: RUN }, { facts: { ...facts('/', 'Launch screen'), ...words }, shots: [], shot_hash: shot })
+    expect(camera.score).toBe(9)
+  })
+
+  it('a close sent with pages and fromSaved keeps its pages; screens not reached come apart and keep any score', async () => {
+    const page = { facts: facts('/album', 'Album'), score: null, shots: [], error: 'Not scored.' }
+    const res = await app.call('PUT', '/v1/admin/projects/:pid/ux-scorecard/:runId', { pid: P, runId: RUN }, {
+      status: 'done', viewport: '411x914', scored_by: 'server', started_at: '2026-12-05T10:10:37Z', finished_at: '2026-12-05T11:20:00Z', error: null,
+      pages: [page], fromSaved: true,
+    })
+    expect(res.status).toBe(200)
+    expect(db.table('ux_surfaces').some((r) => r.path === '/album')).toBe(true)
+    const parts = await app.call('PUT', '/v1/admin/projects/:pid/ux-scorecard/:runId', { pid: P, runId: RUN }, {
+      status: 'done', viewport: '411x914', scored_by: 'server', started_at: '2026-12-05T10:10:37Z', finished_at: '2026-12-05T11:21:00Z', error: null,
+      pages: [], fromSaved: true, notReached: [{ key: '/pair', deepLink: 'cheezu://pair' }, { key: '/camera', deepLink: null }],
+    })
+    expect(parts.status).toBe(200)
+    expect(db.table('ux_surfaces').find((r) => r.path === '/pair')).toMatchObject({ status: 'blocked', note: "Didn't reach this screen: cheezu://pair" })
+    expect(db.table('ux_surfaces').find((r) => r.path === '/camera')).toMatchObject({ score: 8 })
+  })
+
+  it('Check again hashes past one batch, each screen from its own picture, and never over a newer upload', async () => {
+    const { HOME_SCREEN_PNG } = await import('./home-screen-png.ts')
+    const { OTHER_SCREEN_PNG } = await import('./other-screen-png.ts')
+    const homeKeys = ['/k1', '/k3', '/k5', '/k7', '/k9', '/k10', '/k11']
+    const otherKeys = ['/k2', '/k4', '/k6', '/k8', '/k12']
+    const table = db.table('ux_surfaces')
+    table.length = 0
+    const launch = scored('/', 'Launch screen')
+    launch.thumbs = { scorecard: ['root/settled.png'] }
+    launch.facts = { ...(launch.facts as object), text: '', controls: [] }
+    table.push(launch)
+    for (const key of [...homeKeys, ...otherKeys]) {
+      const row = left(key, key.slice(1))
+      row.thumbs = { scorecard: [`${key.slice(1)}/settled.png`] }
+      row.facts = { ...(row.facts as object), text: '', controls: [] }
+      table.push(row)
+    }
+    const raced = table.find((r) => r.path === '/k12')!
+    ;(db as unknown as { storage: unknown }).storage = {
+      from: () => ({
+        download: async (path: string) => {
+          // A new capture of /k12 is uploaded while its old picture is being hashed.
+          if (path.includes('/k12/')) Object.assign(raced, { thumbs: { scorecard: ['k12/settled-new.png'] }, updated_at: '2026-12-07T09:00:00Z' })
+          const home = path.endsWith('/root/settled.png') || homeKeys.some((k) => path.includes(`${k}/`))
+          return { data: new Blob([home ? HOME_SCREEN_PNG : OTHER_SCREEN_PNG]), error: null }
+        },
+      }),
+    }
+    let calls = 0
+    for (;;) {
+      const r = await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/pictures', { pid: P, runId: RUN }, {})
+      expect(r.status).toBe(200)
+      calls++
+      if (((r.body.data as { remaining: number }).remaining ?? 0) === 0 || calls > 10) break
+    }
+    expect(calls).toBeGreaterThan(1)
+    expect(raced.thumbs).toEqual({ scorecard: ['k12/settled-new.png'] })
+    const res = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const data = res.body.data as { unscored: Array<{ key: string; notReached?: boolean }> }
+    expect(data.unscored.filter((u) => u.notReached).map((u) => u.key).sort()).toEqual([...homeKeys].sort())
   })
 })
 

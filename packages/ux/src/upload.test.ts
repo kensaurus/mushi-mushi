@@ -72,7 +72,7 @@ describe('readScreens', () => {
         goals: { 'settled.png': frame(0), 'window.xml': worded, 'facts.json': '{"key":"/goals","path":"/goals","label":"Goals"}' },
       }),
     )
-    expect(s.map((x) => [x.facts.key, x.notChecked ?? null, x.notReached ?? null])).toEqual([
+    expect(s.map((x) => [x.facts.key, x.notChecked ?? null, x.missed ?? null])).toEqual([
       ['/budgets', null, null],
       ['/goals', null, null],
       ['/plan', samePictureReason('Budgets'), null],
@@ -99,9 +99,10 @@ describe('readScreens', () => {
       camera: { 'settled.png': frame(40), 'facts.json': '{"key":"/camera","path":"/camera","label":"Camera"}' },
     })
     // Folders read in name order (camera, launch); the kept screen is the first by key (/).
-    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.notReached ?? null])).toEqual([['/camera', '/camera'], ['/', null]])
+    // No link was recorded (an older capture): the miss names none, never the route posing as one.
+    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.missed ?? null])).toEqual([['/camera', { deepLink: null }], ['/', null]])
     // Without the platform, a folder with no dump is not known to be a phone: nothing is matched.
-    expect(readScreens(dir).map((x) => x.notReached ?? null)).toEqual([null, null])
+    expect(readScreens(dir).map((x) => x.missed ?? null)).toEqual([null, null])
   })
 
   // Cheezu 2026-12-07: a deep link fell back to the home screen. The picture and the words are home's.
@@ -123,11 +124,11 @@ describe('readScreens', () => {
       }),
       { phone: true },
     )
-    const by = Object.fromEntries(s.map((x) => [x.facts.key, x.notReached ?? null]))
+    const by = Object.fromEntries(s.map((x) => [x.facts.key, x.missed ?? null]))
     expect(by['/']).toBeNull()
-    expect(by['/changelog']).toBe('/changelog')
+    expect(by['/changelog']).toEqual({ deepLink: null })
     expect(by['/open']).toBeNull()
-    expect(s.filter((x) => x.notReached).every((x) => !x.notChecked)).toBe(true)
+    expect(s.filter((x) => x.missed).every((x) => !x.notChecked)).toBe(true)
   })
 
   it('keeps a full app link that is not the screen key', async () => {
@@ -145,7 +146,7 @@ describe('readScreens', () => {
       }),
       { phone: true },
     )
-    expect(s.find((x) => x.facts.key === '/changelog')!.notReached).toBe('cheezu://changelog')
+    expect(s.find((x) => x.facts.key === '/changelog')!.missed).toEqual({ deepLink: 'cheezu://changelog' })
   })
 
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {
@@ -350,7 +351,7 @@ describe('a check sent in parts (the console sends the same parts, 2026-12-04)',
     expect(r).toMatchObject({ runId: '20261204-130000-abcd', pages: 130, uploaded: 130, scored: 130, reservedUsd: 6.5, errors: [] })
   })
 
-  it('a check sent in parts still names a screen that landed on home, and the link it tried', async () => {
+  it('a check sent in parts names a screen that landed on home, and the link it recorded, apart from the pages', async () => {
     const { PNG } = await import('pngjs')
     const pic = new PNG({ width: 24, height: 40 })
     for (let i = 0; i < pic.data.length; i += 4) {
@@ -380,9 +381,9 @@ describe('a check sent in parts (the console sends the same parts, 2026-12-04)',
     }) as unknown as typeof fetch
     await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
     const closed = calls.find((c) => c.method === 'PUT' && c.url.includes('/ux-scorecard/'))!
-    expect(closed.body).toMatchObject({ fromSaved: true })
-    const pages = closed.body!.pages as Array<{ facts: { key: string }; error?: string }>
-    expect(pages).toEqual([{ facts: expect.objectContaining({ key: '/changelog', link: 'cheezu://changelog' }), score: null, shots: ['changelog/settled.png'], error: "Didn't reach this screen: cheezu://changelog" }])
+    // Closing in parts sends no pages (so the server closes from what it holds) and the screens not reached apart.
+    expect(closed.body).toMatchObject({ fromSaved: true, pages: [] })
+    expect(closed.body!.notReached).toEqual([{ key: '/changelog', deepLink: 'cheezu://changelog' }])
     expect(calls.filter((c) => c.url.endsWith('/score')).some((c) => (c.body!.facts as { key: string }).key === '/changelog')).toBe(false)
   })
 })
