@@ -36,7 +36,7 @@ import { tabbedPageTitle } from '../lib/pageTitle'
 import { useRealtimeReload } from '../lib/realtime'
 import { ContainedBlock } from '../components/report-detail/ReportSurface'
 import { OnboardingSkeleton } from '../components/skeletons/OnboardingSkeleton'
-import { ConnectionStatus } from '../components/ConnectionStatus'
+import { BackendDiagnostics } from '../components/BackendDiagnostics'
 import { SetupChecklist } from '../components/SetupChecklist'
 import { SdkInstallCard } from '../components/SdkInstallCard'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -880,7 +880,7 @@ export function OnboardingPage() {
               </p>
             </ContainedBlock>
           </div>
-          <ConnectionStatus />
+          <BackendDiagnostics />
           <div className="border-t border-edge-subtle pt-3">
             <ContainedBlock tone="muted" className="mb-2">
               <p className="text-xs text-fg-muted">Send a test report:</p>
@@ -920,7 +920,7 @@ export function OnboardingPage() {
       {project && !legacySetup.isStepIncomplete('api_key_generated') && !legacySetup.isStepIncomplete('first_report_received') && testStatus !== 'pass' && (
         <Card className="p-5 space-y-4 border border-ok/20 bg-ok/5">
           <h3 className="text-sm font-semibold text-fg">Send another test report</h3>
-          <ConnectionStatus />
+          <BackendDiagnostics />
           <div className="border-t border-edge-subtle pt-3 flex items-center gap-3 flex-wrap">
             <Btn kind="run" glyph="plane"
               size="sm"
