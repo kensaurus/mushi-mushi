@@ -48,7 +48,7 @@ describe('action budget checker', () => {
   it('counts a filled button of any kind, as Btn draws it, and never an outline', () => {
     const host = document.createElement('div')
     const root = createRoot(host)
-    const show = (a: 'fix' | 'open', b: 'send' | 'quiet') => act(() => root.render(createElement(MemoryRouter, null, createElement('section', null, createElement(Btn, { kind: a }, 'A'), createElement(Btn, { kind: b }, 'B')))))
+    const show = (a: 'fix' | 'open', b: 'send' | 'quiet') => act(() => root.render(createElement(MemoryRouter, null, createElement('section', null, createElement(Btn, { kind: a, children: 'A' }), createElement(Btn, { kind: b, children: 'B' })))))
     show('fix', 'send')
     expect(actionBudgetProblems(host)).toEqual(['section: 2 primary buttons (A | B)'])
     show('open', 'send')

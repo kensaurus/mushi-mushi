@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUTTON_KINDS, installButtonPress, type ButtonKind } from '../../lib/buttonKind'
-import { Btn, IntentDot } from './forms'
+import { Btn, IntentDot, Toggle } from './forms'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -76,6 +76,20 @@ describe('Btn kind', () => {
     expect(icons(<Btn kind="open" external>Open Stripe</Btn>)).toBe(1)
     expect(icons(<Btn kind="send" external>Add to Slack</Btn>)).toBe(2)
     expect(icons(<Btn kind="open" external>Open ↗</Btn>)).toBe(0)
+  })
+
+  it('a disabled button stays readable: grey, its label at the muted ink, never faded', () => {
+    const b = show(<Btn kind="send" disabled>Post</Btn>).querySelector('button')!
+    expect(b.className).toContain('disabled:opacity-100')
+    expect(b.className).toContain('text-fg-muted')
+    expect(b.className).not.toContain('bg-act-send')
+  })
+
+  it('a switch shows on and off in forced colours, where fills are dropped', () => {
+    const track = (checked: boolean) => show(<Toggle checked={checked} onChange={() => {}} ariaLabel="x" />).querySelector('[role="switch"] > span')!.className
+    expect(track(true)).toContain('forced-colors:forced-color-adjust-none')
+    expect(track(true)).toContain('forced-colors:bg-[Highlight]')
+    expect(track(false)).toContain('forced-colors:bg-[Canvas]')
   })
 
   it('a filled Open is an outline, not a fill', () => {

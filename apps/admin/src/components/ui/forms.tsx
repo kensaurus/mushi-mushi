@@ -374,6 +374,10 @@ export function IntentDot({ intent }: { intent: ActionIntent }) {
 const INTENT_KIND: Partial<Record<ActionIntent, ButtonKind>> = { fix: 'fix', triage: 'triage', destructive: 'destructive' }
 
 /** 44 px on touch for a button with a kind. Width too: some are one icon. */
+/** A disabled button with a kind: no hue, the label at the muted ink (contrast tested), never faded. */
+const DISABLED_BOX = 'disabled:opacity-100 bg-surface-raised text-fg-muted'
+const DISABLED_CELL = 'bg-surface-overlay text-fg-muted'
+
 const KIND_TOUCH = 'max-sm:min-h-11 max-sm:min-w-11 pointer-coarse:min-h-11'
 
 /** "Open →", "← Back" and "History ▾" already carry their arrow. */
@@ -425,13 +429,15 @@ export function Btn({
     const trailing = !external && !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
     const mark = loading ? <BtnSpinner size={size} /> : icon
     const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : kind === 'bring' && strength === 'third' ? 'px-1.5!' : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
-    classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${KIND_TOUCH} ${spec.box[strength]} ${pad} ${className}`
+    // Disabled: grey and readable (4.5:1), never a faded colour: a person sees the button before it can be pressed.
+    const box = disabled ? `${DISABLED_BOX} ${strength === 'third' ? '' : 'inset-ring inset-ring-neutral-edge'}` : spec.box[strength]
+    classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${KIND_TOUCH} ${box} ${pad} ${className}`
     content = (
       <>
         {cell ? (
           <span
             aria-hidden="true"
-            className={`grid place-items-center overflow-hidden ${!flush ? 'size-4.5 shrink-0 rounded-full' : strength === 'main' ? `absolute inset-y-1 left-1 rounded-sm ${size === 'md' ? 'w-7' : 'w-5.5'}` : `absolute inset-y-0 left-0 ${size === 'md' ? 'w-7.5' : 'w-6'}`} ${strength === 'main' ? spec.cellOn.main : spec.cellOn.rest}`}
+            className={`grid place-items-center overflow-hidden ${!flush ? 'size-4.5 shrink-0 rounded-full' : strength === 'main' ? `absolute inset-y-1 left-1 rounded-sm ${size === 'md' ? 'w-7' : 'w-5.5'}` : `absolute inset-y-0 left-0 ${size === 'md' ? 'w-7.5' : 'w-6'}`} ${disabled ? DISABLED_CELL : strength === 'main' ? spec.cellOn.main : spec.cellOn.rest}`}
           >
             <span data-button-glyph="" className="grid place-items-center">{mark}</span>
           </span>
@@ -839,12 +845,13 @@ export function Toggle({ label, ariaLabel, checked, onChange, disabled, tooltip,
       >
         <span
           aria-hidden="true"
-          className={`pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border ${checked ? 'bg-accent border-accent/60' : 'bg-surface-raised border-edge hover:border-edge'}`}
+          // Forced colours drop fills, so on and off draw the same outline unless the switch paints its own state.
+          className={`pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border forced-colors:forced-color-adjust-none forced-colors:border-[CanvasText] ${checked ? 'bg-accent border-accent/60 forced-colors:bg-[Highlight]' : 'bg-surface-raised border-edge hover:border-edge forced-colors:bg-[Canvas]'}`}
         >
           <span
             // On: the brand's own foreground on the brand track. A dark knob on
             // brand red read as an error state rather than "on" (2026-10-06).
-            className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 rounded-full shadow-card motion-safe:transition-transform motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp ${checked ? 'translate-x-4 bg-brand-fg' : 'translate-x-0.5 bg-fg'}`}
+            className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 rounded-full shadow-card motion-safe:transition-transform motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp ${checked ? 'translate-x-4 bg-brand-fg forced-colors:bg-[HighlightText]' : 'translate-x-0.5 bg-fg forced-colors:bg-[CanvasText]'}`}
           />
         </span>
       </button>

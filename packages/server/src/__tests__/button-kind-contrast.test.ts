@@ -55,8 +55,24 @@ const distance = (t: Map<string, string>, a: string, b: string) => Math.hypot(..
 
 // Code blocks are near-black in every theme, so a copy button on one takes the block's ink. The
 // `bring` ink is dark in the light theme: 5 copy buttons were unreadable there (2026-12-07).
-describe('a copy button on a code block', () => {
+// A disabled button keeps its label readable (lead review 2026-12-07: "Post" looked like it was not there).
+describe('a disabled button', () => {
   for (const [name, theme] of Object.entries(THEMES)) {
+    it(`reads in ${name}`, () => {
+      expect(contrastRatio(color(theme, 'fg-muted'), color(theme, 'surface-raised'))).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(color(theme, 'fg-muted'), color(theme, 'surface-overlay'))).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+  it('Btn draws it so', () => {
+    expect(read('components/ui/forms.tsx')).toMatch(/DISABLED_BOX = 'disabled:opacity-100 bg-surface-raised text-fg-muted'/)
+  })
+})
+
+describe('a copy button on a code block', () => {
+  // The code block's own tokens: a static block in the dark sheet, overridden by the light theme.
+  const code = tokens(read('styles/theme-tokens.css'), '@theme static {')
+  const CODE = { dark: code, light: new Map([...code, ...tokens(base, 'html[data-theme="light"] {')]), 'high-contrast': new Map([...code, ...tokens(base, 'html[data-theme="high-contrast"] {')]) }
+  for (const [name, theme] of Object.entries(CODE)) {
     it(`reads on the block in ${name}`, () => {
       expect(contrastRatio(color(theme, 'viz-terminal-fg'), color(theme, 'viz-terminal-bg'))).toBeGreaterThanOrEqual(4.5)
     })
@@ -67,7 +83,7 @@ describe('a copy button on a code block', () => {
       expect(read(file), file).toMatch(/<CopyButton\s+onCode/)
       expect(read(file), file).not.toMatch(/<CopyButton (?!onCode)[^>]*absolute/)
     }
-    expect(contrastRatio(color(THEMES.light, 'act-bring-foreground'), color(THEMES.light, 'viz-terminal-bg'))).toBeLessThan(3)
+    expect(contrastRatio(color(THEMES.light, 'act-bring-foreground'), color(CODE.light, 'viz-terminal-bg'))).toBeLessThan(3)
   })
 })
 
