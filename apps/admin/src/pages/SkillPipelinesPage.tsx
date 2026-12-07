@@ -1393,7 +1393,7 @@ function RunDetail({
             >
               Skip step
             </Btn>
-            <Btn kind="destructive" glyph="stop"
+            <Btn kind="save" glyph="cross"
               type="button"
               size="sm"
               variant="ghost"

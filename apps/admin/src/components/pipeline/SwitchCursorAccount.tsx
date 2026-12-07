@@ -155,7 +155,7 @@ export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose,
               <Btn kind="quiet" variant="ghost" type="button" onClick={onClose} disabled={busy}>
                 Cancel
               </Btn>
-              <Btn kind="run" variant="primary" type="submit" loading={busy} data-testid="cursor-switch-start">
+              <Btn kind="save" glyph="key" variant="primary" type="submit" loading={busy} data-testid="cursor-switch-start">
                 {login && OPEN.has(login.state) ? 'Start again' : 'Start the switch'}
               </Btn>
             </div>
@@ -195,7 +195,7 @@ function Progress({ status, hostname, onRestart }: { status: CursorSwitchStatus;
       )}
       {login.detail && <p className="text-fg-muted">{login.detail}</p>}
       <div className="flex justify-end">
-        <Btn kind="run" size="sm" variant="ghost" onClick={onRestart} data-testid="cursor-switch-restart">
+        <Btn kind="save" glyph="refresh" size="sm" variant="ghost" onClick={onRestart} data-testid="cursor-switch-restart">
           Start again
         </Btn>
       </div>
@@ -220,7 +220,7 @@ function Result({ status, onAgain }: { status: CursorSwitchStatus; onAgain: () =
       </p>
       {login.detail && <p className="text-fg-muted">{login.detail}</p>}
       <div className="flex justify-end">
-        <Btn kind="run" size="sm" variant={ok ? 'ghost' : 'primary'} onClick={onAgain} data-testid="cursor-switch-again">
+        <Btn kind="save" glyph="refresh" size="sm" variant={ok ? 'ghost' : 'primary'} onClick={onAgain} data-testid="cursor-switch-again">
           {ok ? 'Switch to another account' : 'Try again'}
         </Btn>
       </div>

@@ -163,7 +163,7 @@ export function ConnectionsView() {
         purpose="Each app's GitHub, Sentry, fix agent and Screens, with one button per problem."
         showCopyLink={false}
       >
-        <Btn kind="run" size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
           Check again
         </Btn>
       </PageHeaderBar>

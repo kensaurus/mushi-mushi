@@ -163,7 +163,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
                 : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} found.`}
         </p>
         <div className="flex items-center gap-2">
-          <Btn kind="run"
+          <Btn kind="bring" glyph="refresh"
             size="sm"
             variant="ghost"
             className="gap-1.5"

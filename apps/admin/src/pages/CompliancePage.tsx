@@ -988,7 +988,7 @@ export function CompliancePage() {
                               Legal hold
                             </SignalChip>
                           )}
-                          <Btn kind="save"
+                          <Btn kind={p.legal_hold ? 'destructive' : 'save'} glyph={p.legal_hold ? 'stop' : 'check'}
                             size="sm"
                             variant={p.legal_hold ? 'danger' : 'ghost'}
                             disabled={policyBusy || p.can_manage === false}

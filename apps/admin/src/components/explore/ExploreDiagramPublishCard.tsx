@@ -142,7 +142,7 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
         {!preview && canManage && (
           <div className="flex flex-wrap gap-2">
             {(!publication.published || publication.outdated) && (
-              <Btn kind="run" size="sm" variant="ghost" onClick={() => void loadPreview()} loading={busy}>
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => void loadPreview()} loading={busy}>
                 {publication.published ? 'Update public page' : 'Preview public page'}
               </Btn>
             )}

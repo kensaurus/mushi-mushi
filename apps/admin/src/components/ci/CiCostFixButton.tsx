@@ -157,7 +157,7 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
           </a>
         )}
         {prOpen && !job?.mergedAt && (
-          <Btn kind="run" size="sm" variant="ghost" onClick={() => void refresh(job!.id)}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void refresh(job!.id)}>
             Check again
           </Btn>
         )}

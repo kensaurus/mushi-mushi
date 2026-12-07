@@ -113,7 +113,7 @@ export function ModernizationFindings({
                   Bump all minor
                 </Btn>
               )}
-              <Btn kind="quiet" size="sm" variant="cancel" onClick={() => onDismiss(f.id)}>
+              <Btn kind="save" glyph="cross" size="sm" variant="cancel" onClick={() => onDismiss(f.id)}>
                 Dismiss
               </Btn>
             </div>

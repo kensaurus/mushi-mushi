@@ -132,7 +132,7 @@ export function SpikesOverview({
                     <Btn kind="save" size="sm" variant="ghost" onClick={() => void decide(onConfirm, s.id)}>
                       Confirm
                     </Btn>
-                    <Btn kind="quiet" size="sm" variant="ghost" onClick={() => void decide(onDismiss, s.id)}>
+                    <Btn kind="save" glyph="cross" size="sm" variant="ghost" onClick={() => void decide(onDismiss, s.id)}>
                       Dismiss
                     </Btn>
                   </span>

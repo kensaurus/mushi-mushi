@@ -501,9 +501,9 @@ function FindingsTab({
                       )
                     )}
                     <Tooltip content="Dismiss finding">
-                      <Btn kind="quiet"
+                      <Btn kind="save" glyph="none"
                         size="sm"
-                        variant="cancel"
+                        variant="ghost"
                         className="px-2"
                         aria-label={`Dismiss drift finding on ${f.surface}`}
                         onClick={() => onDismiss(f.id)}
@@ -709,7 +709,7 @@ function FindingDetailDrawer({
             </Btn>
           )}
           {finding.severity === 'critical' && promoted && <SignalChip tone="ok">Lesson created</SignalChip>}
-          <Btn kind="quiet" variant="cancel" size="sm" onClick={() => { onDismiss(finding.id); onClose() }}>
+          <Btn kind="save" glyph="cross" variant="cancel" size="sm" onClick={() => { onDismiss(finding.id); onClose() }}>
             Dismiss
           </Btn>
         </div>

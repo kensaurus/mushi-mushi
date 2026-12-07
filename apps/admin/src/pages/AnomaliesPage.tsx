@@ -434,9 +434,9 @@ function AnomaliesTab({
                         </Btn>
                       </Tooltip>
                       <Tooltip content="Dismiss anomaly">
-                        <Btn kind="quiet"
+                        <Btn kind="save" glyph="none"
                           size="sm"
-                          variant="cancel"
+                          variant="ghost"
                           className="px-2"
                           aria-label={`Dismiss anomaly on ${a.metric_name}`}
                           onClick={() => onDismiss(a.id)}
@@ -528,7 +528,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                 <Input type="datetime-local" value={form.ts} onChange={(e) => setForm((f) => ({ ...f, ts: e.target.value }))} />
               </label>
             </div>
-            <Btn kind="run" variant="primary" size="sm" onClick={ingest} loading={saving}>Ingest</Btn>
+            <Btn kind="save" glyph="plus" variant="primary" size="sm" onClick={ingest} loading={saving}>Ingest</Btn>
           </Card>
 
           {loading ? <TableSkeleton rows={5} /> : error ? (

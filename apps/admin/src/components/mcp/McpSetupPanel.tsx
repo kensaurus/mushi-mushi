@@ -275,7 +275,7 @@ export function McpSetupPanel({
                 spellCheck={false}
               />
               <div className="flex gap-2">
-                <Btn kind="run"
+                <Btn kind="bring"
                   type="button"
                   size="sm"
                   variant="primary"

@@ -35,7 +35,7 @@ export function PromptProposalsCard({ proposals, prompts, onReview, onDismiss }:
                 {p.candidate_score.toFixed(2)} over {p.candidate_evals} reports
                 {p.active_score != null ? `, against ${p.active_score.toFixed(2)} for ${name(p.active_version_id)}` : ''}.
               </span>
-              <Btn kind="quiet" variant="ghost" onClick={() => onDismiss(p)}>Dismiss</Btn>
+              <Btn kind="save" glyph="cross" variant="ghost" onClick={() => onDismiss(p)}>Dismiss</Btn>
               <Btn kind="open" data-primary onClick={() => onReview(p)}>Review and approve</Btn>
             </li>
           ))}

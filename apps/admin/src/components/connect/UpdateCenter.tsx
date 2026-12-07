@@ -247,7 +247,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
               </Tooltip>
             ) : null}
             {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.jobId && !oldPrIsHistory ? (
-              <Btn kind="run"
+              <Btn kind="bring" glyph="refresh"
                 size="sm"
                 variant="ghost"
                 disabled={isInFlight || state.syncing}

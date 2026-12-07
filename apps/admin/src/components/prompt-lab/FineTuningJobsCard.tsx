@@ -342,7 +342,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                         </Btn>
                       )}
                       {actions.canPoll && (
-                        <Btn kind="run"
+                        <Btn kind="bring" glyph="refresh"
                           size="sm"
                           variant="ghost"
                           leadingIcon={<IconRefresh />}

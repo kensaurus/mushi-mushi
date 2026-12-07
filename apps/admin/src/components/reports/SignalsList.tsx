@@ -258,7 +258,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                 >
                   Promote to bug
                 </Btn>
-                <Btn kind="quiet" variant="ghost"
+                <Btn kind="save" glyph="cross" variant="ghost"
                   size="sm"
                   loading={dismissingId === row.id}
                   disabled={dismissingId != null}

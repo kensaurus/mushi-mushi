@@ -24,6 +24,7 @@ const GLYPHS: Record<Exclude<ButtonGlyph, 'none'>, ReactNode> = {
   plus: <path d="M8 3v10M3 8h10" />,
   edit: <path d="m10.5 3 2.5 2.5L5.5 13 2.5 13.5 3 10.5z" />,
   stop: <path d="M4 4h8v8H4z" fill="currentColor" />,
+  cross: <path d="m4 4 8 8M12 4l-8 8" />,
   undo: <path d="M5.5 3 2.5 6l3 3M2.5 6h7a4 4 0 0 1 0 8H6" />,
   pay: <path d="M1.75 3.5h12.5v9H1.75zM1.75 6.5h12.5M4.25 10h2.5" />,
   key: <path d="M8 5.25a3 3 0 1 1-6 0 3 3 0 0 1 6 0M7.25 7.25 13 13M10.5 10.5 12 9" />,

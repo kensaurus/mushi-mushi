@@ -103,7 +103,7 @@ export function SetupGapsSection({ projectId }: { projectId: string | null }) {
       action={
         <span className="flex items-center gap-2">
           {help}
-          <Btn kind="run"
+          <Btn kind="bring" glyph="refresh"
             size="sm"
             variant="ghost"
             onClick={() => (refresh ? page.reload() : setRefresh(true))}

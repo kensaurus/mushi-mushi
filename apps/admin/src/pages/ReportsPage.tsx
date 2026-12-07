@@ -1094,7 +1094,7 @@ export function ReportsPage() {
             Report an issue
           </Btn>
         )}
-        <Btn kind="bring" glyph="tray"
+        <Btn kind="open" glyph="down"
           type="button"
           variant="ghost"
           size="sm"
