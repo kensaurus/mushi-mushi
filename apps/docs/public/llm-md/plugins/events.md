@@ -83,4 +83,4 @@ For `skill_pipeline.step.dispatched`, Mushi Mushi starts the Cursor agent
 its webhook.
 
 See [Cursor Cloud Agent](/plugins/cursor-cloud) for what each event does, and
-[Admin → Marketplace](/admin/marketplace) for installing plugins.
+install a plugin with `POST /v1/admin/plugins` (the console's Plugins page is retired).

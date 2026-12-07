@@ -43,6 +43,18 @@
       ]
     },
     {
+      "id": "2026-12-07-retired-pages",
+      "date": "2026-12-07",
+      "title": "Experiments, Plugins and Feature requests are retired",
+      "summary": "These three pages left the sidebar on 6 December after 90 days with no use. Their old links now open Settings (Experiments, Plugins) or Help & support (Feature requests), in the same app.",
+      "highlights": [
+        {
+          "tone": "note",
+          "text": "Nothing you made is deleted. Until the next release, which removes the pages' code, a plugin can still be installed with the API (POST /v1/admin/plugins)."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-fine-tune-operators-only",
       "date": "2026-12-07",
       "title": "Starting a fine-tune is for platform operators only, for now",
