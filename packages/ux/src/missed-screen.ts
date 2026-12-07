@@ -10,10 +10,10 @@
  */
 
 /** The page note a missed screen closes with. The Screens page reads this prefix. */
-export const NOT_REACHED_NOTE = "Didn't reach this screen: "
+const NOT_REACHED_NOTE = "Didn't reach this screen: "
 
 /** Bits a picture hash may differ and still be the home screen. A different layout is far past 2. */
-export const NEAR_PICTURE_BITS = 2
+const NEAR_PICTURE_BITS = 2
 
 const SHOT_RE = /^[0-9a-f]{16}$/
 const HOME_KEY = /^\/(home|index|launch|today)?$/
@@ -38,14 +38,14 @@ export interface MissedScreen {
 }
 
 /** Pure: a 16-hex shot hash, or null. */
-export function normalizeShot(raw: unknown): string | null {
+function normalizeShot(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const s = raw.trim().toLowerCase()
   return SHOT_RE.test(s) ? s : null
 }
 
 /** Pure: bits that differ between two equal-length hex strings. */
-export function hammingHex(a: string, b: string): number {
+function hammingHex(a: string, b: string): number {
   if (a.length !== b.length || a.length % 2 !== 0) return 64
   let d = 0
   for (let i = 0; i < a.length; i += 2) {
@@ -74,13 +74,13 @@ export function notReachedNote(deepLink: string): string {
   return `${NOT_REACHED_NOTE}${deepLink}`.slice(0, 300)
 }
 
-export function isHomeScreen(key: string, label: string): boolean {
+function isHomeScreen(key: string, label: string): boolean {
   const path = (key.split('?')[0] ?? key).replace(/\/+$/, '') || '/'
   return HOME_KEY.test(path) || HOME_LABEL.test(label.trim())
 }
 
 /** Pure: the same picture. Only the 16-hex picture hash counts. */
-export function sameCapture(a: ShotPage, b: ShotPage): boolean {
+function sameCapture(a: ShotPage, b: ShotPage): boolean {
   const x = normalizeShot(a.shotHash)
   const y = normalizeShot(b.shotHash)
   if (!x || !y) return false

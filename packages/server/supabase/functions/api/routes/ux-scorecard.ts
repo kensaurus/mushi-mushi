@@ -44,7 +44,7 @@ import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts'
 import { extractLlmUsage, withLlmUsage, type LlmTokenUsage } from '../../_shared/llm-usage.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
 import { reuseScore, runCostFromSurfaces, scoreCacheCutoff, scoreCacheKey, type RunCostRow } from '../../_shared/ux-score-cache.ts'
-import { deepLinkFromNote, deepLinkOf, isHomeScreen, missedScreens, normalizeShot, notReachedNote, sameCapture, shotHashOf, shotPageFromRow, thumbsWithShot, type MissedScreen, type ShotPage } from '../../_shared/missed-screen.ts'
+import { deepLinkFromNote, deepLinkOf, isHomeScreen, missedScreens, normalizeShot, NOT_REACHED_NOTE, notReachedNote, sameCapture, shotHashOf, shotPageFromRow, thumbsWithShot, type MissedScreen, type ShotPage } from '../../_shared/missed-screen.ts'
 import { dHashPng, PHONE_BAR_SHARE } from '../../_shared/png-dhash.ts'
 import { claudeGenerateText } from '../../_shared/claude-messages.ts'
 import { ANTHROPIC_SONNET_LATEST, OPENAI_TERRA } from '../../_shared/models.ts'
@@ -850,7 +850,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (reportsRes.error) return dbError(c, reportsRes.error)
     const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null; thumbs?: unknown; capture_hash?: string | null }>
     const missedByKey = new Map<string, MissedScreen>()
-    if (comparesPictures(run)) {
+    if (comparesPictures({ start_url: typeof run.start_url === 'string' ? run.start_url : null, platform: typeof run.platform === 'string' ? run.platform : null, current_progress: run.current_progress })) {
       const pictured: ShotPage[] = []
       let downloads = 0
       for (const r of pageRows) {
