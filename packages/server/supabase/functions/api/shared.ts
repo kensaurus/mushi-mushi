@@ -331,7 +331,7 @@ export async function userCanAccessProject(
   if (!keyAllowsProject(userId, projectId)) return { allowed: false, role: null };
   const hit = keptAccess(userId, projectId);
   if (hit) return hit;
-  const shared = sharedAccess<ProjectAccess>(userId, projectId, (ids) => readProjectAccessMany(db, userId, ids), { allowed: false, role: null });
+  const shared = sharedAccess(userId, projectId, (ids) => readProjectAccessMany(db, userId, ids));
   const answer = { ...(await (shared ?? readProjectAccess(db, userId, projectId))) };
   keepAccess(userId, projectId, answer);
   return answer;
@@ -490,13 +490,12 @@ export async function callerCanAccessProjects(
     else misses.push(projectId);
   }
   if (misses.length === 0) return out;
-  const none: ProjectAccess = { allowed: false, role: null };
   const readMany = (ids: string[]) => readProjectAccessMany(db, userId, ids);
   // Inside a console read every app asked for in this tick goes out as one lookup.
-  const shared = misses.map((id) => sharedAccess<ProjectAccess>(userId, id, readMany, none));
+  const shared = await Promise.all(misses.map((id) => sharedAccess(userId, id, readMany)));
   const read = shared[0] ? null : await readMany(misses);
   for (const [i, projectId] of misses.entries()) {
-    const answer = { ...(read ? read.get(projectId) ?? none : (await shared[i]) ?? none) };
+    const answer = { ...(shared[i] ?? read!.get(projectId)!) };
     out.set(projectId, answer);
     keepAccess(userId, projectId, answer);
   }

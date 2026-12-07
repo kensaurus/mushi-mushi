@@ -48,9 +48,10 @@ export async function runAsConsoleRead<T>(userId: string, fn: () => Promise<T>):
 
 /**
  * The answer for one app inside this console read, or null when there is no such request to share
- * in. Apps asked for in the same tick (a list) go out as one `readMany`. A failed read is not kept.
+ * in. Apps asked for in the same tick (a list) go out as one `readMany`, which answers for every id.
+ * A failed read is not kept.
  */
-export function sharedAccess<T>(userId: string, projectId: string, readMany: (ids: string[]) => Promise<Map<string, T>>, none: T): Promise<T> | null {
+export function sharedAccess<T>(userId: string, projectId: string, readMany: (ids: string[]) => Promise<Map<string, T>>): Promise<T> | null {
   const scope = store.getStore()
   if (typeof scope !== 'object' || !scope.open || scope.userId !== userId) return null
   const kept = scope.answers.get(projectId) as Promise<T> | undefined
@@ -64,7 +65,7 @@ export function sharedAccess<T>(userId: string, projectId: string, readMany: (id
     scope.asked = { ids, batch }
   }
   scope.asked.ids.push(projectId)
-  const answer = (scope.asked.batch as Promise<Map<string, T>>).then((all) => all.get(projectId) ?? none)
+  const answer = (scope.asked.batch as Promise<Map<string, T>>).then((all) => all.get(projectId)!)
   scope.answers.set(projectId, answer)
   answer.catch(() => scope.answers.delete(projectId))
   return answer
