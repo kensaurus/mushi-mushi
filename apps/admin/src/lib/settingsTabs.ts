@@ -31,6 +31,7 @@ export const SETTINGS_SECTION_IDS = {
   twoStep: 'two-step-sign-in',
   /** The Slack accounts that act as you (ADR 0093), in "For every app". */
   slackLinks: 'slack-links',
+  closeAccount: 'close-account',
   /** "For every app": the account-wide group at the foot of General. */
   accountWide: 'settings-account-wide',
 } as const

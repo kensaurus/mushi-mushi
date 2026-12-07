@@ -267,6 +267,7 @@ const NO_AI_TEXT: Record<string, string> = {
   'api/routes/fix-together.ts': 'Ask for changes leaves a fixed "closed to redo with your changes" comment (REDO_PR_COMMENT)',
   'api/routes/ops.ts': 'the "Mushi can post here" test message',
   'api/routes/organizations.ts': 'the team invite mail is a template',
+  'api/routes/account-close.ts': 'the account-closed confirmation is a template',
   'api/routes/push.ts': 'the test notification is a template',
   'api/routes/settings-research.ts': 'integration test messages are templates',
   'fix-worker/index.ts': 'the cross-repo coordination comment is a template (its PRs use ai-disclosure.ts)',
