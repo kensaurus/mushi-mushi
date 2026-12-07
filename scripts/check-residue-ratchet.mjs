@@ -76,6 +76,14 @@ const METRICS = [
     exclude: (rel) => !rel.startsWith('apps/admin/'),
     skipText: (text) => /\b(ResponsiveTable|DataTable)\b/.test(text),
   },
+  {
+    // DC4: the empty state is EmptyState (ui/forms.tsx). EmptySectionMessage is the older dashed,
+    // tinted box; its uses move over with before/after shots per page, then this max falls.
+    id: 'empty-section-message',
+    label: '<EmptySectionMessage> (use EmptyState)',
+    pattern: /<EmptySectionMessage\b/g,
+    max: 42,
+  },
 ]
 
 function walk(dir, out) {
