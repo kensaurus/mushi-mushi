@@ -6,7 +6,18 @@
  *          packages/ux/src/scorecard.ts PHONE_BAR_SHARE.
  *
  * No npm imports: inflate is DecompressionStream, which Deno and Node 22 have.
+ *
+ * Bounded (Mushi's review of #1415): a stored PNG is read only if it is at most
+ * MAX_PNG_BYTES, its declared size is at most MAX_SIDE a side and MAX_PIXELS in
+ * all, and its chunks are whole. The data is inflated through a reader that stops
+ * at the exact size the picture needs, so a small file cannot inflate without end.
  */
+
+/** Largest stored screenshot read, compressed. A phone screenshot is well under 5 MB. */
+export const MAX_PNG_BYTES = 12 * 1024 * 1024
+/** Largest side and pixel count read: a tall full-page phone shot fits; a claimed 100k×100k does not. */
+export const MAX_SIDE = 16_384
+export const MAX_PIXELS = 24_000_000
 
 /** Share of a phone picture left out at the top and the bottom (status and navigation bars). */
 export const PHONE_BAR_SHARE = 0.07
@@ -25,14 +36,28 @@ function readU32(b: Uint8Array, o: number): number {
   return ((b[o]! << 24) | (b[o + 1]! << 16) | (b[o + 2]! << 8) | b[o + 3]!) >>> 0
 }
 
-async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
+/** Inflate at most `limit` bytes. More than that, or broken data, is null: the reader stops there. */
+async function inflateBounded(bytes: Uint8Array, limit: number): Promise<Uint8Array | null> {
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
   try {
     const raw = new ArrayBuffer(bytes.byteLength)
     new Uint8Array(raw).set(bytes)
-    const stream = new DecompressionStream('deflate')
-    const out = await new Response(new Blob([raw]).stream().pipeThrough(stream)).arrayBuffer()
-    return new Uint8Array(out)
+    reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate')).getReader()
+    const out = new Uint8Array(limit)
+    let at = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (at + value.length > limit) {
+        await reader.cancel().catch(() => {})
+        return null
+      }
+      out.set(value, at)
+      at += value.length
+    }
+    return at === limit ? out : null
   } catch {
+    await reader?.cancel().catch(() => {})
     return null
   }
 }
@@ -40,7 +65,7 @@ async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
 /** Pure aside from inflate: 8-bit RGB or RGBA, no interlace, as RGBA bytes. */
 async function decodeRgba(png: Uint8Array): Promise<{ width: number; height: number; data: Uint8Array } | null> {
   const sig = [137, 80, 78, 71, 13, 10, 26, 10]
-  if (png.length < 8 || sig.some((b, i) => png[i] !== b)) return null
+  if (png.length < 8 || png.length > MAX_PNG_BYTES || sig.some((b, i) => png[i] !== b)) return null
   let width = 0
   let height = 0
   let color = -1
@@ -48,6 +73,8 @@ async function decodeRgba(png: Uint8Array): Promise<{ width: number; height: num
   let o = 8
   while (o + 8 <= png.length) {
     const len = readU32(png, o)
+    // A chunk that runs past the file is a broken or truncated picture.
+    if (o + 12 + len > png.length) return null
     const type = String.fromCharCode(png[o + 4]!, png[o + 5]!, png[o + 6]!, png[o + 7]!)
     const data = png.subarray(o + 8, o + 8 + len)
     if (type === 'IHDR') {
@@ -56,6 +83,8 @@ async function decodeRgba(png: Uint8Array): Promise<{ width: number; height: num
       if (data[8] !== 8 || data[12] !== 0) return null
       color = data[9]!
       if (color !== 2 && color !== 6) return null
+      // The declared size decides the work: refused here, before any data is inflated.
+      if (!width || !height || width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) return null
     } else if (type === 'IDAT') idat.push(data)
     else if (type === 'IEND') break
     o += 12 + len
@@ -67,9 +96,9 @@ async function decodeRgba(png: Uint8Array): Promise<{ width: number; height: num
     zipped.set(c, at)
     at += c.length
   }
-  const raw = await inflate(zipped)
   const bpp = color === 6 ? 4 : 3
-  if (!raw || raw.length < height * (1 + width * bpp)) return null
+  const raw = await inflateBounded(zipped, height * (1 + width * bpp))
+  if (!raw) return null
   const stride = width * bpp
   const out = new Uint8Array(height * stride)
   let i = 0
