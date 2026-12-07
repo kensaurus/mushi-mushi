@@ -327,7 +327,7 @@ Guides: [Self-hosting quickstart](https://kensaur.us/mushi-mushi/docs/self-hosti
 | Multi-region | Hosted data is in one region, Tokyo; there is no region choice. Self-host for another region. Active/active write replication is not automated |
 | Heavy work under load | When the hosted database is under strain, the operator can turn on a load freeze: scans, indexing retries and bulk re-runs pause and say so until it lifts ([safety stops](https://kensaur.us/mushi-mushi/docs/admin/safety-stops#load-freeze)) |
 
-<sub>Repo at a glance (run `pnpm docs-stats`): ~810K TS lines · ~3,400 source files · 45 workspace / 37 npm packages · 83 edge functions · 707 SQL migrations · 19 pipeline agents. Full tour: [`docs/SCREENSHOTS.md`](./docs/SCREENSHOTS.md).</sub>
+<sub>Repo at a glance (run `pnpm docs-stats`): ~810K TS lines · ~3,500 source files · 45 workspace / 37 npm packages · 83 edge functions · 707 SQL migrations · 19 pipeline agents. Full tour: [`docs/SCREENSHOTS.md`](./docs/SCREENSHOTS.md).</sub>
 
 ## Community and contributing
 
