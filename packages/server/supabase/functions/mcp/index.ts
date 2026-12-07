@@ -161,6 +161,7 @@ import {
   CHAT_SERVER_INSTRUCTIONS,
   type FeatureFilter,
 } from './feature-groups.ts'
+import { chatDescription } from './chat-descriptions.ts'
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
@@ -2407,7 +2408,7 @@ function handleToolsList(ctx: CallContext): { tools: Array<Record<string, unknow
     .map(([name, def]) => ({
       name,
       ...(def.title ? { title: def.title } : {}),
-      description: def.description,
+      description: isChatConnection(ctx) ? chatDescription(name, def.description) : def.description,
       inputSchema: def.inputSchema,
       ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}),
       annotations: def.annotations,

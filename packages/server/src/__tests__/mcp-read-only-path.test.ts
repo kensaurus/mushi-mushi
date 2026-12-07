@@ -4,7 +4,20 @@
  * callable there, whatever way the path is spelled. The bare address, including the
  * `/index.html` CloudFront makes of it, still writes.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { CHAT_DESCRIPTION_EDITS } from '../../supabase/functions/mcp/chat-descriptions.ts'
+import { DEPRECATED_TOOL_ALIASES } from '../../supabase/functions/mcp/feature-groups.ts'
+
+const CATALOG = (
+  JSON.parse(readFileSync(resolve(__dirname, '../../supabase/functions/_shared/mcp-discovery-tools.json'), 'utf8')) as {
+    tools: Record<string, { description: string }>
+  }
+).tools
+const PROJECT = '1000000a-0000-4000-8000-000000000000'
+/** The key's project; null is an account key that reaches several. */
+let projectId: string | null = PROJECT
 
 let handler: (req: Request) => Promise<Response>
 const apiCalls: string[] = []
@@ -37,7 +50,7 @@ beforeAll(async () => {
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.includes('/rest/v1/project_api_keys')) {
-      return Response.json([{ id: 'k1', project_id: '1000000a-0000-4000-8000-000000000000', scopes: ['mcp:read', 'mcp:write'], owner_user_id: 'u1' }])
+      return Response.json([{ id: 'k1', project_id: projectId, is_org_scoped: projectId === null, scopes: ['mcp:read', 'mcp:write'], owner_user_id: 'u1' }])
     }
     if (!url.includes('/functions/v1/api/')) return Response.json([])
     apiCalls.push(url)
@@ -58,7 +71,7 @@ const rpc = async (path: string, method: string, params: unknown = {}, key: stri
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     }),
   )
-  return { res, body: (await res.json()) as { result?: { tools?: Array<{ name: string; annotations: { readOnlyHint?: boolean } }> }; error?: { message: string } } }
+  return { res, body: (await res.json()) as { result?: { tools?: Array<{ name: string; description: string; annotations: { readOnlyHint?: boolean } }> }; error?: { message: string } } }
 }
 const WRITE = { name: 'transition_status', arguments: { reportId: '2000000a-0000-4000-8000-000000000000', status: 'fixed' } }
 
@@ -84,6 +97,35 @@ describe('the read-only MCP address', () => {
     const names = (await rpc('/read-only', 'tools/list')).body.result!.tools!.map((t) => t.name)
     expect(names).toContain('investigate_app')
     expect(names).not.toContain('enable_toolset')
+  })
+
+  // Anthropic's connector directory rejects descriptions that tell Claude which tools to call.
+  it.each([
+    ['/read-only', 'one project'],
+    ['/?features=chat', 'one project'],
+    ['/read-only', 'several projects'],
+  ])('%s (%s): no tool names a tool that is not listed, or asks to be called first', async (path, reach) => {
+    projectId = reach === 'one project' ? PROJECT : null
+    const tools = (await rpc(path, 'tools/list')).body.result!.tools!
+    projectId = PROJECT
+    expect(tools).toHaveLength(reach === 'one project' ? 20 : 22)
+    const listed = new Set(tools.map((t) => t.name))
+    for (const tool of tools) {
+      const text = JSON.stringify(tool)
+      const named = (text.match(/[a-z]+(?:_[a-z]+)+/g) ?? []).filter((w) => w in CATALOG || w in DEPRECATED_TOOL_ALIASES)
+      expect(named.filter((w) => !listed.has(w)), tool.name).toEqual([])
+      expect(tool.description, tool.name).not.toMatch(/\b(call this|use first|use before|use after|at the start of)\b|(^|[.;,] )(then |or )?use [a-z]+_/i)
+    }
+  })
+
+  it('every chat wording still replaces a passage of the catalog, and an editor connection keeps the catalog text', async () => {
+    for (const [name, edits] of Object.entries(CHAT_DESCRIPTION_EDITS)) {
+      for (const [from] of edits) expect(CATALOG[name]?.description, name).toContain(from)
+    }
+    const tools = (await rpc('/?features=all', 'tools/list')).body.result!.tools!
+    for (const name of Object.keys(CHAT_DESCRIPTION_EDITS).filter((n) => n !== 'list_projects' && n !== 'get_account_overview')) {
+      expect(tools.find((t) => t.name === name)?.description, name).toBe(CATALOG[name].description)
+    }
   })
 
   it('introduces itself with the chat instructions', async () => {
