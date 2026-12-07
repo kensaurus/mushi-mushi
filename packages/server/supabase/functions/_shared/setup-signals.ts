@@ -140,12 +140,14 @@ function envFlags(): IntegrationSignalInput['env'] {
 export async function loadIntegrationSignals(
   db: Db,
   projectIds: string[],
+  /** The caller's rows for these projects (MB-089): then they are not read again. */
+  opts: { projects?: ReadonlyArray<{ id: string; organization_id: string | null; owner_id: string | null }> } = {},
 ): Promise<Map<string, IntegrationSignals>> {
   const out = new Map<string, IntegrationSignals>()
   if (projectIds.length === 0) return out
 
   const [projectsRes, settingsRes, reposRes] = await Promise.all([
-    db.from('projects').select('id, organization_id, owner_id').in('id', projectIds),
+    opts.projects ? { data: opts.projects } : db.from('projects').select('id, organization_id, owner_id').in('id', projectIds),
     db
       .from('project_settings')
       .select(
@@ -394,42 +396,40 @@ export function freshestHeartbeat(
 export async function loadProjectSetupSignals(
   db: Db,
   projectIds: string[],
+  opts: { projects?: ReadonlyArray<{ id: string; organization_id: string | null; owner_id: string | null }> } = {},
 ): Promise<Map<string, ProjectSetupSignals>> {
   const out = new Map<string, ProjectSetupSignals>()
   if (projectIds.length === 0) return out
 
+  // The keys and, in the same read, when a revoked one was last sent (UW-KEY, MB-089). A database
+  // before 20261208120000 has no revoked_seen_at: the active keys are read again without it, and only
+  // the revoked-key line is lost.
+  const KEY_COLUMNS = 'project_id, scopes, label, last_seen_at, last_seen_origin, last_seen_user_agent, last_seen_endpoint_host'
+  const keysRead = async (): Promise<{ data: unknown[] | null; revokedKnown: boolean }> => {
+    const all = await db.from('project_api_keys').select(`${KEY_COLUMNS}, is_active, revoked_seen_at`).in('project_id', projectIds)
+    if (!all.error) return { data: all.data as unknown[] | null, revokedKnown: true }
+    if (!/42703|PGRST204/.test((all.error as { code?: string }).code ?? '')) return { data: null, revokedKnown: false }
+    const active = await db.from('project_api_keys').select(KEY_COLUMNS).in('project_id', projectIds).eq('is_active', true)
+    return { data: ((active.data ?? []) as Array<Record<string, unknown>>).map((k) => ({ ...k, is_active: true })), revokedKnown: false }
+  }
   const [
-    keysRes,
+    keysAll,
     qaRes,
     integrationSignals,
     counts,
   ] = await Promise.all([
-    db
-      .from('project_api_keys')
-      .select('project_id, scopes, label, last_seen_at, last_seen_origin, last_seen_user_agent, last_seen_endpoint_host')
-      .in('project_id', projectIds)
-      .eq('is_active', true),
+    keysRead(),
     db
       .from('qa_stories')
       .select('project_id')
       .in('project_id', projectIds)
       .eq('last_run_status', 'passed'),
-    loadIntegrationSignals(db, projectIds),
+    loadIntegrationSignals(db, projectIds, opts),
     loadProjectCounts(db, projectIds),
   ])
-  // UW-KEY: revoked SDK keys an app still sends. Read on its own, after the rest, so a database
-  // before 20261208120000 (no such column) only loses this line.
-  const revokedRows = await Promise.resolve()
-    .then(() =>
-      db
-        .from('project_api_keys')
-        .select('project_id, scopes, revoked_seen_at')
-        .in('project_id', projectIds)
-        .eq('is_active', false)
-        .not('revoked_seen_at', 'is', null),
-    )
-    .then((r) => (r.error ? [] : ((r.data ?? []) as Array<{ project_id: string; scopes?: string[] | null; revoked_seen_at?: string | null }>)))
-    .catch(() => [])
+  const allKeys = (keysAll.data ?? []) as Array<{ project_id: string; is_active?: boolean; scopes?: string[] | null; revoked_seen_at?: string | null }>
+  const keysRes = { data: allKeys.filter((k) => k.is_active === true) }
+  const revokedRows = keysAll.revokedKnown ? allKeys.filter((k) => k.is_active === false && k.revoked_seen_at != null) : []
 
   type KeyRow = {
     project_id: string

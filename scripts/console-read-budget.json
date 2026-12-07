@@ -4,7 +4,7 @@
   "shell": {
     "GET /v1/admin/projects": 25,
     "GET /v1/admin/projects?view=switcher": 12,
-    "GET /v1/admin/setup": 16,
+    "GET /v1/admin/setup": 14,
     "GET /v1/admin/entitlements": 4,
     "GET /v1/org": 1,
     "GET /v1/admin/privacy-status": 5,
@@ -17,13 +17,13 @@
     "GET /v1/admin/projects/:id/home": 41
   },
   "navigation": {
-    "batch": 47,
+    "batch": 45,
     "navMeta": 34,
     "activity": 3,
-    "shell": 84,
-    "withHome": 125,
-    "coldFirstScreen": 125,
-    "coldTotal": 125,
+    "shell": 82,
+    "withHome": 123,
+    "coldFirstScreen": 123,
+    "coldTotal": 123,
     "secondWithin60s": 44
   }
 }
