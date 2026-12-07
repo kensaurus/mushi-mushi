@@ -491,7 +491,7 @@ export function CopyButton(props: CopyButtonProps) {
         className={`inline-flex ${dims.box} items-center justify-center rounded-sm ${
           copied
             ? 'text-ok hover:text-ok'
-            : 'text-fg-faint hover:text-fg-muted hover:bg-surface-overlay'
+            : 'text-act-bring-foreground hover:bg-surface-overlay'
         } focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 motion-safe:transition-opacity ${className}`}
       >
         <svg

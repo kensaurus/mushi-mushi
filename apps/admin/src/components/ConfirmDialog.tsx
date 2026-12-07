@@ -10,6 +10,7 @@
  */
 
 import { useRef, useState, type ReactNode } from 'react'
+import type { ButtonKind } from '../lib/buttonKind'
 import { Btn } from './ui'
 import { Modal } from './Modal'
 
@@ -31,6 +32,11 @@ interface ConfirmDialogProps {
   /** A step back to the dialog before this one, beside Cancel (e.g. Start over back to Ask for changes). */
   onBack?: () => void
   backLabel?: string
+  /**
+   * What kind of action the confirm is (lib/buttonKind.ts): `send` for a merge or a message,
+   * `run` or `fix` when it starts paid work. `tone="danger"` is `destructive` unless this says otherwise.
+   */
+  confirmKind?: ButtonKind
   /** Extra controls between the body and the buttons (e.g. a choice to confirm with). */
   children?: React.ReactNode
   /** Nothing to confirm (a viewer): only the cancel button, labelled cancelLabel. */
@@ -46,6 +52,7 @@ export function ConfirmDialog({
   tone = 'default',
   loading = false,
   confirmDisabled = false,
+  confirmKind,
   onCancel,
   onConfirm,
   onBack,
@@ -62,16 +69,17 @@ export function ConfirmDialog({
       {children}
       <div ref={wrapperRef} className="flex justify-end gap-1.5 pt-1">
         {onBack ? (
-          <Btn variant="ghost" className="mr-auto" onClick={onBack} disabled={loading} data-testid="confirm-dialog-back">
+          <Btn kind="quiet" variant="ghost" className="mr-auto" onClick={onBack} disabled={loading} data-testid="confirm-dialog-back">
             {backLabel}
           </Btn>
         ) : null}
-        <Btn variant="ghost" onClick={onCancel} disabled={loading}>
+        <Btn kind="quiet" variant="ghost" onClick={onCancel} disabled={loading}>
           {cancelLabel}
         </Btn>
         {hideConfirm ? null : (
           <Btn
             data-primary
+            kind={confirmKind ?? (tone === 'danger' ? 'destructive' : undefined)}
             variant={tone === 'danger' ? 'destructive' : 'primary'}
             onClick={() => void onConfirm()}
             loading={loading}
@@ -99,6 +107,8 @@ interface PromptDialogProps {
   /** Validate before submit. Return null when valid, or an error to show. */
   validate?: (value: string) => string | null
   loading?: boolean
+  /** What kind of action the confirm is (lib/buttonKind.ts). */
+  confirmKind?: ButtonKind
   onConfirm: (value: string) => void | Promise<void>
   onCancel: () => void
 }
@@ -114,6 +124,7 @@ export function PromptDialog({
   inputType = 'text',
   validate,
   loading = false,
+  confirmKind,
   onConfirm,
   onCancel,
 }: PromptDialogProps) {
@@ -159,10 +170,10 @@ export function PromptDialog({
           </p>
         )}
         <div className="flex justify-end gap-1.5 pt-1">
-          <Btn type="button" variant="ghost" onClick={onCancel} disabled={loading}>
+          <Btn kind="quiet" type="button" variant="ghost" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Btn>
-          <Btn type="submit" data-primary loading={loading}>
+          <Btn kind={confirmKind} type="submit" data-primary loading={loading}>
             {confirmLabel}
           </Btn>
         </div>

@@ -2,8 +2,10 @@ import React, { useState, useEffect, forwardRef } from 'react';
 import type { ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
 import { LabelHelp } from './layout';
-import { CHIP_TONE, DOT_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
+import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind } from '../../lib/buttonKind'
+import { ButtonGlyphIcon } from './button-glyph'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
 
 
@@ -225,6 +227,14 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * Row and inline actions use this, never per-page classes.
    */
   intent?: ActionIntent
+  /**
+   * What KIND of action this is (lib/buttonKind.ts, ADR 0130): its hue, icon and press motion.
+   * `variant` then only says how strong it is: primary = filled, ghost = tinted, link = words.
+   * Required on every new Btn (check:button-kinds).
+   */
+  kind?: ButtonKind
+  /** A more exact icon for the same kind (`refresh` on `bring`); `none` when the button is already an icon. */
+  glyph?: ButtonGlyph
   size?: 'sm' | 'md'
   children: ReactNode
   /** When true, swaps the leading area for a spinner and disables the
@@ -333,20 +343,35 @@ export function btnClassName({
 }
 
 /**
- * A row action's intent as a dot, for the quiet row button (ADR 0081, 2026-12-02):
- * every row's action is the same outline `sm` button, and the dot keeps the
- * owner's hues (2026-11-27: Fix red, Triage yellow) without a filled block per
- * row. Neutral and primary intents draw nothing.
+ * A row action's intent as a small sealed icon, for the quiet row button (ADR 0081): every row's
+ * action keeps the same outline `sm` button, and the seal keeps the owner's hues (2026-11-27: Fix
+ * red, Triage yellow) without a filled block per row. It was a bare dot until ADR 0130: a dot
+ * told Fix from Triage by colour alone. Neutral and primary intents draw nothing.
  */
 export function IntentDot({ intent }: { intent: ActionIntent }) {
-  const tone = intent === 'fix' ? DOT_TONE.danger : intent === 'triage' ? DOT_TONE.warn : null
-  if (!tone) return null
-  return <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone}`} data-intent={intent} />
+  if (intent !== 'fix' && intent !== 'triage') return null
+  const spec = BUTTON_KINDS[intent]
+  return (
+    <span aria-hidden="true" className={`grid size-4.5 shrink-0 place-items-center rounded-sm ${spec.cellOn.rest}`} data-intent={intent}>
+      <ButtonGlyphIcon name={spec.glyph} size={12} />
+    </span>
+  )
 }
+
+/** The kinds an `intent` already names. `primary` and `neutral` say strength, not kind. */
+const INTENT_KIND: Partial<Record<ActionIntent, ButtonKind>> = { fix: 'fix', triage: 'triage', destructive: 'destructive' }
+
+/** 44 px on touch for a button with a kind. Width too: some are one icon. */
+const KIND_TOUCH = 'max-sm:min-h-11 max-sm:min-w-11 pointer-coarse:min-h-11'
+
+/** "Open →" and "← Back" already carry their arrow. */
+const hasArrow = (children: ReactNode) => /^\s*[←‹]|[→›↗]\s*$/.test(Array.isArray(children) ? children.filter((c) => typeof c === 'string').join('') : typeof children === 'string' ? children : '')
 
 export function Btn({
   variant: variantProp = 'primary',
   intent,
+  kind: kindProp,
+  glyph,
   size = 'md',
   children,
   className = '',
@@ -358,19 +383,61 @@ export function Btn({
   ...rest
 }: BtnProps) {
   const variant = intent ? ACTION_INTENT_VARIANT[intent] : variantProp
+  const kind = kindProp ?? (intent ? INTENT_KIND[intent] : undefined)
   const isDisabled = disabled || loading
+
+  let classes = `${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`
+  let content: ReactNode = (
+    <>
+      {loading ? <BtnSpinner size={size} /> : leadingIcon}
+      {children}
+    </>
+  )
+  if (kind) {
+    const spec = BUTTON_KINDS[kind]
+    const strength = strengthOf(variant)
+    const name = glyph ?? spec.glyph
+    const px = size === 'md' ? 14 : 12
+    const icon = leadingIcon || (name === 'none' ? null : <ButtonGlyphIcon name={name} size={px} />)
+    // The cell runs the button's full height at its left edge; a words-only button gets a small seal.
+    const cell = spec.cell && icon != null
+    const flush = cell && strength !== 'third'
+    const trailing = !spec.cell && !leadingIcon && name === 'chevron'
+    const mark = loading ? <BtnSpinner size={size} /> : icon
+    const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
+    classes = `${BTN_BASE} ${BTN_SIZES[size]} ${KIND_TOUCH} ${spec.box[strength]} ${pad} ${className}`
+    content = (
+      <>
+        {cell ? (
+          <span
+            aria-hidden="true"
+            className={`grid place-items-center overflow-hidden ${flush ? `absolute inset-y-0 left-0 ${size === 'md' ? 'w-7.5' : 'w-6'}` : 'size-4.5 shrink-0 rounded-sm'} ${strength === 'main' ? spec.cellOn.main : spec.cellOn.rest}`}
+          >
+            <span data-button-glyph="" className="grid place-items-center">{mark}</span>
+          </span>
+        ) : loading ? (
+          <BtnSpinner size={size} />
+        ) : trailing ? null : (
+          icon
+        )}
+        {children}
+        {trailing && !loading && !hasArrow(children) ? <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span> : null}
+      </>
+    )
+  }
+
   if (href && !isDisabled) {
     const { type: _type, form: _form, formAction: _formAction, ...anchorRest } = rest
     return (
       <a
+        data-button-kind={kind}
         {...(anchorRest as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`}
+        className={classes}
       >
-        {leadingIcon}
-        {children}
+        {content}
       </a>
     )
   }
@@ -379,24 +446,18 @@ export function Btn({
     const { type: _type, form: _form, formAction: _formAction, ...anchorRest } = rest
     return (
       <Link
+        data-button-kind={kind}
         {...(anchorRest as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
         to={to}
-        className={`${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`}
+        className={classes}
       >
-        {leadingIcon}
-        {children}
+        {content}
       </Link>
     )
   }
   return (
-    <button
-      className={`${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`}
-      disabled={isDisabled}
-      aria-busy={loading || undefined}
-      {...rest}
-    >
-      {loading ? <BtnSpinner size={size} /> : leadingIcon}
-      {children}
+    <button className={classes} disabled={isDisabled} aria-busy={loading || undefined} data-button-kind={kind} {...rest}>
+      {content}
     </button>
   )
 }
@@ -445,7 +506,8 @@ export function RefreshIconButton({
       aria-label={label}
       aria-busy={loading || undefined}
       title={label}
-      className={`inline-flex items-center justify-center gap-1.5 h-8 max-sm:h-10 ${showWord ? 'px-2 text-xs max-sm:min-w-10' : 'w-8 max-sm:w-10'} rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      data-button-kind="bring"
+      className={`inline-flex items-center justify-center gap-1.5 h-8 max-sm:h-10 ${showWord ? 'px-2 text-xs max-sm:min-w-10' : 'w-8 max-sm:w-10'} rounded-sm text-act-bring-foreground hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     >
       {loading ? (
         <BtnSpinner size="icon" />

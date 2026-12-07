@@ -265,6 +265,22 @@ html[data-theme="light"] {
   --color-sev-medium-edge:       oklch(0.58 0.13 100);
   /* The light yellow is 1.6:1 on white: the dot takes the olive step (≥ 3:1). */
   --color-sev-medium-dot:        oklch(0.58 0.13 100);
+  /* Button kinds (ADR 0130). Cyan is a bright fill with dark ink: what comes to you. */
+  --color-act-run: oklch(0.48 0.20 328);
+  --color-act-run-fg: oklch(0.985 0.008 328);
+  --color-act-run-muted: oklch(0.955 0.03 328);
+  --color-act-run-foreground: oklch(0.40 0.17 328);
+  --color-act-run-edge: oklch(0.56 0.17 328);
+  --color-act-send: oklch(0.44 0.075 190);
+  --color-act-send-fg: oklch(0.99 0.01 190);
+  --color-act-send-muted: oklch(0.95 0.03 190);
+  --color-act-send-foreground: oklch(0.37 0.063 190);
+  --color-act-send-edge: oklch(0.52 0.085 190);
+  --color-act-bring: oklch(0.82 0.115 212);
+  --color-act-bring-fg: oklch(0.22 0.04 230);
+  --color-act-bring-muted: oklch(0.955 0.03 212);
+  --color-act-bring-foreground: oklch(0.38 0.066 222);
+  --color-act-bring-edge: oklch(0.56 0.095 220);
   --color-segment-track:  oklch(0.93 0.008 255);
   --color-segment-active: oklch(1 0 0);
   /* Run status, light (see theme-tokens.css). Validated: ink on soft
