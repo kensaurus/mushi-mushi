@@ -71,8 +71,7 @@ describe('what the key list sends', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/settings-research.ts'), 'utf8')
     const at = src.indexOf("app.get('/v1/admin/byok/keys', adminOrApiKey()")
     expect(at).toBeGreaterThan(0)
-    const route = src.slice(at, src.indexOf('
-  app.', at + 10))
+    const route = src.slice(at, src.indexOf('  app.', at + 10))
     expect(route).toContain(".from('byok_keys')")
     expect(route).not.toContain('last_error')
   })
