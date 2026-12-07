@@ -9,6 +9,8 @@
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
  *        as :project), for MB-089's DB-reads-per-path budget (scripts/console-read-budget.mjs).
+ *        The embedded Mushi SDK's own calls (its reporter feed and analytics) are not in this count:
+ *        a build without its key never starts it. Their tests live in packages/web and mushi-self.
  *
  * Every NAV_REGISTRY route is listed. A route is measured when scripts/page-layout/fixtures/ has
  * its fixture; until then it sits in NO_FIXTURE with a reason (the burndown, release by release).
@@ -86,6 +88,11 @@ export function fixtureKey(method, href) {
   return `${method} ${m[1].replace(UUID, ':project')}${u.search.replace(UUID, ':project')}`
 }
 
+/** Each answer takes this long, past apiFetch's 200 ms share window: instant answers hid every repeated GET (2026-12-07). */
+const ANSWER_MS = 300
+/** The app stored from the last visit: the measured link names another one, the harder case. */
+const LAST_APP = '00000000-0000-4000-8000-0000000000bb'
+
 const FAKE_USER = { id: '00000000-0000-4000-8000-0000000000aa', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.test', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-11-30T10:00:00Z' }
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 const FAKE_JWT = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: FAKE_USER.id, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.fixture`
@@ -94,10 +101,11 @@ const FAKE_SESSION = { access_token: FAKE_JWT, token_type: 'bearer', expires_in:
 /** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
 async function measure(browser, base, route, fixture, shell, shots = null) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  await ctx.addInitScript((session) => {
+  await ctx.addInitScript(([session, lastApp]) => {
+    if (!localStorage.getItem('mushi:active_project_id')) localStorage.setItem('mushi:active_project_id', lastApp)
     const get = Storage.prototype.getItem
     Storage.prototype.getItem = function (k) { return /^sb-.*-auth-token$/.test(k) ? JSON.stringify(session) : get.call(this, k) }
-  }, FAKE_SESSION)
+  }, [FAKE_SESSION, LAST_APP])
   const calls = []
   const misses = []
   let inFlight = 0
@@ -118,6 +126,7 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
     calls.push(key)
     inFlight += 1
     last = Date.now()
+    await new Promise((ok) => setTimeout(ok, ANSWER_MS))
     const answerOf = (k) => fixture.responses[k] ?? fixture.responses[k.split('?')[0]] ?? shell[k] ?? shell[k.split('?')[0]]
     // The shell batch (lib/shellBatch.ts) is one call: a line per read, each from its own fixture.
     const parts = batchedReads(key)
