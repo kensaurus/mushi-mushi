@@ -8,11 +8,11 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 342 |
+| `adminOrApiKey` | 341 |
 | `apiKeyAuth` | 64 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 552 |
+| `jwtAuth` | 553 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 40 |
@@ -701,7 +701,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/file` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-scorecard-budget.ts` |
-| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/pictures` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/pictures` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
