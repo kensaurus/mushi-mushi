@@ -1,6 +1,27 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-retry-keeps-pr-work",
+      "date": "2026-12-07",
+      "title": "A retry keeps what the bug's open pull request already holds",
+      "summary": "When Mushi's own fixer tried a bug again while its pull request was open, files only the earlier try had changed went back to the base branch. The retry now builds on the pull request.",
+      "upgrade": {
+        "change": "Every app that fixes with Mushi's own fixer: a retry on a bug with an open pull request adds one commit on top of it and adds to its description, instead of rebuilding the branch from the base. If the branch moved meanwhile, nothing is pushed and the fix says so. A database drift draft with an open pull request asks you to merge or close that one first. Ask for changes still closes the pull request, and its dialog now says so first.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: this stops work from being lost. To start again from the base branch, close the pull request and press Fix it."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Retry: commits already on the bug's open pull request are kept, a person's included."
+        },
+        {
+          "tone": "fix",
+          "text": "Ask for changes: the dialog opens with \"This closes pull request #N and starts again from the base branch.\""
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-pr-check-test-strings",
       "date": "2026-12-07",
       "title": "Mushi's check reads a skip written inside a string as text",

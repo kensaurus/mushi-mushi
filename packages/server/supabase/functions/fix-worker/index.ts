@@ -76,6 +76,7 @@ import {
   formatFixCommitMessage,
   generateFixBranchName,
   openPullRequestForBranch,
+  readOpenPullHead,
   resolveBaseBranch,
   searchRepoCode,
   refreshOpenPullRequest,
@@ -906,6 +907,27 @@ Deno.serve(
           );
         }
       }
+      // One PR per bug (ADR 0075 §6, _shared/fix-pr-reuse.ts): a retry for a report whose PR is still
+      // open builds on that PR's head, so what it already holds stays (MB-007). `base.branch` is
+      // still the branch the PR merges into. An unreadable list is not "no pull request".
+      const pickOpenPr = async () => {
+        const rows = await loadReportFixPrs(db, dispatch.project_id, dispatch.report_id);
+        if (rows === null) throw new Error("This report's pull requests could not be read. Nothing was pushed; try again.");
+        return pickReusableFixPr(rows, { owner: repo.owner, repo: repo.repo, excludeAttemptId: fixAttemptId });
+      };
+      const pickedPr = await pickOpenPr();
+      let reuse: typeof pickedPr = null;
+      let prFilesBefore: string[] = [];
+      if (ghToken && base && pickedPr) {
+        const head = await readOpenPullHead(ghToken, { owner: repo.owner, repo: repo.repo }, pickedPr.prNumber);
+        if (head.open) {
+          reuse = { ...pickedPr, branch: head.headRef };
+          base = { branch: base.branch, sha: head.headSha };
+          const { data: before } = await db.from('fix_attempts').select('files_changed').eq('id', pickedPr.attemptId).maybeSingle();
+          const listed = (before as { files_changed?: unknown } | null)?.files_changed;
+          prFilesBefore = Array.isArray(listed) ? listed.filter((p): p is string => typeof p === 'string') : [];
+        }
+      }
       const fullSpan = trace.span('context.full-files');
       // The known native error playbook (ADR 0086) comes out of the same
       // context budget as the files, at most a tenth, like the repo map.
@@ -916,6 +938,7 @@ Deno.serve(
         ghToken,
         baseSha: base?.sha ?? null,
         ragFiles: codeFiles,
+        prFiles: prFilesBefore,
         maxFiles: others.length ? togetherMaxFiles(others.length + 1) : undefined,
         nativePlaybook: await nativePlaybookForReport(db, report, { quoteEvidence: true }),
       });
@@ -1151,8 +1174,11 @@ ${
       const promptReport = answerBlock
         ? { ...pinnedReport, description: `${(pinnedReport.description as string | null | undefined) ?? ''}\n\n${answerBlock}` }
         : pinnedReport;
+      const continuesNote = reuse
+        ? `\n\nPull request #${reuse.prNumber} is open with an earlier try at this fix${prFilesBefore.length ? ` (${prFilesBefore.slice(0, 20).join(', ')})` : ''}. The files below are as that pull request has them, and your edits go on top. Keep what is right and undo what is wrong.`
+        : '';
       const userPrompt = buildUserPrompt(
-        promptReport,
+        continuesNote ? { ...promptReport, description: `${(promptReport.description as string | null | undefined) ?? ''}${continuesNote}` } : promptReport,
         settings,
         codeContext,
         repo,
@@ -1368,6 +1394,8 @@ ${
         const { data: prior } = await db.from('fix_attempts').select('summary, pr_state, pr_number').eq('report_id', dispatch.report_id).not('pr_number', 'is', null);
         const again = driftRetryBlock(driftDraft!, (prior ?? []) as Array<{ summary: string | null; pr_state: string | null; pr_number: number | null }>);
         if (again) return await stop(again);
+        // Its migration file gets a new timestamp each time: on top of the open PR it would be there twice.
+        if (reuse) return await stop(`Pull request #${reuse.prNumber} already holds a draft for this finding. Merge it, or close it and press Fix it again for a new draft.`);
         const { tree } = await fetchRepoTreeWithBranchFallback({ token: ghToken, owner: repo.owner, repo: repo.repo, branch: base.sha });
         if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
         const blobs = (tree.tree ?? []).filter((e) => e.type === 'blob').map((e) => e.path);
@@ -1641,8 +1669,10 @@ ${
       // that PR's branch (old long names included) instead of opening
       // another. Otherwise the branch is the short `mushi/fix-<6>`.
       const prSpan = trace.span('github.pr');
-      const reportPrs = (await loadReportFixPrs(db, dispatch.project_id, dispatch.report_id)) ?? [];
-      const reuse = pickReusableFixPr(reportPrs, { owner: repo.owner, repo: repo.repo, excludeAttemptId: fixAttemptId });
+      // The edits were written on the PR found before the model ran: if that changed, they do not fit.
+      if ((await pickOpenPr())?.prUrl !== pickedPr?.prUrl) {
+        throw new Error("This report's pull request was opened or closed while Mushi was writing this fix. Nothing was pushed; try again.");
+      }
       const prBranch =
         reuse?.branch ??
         generateFixBranchName(
@@ -1655,8 +1685,8 @@ ${
       const prTitle = fix.summary;
       // Marked AI-generated (EU AI Act Art. 50): a first line here, a label and a commit trailer below.
       const prBody = withAiGeneratedLine(buildPrBody({ ...fix, files: prFiles }, dispatch.report_id, ((leadReport as Record<string, unknown> | null)?.summary as string | null) ?? null, togetherIds.map((id) => ({ id, summary: togetherSummaries.get(id) ?? null }))));
-      // One commit with every file, on top of the branch when it exists, its
-      // tree built from the base commit the edits were applied to.
+      // One commit with every file, its tree built from the commit the edits
+      // were applied to: the open PR's head, or the base branch.
       const commit = await commitFixToBranch({
         token: ghToken,
         owner: repo.owner,
@@ -1675,13 +1705,17 @@ ${
           usedModel,
         ),
         files: prFiles,
+        continues: reuse !== null,
       });
       const labels = withAiGeneratedLabel(fixReviewPassed(fix) ? ['mushi-autofix'] : ['mushi-autofix', 'needs-review']);
       // A retry updates the bug's PR by number (no POST /pulls, so a PR a
       // person's token opened is reused too). When that PR closed meanwhile,
       // or for a first try, the branch gets a PR the usual way.
       const refreshed = reuse
-        ? await refreshOpenPullRequest(ghToken, { owner: repo.owner, repo: repo.repo }, reuse.prNumber, { title: prTitle, body: prBody, labels })
+        ? await refreshOpenPullRequest(ghToken, { owner: repo.owner, repo: repo.repo }, reuse.prNumber, {
+            append: `### Added by a Mushi retry (AI-generated)\n\n${fix.summary}\n\n${prFiles.map((f) => `- \`${f.path}\``).join('\n')}`,
+            labels,
+          })
         : ({ open: false } as const);
       const opened = refreshed.open
         ? { url: refreshed.url, number: refreshed.number }
@@ -1737,7 +1771,7 @@ ${
         pr_url: prUrl,
         pr_number: prResult.number,
         commit_sha: prResult.commitSha,
-        files_changed: prFiles.map((f) => f.path),
+        files_changed: [...new Set([...prFilesBefore, ...prFiles.map((f) => f.path)])],
         lines_changed: prLines,
         summary: fix.summary,
         rationale: fix.rationale,
@@ -3271,6 +3305,8 @@ async function assembleFullFileContext(
     ghToken: string | null;
     baseSha: string | null;
     ragFiles: CodeContext[];
+    /** Files the open pull request this fix continues already changed: shown first. */
+    prFiles?: readonly string[];
     /** nativePlaybookForReport's section ('' when none); fitted into the budget. */
     nativePlaybook?: string;
     /** A combined fix reads more files (togetherMaxFiles); the byte budget stays the same. */
@@ -3388,7 +3424,10 @@ async function assembleFullFileContext(
     indexFramePaths: frameRepoPaths,
     rag: ragFiles,
     attribute,
-    pinnedPaths: configPath ? [{ path: configPath, why: configWhy, anyScope: configPath === scanPath }] : [],
+    pinnedPaths: [
+      ...(configPath ? [{ path: configPath, why: configWhy, anyScope: configPath === scanPath }] : []),
+      ...(args.prFiles ?? []).filter((p) => p !== configPath).slice(0, 6).map((path) => ({ path, why: 'the open pull request already changes it' })),
+    ],
   });
 
   // Repo map (_shared/repo-map.ts): files the evidence files import, or are
