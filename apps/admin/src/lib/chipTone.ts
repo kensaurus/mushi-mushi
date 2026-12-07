@@ -246,7 +246,7 @@ const RUN_STATUS_SEVERITY: Record<string, StatusSeverity> = {
   timeout: 'warn', degraded: 'warn', warn: 'warn', pending: 'warn',
   draft: 'warn', open: 'warn', high: 'warn', stale: 'warn', new: 'warn',
   // in-flight / informational family
-  running: 'info', in_progress: 'info', queued: 'info', info: 'info',
+  running: 'info', in_progress: 'info', queued: 'info', info: 'info', waiting_legal_hold: 'warn',
   validating: 'info', deploying: 'info', syncing: 'info',
   exporting: 'info', exported: 'info', trained: 'info', fixing: 'info',
   // neutral / terminal-quiet family

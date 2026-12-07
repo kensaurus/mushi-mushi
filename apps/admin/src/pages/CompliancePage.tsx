@@ -42,6 +42,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { NextStep } from '../components/NextStep'
 import { ComplianceStatusBanner, isComplianceStatusBannerCritical } from '../components/compliance/ComplianceStatusBanner'
 import { ComplianceGuide } from '../components/compliance/ComplianceGuide'
+import { PlaceHoldDialog } from '../components/compliance/PlaceHoldDialog'
 import { ComplianceSnapshotStrip } from '../components/compliance/ComplianceSnapshotStrip'
 import { ComplianceReadout } from '../components/compliance/ComplianceReadout'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -61,6 +62,7 @@ interface RetentionPolicy {
   byok_audit_retention_days: number
   legal_hold: boolean
   legal_hold_reason: string | null
+  legal_hold_review_at?: string | null
   updated_at: string
   /** Owner/admin of the project's team (server-computed); others may only read. */
   can_manage?: boolean
@@ -70,9 +72,9 @@ interface Dsar {
   id: string
   project_id: string
   request_type: 'access' | 'export' | 'deletion' | 'rectification'
-  subject_email: string
+  subject_email: string | null
   subject_id: string | null
-  status: 'pending' | 'in_progress' | 'completed' | 'rejected'
+  status: 'pending' | 'in_progress' | 'completed' | 'rejected' | 'waiting_legal_hold'
   fulfilled_at: string | null
   rejection_reason: string | null
   evidence_url: string | null
@@ -313,6 +315,8 @@ export function CompliancePage() {
     next: number
   } | null>(null)
   const [liftHoldTarget, setLiftHoldTarget] = useState<RetentionPolicy | null>(null)
+  const [placeHoldTarget, setPlaceHoldTarget] = useState<{ projectId: string; name: string; seed?: Partial<RetentionPolicy> } | null>(null)
+  const [eraseDespiteHold, setEraseDespiteHold] = useState<{ dsar: Dsar; typed: string } | null>(null)
   const [newPolicyTarget, setNewPolicyTarget] = useState<ResidencyProject | null>(null)
   const [policyBusy, setPolicyBusy] = useState(false)
   // Bumped when a retention edit is cancelled or fails, so the input reverts
@@ -459,6 +463,13 @@ export function CompliancePage() {
       body: JSON.stringify({ confirm: typed }),
     })
     setErasingBusy(false)
+    if (!res.ok && (res.error as { code?: string } | undefined)?.code === 'LEGAL_HOLD') {
+      // The app is on legal hold: the request now waits. An owner or admin may still erase, with a reason.
+      setEraseDespiteHold({ dsar: erasingDsar, typed })
+      setErasingDsar(null)
+      dsarsQuery.reload()
+      return
+    }
     if (!res.ok) {
       const e = describeApiError(res.error, "Could not erase this person's data")
       toast.error(e.title, e.hint)
@@ -568,11 +579,11 @@ export function CompliancePage() {
     }
     // Seed the reports window with the one in force today, so creating the
     // row changes nothing until the user edits it.
-    void updatePolicy(
-      project.id,
-      { reports_retention_days: planWindow, ...(legalHold ? { legal_hold: true } : {}) },
-      legalHold ? `${project.name} is on legal hold` : `Policy created for ${project.name}`,
-    )
+    if (legalHold) {
+      setPlaceHoldTarget({ projectId: project.id, name: project.name, seed: { reports_retention_days: planWindow } })
+      return
+    }
+    void updatePolicy(project.id, { reports_retention_days: planWindow }, `Policy created for ${project.name}`)
   }
 
   const visiblePolicies = useMemo(() => {
@@ -996,7 +1007,7 @@ export function CompliancePage() {
                             onClick={() =>
                               p.legal_hold
                                 ? setLiftHoldTarget(p)
-                                : void updatePolicy(p.project_id, { legal_hold: true })
+                                : setPlaceHoldTarget({ projectId: p.project_id, name: projectNameById.get(p.project_id) ?? 'this app' })
                             }
                           >
                             {p.legal_hold ? 'Lift legal hold' : 'Place on legal hold'}
@@ -1197,7 +1208,7 @@ export function CompliancePage() {
                             <td className="py-1.5 capitalize">{d.request_type}</td>
                             <td>
                               <div className="flex flex-col gap-0.5">
-                                <span>{d.subject_email}</span>
+                                <span>{d.subject_email ?? 'No email (from the app)'}</span>
                                 {d.subject_id && (
                                   <code className="text-3xs opacity-60 font-mono truncate max-w-56">
                                     {d.subject_id}
@@ -1214,7 +1225,7 @@ export function CompliancePage() {
                               <Badge
                                 className={`inline-flex rounded px-2 py-0.5 text-3xs font-semibold ${dsarStatusChipTone(d.status)}`}
                               >
-                                {d.status.replace('_', ' ')}
+                                {d.status === 'waiting_legal_hold' ? 'waiting: legal hold' : d.status.replace('_', ' ')}
                               </Badge>
                             </td>
                             <td className="opacity-70">{consoleDate(d.created_at, { time: true })}</td>
@@ -1386,6 +1397,51 @@ export function CompliancePage() {
             setLiftHoldTarget(null)
           }}
           onCancel={() => (policyBusy ? undefined : setLiftHoldTarget(null))}
+        />
+      )}
+
+      {placeHoldTarget && (
+        <PlaceHoldDialog
+          projectName={placeHoldTarget.name}
+          busy={policyBusy}
+          onConfirm={async ({ reason, reviewAt }) => {
+            const ok = await updatePolicy(
+              placeHoldTarget.projectId,
+              { ...placeHoldTarget.seed, legal_hold: true, legal_hold_reason: reason, legal_hold_review_at: reviewAt },
+              `${placeHoldTarget.name} is on legal hold`,
+            )
+            if (ok) setPlaceHoldTarget(null)
+          }}
+          onCancel={() => (policyBusy ? undefined : setPlaceHoldTarget(null))}
+        />
+      )}
+
+      {eraseDespiteHold && (
+        <PromptDialog
+          title="This app is on legal hold"
+          body={`Nothing was erased: the request now waits for the hold to end. To erase user ID ${eraseDespiteHold.dsar.subject_id} anyway, say why. The reason goes into the audit log, and this cannot be undone.`}
+          label="Why erase despite the hold?"
+          confirmLabel="Erase anyway"
+          loading={erasingBusy}
+          validate={(v) => (v.trim().length >= 10 ? null : 'Give a reason of at least 10 characters')}
+          onConfirm={async (reason) => {
+            setErasingBusy(true)
+            const res = await apiFetch(`/v1/admin/compliance/dsars/${eraseDespiteHold.dsar.id}/erase`, {
+              method: 'POST',
+              body: JSON.stringify({ confirm: eraseDespiteHold.typed, erase_despite_hold_reason: reason.trim() }),
+            })
+            setErasingBusy(false)
+            if (!res.ok) {
+              const e = describeApiError(res.error, "Could not erase this person's data")
+              toast.error(e.title, e.hint)
+              return
+            }
+            setEraseDespiteHold(null)
+            toast.success('Data erased', 'Erased despite the legal hold. The audit log has your reason.')
+            dsarsQuery.reload()
+            reloadStats()
+          }}
+          onCancel={() => (erasingBusy ? undefined : setEraseDespiteHold(null))}
         />
       )}
 

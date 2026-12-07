@@ -827,8 +827,28 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       'byok_audit_retention_days',
       'legal_hold',
       'legal_hold_reason',
+      'legal_hold_review_at',
     ]) {
       if (k in body) updates[k] = body[k];
+    }
+    // A legal hold needs a reason and a review date at most 6 months away
+    // (legal review L1, rule 7). The database enforces the same rule.
+    if (updates.legal_hold === true) {
+      const reason = typeof updates.legal_hold_reason === 'string' ? updates.legal_hold_reason.trim() : '';
+      const review = typeof updates.legal_hold_review_at === 'string' ? updates.legal_hold_review_at : '';
+      const reviewMs = /^\d{4}-\d{2}-\d{2}$/.test(review) ? Date.parse(`${review}T00:00:00Z`) : NaN;
+      const limit = new Date();
+      limit.setUTCMonth(limit.getUTCMonth() + 6);
+      if (!reason) {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Say why this app is on legal hold.' } }, 400);
+      }
+      if (!Number.isFinite(reviewMs) || reviewMs < Date.now() - 86_400_000 || reviewMs > limit.getTime()) {
+        return c.json(
+          { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Pick a review date for the hold, at most 6 months from today.' } },
+          400,
+        );
+      }
+      updates.legal_hold_reason = reason.slice(0, 1000);
     }
     // Audit records are kept at least 365 days (ADR 0090); the retention
     // cron never prunes them sooner, so a shorter value is refused here.

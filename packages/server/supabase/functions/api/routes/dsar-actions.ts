@@ -102,23 +102,37 @@ export async function handleDsarExport(c: Context, deps: DsarActionDeps): Promis
 
 /** @internal Exported for tests (src/__tests__/dsar-actions.test.ts). */
 export async function handleDsarErase(c: Context, deps: DsarActionDeps): Promise<Response> {
-  const body = (await c.req.json().catch(() => ({}))) as { confirm?: unknown };
+  const body = (await c.req.json().catch(() => ({}))) as { confirm?: unknown; erase_despite_hold_reason?: unknown };
   const loaded = await loadRequest(c, deps);
   if (loaded instanceof Response) return loaded;
   const { row, subject, userId } = loaded;
   if (body.confirm !== subject) {
     return err(c, 400, 'CONFIRM_REQUIRED', "Type the user's ID to confirm. Erasure cannot be undone.");
   }
+  // "Erase anyway" under a legal hold (legal review L1, rule 3): a person in a
+  // console session (this route takes no API key), with a typed reason, audited
+  // before anything is deleted.
+  const reasonRaw = body.erase_despite_hold_reason;
+  const despiteHold =
+    typeof reasonRaw === 'string' && reasonRaw.trim().length > 0 ? { reason: reasonRaw.trim().slice(0, 500) } : undefined;
+  if (despiteHold && despiteHold.reason.length < 10) {
+    return err(c, 400, 'REASON_TOO_SHORT', 'Say in at least 10 characters why this person is erased despite the hold.');
+  }
   const refused = await requireAudit(c, deps.db, {
     projectId: row.project_id,
     actorId: userId,
-    action: 'compliance.dsar.erased',
+    action: despiteHold ? 'compliance.dsar.erased_despite_hold' : 'compliance.dsar.erased',
     resourceType: 'data_subject_requests',
     resourceId: row.id,
+    ...(despiteHold ? { metadata: { reason: despiteHold.reason } } : {}),
   });
   if (refused) return refused;
 
-  const result = await deps.erase(deps.db, row.project_id, subject, false, { deleteObject: deleteStoredObject });
+  const result = await deps.erase(deps.db, row.project_id, subject, false, { deleteObject: deleteStoredObject }, {
+    source: 'console',
+    requestId: row.id,
+    ...(despiteHold ? { despiteHold } : {}),
+  });
   if (result.status !== 200) {
     await logAudit(deps.db, row.project_id, userId, 'compliance.dsar.erased', 'data_subject_requests', row.id, {
       outcome: 'failed',
