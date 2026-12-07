@@ -11,20 +11,20 @@
 
 import table from '../../../../../scripts/console-read-budget.json'
 
-/** Shell paths every hard navigation loads (components/Layout.tsx), measured. */
+/** The shell batch's reads (GET /v1/admin/workspace/shell), each sent alone, measured. */
 export const SHELL_READS = {
   projects: table.shell['GET /v1/admin/projects'],
   setup: table.shell['GET /v1/admin/setup'],
   entitlements: table.shell['GET /v1/admin/entitlements'],
   org: table.shell['GET /v1/org'],
-  activity: table.shell['GET /v1/admin/repo/activity'],
+  privacy: table.shell['GET /v1/admin/privacy-status'],
 }
 
 /** GET /v1/admin/projects/:id/home, measured in project-home-routes.test.ts (pipeline read mocked). */
 export const HOME_READS = table.pages['GET /v1/admin/projects/:id/home']
 
-/** nav-meta with the sidebar's slices: from the 2026-11-29 request logs, not run in a test. */
-export const NAV_META_READS_RECORDED = table.shell['GET /v1/admin/workspace/nav-meta']
+/** One hard navigation, measured: the shell batch, the sidebar counts, the activity feed, Home. */
+export const NAVIGATION = table.navigation
 
 /** The MB-089 goal for one hard navigation, shell + page. Recorded, not yet met. */
 export const READ_BUDGET_GOAL = table.goal

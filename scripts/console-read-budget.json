@@ -1,18 +1,23 @@
 {
-  "$comment": "MB-089: PostgREST reads (db.from + db.rpc) per console API path, one call on the test seed, with the live batch RPCs (console_project_counts, project_latest_reports) answered as production answers them. Measured in packages/server/src/__tests__/shell-read-budget.test.ts and project-home-routes.test.ts; nav-meta is from the 2026-11-29 request logs. Goal: <= 60 per hard navigation, shell + page (not yet met). scripts/console-read-budget.mjs turns a page's API calls into database reads.",
+  "$comment": "MB-089: PostgREST requests per console API path, one call on the test seed with the console's team and app headers and the live batch RPCs (console_project_counts, project_latest_reports) answered as production answers them. Identical reads inside one fan-out (the shell batch, nav-meta) count once, as the service client sends them. `navigation` is one hard navigation: the shell batch, the sidebar counts and the activity feed, then Home. Measured in packages/server/src/__tests__/shell-read-budget.test.ts and project-home-routes.test.ts. Goal: <= 60 per hard navigation (not yet met). scripts/console-read-budget.mjs turns a page's API calls into database reads.",
   "goal": 60,
   "shell": {
-    "GET /v1/admin/projects": 23,
-    "GET /v1/admin/setup": 15,
-    "GET /v1/admin/entitlements": 6,
+    "GET /v1/admin/projects": 25,
+    "GET /v1/admin/setup": 16,
+    "GET /v1/admin/entitlements": 4,
     "GET /v1/org": 1,
-    "GET /v1/admin/repo/activity": 4,
-    "GET /v1/admin/workspace/nav-meta": 30
+    "GET /v1/admin/privacy-status": 5,
+    "GET /v1/admin/repo/activity": 3,
+    "GET /v1/admin/workspace/nav-meta": 46
   },
   "pages": {
     "GET /v1/admin/projects/:id/home": 44
   },
-  "recorded": [
-    "GET /v1/admin/workspace/nav-meta"
-  ]
+  "navigation": {
+    "batch": 43,
+    "navMeta": 46,
+    "activity": 3,
+    "shell": 92,
+    "withHome": 136
+  }
 }

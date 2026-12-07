@@ -1,20 +1,22 @@
 /**
  * FILE: shell-read-budget.test.ts
- * PURPOSE: MB-089: PostgREST reads per console hard navigation, measured through the real
- *          handlers on an in-memory database (every db.from and db.rpc counts as one read).
+ * PURPOSE: MB-089: PostgREST requests per console hard navigation, measured through the real
+ *          handlers on an in-memory database (counting-db.ts: identical reads inside one fan-out
+ *          go out once, as the service client sends them).
  *
- * The console shell (components/Layout.tsx) loads these paths on every hard navigation; a page
- * adds its own (Home: project-home-routes.test.ts pins 44). The counts are a ratchet: a change
- * that adds reads to a shell path fails here and must update SHELL_READS on purpose.
- * Goal (not yet met, so recorded rather than asserted): <= 60 reads per hard navigation,
- * shell + page. nav-meta is not run here (it dispatches to ~10 sub-routes in process); its
- * cost comes from the 2026-11-29 request logs (useNavCounts.ts: ~30 database calls each).
+ * A hard navigation loads the shell batch (GET /v1/admin/workspace/shell), the sidebar counts
+ * (nav-meta) and the activity feed; a page adds its own (Home: project-home-routes.test.ts pins
+ * HOME_READS). The numbers are a ratchet: a change that adds reads fails here and must update
+ * scripts/console-read-budget.json on purpose. Requests carry the team and app headers, as the
+ * console sends them. Until r14 nav-meta was a figure from old logs (30) and privacy-status was not
+ * counted, so the earlier totals (79, 123) were too low.
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { HOME_READS, NAV_META_READS_RECORDED, READ_BUDGET_GOAL, SHELL_READS } from './__fixtures__/console-read-budget.ts'
+import { countReads, type ReadCounter } from './__stubs__/counting-db.ts'
+import { HOME_READS, NAVIGATION, READ_BUDGET_GOAL, SHELL_READS } from './__fixtures__/console-read-budget.ts'
 
 vi.stubGlobal('Deno', { env: { get: () => undefined } })
 
@@ -65,21 +67,32 @@ function seed() {
 
 let app: Hono
 let db: FakeDb
+let counter: ReadCounter
 
 beforeAll(async () => {
-  const [crud, setup, ent, org, repo] = await Promise.all([
+  const [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, billing, evolution, nav] = await Promise.all([
     import('../../supabase/functions/api/routes/projects-crud.ts'),
     import('../../supabase/functions/api/routes/onboarding-setup.ts'),
     import('../../supabase/functions/api/routes/modernization-health-super.ts'),
     import('../../supabase/functions/api/routes/organizations.ts'),
     import('../../supabase/functions/api/routes/query-fixes-repo.ts'),
+    import('../../supabase/functions/api/routes/dashboard.ts'),
+    import('../../supabase/functions/api/routes/reports.ts'),
+    import('../../supabase/functions/api/routes/admin-ops.ts'),
+    import('../../supabase/functions/api/routes/queue.ts'),
+    import('../../supabase/functions/api/routes/judge.ts'),
+    import('../../supabase/functions/api/routes/settings-research.ts'),
+    import('../../supabase/functions/api/routes/billing.ts'),
+    import('../../supabase/functions/api/routes/evolution.ts'),
+    import('../../supabase/functions/api/routes/workspace-nav-meta.ts'),
   ])
+  clearNavMetaCache = nav.clearNavMetaCache
   app = new Hono()
-  crud.registerProjectsCrudRoutes(app as never)
-  setup.registerOnboardingSetupRoutes(app as never)
-  ent.registerModernizationHealthSuperRoutes(app as never)
-  org.registerOrganizationRoutes(app as never)
-  repo.registerQueryFixesRepoRoutes(app as never)
+  for (const mod of [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, billing, evolution, nav]) {
+    for (const [name, register] of Object.entries(mod)) {
+      if (/^register.*Routes$/.test(name)) (register as (a: never) => void)(app as never)
+    }
+  }
 })
 
 /**
@@ -89,7 +102,7 @@ beforeAll(async () => {
  */
 function liveRpc(fn: string, args: Record<string, unknown>): unknown {
   const ids = (args.p_project_ids as string[] | undefined) ?? []
-  if (fn === 'mushi_accessible_project_ids') return [P1, P2]
+  if (fn === 'mushi_accessible_project_ids') return access
   if (fn === 'console_project_counts') {
     return ids.map((pid) => ({ project_id: pid, report_count: 0, fix_count: 0, merged_fix_count: 0, indexed_file_count: 0 }))
   }
@@ -99,60 +112,146 @@ function liveRpc(fn: string, args: Record<string, unknown>): unknown {
   return null
 }
 
+let clearNavMetaCache: () => void = () => {}
+let access = [P1, P2]
 let rpcMode: 'live' | 'none' = 'live'
 
 beforeEach(() => {
   rpcMode = 'live'
+  access = [P1, P2]
+  clearNavMetaCache()
   db = makeFakeDb(seed(), {
-    rpc: (fn, args) => (rpcMode === 'live' ? liveRpc(fn, args) : fn === 'mushi_accessible_project_ids' ? [P1, P2] : null),
+    rpc: (fn, args) => (rpcMode === 'live' ? liveRpc(fn, args) : fn === 'mushi_accessible_project_ids' ? access : null),
   })
-  state.db = db
+  const counted = countReads(db)
+  counter = counted.counter
+  state.db = counted.db
 })
 
-/** Reads (db.from + db.rpc) one GET costs, and its status. */
-async function readsFor(path: string): Promise<{ reads: number; status: number }> {
-  const from = vi.spyOn(db, 'from')
-  const rpc = vi.spyOn(db, 'rpc')
-  const res = await app.request(path)
-  const reads = from.mock.calls.length + rpc.mock.calls.length
-  from.mockRestore()
-  rpc.mockRestore()
-  return { reads, status: res.status }
+const HEADERS = { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O, 'X-Mushi-Project-Id': P1 }
+
+/** What one GET costs, sent the way the console sends it. */
+async function readsFor(path: string, headers: Record<string, string> = HEADERS) {
+  counter.reset()
+  const res = await app.request(path, { headers })
+  const text = await res.text()
+  return { status: res.status, text, raw: counter.raw(), coalesced: counter.coalesced() }
 }
 
-const SHELL_PATHS: Record<keyof typeof SHELL_READS, string> = {
-  projects: '/v1/admin/projects',
-  setup: `/v1/admin/setup?project=${P1}`,
-  entitlements: `/v1/admin/entitlements?project=${P1}`,
-  org: '/v1/org',
-  activity: `/v1/admin/repo/activity?project_id=${P1}&limit=50`,
+/**
+ * The same on a warm worker: per-worker caches (release flags, the key probes) are filled first, so
+ * the number does not depend on which test ran before.
+ */
+async function warmReadsFor(path: string, headers: Record<string, string> = HEADERS) {
+  await readsFor(path, headers)
+  clearNavMetaCache()
+  return readsFor(path, headers)
 }
 
-describe('console shell: reads per hard navigation (MB-089 budget)', () => {
-  for (const [name, path] of Object.entries(SHELL_PATHS) as Array<[keyof typeof SHELL_READS, string]>) {
+/** Each shell read with the headers its scope takes (SHELL_READS in workspace-nav-meta.ts). */
+const PARTS: Array<{ name: keyof typeof SHELL_READS; path: string; headers: Record<string, string> }> = [
+  { name: 'org', path: '/v1/org', headers: { Authorization: 'Bearer t' } },
+  { name: 'projects', path: '/v1/admin/projects', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
+  { name: 'setup', path: '/v1/admin/setup', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
+  { name: 'entitlements', path: '/v1/admin/entitlements', headers: HEADERS },
+  { name: 'privacy', path: `/v1/admin/privacy-status?project_id=${P1}`, headers: HEADERS },
+]
+const shellUrl = (paths: string[]) => `/v1/admin/workspace/shell?${new URLSearchParams(paths.map((p) => ['get', p]))}`
+const SHELL_URL = shellUrl(PARTS.map((p) => p.path))
+const NAV_META_URL = '/v1/admin/workspace/nav-meta?include=counts%2Csidebar&slices=dashboard%2Cfixes%2Csettings'
+const ACTIVITY_URL = `/v1/admin/repo/activity?project_id=${P1}&limit=50`
+
+interface Line { path: string; status: number; body: { ok?: boolean; data?: unknown } | null }
+const linesOf = (text: string): Line[] => text.trim().split('\n').map((l) => JSON.parse(l) as Line)
+/** Answers carry "now" in places: compare everything but timestamps and durations. */
+const stable = (v: unknown) =>
+  JSON.parse(JSON.stringify(v).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'T')) as unknown
+
+describe('console shell: reads per call (MB-089 budget)', () => {
+  for (const { name, path, headers } of PARTS) {
     it(`${name}: ${SHELL_READS[name]} reads, and it answers 200`, async () => {
-      const { reads, status } = await readsFor(path)
-      expect(status, `${path} status`).toBe(200)
-      expect(reads, `${path} reads (update SHELL_READS on purpose if this grows)`).toBe(SHELL_READS[name])
+      const r = await warmReadsFor(path, headers)
+      expect(r.status, `${path} status`).toBe(200)
+      expect(r.raw, `${path} reads (update console-read-budget.json on purpose if this grows)`).toBe(SHELL_READS[name])
     })
   }
 
   it('without the batch RPCs (a database before 20261016100100) the fallbacks cost more but still answer', async () => {
     rpcMode = 'none'
-    const projects = await readsFor(SHELL_PATHS.projects)
-    const setup = await readsFor(SHELL_PATHS.setup)
+    const [projects, setup] = [await warmReadsFor(PARTS[1].path, PARTS[1].headers), await warmReadsFor(PARTS[2].path, PARTS[2].headers)]
     expect([projects.status, setup.status]).toEqual([200, 200])
     // Per-project head counts and latest-report reads (2 apps here): 12 more on /projects, at least
-    // 7 more on /setup (a cached release-flag read may already be warm).
-    expect(projects.reads).toBe(SHELL_READS.projects + 12)
-    expect(setup.reads).toBeGreaterThanOrEqual(SHELL_READS.setup + 7)
+    // 7 more on /setup.
+    expect(projects.raw).toBe(SHELL_READS.projects + 12)
+    expect(setup.raw).toBeGreaterThanOrEqual(SHELL_READS.setup + 7)
   })
 
-  it('records the totals against the goal', () => {
-    const shell = Object.values(SHELL_READS).reduce((a, b) => a + b, 0) + NAV_META_READS_RECORDED
-    const withHome = shell + HOME_READS
-    // A ratchet: lower these with the cuts in the MB-089 plan; never raise them to pass.
-    // The goal (<= 60, shell + page) is recorded, not asserted, until the cuts land.
-    expect({ shell, withHome, goal: READ_BUDGET_GOAL }).toEqual({ shell: 79, withHome: 123, goal: 60 })
+  it('one hard navigation: shell batch + sidebar counts + activity, then Home', async () => {
+    const batch = await warmReadsFor(SHELL_URL)
+    const nav = await warmReadsFor(NAV_META_URL)
+    const activity = await warmReadsFor(ACTIVITY_URL)
+    expect([batch.status, nav.status, activity.status]).toEqual([200, 200, 200])
+    // The counts must really have been read: a slice that failed would make them look cheap.
+    expect((JSON.parse(nav.text) as { data: { failedSlices: unknown[] } }).data.failedSlices).toEqual([])
+    const measured = { batch: batch.coalesced, navMeta: nav.coalesced, activity: activity.raw }
+    const shell = measured.batch + measured.navMeta + measured.activity
+    // A ratchet: lower these with further cuts; never raise them to pass. The goal (<= 60, shell +
+    // page) is recorded, not asserted, until it is met.
+    expect({ ...measured, shell, withHome: shell + HOME_READS }).toEqual(NAVIGATION)
+    expect(READ_BUDGET_GOAL).toBe(60)
+    // Sent one by one, the same five reads cost more.
+    expect(batch.coalesced).toBeLessThan(batch.raw)
+  })
+
+  it('include=sidebar gives the sidebar the same counters as include=counts for fewer reads', async () => {
+    const lean = await warmReadsFor(NAV_META_URL)
+    const full = await warmReadsFor(NAV_META_URL.replace('%2Csidebar', ''))
+    const counts = (t: string) => (JSON.parse(t) as { data: { counts: unknown } }).data.counts
+    expect(counts(lean.text)).toEqual(counts(full.text))
+    expect(full.coalesced - lean.coalesced).toBeGreaterThanOrEqual(13)
+  })
+})
+
+describe('GET /v1/admin/workspace/shell', () => {
+  for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    it(`${role}: each line is exactly the separate call's answer`, async () => {
+      ;(db.tables.organization_members as Array<{ role: string }>)[0].role = role
+      const lines = linesOf((await readsFor(SHELL_URL)).text)
+      expect(lines.map((l) => l.path).sort()).toEqual(PARTS.map((p) => p.path).sort())
+      for (const { path, headers } of PARTS) {
+        const alone = await readsFor(path, headers)
+        const line = lines.find((l) => l.path === path)!
+        expect(line.status, path).toBe(alone.status)
+        expect(stable(line.body), path).toEqual(stable(JSON.parse(alone.text)))
+      }
+    })
+  }
+
+  it('checks access once, on every call: a removed member gets no project on the next one', async () => {
+    const rpc = vi.spyOn(db, 'rpc')
+    const projectsOf = (text: string) =>
+      (linesOf(text).find((l) => l.path === '/v1/admin/projects')!.body!.data as { projects: unknown[] }).projects
+    expect(projectsOf((await readsFor(SHELL_URL)).text)).toHaveLength(2)
+    expect(rpc.mock.calls.filter(([fn]) => fn === 'mushi_accessible_project_ids').length).toBeLessThanOrEqual(2)
+    access = []
+    db.tables.organization_members = []
+    expect(projectsOf((await readsFor(SHELL_URL)).text)).toHaveLength(0)
+  })
+
+  it('a failed read fails alone', async () => {
+    const boom = new Hono()
+    boom.get('/v1/org', (c) => c.json({ ok: true, data: { organizations: [] } }))
+    boom.get('/v1/admin/projects', () => { throw new Error('boom') })
+    const { registerWorkspaceNavMetaRoutes } = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
+    registerWorkspaceNavMetaRoutes(boom as never)
+    const lines = linesOf(await (await boom.request(shellUrl(['/v1/org', '/v1/admin/projects']), { headers: HEADERS })).text())
+    expect(lines.find((l) => l.path === '/v1/org')).toMatchObject({ status: 200, body: { ok: true } })
+    expect(lines.find((l) => l.path === '/v1/admin/projects')).toMatchObject({ status: 500 })
+  })
+
+  it('refuses anything that is not a shell read', async () => {
+    for (const paths of [[], ['/v1/admin/reports'], ['/v1/org', '/v1/admin/byok'], ['constructor'], ['/v1/admin/projects/../byok'], ['//evil.test/v1/org']]) {
+      expect((await readsFor(shellUrl(paths))).status, paths.join()).toBe(400)
+    }
   })
 })

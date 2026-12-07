@@ -23,7 +23,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { navEntries } from './check-status-forms.mjs'
-import { dbReadsFor } from './console-read-budget.mjs'
+import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -123,7 +123,18 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
     calls.push(key)
     inFlight += 1
     last = Date.now()
-    const body = fixture.responses[key] ?? fixture.responses[key.split('?')[0]] ?? shell[key] ?? shell[key.split('?')[0]]
+    const answerOf = (k) => fixture.responses[k] ?? fixture.responses[k.split('?')[0]] ?? shell[k] ?? shell[k.split('?')[0]]
+    // The shell batch (lib/shellBatch.ts) is one call: a line per read, each from its own fixture.
+    const parts = batchedReads(key)
+    if (parts[0] !== key) {
+      const asked = new URL(href).searchParams.getAll('get')
+      misses.push(...parts.filter((k) => !answerOf(k)))
+      await r.fulfill({ contentType: 'application/x-ndjson', body: parts.map((k, i) => `${JSON.stringify({ path: asked[i], status: answerOf(k) ? 200 : 404, body: answerOf(k) ?? null })}\n`).join('') })
+      inFlight -= 1
+      last = Date.now()
+      return
+    }
+    const body = answerOf(key)
     if (req.method() !== 'GET') { inFlight -= 1; return r.fulfill({ json: { ok: true, data: null } }) }
     if (!body) misses.push(key)
     await r.fulfill(body ? { json: body } : { status: 404, json: { ok: false, error: { code: 'NO_FIXTURE', message: key } } })

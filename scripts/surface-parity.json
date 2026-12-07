@@ -537,6 +537,7 @@
     "GET /v1/admin/pipeline/fix/:id": {"allow": "jwt-only", "note": "One fix's place on /pipeline (group, actions and the server's refusals) for report detail; mushi fixes tail and get_fix_timeline already show a fix's state."},
     "GET /v1/admin/workspace/nav-meta": {"allow": "jwt-only"},
     "GET /v1/admin/workspace/projects": {"allow": "jwt-only"},
+    "GET /v1/admin/workspace/shell": {"allow": "jwt-only", "note": "The console shell's own reads of a page load in one request (MB-089); each read has its own entry."},
     "GET /v1/cli/auth/device/status": {"allow": "jwt-only"},
     "GET /v1/design-assets/:projectId": {"allow": "public"},
     "GET /v1/intake/voice/sessions": {"allow": "voice-inbox"},
