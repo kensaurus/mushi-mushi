@@ -162,7 +162,8 @@ const NAV_COUNT_TABLES = [
 
 /**
  * Builds the single sidebar request. `include=counts` asks nav-meta for the
- * per-item counters it used to take ten separate requests to read;
+ * per-item counters it used to take ten separate requests to read, and
+ * `sidebar` for the cheap reading of them (MB-089; an older API ignores it);
  * `fresh=1` skips the server's short per-user cache (sent after a realtime
  * change, when the cached copy is known to be stale).
  */
@@ -173,7 +174,7 @@ function navMetaPath(opts: {
   /** Slice keys to compute; null = all (Advanced shows every badge). */
   slices: readonly string[] | null
 }): string {
-  const include = ['counts']
+  const include = ['counts', 'sidebar']
   if (opts.inventoryEnabled) include.push('inventory')
   if (opts.isSuperAdmin) include.push('superadmin')
   const params = new URLSearchParams({ include: include.join(',') })
