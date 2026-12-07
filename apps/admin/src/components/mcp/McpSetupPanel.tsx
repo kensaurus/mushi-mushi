@@ -171,7 +171,7 @@ export function McpSetupPanel({
         <div className="pt-1 space-y-3">
           {!hasReadKey && (
             <div className="space-y-2">
-              <Btn size="sm" data-testid="mcp-status-mint" loading={mintingKey} onClick={() => void onMintMcpReadKey()}>
+              <Btn kind="save" glyph="edit" size="sm" data-testid="mcp-status-mint" loading={mintingKey} onClick={() => void onMintMcpReadKey()}>
                 Make an editor key here
                 <IconArrowRight className="h-3.5 w-3.5 ml-1" />
               </Btn>
@@ -214,7 +214,7 @@ export function McpSetupPanel({
                 </span>
               </>
             ) : (
-              <Btn size="sm" variant="primary" disabled>
+              <Btn kind="save" glyph="plus" size="sm" variant="primary" disabled>
                 Add to Cursor
               </Btn>
             )}
@@ -276,7 +276,7 @@ export function McpSetupPanel({
                 spellCheck={false}
               />
               <div className="flex gap-2">
-                <Btn
+                <Btn kind="run"
                   type="button"
                   size="sm"
                   variant="primary"
@@ -293,7 +293,7 @@ export function McpSetupPanel({
                 >
                   Detect
                 </Btn>
-                <Btn
+                <Btn kind="quiet"
                   type="button"
                   size="sm"
                   variant="ghost"
@@ -353,7 +353,7 @@ export function McpSetupPanel({
 
         <div className="space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <Btn
+            <Btn kind="run"
               size="sm"
               variant="ghost"
               loading={testingConnection}
@@ -467,7 +467,7 @@ export function McpSetupPanel({
                 Paste the block Cursor is using. We check JSON shape, stdio/HTTP fields, and Mushi Mushi env names.
               </p>
             </div>
-            <Btn
+            <Btn kind="bring" glyph="refresh"
               size="sm"
               variant="ghost"
               onClick={onLoadGeneratedSnippet}

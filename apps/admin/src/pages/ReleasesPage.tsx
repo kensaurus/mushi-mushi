@@ -194,7 +194,7 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
           />
         </div>
         <div className="flex shrink-0 flex-col gap-1.5 sm:items-end">
-          <Btn
+          <Btn kind="run"
             variant="primary"
             loading={loading}
             onClick={handleDraft}
@@ -436,8 +436,8 @@ function ReleaseDrawer({
 
         {release.status === 'draft' && (
           <div className="flex flex-wrap items-center gap-2 pt-2">
-            <Btn loading={saving} variant="ghost" onClick={handleSave} disabled={!canEdit || publishing}>Save draft</Btn>
-            <Btn
+            <Btn kind="save" loading={saving} variant="ghost" onClick={handleSave} disabled={!canEdit || publishing}>Save draft</Btn>
+            <Btn kind="send"
               loading={publishing}
               variant="primary"
               onClick={() => setConfirmPublish(true)}
@@ -446,7 +446,7 @@ function ReleaseDrawer({
             >
               Publish + notify
             </Btn>
-            <Btn
+            <Btn kind="destructive"
               variant="danger"
               className="ml-auto"
               onClick={() => setConfirmDelete(true)}
@@ -459,7 +459,7 @@ function ReleaseDrawer({
         )}
 
         {confirmPublish && (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="send"
             title={`Publish v${release.version}?`}
             body={`This publishes the changelog, marks ${pluralizeWithCount(release.fixed_report_ids.length, 'fix', 'fixes')} as shipped${ticketCount > 0 ? ` and ${pluralizeWithCount(ticketCount, 'feedback ticket', 'feedback tickets')} as shipped` : ''}, and messages ${pluralizeWithCount(release.credited_reporter_ids.length, 'credited reporter', 'credited reporters')}. A published release cannot be unpublished.`}
             confirmLabel="Publish + notify"
@@ -473,7 +473,7 @@ function ReleaseDrawer({
         )}
 
         {confirmDelete && (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="destructive"
             title={`Delete draft v${release.version}?`}
             body="The draft and its changelog text are removed. No reporter is messaged, and auto-release can draft the next build again."
             confirmLabel="Delete draft"
@@ -755,12 +755,12 @@ export function ReleasesPage() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Summary for posture. Drafts to review pending changelogs. Published for shipped releases. New draft to generate from fixed bugs.'}
       >
-        <Btn size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating || listValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating || listValidating}>
           Refresh
         </Btn>
         {/* One Draft action per view: the empty snapshot's own button on the lists, none on the draft form itself. */}
         {activeTab !== 'draft' && !(emptyFirstStep && releasesListTab(activeTab)) && (
-          <Btn size="sm" variant="primary" className="whitespace-nowrap" onClick={() => setActiveTab('draft')}>
+          <Btn kind="save" glyph="edit" size="sm" variant="primary" className="whitespace-nowrap" onClick={() => setActiveTab('draft')}>
             + Draft
           </Btn>
         )}

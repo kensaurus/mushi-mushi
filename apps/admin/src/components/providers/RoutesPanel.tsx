@@ -181,7 +181,7 @@ export function RoutesPanel({ apps, health, appName, overview, report, onDismiss
           tone="danger"
           label="Save stopped part-way"
           action={
-            <Btn size="sm" variant="ghost" onClick={onDismissReport}>
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={onDismissReport}>
               Dismiss
             </Btn>
           }

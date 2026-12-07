@@ -34,7 +34,7 @@ export function RepoStatusBanner({
           'Connect GitHub after setup so auto-fix branches appear here.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -48,7 +48,7 @@ export function RepoStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.connect ?? 'Connect repo'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.connect ?? 'Connect repo'}</Btn>
           ) : null
         }
       />
@@ -63,7 +63,7 @@ export function RepoStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.install ?? 'Connect GitHub'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.install ?? 'Connect GitHub'}</Btn>
           ) : null
         }
       />
@@ -80,9 +80,9 @@ export function RepoStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.stuck ?? 'Review stuck'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.stuck ?? 'Review stuck'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('branches')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('branches')}>
               {actions.stuck ?? 'Review stuck'}
             </Btn>
           ) : null
@@ -99,9 +99,9 @@ export function RepoStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.ci ?? 'Open failing CI'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.ci ?? 'Open failing CI'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('branches')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('branches')}>
               {actions.ci ?? 'Open failing CI'}
             </Btn>
           ) : null
@@ -120,9 +120,9 @@ export function RepoStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Review open PRs</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Review open PRs</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('branches')}>Review open PRs</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('branches')}>Review open PRs</Btn>
           ) : null
         }
       />
@@ -136,13 +136,13 @@ export function RepoStatusBanner({
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.branches ?? 'View branches'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.branches ?? 'View branches'}</Btn>
         ) : onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('branches')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('branches')}>
             {actions.branches ?? 'View branches'}
           </Btn>
         ) : null

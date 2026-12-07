@@ -15,6 +15,7 @@ const GLYPHS: Record<Exclude<ButtonGlyph, 'none'>, ReactNode> = {
   plane: <path d="M14 2 7.2 8.8M14 2 9.8 14 7.2 8.8 2 6.2z" />,
   tray: <path d="M8 1.5v7M5 6l3 3 3-3M2 10v3.5h12V10" />,
   chevron: <path d="m6 3 5 5-5 5" />,
+  down: <path d="m3 6 5 5 5-5" />,
   bin: <path d="M2.5 4h11M6 4V2.25h4V4M4 4l.7 9.75h6.6L12 4M6.75 6.75v4.5M9.25 6.75v4.5" />,
   refresh: <path d="M13.5 6.5A5.75 5.75 0 0 0 3 5M2.5 9.5A5.75 5.75 0 0 0 13 11M3 2v3h3M13 14v-3h-3" />,
   copy: <path d="M5.5 5.5h8v8h-8zM3 10.5h-.5v-8h8V3" />,

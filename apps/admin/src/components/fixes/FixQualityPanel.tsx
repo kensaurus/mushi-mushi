@@ -145,7 +145,7 @@ export function FixQualityPanel({ fixId }: Props) {
   const scoreFirst = !view.merged && !!q && q.uiTouched && q.verdict === 'needs_you' && !screensPaired
     && q.checks.some((c) => c.id === 'screens' && (c.status === 'not_checked' || c.status === 'needs_person'))
   const scoreButton = !view.merged && (!q || q.uiTouched) && (
-    <Btn
+    <Btn kind="run"
       size="sm"
       variant={scoreFirst ? undefined : 'ghost'}
       onClick={() => void score(!!screensPaired)}
@@ -171,18 +171,18 @@ export function FixQualityPanel({ fixId }: Props) {
         <div className="flex flex-wrap items-center gap-1.5">
           {scoreFirst && scoreButton}
           {showApprove && (
-            <Btn size="sm" variant={scoreFirst ? 'ghost' : undefined} onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
+            <Btn kind="save" size="sm" variant={scoreFirst ? 'ghost' : undefined} onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
               Approve this commit
             </Btn>
           )}
           {showRevert && !confirmRevert && (
-            <Btn size="sm" variant="danger" onClick={() => setConfirmRevert(true)} disabled={busy !== null} data-testid="fix-quality-revert">
+            <Btn kind="send" glyph="undo" size="sm" variant="danger" onClick={() => setConfirmRevert(true)} disabled={busy !== null} data-testid="fix-quality-revert">
               Revert this fix
             </Btn>
           )}
           {!scoreFirst && scoreButton}
           {!view.merged && (
-            <Btn size="sm" variant="ghost" onClick={() => void recheck()} loading={busy === 'recheck'} disabled={busy !== null} title="Check the pull request's latest commit again now">
+            <Btn kind="run" size="sm" variant="ghost" onClick={() => void recheck()} loading={busy === 'recheck'} disabled={busy !== null} title="Check the pull request's latest commit again now">
               Check again
             </Btn>
           )}
@@ -290,10 +290,10 @@ export function FixQualityPanel({ fixId }: Props) {
             data-testid="fix-quality-revert-reason"
           />
           <div className="flex gap-1.5">
-            <Btn size="sm" variant="danger" disabled={revertReason.trim().length < 3} onClick={() => void revert()} loading={busy === 'revert'} data-testid="fix-quality-revert-go">
+            <Btn kind="send" size="sm" variant="danger" disabled={revertReason.trim().length < 3} onClick={() => void revert()} loading={busy === 'revert'} data-testid="fix-quality-revert-go">
               Open the revert PR
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setConfirmRevert(false)}>
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setConfirmRevert(false)}>
               Keep the fix
             </Btn>
           </div>
@@ -316,10 +316,10 @@ export function FixQualityPanel({ fixId }: Props) {
             ))}
           </ul>
           <div className="flex gap-1.5">
-            <Btn size="sm" variant="danger" onClick={() => void revert(result.alsoUndoes!.map((o) => o.id))} loading={busy === 'revert'} data-testid="fix-quality-revert-also-go">
+            <Btn kind="send" glyph="undo" size="sm" variant="danger" onClick={() => void revert(result.alsoUndoes!.map((o) => o.id))} loading={busy === 'revert'} data-testid="fix-quality-revert-also-go">
               Revert them together
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setResult(null)}>
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setResult(null)}>
               Keep them
             </Btn>
           </div>

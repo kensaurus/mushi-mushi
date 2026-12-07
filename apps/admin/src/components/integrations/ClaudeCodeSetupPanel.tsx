@@ -95,7 +95,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-2xs font-mono text-fg-secondary">{data.workflowPath}</span>
-              <Btn
+              <Btn kind="bring" glyph="copy"
                 size="sm"
                 variant="ghost"
                 onClick={() => void copyText(data.workflowYaml, 'yaml')}
@@ -127,7 +127,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
             <div className="flex flex-wrap items-center gap-2 text-2xs">
               <span className="text-fg-muted">Where finished fixes report back (filled in for you):</span>
               <code className="font-mono text-fg-secondary truncate max-w-full">{data.mushiSupabaseUrl}</code>
-              <Btn size="sm" variant="ghost" onClick={() => void copyText(data.mushiSupabaseUrl, 'url')}>
+              <Btn kind="bring" glyph="copy" size="sm" variant="ghost" onClick={() => void copyText(data.mushiSupabaseUrl, 'url')}>
                 <IconCopy size={12} />
                 {copied === 'url' ? 'Copied' : 'Copy'}
               </Btn>

@@ -311,7 +311,7 @@ export function TesterWalletPage() {
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-xs text-fg-muted mb-1">{item.pointsCost.toLocaleString()} pts</p>
-                      <Btn
+                      <Btn kind="send" glyph="pay"
                         variant="primary"
                         size="sm"
                         disabled={!item.isAvailable || wallet.balance < item.pointsCost}

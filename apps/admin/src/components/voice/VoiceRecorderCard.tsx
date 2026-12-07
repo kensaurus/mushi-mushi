@@ -147,7 +147,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
           aria-label="Upload an audio clip"
           data-testid="voice-upload-input"
         />
-        <Btn
+        <Btn kind="bring" glyph="tray"
           variant="ghost"
           size="sm"
           onClick={() => inputRef.current?.click()}
@@ -156,7 +156,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
         >
           Upload a clip
         </Btn>
-        <Btn
+        <Btn kind="open" glyph="down"
           variant="ghost"
           size="sm"
           onClick={() => setShowTyped((v) => !v)}
@@ -180,7 +180,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
             maxLength={2000}
           />
           <div className="flex justify-end">
-            <Btn
+            <Btn kind="send"
               variant="accent"
               size="sm"
               onClick={submitTyped}

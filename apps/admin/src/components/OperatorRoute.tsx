@@ -38,7 +38,7 @@ export function OperatorRoute({ children }: { children: ReactNode }) {
         It shows how Mushi Mushi itself runs, not your app. Your bugs, their explanations and fixes are on the pages in
         your sidebar.
       </p>
-      <Btn size="sm" variant="primary" to="/dashboard">
+      <Btn kind="open" size="sm" variant="primary" to="/dashboard">
         Go to Home
       </Btn>
     </div>

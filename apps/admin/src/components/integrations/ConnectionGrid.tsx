@@ -203,11 +203,11 @@ export function ConnectionGrid({
         ariaLabel="Connection status"
         action={
           broken.length === 1 ? (
-            <Btn size="sm" variant="primary" onClick={() => onOpen(first.id)}>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onOpen(first.id)}>
               Fix {first.label}
             </Btn>
           ) : broken.length === 0 && gap ? (
-            <Btn size="sm" variant="primary" onClick={() => onConnect('slack')} data-testid="integrations-channel-gap-connect">
+            <Btn kind="save" glyph="link" size="sm" variant="primary" onClick={() => onConnect('slack')} data-testid="integrations-channel-gap-connect">
               Connect Slack
             </Btn>
           ) : null

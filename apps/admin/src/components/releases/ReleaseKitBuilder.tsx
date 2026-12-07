@@ -224,8 +224,8 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Btn size="sm" variant="ghost" loading={busy === 'refresh'} disabled={!canEdit || busy !== null} title={canEdit ? 'Copy the before/after screenshots of this release into the kit' : 'Viewers cannot change the kit.'} onClick={() => void refresh()}>Copy baselines</Btn>
-        <Btn size="sm" variant="ghost" loading={busy === 'upload'} disabled={!canEdit || busy !== null} title={canEdit ? `A screen recording from a device, up to ${d.settings.clipMaxMb} MB` : 'Viewers cannot change the kit.'} onClick={() => fileInput.current?.click()}>Upload recording</Btn>
+        <Btn kind="bring" glyph="copy" size="sm" variant="ghost" loading={busy === 'refresh'} disabled={!canEdit || busy !== null} title={canEdit ? 'Copy the before/after screenshots of this release into the kit' : 'Viewers cannot change the kit.'} onClick={() => void refresh()}>Copy baselines</Btn>
+        <Btn kind="bring" glyph="tray" size="sm" variant="ghost" loading={busy === 'upload'} disabled={!canEdit || busy !== null} title={canEdit ? `A screen recording from a device, up to ${d.settings.clipMaxMb} MB` : 'Viewers cannot change the kit.'} onClick={() => fileInput.current?.click()}>Upload recording</Btn>
         <input
           ref={fileInput}
           type="file"
@@ -238,7 +238,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
             if (f) void uploadRecording(f)
           }}
         />
-        <Btn size="sm" loading={busy === 'export'} disabled={!canEdit || busy !== null} title={canEdit ? 'Sign the kit for a video tool (24 hours)' : 'Viewers cannot export the kit.'} onClick={() => void exportKit()}>Export for a product video</Btn>
+        <Btn kind="bring" glyph="download" size="sm" loading={busy === 'export'} disabled={!canEdit || busy !== null} title={canEdit ? 'Sign the kit for a video tool (24 hours)' : 'Viewers cannot export the kit.'} onClick={() => void exportKit()}>Export for a product video</Btn>
       </div>
 
       {notice && (
@@ -278,7 +278,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
                       )}
                       <figcaption className="text-3xs text-fg-faint">{label}</figcaption>
                       {a && <AssetChecks asset={a} />}
-                      {a && canEdit && <Btn size="sm" variant="ghost" aria-label={`Remove the ${label.toLowerCase()} screenshot of ${p.surfacePath ?? 'this screen'}`} onClick={() => setRemoving(a)}>Remove</Btn>}
+                      {a && canEdit && <Btn kind="destructive" size="sm" variant="ghost" aria-label={`Remove the ${label.toLowerCase()} screenshot of ${p.surfacePath ?? 'this screen'}`} onClick={() => setRemoving(a)}>Remove</Btn>}
                     </figure>
                   ))}
                 </div>
@@ -312,7 +312,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
                   {[v.width && v.height ? `${v.width}×${v.height}` : null, v.duration_ms ? `${(v.duration_ms / 1000).toFixed(1)} s` : null, v.fps ? `${v.fps} fps` : null, bytesText(v.bytes), v.metadata_from === 'declared' ? 'as declared' : null].filter(Boolean).join(' · ')}
                 </p>
                 <AssetChecks asset={v} />
-                {canEdit && <Btn size="sm" variant="ghost" aria-label={`Remove ${v.label ?? 'this video'}`} onClick={() => setRemoving(v)}>Remove</Btn>}
+                {canEdit && <Btn kind="destructive" size="sm" variant="ghost" aria-label={`Remove ${v.label ?? 'this video'}`} onClick={() => setRemoving(v)}>Remove</Btn>}
               </li>
             ))}
           </ul>
@@ -338,7 +338,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
           error={parsed.problem ?? undefined}
           onChange={(e) => setChangelogText(e.target.value)}
         />
-        <Btn
+        <Btn kind="save"
           size="sm"
           variant="ghost"
           loading={busy === 'changelog'}
@@ -353,7 +353,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       <StoreUploadCards projectId={projectId} releaseId={releaseId} data={d} canEdit={canEdit} onChanged={() => void reload()} />
 
       {removing && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Remove this from the kit?"
           body="The file is deleted from the kit. An upload already sent to a store is not affected."
           confirmLabel="Remove"

@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn } from '../ui'
 import { IconChevronDown, IconChevronRight, IconExternalLink } from '../icons'
-import { ACTION_META, actionableIds, ageLabel, sharedBlockReason, type ActionOutcome, type PipelineAction, type PipelineGroup, type PipelineItem } from '../../lib/pipeline'
+import { ACTION_KIND, ACTION_META, actionableIds, ageLabel, sharedBlockReason, type ActionOutcome, type PipelineAction, type PipelineGroup, type PipelineItem } from '../../lib/pipeline'
 import { AGE_BUCKET_LABELS, CLOSING_ACTIONS, groupPrimary, offeredActions, primaryAction } from '../../lib/pipelineSignals'
 import { heldReasonOf, withoutReasonCode } from '../../lib/heldReason'
 import type { PendingAction } from './PipelineActionDialog'
@@ -217,7 +217,7 @@ export function ActionButtons({
   const button = (a: PipelineAction) => {
     const m = meta(a)
     return (
-      <Btn
+      <Btn kind={ACTION_KIND[a]}
         key={a}
         size="sm"
         variant={m.off ? 'ghost' : ACTION_META[a].variant}
@@ -530,7 +530,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
             : group.items.slice(0, shown).map((item) => <ItemRow key={item.id} item={item} group={group} props={props} />)}
           {shown < group.items.length && (
             <li className="py-2">
-              <Btn size="sm" variant="ghost" onClick={() => setShown((n) => n + ITEMS_STEP)} data-testid={`pipeline-group-${group.id}-more`}>
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShown((n) => n + ITEMS_STEP)} data-testid={`pipeline-group-${group.id}-more`}>
                 Show {Math.min(ITEMS_STEP, group.items.length - shown)} more of {group.items.length}
               </Btn>
             </li>
@@ -669,7 +669,7 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
             Runs from Start here, above
           </span>
         ) : (
-        <Btn
+        <Btn kind={ACTION_KIND[action]}
           size="sm"
           variant={ACTION_META[action].variant === 'primary' ? 'primary' : 'ghost'}
           loading={props.busyKey === key}

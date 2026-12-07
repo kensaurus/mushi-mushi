@@ -204,7 +204,7 @@ export function VerifySetupPanel({
               </span>
             )}
           </SignalChip>
-          <Btn size="sm" variant="primary" loading={dispatchLoading} onClick={() => void runDispatchCheck()}>
+          <Btn kind="run" size="sm" variant="primary" loading={dispatchLoading} onClick={() => void runDispatchCheck()}>
             Check that fixes can start
           </Btn>
         </div>
@@ -239,7 +239,7 @@ export function VerifySetupPanel({
             <li key={row.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="w-12 shrink-0 text-fg-secondary">{row.what}</span>
               <code className="text-fg">{row.cli}</code>
-              <Btn size="sm" variant="ghost" onClick={() => void copyCmd(row.cli, row.id)} aria-label={`Copy ${row.cli}`}>
+              <Btn kind="bring" glyph="copy" size="sm" variant="ghost" onClick={() => void copyCmd(row.cli, row.id)} aria-label={`Copy ${row.cli}`}>
                 <IconCopy className="h-3.5 w-3.5" aria-hidden />
                 {copied === row.id ? 'Copied' : 'Copy'}
               </Btn>

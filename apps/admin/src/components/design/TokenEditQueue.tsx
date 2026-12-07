@@ -42,7 +42,7 @@ export function TokenEditQueue({ edits, change, onRemove, onClear, onPreview, on
                   <span className="font-mono text-fg-secondary">{formatEditValue(e.value)}</span>
                   {e.set && <span className="ml-2 text-2xs text-fg-faint">set {e.set}</span>}
                 </span>
-                <Btn
+                <Btn kind="destructive"
                   size="sm"
                   variant="ghost"
                   onClick={() => onRemove(e)}
@@ -56,7 +56,7 @@ export function TokenEditQueue({ edits, change, onRemove, onClear, onPreview, on
           </ul>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Btn
+          <Btn kind="run"
             size="sm"
             variant="primary"
             onClick={onPreview}
@@ -66,7 +66,7 @@ export function TokenEditQueue({ edits, change, onRemove, onClear, onPreview, on
           >
             Preview changes
           </Btn>
-          <Btn
+          <Btn kind="destructive"
             size="sm"
             variant="ghost"
             onClick={onClear}

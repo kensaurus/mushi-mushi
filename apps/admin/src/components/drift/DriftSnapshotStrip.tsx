@@ -74,7 +74,7 @@ export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       action={
         onReview && stats.openFindings > 0 ? (
-          <Btn size="sm" variant="primary" onClick={onReview}>
+          <Btn kind="open" size="sm" variant="primary" onClick={onReview}>
             Review changes
           </Btn>
         ) : undefined

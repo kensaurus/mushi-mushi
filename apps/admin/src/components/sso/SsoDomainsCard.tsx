@@ -101,11 +101,11 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
                 {canManage && (
                   <span className="ml-auto flex gap-1">
                     {d.status !== 'verified' && (
-                      <Btn size="sm" onClick={() => void check(d.domain)} loading={busy === d.domain} disabled={busy !== null}>
+                      <Btn kind="run" size="sm" onClick={() => void check(d.domain)} loading={busy === d.domain} disabled={busy !== null}>
                         Check
                       </Btn>
                     )}
-                    <Btn size="sm" variant="ghost" onClick={() => void remove(d.domain)} disabled={busy !== null}>
+                    <Btn kind="destructive" size="sm" variant="ghost" onClick={() => void remove(d.domain)} disabled={busy !== null}>
                       Remove
                     </Btn>
                   </span>
@@ -138,7 +138,7 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
             value={newDomain}
             onChange={(e) => setNewDomain(e.target.value)}
           />
-          <Btn onClick={() => void add()} loading={busy === 'add'} disabled={busy !== null || !newDomain.trim()}>
+          <Btn kind="save" glyph="plus" onClick={() => void add()} loading={busy === 'add'} disabled={busy !== null || !newDomain.trim()}>
             Add domain
           </Btn>
         </div>

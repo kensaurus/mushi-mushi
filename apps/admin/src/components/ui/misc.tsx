@@ -712,7 +712,7 @@ export function ErrorAlert({
           {(onRetry || (actions && actions.length > 0)) && (
             <div className="mt-2 flex flex-wrap gap-2">
               {onRetry && (
-                <Btn variant="ghost" size="sm" onClick={() => asUserRetry(onRetry)}>Retry</Btn>
+                <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={() => asUserRetry(onRetry)}>Retry</Btn>
               )}
               {actions?.map((a, i) => (
                 <Btn

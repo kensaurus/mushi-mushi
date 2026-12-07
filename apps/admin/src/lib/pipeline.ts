@@ -12,6 +12,7 @@
  */
 
 import { apiFetch } from './supabase'
+import type { ButtonKind } from './buttonKind'
 import { closeNoteField } from './closeReasons'
 import { automationField } from './automatedBrowser'
 
@@ -326,6 +327,30 @@ interface ActionMeta {
    * passed state, not an action (round-2 review, 2026-11-18). Ink primary or outline only.
    */
   variant: 'primary' | 'ghost' | 'danger'
+}
+
+/** What kind of button each action is (ADR 0130): `fix` starts an agent, `send` reaches GitHub or the reporter. */
+export const ACTION_KIND: Record<PipelineAction, ButtonKind> = {
+  ci_repair: 'fix',
+  followup: 'fix',
+  conflict_agent: 'fix',
+  requeue: 'fix',
+  rerun_ci: 'run',
+  re_review: 'run',
+  update_branch: 'send',
+  mark_ready: 'send',
+  queue_merge: 'send',
+  reopen_revert: 'send',
+  // Both close the report, and its reporter is told.
+  dismiss: 'send',
+  mark_fixed: 'send',
+  expire: 'save',
+  unexpire: 'save',
+  keep_fix: 'save',
+  unkeep_fix: 'save',
+  remove: 'destructive',
+  close: 'destructive',
+  close_revert: 'destructive',
 }
 
 export const ACTION_META: Record<PipelineAction, ActionMeta> = {

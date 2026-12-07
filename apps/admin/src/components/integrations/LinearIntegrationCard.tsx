@@ -197,7 +197,7 @@ export function LinearIntegrationCard({
           )}
 
           {linearConnected && (
-            <Btn
+            <Btn kind="destructive"
               type="button"
               variant="ghost"
               size="sm"
@@ -211,7 +211,7 @@ export function LinearIntegrationCard({
 
           {/* Not repeated when the status line already offers it. */}
           {linearConnected && connectionAction?.label !== 'Reconnect' && (
-          <Btn
+          <Btn kind="save" glyph="link"
             type="button"
             variant="ghost"
             size="sm"
@@ -287,7 +287,7 @@ export function LinearIntegrationCard({
                 onChange={(e) => setTeamId(e.target.value)}
               />
             </div>
-            <Btn
+            <Btn kind="save"
               type="button"
               variant="ghost"
               size="sm"
@@ -304,7 +304,7 @@ export function LinearIntegrationCard({
       </details>
 
       {confirmDisconnect && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Disconnect Linear?"
           body="Mushi Mushi forgets this project's Linear credentials. New reports stop creating Linear issues and status sync stops until you reconnect. Issues already in Linear stay there."
           confirmLabel="Disconnect"

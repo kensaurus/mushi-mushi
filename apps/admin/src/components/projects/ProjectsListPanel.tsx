@@ -156,7 +156,7 @@ export function ProjectsListPanel({
         title="No apps yet"
         description="Open the New app tab to add your first app — you'll get an API key for the SDK or REST endpoint."
         action={
-          <Btn size="sm" onClick={() => onGoToCreateTab()}>
+          <Btn kind="save" glyph="plus" size="sm" onClick={() => onGoToCreateTab()}>
             New app
           </Btn>
         }
@@ -214,7 +214,7 @@ export function ProjectsListPanel({
                       aria-label={`Rename ${project.name}`}
                       className="rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-60"
                     />
-                    <Btn
+                    <Btn kind="save" glyph="none"
                       type="submit"
                       size="sm"
                       disabled={
@@ -229,7 +229,7 @@ export function ProjectsListPanel({
                     >
                       <IconCheck />
                     </Btn>
-                    <Btn
+                    <Btn kind="quiet"
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -274,7 +274,7 @@ export function ProjectsListPanel({
             {/* One main action (open this app's bugs), Settings beside it, the rest under More: seven
                 controls and a select wrapped to four rows at 390 (owner, 2026-12-04). */}
             <div className="flex flex-wrap items-center gap-1.5" data-testid={`project-toolbar-${project.id}`}>
-              <Btn
+              <Btn kind="open"
                 to={`/reports?project=${project.id}`}
                 size="sm"
                 leadingIcon={<IconReports />}
@@ -433,7 +433,7 @@ export function ProjectsListPanel({
                     </option>
                   ))}
                 </select>
-                <Btn
+                <Btn kind="save" glyph="key"
                   variant="ghost"
                   size="sm"
                   onClick={() => onGenerateKey(project.id)}
@@ -498,13 +498,13 @@ export function ProjectsListPanel({
                         )}
                       </div>
                       {!key.revoked && canManageProject(project) && (
-                        <Btn
+                        <Btn kind="destructive" glyph="none"
                           variant="ghost"
                           size="sm"
                           onClick={() => onRequestRevokeKey(project.id, key.id, key.key_prefix)}
                           aria-label={`Revoke key ${key.key_prefix}`}
                           title={`Revoke key starting with ${key.key_prefix}…. You'll get an Undo window.`}
-                          className="px-2 text-fg-secondary hover:text-danger hover:bg-danger-muted/15"
+                          className="px-2"
                         >
                           <IconTrash />
                         </Btn>

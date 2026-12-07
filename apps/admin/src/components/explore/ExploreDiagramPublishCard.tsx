@@ -142,12 +142,12 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
         {!preview && canManage && (
           <div className="flex flex-wrap gap-2">
             {(!publication.published || publication.outdated) && (
-              <Btn size="sm" variant="ghost" onClick={() => void loadPreview()} loading={busy}>
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => void loadPreview()} loading={busy}>
                 {publication.published ? 'Update public page' : 'Preview public page'}
               </Btn>
             )}
             {publication.published && (
-              <Btn size="sm" variant="danger" onClick={() => setConfirmUnpublish(true)} loading={busy}>
+              <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setConfirmUnpublish(true)} loading={busy}>
                 Unpublish
               </Btn>
             )}
@@ -204,7 +204,7 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
               <p className="text-xs text-warn">{preview.publish_blocked_reason ?? 'You cannot publish this diagram.'}</p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Btn
+              <Btn kind="send"
                 size="sm"
                 onClick={() => void publish()}
                 loading={busy}
@@ -212,7 +212,7 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
               >
                 Publish
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setPreview(null)} disabled={busy}>
+              <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setPreview(null)} disabled={busy}>
                 Cancel
               </Btn>
             </div>
@@ -220,7 +220,7 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
         )}
       </Card>
       {confirmUnpublish && publication.published ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Take the public page offline?"
           body="The page, its Markdown copy and the README badge stop working for everyone with the link. You can publish again later."
           confirmLabel="Unpublish"

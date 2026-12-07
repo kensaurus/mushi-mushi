@@ -225,7 +225,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
         {hasGithubReady ? (
           <>
             {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.prUrl && !oldPrIsHistory ? (
-              <Btn
+              <Btn kind="open"
                 size="sm"
                 variant={view.mode === 'pr_open' ? 'primary' : 'ghost'}
                 className="gap-2"
@@ -237,7 +237,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             ) : null}
             {view.mode === 'pr_open' && view.newerThanPr ? (
               <Tooltip content="Move the open PR to the newest release." side="top">
-                <Btn
+                <Btn kind="send"
                   size="sm"
                   variant="ghost"
                   disabled={isInFlight}
@@ -250,7 +250,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
               </Tooltip>
             ) : null}
             {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.jobId && !oldPrIsHistory ? (
-              <Btn
+              <Btn kind="run"
                 size="sm"
                 variant="ghost"
                 disabled={isInFlight || state.syncing}
@@ -263,7 +263,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
               </Btn>
             ) : null}
             {view.upgradeLabel ? (
-              <Btn
+              <Btn kind="send"
                 size="sm"
                 variant="primary"
                 loading={isInFlight}
@@ -276,7 +276,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
               </Btn>
             ) : null}
             {view.mode === 'failed' ? (
-              <Btn
+              <Btn kind="send" glyph="refresh"
                 size="sm"
                 variant="primary"
                 onClick={() => void refreshUpgradePr()}
@@ -288,7 +288,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             ) : null}
             {view.mode === 'not_checked' || view.mode === 'repo_current' || view.mode === 'up_to_date' ? (
               <Tooltip content="Scan your repo's package.json files for older @mushi-mushi/* versions." side="top">
-                <Btn
+                <Btn kind="send"
                   size="sm"
                   variant="ghost"
                   loading={isInFlight}
@@ -303,7 +303,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             ) : null}
           </>
         ) : (
-          <Btn to="/connect#connect-github" size="sm" variant="ghost" className="gap-2">
+          <Btn kind="open" to="/connect#connect-github" size="sm" variant="ghost" className="gap-2">
             <IconGit className="h-3.5 w-3.5" aria-hidden />
             Connect GitHub
             <IconArrowRight className="h-3.5 w-3.5" aria-hidden />

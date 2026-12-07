@@ -97,11 +97,11 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Btn size="sm" variant="primary" onClick={() => void runLastPush()} loading={loading}>
+        <Btn kind="run" size="sm" variant="primary" onClick={() => void runLastPush()} loading={loading}>
           Last push
         </Btn>
         {openFixId && (
-          <Btn size="sm" variant="ghost" onClick={() => void runFixPr()} loading={loading}>
+          <Btn kind="send" size="sm" variant="ghost" onClick={() => void runFixPr()} loading={loading}>
             Open fix PR
           </Btn>
         )}
@@ -124,7 +124,7 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
             className="w-full text-2xs font-mono rounded border border-edge-subtle bg-surface-raised px-2 py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 resize-none"
             aria-label="Changed file paths for impact analysis"
           />
-          <Btn size="sm" variant="ghost" onClick={() => void runManualImpact()} loading={loading} disabled={!pathsInput.trim()}>
+          <Btn kind="run" size="sm" variant="ghost" onClick={() => void runManualImpact()} loading={loading} disabled={!pathsInput.trim()}>
             Show dependents
           </Btn>
         </>

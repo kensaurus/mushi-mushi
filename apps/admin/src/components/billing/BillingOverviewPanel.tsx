@@ -46,7 +46,7 @@ export function BillingOverviewPanel({
           title="No projects yet"
           description="Create a project from the Projects page to start tracking usage and billing."
           action={
-            <Btn to="/projects" size="sm">Go to Projects</Btn>
+            <Btn kind="open" to="/projects" size="sm">Go to Projects</Btn>
           }
         />
       ) : (

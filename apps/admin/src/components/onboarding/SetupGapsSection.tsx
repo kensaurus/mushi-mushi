@@ -32,11 +32,11 @@ const STATUS_WORD: Record<SetupGap['status'], string> = {
 function FixLink({ gap }: { gap: SetupGap }) {
   const label = gap.status === 'gap' ? 'Fix' : 'Open'
   return isConsolePath(gap.fixHref) ? (
-    <Btn size="sm" variant={gap.status === 'gap' ? 'primary' : 'ghost'} to={gap.fixHref} aria-label={`${label}: ${gap.title}`}>
+    <Btn kind="open" size="sm" variant={gap.status === 'gap' ? 'primary' : 'ghost'} to={gap.fixHref} aria-label={`${label}: ${gap.title}`}>
       {label}
     </Btn>
   ) : (
-    <Btn size="sm" variant="ghost" href={gap.fixHref} aria-label={`${label}: ${gap.title}`}>
+    <Btn kind="open" size="sm" variant="ghost" href={gap.fixHref} aria-label={`${label}: ${gap.title}`}>
       {label}
     </Btn>
   )
@@ -103,7 +103,7 @@ export function SetupGapsSection({ projectId }: { projectId: string | null }) {
       action={
         <span className="flex items-center gap-2">
           {help}
-          <Btn
+          <Btn kind="run"
             size="sm"
             variant="ghost"
             onClick={() => (refresh ? page.reload() : setRefresh(true))}

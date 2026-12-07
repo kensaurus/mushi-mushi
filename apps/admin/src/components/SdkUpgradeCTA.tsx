@@ -48,11 +48,11 @@ function UpgradePrButton({
   if (state.status === 'completed' && state.prUrl) {
     return (
       <span className="inline-flex items-center gap-1">
-        <Btn size="sm" variant="ghost" href={state.prUrl} className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}>
+        <Btn kind="open" size="sm" variant="ghost" href={state.prUrl} className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}>
           <IconExternalLink className="h-3.5 w-3.5" aria-hidden />
           <span className={compact ? 'text-xs' : undefined}>View PR</span>
         </Btn>
-        <Btn
+        <Btn kind="bring" glyph="refresh"
           size="sm"
           variant="ghost"
           className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}
@@ -90,7 +90,7 @@ function UpgradePrButton({
     state.status === 'running'
 
   return (
-    <Btn
+    <Btn kind="send" glyph="pay"
       size="sm"
       variant={compact ? 'ghost' : 'primary'}
       className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}
@@ -160,7 +160,7 @@ export function LockfileHelperDisclosure({ projectId }: { projectId?: string | n
         </p>
         {projectId && expanded && (
           <p className="flex flex-wrap items-center gap-2" data-testid="lockfile-helper-open-pr">
-            <Btn
+            <Btn kind="send"
               size="sm"
               variant="ghost"
               onClick={() => void open()}
@@ -230,7 +230,7 @@ export function SdkUpgradeCTA({
       <span className="inline-flex items-center gap-1">
         {projectId && <UpgradePrButton projectId={projectId} compact />}
         <Tooltip content={detail} side="top">
-          <Btn size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => void copy()} aria-label="Copy mushi upgrade command">
+          <Btn kind="bring" glyph="copy" size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => void copy()} aria-label="Copy mushi upgrade command">
             {copied ? <IconCheck className="h-3.5 w-3.5" aria-hidden /> : <IconTerminal className="h-3.5 w-3.5" aria-hidden />}
             <span className="text-xs" aria-live="polite">
               {copied ? 'Copied' : projectId ? 'Copy cmd' : 'Upgrade'}
@@ -257,13 +257,13 @@ export function SdkUpgradeCTA({
       <div className="flex items-center gap-1.5 shrink-0">
         {projectId && <UpgradePrButton projectId={projectId} compact={false} />}
         <Tooltip content={projectId ? 'Or run manually in your repo' : detail} side="top">
-          <Btn size="sm" variant="ghost" className="gap-1.5" onClick={() => void copy()}>
+          <Btn kind="bring" glyph="copy" size="sm" variant="ghost" className="gap-1.5" onClick={() => void copy()}>
             <IconCopy className="h-3.5 w-3.5" aria-hidden />
             {copied ? 'Copied' : 'Copy cmd'}
           </Btn>
         </Tooltip>
         {!projectId && (
-          <Btn to="/connect" size="sm" variant="ghost" className="gap-1.5">
+          <Btn kind="open" to="/connect" size="sm" variant="ghost" className="gap-1.5">
               <IconBolt className="h-3.5 w-3.5" aria-hidden />
               Connect GitHub
             </Btn>

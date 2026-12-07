@@ -341,10 +341,10 @@ export function RevealedKeyCard({
       </pre>
 
       <div className="mt-2 flex items-center gap-2 flex-wrap">
-        <Btn size="sm" onClick={copy} data-testid="revealed-key-copy">
+        <Btn kind="bring" glyph="copy" size="sm" onClick={copy} data-testid="revealed-key-copy">
           Copy {mode === 'raw' ? 'key' : 'snippet'}
         </Btn>
-        <Btn variant="cancel" size="sm" onClick={onDismiss}>
+        <Btn kind="quiet" variant="cancel" size="sm" onClick={onDismiss}>
           I've stored it — hide
         </Btn>
         <Link

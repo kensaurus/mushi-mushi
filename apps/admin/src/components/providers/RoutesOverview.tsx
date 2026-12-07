@@ -112,7 +112,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
               </span>
               {h.kind === 'no_check' ? (
                 <span className="flex flex-col gap-1">
-                  <Btn size="sm" variant="ghost" disabled aria-label={`Switch off ${providerName(p)} for every app (not available)`} data-testid={`provider-switch-${p}`}>
+                  <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled aria-label={`Switch off ${providerName(p)} for every app (not available)`} data-testid={`provider-switch-${p}`}>
                     Switch off for every app
                   </Btn>
                   <span className="text-3xs text-fg-muted">No account for it on kenji yet, so there is no health check or switch. Turn its steps off in each order instead.</span>
@@ -120,7 +120,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
               ) : (
                 // One loud button per page is the exception, not one per provider: switching
                 // back on is the primary step; switching off is a quiet ghost button (ADR 0099).
-                <Btn
+                <Btn kind={h.killed ? 'save' : 'destructive'}
                   size="sm"
                   variant={h.killed ? 'primary' : 'ghost'}
                   loading={isBusy}
@@ -218,7 +218,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
       </ul>
 
       {confirm && impact && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind={confirm.enabled ? 'save' : 'destructive'}
           title={confirm.enabled ? `Switch ${providerName(confirm.h.provider)} on for every app?` : `Switch ${providerName(confirm.h.provider)} off for every app?`}
           body={
             confirm.enabled

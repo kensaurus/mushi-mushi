@@ -186,7 +186,7 @@ export function DigestCard({ orgId, projects }: { orgId: string; projects: Proje
                     {sendNowBlocker(s)}
                   </span>
                 )}
-                <Btn size="sm" variant="ghost" onClick={sendNow} loading={busy} disabled={busy || !s.enabled} aria-describedby={sendNowBlocker(s) ? 'digest-send-blocker' : undefined}>
+                <Btn kind="send" size="sm" variant="ghost" onClick={sendNow} loading={busy} disabled={busy || !s.enabled} aria-describedby={sendNowBlocker(s) ? 'digest-send-blocker' : undefined}>
                   Send now
                 </Btn>
               </span>

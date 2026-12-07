@@ -178,7 +178,7 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
     <Card className="p-0" data-testid="skills-running-now">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2">
         <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items) : 'Skill runs'}</h2>
-        <Btn size="sm" variant="primary" onClick={onRunOnBug}>
+        <Btn kind="run" size="sm" variant="primary" onClick={onRunOnBug}>
           Run a skill on a bug
         </Btn>
       </div>

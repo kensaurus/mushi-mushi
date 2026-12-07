@@ -70,17 +70,17 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
           </Link>
         </div>
       ) : !picking ? (
-        <Btn size="sm" variant="ghost" onClick={() => setPicking(true)}>
+        <Btn kind="open" size="sm" variant="ghost" onClick={() => setPicking(true)}>
           Attach to bug
         </Btn>
       ) : (
         <div className="space-y-2" data-testid="research-attach">
           <ReportPicker label="Which bug does this help?" value={picked} onChange={setPicked} disabled={busy} />
           <div className="flex flex-wrap items-center gap-2">
-            <Btn size="sm" variant="primary" onClick={() => void attach()} disabled={!picked} loading={busy}>
+            <Btn kind="save" size="sm" variant="primary" onClick={() => void attach()} disabled={!picked} loading={busy}>
               Attach to this bug
             </Btn>
-            <Btn
+            <Btn kind="quiet"
               size="sm"
               variant="ghost"
               onClick={() => {

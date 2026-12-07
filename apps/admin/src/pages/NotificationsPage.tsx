@@ -263,7 +263,7 @@ export function NotificationsPage() {
 
         {/* Refresh, filters and Mark all read work in every mode: the page
             help tells everyone to filter the Inbox. */}
-        <Btn variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
+        <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
           Refresh
         </Btn>
       </PageHeaderBar>
@@ -345,7 +345,7 @@ export function NotificationsPage() {
                 onChange={(e) => updateParam('type', e.currentTarget.value)}
               />
               <ConfigHelp helpId="notifications.type_filter" />
-              <Btn
+              <Btn kind="save"
                 variant="ghost"
                 size="sm"
                 onClick={markAllRead}
@@ -365,7 +365,7 @@ export function NotificationsPage() {
                   title="No notifications match these filters"
                   description="Clear filters to see the full list for this project."
                   action={
-                    <Btn
+                    <Btn kind="open" glyph="none"
                       variant="ghost"
                       size="sm"
                       onClick={() => {
@@ -390,7 +390,7 @@ export function NotificationsPage() {
                   }
                   emptyDescription="Messages fire when a report is classified, fixed, or rewarded. If reports exist but nothing shows here, check that reporter updates are on in Setup."
                   emptyAction={
-                    <Btn variant="ghost" size="sm" onClick={() => setTab('setup')}>
+                    <Btn kind="open" variant="ghost" size="sm" onClick={() => setTab('setup')}>
                       Open Setup tab
                     </Btn>
                   }
@@ -429,7 +429,7 @@ export function NotificationsPage() {
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           {hasPayload && (
-                            <Btn
+                            <Btn kind="open" glyph="down"
                               variant="ghost"
                               size="sm"
                               onClick={() => setExpanded(isExpanded ? null : n.id)}
@@ -439,7 +439,7 @@ export function NotificationsPage() {
                             </Btn>
                           )}
                           {!n.read_at && (
-                            <Btn variant="ghost" size="sm" onClick={() => void markRead(n.id)}>
+                            <Btn kind="save" variant="ghost" size="sm" onClick={() => void markRead(n.id)}>
                               Mark read
                             </Btn>
                           )}
@@ -496,7 +496,7 @@ export function NotificationsPage() {
                 .
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
-                <Btn variant="ghost" size="sm" onClick={() => navigate('/reports')}>
+                <Btn kind="open" variant="ghost" size="sm" onClick={() => navigate('/reports')}>
                   View bug queue
                 </Btn>
               </div>

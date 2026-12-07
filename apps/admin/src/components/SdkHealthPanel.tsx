@@ -163,7 +163,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
                 : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} found.`}
         </p>
         <div className="flex items-center gap-2">
-          <Btn
+          <Btn kind="run"
             size="sm"
             variant="ghost"
             className="gap-1.5"
@@ -178,7 +178,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
             Check again
           </Btn>
           {pending.length > 1 && (
-            <Btn size="sm" onClick={() => start(pending)} loading={fixes.runningAll} disabled={busy} data-testid="sdk-health-fix-all">
+            <Btn kind="send" size="sm" onClick={() => start(pending)} loading={fixes.runningAll} disabled={busy} data-testid="sdk-health-fix-all">
               Fix all ({pending.length})
             </Btn>
           )}
@@ -186,7 +186,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
       </div>
 
       {health.error && (
-        <Callout tone="danger" label="Could not check the SDK" action={<Btn size="sm" variant="ghost" onClick={() => asUserRetry(health.reload)}>Retry</Btn>}>
+        <Callout tone="danger" label="Could not check the SDK" action={<Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(health.reload)}>Retry</Btn>}>
           <p className="text-xs">{health.errorMessage ?? health.error}</p>
         </Callout>
       )}
@@ -226,7 +226,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
       )}
 
       {confirm && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title={confirm.length === 1 ? 'Write new CI secrets to GitHub?' : `Run ${confirm.length} fixes?`}
           body="Each step runs in order and shows its result here."
           details={
@@ -291,7 +291,7 @@ function ProblemRow({
         {kind && fixStarted(fixes, kind) && <FixResult kind={kind} {...result} />}
       </div>
       {kind && problem.fix && !fixStarted(fixes, kind) && (
-        <Btn
+        <Btn kind="send"
           size="sm"
           variant="ghost"
           className="shrink-0 self-start"
@@ -305,11 +305,11 @@ function ProblemRow({
       )}
       {problem.link &&
         (problem.link.href.startsWith('/') ? (
-          <Btn size="sm" variant="ghost" to={problem.link.href} className="shrink-0 self-start" data-testid={`sdk-health-link-${problem.id}`}>
+          <Btn kind="open" size="sm" variant="ghost" to={problem.link.href} className="shrink-0 self-start" data-testid={`sdk-health-link-${problem.id}`}>
             {problem.link.label}
           </Btn>
         ) : (
-          <Btn size="sm" variant="ghost" href={problem.link.href} className="shrink-0 gap-1 self-start" data-testid={`sdk-health-link-${problem.id}`}>
+          <Btn kind="open" size="sm" variant="ghost" href={problem.link.href} className="shrink-0 gap-1 self-start" data-testid={`sdk-health-link-${problem.id}`}>
             {problem.link.label}
             <IconExternalLink className="h-3 w-3" aria-hidden />
           </Btn>
@@ -330,7 +330,7 @@ function MintedKey({ rawKey, prefix }: { rawKey: string; prefix?: string }) {
         {shown ? (
           <CopyButton value={rawKey} label="Copy API key" copiedLabel="Copied" size="sm" />
         ) : (
-          <Btn size="sm" variant="ghost" onClick={() => setShown(true)}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => setShown(true)}>
             Reveal key
           </Btn>
         )}
@@ -378,19 +378,19 @@ function TaskFiled({ reportId, existing, readiness, autofix }: { reportId: strin
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {readiness.kind === 'blocked' ? (
-            <Btn size="sm" variant="ghost" to={readiness.href}>
+            <Btn kind="open" size="sm" variant="ghost" to={readiness.href}>
               Finish setup
             </Btn>
           ) : readiness.githubReady ? (
-            <Btn size="sm" variant="ghost" onClick={() => void autofix.turnOn()} loading={autofix.saving} data-testid="sdk-health-turn-on-autofix">
+            <Btn kind="fix" size="sm" variant="ghost" onClick={() => void autofix.turnOn()} loading={autofix.saving} data-testid="sdk-health-turn-on-autofix">
               Turn on Autofix
             </Btn>
           ) : (
-            <Btn size="sm" variant="ghost" to={readiness.githubHref}>
+            <Btn kind="open" size="sm" variant="ghost" to={readiness.githubHref}>
               Connect GitHub first
             </Btn>
           )}
-          <Btn size="sm" variant="ghost" to={prompt}>
+          <Btn kind="open" size="sm" variant="ghost" to={prompt}>
             Copy the fix prompt
           </Btn>
         </div>

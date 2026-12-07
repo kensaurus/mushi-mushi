@@ -128,7 +128,7 @@ export function BillingPredictabilityControls({
               ? `Caps the whole team's overage. Plan default: $${planDefaultCapUsd}/mo. Leave blank to reset.`
               : 'Hard stop tier — no overage cap applies.'}
           </InlineProof>
-          <Btn size="sm" onClick={saveCap} loading={savingCap} disabled={disabled || !isSubscribed || noOverage}>
+          <Btn kind="save" size="sm" onClick={saveCap} loading={savingCap} disabled={disabled || !isSubscribed || noOverage}>
             Save cap
           </Btn>
         </div>
@@ -146,7 +146,7 @@ export function BillingPredictabilityControls({
           <InlineProof className="border-0 bg-transparent px-0 py-0 text-fg-muted">
             50%, 80%, and 100% alerts on the team's diagnoses. Blank = team owner.
           </InlineProof>
-          <Btn size="sm" onClick={saveEmail} loading={savingEmail} disabled={disabled}>
+          <Btn kind="save" size="sm" onClick={saveEmail} loading={savingEmail} disabled={disabled}>
             Save alert email
           </Btn>
         </div>

@@ -460,7 +460,7 @@ export function StoragePage() {
                 </span>
               ) : null}
             </span>
-            <Btn size="sm" variant="primary" className="shrink-0" onClick={() => setOpenApp(pr.projectId, 'configure')}>
+            <Btn kind="open" size="sm" variant="primary" className="shrink-0" onClick={() => setOpenApp(pr.projectId, 'configure')}>
               Fix
             </Btn>
           </li>
@@ -675,7 +675,7 @@ export function StoragePage() {
               {!existing ? (
                 <span className="text-2xs text-fg-muted">Save first to run a health check.</span>
               ) : null}
-              <Btn
+              <Btn kind="run"
                 variant="ghost"
                 size="sm"
                 onClick={() => checkHealth(s.project_id)}
@@ -686,7 +686,7 @@ export function StoragePage() {
               >
                 Health check
               </Btn>
-              <Btn
+              <Btn kind="save"
                 size="sm"
                 onClick={() => save(s.project_id, !existing)}
                 disabled={saveBlocked || savingId === s.project_id || checkingId === s.project_id}

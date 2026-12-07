@@ -34,7 +34,7 @@ export function StatusBannerAction({
       : emphasis
 
   return (
-    <Btn size="sm" variant={variant} to={to} onClick={onClick} loading={loading} disabled={disabled}>
+    <Btn kind="open" size="sm" variant={variant} to={to} onClick={onClick} loading={loading} disabled={disabled}>
       {label}
     </Btn>
   )

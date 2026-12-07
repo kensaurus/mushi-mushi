@@ -80,7 +80,7 @@ export function PipelineRecoveryPanel({ canRun, variant }: { canRun: boolean; va
       <StatusMark status={status} />
       <span className={`text-xs font-semibold ${STATUS_INK[status]}`}>{stuckSummary(data)}</span>
       {(stuck || variant === 'row') && (
-        <Btn
+        <Btn kind="run"
           size="sm"
           variant={stuck ? 'primary' : 'ghost'}
           loading={busy}

@@ -206,7 +206,7 @@ function DiagnosisCard({
           Open the full report →
         </Link>
         {onTour ? (
-          <Btn size="sm" variant="ghost" onClick={onTour}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={onTour}>
             Take the 2-minute tour
           </Btn>
         ) : null}
@@ -246,31 +246,31 @@ function PhaseRow({
             <Link to="/billing" className={`text-xs underline underline-offset-2 ${LINK_ACCENT}`}>
               Open Billing →
             </Link>
-            <Btn size="sm" variant="ghost" onClick={onSend}>
+            <Btn kind="send" size="sm" variant="ghost" onClick={onSend}>
               Try again
             </Btn>
           </>
         )}
         {state.phase === 'classifier_failed' && (
           <>
-            <Btn size="sm" variant="primary" onClick={onSend}>
+            <Btn kind="send" size="sm" variant="primary" onClick={onSend}>
               Send another test report
             </Btn>
             {reportId && (
-              <Btn size="sm" variant="ghost" onClick={onKeepWaiting}>
+              <Btn kind="quiet" size="sm" variant="ghost" onClick={onKeepWaiting}>
                 Keep waiting
               </Btn>
             )}
           </>
         )}
         {state.phase === 'offline' && (
-          <Btn size="sm" variant="ghost" onClick={reportId ? onRetryConnection : onSend}>
+          <Btn kind="send" size="sm" variant="ghost" onClick={reportId ? onRetryConnection : onSend}>
             Retry now
           </Btn>
         )}
         {state.phase === 'timed_out' && (
           <>
-            <Btn size="sm" variant="primary" onClick={onKeepWaiting}>
+            <Btn kind="quiet" size="sm" variant="primary" onClick={onKeepWaiting}>
               Keep waiting
             </Btn>
             {reportId && (
@@ -284,7 +284,7 @@ function PhaseRow({
           </>
         )}
         {state.phase === 'send_failed' && (
-          <Btn size="sm" variant="primary" onClick={onSend}>
+          <Btn kind="send" size="sm" variant="primary" onClick={onSend}>
             Try again
           </Btn>
         )}
@@ -367,7 +367,7 @@ export function FirstDiagnosisScreen({
 
         {!diagnosed && (
           <div className="flex flex-wrap items-center gap-3">
-            <Btn
+            <Btn kind="send"
               size="md"
               variant="primary"
               onClick={() => void send()}
@@ -507,7 +507,7 @@ export function FirstDiagnosisInline({
           </p>
         </div>
         {!diagnosed && (
-          <Btn
+          <Btn kind="send"
             size="sm"
             variant="primary"
             onClick={() => void send()}

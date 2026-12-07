@@ -307,7 +307,7 @@ export function DesignTokenSections({ tokens, editable, set, queued, onQueue, lo
                 </div>
               ))}
               {!showAll && count > PREVIEW_COUNT && (
-                <Btn
+                <Btn kind="open" glyph="down"
                   size="sm"
                   variant="ghost"
                   className="self-start"

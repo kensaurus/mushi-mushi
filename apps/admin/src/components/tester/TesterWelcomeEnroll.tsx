@@ -86,7 +86,7 @@ export function TesterWelcomeEnroll() {
           <span>Send me occasional tips on writing reports that get accepted (optional)</span>
         </label>
         <div className="flex flex-wrap gap-2">
-          <Btn variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted}>
+          <Btn kind="save" variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted}>
             Activate my tester profile
           </Btn>
           <TesterPrimaryCta to="/tester/learn">See how it works first</TesterPrimaryCta>

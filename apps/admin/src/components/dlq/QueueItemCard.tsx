@@ -78,7 +78,7 @@ export function QueueItemCard({ item, retrying, canRetry, onRetry }: Props) {
           </InlineProof>
         </div>
         {canRetry && (
-          <Btn
+          <Btn kind="run" glyph="refresh"
             variant="ghost"
             size="sm"
             onClick={onRetry}

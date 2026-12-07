@@ -57,14 +57,14 @@ export function SendToWorkerButton({ projectId, reportIds, lanes: given, size = 
 
   if (lanes.length === 1) {
     return (
-      <Btn size={size} variant="ghost" loading={busy} onClick={() => void send(lanes[0]!)} title={`Fix next on lane ${lanes[0]!.name}: top of its queue`} data-testid={testId}>
+      <Btn kind="fix" size={size} variant="ghost" loading={busy} onClick={() => void send(lanes[0]!)} title={`Fix next on lane ${lanes[0]!.name}: top of its queue`} data-testid={testId}>
         {label}
       </Btn>
     )
   }
   return (
     <span className="relative inline-flex">
-      <Btn size={size} variant="ghost" loading={busy} aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid={testId}>
+      <Btn kind="open" size={size} variant="ghost" loading={busy} aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid={testId}>
         {label}
       </Btn>
       {open && (

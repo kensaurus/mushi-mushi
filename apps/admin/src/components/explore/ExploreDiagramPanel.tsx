@@ -106,7 +106,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
           Every file path is checked against the real repo. It costs one AI call, and nothing changes until you redraw.
         </p>
         {canDraw ? (
-          <Btn onClick={() => void draw(false)} loading={drawing}>
+          <Btn kind="run" onClick={() => void draw(false)} loading={drawing}>
             Draw diagram
           </Btn>
         ) : (
@@ -148,10 +148,10 @@ export function ExploreDiagramPanel({ projectId }: Props) {
         </p>
         {canDraw ? (
           <div className="flex gap-2">
-            <Btn size="sm" variant="ghost" onClick={() => void draw(false)} loading={drawing}>
+            <Btn kind="save" size="sm" variant="ghost" onClick={() => void draw(false)} loading={drawing}>
               Update to latest commit
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => void draw(true)} loading={drawing}>
+            <Btn kind="run" size="sm" variant="ghost" onClick={() => void draw(true)} loading={drawing}>
               Redraw
             </Btn>
           </div>
@@ -208,7 +208,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
             </div>
           )}
           {hiddenItems > 0 && (
-            <Btn size="sm" variant="ghost" onClick={() => void showAll()} loading={loadingAll}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => void showAll()} loading={loadingAll}>
               Show all ({hiddenItems} more)
             </Btn>
           )}

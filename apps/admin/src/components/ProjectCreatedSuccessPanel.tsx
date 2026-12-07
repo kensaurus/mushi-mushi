@@ -256,15 +256,15 @@ export function ProjectCreatedSuccessPanel({
       {/* CTA row — Btn renders the link itself (no button nested in a link, QA bug 264). */}
       <div className="flex flex-wrap gap-2">
         {!liveKey ? (
-          <Btn size="sm" variant="primary" to={`/onboarding?tab=verify&project=${project.id}`}>
+          <Btn kind="open" size="sm" variant="primary" to={`/onboarding?tab=verify&project=${project.id}`}>
             Generate API key
           </Btn>
         ) : null}
-        <Btn size="sm" variant={liveKey ? 'primary' : 'ghost'} to={`/connect?project=${project.id}`}>
+        <Btn kind="open" size="sm" variant={liveKey ? 'primary' : 'ghost'} to={`/connect?project=${project.id}`}>
           {liveKey ? 'Continue to Connect hub' : 'Open Connect & Update'}
         </Btn>
         {onDismiss ? (
-          <Btn size="sm" variant="ghost" onClick={onDismiss}>
+          <Btn kind="quiet" size="sm" variant="ghost" onClick={onDismiss}>
             Dismiss
           </Btn>
         ) : null}

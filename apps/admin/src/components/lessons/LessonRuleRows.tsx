@@ -155,7 +155,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               Last seen <RelativeTime value={r.last_reinforced_at} />
             </span>
             {waiting && onApprove ? (
-              <Btn
+              <Btn kind="save"
                 size="sm"
                 // The bar's "Approve all" is the page's main action; one row's Approve is secondary.
                 variant={selected ? 'ghost' : 'primary'}
@@ -168,7 +168,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 Approve
               </Btn>
             ) : null}
-            <Btn
+            <Btn kind="destructive"
               size="sm"
               variant="ghost"
               className="shrink-0"

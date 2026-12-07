@@ -23,7 +23,7 @@ export function QueryStatusBanner({ stats, onTab, onViewErrors }: Props) {
         title="No project selected"
         subtitle="Queries are scoped per project — pick an app in the header switcher before asking questions."
         action={
-          <Btn to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
+          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
         }
       />
     )
@@ -36,7 +36,7 @@ export function QueryStatusBanner({ stats, onTab, onViewErrors }: Props) {
         title="Query history schema pending"
         subtitle="Saved pins and team queries need a DB migration — POST /query still works; history sidebar may be empty."
         action={
-          <Btn to="/health" size="sm" variant="ghost">Check migrations</Btn>
+          <Btn kind="open" to="/health" size="sm" variant="ghost">Check migrations</Btn>
         }
       />
     )
@@ -54,11 +54,11 @@ export function QueryStatusBanner({ stats, onTab, onViewErrors }: Props) {
         }
         action={
           onViewErrors ? (
-            <Btn size="sm" variant="ghost" onClick={onViewErrors}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={onViewErrors}>
               View recent
             </Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('history')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('history')}>
               Open history
             </Btn>
           ) : null
@@ -75,7 +75,7 @@ export function QueryStatusBanner({ stats, onTab, onViewErrors }: Props) {
         subtitle="Ask your first question in natural language or switch to Raw SQL — results are read-only and sandboxed."
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('ask')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('ask')}>
               Ask a question
             </Btn>
           ) : null
@@ -92,7 +92,7 @@ export function QueryStatusBanner({ stats, onTab, onViewErrors }: Props) {
         subtitle="Star a useful query on History so teammates can rerun it from the Team tab."
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('history')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('history')}>
               Pin a query
             </Btn>
           ) : null
@@ -120,7 +120,7 @@ export function QueryStatusBanner({ stats, onTab, onViewErrors }: Props) {
       }
       action={
         onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('ask')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('ask')}>
             New query
           </Btn>
         ) : null

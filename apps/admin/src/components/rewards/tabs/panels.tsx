@@ -423,7 +423,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
         icon={<IconGauge />}
         action={
           canEdit && allRules.length > 0 ? (
-            <Btn
+            <Btn kind="save"
               variant="primary"
               size="sm"
               loading={saving}
@@ -458,7 +458,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
             </table>
             <p className="text-2xs text-fg-muted">Copy them into rules you can edit; any recommended tier you don&apos;t have yet is added too.</p>
             {canEdit && (
-              <Btn variant="primary" size="sm" loading={saving} onClick={applyPresets}>
+              <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={applyPresets}>
                 Use recommended defaults
               </Btn>
             )}
@@ -578,7 +578,7 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
         icon={<IconRewards />}
         action={
           canEdit ? (
-            <Btn
+            <Btn kind="save"
               variant="primary"
               size="sm"
               loading={saving}
@@ -856,7 +856,7 @@ function ContributorDrawer({
                     onChange={(e) => setBonusReason(e.target.value)}
                     containerClassName="min-w-0 flex-1"
                   />
-                  <Btn variant="success" size="sm" loading={awardingBonus} onClick={awardBonus}>
+                  <Btn kind="send" glyph="pay" variant="success" size="sm" loading={awardingBonus} onClick={awardBonus}>
                     Award
                   </Btn>
                 </div>
@@ -882,7 +882,7 @@ function ContributorDrawer({
                     onChange={(e) => setTierReason(e.target.value)}
                     containerClassName="min-w-0 flex-1"
                   />
-                  <Btn variant="ghost" size="sm" loading={settingTier} onClick={setTier}>
+                  <Btn kind="save" variant="ghost" size="sm" loading={settingTier} onClick={setTier}>
                     Set
                   </Btn>
                 </div>
@@ -1348,7 +1348,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
                   {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)}/{total.toLocaleString()}
                 </span>
                 <div className="flex flex-wrap justify-end gap-1.5">
-                  <Btn variant="ghost" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Previous page">
+                  <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Previous page">
                     ←
                   </Btn>
                   {paginationWindow(page, totalPages).map((p) => {
@@ -1362,7 +1362,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
                       </button>
                     )
                   })}
-                  <Btn variant="ghost" size="sm" disabled={page >= totalPages - 1} onClick={() => setPage((p) => p + 1)} aria-label="Next page">
+                  <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page >= totalPages - 1} onClick={() => setPage((p) => p + 1)} aria-label="Next page">
                     →
                   </Btn>
                 </div>
@@ -1473,7 +1473,7 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
       icon={<IconShield />}
       action={
         canEdit ? (
-          <Btn variant="ghost" size="sm" onClick={() => setShowForm(!showForm)}>
+          <Btn kind="save" glyph="plus" variant="ghost" size="sm" onClick={() => setShowForm(!showForm)}>
             Add provider
           </Btn>
         ) : undefined
@@ -1525,8 +1525,8 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
           />
           <p className="text-2xs text-fg-faint">JWKS payloads are cached for 6 hours to avoid rate-limit issues.</p>
           <div className="flex gap-2 justify-end pt-1">
-            <Btn variant="cancel" size="sm" onClick={() => setShowForm(false)}>Cancel</Btn>
-            <Btn variant="primary" size="sm" loading={saving} onClick={saveProvider}>Save</Btn>
+            <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowForm(false)}>Cancel</Btn>
+            <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={saveProvider}>Save</Btn>
           </div>
         </Card>
       )}
@@ -1552,11 +1552,11 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
           </div>
           {canEdit && (
             <div className="flex items-center gap-1.5 shrink-0">
-              <Btn variant="ghost" size="sm" onClick={() => toggleProvider(p.id, !p.enabled)}>
+              <Btn kind={p.enabled ? 'destructive' : 'save'} variant="ghost" size="sm" onClick={() => toggleProvider(p.id, !p.enabled)}>
                 {p.enabled ? 'Disable' : 'Enable'}
               </Btn>
               <Tooltip content="Remove provider">
-                <Btn
+                <Btn kind="destructive" glyph="none"
                   variant="ghost"
                   size="sm"
                   className="px-2"
@@ -1663,7 +1663,7 @@ function DisputesSection({ canEdit = false }: { canEdit?: boolean } = {}) {
                   {/* Icon is suppressed while loading — Btn renders its spinner
                       in the leading slot and would otherwise show both. */}
                   <Tooltip content="Approve dispute">
-                    <Btn
+                    <Btn kind="save" glyph="none"
                       variant="ghost"
                       size="sm"
                       className="px-2"
@@ -1675,7 +1675,7 @@ function DisputesSection({ canEdit = false }: { canEdit?: boolean } = {}) {
                     </Btn>
                   </Tooltip>
                   <Tooltip content="Deny dispute">
-                    <Btn
+                    <Btn kind="destructive" glyph="none"
                       variant="ghost"
                       size="sm"
                       className="px-2"
@@ -1843,7 +1843,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
         icon={<IconIntegrations />}
         action={
           canEdit ? (
-            <Btn variant="ghost" size="sm" onClick={() => setShowNewWebhook(!showNewWebhook)}>
+            <Btn kind="save" glyph="plus" variant="ghost" size="sm" onClick={() => setShowNewWebhook(!showNewWebhook)}>
               Add webhook
             </Btn>
           ) : undefined
@@ -1878,8 +1878,8 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
               Wire it as <code className="font-mono text-fg-secondary">MUSHI_REWARD_WEBHOOK_SECRET</code> in your server environment to verify the HMAC signature.
             </p>
             <div className="flex gap-2 justify-end pt-1">
-              <Btn variant="cancel" size="sm" onClick={() => setShowNewWebhook(false)}>Cancel</Btn>
-              <Btn variant="primary" size="sm" loading={saving} onClick={createWebhook}>Save</Btn>
+              <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowNewWebhook(false)}>Cancel</Btn>
+              <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={createWebhook}>Save</Btn>
             </div>
           </Card>
         )}
@@ -1903,7 +1903,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
             </div>
             {canEdit && (
               <Tooltip content="Remove webhook">
-                <Btn
+                <Btn kind="destructive" glyph="none"
                   variant="ghost"
                   size="sm"
                   className="px-2"
@@ -1924,7 +1924,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (webhooks ?? []).length > 0 && (
           <div className="flex justify-end pt-2">
-            <Btn variant="ghost" size="sm" loading={testing} onClick={testWebhooks}>
+            <Btn kind="send" variant="ghost" size="sm" loading={testing} onClick={testWebhooks}>
               Send test event
             </Btn>
           </div>
@@ -2023,7 +2023,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
       icon={<IconRewards />}
       action={
         canEdit ? (
-          <Btn variant="ghost" size="sm" onClick={() => setShowForm(!showForm)}>New quest</Btn>
+          <Btn kind="save" glyph="plus" variant="ghost" size="sm" onClick={() => setShowForm(!showForm)}>New quest</Btn>
         ) : undefined
       }
     >
@@ -2070,14 +2070,14 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                 <div className="flex-1">
                   <Input label="Label" placeholder="Visit /pricing" value={step.label} onChange={(ev) => patchStep(i, 'label', ev.target.value)} />
                 </div>
-                {form.steps.length > 1 && <Btn variant="ghost" size="sm" onClick={() => removeStep(i)}>×</Btn>}
+                {form.steps.length > 1 && <Btn kind="destructive" glyph="none" variant="ghost" size="sm" onClick={() => removeStep(i)}>×</Btn>}
               </div>
             ))}
-            <Btn variant="ghost" size="sm" onClick={addStep}>+ Add step</Btn>
+            <Btn kind="save" glyph="edit" variant="ghost" size="sm" onClick={addStep}>+ Add step</Btn>
           </div>
           <div className="flex gap-2 justify-end pt-1">
-            <Btn variant="cancel" size="sm" onClick={() => setShowForm(false)}>Cancel</Btn>
-            <Btn variant="primary" size="sm" loading={saving} onClick={saveQuest}>Save quest</Btn>
+            <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowForm(false)}>Cancel</Btn>
+            <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={saveQuest}>Save quest</Btn>
           </div>
         </div>
       )}
@@ -2127,9 +2127,9 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                 </div>
                 {canEdit && (
                   <div className="flex gap-1.5 shrink-0">
-                    <Btn variant="ghost" size="sm" onClick={() => toggleQuest(q)}>{q.enabled ? 'Disable' : 'Enable'}</Btn>
+                    <Btn kind={q.enabled ? 'destructive' : 'save'} variant="ghost" size="sm" onClick={() => toggleQuest(q)}>{q.enabled ? 'Disable' : 'Enable'}</Btn>
                     <Tooltip content="Delete quest">
-                      <Btn
+                      <Btn kind="destructive" glyph="none"
                         variant="ghost"
                         size="sm"
                         className="px-2"
@@ -2298,7 +2298,7 @@ export function SandboxSimulatorTab() {
                 onChange={(e) => updateLine(i, 'count', parseInt(e.target.value, 10) || 1)}
               />
             </div>
-            <Btn variant="ghost" size="sm" onClick={() => removeLine(i)} aria-label={`Remove event ${i + 1}`}>
+            <Btn kind="destructive" glyph="none" variant="ghost" size="sm" onClick={() => removeLine(i)} aria-label={`Remove event ${i + 1}`}>
               <IconClose />
             </Btn>
           </div>
@@ -2307,8 +2307,8 @@ export function SandboxSimulatorTab() {
           {actionNames.map((name) => <option key={name} value={name} />)}
         </datalist>
         <div className="flex items-center gap-2.5 pt-1">
-          <Btn variant="ghost" size="sm" onClick={addLine}>+ Add event</Btn>
-          <Btn variant="primary" size="sm" loading={running} onClick={run}>Run simulation</Btn>
+          <Btn kind="save" glyph="edit" variant="ghost" size="sm" onClick={addLine}>+ Add event</Btn>
+          <Btn kind="run" variant="primary" size="sm" loading={running} onClick={run}>Run simulation</Btn>
         </div>
       </div>
 

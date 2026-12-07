@@ -83,7 +83,7 @@ export function FixFirstQueue({ scope, narrative }: { scope: 'project' | 'enumer
           </h2>
           <span className="sr-only">{WHY}</span>
           <FixFirstItem group={first!} rank={1} />
-          <Btn size="sm" variant="primary" to={`/reports/${first!.lead.id}`} className="shrink-0" data-testid="reports-open-worst">
+          <Btn kind="open" size="sm" variant="primary" to={`/reports/${first!.lead.id}`} className="shrink-0" data-testid="reports-open-worst">
             Open the worst
           </Btn>
         </div>

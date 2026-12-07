@@ -191,7 +191,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
             </SelectField>
           </div>
         ) : null}
-        <Btn
+        <Btn kind="bring" glyph="tray"
           size="sm"
           // mushi-mushi-allowlist: field row is text-sm line-height + py-1.5 + 1px borders (2.125rem); no height token matches
           className="h-[2.125rem] shrink-0"
@@ -227,7 +227,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
             ))}
           </ul>
           {lastSearch && result.nextCursor ? (
-            <Btn size="sm" variant="ghost" onClick={loadNextPage} loading={running} disabled={running}>
+            <Btn kind="bring" glyph="tray" size="sm" variant="ghost" onClick={loadNextPage} loading={running} disabled={running}>
               Load next page
             </Btn>
           ) : lastSearch ? (

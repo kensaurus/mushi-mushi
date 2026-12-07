@@ -433,7 +433,7 @@ function FindingsTab({
           ? 'Run a drift scan to build the first contract snapshot and detect OpenAPI / inventory / DB gaps.'
           : 'OpenAPI, inventory, and DB schema are in sync — or dismissed findings were cleared.'
       }
-      action={neverScanned ? <Btn size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn> : undefined}
+      action={neverScanned ? <Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn> : undefined}
     />
   )
 
@@ -480,7 +480,7 @@ function FindingsTab({
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-1 justify-end">
                     <Tooltip content="View finding">
-                      <Btn
+                      <Btn kind="open" glyph="none"
                         size="sm"
                         variant="ghost"
                         className="px-2"
@@ -497,11 +497,11 @@ function FindingsTab({
                       promotedIds.has(f.id) ? (
                         <SignalChip tone="ok">Lesson created</SignalChip>
                       ) : (
-                        <Btn size="sm" variant="ghost" onClick={() => onCreateLesson(f.id)}>→ Lesson</Btn>
+                        <Btn kind="save" size="sm" variant="ghost" onClick={() => onCreateLesson(f.id)}>→ Lesson</Btn>
                       )
                     )}
                     <Tooltip content="Dismiss finding">
-                      <Btn
+                      <Btn kind="quiet"
                         size="sm"
                         variant="cancel"
                         className="px-2"
@@ -544,7 +544,7 @@ function SnapshotsTab({
       <EmptyState
         title="No snapshots"
         description="Trigger a scan to build the first contract snapshot."
-        action={<Btn size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn>}
+        action={<Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn>}
       />
     )
   }
@@ -639,7 +639,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
         />
       </label>
       {parsedMaxPaths == null && <p className="text-xs text-danger">Enter a whole number from 10 to 1000.</p>}
-      <Btn variant="primary" onClick={run} loading={loading} disabled={!projectId} className="w-full sm:w-auto">
+      <Btn kind="run" variant="primary" onClick={run} loading={loading} disabled={!projectId} className="w-full sm:w-auto">
         {loading ? 'Scanning…' : 'Run scan'}
       </Btn>
       {result && (
@@ -704,12 +704,12 @@ function FindingDetailDrawer({
 
         <div className="flex gap-2 pt-2">
           {finding.severity === 'critical' && !promoted && (
-            <Btn variant="primary" size="sm" onClick={() => { onCreateLesson(finding.id); onClose() }}>
+            <Btn kind="save" variant="primary" size="sm" onClick={() => { onCreateLesson(finding.id); onClose() }}>
               Promote to lesson
             </Btn>
           )}
           {finding.severity === 'critical' && promoted && <SignalChip tone="ok">Lesson created</SignalChip>}
-          <Btn variant="cancel" size="sm" onClick={() => { onDismiss(finding.id); onClose() }}>
+          <Btn kind="quiet" variant="cancel" size="sm" onClick={() => { onDismiss(finding.id); onClose() }}>
             Dismiss
           </Btn>
         </div>

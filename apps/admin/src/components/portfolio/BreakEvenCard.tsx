@@ -92,15 +92,15 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
         {editing ? (
           <span className="inline-flex items-center gap-1">
             <input aria-label={`Your figure for ${line.label}, USD a month`} className={INPUT} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-            <Btn size="sm" variant="ghost" onClick={async () => { const n = Number(value); if (Number.isFinite(n) && n >= 0) { await onOverride(line, n); setEditing(false) } }}>Save</Btn>
+            <Btn kind="save" size="sm" variant="ghost" onClick={async () => { const n = Number(value); if (Number.isFinite(n) && n >= 0) { await onOverride(line, n); setEditing(false) } }}>Save</Btn>
           </span>
         ) : (
           <>{formatUsd(line.monthlyUsd)}{variable ? '/payer' : ''}</>
         )}
       </td>
       <td className="whitespace-nowrap px-2 py-1.5 text-right">
-        {canEdit && !editing && line.origin !== 'override' && <Btn size="sm" variant="ghost" onClick={() => setEditing(true)}>Use my figure</Btn>}
-        {canEdit && line.origin === 'override' && <Btn size="sm" variant="ghost" onClick={() => onOverride(line, null)}>Clear my figure</Btn>}
+        {canEdit && !editing && line.origin !== 'override' && <Btn kind="save" size="sm" variant="ghost" onClick={() => setEditing(true)}>Use my figure</Btn>}
+        {canEdit && line.origin === 'override' && <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => onOverride(line, null)}>Clear my figure</Btn>}
       </td>
     </tr>
   )
@@ -148,10 +148,10 @@ function PriceForm({ app, onSave }: { app: BreakEvenApp; onSave: (body: Record<s
           <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Paid
             <select aria-label={`Price ${k + 1}, paid`} className="rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm" value={r.period} onChange={(e) => setRow(k, { period: e.target.value as PricePeriod })}>{PRICE_PERIODS.map((p) => <option key={p} value={p}>{PERIOD_LABEL[p]}</option>)}</select>
           </label>
-          {rows.length > 1 && <Btn size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== k))}>Remove</Btn>}
+          {rows.length > 1 && <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== k))}>Remove</Btn>}
         </div>
       ))}
-      {rows.length < MAX_PRICES && <span><Btn size="sm" variant="ghost" onClick={() => setRows([...rows, { amount: '', currency: 'USD', period: 'month' }])}>Add a price</Btn></span>}
+      {rows.length < MAX_PRICES && <span><Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={() => setRows([...rows, { amount: '', currency: 'USD', period: 'month' }])}>Add a price</Btn></span>}
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">App Store %<input aria-label="App Store share of payers, percent" className={INPUT} inputMode="decimal" value={mix.appStore} onChange={(e) => setMix({ ...mix, appStore: e.target.value })} /></label>
         <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Google Play %<input aria-label="Google Play share of payers, percent" className={INPUT} inputMode="decimal" value={mix.play} onChange={(e) => setMix({ ...mix, play: e.target.value })} /></label>
@@ -164,7 +164,7 @@ function PriceForm({ app, onSave }: { app: BreakEvenApp; onSave: (body: Record<s
         </label>
         <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Your conversion %<input aria-label="Your own download-to-paid conversion, percent" className={INPUT} inputMode="decimal" placeholder="benchmark" value={conv} onChange={(e) => setConv(e.target.value)} /></label>
         <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">Table prefixes<input aria-label="This app's table prefixes on a shared Supabase project, comma-separated" className="w-48 rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm" placeholder="app_, app2_" value={prefixes} onChange={(e) => setPrefixes(e.target.value)} /></label>
-        <Btn size="sm" onClick={save}>Save</Btn>
+        <Btn kind="save" size="sm" onClick={save}>Save</Btn>
       </div>
       {!i.mixSet && <p className="text-xs text-fg-muted">The mix is a guess from the stores this app is in, until you set it.</p>}
     </fieldset>
@@ -251,7 +251,7 @@ function KnownTotalForm({ current, onSave }: { current: number | null; onSave: (
   return (
     <span className="inline-flex items-center gap-1">
       <input aria-label="Your estimate of what the team pays a month, USD" className={INPUT} inputMode="decimal" placeholder="USD a month" value={v} onChange={(e) => setV(e.target.value)} />
-      <Btn size="sm" variant="ghost" onClick={() => onSave(v.trim() === '' ? null : Number(v))}>Save</Btn>
+      <Btn kind="save" size="sm" variant="ghost" onClick={() => onSave(v.trim() === '' ? null : Number(v))}>Save</Btn>
     </span>
   )
 }
@@ -282,7 +282,7 @@ function CostImporterPanel({ orgId }: { orgId: string }) {
         <ol className="list-decimal space-y-2 pl-5">
           <li>
             <span>Create a key for it. It is shown once; revoke it under MCP → Setup → Account keys.</span>{' '}
-            {!key && <Btn size="sm" variant="ghost" loading={busy} onClick={() => void mint()}>Create an importer key</Btn>}
+            {!key && <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy} onClick={() => void mint()}>Create an importer key</Btn>}
             {key && <span className="mt-1 block" data-testid="break-even-importer-key"><CodeValue value={key} /></span>}
             {error && <span className="mt-1 block text-danger" role="alert">{error}</span>}
           </li>
@@ -400,7 +400,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                             ) : <span className="text-fg-muted">—</span>}
                           </td>
                           <td className="px-2 py-1.5 text-right">
-                            <Btn size="sm" variant="ghost" aria-expanded={isOpen} aria-controls={`be-${a.projectId}`} onClick={() => setOpen(isOpen ? null : a.projectId)}>
+                            <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={isOpen} aria-controls={`be-${a.projectId}`} onClick={() => setOpen(isOpen ? null : a.projectId)}>
                               {isOpen ? 'Hide' : 'How?'}
                             </Btn>
                           </td>

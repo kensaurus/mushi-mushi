@@ -69,7 +69,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
   }
 
   return (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="destructive"
       title="Dismiss this report?"
       body="The reporter gets the message below, and it cannot be taken back."
       confirmLabel={closeLabel('Dismiss', run)}

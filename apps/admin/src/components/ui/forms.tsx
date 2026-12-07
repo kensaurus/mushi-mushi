@@ -364,8 +364,8 @@ const INTENT_KIND: Partial<Record<ActionIntent, ButtonKind>> = { fix: 'fix', tri
 /** 44 px on touch for a button with a kind. Width too: some are one icon. */
 const KIND_TOUCH = 'max-sm:min-h-11 max-sm:min-w-11 pointer-coarse:min-h-11'
 
-/** "Open →" and "← Back" already carry their arrow. */
-const hasArrow = (children: ReactNode) => /^\s*[←‹]|[→›↗]\s*$/.test(Array.isArray(children) ? children.filter((c) => typeof c === 'string').join('') : typeof children === 'string' ? children : '')
+/** "Open →", "← Back" and "History ▾" already carry their arrow. */
+const hasArrow = (children: ReactNode) => /^\s*[←‹▸▾▶]|[→›↗▴▾▲▼×]\s*$/.test(Array.isArray(children) ? children.filter((c) => typeof c === 'string').join('') : typeof children === 'string' ? children : '')
 
 export function Btn({
   variant: variantProp = 'primary',
@@ -402,7 +402,7 @@ export function Btn({
     // The cell runs the button's full height at its left edge; a words-only button gets a small seal.
     const cell = spec.cell && icon != null
     const flush = cell && strength !== 'third'
-    const trailing = !spec.cell && !leadingIcon && name === 'chevron'
+    const trailing = !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
     const mark = loading ? <BtnSpinner size={size} /> : icon
     const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
     classes = `${BTN_BASE} ${BTN_SIZES[size]} ${KIND_TOUCH} ${spec.box[strength]} ${pad} ${className}`

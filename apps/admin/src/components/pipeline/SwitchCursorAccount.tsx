@@ -152,10 +152,10 @@ export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose,
               <p data-testid="cursor-switch-offline-note">{hostname} is offline. The switch starts when it checks in again.</p>
             )}
             <div className="flex justify-end gap-1.5">
-              <Btn variant="ghost" type="button" onClick={onClose} disabled={busy}>
+              <Btn kind="quiet" variant="ghost" type="button" onClick={onClose} disabled={busy}>
                 Cancel
               </Btn>
-              <Btn variant="primary" type="submit" loading={busy} data-testid="cursor-switch-start">
+              <Btn kind="run" variant="primary" type="submit" loading={busy} data-testid="cursor-switch-start">
                 {login && OPEN.has(login.state) ? 'Start again' : 'Start the switch'}
               </Btn>
             </div>
@@ -188,14 +188,14 @@ function Progress({ status, hostname, onRestart }: { status: CursorSwitchStatus;
       {login.state === 'link_ready' && login.url && (
         <div className="space-y-2">
           <p>Open the Cursor sign-in and approve it as {maskEmail(login.account)}. The link works once and only for the next 15 minutes.</p>
-          <Btn variant="primary" href={login.url} data-testid="cursor-switch-open-link">
+          <Btn kind="open" variant="primary" href={login.url} data-testid="cursor-switch-open-link">
             Open Cursor sign-in
           </Btn>
         </div>
       )}
       {login.detail && <p className="text-fg-muted">{login.detail}</p>}
       <div className="flex justify-end">
-        <Btn size="sm" variant="ghost" onClick={onRestart} data-testid="cursor-switch-restart">
+        <Btn kind="run" size="sm" variant="ghost" onClick={onRestart} data-testid="cursor-switch-restart">
           Start again
         </Btn>
       </div>
@@ -220,7 +220,7 @@ function Result({ status, onAgain }: { status: CursorSwitchStatus; onAgain: () =
       </p>
       {login.detail && <p className="text-fg-muted">{login.detail}</p>}
       <div className="flex justify-end">
-        <Btn size="sm" variant={ok ? 'ghost' : 'primary'} onClick={onAgain} data-testid="cursor-switch-again">
+        <Btn kind="run" size="sm" variant={ok ? 'ghost' : 'primary'} onClick={onAgain} data-testid="cursor-switch-again">
           {ok ? 'Switch to another account' : 'Try again'}
         </Btn>
       </div>

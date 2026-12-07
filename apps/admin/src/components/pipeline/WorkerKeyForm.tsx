@@ -112,7 +112,7 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
             ))}
           </SelectField>
         </div>
-        <Btn size="sm" variant="primary" loading={busy} disabled={chosen.size === 0} onClick={() => void submit()} data-testid="worker-key-create">
+        <Btn kind="save" glyph="plus" size="sm" variant="primary" loading={busy} disabled={chosen.size === 0} onClick={() => void submit()} data-testid="worker-key-create">
           Create worker key
         </Btn>
       </div>

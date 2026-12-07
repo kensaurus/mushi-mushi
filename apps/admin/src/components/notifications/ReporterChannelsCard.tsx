@@ -147,7 +147,7 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
       </div>
 
       <div className="space-y-2">
-        <Btn size="sm" variant="ghost" aria-expanded={showWording} onClick={() => setShowWording((v) => !v)}>
+        <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={showWording} onClick={() => setShowWording((v) => !v)}>
           {showWording ? 'Hide message wording' : 'Change the wording of automatic messages'}
         </Btn>
         {showWording && (
@@ -168,7 +168,7 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
                 onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
               />
             ))}
-            <Btn
+            <Btn kind="save"
               size="sm"
               loading={saving === 'templates'}
               disabled={saving !== null || problems.length > 0 || !wordingChanged}

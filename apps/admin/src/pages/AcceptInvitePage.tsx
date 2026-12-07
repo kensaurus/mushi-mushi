@@ -192,7 +192,7 @@ export function AcceptInvitePage() {
               <span className="font-medium text-fg">{preview.organization?.name ?? 'this team'}</span>.
             </InlineProof>
           </ContainedBlock>
-          <Btn
+          <Btn kind="open"
             type="button"
             onClick={() => navigate(loginTo, { state: { from: location } })}
             className="mt-4 w-full"
@@ -285,7 +285,7 @@ export function AcceptInvitePage() {
           </ContainedBlock>
         ) : (
           <>
-            <Btn
+            <Btn kind="save"
               type="button"
               onClick={acceptInvite}
               disabled={accepting}

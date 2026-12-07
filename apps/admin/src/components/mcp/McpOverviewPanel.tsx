@@ -86,14 +86,14 @@ export function McpOverviewPanel({
             </li>
           ))}
         </ul>
-        <Btn type="button" size="sm" variant="ghost" onClick={onOpenExamples} className="mt-2">
+        <Btn kind="open" type="button" size="sm" variant="ghost" onClick={onOpenExamples} className="mt-2">
           See all {MCP_USE_CASES.length} examples →
         </Btn>
       </Card>
 
       <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted" data-testid="mcp-key-health">
         {keyMixShown ? null : <span>{keyHealthLine(stats)}</span>}
-        <Btn type="button" size="sm" variant="ghost" onClick={onOpenSetup}>
+        <Btn kind="open" type="button" size="sm" variant="ghost" onClick={onOpenSetup}>
           Manage keys →
         </Btn>
       </p>

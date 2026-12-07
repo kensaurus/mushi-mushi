@@ -160,10 +160,10 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
         placeholder="Why? It goes to the audit log."
         aria-label="Why (goes to the audit log)"
       />
-      <Btn size="sm" onClick={onConfirm} loading={saving} disabled={reason.trim().length < 3}>
+      <Btn kind="save" size="sm" onClick={onConfirm} loading={saving} disabled={reason.trim().length < 3}>
         {confirmLabel}
       </Btn>
-      <Btn
+      <Btn kind="quiet"
         size="sm"
         variant="ghost"
         onClick={() => {
@@ -202,7 +202,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <span className="font-semibold text-fg">Frozen:</span>
             <span className="min-w-0">{f.message}</span>
             {lifting !== f.id && (
-              <Btn size="sm" variant="ghost" onClick={() => { setLifting(f.id); setPendingMode(null); setReason('') }} data-testid="release-freeze-lift">
+              <Btn kind="save" size="sm" variant="ghost" onClick={() => { setLifting(f.id); setPendingMode(null); setReason('') }} data-testid="release-freeze-lift">
                 Lift
               </Btn>
             )}
@@ -232,7 +232,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
           {workflow ? ` · rollback redeploys with ${workflow}` : ''}
         </span>
         {!open && (
-          <Btn size="sm" variant="ghost" onClick={startEdit} data-testid="quality-gate-change">
+          <Btn kind="open" size="sm" variant="ghost" onClick={startEdit} data-testid="quality-gate-change">
             Change
           </Btn>
         )}
@@ -273,10 +273,10 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <input className={INPUT} value={wf} onChange={(e) => setWf(e.target.value)} placeholder=".github/workflows/deploy.yml" />
           </label>
           <div className="flex gap-1.5">
-            <Btn size="sm" onClick={() => void submit()} loading={saving} data-testid="quality-gate-save">
+            <Btn kind="save" size="sm" onClick={() => void submit()} loading={saving} data-testid="quality-gate-save">
               Save
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setOpen(false)}>
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Btn>
           </div>
@@ -310,7 +310,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
               aria-label="Command that serves the app locally ({port} is filled in)"
               data-testid="screens-serve-command"
             />
-            <Btn size="sm" variant="ghost" loading={saving} disabled={saving || serve.trim() === (screens.serveCommand ?? '')} onClick={() => void saveScreens({ serveCommand: serve.trim() || null }, serve.trim() ? 'Saved: fix screens are served with this command.' : 'Removed: fix screens are not scored until a command is set.')} data-testid="screens-serve-save">
+            <Btn kind="save" size="sm" variant="ghost" loading={saving} disabled={saving || serve.trim() === (screens.serveCommand ?? '')} onClick={() => void saveScreens({ serveCommand: serve.trim() || null }, serve.trim() ? 'Saved: fix screens are served with this command.' : 'Removed: fix screens are not scored until a command is set.')} data-testid="screens-serve-save">
               Save
             </Btn>
           </div>
@@ -326,7 +326,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
                   </Link>{' '}
                 </span>
               )}
-              <Btn size="sm" variant="ghost" loading={saving} disabled={saving} onClick={() => void saveScreens({ signInGrant: null }, 'Revoked: automatic captures run signed out from now on.')} data-testid="screens-signin-revoke">
+              <Btn kind="destructive" size="sm" variant="ghost" loading={saving} disabled={saving} onClick={() => void saveScreens({ signInGrant: null }, 'Revoked: automatic captures run signed out from now on.')} data-testid="screens-signin-revoke">
                 Revoke
               </Btn>
             </p>
@@ -348,17 +348,17 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
                 ))}
               </select>
               <input className={REASON} value={grantReason} onChange={(e) => setGrantReason(e.target.value)} placeholder="Why (kept in the audit log)" aria-label="Why automatic captures may sign in" />
-              <Btn size="sm" loading={saving} disabled={saving || grantReason.trim().length < 3} onClick={() => void saveScreens({ signInGrant: { days: grantDays, reason: grantReason.trim() } }, `On: automatic captures sign in with test accounts for ${grantDays} days.`)} data-testid="screens-signin-grant-save">
+              <Btn kind="save" size="sm" loading={saving} disabled={saving || grantReason.trim().length < 3} onClick={() => void saveScreens({ signInGrant: { days: grantDays, reason: grantReason.trim() } }, `On: automatic captures sign in with test accounts for ${grantDays} days.`)} data-testid="screens-signin-grant-save">
                 Turn on
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setGrantOpen(false)}>
+              <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setGrantOpen(false)}>
                 Cancel
               </Btn>
             </div>
           ) : (
             <p className="text-fg-muted">
               Automatic captures run signed out: pages behind a sign-in are Not checked.{' '}
-              <Btn size="sm" variant="ghost" onClick={() => setGrantOpen(true)} data-testid="screens-signin-open">
+              <Btn kind="save" size="sm" variant="ghost" onClick={() => setGrantOpen(true)} data-testid="screens-signin-open">
                 Let them sign in
               </Btn>
             </p>

@@ -30,7 +30,7 @@ export function GoalFirstStep({ goal, projectName, setupProgress }: Props) {
             that repo; then turn on Mushi check (Report only) and open a pull request.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <Btn size="sm" to="/connect#connect-github" data-testid="onboarding-goal-next">
+            <Btn kind="open" size="sm" to="/connect#connect-github" data-testid="onboarding-goal-next">
               Connect GitHub
             </Btn>
             <a className="text-2xs text-fg-secondary underline" href={docsUrl('/admin/fixes#mushi-check-on-every-pull-request')} target="_blank" rel="noreferrer">
@@ -46,13 +46,13 @@ export function GoalFirstStep({ goal, projectName, setupProgress }: Props) {
             with your own models, add your model key or a local model URL.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <Btn size="sm" href={docsUrl('/self-hosting/docker-compose')} data-testid="onboarding-goal-next">
+            <Btn kind="open" size="sm" href={docsUrl('/self-hosting/docker-compose')} data-testid="onboarding-goal-next">
               Open the self-hosting guide
             </Btn>
-            <Btn size="sm" variant="ghost" to="/settings?tab=byok">
+            <Btn kind="open" size="sm" variant="ghost" to="/settings?tab=byok">
               Add a model
             </Btn>
-            <Btn size="sm" variant="ghost" to="/settings">
+            <Btn kind="open" size="sm" variant="ghost" to="/settings">
               Console backend
             </Btn>
           </div>

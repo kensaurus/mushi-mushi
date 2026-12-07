@@ -221,10 +221,10 @@ export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" onClick={() => void save()} loading={saving} disabled={disabled || !dirty}>
+        <Btn kind="save" size="sm" onClick={() => void save()} loading={saving} disabled={disabled || !dirty}>
           Save rules
         </Btn>
-        <Btn size="sm" variant="ghost" onClick={() => void runTest()} loading={testing} disabled={!canEdit || testing} title="Posts one test alert, repeats it, then resolves it, a few seconds apart">
+        <Btn kind="run" size="sm" variant="ghost" onClick={() => void runTest()} loading={testing} disabled={!canEdit || testing} title="Posts one test alert, repeats it, then resolves it, a few seconds apart">
           Run a test incident
         </Btn>
         {testing && <span className="text-2xs text-fg-secondary">Watch #alerts: one message, edited in place, then resolved…</span>}

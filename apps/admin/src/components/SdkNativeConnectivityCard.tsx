@@ -318,7 +318,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                 <code className={`flex-1 min-w-0 truncate rounded ${CHIP_TONE.neutral} px-2 py-1 font-mono text-2xs`}>
                   {minted.prefix}…<span className="opacity-40">{'█'.repeat(24)}</span>
                 </code>
-                <Btn size="sm" variant="ghost" onClick={() => setShowRawKey(true)}>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setShowRawKey(true)}>
                   Reveal
                 </Btn>
               </div>
@@ -410,7 +410,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
         {/* CTAs */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {status === 'banner-disabled' ? (
-            <Btn to="/projects" size="sm" variant="primary">
+            <Btn kind="open" to="/projects" size="sm" variant="primary">
                 {meta.cta}
               </Btn>
           ) : (
@@ -422,7 +422,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               }
               side="top"
             >
-              <Btn
+              <Btn kind="send"
                 size="sm"
                 variant="primary"
                 loading={isSyncing}
@@ -450,7 +450,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
           )}
 
           {diag?.hasGithubToken && (diag?.repoUrl || fallback) && !showFallback && status !== 'banner-disabled' && (
-            <Btn
+            <Btn kind="open"
               size="sm"
               variant="ghost"
               onClick={() => setShowFallback(true)}
@@ -461,7 +461,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
         </div>
 
         {confirmSync && diag && (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="send"
             title="Write new CI secrets to GitHub?"
             body={
               'Mushi Mushi creates a new SDK key and writes it to GitHub Actions. Only after GitHub accepts it does Mushi Mushi ' +

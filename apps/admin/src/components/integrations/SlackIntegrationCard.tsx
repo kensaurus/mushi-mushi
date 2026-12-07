@@ -333,7 +333,7 @@ export function SlackIntegrationCard({
           {/* Header buttons stay for the always-available actions; when the
               status line already offers the same one, it is not repeated. */}
           {slackConfigured && connectionAction?.label !== 'Send test' && (
-            <Btn
+            <Btn kind="send"
               type="button"
               variant="ghost"
               size="sm"
@@ -344,7 +344,7 @@ export function SlackIntegrationCard({
             </Btn>
           )}
           {connectionAction?.label !== 'Add to Slack' && !installUnavailable && (
-          <Btn
+          <Btn kind="save" glyph="plus"
             type="button"
             variant={slackConfigured ? 'ghost' : 'accent'}
             size="sm"
@@ -405,25 +405,23 @@ export function SlackIntegrationCard({
                 <p className="leading-snug font-medium">Channel picker unavailable</p>
                 <p className="leading-snug text-fg-secondary">{channelLoadError}</p>
                 <div className="flex items-center gap-3 flex-wrap">
-                  <Btn
+                  <Btn kind="bring" glyph="refresh"
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={loadChannels}
-                    className="underline hover:no-underline"
                   >
                     Retry
                   </Btn>
                   {/* Scope errors are fixed by re-auth; auth/token errors too */}
                   {(channelErrorCode === 'missing_scope' ||
                     ['invalid_auth', 'not_authed', 'account_inactive', 'token_revoked'].includes(channelErrorCode ?? '')) && (
-                    <Btn
+                    <Btn kind="save" glyph="plus"
                       type="button"
                       variant="ghost"
                       size="sm"
                       onClick={() => void handleAddToSlack()}
                       disabled={!projectId || connectingSlack}
-                      className="text-accent-foreground hover:text-accent underline underline-offset-2 hover:no-underline"
                     >
                       Re-add to Slack to fix →
                     </Btn>
@@ -444,7 +442,7 @@ export function SlackIntegrationCard({
                         onChange={(e) => setManualChannelId(e.target.value)}
                       />
                     </div>
-                    <Btn
+                    <Btn kind="save"
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -474,7 +472,7 @@ export function SlackIntegrationCard({
                     ))}
                   </SelectField>
                 </div>
-                <Btn
+                <Btn kind="save"
                   type="button"
                   variant="primary"
                   size="sm"
@@ -517,7 +515,7 @@ export function SlackIntegrationCard({
               error={webhookError ?? undefined}
             />
           </div>
-          <Btn
+          <Btn kind="save"
             type="button"
             variant="ghost"
             size="sm"

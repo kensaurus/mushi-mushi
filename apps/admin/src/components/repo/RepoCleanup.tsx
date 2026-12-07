@@ -265,7 +265,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           key={b.message}
           tone="warn"
           label={b.repos.length === repoNames.length ? 'Clean-up cannot read your repositories' : `Clean-up cannot read ${b.repos.join(', ')}`}
-          action={b.needsToken ? <Btn size="sm" to={GITHUB_TOKEN_SETTINGS_PATH}>Add token</Btn> : undefined}
+          action={b.needsToken ? <Btn kind="open" size="sm" to={GITHUB_TOKEN_SETTINGS_PATH}>Add token</Btn> : undefined}
         >
           <span className="text-xs" data-testid="repo-cleanup-blocker">{b.message}</span>
         </Callout>
@@ -314,7 +314,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
                 <ActionRow key={a.id} action={a}>
                   {back.length > 0 && data.canRequest && (
                     <div>
-                      <Btn size="sm" variant="ghost" disabled={busy} onClick={() => post(`${base}/restore`, { itemIds: back.map((r) => r.id) }, () => 'Asked to restore. An owner or admin approves it before Mushi Mushi recreates the branches.', true)}>
+                      <Btn kind="send" glyph="undo" size="sm" variant="ghost" disabled={busy} onClick={() => post(`${base}/restore`, { itemIds: back.map((r) => r.id) }, () => 'Asked to restore. An owner or admin approves it before Mushi Mushi recreates the branches.', true)}>
                         Restore {countWord(back.length, 'branch', 'branches')}
                       </Btn>
                     </div>
@@ -336,17 +336,17 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
                 {data.canDecide && (
                   <div className="flex flex-wrap gap-2">
                     {a.status === 'pending_approval' && (
-                      <Btn size="sm" disabled={busy || data.migrationPending} onClick={() => post(`${base}/requests/${a.id}/approve`, { payloadSha256: a.payloadSha256 }, () => 'Approved for one hour. Run it when you are ready.')}>
+                      <Btn kind="save" size="sm" disabled={busy || data.migrationPending} onClick={() => post(`${base}/requests/${a.id}/approve`, { payloadSha256: a.payloadSha256 }, () => 'Approved for one hour. Run it when you are ready.')}>
                         Approve this list
                       </Btn>
                     )}
                     {a.status === 'approved' && (
-                      <Btn size="sm" variant="danger" disabled={busy} onClick={() => setConfirm({ action: a, kind: 'execute' })}>
+                      <Btn kind="send" size="sm" variant="danger" disabled={busy} onClick={() => setConfirm({ action: a, kind: 'execute' })}>
                         Run now
                       </Btn>
                     )}
                     {(a.status === 'pending_approval' || a.status === 'approved') && (
-                      <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm({ action: a, kind: 'reject' })}>
+                      <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm({ action: a, kind: 'reject' })}>
                         Reject
                       </Btn>
                     )}
@@ -376,7 +376,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
       )}
 
       {confirm && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind={confirm.kind === 'execute' ? 'send' : 'destructive'}
           title={confirm.kind === 'execute' ? `${actionTitle(confirm.action)} now?` : `Reject "${actionTitle(confirm.action)}"?`}
           body={confirm.kind === 'execute' ? RUN_BODY : 'The request closes and cannot be approved later. Ask again if you change your mind.'}
           details={confirm.kind === 'execute' ? <ItemList action={confirm.action} /> : undefined}
@@ -395,7 +395,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
       )}
 
       {runPick && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={runPick.action === 'delete_branches' ? `Delete ${countWord(runPick.items.length, 'branch', 'branches')} now?` : `Close ${countWord(runPick.items.length, 'pull request', 'pull requests')} now?`}
           body={RUN_BODY}
           details={
@@ -499,7 +499,7 @@ function RepoSection({ projectId, repo, epoch, onLoaded, ...card }: CardProps & 
       {q.error ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-danger">Could not read this repository: {q.errorMessage ?? q.error}</span>
-          <Btn size="sm" variant="ghost" onClick={() => asUserRetry(q.reload)}>Try again</Btn>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(q.reload)}>Try again</Btn>
         </div>
       ) : (
         <ReadingLine />
@@ -587,26 +587,26 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
               </ul>
               <ActionBar testId="repo-cleanup-bar-branches" ticked={chosenBranches.length} notice={barNotice[`${repo.repo}|delete_branches`] ?? null}>
                 {canDecide ? (
-                  <Btn size="sm" variant="danger" disabled={busy || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onRunNow(pick('delete_branches'))}>
+                  <Btn kind="destructive" size="sm" variant="danger" disabled={busy || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onRunNow(pick('delete_branches'))}>
                     Delete {branchWord(chosenBranches.length)} now
                   </Btn>
                 ) : (
-                  <Btn size="sm" disabled={busy || !canRequest || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onAsk(repo.repo, 'delete_branches', chosenBranches)}>
+                  <Btn kind="send" size="sm" disabled={busy || !canRequest || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onAsk(repo.repo, 'delete_branches', chosenBranches)}>
                     Ask to delete {branchWord(chosenBranches.length)}
                   </Btn>
                 )}
                 {canRequest && chosenBranches.length === 0 && (
-                  <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.branches.slice(0, maxItems).map((b) => b.key), true)}>
+                  <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.branches.slice(0, maxItems).map((b) => b.key), true)}>
                     Tick {repo.branches.length > maxItems ? `the first ${maxItems}` : 'all'}
                   </Btn>
                 )}
                 {canRequest && chosenBranches.length === 0 && oldBranches.length > 0 && (
-                  <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, oldBranches.slice(0, maxItems), true)}>
+                  <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, oldBranches.slice(0, maxItems), true)}>
                     {oldBranches.length > maxItems ? `Tick the first ${maxItems} closed more than ${OLD_DAYS} days ago` : `Tick all closed more than ${OLD_DAYS} days ago (${oldBranches.length})`}
                   </Btn>
                 )}
                 {chosenBranches.length > 0 && (
-                  <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, chosenBranches, false)}>
+                  <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, chosenBranches, false)}>
                     Untick all
                   </Btn>
                 )}
@@ -640,16 +640,16 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
               </ul>
               <ActionBar testId="repo-cleanup-bar-prs" ticked={chosenPrs.length} notice={barNotice[`${repo.repo}|close_prs`] ?? null}>
                 {canDecide ? (
-                  <Btn size="sm" variant="danger" disabled={busy || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onRunNow(pick('close_prs'))}>
+                  <Btn kind="destructive" size="sm" variant="danger" disabled={busy || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onRunNow(pick('close_prs'))}>
                     Close {prWord(chosenPrs.length)} now
                   </Btn>
                 ) : (
-                  <Btn size="sm" disabled={busy || !canRequest || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onAsk(repo.repo, 'close_prs', chosenPrs)}>
+                  <Btn kind="send" size="sm" disabled={busy || !canRequest || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onAsk(repo.repo, 'close_prs', chosenPrs)}>
                     Ask to close {prWord(chosenPrs.length)}
                   </Btn>
                 )}
                 {canRequest && chosenPrs.length === 0 && (
-                  <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.prs.slice(0, maxItems).map((p) => p.key), true)}>
+                  <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.prs.slice(0, maxItems).map((p) => p.key), true)}>
                     Tick {repo.prs.length > maxItems ? `the first ${maxItems}` : 'all'}
                   </Btn>
                 )}
@@ -668,7 +668,7 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
             {!repo.canChangeSetting && ' The stored GitHub token cannot change repository settings: it needs "Administration: Read and write" on this repository.'}
           </p>
           <div>
-            <Btn size="sm" variant="ghost" disabled={busy || !canRequest || !repo.canChangeSetting || repo.settingPending} onClick={() => onAsk(repo.repo, 'set_delete_branch_on_merge')}>
+            <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || !repo.canChangeSetting || repo.settingPending} onClick={() => onAsk(repo.repo, 'set_delete_branch_on_merge')}>
               {repo.settingPending ? 'Waiting for a decision' : 'Ask to turn it on'}
             </Btn>
           </div>
@@ -725,7 +725,7 @@ function RestoreCard({ items, canRequest, busy, onRestore }: {
         </ul>
         {repos.length > 1 && <p className="text-2xs text-warn">Restore branches of one repository at a time.</p>}
         <div>
-          <Btn size="sm" variant="ghost" disabled={busy || !canRequest || chosen.size === 0 || repos.length > 1} onClick={async () => { if (await onRestore([...chosen])) setChosen(new Set()) }}>
+          <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || chosen.size === 0 || repos.length > 1} onClick={async () => { if (await onRestore([...chosen])) setChosen(new Set()) }}>
             Ask to restore {chosen.size} branch{chosen.size === 1 ? '' : 'es'}
           </Btn>
         </div>

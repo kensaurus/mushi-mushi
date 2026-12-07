@@ -840,7 +840,7 @@ export function AntiGamingPage() {
         )}
         {eventRowCount > EVENT_PREVIEW_ROWS ? (
           <div className="mt-2">
-            <Btn variant="ghost" size="sm" onClick={() => setShowAllEvents((v) => !v)}>
+            <Btn kind="open" glyph="down" variant="ghost" size="sm" onClick={() => setShowAllEvents((v) => !v)}>
               {showAllEvents ? `Show first ${EVENT_PREVIEW_ROWS}` : `Show all ${eventRowCount}`}
             </Btn>
           </div>
@@ -862,7 +862,7 @@ export function AntiGamingPage() {
       )}
 
       {trustTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title="Is this your own client?"
           body={THIS_IS_ME_BODY}
           confirmLabel="This is me"
@@ -873,7 +873,7 @@ export function AntiGamingPage() {
       )}
 
       {flagTarget && (
-        <PromptDialog
+        <PromptDialog confirmKind="destructive"
           title="Flag this device?"
           body="Captured in the audit trail for compliance + future reviewers. Flagged devices stop earning rewards immediately."
           label="Reason"
@@ -960,16 +960,16 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
           </div>
           <div className="flex flex-wrap items-center gap-1 shrink-0 sm:justify-end">
             {offersThisIsMe(d) && (
-              <Btn variant="ghost" size="sm" onClick={onThisIsMe} disabled={isBusy} className="text-fg-muted hover:text-ok">
+              <Btn kind="save" variant="ghost" size="sm" onClick={onThisIsMe} disabled={isBusy}>
                 This is me
               </Btn>
             )}
             {isTrustedDevice(d) && (
-              <Btn variant="ghost" size="sm" onClick={onUntrust} disabled={isBusy} loading={isBusy} className="text-fg-muted">
+              <Btn kind="save" variant="ghost" size="sm" onClick={onUntrust} disabled={isBusy} loading={isBusy}>
                 Not mine
               </Btn>
             )}
-            <Btn
+            <Btn kind="open" glyph="down"
               variant="ghost"
               size="sm"
               onClick={onToggleExpand}
@@ -980,7 +980,7 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
               {isExpanded ? 'Hide' : 'Details'}
             </Btn>
             {d.flagged_as_suspicious ? (
-              <Btn
+              <Btn kind="save"
                 variant="ghost"
                 size="sm"
                 onClick={onUnflag}
@@ -988,12 +988,11 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
                 loading={isBusy}
                 aria-label="Unflag device"
                 leadingIcon={<IconFlagOff size={14} />}
-                className="text-fg-muted hover:text-ok"
               >
                 Unflag
               </Btn>
             ) : (
-              <Btn
+              <Btn kind="destructive" glyph="stop"
                 variant="ghost"
                 size="sm"
                 onClick={onFlag}
@@ -1001,7 +1000,6 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
                 loading={isBusy}
                 aria-label="Flag as suspicious"
                 leadingIcon={<IconFlag size={14} />}
-                className="text-fg-muted hover:text-danger"
               >
                 Flag
               </Btn>
@@ -1101,15 +1099,15 @@ function WithheldRedemptionRow({
         </p>
       </div>
       <div className="flex gap-1.5 flex-shrink-0">
-        <Btn size="sm" variant="primary" disabled={!!acting} onClick={() => setConfirming('approve')}>
+        <Btn kind="send" glyph="pay" size="sm" variant="primary" disabled={!!acting} onClick={() => setConfirming('approve')}>
           {acting === 'approve' ? '…' : 'Approve'}
         </Btn>
-        <Btn size="sm" variant="ghost" disabled={!!acting} onClick={() => setConfirming('deny')}>
+        <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={!!acting} onClick={() => setConfirming('deny')}>
           {acting === 'deny' ? '…' : 'Deny'}
         </Btn>
       </div>
       {confirming && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind={confirming === 'approve' ? 'send' : 'destructive'}
           title={confirming === 'approve' ? `Release this ${value}redemption?` : 'Deny this redemption?'}
           body={
             confirming === 'approve'

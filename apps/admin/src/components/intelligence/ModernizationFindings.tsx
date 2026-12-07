@@ -92,7 +92,7 @@ export function ModernizationFindings({
               </div>
             </div>
             <div className="flex shrink-0 gap-2">
-              <Btn
+              <Btn kind="fix"
                 size="sm"
                 variant="primary"
                 onClick={() => onDispatch(f.id)}
@@ -103,7 +103,7 @@ export function ModernizationFindings({
                 Start a fix
               </Btn>
               {f.severity === 'minor' && !f.related_report_id && (
-                <Btn
+                <Btn kind="fix"
                   size="sm"
                   variant="ghost"
                   onClick={() => onDispatch(f.id, 'minor')}
@@ -113,7 +113,7 @@ export function ModernizationFindings({
                   Bump all minor
                 </Btn>
               )}
-              <Btn size="sm" variant="cancel" onClick={() => onDismiss(f.id)}>
+              <Btn kind="quiet" size="sm" variant="cancel" onClick={() => onDismiss(f.id)}>
                 Dismiss
               </Btn>
             </div>

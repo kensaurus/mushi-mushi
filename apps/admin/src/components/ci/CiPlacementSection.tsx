@@ -340,16 +340,16 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                   : 'Preview changes nothing. A request changes nothing until an owner or admin approves it and runs it within the hour.'}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Btn size="sm" variant="ghost" onClick={() => void runPreview()} disabled={busy !== null || value === undefined || (value !== null && !value)}>
+                <Btn kind="run" size="sm" variant="ghost" onClick={() => void runPreview()} disabled={busy !== null || value === undefined || (value !== null && !value)}>
                   {busy === 'preview' ? 'Previewing…' : 'Preview'}
                 </Btn>
                 {preview && !preview.blocked && preview.payload && data.canDecide && (
-                  <Btn size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-placement-apply">
+                  <Btn kind="save" size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-placement-apply">
                     {busy === 'apply' ? 'Applying…' : 'Apply now'}
                   </Btn>
                 )}
                 {preview && !preview.blocked && preview.payload && !data.canDecide && (
-                  <Btn size="sm" onClick={() => void request()} disabled={busy !== null}>
+                  <Btn kind="send" size="sm" onClick={() => void request()} disabled={busy !== null}>
                     {busy === 'request' ? 'Asking…' : 'Ask for this change'}
                   </Btn>
                 )}
@@ -470,16 +470,16 @@ function ProfileControl({ projectId, repo, data, onChanged }: { projectId: strin
         ))}
       {data.canRequest && (
         <div className="flex flex-wrap gap-2">
-          <Btn size="sm" variant="ghost" onClick={() => void run('preview')} disabled={busy !== null || pick === null}>
+          <Btn kind="run" size="sm" variant="ghost" onClick={() => void run('preview')} disabled={busy !== null || pick === null}>
             {busy === 'preview' ? 'Previewing…' : 'Preview'}
           </Btn>
           {preview && !preview.blocked && preview.payload && data.canDecide && (
-            <Btn size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-profile-apply">
+            <Btn kind="save" size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-profile-apply">
               {busy === 'apply' ? 'Applying…' : 'Apply now'}
             </Btn>
           )}
           {preview && !preview.blocked && preview.payload && !data.canDecide && (
-            <Btn size="sm" onClick={() => void run('request')} disabled={busy !== null}>
+            <Btn kind="send" size="sm" onClick={() => void run('request')} disabled={busy !== null}>
               {busy === 'request' ? 'Asking…' : 'Ask for this change'}
             </Btn>
           )}
@@ -556,17 +556,17 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
             You approve exactly this payload (hash <span className="font-mono">{r.payload_sha256.slice(0, 12)}</span>): expected now{' '}
             {r.payload.expected.exists ? `“${r.payload.expected.value}”` : 'not set'}.
           </span>
-          <Btn size="sm" onClick={() => void act('approve')} disabled={busy}>
+          <Btn kind="save" size="sm" onClick={() => void act('approve')} disabled={busy}>
             Approve
           </Btn>
-          <Btn size="sm" variant="ghost" onClick={() => void act('reject')} disabled={busy}>
+          <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => void act('reject')} disabled={busy}>
             Reject
           </Btn>
         </div>
       )}
       {r.status === 'approved' && data.canDecide && (
         <div className="flex flex-wrap items-center gap-2">
-          <Btn size="sm" onClick={() => void act('execute')} disabled={busy}>
+          <Btn kind="send" size="sm" onClick={() => void act('execute')} disabled={busy}>
             Run it now
           </Btn>
           {left != null && <span className="text-2xs text-warn-foreground">The approval expires in {left} min.</span>}
@@ -574,7 +574,7 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
       )}
       {r.status === 'executed' && data.canRequest && !r.payload.revertOf && (
         <div>
-          <Btn size="sm" variant="ghost" onClick={() => void act('revert')} disabled={busy}>
+          <Btn kind="send" size="sm" variant="ghost" onClick={() => void act('revert')} disabled={busy}>
             Ask to revert
           </Btn>
         </div>

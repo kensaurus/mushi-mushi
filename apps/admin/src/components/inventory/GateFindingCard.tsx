@@ -40,7 +40,7 @@ export function GateFindingCard({
           ) : null}
         </span>
         {f.file_path && onOpenFile && (
-          <Btn
+          <Btn kind="open"
             size="sm"
             variant="ghost"
             type="button"

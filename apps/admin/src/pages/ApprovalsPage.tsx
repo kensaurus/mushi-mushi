@@ -103,7 +103,7 @@ export function ApprovalsPage() {
 
       {!showAll && (
         <div>
-          <Btn
+          <Btn kind="open"
             size="sm"
             variant="ghost"
             onClick={() =>
@@ -188,10 +188,10 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
                 onChange={(e) => setReason(e.target.value)}
               />
             </div>
-            <Btn size="sm" variant="success" loading={busy === 'approve'} disabled={busy != null} onClick={() => void decide('approve')}>
+            <Btn kind="save" size="sm" variant="success" loading={busy === 'approve'} disabled={busy != null} onClick={() => void decide('approve')}>
               Approve
             </Btn>
-            <Btn size="sm" variant="ghost" loading={busy === 'decline'} disabled={busy != null} onClick={() => void decide('decline')}>
+            <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" loading={busy === 'decline'} disabled={busy != null} onClick={() => void decide('decline')}>
               Decline
             </Btn>
           </div>

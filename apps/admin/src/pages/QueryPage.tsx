@@ -470,7 +470,7 @@ export function QueryPage() {
             ]}
           />
           {queryMode === 'raw' && (
-            <Btn
+            <Btn kind="open" glyph="down"
               variant="ghost"
               size="sm"
               onClick={() => setSchemaOpen((o) => !o)}
@@ -515,7 +515,7 @@ export function QueryPage() {
                   className="flex-1 min-w-0 bg-surface-raised border border-edge-subtle rounded-sm px-3 py-2.5 text-sm text-fg placeholder:text-fg-faint hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 disabled:cursor-not-allowed motion-safe:transition-opacity resize-y"
                   aria-label="Question composer"
                 />
-                <Btn
+                <Btn kind="run"
                   onClick={() => handleSubmit()}
                   disabled={loading || !question.trim()}
                   loading={loading}
@@ -562,7 +562,7 @@ export function QueryPage() {
                   className="flex-1 min-w-0 bg-surface-raised border border-edge-subtle rounded-sm px-3 py-2.5 text-sm text-fg font-mono placeholder:text-fg-faint hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 disabled:cursor-not-allowed motion-safe:transition-opacity resize-y"
                   aria-label="Raw SQL composer"
                 />
-                <Btn
+                <Btn kind="run"
                   onClick={() => handleSubmit()}
                   disabled={loading || !rawSql.trim()}
                   loading={loading}
@@ -661,7 +661,7 @@ export function QueryPage() {
                           </Tooltip>
                         )}
                         {run.result && (
-                          <Btn variant="ghost" size="sm" onClick={() => handleSubmit(run.question, run.mode)} disabled={loading}>
+                          <Btn kind="run" variant="ghost" size="sm" onClick={() => handleSubmit(run.question, run.mode)} disabled={loading}>
                             Rerun
                           </Btn>
                         )}
@@ -860,7 +860,7 @@ export function QueryPage() {
       )}
 
       {pendingDeleteHistory && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Remove this query from history?"
           body={
             pendingDeleteHistory.is_saved

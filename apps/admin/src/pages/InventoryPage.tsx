@@ -479,10 +479,10 @@ export function InventoryPage() {
           ]}
           action={
             <span className="flex flex-wrap items-center gap-2" data-dav-anchor="inventory:act">
-              <Btn size="sm" variant="primary" onClick={() => void runGates()}>
+              <Btn kind="run" size="sm" variant="primary" onClick={() => void runGates()}>
                 Check every action
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => void reconcile()}>
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => void reconcile()}>
                 Crawl the app
               </Btn>
             </span>
@@ -533,7 +533,7 @@ export function InventoryPage() {
           {unattachedFindings > 0 && (
             <p className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
               {unattachedFindings} open code finding{unattachedFindings === 1 ? ' is' : 's are'} not tied to an action on this map.
-              <Btn size="sm" variant="ghost" onClick={() => setTab('gates')}>
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => setTab('gates')}>
                 Show code checks
               </Btn>
             </p>
@@ -595,7 +595,7 @@ export function InventoryPage() {
                     ))}
                   </div>
                   {!showAllFindings && g.findings.length > 40 && (
-                    <Btn type="button" size="sm" variant="ghost" onClick={() => setShowAllFindings(true)}>
+                    <Btn kind="open" glyph="down" type="button" size="sm" variant="ghost" onClick={() => setShowAllFindings(true)}>
                       Show {g.findings.length - 40} more
                     </Btn>
                   )}
@@ -647,7 +647,7 @@ export function InventoryPage() {
                 disabled Save with no reason said nothing (2026-11-18). */}
             {yamlDraft && (
               <div className="flex gap-2">
-                <Btn type="button" size="sm" onClick={() => ingestYaml(yamlDraft)}>
+                <Btn kind="save" type="button" size="sm" onClick={() => ingestYaml(yamlDraft)}>
                   Save this map file
                 </Btn>
               </div>

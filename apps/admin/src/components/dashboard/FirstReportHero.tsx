@@ -92,7 +92,7 @@ export function FirstReportHero({ projectId, projectName, onReportSent }: Props)
             </p>
           </ContainedBlock>
           <div className="flex items-center gap-2 mt-2.5 flex-wrap">
-            <Btn
+            <Btn kind="send"
               size="sm"
               variant={status === 'pass' ? 'ghost' : 'primary'}
               onClick={send}

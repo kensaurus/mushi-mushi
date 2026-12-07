@@ -318,7 +318,7 @@ export function ExploreChatPanel({
             <span className="font-semibold">Threads</span> · No past chats yet.
           </span>
           {turns.length > 0 && (
-            <Btn size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
+            <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
               New
             </Btn>
           )}
@@ -328,7 +328,7 @@ export function ExploreChatPanel({
           header={
             <div className="flex items-center justify-between gap-2">
               <span className="text-2xs text-fg-secondary font-semibold">Threads</span>
-              <Btn size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
+              <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
                 New
               </Btn>
             </div>
@@ -490,14 +490,14 @@ export function ExploreChatPanel({
                 }
               }}
             />
-            <Btn type="submit" size="sm" variant="primary" loading={loading} disabled={!input.trim()}>
+            <Btn kind="run" type="submit" size="sm" variant="primary" loading={loading} disabled={!input.trim()}>
               Ask
             </Btn>
           </form>
         </ChatComposer>
       </div>
       {confirmDeleteId ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Delete this chat thread?"
           body="The questions and answers in it are removed. This cannot be undone."
           confirmLabel="Delete thread"

@@ -95,7 +95,7 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
             <span className="text-fg-faint">{g.project_ids.length}</span>
           </button>
         ))}
-        <Btn size="sm" variant="ghost" onClick={() => setManaging((v) => !v)} aria-expanded={managing}>
+        <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setManaging((v) => !v)} aria-expanded={managing}>
           {managing ? 'Done' : groups.length ? 'Manage groups' : 'Group your apps'}
         </Btn>
       </div>
@@ -118,7 +118,7 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
               maxLength={60}
               className="min-w-0 flex-1 rounded-md border border-edge-subtle bg-surface px-2 py-1 text-xs"
             />
-            <Btn size="sm" type="submit" disabled={busy || !newName.trim()}>Add group</Btn>
+            <Btn kind="save" glyph="plus" size="sm" type="submit" disabled={busy || !newName.trim()}>Add group</Btn>
           </form>
 
           {current ? (
@@ -141,16 +141,16 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
                       autoFocus
                       className="min-w-0 flex-1 rounded-md border border-edge-subtle bg-surface px-2 py-1 text-xs"
                     />
-                    <Btn size="sm" type="submit" disabled={busy}>Save</Btn>
-                    <Btn size="sm" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Btn>
+                    <Btn kind="save" size="sm" type="submit" disabled={busy}>Save</Btn>
+                    <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Btn>
                   </form>
                 ) : (
                   <p className="text-xs font-medium text-fg">Apps in “{current.name}”</p>
                 )}
                 {renaming === null && (
                   <span className="flex gap-1">
-                    <Btn size="sm" variant="ghost" onClick={() => setRenaming(current.name)} aria-label={`Rename ${current.name}`}><IconPencil /></Btn>
-                    <Btn size="sm" variant="ghost" onClick={() => setDeleting(current)} aria-label={`Delete ${current.name}`}><IconTrash /></Btn>
+                    <Btn kind="save" glyph="none" size="sm" variant="ghost" onClick={() => setRenaming(current.name)} aria-label={`Rename ${current.name}`}><IconPencil /></Btn>
+                    <Btn kind="destructive" glyph="none" size="sm" variant="ghost" onClick={() => setDeleting(current)} aria-label={`Delete ${current.name}`}><IconTrash /></Btn>
                   </span>
                 )}
               </div>
@@ -177,7 +177,7 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
         </Card>
       )}
       {deleting && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Delete "${deleting.name}"?`}
           body="The apps stay; only the group goes."
           confirmLabel="Delete group"
