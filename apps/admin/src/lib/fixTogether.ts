@@ -93,7 +93,7 @@ export function cloudChoiceLabel(agent: string | null | undefined): string {
 }
 
 /** Who fixes them, in plain words. Null when the server did not say (an older server). @internal Exported for tests. */
-export function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane' | 'agent'>): string | null {
+function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane' | 'agent'>): string | null {
   if (r.via === 'worker') return r.lane ? `your worker lane ${r.lane.name}` : null
   return cloudAgentLabel(r.agent)
 }

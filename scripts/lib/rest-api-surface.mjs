@@ -31,9 +31,9 @@ export const HOSTED_API_BASE = 'https://dxptnwrhwsqckaftyymj.supabase.co/functio
  * (jwtAuth, requireAuth, docsTokenOrJwt), the service role and the CLI's device
  * token are not part of the external surface.
  */
-export const EXTERNAL_AUTH = new Set(['apiKeyAuth', 'adminOrApiKey', 'jwtOrApiKey', 'requireAuthOrApiKey', 'public', 'unknown'])
+const EXTERNAL_AUTH = new Set(['apiKeyAuth', 'adminOrApiKey', 'jwtOrApiKey', 'requireAuthOrApiKey', 'public', 'unknown'])
 
-export const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete']
+const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete']
 
 /** The curated contract, exactly as GET /openapi.json serves it, with the hosted server URL. */
 export async function loadContractSpec() {
@@ -63,7 +63,7 @@ export function openApiPath(honoPath) {
 }
 
 /** Route files each split function imports (directly or through another route file). */
-export function edgeFunctionsByFile() {
+function edgeFunctionsByFile() {
   const routeImports = (source) =>
     [...source.matchAll(/from '\.\/([a-z0-9-]+)\.ts'/g)].map((m) => `${m[1]}.ts`)
   const importsOf = new Map()
