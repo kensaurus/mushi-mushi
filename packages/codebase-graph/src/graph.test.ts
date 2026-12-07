@@ -191,8 +191,9 @@ describe('import scanning', () => {
 
   it('stays linear on input that made the old pattern backtrack', () => {
     // The old pattern took 3.8 s on 3,000 tabs and grew quadratically, so on
-    // 50,000 it would run for many minutes. A linear scan takes milliseconds;
-    // the 3 s ceiling leaves a slow CI runner plenty of room.
+    // 50,000 it would run for many minutes. A linear scan takes milliseconds.
+    // A loaded runner spent 3.3 s on one input (2026-12-07); 10 s still
+    // fails that quadratic case and leaves the runner room.
     const hostile = [
       `import	${'	'.repeat(50_000)}`,
       `import	!${'	'.repeat(50_000)}`,
@@ -205,7 +206,7 @@ describe('import scanning', () => {
       const started = performance.now()
       scanImportSpecifiers(src)
       fingerprintFile({ id: 'h', file_path: 'h.ts', symbol_name: null, content_preview: src } as IndexedFileRow)
-      expect(performance.now() - started).toBeLessThan(3_000)
+      expect(performance.now() - started).toBeLessThan(10_000)
     }
   }, 60_000)
 })
