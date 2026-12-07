@@ -11,7 +11,7 @@ import { screenSection } from './screens'
 
 export type ScreenSort = 'worst' | 'name' | 'area'
 export type ScreenLayout = 'tiles' | 'list'
-export type ScreenGroupId = 'needsWork' | 'ok' | 'good' | 'launch' | 'unreached' | 'unscored'
+export type ScreenGroupId = 'needsWork' | 'ok' | 'good' | 'same' | 'launch' | 'unreached' | 'unscored'
 export type GroupTone = 'danger' | 'warn' | 'ok' | 'neutral'
 
 export interface OverviewScreen {
@@ -23,12 +23,13 @@ export interface OverviewScreen {
   budgetLeft?: boolean
 }
 
-const ORDER: ScreenGroupId[] = ['needsWork', 'ok', 'good', 'launch', 'unreached', 'unscored']
+const ORDER: ScreenGroupId[] = ['needsWork', 'ok', 'good', 'same', 'launch', 'unreached', 'unscored']
 
 const LABEL: Record<ScreenGroupId, string> = {
   needsWork: 'Needs work',
   ok: 'OK with problems',
   good: 'Good',
+  same: 'Same as another screen',
   launch: 'Looks like the launch screen',
   unreached: "Didn't reach",
   unscored: 'Not scored',
@@ -38,6 +39,7 @@ const LABEL: Record<ScreenGroupId, string> = {
 export function screenGroupId(s: OverviewScreen): ScreenGroupId {
   if (s.notReached != null) return 'unreached'
   if (s.looksLikeHome) return 'launch'
+  if (s.row?.sameAs) return 'same'
   if (!s.row) return 'unscored'
   if (s.row.overall <= 4) return 'needsWork'
   if (s.row.overall <= 6) return 'ok'
@@ -54,7 +56,13 @@ export function groupTone(worst: number | null): GroupTone {
 
 /** Unscored groups start closed so the tall tiles do not fill the page. */
 export function groupCollapsed(id: ScreenGroupId): boolean {
-  return id === 'launch' || id === 'unreached' || id === 'unscored'
+  return id === 'same' || id === 'launch' || id === 'unreached' || id === 'unscored'
+}
+
+/** A duplicate is shown, never scored again: its number does not rank or colour a group. */
+function countedScore(s: OverviewScreen): number | null {
+  if (!s.row || s.row.sameAs) return null
+  return s.row.overall
 }
 
 function byLabel(a: { label: string; key: string }, b: { label: string; key: string }): number {
@@ -67,8 +75,8 @@ export function sortScreens<T extends OverviewScreen>(items: readonly T[], sort:
   if (sort === 'name') return out.sort(byLabel)
   if (sort === 'area') return out.sort((a, b) => screenSection(a.key).localeCompare(screenSection(b.key)) || byLabel(a, b))
   return out.sort((a, b) => {
-    const as = a.row?.overall
-    const bs = b.row?.overall
+    const as = countedScore(a)
+    const bs = countedScore(b)
     if (as == null && bs == null) return byLabel(a, b)
     if (as == null) return 1
     if (bs == null) return -1
@@ -93,7 +101,10 @@ export function overviewGroups<T extends OverviewScreen>(screens: readonly T[], 
   }
   return ORDER.filter((id) => (buckets.get(id)?.length ?? 0) > 0).map((id) => {
     const items = sortScreens(buckets.get(id) ?? [], sort)
-    const scores = items.flatMap((s) => (typeof s.row?.overall === 'number' ? [s.row.overall] : []))
+    const scores = items.flatMap((s) => {
+      const n = countedScore(s)
+      return n == null ? [] : [n]
+    })
     const worst = scores.length ? Math.min(...scores) : null
     const count = items.length
     return { id, label: id === 'unscored' ? `Not scored (${count})` : LABEL[id], count, tone: groupTone(worst), collapsed: groupCollapsed(id), items }

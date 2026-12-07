@@ -236,8 +236,9 @@ export function ScreensFindingActions({
         onReason={setReason}
         onNote={setNote}
         onSave={() => void save('not_a_problem')}
+        error={asking ? error : null}
       />
-      {error ? (
+      {error && !asking ? (
         <p className={`text-xs text-danger ${compact ? 'basis-full' : ''}`} role="alert">
           {error}
         </p>

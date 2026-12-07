@@ -18,6 +18,7 @@ export function FindingWhyDrawer({
   onReason,
   onNote,
   onSave,
+  error = null,
 }: {
   open: boolean
   onClose: () => void
@@ -28,6 +29,8 @@ export function FindingWhyDrawer({
   onReason: (reason: NotAProblemReason) => void
   onNote: (note: string) => void
   onSave: () => void
+  /** A failed save, shown in this drawer while the form is open. */
+  error?: string | null
 }) {
   return (
     <Drawer open={open} onClose={onClose} title="Why is it not a problem?" width="sm">
@@ -60,6 +63,11 @@ export function FindingWhyDrawer({
           </Btn>
           <span className="text-xs text-fg-muted">The same problem on later checks stays marked and is not counted.</span>
         </div>
+        {error ? (
+          <p className="text-sm text-danger" role="alert">
+            {error}
+          </p>
+        ) : null}
       </div>
     </Drawer>
   )

@@ -36,8 +36,10 @@ export function ScreensGrid<T extends OverviewScreen>({
   const [layout, setLayout] = useState<ScreenLayout>('tiles')
   const [filter, setFilter] = useState<string | null>(null)
   const [opened, setOpened] = useState<Record<string, boolean>>({})
-  const groups = overviewGroups(screens, sort).filter((g) => filter == null || g.id === filter)
   const chips = overviewGroups(screens, sort)
+  // Scoring the last screen of a filtered group removes the chip. Drop the filter or the grid stays empty.
+  if (filter && !chips.some((g) => g.id === filter)) setFilter(null)
+  const groups = chips.filter((g) => filter == null || g.id === filter)
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">

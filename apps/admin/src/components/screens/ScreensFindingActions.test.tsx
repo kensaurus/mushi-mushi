@@ -86,6 +86,14 @@ describe('a finding’s verdict', () => {
     expect(onChanged).toHaveBeenCalled()
   })
 
+  it('shows a rejected save in the reason form', async () => {
+    mocks.apiFetchMutate.mockResolvedValue({ ok: false, error: { message: 'The verdict was not saved.' } })
+    mount(cause())
+    await act(async () => byTest('finding-not-a-problem').click())
+    await act(async () => byTest('finding-save-not-a-problem').click())
+    expect(byTest('finding-why').textContent).toContain('The verdict was not saved.')
+  })
+
   it('"Make it a bug" files this one cause, chosen by a person', async () => {
     mocks.apiFetchMutate.mockResolvedValue({ ok: true, data: { filed: [{ reportId: 'r1' }], updated: [], skipped: [] } })
     const onChanged = mount(cause())
