@@ -67,10 +67,14 @@ describe('accessibleProjectIds in one call', () => {
     await expect(access.accessibleProjectIds(db as never, USER, { strict: true })).rejects.toThrow(/project_members/)
   })
 
-  it('a member removed between two calls is gone on the second one', async () => {
+  // MB-089: a read may keep the answer for 30 s on this worker; a write never does
+  // (accessible-projects-cache.test.ts covers the window). A changing request reads afresh.
+  it('a member removed between two calls is gone on the next changing request at once', async () => {
+    const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
     const db = seeded()
     expect(await access.accessibleProjectIds(db as never, USER)).toContain(P_ORG)
     db.tables.organization_members = []
-    expect(await access.accessibleProjectIds(db as never, USER)).not.toContain(P_ORG)
+    const onWrite = await runForRequestMethod('POST', () => access.accessibleProjectIds(db as never, USER))
+    expect(onWrite).not.toContain(P_ORG)
   })
 })

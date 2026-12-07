@@ -15,7 +15,8 @@ import { createTtlCache } from './ttl-cache.ts'
 import { mfaDenial } from './mfa-policy.ts'
 import { requestBucketDenial } from './request-bucket-gate.ts'
 import { noteRevokedKeyUse } from './revoked-key.ts'
-import { runForRequestMethod } from './request-write-scope.ts'
+import { isWriteMethod, runForRequestMethod } from './request-write-scope.ts'
+import { forgetAccessibleProjects } from './accessible-projects-cache.ts'
 
 export interface ProjectContext {
   projectId: string
@@ -1006,8 +1007,15 @@ export async function jwtAuth(c: Context, next: Next) {
     recordOrgMemberActivity({ db, orgId: activeOrgId, userId: user.id })
   }
 
-  // A changing request checks project access afresh (request-write-scope.ts).
-  await runForRequestMethod(c.req.method, () => next())
+  // A changing request checks project access afresh (request-write-scope.ts). A console
+  // write can add or remove projects and members, so this worker forgets the access answers
+  // it kept for reads (accessible-projects-cache.ts); other workers follow within 30 s.
+  if (!isWriteMethod(c.req.method)) return next()
+  try {
+    await runForRequestMethod(c.req.method, () => next())
+  } finally {
+    forgetAccessibleProjects()
+  }
 }
 
 /**
