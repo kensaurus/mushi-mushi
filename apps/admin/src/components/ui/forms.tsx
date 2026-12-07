@@ -352,7 +352,7 @@ export function IntentDot({ intent }: { intent: ActionIntent }) {
   if (intent !== 'fix' && intent !== 'triage') return null
   const spec = BUTTON_KINDS[intent]
   return (
-    <span aria-hidden="true" className={`grid size-4.5 shrink-0 place-items-center rounded-sm ${spec.cellOn.rest}`} data-intent={intent}>
+    <span aria-hidden="true" className={`grid size-4.5 shrink-0 place-items-center rounded-full ${spec.cellOn.rest}`} data-intent={intent}>
       <ButtonGlyphIcon name={spec.glyph} size={12} />
     </span>
   )
@@ -384,6 +384,10 @@ export function Btn({
 }: BtnProps) {
   const variant = intent ? ACTION_INTENT_VARIANT[intent] : variantProp
   const kind = kindProp ?? (intent ? INTENT_KIND[intent] : undefined)
+  // A link inside a sentence ("Sign up") keeps its accent ink and takes no chevron (lead, 2026-12-05).
+  const sentenceLink = kind === 'open' && variant === 'linkAccent'
+  // On every Btn, kind or not: a test asks for "the one main button" by this, not by a colour class.
+  const strength = strengthOf(variant)
   const isDisabled = disabled || loading
 
   let classes = `${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`
@@ -393,13 +397,14 @@ export function Btn({
       {children}
     </>
   )
-  if (kind) {
+  if (kind && !sentenceLink) {
     const spec = BUTTON_KINDS[kind]
-    const strength = strengthOf(variant)
     const name = glyph ?? spec.glyph
     const px = size === 'md' ? 14 : 12
     const icon = leadingIcon || (name === 'none' ? null : <ButtonGlyphIcon name={name} size={px} />)
-    // The cell runs the button's full height at its left edge; a words-only button gets a small seal.
+    // A tinted button's cell runs its full height at the left edge. A filled button's cell is inset, so
+    // the button keeps its outline on a white page. A words-only button gets a round seal: a square one
+    // with a check looked like a ticked checkbox.
     const cell = spec.cell && icon != null
     const flush = cell && strength !== 'third'
     const trailing = !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
@@ -411,7 +416,7 @@ export function Btn({
         {cell ? (
           <span
             aria-hidden="true"
-            className={`grid place-items-center overflow-hidden ${flush ? `absolute inset-y-0 left-0 ${size === 'md' ? 'w-7.5' : 'w-6'}` : 'size-4.5 shrink-0 rounded-sm'} ${strength === 'main' ? spec.cellOn.main : spec.cellOn.rest}`}
+            className={`grid place-items-center overflow-hidden ${!flush ? 'size-4.5 shrink-0 rounded-full' : strength === 'main' ? `absolute inset-y-1 left-1 rounded-sm ${size === 'md' ? 'w-7' : 'w-5.5'}` : `absolute inset-y-0 left-0 ${size === 'md' ? 'w-7.5' : 'w-6'}`} ${strength === 'main' ? spec.cellOn.main : spec.cellOn.rest}`}
           >
             <span data-button-glyph="" className="grid place-items-center">{mark}</span>
           </span>
@@ -431,6 +436,7 @@ export function Btn({
     return (
       <a
         data-button-kind={kind}
+        data-button-strength={strength}
         {...(anchorRest as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
         href={href}
         target="_blank"
@@ -447,6 +453,7 @@ export function Btn({
     return (
       <Link
         data-button-kind={kind}
+        data-button-strength={strength}
         {...(anchorRest as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
         to={to}
         className={classes}
@@ -456,7 +463,7 @@ export function Btn({
     )
   }
   return (
-    <button className={classes} disabled={isDisabled} aria-busy={loading || undefined} data-button-kind={kind} {...rest}>
+    <button className={classes} disabled={isDisabled} aria-busy={loading || undefined} data-button-kind={kind} data-button-strength={strength} {...rest}>
       {content}
     </button>
   )

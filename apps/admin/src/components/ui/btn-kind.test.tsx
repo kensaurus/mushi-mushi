@@ -28,9 +28,16 @@ function clear() {
   root = host = null
 }
 afterEach(clear)
-const cell = (b: HTMLElement) => b.querySelector('span[class*="inset-y-0"]')
+const cell = (b: HTMLElement) => b.querySelector('span[class*="inset-y-"]')
 
 describe('Btn kind', () => {
+  it('a words-only save is round, so its check never reads as a ticked box, and a sentence link keeps its accent', () => {
+    expect(show(<Btn kind="save" variant="link">Sign in with SSO</Btn>).querySelector('button > span')!.className).toContain('rounded-full')
+    const link = show(<Btn kind="open" variant="linkAccent">Sign up</Btn>).querySelector('button')!
+    expect(link.className).toContain('text-accent-foreground')
+    expect(link.querySelector('svg')).toBeNull()
+  })
+
   it('gives every kind that does something a cell, and only those', () => {
     for (const kind of Object.keys(BUTTON_KINDS) as ButtonKind[]) {
       const b = show(<Btn kind={kind} variant="ghost">Go</Btn>).querySelector('button')!

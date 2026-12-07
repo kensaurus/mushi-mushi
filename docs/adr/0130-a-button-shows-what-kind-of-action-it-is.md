@@ -40,7 +40,9 @@ changes a customer's code, one can cost money and two change nothing.
    | `quiet` | the way out: Cancel, Close, Not now | none | none |
 
 2. **A solid cell means it does something.** The icon sits in a solid block on the button's left edge,
-   like a ruled table cell. `open` and `quiet` have no cell and no fill at any strength: the main link
+   like a ruled table cell. On a filled button the
+   block is inset, so the button keeps its outline on a white page. A words-only button has a round seal:
+   a square one with a check looked like a ticked checkbox. `open` and `quiet` have no cell and no fill at any strength: the main link
    of a section is a 2 px outline. So acting and opening differ with no colour at all.
 3. **A dashed edge means it removes something.** Fix and Delete are both red; the edge and the icon
    tell them apart.

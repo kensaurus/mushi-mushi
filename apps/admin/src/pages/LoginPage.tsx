@@ -682,7 +682,7 @@ export function LoginPage() {
                   Forgot your password?
                 </Btn>
                 {track !== 'tester' && (
-                  <Btn kind="save"
+                  <Btn kind="save" glyph="key"
                     type="button"
                     variant="link"
                     size="sm"
