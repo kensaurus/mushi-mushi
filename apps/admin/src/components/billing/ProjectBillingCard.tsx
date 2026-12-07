@@ -9,6 +9,7 @@ import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { ConfigHelp } from '../ConfigHelp'
 import { ResponsiveTable } from '../ResponsiveTable'
 import { PlanBenefitsList } from './PlanBenefitsList'
+import { POPULAR_PLAN_ID } from './PlanComparisonTable'
 import { BillingPredictabilityControls } from './BillingPredictabilityControls'
 import { BillingUsageBar } from './BillingUsageBar'
 import { usePageData } from '../../lib/usePageData'
@@ -339,7 +340,7 @@ function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: Pla
                   ) : null}
                 </div>
               </ContainedBlock>
-              <Btn kind="send" variant="ghost" glyph="pay"
+              <Btn kind="send" variant={p.id === POPULAR_PLAN_ID && !isCurrent ? 'primary' : 'ghost'} glyph="pay"
                 size="sm"
                 className="mt-2 w-full"
                 onClick={() => onPick(p.id, billingInterval)}

@@ -163,8 +163,8 @@ const HIGHLIGHT: Record<string, string> = {
   enterprise: 'ring-2 ring-warn/40',
 }
 
-/** The tier the table and the public pricing page recommend (Builder). */
-const POPULAR_PLAN_ID = 'indie'
+/** The tier the table and the public pricing page recommend (Builder): the one filled plan button. */
+export const POPULAR_PLAN_ID = 'indie'
 
 /** @internal Exported for tests only. Header price: Enterprise is sales-led but still shows where it starts. */
 export function planPriceLabel(p: Pick<PlanCatalogEntry, 'id' | 'monthly_price_usd' | 'is_self_serve'>): string {
@@ -360,7 +360,7 @@ export function PlanComparisonTable({
                 )
               })()}
               {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
-                <Btn kind="send" variant="ghost" glyph="pay"
+                <Btn kind="send" variant={isPopular ? 'primary' : 'ghost'} glyph="pay"
                   size="sm"
                   className="mt-2 w-full"
                   onClick={() => onSelectPlan(p.id)}

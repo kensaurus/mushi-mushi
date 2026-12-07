@@ -58,6 +58,14 @@ describe('PlanComparisonTable', () => {
     expect(text.indexOf('Apps')).toBeLessThan(text.indexOf('Diagnoses / month'))
   })
 
+  it('fills only the recommended plan (ADR 0130)', () => {
+    const filled = () => [...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
+    render({ onSelectPlan: vi.fn() })
+    expect(filled()).toEqual(['Start Builder'])
+    render({ onSelectPlan: vi.fn(), currentPlanId: 'indie' })
+    expect(filled()).toEqual([])
+  })
+
   it('marks Builder as most popular and shows where Enterprise starts', () => {
     const text = render()
     expect(text.indexOf('Most popular')).toBeGreaterThan(text.indexOf('Builder'))
