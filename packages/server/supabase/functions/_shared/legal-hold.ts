@@ -30,6 +30,15 @@ export async function legalHoldFor(db: Db, projectId: string): Promise<LegalHold
   return { held: true, reason: row.legal_hold_reason ?? null };
 }
 
+/** A hold's review date (YYYY-MM-DD) is between today and 6 months from today, UTC. The database checks the same. */
+export function holdReviewDateOk(value: unknown, now = new Date()): boolean {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) return false;
+  const [y, m, d] = [now.getUTCFullYear(), now.getUTCMonth() + 6, now.getUTCDate()];
+  // The last day of a shorter month, as Postgres counts it (31 August + 6 months = 28 February).
+  const latest = new Date(Date.UTC(y, m, Math.min(d, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())));
+  return value >= now.toISOString().slice(0, 10) && value <= latest.toISOString().slice(0, 10);
+}
+
 /** Ids of an organization's apps on legal hold; null when the holds cannot be read. */
 export async function heldProjectsOfOrg(db: Db, organizationId: string): Promise<string[] | null> {
   const { data: projects, error } = await db.from('projects').select('id').eq('organization_id', organizationId);

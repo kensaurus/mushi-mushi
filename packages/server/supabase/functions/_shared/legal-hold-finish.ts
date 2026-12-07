@@ -36,8 +36,8 @@ type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('legal-hold-finish')
 
 const FINISH_AFTER_DAYS = 7
-/** Erasures per run; the rest follow the next day. */
-const MAX_PER_RUN = 50
+/** Erasures per run, kept small for the database; the rest follow the next day. */
+const MAX_PER_RUN = 10
 const DAY_MS = 86_400_000
 const SYSTEM_ACTOR = '00000000-0000-0000-0000-000000000000'
 const NOTICE = 'compliance.dsar.hold_ended_notice' as const
@@ -49,6 +49,7 @@ interface WaitingRow {
   source: 'console' | 'app_backend' | 'person'
   erase_identity: boolean
   hold_waiting_since: string
+  erase_after: string | null
 }
 
 interface ProjectRow {
@@ -108,7 +109,10 @@ export async function finishWaitingErasures(db: Db, now: Date, deps: HoldFinishD
     const scope = isWide(row) && project.organization_id
       ? [...projects.values()].filter((p) => p.organization_id === project.organization_id).map((p) => p.id)
       : [project.id]
-    if (scope.some((id) => policies.get(id)?.legal_hold)) continue
+    if (scope.some((id) => policies.get(id)?.legal_hold)) {
+      if (row.erase_after) await showRunDate(db, [row], null)
+      continue
+    }
     const ends = scope.map((id) => policies.get(id)?.legal_hold_ended_at).filter((t): t is string => !!t)
     // With no recorded end after it began to wait, the wait itself is the start.
     const heldUntil = new Date(Math.max(...[...ends, row.hold_waiting_since].map((t) => new Date(t).getTime()))).toISOString()
@@ -134,6 +138,7 @@ export async function finishWaitingErasures(db: Db, now: Date, deps: HoldFinishD
           projectId: project.id, actorId: SYSTEM_ACTOR, actorType: 'system', email: 'retention-sweep@mushi-mushi',
           action: NOTICE, resourceType: 'data_subject_requests', metadata: { held_until: heldUntil, waiting: rows.length, channel },
         })
+        await showRunDate(db, rows, new Date(now.getTime() + FINISH_AFTER_DAYS * DAY_MS).toISOString())
         stats.notices++
       } catch (err) {
         stats.failed++
@@ -155,6 +160,11 @@ export async function finishWaitingErasures(db: Db, now: Date, deps: HoldFinishD
     }
   }
   return stats
+}
+
+/** The date the Compliance page shows. The notice in the audit log decides, not this column. */
+async function showRunDate(db: Db, rows: WaitingRow[], at: string | null): Promise<void> {
+  must(await db.from('data_subject_requests').update({ erase_after: at }).in('id', rows.map((r) => r.id)), 'run date')
 }
 
 /** True when the request is completed. Anything else leaves it waiting for the next run. */
@@ -226,7 +236,7 @@ export function holdFinishDeps(db: Db): HoldFinishDeps {
   return {
     deleteObject: deleteStoredObject,
     tellOwner: async (project, count, finishOn) => {
-      // An install with no email: the console's lift-hold dialog has said what happens next.
+      // An install with no email: the Compliance page shows the waiting erasures and their date.
       if (!emailProviderConfigured()) return 'console'
       const to = await ownerEmail(db, project)
       if (!to) throw new Error('no owner email')

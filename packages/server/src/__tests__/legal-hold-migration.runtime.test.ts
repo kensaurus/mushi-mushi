@@ -73,6 +73,41 @@ describe('hold rules', () => {
   })
 })
 
+describe('extending a hold', () => {
+  const P = `project_id = '${HELD}'`
+  const row = () => one<{ set_at: string; ended: string | null; review: string; held: boolean }>(
+    `select legal_hold_set_at::text as set_at, legal_hold_ended_at::text as ended, legal_hold_review_at::text as review, legal_hold as held from public.project_retention_policies where ${P}`)
+  // Moves the start and the review date into the past, as time would.
+  const age = (set: string, review: string) => db.exec(`alter table public.project_retention_policies disable trigger user;
+    update public.project_retention_policies set legal_hold_set_at = now() - interval '${set}', legal_hold_review_at = ${review} where ${P};
+    alter table public.project_retention_policies enable trigger user`)
+  // What the API sends: an upsert of the changed columns only.
+  const extend = (date: string) => err(`insert into public.project_retention_policies (project_id, legal_hold_review_at) values ('${HELD}', ${date})
+    on conflict (project_id) do update set legal_hold_review_at = excluded.legal_hold_review_at`)
+
+  it('works at month 5 and again after the date has passed, and the hold never ends', async () => {
+    await age('5 months', inMonths(1))
+    const start = (await row()).set_at
+    expect(await extend(inMonths(6))).toBeNull()
+    expect(await row()).toMatchObject({ set_at: start, ended: null, held: true })
+    await age('12 months', "current_date - 20")
+    const later = (await row()).set_at
+    expect(await extend(inMonths(3))).toBeNull()
+    expect(await row()).toMatchObject({ set_at: later, ended: null, held: true })
+  })
+
+  it('refuses a date over 6 months out, in the past, or none', async () => {
+    for (const d of [`${inMonths(6)} + 1`, 'current_date - 1', 'null']) expect(await extend(d), d).toMatch(/LEGAL_HOLD_REVIEW/)
+  })
+
+  it('another edit on an overdue hold works', async () => {
+    await age('8 months', 'current_date - 60')
+    const before = await row()
+    expect(await err(`update public.project_retention_policies set updated_at = now() where ${P}`)).toBeNull()
+    expect(await row()).toEqual(before)
+  })
+})
+
 describe('erasure under a hold', () => {
   it('erase_subject refuses on a held app and runs on a free one', async () => {
     expect(await err(`select public.erase_subject('${HELD}', 'u1', false)`)).toMatch(/LEGAL_HOLD/)

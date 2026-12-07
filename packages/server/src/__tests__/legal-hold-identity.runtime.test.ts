@@ -211,6 +211,7 @@ describe('finishing erasures that waited for a hold', () => {
     expect(await run(0)).toMatchObject({ waiting: 1, notices: 0, finished: 0 })
     await lift(A)
     expect(await run(0)).toMatchObject({ notices: 1, finished: 0 })
+    expect(await rows("select erase_after > now() + interval '6 days' as shown from public.data_subject_requests")).toEqual([{ shown: true }])
     expect(await run(6)).toMatchObject({ notices: 0, finished: 0 })
     expect(files.size).toBe(2)
     expect(await run(7)).toMatchObject({ notices: 0, finished: 1, failed: 0 })
@@ -236,6 +237,7 @@ describe('finishing erasures that waited for a hold', () => {
     await run(0)
     await hold(A)
     expect(await run(8)).toMatchObject({ finished: 0 })
+    expect(await rows('select erase_after from public.data_subject_requests')).toEqual([{ erase_after: null }])
     await lift(A)
     expect(await run(8)).toMatchObject({ notices: 1, finished: 0 })
     expect(files.size).toBe(2)
@@ -261,6 +263,29 @@ describe('finishing erasures that waited for a hold', () => {
     expect(files.size).toBe(2)
     await filesMatchRows()
     expect(await statuses()).toEqual(['completed', 'completed'])
+  })
+
+  it('runs at most 10 a day', async () => {
+    for (let i = 0; i < 12; i++) await wait(A, 'app_backend')
+    await pg.exec("update public.data_subject_requests set hold_waiting_since = '2026-12-01T00:00:00Z'")
+    await run(0)
+    expect(await run(7)).toMatchObject({ waiting: 12, finished: 10 })
+    expect(await run(8)).toMatchObject({ waiting: 2, finished: 2 })
+  }, 30_000)
+
+  it('a hold placed during the run stops an erasure that has not started', async () => {
+    await wait(A, 'app_backend')
+    await run(0)
+    const stop = client() as unknown as { from: (t: string) => unknown }
+    let holds = 0
+    const from = stop.from
+    stop.from = (t) => {
+      // The batch read is the first look at the holds; the second is the one right before the erasure.
+      if (t === 'project_retention_policies' && ++holds === 2) void hold(A)
+      return from(t)
+    }
+    expect(await finishWaitingErasures(stop as never, inDays(8), { ...deps, tellOwner } as never)).toMatchObject({ finished: 0, failed: 0 })
+    expect(files.size).toBe(2)
   })
 
   it('a file that cannot be deleted leaves the request waiting', async () => {

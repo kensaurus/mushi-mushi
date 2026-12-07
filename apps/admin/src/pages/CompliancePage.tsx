@@ -13,6 +13,7 @@ import { UpgradePrompt } from '../components/billing/UpgradePrompt'
 import {
   Card,
   Btn,
+  Callout,
   EmptyState,
   Input,
   SelectField,
@@ -77,6 +78,8 @@ interface Dsar {
   subject_id: string | null
   status: 'pending' | 'in_progress' | 'completed' | 'rejected' | 'waiting_legal_hold'
   fulfilled_at: string | null
+  /** When a waiting erasure runs, once its hold has ended. */
+  erase_after?: string | null
   rejection_reason: string | null
   evidence_url: string | null
   notes: string | null
@@ -316,7 +319,7 @@ export function CompliancePage() {
     next: number
   } | null>(null)
   const [liftHoldTarget, setLiftHoldTarget] = useState<RetentionPolicy | null>(null)
-  const [placeHoldTarget, setPlaceHoldTarget] = useState<{ projectId: string; name: string; seed?: Partial<RetentionPolicy> } | null>(null)
+  const [placeHoldTarget, setPlaceHoldTarget] = useState<{ projectId: string; name: string; seed?: Partial<RetentionPolicy>; extend?: boolean } | null>(null)
   const [holdReplyFor, setHoldReplyFor] = useState<Dsar | null>(null)
   const [eraseDespiteHold, setEraseDespiteHold] = useState<{ dsar: Dsar; typed: string } | null>(null)
   const [newPolicyTarget, setNewPolicyTarget] = useState<ResidencyProject | null>(null)
@@ -527,6 +530,13 @@ export function CompliancePage() {
     [openDsars],
   )
   const legalHoldPolicies = useMemo(() => policies.filter((p) => p.legal_hold), [policies])
+  // Waiting erasures with a run date: their hold has ended. An app put back on hold shows none.
+  const scheduledErasures = useMemo(() => {
+    const held = new Set(legalHoldPolicies.map((p) => p.project_id))
+    return dsars
+      .filter((d) => d.status === 'waiting_legal_hold' && d.erase_after && !held.has(d.project_id))
+      .sort((a, b) => a.erase_after!.localeCompare(b.erase_after!))
+  }, [dsars, legalHoldPolicies])
   const latestEvidenceTs = latestEvidenceByControl.reduce<string | null>(
     (acc, e) => (!acc || e.generated_at > acc ? e.generated_at : acc),
     null,
@@ -768,6 +778,25 @@ export function CompliancePage() {
             ),
           },
           {
+            priority: POSTURE_PRIORITY.status,
+            show: scheduledErasures.length > 0,
+            children: (
+              <Callout
+                tone="warn"
+                label={`${scheduledErasures.length} waiting ${scheduledErasures.length === 1 ? 'erasure runs' : 'erasures run'} from ${consoleDate(scheduledErasures[0]?.erase_after ?? '')}`}
+                action={
+                  <Btn size="sm" variant="ghost" onClick={() => setActiveTab('dsars')}>
+                    See data requests
+                  </Btn>
+                }
+                data-testid="scheduled-erasures"
+              >
+                The legal hold they waited for has ended. If you still have to keep this data, place the app on legal
+                hold again before that day. An erasure cannot be undone.
+              </Callout>
+            ),
+          },
+          {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             children: (
               <ComplianceSnapshotStrip
@@ -1001,6 +1030,21 @@ export function CompliancePage() {
                               Legal hold
                             </SignalChip>
                           )}
+                          {p.legal_hold && (
+                            <Btn
+                              size="sm"
+                              variant="ghost"
+                              disabled={policyBusy || p.can_manage === false}
+                              title={p.can_manage === false ? OWNER_ADMIN_ONLY : undefined}
+                              onClick={() => setPlaceHoldTarget({ projectId: p.project_id, name: projectNameById.get(p.project_id) ?? 'this app', extend: true })}
+                            >
+                              {!p.legal_hold_review_at
+                                ? 'Set review date'
+                                : p.legal_hold_review_at < new Date().toISOString().slice(0, 10)
+                                  ? `Review overdue since ${p.legal_hold_review_at}`
+                                  : `Review on ${p.legal_hold_review_at}`}
+                            </Btn>
+                          )}
                           <Btn
                             size="sm"
                             variant={p.legal_hold ? 'danger' : 'ghost'}
@@ -1229,6 +1273,9 @@ export function CompliancePage() {
                               >
                                 {d.status === 'waiting_legal_hold' ? 'waiting: legal hold' : d.status.replace('_', ' ')}
                               </Badge>
+                              {scheduledErasures.includes(d) && (
+                                <span className="mt-0.5 block text-2xs text-warn">runs from {consoleDate(d.erase_after!)}</span>
+                              )}
                             </td>
                             <td className="opacity-70">{consoleDate(d.created_at, { time: true })}</td>
                             <td className={ageClass}>
@@ -1411,11 +1458,14 @@ export function CompliancePage() {
         <PlaceHoldDialog
           projectName={placeHoldTarget.name}
           busy={policyBusy}
+          extend={placeHoldTarget.extend}
           onConfirm={async ({ reason, reviewAt }) => {
             const ok = await updatePolicy(
               placeHoldTarget.projectId,
-              { ...placeHoldTarget.seed, legal_hold: true, legal_hold_reason: reason, legal_hold_review_at: reviewAt },
-              `${placeHoldTarget.name} is on legal hold`,
+              placeHoldTarget.extend
+                ? { legal_hold_review_at: reviewAt }
+                : { ...placeHoldTarget.seed, legal_hold: true, legal_hold_reason: reason, legal_hold_review_at: reviewAt },
+              placeHoldTarget.extend ? 'Review date saved. The hold stays on.' : `${placeHoldTarget.name} is on legal hold`,
             )
             if (ok) setPlaceHoldTarget(null)
           }}

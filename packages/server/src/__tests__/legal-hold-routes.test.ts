@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { holdReviewDateOk } from '../../supabase/functions/_shared/legal-hold.ts'
 
 const read = (f: string) => readFileSync(resolve(__dirname, '../../supabase/functions', f), 'utf8')
 
@@ -35,7 +36,11 @@ describe('legal hold in the routes', () => {
     const src = read('api/routes/admin-ops.ts')
     const route = src.slice(src.indexOf("app.put('/v1/admin/compliance/retention/:projectId'"))
     expect(route).toMatch(/'legal_hold_review_at',/)
-    expect(route).toMatch(/limit\.setUTCMonth\(limit\.getUTCMonth\(\) \+ 6\)/)
+    expect(route.match(/holdReviewDateOk\(/g)).toHaveLength(2)
+    expect(route.indexOf("code: 'NOT_ON_HOLD'")).toBeLessThan(route.indexOf('requireAudit('))
+    const now = new Date('2026-08-31T10:00:00Z')
+    for (const ok of ['2026-08-31', '2027-02-28']) expect(holdReviewDateOk(ok, now), ok).toBe(true)
+    for (const bad of ['2026-08-30', '2027-03-01', '', null, '2026-13-01']) expect(holdReviewDateOk(bad, now), String(bad)).toBe(false)
     expect(route.indexOf("Say why this app is on legal hold.")).toBeLessThan(route.indexOf('requireAudit('))
   })
 })

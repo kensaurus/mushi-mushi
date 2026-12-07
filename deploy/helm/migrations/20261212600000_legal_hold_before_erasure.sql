@@ -2,9 +2,11 @@
 --
 -- A legal hold wins over an erasure, never silently (legal review L1, 2026-12-07).
 --
---   1. A hold needs a reason and a review date at most 6 months after it is
---      set; when it ends, the end time is kept (finishing waiting erasures
---      7 days later reads it).
+--   1. A hold needs a reason and a review date between today and 6 months
+--      from today, checked when the hold starts and when the date changes.
+--      So a hold is extended without lifting it, and an overdue date never
+--      blocks another edit. When a hold ends, the end time is kept (finishing
+--      waiting erasures 7 days later reads it).
 --   2. erase_subject and erase_end_user refuse while a hold covers the data,
 --      raising LEGAL_HOLD. The API checks first, before any file is deleted;
 --      this is the second check, inside the transaction that deletes rows.
@@ -22,9 +24,12 @@
 --   6. Erasing the organization-wide identity while ANOTHER app is on hold:
 --      this app's data goes, the identity stays, and the result says so.
 --
--- Known limit: the row lock in erase_subject holds back a change to an existing
+-- Known limit 1: the row lock in erase_subject holds back a change to an existing
 -- policy row. An app with no policy row yet has nothing to lock, so a first
 -- hold created in that same moment does not wait.
+-- Known limit 2: files are deleted before the rows. A hold placed on the same
+-- app while its files are being deleted keeps the rows, but the files already
+-- deleted are gone.
 --
 -- Rollback (in this order):
 --   drop trigger projects_refuse_delete_on_legal_hold on public.projects;
@@ -49,18 +54,36 @@ returns trigger
 language plpgsql
 set search_path to 'public'
 as $$
+declare
+  v_starts       boolean;
+  v_check_reason boolean;
+  v_check_review boolean;
 begin
   if new.legal_hold then
-    if coalesce(btrim(new.legal_hold_reason), '') = '' then
+    v_starts := tg_op = 'INSERT';
+    if not v_starts then
+      v_starts := not coalesce(old.legal_hold, false);
+    end if;
+    if v_starts then
+      new.legal_hold_set_at := now();
+    else
+      new.legal_hold_set_at := old.legal_hold_set_at;
+    end if;
+    new.legal_hold_ended_at := null;
+    v_check_reason := v_starts;
+    v_check_review := v_starts;
+    if not v_starts then
+      v_check_reason := new.legal_hold_reason is distinct from old.legal_hold_reason;
+      v_check_review := new.legal_hold_review_at is distinct from old.legal_hold_review_at;
+    end if;
+    if v_check_reason and coalesce(btrim(new.legal_hold_reason), '') = '' then
       raise exception 'LEGAL_HOLD_REASON: a legal hold needs a reason' using errcode = '23514';
     end if;
-    if tg_op = 'INSERT' or not coalesce(old.legal_hold, false) then
-      new.legal_hold_set_at := now();
-      new.legal_hold_ended_at := null;
-    end if;
-    if new.legal_hold_review_at is null
-       or new.legal_hold_review_at > (coalesce(new.legal_hold_set_at, now()) + interval '6 months')::date then
-      raise exception 'LEGAL_HOLD_REVIEW: a legal hold needs a review date within 6 months' using errcode = '23514';
+    if v_check_review and (
+         new.legal_hold_review_at is null
+         or new.legal_hold_review_at < current_date
+         or new.legal_hold_review_at > (current_date + interval '6 months')::date) then
+      raise exception 'LEGAL_HOLD_REVIEW: the review date must be between today and 6 months from today' using errcode = '23514';
     end if;
   elsif tg_op = 'UPDATE' and coalesce(old.legal_hold, false) then
     new.legal_hold_ended_at := now();
@@ -223,6 +246,8 @@ create trigger projects_refuse_delete_on_legal_hold
 alter table public.data_subject_requests alter column subject_email drop not null;
 alter table public.data_subject_requests
   add column if not exists hold_waiting_since timestamptz,
+  -- When a waiting erasure runs, once its hold has ended. Shown on the Compliance page.
+  add column if not exists erase_after timestamptz,
   add column if not exists erase_identity boolean not null default false,
   add column if not exists source text not null default 'console';
 alter table public.data_subject_requests drop constraint if exists data_subject_requests_status_check;
