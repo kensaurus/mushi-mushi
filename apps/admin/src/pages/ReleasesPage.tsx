@@ -760,7 +760,7 @@ export function ReleasesPage() {
         </Btn>
         {/* One Draft action per view: the empty snapshot's own button on the lists, none on the draft form itself. */}
         {activeTab !== 'draft' && !(emptyFirstStep && releasesListTab(activeTab)) && (
-          <Btn kind="save" glyph="edit" size="sm" variant="primary" className="whitespace-nowrap" onClick={() => setActiveTab('draft')}>
+          <Btn kind="open" glyph="none" size="sm" variant="primary" className="whitespace-nowrap" onClick={() => setActiveTab('draft')}>
             + Draft
           </Btn>
         )}

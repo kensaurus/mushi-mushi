@@ -156,7 +156,7 @@ export function ProjectsListPanel({
         title="No apps yet"
         description="Open the New app tab to add your first app — you'll get an API key for the SDK or REST endpoint."
         action={
-          <Btn kind="save" glyph="plus" size="sm" onClick={() => onGoToCreateTab()}>
+          <Btn kind="open" glyph="none" size="sm" onClick={() => onGoToCreateTab()}>
             New app
           </Btn>
         }

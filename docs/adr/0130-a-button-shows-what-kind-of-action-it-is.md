@@ -48,6 +48,7 @@ changes a customer's code, one can cost money and two change nothing.
    tell them apart.
 4. **The kind follows the handler, not the label.** "Fix webhooks" that switches a tab is `open`.
    "Not a code bug" tells the reporter, so it is `send`.
+   A button that opens the confirm or the form for its own action takes that action's kind.
 5. **Cancel is not red.** It was a red tint; red means a failure, its fix, or a removal.
 6. **New hues come from what status leaves free.** Severity, run status, info and selection keep
    theirs. Plum, teal and cyan are at least 0.12 (OKLab) from all of them, and are for buttons only.
