@@ -21,6 +21,7 @@ import {
   closeComment,
   decideFix,
   gateQueue,
+  leaveToPerson,
   MAX_PR_ATTEMPTS_PER_REPORT,
   ownCi,
   pickKeeper,
@@ -271,6 +272,7 @@ export async function runAutoDecide(
         const q = await deps.quality(db, a, token, ref, headSha, (pr as { title?: string | null }).title ?? null)
         decision = gateQueue(decision, q.row, q.gateOn)
       }
+      decision = leaveToPerson(decision, a.agent)
       line(decision)
       if (opts.dryRun) continue
 

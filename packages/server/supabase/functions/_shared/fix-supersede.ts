@@ -15,6 +15,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { OUTSIDE_FIX_AGENT } from './auto-decide.ts'
 import { closePullRequest } from './fix-close.ts'
 import { finalizeFixClosedUnmerged } from './fix-merge.ts'
 import { commentOnPullRequest } from './github-pr.ts'
@@ -54,7 +55,8 @@ export async function loadReportFixPrs(db: Db, projectId: string, reportId: stri
   // fix never reuses it nor closes it. Its children carry combined_into; its
   // lead is the attempt they point at.
   const rows = (data ?? []) as unknown as Array<ReportFixPrFullRow & { combined_into?: string | null }>
-  const own = rows.filter((r) => !r.combined_into)
+  // A person's own pull request (adopted as a fix) is never pushed to nor closed by another fix.
+  const own = rows.filter((r) => !r.combined_into && r.agent !== OUTSIDE_FIX_AGENT)
   if (own.length === 0) return []
   const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('combined_into').in('combined_into', own.map((r) => r.id))
   if (kidsErr) {

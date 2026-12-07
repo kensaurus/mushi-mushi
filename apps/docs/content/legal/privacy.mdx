@@ -8,14 +8,11 @@ import { Callout } from 'nextra/components'
 # Privacy Policy
 
 <Callout type="warning">
-  **Draft, not yet reviewed by a lawyer.** This page is a complete plain-English
-  description of how Mushi Mushi handles personal data as of 2026-11-29. Treat
-  it as a description of current practice, not a finished legal document.
-  Operator details are set; a lawyer's review is pending.
+  **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 </Callout>
 
-**Effective date:** 2026-12-06 · **Version:** 10. Version 10 adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
+**Effective date:** 2026-12-07 · **Version:** 11. Version 11 adds one sentence to section 8: erasing someone's data in Mushi Mushi does not erase text already sent to a service on your own account, such as your own Cursor account. It points to the new Data Processing Addendum (section 4) and says that AI agents help us run the service and what they may read (section 5). It corrects three statements: a fix never runs on Mushi Mushi's own Cursor account (section 5); an account is closed by email, not from Settings (sections 7 and 8); and fine-tune export files stay in our storage until you ask or your account is closed (section 7). There is no new sub-processor. Version 10, 2026-12-06, adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
 
 This policy covers **Mushi Mushi Cloud** (the hosted service at
 `kensaur.us/mushi-mushi`), the **admin console**, the **docs site**, the
@@ -106,8 +103,9 @@ End-user report data, fix and repo data, and any voice transcript belong to the
   uses only the sub-processors in section 5 and emails notice at least 30 days
   before adding or replacing one, so the owner can object; assists the owner with data-subject requests through the DSAR
   tracking in the console; deletes or returns the data at the end of the
-  contract; and makes the SOC 2 readiness evidence available on request. Owners
-  who need a signed DPA on their own paper can email us.
+  contract; and makes the SOC 2 readiness evidence available on request. The full
+  terms are in the [Data Processing Addendum](/legal/dpa), which is part of the
+  Terms and needs no signature. A countersigned copy is available by email.
 
 End users of a project owner's app should contact **that owner** first. If you
 cannot reach them, email us and we will forward the request.
@@ -126,10 +124,12 @@ cannot reach them, email us and we will forward the request.
 | **GitHub** | OAuth sign-in profile; repo metadata, code index and draft PRs when you connect a repository | US | Access is scoped to the repos you pick and revocable in GitHub settings |
 | **Stripe** | Billing name, email, card details (Stripe holds the card, we never see the full number), invoices | US | Paid plans only |
 | **Firecrawl** | Public URLs you point Mushi Mushi at (for example your own site) when running inventory, QA-coverage or story-mapping crawls; queries you run on the Research page; and, only if a project turns on **Search the web for known fixes**: the error message of a report with IDs, URLs and long numbers removed (plus the runtime name, such as `node`), searched in Firecrawl's developer index (GitHub issues, pull requests, READMEs, docs) and on GitHub and Stack Overflow after classification or when someone presses **Search again**, and, for a fix dispatch with little code context, that same error message. Firecrawl never receives a report's summary or description | US | Only pages you ask us to crawl. The known-fix search is off by default and set per project (Settings → Web tools). Mushi Mushi asks Firecrawl not to cache the pages it reads (`storeInCache: false`); a project whose Firecrawl plan has zero data retention can turn it on in Settings → Web tools, and Firecrawl then keeps nothing |
-| **Cloud coding agents**: Cursor (and the model it runs, such as xAI's Grok), GitHub Copilot coding agent | The report you hand to the agent and the repository it works in | US | Only when you send a fix to a coding agent. On your own Cursor key or GitHub installation, the agent runs under your contract with that vendor and its retention follows your account's settings there. If you send a fix to Cursor without a Cursor key of your own and Mushi Mushi has one set up, it runs on Mushi Mushi's Cursor account |
+| **Cloud coding agents**: Cursor (and the model it runs, such as xAI's Grok), GitHub Copilot coding agent | The report you hand to the agent and the repository it works in | US | Only when you send a fix to a coding agent. On your own Cursor key or GitHub installation, the agent runs under your contract with that vendor and its retention follows your account's settings there. Mushi Mushi never runs your fix on its own Cursor account |
 | **Tremendous** | Gift-card delivery for Bounties testers: email, amount, and KYC data past the threshold | US | Bounties only |
 
 **Services you connect yourself.** When you connect your own account, the data goes there under your contract with that service, not as our sub-processor: your own AI keys (above), cloud coding agents on your own key, Slack, Linear and other integrations, and [your own storage bucket](/security/byo-storage) for screenshots (S3, Google Cloud Storage, Cloudflare R2 or MinIO). Local model shadow runs are off by default. If an app's owner or admin turns them on, the prompt of that app's quick check or classification (built from the report) goes to your own Mushi worker, for apps it has a lane for, and to the model server you run beside it, and the local model's answer comes back to us to be compared, never used. Reports from security sources, and reports rated critical or high, are never sent.
+
+**AI agents that help us run Mushi Mushi.** We use AI coding agents (Anthropic's Claude Code) to build and operate the service, under the responsibility of a named person. From 2026-12-07, our working rule is that they may receive counts, settings, and system logs with project, report and user IDs, and that they do not open the content of your users' reports. We have not yet confirmed that the terms of the account they run on are data processing terms; the [sub-processor page](/legal/subprocessors#exceptions) lists this as an exception. This is a rule we follow, not a technical block.
 
 **Our own notices (Mushi Mushi is the controller).**
 
@@ -147,7 +147,9 @@ Mushi Mushi is operated from **Japan**, and production data is stored in **Tokyo
   same way.
 - **Switzerland → Japan:** Switzerland does not list Japan as adequate, so these
   transfers rely on the EU **Standard Contractual Clauses** with the Swiss changes.
-- **Japan → US sub-processors:** each US sub-processor is bound by a contract (its
+- **Japan → US sub-processors:** except where the
+  [sub-processor page](/legal/subprocessors#exceptions) states an exception, each US
+  sub-processor is bound by a contract (its
   data-processing terms, with Standard Contractual Clauses) that protects the data
   as Japanese law and the EU-Japan rules require. Sentry and GitHub are also
   certified under the **EU-US Data Privacy Framework**, and Resend's certification
@@ -167,6 +169,7 @@ Dedicated US and EU clusters are planned, not live. See
 | End-user reports and everything attached to them | The retention window of your plan: **Free 30 days · Builder 90 days · Studio 180 days · Enterprise as agreed**, or a shorter per-project policy you set in **Compliance → Data retention**. On the Free plan, a project's first report is kept up to 90 days after it was filed, so a new project is not empty; after that it is deleted like the others | A daily `retention-sweep` job hard-deletes rows past the window. A report's session replay is deleted with the report, here and when a project is deleted or a person's data is erased. Legal-hold rows are skipped |
 | Model-call records and fix-progress events | 400 days, unless you set a shorter window or a legal hold applies | Daily `retention-sweep`. The audit log is not trimmed by this window |
 | Voice-inbox transcripts not attached to a report | 30 days | Daily `retention-sweep` |
+| Fine-tune export files, only if an owner or admin starts a fine-tune | Until you ask us to delete them, or your account is closed | By hand. When the job ends, we also ask OpenAI to delete its copy |
 | Product usage events (Mushi Mushi's own console analytics) | **730 days (2 years)** | Nightly `prune_product_events` job, using the 730-day retention set on Mushi Mushi's own analytics project |
 | Docs-site analytics | 730 days (2 years) | Same table and job as above |
 | SDK key check-ins (first and last seen per key and kind of place) | While the key exists | Deleted with the key or the project (database cascade) |
@@ -174,7 +177,7 @@ Dedicated US and EU clusters are planned, not live. See
 | Docs-site page-view count | Kept as daily counts; they hold no personal data | The `landing_page_views_daily` table. The salted daily hash used against flooding sits in the rate-limit table, apart from the counts |
 | Analytics events your app sends with `Mushi.track()` | 90 days by default, or the per-project override (1–3650 days) | Same nightly job |
 | Console error telemetry | 90 days | Sentry retention |
-| Account data | Until you delete your account; then gone from our database backups within 7 days, and from our host's backups and logs within 365 days | Delete from **Settings**, or email us |
+| Account data | Until you delete your account; then gone from our database backups within 7 days, and from our host's backups and logs within 365 days | Email us from the address on the account; we close it within 5 business days. Testers can delete their tester data themselves in their tester settings; the sign-in stays |
 | Billing records and tester payout records | As long as Japanese and US tax law requires (currently up to 7 years) | Stripe / Tremendous exports |
 | Support and security email | 2 years | Mailbox |
 | Database backups | Daily, kept 7 days. Point-in-time recovery is not enabled. Files in Storage (screenshots, replays) are not in these backups. Supabase, our host, may keep backups and system logs for up to 365 days after deletion under its data-processing terms | Supabase |
@@ -187,8 +190,8 @@ data, **object** to processing based on legitimate interests, and **withdraw
 consent** (the docs consent bar can be reset by clearing site data). You can
 also complain to your local supervisory authority.
 
-- **Console accounts:** most of this is self-service in **Settings**. For a
-  full export or deletion, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com)
+- **Console accounts:** you can correct your details in **Settings**. For a
+  full export, or to delete your account, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com)
   from the address on the account.
 - **Project owners handling requests from their end users:** the console
   has a DSAR tracker (**Compliance → DSARs**) that records each request and
@@ -206,6 +209,8 @@ also complain to your local supervisory authority.
     within 15 minutes. Traces of batch jobs that cover many reports at once are
     not tied to one person and are not deleted per person; they follow
     Langfuse's own retention. Backups roll off on the schedule in section 7.
+    Text already sent to an AI provider or coding agent on your own account is
+    not erased by Mushi Mushi; delete it there.
 - **End users of someone else's app:** contact the app's owner. If you cannot,
   email us with the app name and we will route the request.
 
@@ -234,7 +239,8 @@ business operator under the APPI (個人情報の保護に関する法律).
   Section 2 (施行規則第16条第1号). We re-check this every year (施行規則第18条第1項),
   and on request we tell you how (施行規則第18条第3項). Firecrawl is not yet under
   such a contract, so it receives only public pages and error messages with
-  identifiers removed. The US has no comprehensive federal privacy law; see the
+  identifiers removed. We have not yet confirmed it for the account our AI agents
+  run on (section 5), so they do not open the content of your users' reports. The US has no comprehensive federal privacy law; see the
   Personal Information Protection Commission's country information.
 - **Retained personal data (保有個人データ):** you may request disclosure,
   correction, addition, deletion, suspension of use, or suspension of
@@ -301,5 +307,5 @@ after the effective date means the new version applies.
 - **Address:** 〒150-0043　東京都渋谷区道玄坂1丁目10番8号　渋谷道玄坂東急ビル2F-C, Japan
 - **Email:** [kensaurus@gmail.com](mailto:kensaurus@gmail.com), subject `[mushi-privacy]`
 
-Related: [Terms of Service](/legal/terms) · [特定商取引法に基づく表記](/legal/tokushoho) · [Security summary](/security) ·
+Related: [Terms of Service](/legal/terms) · [Data Processing Addendum](/legal/dpa) · [特定商取引法に基づく表記](/legal/tokushoho) · [Security summary](/security) ·
 [Data residency](/security/data-residency) · [SOC 2 readiness](/security/soc2)

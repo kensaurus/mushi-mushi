@@ -42,7 +42,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
-  { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 7 },
+  // 2026-12-07 (r14): + POST …/ux-scorecard/:runId/pictures, the Screens page hashing older pictures.
+  { file: 'ux-scorecard', register: 'registerUxScorecardRoutes', count: 8 },
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
   // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
   { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },

@@ -3,7 +3,11 @@
  * fix (outside-fix-pr.ts, user-walk J1 2026-12-06): once, only from the same repository, only for a
  * report of that repository with no fix running, and only in the outside_fix_pr_adopt ring.
  */
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The flag is ownerOnly: the app in these tests is the owner's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
+
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 type Mod = typeof import('../../supabase/functions/_shared/outside-fix-pr.ts')

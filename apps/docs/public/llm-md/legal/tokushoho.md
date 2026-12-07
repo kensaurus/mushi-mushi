@@ -9,7 +9,8 @@ description: Mushi Mushi Cloud の特定商取引法に基づく表記。販売�
 
 # 特定商取引法に基づく表記
 
-> **最終更新:** 2026年11月11日
+> **最終更新:** 2026年12月8日
+> 2026年12月7日に一次資料と照合しました。弁護士による確認は受けていません。
 > 特定商取引法第11条（通信販売についての広告）および第12条の6（定期購入に関する表示）に基づき、Mushi Mushi Cloud（ホスト型サービス、管理画面、ホスト型 MCP サーバー）について以下のとおり表示します。
 
 ---
@@ -35,6 +36,6 @@ description: Mushi Mushi Cloud の特定商取引法に基づく表記。販売�
 
 > お問い合わせは kensaurus@gmail.com までご連絡いただけますと、最も早く対応いたします。
 >
-> 本表記は特定商取引法に基づく一般的な表示であり、実際の運用にあたっては有資格の専門家による確認をおすすめします。
+> Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.
 
 関連ページ: [利用規約（英語）](/legal/terms) · [プライバシーポリシー（英語）](/legal/privacy) · [料金（英語）](/pricing) · [Mushi Mushi とは（日本語）](/ja)

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Where Mushi Mushi plugs in (storyboard for ../plug-in.gif)</title>
+<style>
+  @font-face { font-family: Inter; src: url(../../../apps/admin/src/assets/fonts/inter-latin.woff2); font-weight: 100 900 }
+  * { box-sizing: border-box; margin: 0 }
+  html { background: linear-gradient(transparent, transparent) }
+  body { width: 900px; height: 560px; overflow: hidden; background: #f8f4ed; border: 3px solid #cfc5b4; border-radius: 22px; color: #0e0d0b; font: 650 34px/1.05 Inter; letter-spacing: -.025em; position: relative }
+  .box { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 16px; background: #fff; border: 3px solid #cfc5b4; padding: 0 10px }
+  .box span { display: block; overflow: hidden }
+  .src { left: 22px; width: 220px; height: 92px }
+  .opt { border-style: dashed; color: #5d574e }
+  #mushi { left: 316px; top: 168px; width: 250px; height: 210px; background: #e03c2c; border-color: #b82d1f; color: #fff; font-size: 40px; flex-direction: column; gap: 10px }
+  #mushi small { font: 600 26px/1.1 Inter; opacity: .92 }
+  .out { left: 640px; width: 238px; height: 104px }
+  #rel { background: #e8f2ea; border-color: #2c7a4b }
+  svg#wires { position: absolute; inset: 0 }
+  .wire { fill: none; stroke: #cfc5b4; stroke-width: 6 }
+  .wire.on { stroke: #e03c2c }
+  .dot { fill: #e03c2c }
+  .tag { position: absolute; font: 600 22px/1 Inter; color: #6b655b; left: 22px; width: 220px; text-align: center }
+</style>
+<body>
+<svg id="wires" width="900" height="560">
+  <path class="wire" id="w0" d="M242 86 C 290 86, 280 230, 316 230"/>
+  <path class="wire" id="w1" d="M242 273 L 316 273"/>
+  <path class="wire" id="w2" d="M242 460 C 290 460, 280 318, 316 318"/>
+  <path class="wire" id="w3" d="M566 273 C 610 273, 600 92, 640 92"/>
+  <path class="wire" id="w4" d="M759 144 L 759 216"/>
+  <path class="wire" id="w5" d="M759 320 L 759 392"/>
+  <circle class="dot" r="11" cx="-40" cy="-40"/><circle class="dot" r="11" cx="-40" cy="-40"/><circle class="dot" r="11" cx="-40" cy="-40"/>
+</svg>
+<div class="box src" style="top:40px"><span data-fit>Your users</span></div>
+<div class="box src opt" style="top:227px"><span data-fit>Sentry</span></div>
+<div class="box src opt" style="top:414px"><span data-fit>Slack</span></div>
+<div class="tag" style="top:330px">optional</div>
+<div class="box" id="mushi"><span data-fit>Mushi Mushi</span><small data-fit>one list, each<br>with its cause</small></div>
+<div class="box out" style="top:40px"><span data-fit>Your AI editor</span></div>
+<div class="box out" style="top:216px"><span data-fit>Draft PR on<br>GitHub</span></div>
+<div class="box out" id="rel" style="top:392px"><span data-fit>Released.<br>Tell the user</span></div>
+<script>
+  // Frame 0 is the whole map. Then reports flow in from the three sources, and the fix flows out step by step.
+  const wires = [...document.querySelectorAll('.wire')], dots = [...document.querySelectorAll('.dot')]
+  const boxes = [...document.querySelectorAll('.out')]
+  const at = (w, t) => { const p = w.getPointAtLength(w.getTotalLength() * t); return [p.x, p.y] }
+  const script = [{ lit: 6, out: 3, ms: 2600 }, { lit: 0, out: 0, ms: 400 }]
+  for (const t of [.2, .45, .7, .95]) script.push({ lit: 0, out: 0, flow: [0, 1, 2], t, ms: 110 })
+  script.push({ lit: 3, out: 0, ms: 500 })
+  for (let k = 3; k < 6; k++) {
+    for (const t of [.25, .6, .95]) script.push({ lit: k, out: k - 3, flow: [k], t, ms: 110 })
+    script.push({ lit: k + 1, out: k - 2, ms: k === 5 ? 1800 : 600 })
+  }
+  window.storyboard = {
+    size: [900, 560],
+    frames: script.map((s) => s.ms),
+    draw(i) {
+      const s = script[i]
+      wires.forEach((w, k) => w.classList.toggle('on', k < s.lit))
+      boxes.forEach((b, k) => { b.style.opacity = k < s.out ? 1 : .3 })
+      dots.forEach((d, k) => {
+        const [x, y] = s.flow && k < s.flow.length ? at(wires[s.flow[k]], s.t) : [-40, -40]
+        d.setAttribute('cx', x); d.setAttribute('cy', y)
+      })
+    },
+  }
+  window.storyboard.draw(0)
+</script>

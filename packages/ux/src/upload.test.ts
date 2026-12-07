@@ -49,7 +49,8 @@ describe('readScreens', () => {
   })
 
   // 2026-12-05: blank yen-yen tab screens counted as distinct screens only because the clock moved.
-  it('counts two phone screens that differ only by the clock once, and never matches a screen with words on its picture alone', async () => {
+  // Without a home screen, a picture match does not say which route opened, so a worded screen stays.
+  it('counts two phone screens that differ only by the clock once, and keeps a worded screen', async () => {
     const { PNG } = await import('pngjs')
     const frame = (clockX: number) => {
       const p = new PNG({ width: 90, height: 200 })
@@ -71,10 +72,10 @@ describe('readScreens', () => {
         goals: { 'settled.png': frame(0), 'window.xml': worded, 'facts.json': '{"key":"/goals","path":"/goals","label":"Goals"}' },
       }),
     )
-    expect(s.map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([
-      ['/budgets', null],
-      ['/goals', null],
-      ['/plan', samePictureReason('Budgets')],
+    expect(s.map((x) => [x.facts.key, x.notChecked ?? null, x.missed ?? null])).toEqual([
+      ['/budgets', null, null],
+      ['/goals', null, null],
+      ['/plan', samePictureReason('Budgets'), null],
     ])
   })
 
@@ -97,10 +98,68 @@ describe('readScreens', () => {
       launch: { 'settled.png': frame(0), 'facts.json': '{"key":"/","path":"/","label":"Launch screen"}' },
       camera: { 'settled.png': frame(40), 'facts.json': '{"key":"/camera","path":"/camera","label":"Camera"}' },
     })
-    // Folders read in name order (camera, launch); the kept screen is the first by key (/).
-    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.notChecked ?? null])).toEqual([['/camera', samePictureReason('Launch screen')], ['/', null]])
+    // No words to compare: the picture alone never decides here. It goes to the server, which holds it
+    // as "Looks like the launch screen"; "Same picture as" would strand it with no Score it anyway.
+    expect(readScreens(dir, { phone: true }).map((x) => [x.facts.key, x.missed ?? null, x.notChecked ?? null])).toEqual([['/camera', null, null], ['/', null, null]])
+    const bodies: Array<{ url: string; body: Record<string, unknown> }> = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+      bodies.push({ url, body })
+      const ok = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 })
+      if (url.endsWith('/v1/ux/captures')) return ok({ runId: '20261207-010000-abcd', reservedUsd: null, uploads: [] })
+      if (url.endsWith('/score')) return ok((body.facts as { key: string }).key === '/camera' ? { score: null, looksLikeHome: true } : { score: { overall: 7 } })
+      return ok({ causes: [] })
+    }) as unknown as typeof fetch
+    const r = await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
+    expect(r.errors.filter((e) => e.includes('/camera:'))).toEqual([])
+    const pages = bodies.find((b) => Array.isArray(b.body.pages) && b.body.status === 'done')!.body.pages as Array<{ facts: { key: string }; error?: string }>
+    expect(pages.find((p) => p.facts.key === '/camera')!.error).toBe('Looks like the launch screen.')
     // Without the platform, a folder with no dump is not known to be a phone: nothing is matched.
-    expect(readScreens(dir).map((x) => x.notChecked ?? null)).toEqual([null, null])
+    expect(readScreens(dir).map((x) => x.missed ?? null)).toEqual([null, null])
+  })
+
+  // Cheezu 2026-12-07: a deep link fell back to the home screen. The picture and the words are home's.
+  // A screen that only shares the layout, and says something else, keeps its own review.
+  it('a phone capture that lands on home under another name did not reach that screen', async () => {
+    const { PNG } = await import('pngjs')
+    const home = new PNG({ width: 90, height: 200 })
+    for (let i = 0; i < home.data.length; i += 4) {
+      home.data[i] = home.data[i + 1] = home.data[i + 2] = i % 40 < 20 ? 30 : 210
+      home.data[i + 3] = 255
+    }
+    const pngBytes = PNG.sync.write(home)
+    const homeText = 'What are you doing today? Pick one thing and start.'
+    const s = readScreens(
+      captures({
+        launch: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: homeText, controls: ['Today'] }) },
+        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', text: homeText, controls: ['Today'] }) },
+        open: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/open', path: '/open', label: 'Open', text: 'Open a direct chat with someone new today.', controls: ['Send'] }) },
+      }),
+      { phone: true },
+    )
+    const by = Object.fromEntries(s.map((x) => [x.facts.key, x.missed ?? null]))
+    expect(by['/']).toBeNull()
+    expect(by['/changelog']).toEqual({ deepLink: null })
+    expect(by['/open']).toBeNull()
+    expect(s.filter((x) => x.missed).every((x) => !x.notChecked)).toBe(true)
+  })
+
+  it('keeps a full app link that is not the screen key', async () => {
+    const { PNG } = await import('pngjs')
+    const home = new PNG({ width: 90, height: 200 })
+    for (let i = 0; i < home.data.length; i += 4) {
+      home.data[i] = home.data[i + 1] = home.data[i + 2] = 40
+      home.data[i + 3] = 255
+    }
+    const pngBytes = PNG.sync.write(home)
+    const s = readScreens(
+      captures({
+        launch: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: 'What are you doing today? Pick one.' }) },
+        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog', text: 'What are you doing today? Pick one.' }) },
+      }),
+      { phone: true },
+    )
+    expect(s.find((x) => x.facts.key === '/changelog')!.missed).toEqual({ deepLink: 'cheezu://changelog' })
   })
 
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {
@@ -303,6 +362,42 @@ describe('a check sent in parts (the console sends the same parts, 2026-12-04)',
     const closed = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/ux-scorecard/20261204-130000-abcd'))!
     expect(closed.body).toMatchObject({ status: 'done', fromSaved: true, pages: [] })
     expect(r).toMatchObject({ runId: '20261204-130000-abcd', pages: 130, uploaded: 130, scored: 130, reservedUsd: 6.5, errors: [] })
+  })
+
+  it('a check sent in parts names a screen that landed on home, and the link it recorded, apart from the pages', async () => {
+    const { PNG } = await import('pngjs')
+    const pic = new PNG({ width: 24, height: 40 })
+    for (let i = 0; i < pic.data.length; i += 4) {
+      pic.data[i] = pic.data[i + 1] = pic.data[i + 2] = 15
+      pic.data[i + 3] = 255
+    }
+    const bytes = PNG.sync.write(pic)
+    const screens: Record<string, Record<string, Buffer | string>> = {
+      launch: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: 'Pick one.' }) },
+      changelog: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog', text: 'Pick one.' }) },
+    }
+    for (let i = 0; i < 59; i++) screens[`p${String(i).padStart(3, '0')}`] = { 'settled.png': png() }
+    const dir = captures(screens)
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : null
+      calls.push({ url, method: init.method ?? 'GET', body })
+      const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ ok: true, data }), { status })
+      if (url === 'https://api.test/v1/ux/captures') {
+        const pages = (body as { pages: Array<{ facts: { key: string } }> }).pages
+        return ok({ runId: '20261207-010000-abcd', reservedUsd: null, uploads: pages.map((p) => ({ page: p.facts.key, name: `${p.facts.key.replace(/^\//, '') || 'root'}/settled.png`, signedUrl: `https://storage.test/${p.facts.key}` })) }, 201)
+      }
+      if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) return ok({ score: { overall: 7 } })
+      if (url.endsWith('/group')) return ok({ causes: [] })
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
+    const closed = calls.find((c) => c.method === 'PUT' && c.url.includes('/ux-scorecard/'))!
+    // Closing in parts sends no pages (so the server closes from what it holds) and the screens not reached apart.
+    expect(closed.body).toMatchObject({ fromSaved: true, pages: [] })
+    expect(closed.body!.notReached).toEqual([{ key: '/changelog', deepLink: 'cheezu://changelog' }])
+    expect(calls.filter((c) => c.url.endsWith('/score')).some((c) => (c.body!.facts as { key: string }).key === '/changelog')).toBe(false)
   })
 })
 

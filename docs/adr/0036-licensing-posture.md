@@ -1,6 +1,6 @@
 # 0036. Licensing posture: open core, protected brand and tuning
 
-Status: Proposed Date: 2026-10-22
+Status: Accepted 2026-12-07 (by the security-release lead, to whom the owner delegated the legal decisions) Date: 2026-10-22
 
 Related: [`LICENSE`](../../LICENSE), [`docs/legal/TRADEMARK.md`](../legal/TRADEMARK.md),
 [`docs/legal/COMMERCIAL-LICENSE.md`](../legal/COMMERCIAL-LICENSE.md), [`docs/legal/CLA.md`](../legal/CLA.md),

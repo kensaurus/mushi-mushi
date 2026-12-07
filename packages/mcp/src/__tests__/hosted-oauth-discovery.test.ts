@@ -74,10 +74,12 @@ beforeAll(async () => {
   hosted = (await import(/* @vite-ignore */ pathToFileURL(modulePath).href)) as HostedOAuthMetadata
   const pinned = JSON.parse(readFileSync(resolve(here, '../../../../scripts/hosted-mcp-oauth-metadata.json'), 'utf8')) as {
     protectedResourceMetadata: unknown
+    readOnlyProtectedResourceMetadata: unknown
     authorizationServerMetadata: unknown
   }
   rootWellKnown = new Map([
     ['https://kensaur.us/.well-known/oauth-protected-resource/mushi-mushi/hosted-mcp', JSON.stringify(pinned.protectedResourceMetadata)],
+    ['https://kensaur.us/.well-known/oauth-protected-resource/mushi-mushi/hosted-mcp/read-only', JSON.stringify(pinned.readOnlyProtectedResourceMetadata)],
     ['https://kensaur.us/.well-known/oauth-authorization-server/mushi-mushi/hosted-mcp', JSON.stringify(pinned.authorizationServerMetadata)],
   ])
 })
@@ -195,6 +197,9 @@ const SERVER_URLS: Array<[label: string, serverUrl: string, expectedResource: st
     FN_BASE,
   ],
   ['kensaur.us proxy URL with ?features=all', `${PUBLIC_BASE}?features=all`, PUBLIC_BASE],
+  ['kensaur.us read-only URL', `${PUBLIC_BASE}/read-only`, `${PUBLIC_BASE}/read-only`],
+  ['kensaur.us read-only URL, trailing slash', `${PUBLIC_BASE}/read-only/`, `${PUBLIC_BASE}/read-only`],
+  ['Supabase read-only URL', `${FN_BASE}/read-only`, `${FN_BASE}/read-only`],
 ]
 
 describe('hosted MCP OAuth discovery under the official SDK', () => {

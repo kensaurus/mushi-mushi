@@ -113,7 +113,7 @@ describe('useNavCounts', () => {
     api.apiFetch.mockResolvedValue({ ok: true, data: navMeta() })
     await renderReaders(['layout', 'ribbon'])
     expect(api.apiFetch).toHaveBeenCalledTimes(1)
-    expect(api.apiFetch.mock.calls[0][0]).toBe('/v1/admin/workspace/nav-meta?include=counts')
+    expect(api.apiFetch.mock.calls[0][0]).toBe('/v1/admin/workspace/nav-meta?include=counts%2Csidebar')
     expect(seen.layout.fixesFailed).toBe(2)
     expect(seen.ribbon.fixesFailed).toBe(2)
   })
@@ -124,7 +124,7 @@ describe('useNavCounts', () => {
     api.apiFetch.mockResolvedValue({ ok: true, data: navMeta() })
     await renderReaders(['layout'])
     expect(api.apiFetch.mock.calls[0][0]).toBe(
-      '/v1/admin/workspace/nav-meta?include=counts%2Cinventory%2Csuperadmin',
+      '/v1/admin/workspace/nav-meta?include=counts%2Csidebar%2Cinventory%2Csuperadmin',
     )
   })
 
@@ -165,7 +165,7 @@ describe('useNavCounts', () => {
     api.apiFetch.mockResolvedValue({ ok: true, data: navMeta() })
     await renderReaders(['layout'], ['settings', 'dashboard', 'fixes'])
     expect(api.apiFetch.mock.calls[0][0]).toBe(
-      '/v1/admin/workspace/nav-meta?include=counts&slices=dashboard%2Cfixes%2Csettings',
+      '/v1/admin/workspace/nav-meta?include=counts%2Csidebar&slices=dashboard%2Cfixes%2Csettings',
     )
   })
 
@@ -203,7 +203,7 @@ describe('useNavCounts', () => {
     })
     expect(api.apiFetch).toHaveBeenCalledTimes(2)
     expect(api.apiFetch.mock.calls[1][0]).toBe(
-      '/v1/admin/workspace/nav-meta?include=counts&slices=lessons&fresh=1',
+      '/v1/admin/workspace/nav-meta?include=counts%2Csidebar&slices=lessons&fresh=1',
     )
     expect(seen.layout.flaggedDevices).toBe(4)
   })

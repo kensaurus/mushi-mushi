@@ -159,6 +159,12 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
 
     const agreementSince = new Date(Date.now() - AGREEMENT_WEEKS * 7 * 86_400_000).toISOString();
     const substantiveSince = new Date(Date.now() - SUBSTANTIVE_DISAGREEMENT_DAYS * 86_400_000).toISOString();
+    // ?counts=1: the sidebar's one number (nav-meta include=sidebar), the same count as below without
+    // the page's other reads (MB-089). A failed read falls through to the full answer and its fallback.
+    if (c.req.query('counts') === '1') {
+      const substantive = await readSubstantiveDisagreements(db, [pid], substantiveSince);
+      if (substantive) return c.json({ ok: true, data: { disagreementCount: substantive.length } });
+    }
     const [weekRes, evalCountRes, disagreeRes, lastEvalRes, classifiedRes, promptCountRes, activePromptRes, ungradedRes, agreementRes, substantiveRes] =
       await Promise.all([
         db.rpc('weekly_judge_scores', { p_project_id: pid, p_weeks: 2 }),

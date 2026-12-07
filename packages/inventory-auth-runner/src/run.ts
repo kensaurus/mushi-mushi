@@ -11,7 +11,7 @@
  * Usage:
  *   $ MUSHI_API_KEY=… MUSHI_PROJECT=… \
  *     TEST_USER_EMAIL=qa@example.com TEST_USER_PASSWORD=… \
- *     npx mushi-mushi-auth refresh [--debug] [--inventory <path>]
+ *     npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh [--debug] [--inventory <path>]
  *
  * `--inventory` (or MUSHI_INVENTORY_FILE) names the local inventory.yaml;
  * a `js:` login script resolves against its folder. Default: ./inventory.yaml.

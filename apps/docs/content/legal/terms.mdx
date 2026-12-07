@@ -8,12 +8,11 @@ import { Callout } from 'nextra/components'
 # Terms of Service
 
 <Callout type="warning">
-  **Draft, not yet reviewed by a lawyer.** This is a complete plain-English
-  draft. Operator details and governing law are set; a lawyer's review is
-  pending. Questions: kensaurus@gmail.com.
+  **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
+  Questions: kensaurus@gmail.com.
 </Callout>
 
-**Effective date:** 2026-12-02 · **Version:** 5 (version 5 says in section 4 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
+**Effective date:** 2026-12-07 · **Version:** 6 (version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
 
 These terms are between you and **Kensaurus 合同会社** (Japan,
 "Mushi Mushi", "we") and cover **Mushi Mushi Cloud** at `kensaur.us/mushi-mushi`,
@@ -83,8 +82,8 @@ network log excerpts, the page URL, and, if you enable it, a voice recording
 that is transcribed. **You** are the controller of that data and you must
 tell your users, in your own privacy notice, that a bug report may include
 these things, and obtain any consent your law requires before enabling voice
-intake or passing end-user identifiers. Mushi Mushi acts as your processor under the
-terms in the [Privacy Policy](/legal/privacy#4-data-where-mushi-is-the-processor).
+intake or passing end-user identifiers. Mushi Mushi acts as your processor under
+the [Data Processing Addendum](/legal/dpa).
 
 ## 6. Your data and the license you give us
 
@@ -94,14 +93,21 @@ sub-processors listed in the Privacy Policy, and process that data **only** to
 provide the Service to you, to keep it secure, and to meet legal duties. We do
 not train models on your reports or code, and we never use one customer's data
 for another. If an owner or admin of your organization starts a fine-tune in
-the console, your data trains a model used only for your project, and the
-training file is deleted from the model provider when the job ends. When you delete data, or your
+the console, your data trains a model used only for your project. When the job
+ends, we ask OpenAI to delete the training file; our own copy of the exported file
+stays in our private storage until you ask us to delete it or your account is
+closed. When you delete data, or your
 retention window passes, the license ends for that data and we delete it on the
 schedule in the Privacy Policy.
 
 Aggregate, de-identified usage figures (for example "reports processed this
 month") may appear in our own public proof lines. They never identify you, your
 users, or your app.
+
+**Data Processing Addendum.** Where we process personal data for you, the
+[Data Processing Addendum](/legal/dpa) (DPA) is part of these terms. You accept it
+by accepting these terms; no signature is needed. If the DPA and these terms
+conflict about that data, the DPA wins.
 
 ## 7. Free tier
 
@@ -146,10 +152,31 @@ agree that:
 
 - you review every diagnosis and every fix before acting on it, and you are
   responsible for anything you merge or deploy;
-- AI output is provided "as is" and is not advice of any kind;
+- AI output is provided "as is" and is not advice of any kind (section 13 says what
+  we owe you if we are at fault);
 - prompt-injection defences reduce but do not remove the risk that a
   malicious report steers a model; keep the fix agent on draft PRs and human
   review, which is the default.
+
+## 9a. What the AI is for, and what it must not be used for [#9a-what-the-ai-is-for]
+
+Mushi Mushi's AI features have one purpose: helping people find, understand, test
+and fix defects in their own software. They classify and summarise bug reports,
+explain code, review and propose code changes, and draft release notes.
+
+They are not designed or assessed for any use listed in Annex III of the EU AI Act
+(Regulation (EU) 2024/1689), and you must not use them or their output for one. In
+particular, do not use them:
+
+- to recruit or select people;
+- to decide on promotion, termination, pay or task allocation;
+- to monitor or evaluate how employees, contractors or testers perform or behave,
+  which includes ranking developers by review verdicts or report outcomes;
+- as a safety component of critical infrastructure.
+
+These AI systems are not to be changed into high-risk AI systems within the meaning
+of Article 25(2) of the EU AI Act. What each feature does, and its limits:
+[AI features and their limits](/security/ai-features).
 
 ## 10. Intellectual property
 
@@ -175,36 +202,44 @@ are not responsible for their availability, pricing, or output.
 
 ## 12. Termination
 
-- **You** can close your account any time from **Settings** or by email.
-  Data is deleted on the schedule in the Privacy Policy; export it first.
+- **You** can close your account any time by emailing kensaurus@gmail.com from the
+  address on the account. We close it within 5 business days. Testers can delete their
+  tester data themselves in their tester settings; the sign-in stays. Data is
+  deleted on the schedule in the [DPA](/legal/dpa#10-return-and-deletion-art-283g)
+  and the Privacy Policy; export it first.
 - **We** can suspend or terminate for breach of section 5, non-payment after
   the retry window, a legal requirement, or if we shut the Service down. For a
   shutdown we give **90 days' notice** and an export path; the open-source
   server remains available so you can self-host.
-- Sections 6 (for data still held), 9, 10, 13, 14, and 15 survive termination.
+- Sections 6 (for data still held), 9, 9a, 10, 13, 14, and 15 survive termination.
 
 ## 13. Warranties and liability
 
-To the fullest extent the law allows:
+Nothing in these terms limits our liability for damage we cause intentionally or
+through gross negligence (故意又は重大な過失), for death or personal injury, or for
+anything else the law does not let us limit.
 
-- the Service is provided **"as is"** and **"as available"**, without
-  warranties of merchantability, fitness for a particular purpose, or
-  non-infringement. Uptime commitments exist only on the
-  [status page](/operating/status) and in Enterprise contracts;
-- we are **not liable** for indirect, incidental, special, consequential, or
-  punitive damages, lost profits, lost data, or the cost of substitute
-  services, even if we were told they were possible;
-- our **total liability** for any claim arising from the Service is limited to
-  the amount you paid us in the **12 months** before the claim, or **US$100**
-  if you paid nothing;
-- nothing here limits liability for fraud, gross negligence, wilful
-  misconduct, death or personal injury, or anything that cannot be limited
-  under the law that applies to you. Consumers in the EU, UK, and Japan keep
-  their statutory rights.
+**If you use the Service as a consumer** (an individual not acting for a
+business): where we cause you damage through
+ordinary negligence only (軽過失の場合に限り), we pay for the direct and ordinary
+damage, up to the amount you paid us in the 12 months before the claim, or US$100
+if that is more. You keep every right consumer law gives you.
+
+消費者（個人。ただし、事業として又は事業のためにご利用になる場合を除きます。）のお客様について: 当社の軽過失によりお客様に損害が生じた場合に限り、当社は、直接かつ通常の損害を、請求前12か月間にお客様が当社に支払った金額又は100米ドルのいずれか高い額を上限として賠償します。当社に故意又は重大な過失がある場合、この上限は適用されません。
+
+**If you use the Service for a business:** except where we acted intentionally or
+with gross negligence, the Service is provided "as is" and "as available"; we are
+not liable for indirect or consequential damage, lost profits, lost data or the
+cost of substitute services; and our total liability is limited to the amount you
+paid us in the 12 months before the claim, or US$100 if you paid nothing.
+
+Uptime commitments exist only on the [status page](/operating/status) and in
+Enterprise contracts.
 
 You will indemnify us against third-party claims caused by your breach of
 section 5, including claims from your own users about data the SDK captured
-without proper notice.
+without proper notice. If you are a consumer, this applies only where you were at
+fault.
 
 ## 14. Governing law and disputes
 
@@ -263,5 +298,5 @@ The disclosure Japan's Act on Specified Commercial Transactions requires
 (prices, renewal, cancellation, refunds) is on the
 [特定商取引法に基づく表記](/legal/tokushoho) page.
 
-Related: [Privacy Policy](/legal/privacy) · [特定商取引法に基づく表記](/legal/tokushoho) · [Pricing](/pricing) ·
+Related: [Privacy Policy](/legal/privacy) · [Data Processing Addendum](/legal/dpa) · [特定商取引法に基づく表記](/legal/tokushoho) · [Pricing](/pricing) ·
 [Security summary](/security) · [Commercial license](https://github.com/kensaurus/mushi-mushi/blob/master/docs/legal/COMMERCIAL-LICENSE.md)

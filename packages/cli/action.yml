@@ -6,7 +6,7 @@ branding:
   color: green
 
 # Composite action (as opposed to the node action in packages/mcp-ci) so it can
-# drive the published `mushi` CLI over npx with plain shell — no bundled runtime.
+# drive the published `mushi` CLI over npx, in plain shell — no bundled runtime.
 #
 # Every input reaches the shell through `env:`, never as `${{ inputs.* }}`
 # inside `run:`, so an input value can't inject shell.

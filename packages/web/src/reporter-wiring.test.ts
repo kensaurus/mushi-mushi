@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MushiConfig } from '@mushi-mushi/core';
 import { Mushi } from './mushi';
+import { markDeviceHasReports, toastAllowed } from './reporter-inbox';
 
 const PID = '00000000-0000-0000-0000-0000000000b7';
 const BASE: MushiConfig = { projectId: PID, apiKey: 'mushi_test_key_abcdefghijklmnop', runtimeConfig: false };
@@ -49,6 +50,18 @@ describe('reporter surfaces on the SDK', () => {
     await vi.waitFor(() => expect(q('[data-report-id="r1"]')).not.toBeNull());
     q<HTMLButtonElement>('[data-report-id="r1"]')!.click();
   }
+
+  it('a page load on a device with unread updates reads the list once, and still shows the toast', async () => {
+    markDeviceHasReports(PID);
+    const spy = stubFetch({
+      'GET /v1/reporter/reports': () => ({ data: { reports: [ROW] } }),
+      'GET /v1/reporter/updates': () => ({ data: { unread_total: 1, latest: [{ report_id: 'r1', kind: 'status', at: ROW.created_at }] } }),
+    });
+    Mushi.init(BASE);
+    await vi.waitFor(() => expect(hits(spy, 'GET', '/v1/reporter/updates')).toBe(1), { timeout: 6000 });
+    await vi.waitFor(() => expect(toastAllowed(PID)).toBe(false), { timeout: 4000 });
+    expect(hits(spy, 'GET', '/v1/reporter/reports')).toBe(1);
+  }, 12_000);
 
   it('uses the v2 detail and read routes when the server has them', async () => {
     const spy = stubFetch({

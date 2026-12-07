@@ -1,0 +1,114 @@
+/**
+ * FILE: packages/server/src/__tests__/backend-drift-scanner-status.test.ts
+ * PURPOSE: The daily drift scan's HTTP status. Linked projects that did not answer in time made
+ *          the whole run a 500 (2026-12-06 and 12-07: 4 of 8 timed out, the rest were scanned).
+ *          Runs the real handler with the database and the Supabase MCP reads faked.
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({
+  handler: null as null | ((req: Request) => Promise<Response>),
+  db: null as unknown,
+  listTables: vi.fn(),
+  resolvePat: vi.fn(),
+  logError: vi.fn(),
+  reportError: vi.fn(),
+}))
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => h.db }))
+vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: { child: () => ({ info: vi.fn(), warn: vi.fn(), error: h.logError }) } }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: h.reportError, withSentry: (_name: string, fn: unknown) => fn }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
+vi.mock('../../supabase/functions/_shared/supabase-mcp-client.ts', () => ({
+  listTables: h.listTables,
+  resolveSupabasePat: h.resolvePat,
+  hashSchema: async () => 'hash',
+  schemaShape: (t: unknown) => t,
+  diffSchemaShapes: () => ({ added: [], removed: [], modified: [] }),
+}))
+
+function fakeDb(refs: string[], opts: { listError?: string; snapshotError?: string } = {}) {
+  const rows = refs.map((ref) => ({ project_id: `id-${ref}`, supabase_project_ref: ref, projects: { id: `id-${ref}`, name: ref } }))
+  return {
+    from(table: string) {
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'not', 'eq', 'order', 'limit']) q[m] = () => q
+      q.returns = async () => (opts.listError ? { data: null, error: { message: opts.listError } } : { data: rows, error: null })
+      q.maybeSingle = async () => ({ data: null, error: null })
+      q.insert = async () => ({ error: table === 'backend_schema_snapshots' && opts.snapshotError ? { message: opts.snapshotError } : null })
+      return q
+    },
+  }
+}
+
+const timeout = () => new DOMException('Signal timed out.', 'TimeoutError')
+/** A ref that starts with `slow` times out, `bad` gets an error, anything else answers. */
+const answer = async ({ projectRef }: { projectRef: string }) => {
+  if (projectRef.startsWith('slow')) throw timeout()
+  if (projectRef.startsWith('bad')) throw new Error('Supabase MCP error: HTTP 401 — token sbp_secret')
+  return []
+}
+
+async function scan() {
+  const res = await h.handler!(new Request('https://x.test', { method: 'POST' }))
+  const text = await res.text()
+  return { status: res.status, text, body: JSON.parse(text) }
+}
+
+beforeAll(async () => {
+  vi.stubGlobal('Deno', { serve: (fn: typeof h.handler) => { h.handler = fn }, env: { get: () => undefined } })
+  await import('../../supabase/functions/backend-drift-scanner/index.ts')
+})
+beforeEach(() => {
+  vi.clearAllMocks()
+  h.listTables.mockImplementation(answer)
+  h.resolvePat.mockResolvedValue('pat')
+})
+
+describe('backend-drift-scanner status', () => {
+  it('answers 200 when some linked projects failed, and names each one', async () => {
+    h.db = fakeDb(['a', 'b', 'slow1', 'slow2', 'bad1'])
+    const r = await scan()
+    expect(r.status).toBe(200)
+    expect(r.body).toMatchObject({ ok: true, data: { total: 5, scanned: 2, errors: 3 } })
+    expect(r.body.data.failed).toEqual([
+      { projectId: 'id-slow1', kind: 'timeout' },
+      { projectId: 'id-slow2', kind: 'timeout' },
+      { projectId: 'id-bad1', kind: 'remote' },
+    ])
+    expect(r.text).not.toContain('sbp_secret')
+    expect(h.logError).toHaveBeenCalledTimes(3)
+    expect(h.reportError).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['timed out', ['slow1', 'slow2']], ['was refused', ['bad1', 'bad2']]])('is a 500 when every project %s', async (_why, refs) => {
+    h.db = fakeDb(refs)
+    const r = await scan()
+    expect(r.status).toBe(500)
+    expect(r.body).toMatchObject({ ok: false, data: { scanned: 0, errors: 2 } })
+  })
+
+  it('is a 500 when Mushi could not save a scan, even if others were read', async () => {
+    h.db = fakeDb(['a', 'b'])
+    h.resolvePat.mockResolvedValueOnce('pat').mockRejectedValueOnce(new Error('vault read failed'))
+    const r = await scan()
+    expect(r.status).toBe(500)
+    expect(r.body.data.failed).toEqual([{ projectId: 'id-b', kind: 'internal' }])
+    h.db = fakeDb(['a'], { snapshotError: 'insert failed' })
+    expect((await scan()).status).toBe(500)
+  })
+
+  it('is a 500 when the project list cannot be read', async () => {
+    h.db = fakeDb([], { listError: 'no connection' })
+    expect((await scan()).status).toBe(500)
+  })
+
+  it('answers 200 with nothing failed when every project answers or none is linked', async () => {
+    for (const refs of [['a', 'b'], []]) {
+      h.db = fakeDb(refs)
+      const r = await scan()
+      expect(r.status).toBe(200)
+      expect(r.body.data).toMatchObject({ errors: 0, failed: [] })
+    }
+  })
+})

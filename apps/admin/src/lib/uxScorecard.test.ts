@@ -21,6 +21,7 @@ import {
   smallerThanLast,
   newerPartialCheck,
   notCheckedReason,
+  notReachedLink,
   pagesKnownLine,
   problemsLabel,
   reportForCause,
@@ -204,6 +205,9 @@ describe('the check line (W15)', () => {
     expect(notCheckedReason('Not checked: The app showed Launch screen instead. It may need sign-in or onboarding first.')).toBe('The app showed Launch screen instead. It may need sign-in or onboarding first.')
     expect(notCheckedReason('Not checked: ')).toBe('The capture could not open this screen.')
     expect(notCheckedReason(null)).toBe('The capture could not open this screen.')
+    expect(notReachedLink({ notReached: true, deepLink: '/changelog' })).toBe('/changelog')
+    expect(notReachedLink({ notReached: true, note: "Didn't reach this screen: /open" })).toBe('/open')
+    expect(notReachedLink({ notReached: false, deepLink: '/open' })).toBeNull()
     expect(versionFromReports(run({ siteCheck: siteCheck() }))).toBe(true)
     expect(versionFromReports(run({ siteCheck: siteCheck({ version: { appVersion: '1.2.0', buildNumber: null, from: 'site' } }) }))).toBe(false)
     expect(siteCheckVersionLabel(run({ siteCheck: siteCheck() }))).toBe('1.2.0 (from reports)')
@@ -330,6 +334,13 @@ describe('downloadAllLabel', () => {
     expect(downloadAllLabel([shot(null), shot(null, false)])).toBe('Download all 2 (with 1 not scored)')
     expect(downloadAllLabel([shot(null), shot(null)])).toBe('Download all 2')
     expect(downloadAllLabel([{ url: null, row: null }])).toBe('Download all')
+  })
+
+  it('counts a screen that did not reach apart from one the budget left', () => {
+    const tile = (notReached: string | null, scored = false) => ({ url: 'https://cdn.test/a.png', row: scored ? { sameAs: null } : null, notReached })
+    const shots = [tile(null, true), tile(null, true), ...Array.from({ length: 16 }, () => tile(null)), ...Array.from({ length: 7 }, () => tile('/x'))]
+    expect(downloadAllLabel(shots, { notReached: 7 })).toBe("Download all 25 (with 16 not scored, 7 didn't reach)")
+    expect(downloadAllLabel([...shots, { ...tile(null), looksLikeHome: true }], { notReached: 7, looksLikeHome: 1 })).toBe("Download all 26 (with 16 not scored, 1 like the launch screen, 7 didn't reach)")
   })
 })
 

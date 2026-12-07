@@ -480,6 +480,17 @@ describe('cloudfront-mushi-hosted-mcp', () => {
     assert.equal(slashed.resource, 'https://kensaur.us/mushi-mushi/hosted-mcp/');
   });
 
+  it('the read-only address has its own PRM: read scope only, and only under that exact path', () => {
+    const prm = '/.well-known/oauth-protected-resource/mushi-mushi/hosted-mcp';
+    const canonical = JSON.parse(readFileSync(join(__dirname, 'hosted-mcp-oauth-metadata.json'), 'utf8'));
+    const doc = JSON.parse(wellknown(req(prm + '/read-only')).body);
+    assert.deepEqual(doc, canonical.readOnlyProtectedResourceMetadata);
+    assert.deepEqual(doc.scopes_supported, ['mcp:read']);
+    assert.equal(wellknown(req(prm + '/Read-Only')).statusCode, 404);
+    assert.equal(router(req('/mushi-mushi/hosted-mcp/read-only', '', 'POST')).uri, '/read-only');
+    assert.equal(router(req('/mushi-mushi/hosted-mcp/read-only/', '', 'POST')).uri, '/read-only/');
+  });
+
   it('serves RFC 8414 AS metadata at the path-inserted URL (regression: 404)', () => {
     const out = wellknown(
       req('/.well-known/oauth-authorization-server/mushi-mushi/hosted-mcp', '', 'GET'),

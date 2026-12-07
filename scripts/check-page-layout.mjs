@@ -9,6 +9,10 @@
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
  *        as :project), for MB-089's DB-reads-per-path budget (scripts/console-read-budget.mjs).
+ *        The embedded Mushi SDK's own calls (its reporter feed and analytics) are not in this count:
+ *        a build without its key never starts it. Their tests live in packages/web and mushi-self.
+ *
+ * The page runs on a stopped clock (see appClock), so a slow or busy machine counts the same calls.
  *
  * Every NAV_REGISTRY route is listed. A route is measured when scripts/page-layout/fixtures/ has
  * its fixture; until then it sits in NO_FIXTURE with a reason (the burndown, release by release).
@@ -23,7 +27,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { navEntries } from './check-status-forms.mjs'
-import { dbReadsFor } from './console-read-budget.mjs'
+import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -32,14 +36,9 @@ const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
 
 export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12 }
 
-/** Per-page call budgets above the default, each with the release that brings it down. A ratchet. */
-export const BUDGET = new Map([
-  // 10 of these are the shell's (setup, projects, org, entitlements, billing, nav-meta, privacy,
-  // health, workspace projects, SDK version): every cold page pays them. "Ready to ship?" reads six
-  // sources (checks, AI scan, probes, CI proof, quality fixes and policy). r14: one shell bootstrap
-  // call and one summary call bring it to 12 or under.
-  ['/security', { budget: 16, wave: 'r14', reason: '10 shell calls + 6 sources for Ready to ship?' }],
-])
+/** Per-page call budgets above the default, each with the release that brings it down: in that release (DUE) the default applies. */
+// Empty since r14: the shell batch (MB-089) brought /security to the 12-call default.
+export const BUDGET = new Map([])
 
 /**
  * A page's opened state: the clicks that open its detail (a drawer, then what it folds away), done at
@@ -50,16 +49,16 @@ export const OPENED = new Map([
   ['/security', ['[data-testid="security-finding-review"]', '[data-testid="security-finding-detail"] details:has([data-testid="security-drift-objects"]) > summary', '[data-testid="code-block-toggle"]']],
 ])
 
-/** The release being built: a LAYOUT line due in it must meet the limits. */
-export const DUE = 'r13'
+/** The release being built: a LAYOUT or BUDGET line due in it must meet the limits. */
+export const DUE = 'r14'
 
 /**
  * Pages measured but restructured in a later release: until then they may not grow past what was
  * measured (a ratchet); in their release they must meet LIMITS.
  */
 export const LAYOUT = new Map([
-  // Screens is restructured by Cursor run R4, dispatched after r13 deploys (lead, 2026-12-07).
-  ['/screens', { vp1440: 3.3, vp390: 10.2, wave: 'r14', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
+  // Moved to r15 (2026-12-07): the restructure builds on r14's "Didn't reach" groups, so it starts once r14 is out.
+  ['/screens', { vp1440: 3, vp390: 8.3, wave: 'r15', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
 ])
 
 /**
@@ -94,25 +93,87 @@ export function fixtureKey(method, href) {
 const FAKE_USER = { id: '00000000-0000-4000-8000-0000000000aa', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.test', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-11-30T10:00:00Z' }
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 const FAKE_JWT = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: FAKE_USER.id, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.fixture`
+/** The app stored from the last visit: the measured link names another one, the harder case (2026-12-07). */
+const LAST_APP = '00000000-0000-4000-8000-0000000000bb'
 const FAKE_SESSION = { access_token: FAKE_JWT, token_type: 'bearer', expires_in: 31536000, expires_at: 4102444800, refresh_token: 'fixture', user: FAKE_USER }
 
+/**
+ * Answer orders a first load is run in besides the plain one, each a fixed shuffle: a page must not
+ * ask for the same thing twice because one answer came back late (2026-12-07: a link to an app the
+ * browser had not stored loaded its page twice when the project list was slow).
+ */
+const LATE_ANSWERS = [1, 2]
+
+/** App time a request takes, the same for every one: longer than the shell batch's 25 ms window. */
+const ROUND_TRIP_MS = 50
+/** A first load is over after this much app time with nothing asked for. */
+const QUIET_MS = 1500
+/** A page still asking after this much app time never settles: a failure. */
+const MAX_LOAD_MS = 30_000
+
+/**
+ * The page's clock, moved only from here. On the machine's own clock the counts changed with its
+ * speed (2026-12-07): a busy one stopped waiting before the page had asked for everything, and could
+ * split the shell's batched reads. Each step lets the page finish its work, moves the clock one round trip,
+ * then answers what was asked for, in order.
+ */
+async function appClock(ctx, shuffle = 0) {
+  // A realtime socket that opens and says nothing: never the live one, and no reload when it drops.
+  await ctx.routeWebSocket(/.*/, () => {})
+  await ctx.clock.install({ time: new Date('2026-12-07T06:00:00Z') })
+  const waiting = []
+  let round = 0
+  let seed = shuffle
+  // Up to 40 round trips (2 s) late, the same on every run.
+  const late = () => {
+    if (!shuffle) return 0
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return Math.floor((seed / 2147483648) * 40)
+  }
+  const done = async (req) => { await (await req.response())?.finished() }
+  return {
+    /** Hold a request until its round trip is over; `answer` then fulfils or continues it. */
+    hold: (req, answer) => new Promise((resolve) => waiting.push({ due: round + late(), go: async () => { resolve(); await answer(); await done(req).catch(() => null) } })),
+    start: (page) => page.clock.pauseAt(new Date('2026-12-07T06:00:01Z')),
+    /** Run the page for `ms` of app time with nothing asked for; false when it never gets there. */
+    async run(page, ms) {
+      // Background tasks run once the page has nothing else to do; the stopped clock leaves them alone.
+      const idle = () => page.evaluate(async () => { for (let i = 0; i < 3; i++) await scheduler.postTask(() => {}, { priority: 'background' }) })
+      for (let quiet = 0, total = 0; quiet < ms; total += ROUND_TRIP_MS) {
+        if (total >= MAX_LOAD_MS) return false
+        await idle()
+        await page.clock.runFor(ROUND_TRIP_MS)
+        await idle()
+        quiet = waiting.length ? 0 : quiet + ROUND_TRIP_MS
+        round += 1
+        for (const w of waiting.filter((x) => x.due < round)) {
+          waiting.splice(waiting.indexOf(w), 1)
+          await w.go()
+        }
+      }
+      return true
+    },
+  }
+}
+
 /** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
-async function measure(browser, base, route, fixture, shell, shots = null) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  await ctx.addInitScript((session) => {
+async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
+  const clock = await appClock(ctx, shuffle)
+  await ctx.addInitScript(([session, lastApp]) => {
+    if (!localStorage.getItem('mushi:active_project_id')) localStorage.setItem('mushi:active_project_id', lastApp)
     const get = Storage.prototype.getItem
     Storage.prototype.getItem = function (k) { return /^sb-.*-auth-token$/.test(k) ? JSON.stringify(session) : get.call(this, k) }
-  }, FAKE_SESSION)
+  }, [FAKE_SESSION, LAST_APP])
   const calls = []
   const misses = []
-  let inFlight = 0
-  let last = Date.now()
   await ctx.route('**/*', async (r) => {
     const req = r.request()
     const href = req.url()
-    if (href.startsWith(base)) return r.continue()
-    if (/\/auth\/v1\/user/.test(href)) return r.fulfill({ json: FAKE_USER })
-    if (/\/auth\/v1\/token/.test(href)) return r.fulfill({ json: FAKE_SESSION })
+    if (req.isNavigationRequest()) return r.continue()
+    if (href.startsWith(base)) return clock.hold(req, () => r.continue())
+    if (/\/auth\/v1\/user/.test(href)) return clock.hold(req, () => r.fulfill({ json: FAKE_USER }))
+    if (/\/auth\/v1\/token/.test(href)) return clock.hold(req, () => r.fulfill({ json: FAKE_SESSION }))
     const key = fixtureKey(req.method(), href)
     if (req.method() === 'OPTIONS') return r.abort()
     // Any other read of the API or the database is unhandled: a failure, never an empty render.
@@ -121,20 +182,33 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
       return r.abort()
     }
     calls.push(key)
-    inFlight += 1
-    last = Date.now()
-    const body = fixture.responses[key] ?? fixture.responses[key.split('?')[0]] ?? shell[key] ?? shell[key.split('?')[0]]
-    if (req.method() !== 'GET') { inFlight -= 1; return r.fulfill({ json: { ok: true, data: null } }) }
+    const answerOf = (k) => fixture.responses[k] ?? fixture.responses[k.split('?')[0]] ?? shell[k] ?? shell[k.split('?')[0]]
+    // The shell batch (lib/shellBatch.ts) is one call: a line per read, each from its own fixture.
+    const parts = batchedReads(key)
+    if (parts[0] !== key) {
+      const asked = new URL(href).searchParams.getAll('get')
+      misses.push(...parts.filter((k) => !answerOf(k)))
+      return clock.hold(req, () => r.fulfill({ contentType: 'application/x-ndjson', body: parts.map((k, i) => `${JSON.stringify({ path: asked[i], status: answerOf(k) ? 200 : 404, body: answerOf(k) ?? null })}\n`).join('') }))
+    }
+    const body = answerOf(key)
+    if (req.method() !== 'GET') return clock.hold(req, () => r.fulfill({ json: { ok: true, data: null } }))
     if (!body) misses.push(key)
-    await r.fulfill(body ? { json: body } : { status: 404, json: { ok: false, error: { code: 'NO_FIXTURE', message: key } } })
-    inFlight -= 1
-    last = Date.now()
+    return clock.hold(req, () => r.fulfill(body ? { json: body } : { status: 404, json: { ok: false, error: { code: 'NO_FIXTURE', message: key } } }))
   })
   const page = await ctx.newPage()
+  await clock.start(page)
   const projectId = shell['GET /v1/admin/projects']?.data?.projects?.[0]?.id
-  await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'domcontentloaded' })
-  const deadline = Date.now() + 15_000
-  while (Date.now() < deadline && (inFlight > 0 || Date.now() - last < 1500)) await page.waitForTimeout(250)
+  await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'commit' })
+  const settled = await clock.run(page, QUIET_MS)
+  const twice = () => [...new Set(calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i))]
+  if (shuffle) {
+    await ctx.close()
+    // Reported, not budgeted (the budget holds the plain order): a late order has made one call more than
+    // the plain one with nothing read twice (/screens 8, 2026-12-07, once in three runs). Not a split shell
+    // batch: one batch call each time. The calls not in the plain order are listed so the next one is named.
+    const shellBatches = calls.filter((c) => c.startsWith('GET /v1/admin/workspace/shell')).length
+    return { shuffle, settled, repeats: twice(), calls: calls.length, shellBatches, callKeys: [...calls] }
+  }
   const view = () => page.evaluate((maxLines) => {
     const main = document.querySelector('main') ?? document.body
     let h = document.scrollingElement.scrollHeight
@@ -154,15 +228,15 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
     const h = await page.evaluate(() => Math.max(...[...document.querySelectorAll('*')].map((e) => e.scrollHeight)))
     const vh = page.viewportSize().height
     await page.setViewportSize({ width: w, height: Math.min(Math.max(vh, h + 60), 12000) })
-    await page.waitForTimeout(400)
+    await clock.run(page, 400)
     await page.screenshot({ path: `${name}-tall.png` })
     await page.setViewportSize({ width: w, height: vh })
-    await page.waitForTimeout(300)
+    await clock.run(page, 300)
   }
   const at1440 = await view()
   await shot(1440)
   await page.setViewportSize({ width: 390, height: 900 })
-  await page.waitForTimeout(600)
+  await clock.run(page, 600)
   const at390 = await view()
   await shot(390)
   // The first load's calls, before the opened state reloads the page.
@@ -170,10 +244,11 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   const opened = []
   for (const w of OPENED.has(route) ? [1440, 390] : []) {
     await page.setViewportSize({ width: w, height: 900 })
-    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.reload({ waitUntil: 'commit' })
+    await clock.run(page, QUIET_MS)
     for (const sel of OPENED.get(route)) {
       await page.click(sel, { timeout: 15_000 })
-      await page.waitForTimeout(500)
+      await clock.run(page, 500)
     }
     // The drawer renders outside main, in its own scroller.
     opened.push({ w, ...(await page.evaluate((maxLines) => {
@@ -190,7 +265,7 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   }
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
-  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
+  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -212,7 +287,17 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     for (const route of routes) {
       const fx = fixtureOf(route)
       if (!fx) { notMeasured.push(route); continue }
-      measured.push(await measure(browser, base, route, fx, shell, shots))
+      const m = await measure(browser, base, route, fx, shell, shots)
+      m.late = []
+      for (const shuffle of LATE_ANSWERS) {
+        const late = await measure(browser, base, route, fx, shell, null, shuffle)
+        m.settled &&= late.settled
+        m.repeats = [...new Set([...m.repeats, ...late.repeats])]
+        // Calls this order made that the plain order did not (a different call, never the same GET twice).
+        const extra = late.callKeys.filter((k) => !m.callKeys.includes(k))
+        m.late.push({ shuffle, calls: late.calls, shellBatches: late.shellBatches, extra })
+      }
+      measured.push(m)
     }
   } finally {
     await browser.close()
@@ -227,7 +312,8 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     if (unknown.length) violations.push(`${f}: words that are neither code nor synthetic: ${unknown.slice(0, 5).map((u) => u.token).join(', ')}`)
   }
   for (const m of measured) {
-    const budget = BUDGET.get(m.route)?.budget ?? LIMITS.budget
+    const more = BUDGET.get(m.route)
+    const budget = more && more.wave !== DUE ? more.budget : LIMITS.budget
     const later = LAYOUT.get(m.route)
     const max = later && later.wave !== DUE ? later : LIMITS
     if (m.vp1440 > max.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${max.vp1440}${max === LIMITS ? '' : `, until ${later.wave}`})`)
@@ -240,6 +326,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     }
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
+    if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)
     if (m.misses.length) violations.push(`${m.route}: fixture has no answer for ${m.misses.join(', ')}`)
   }
@@ -255,6 +342,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
     console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)
   for (const v of r.violations) console.error(`✗ ${v}`)

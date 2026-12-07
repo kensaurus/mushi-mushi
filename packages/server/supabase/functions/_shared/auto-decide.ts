@@ -72,6 +72,22 @@ export interface DecideInput {
   now: Date
 }
 
+/** fix_attempts.agent of a person's own pull request that Mushi adopted as a fix (outside-fix-pr.ts). */
+export const OUTSIDE_FIX_AGENT = 'outside'
+
+/** A person's own pull request is theirs to merge or close: Mushi reviews it and says what it thinks. */
+export function leaveToPerson(decision: Decision, agent: string | null): Decision {
+  if (agent !== OUTSIDE_FIX_AGENT || decision.do === 'synced' || decision.do === 'wait' || decision.do === 'rereview') return decision
+  const thinks = {
+    queue: decision.reason,
+    hold_quality: decision.reason,
+    close_superseded: decision.reason,
+    close_redo: 'Mushi would not merge it as it is: see the AI review.',
+    close_park: 'Mushi would not merge it as it is: see the AI review.',
+  }[decision.do]
+  return { do: 'wait', reason: `A person opened this pull request, so it is theirs to merge or close. ${thinks}` }
+}
+
 export type Decision =
   | { do: 'synced'; reason: string }
   | { do: 'wait'; reason: string }

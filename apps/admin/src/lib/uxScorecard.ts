@@ -299,7 +299,9 @@ export interface UxScorecardData {
   rows: UxScorecardRow[]
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
   /** budgetLeft: the check's AI budget ran out before this screen; "Score the rest" sends its facts and shots. */
-  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; budgetLeft?: boolean; facts?: unknown; shots?: string[] }>
+  unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; notReached?: boolean; looksLikeHome?: boolean; deepLink?: string | null; budgetLeft?: boolean; facts?: unknown; shots?: string[]; shotHash?: string | null }>
+  /** Settled screenshots on a phone check that have no picture hash yet. Check again hashes a batch. */
+  picturesLeft?: number
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string
@@ -339,6 +341,10 @@ interface UxScorecardSummary {
   other: number
   manyScreens: number
   contradictions: number
+  /** Screens whose picture was the home screen. Left out of `screens`. */
+  notReached?: number
+  /** Screens with the home screen's picture and no words to compare. Not scored until a person says so. */
+  looksLikeHome?: number
 }
 
 interface UxScorecardComparison {
@@ -510,6 +516,20 @@ export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<
 /** The page note a phone screen closes with when its capture did not check it (the server's UX_NOT_CHECKED_NOTE). */
 const NOT_CHECKED_NOTE = 'Not checked: '
 
+/**
+ * The deep link a missed screen shows, or '' when it did not reach and the link was not stored.
+ * Null when this page is not that case.
+ */
+export function notReachedLink(page: { notReached?: boolean; deepLink?: string | null; note?: string | null } | null | undefined): string | null {
+  if (!page?.notReached) return null
+  const link = page.deepLink?.trim()
+  if (link) return link
+  const note = page.note?.trim() ?? ''
+  const prefix = "Didn't reach this screen: "
+  if (note.startsWith(prefix)) return note.slice(prefix.length).trim()
+  return ''
+}
+
 /** Why a phone screen was not checked, from its page note ("The app showed Launch screen instead. …"), or a plain fallback. */
 export function notCheckedReason(note: string | null | undefined): string {
   const n = (note ?? '').trim()
@@ -677,14 +697,21 @@ export function screensDate(iso: string | null | undefined, opts: { time?: boole
  * Screens count, which sets duplicates aside (scorecard 2026-12-02: "Screens 73" beside
  * "Download all 74"). The extra pictures are named, so both numbers read true.
  */
-export function downloadAllLabel(shots: ReadonlyArray<{ url: string | null; row: { sameAs?: string | null } | null }>): string {
+export function downloadAllLabel(
+  shots: ReadonlyArray<{ url: string | null; row: { sameAs?: string | null } | null; notReached?: string | null; looksLikeHome?: boolean }>,
+  counts?: { notReached?: number; looksLikeHome?: number },
+): string {
   const withUrl = shots.filter((s) => s.url)
   if (withUrl.length === 0) return 'Download all'
   const duplicates = withUrl.filter((s) => s.row?.sameAs).length
-  const unscored = withUrl.filter((s) => !s.row).length
+  const missed = counts?.notReached ?? withUrl.filter((s) => s.notReached != null).length
+  const alike = counts?.looksLikeHome ?? withUrl.filter((s) => s.looksLikeHome).length
+  const unscored = withUrl.filter((s) => !s.row && s.notReached == null && !s.looksLikeHome).length
   const extra = [
     duplicates ? `${duplicates} ${duplicates === 1 ? 'duplicate' : 'duplicates'}` : null,
     unscored ? `${unscored} not scored` : null,
+    alike ? `${alike} like the launch screen` : null,
+    missed ? `${missed} didn't reach` : null,
   ].filter(Boolean)
-  return extra.length ? `Download all ${withUrl.length} (with ${extra.join(' and ')})` : `Download all ${withUrl.length}`
+  return extra.length ? `Download all ${withUrl.length} (with ${extra.join(', ')})` : `Download all ${withUrl.length}`
 }

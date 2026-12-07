@@ -10,5 +10,6 @@ export default {
   soc2: 'SOC 2 readiness',
   'prompt-injection': 'Prompt-injection defence',
   'no-leakage-claim': 'No client data leakage',
+  'ai-features': 'AI features and their limits',
   'local-agents': 'How local agents are isolated',
 }

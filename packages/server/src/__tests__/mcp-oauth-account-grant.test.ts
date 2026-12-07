@@ -308,13 +308,28 @@ describe('read-only sign-ins and the write opt-in (ADR 0097)', () => {
     expect(keys()[0].scopes).toEqual(['mcp:read', 'mcp:write'])
   })
 
+  it('a /read-only sign-in never grants write, even asked for and ticked', async () => {
+    for (const resource of ['https://kensaur.us/mushi-mushi/hosted-mcp/read-only', 'https://kensaur.us/mushi-mushi/hosted-mcp/read-only/']) {
+      state.db = seedChat('mcp:read mcp:write', resource)
+      const res = await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: true } })
+      expect(res.status).toBe(200)
+      expect(keys()[0].scopes).toEqual(['mcp:read'])
+      state.db = seedChat('mcp:read mcp:write', resource)
+      await app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, project_id: P_OWNED, allow_write: true } })
+      expect(keys()[0].scopes).toEqual(['mcp:read'])
+    }
+  })
+
   it('rejects a non-boolean allow_write', () => {
     expect(routes.parseApproveRequest({ txn: TXN, access: 'account', allow_write: 'yes' }).ok).toBe(false)
     expect(routes.parseApproveRequest({ txn: TXN, access: 'account', allow_write: false })).toEqual({ ok: true, txn: TXN, access: 'account', allowWrite: false })
   })
 
-  it('the request tells the consent page whether write was asked for and whether the URL is read only', async () => {
-    state.db = seedChat()
+  it.each([
+    [CHAT, { write_requested: true, read_only_url: true }],
+    ['https://kensaur.us/mushi-mushi/hosted-mcp/read-only', { write_requested: false, read_only_url: true, granted_key_scopes: ['mcp:read'] }],
+  ])('the request tells the consent page whether write can be granted and whether the URL is read only: %s', async (resource, expected) => {
+    state.db = seedChat('mcp:read mcp:write', resource)
     const a = app()
     const route = a.routes.find((r) => r.method === 'GET' && r.path === '/v1/mcp-oauth/request')!
     const vars: Record<string, unknown> = { userId: USER }
@@ -325,7 +340,7 @@ describe('read-only sign-ins and the write opt-in (ADR 0097)', () => {
       json: (body: unknown, status = 200) => ({ body, status }),
     }
     const res = (await route.handlers[route.handlers.length - 1](c)) as { body: { data: Record<string, unknown> } }
-    expect(res.body.data).toMatchObject({ write_requested: true, read_only_url: true })
+    expect(res.body.data).toMatchObject(expected)
   })
 
   it('the read-only presets match the MCP server, and resource parsing needs every feature to be read only', async () => {

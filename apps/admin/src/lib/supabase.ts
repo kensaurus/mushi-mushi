@@ -19,6 +19,7 @@ import {
 import { getActiveOrgIdSnapshot, isValidOrgId } from './activeOrg'
 import { coerceApiResult, errorFromBody, type ApiResult } from './apiEnvelope'
 import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGoodCache'
+import { batchShellRead, isShellRead } from './shellBatch'
 import { clearShellReads, readShellRead, writeShellRead } from './shellReadStore'
 import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
 import type * as CrossTeamProject from './crossTeamProject'
@@ -340,7 +341,9 @@ export async function apiFetch<T>(
     }
   }
 
-  const promise = doFetch<T>(path, options, method, userRetry)
+  // The shell's reads of a page load share one request (shellBatch.ts); a reload or a person's Retry goes out alone.
+  const batch = cacheKey != null && !userRetry && !options?.signal && isShellRead(path, scope)
+  const promise = doFetch<T>(path, options, method, userRetry, batch)
   if (scope === 'project') {
     // The gate checks a project's team once per project. If the team changed since (another
     // tab, or this one), the API answers PROJECT_NOT_FOUND: forget that check, so the next
@@ -481,6 +484,7 @@ async function doFetch<T>(
   options: ApiFetchOptions<T> | undefined,
   method: string,
   userRetry: boolean,
+  batch: boolean,
 ): Promise<ApiResult<T>> {
   // MB-089: a read the server just failed waits out its backoff instead of going out again.
   const bKey = backoffKey(method, path)
@@ -490,7 +494,7 @@ async function doFetch<T>(
     return held as ApiResult<T>
   }
   let status: number | null = null
-  const result = await doFetchOnce<T>(path, options, method, (s) => {
+  const result = await doFetchOnce<T>(path, options, method, batch, (s) => {
     status = s
   })
   noteServerOutcome(bKey, status, result as ApiResult<unknown>)
@@ -501,6 +505,7 @@ async function doFetchOnce<T>(
   path: string,
   options: ApiFetchOptions<T> | undefined,
   method: string,
+  batch: boolean,
   onStatus: (status: number) => void,
 ): Promise<ApiResult<T>> {
   const url = `${API_BASE}${path}`
@@ -535,7 +540,18 @@ async function doFetchOnce<T>(
     for (let attempt = 0; attempt < 2; attempt++) {
       await waitOutSlowDown(deadline)
       const token = await withDeadline(getAccessToken(attempt > 0), deadline)
-      res = await fetch(url, {
+      if (batch && token && attempt === 0) {
+        // The batch carries the team and app; the server sends each read only the headers its scope takes.
+        const project = getActiveProjectIdForApi()
+        const org = getActiveOrgIdSnapshot()
+        res = await batchShellRead(path, {
+          apiBase: API_BASE,
+          token,
+          orgId: org && isValidOrgId(org) ? org : null,
+          projectId: project && isValidProjectId(project) ? project : null,
+        })
+      } else res = null
+      res ??= await fetch(url, {
         ...options,
         signal: deadline,
         headers: {

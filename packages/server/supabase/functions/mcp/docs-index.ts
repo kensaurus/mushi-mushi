@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 264 pages, generated from llms.txt. @internal Exported for tests. */
+/** 266 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -1186,6 +1186,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Privacy policy and terms of service for Mushi Mushi Cloud, the SDKs, and the tester program.",
   },
   {
+    title: "Data Processing Addendum",
+    url: docUrl("/legal/dpa"),
+    route: "/legal/dpa",
+    markdown: "legal/dpa.md",
+    keywords: ["legal", "dpa", "data", "processing", "addendum"],
+    headings: ["How this DPA works", "Parties", "1. Scope, roles and precedence", "2. Details of the processing", "3. Instructions (GDPR Art. 28(3)(a))", "4. Your obligations", "5. Confidentiality (Art. 28(3)(b))", "6. Security (Art. 28(3)(c), Art. 32)"],
+    excerpt: "Mushi Mushi's self-serve Data Processing Addendum: part of the Terms, no signature needed. GDPR Art. 28, EU SCCs, UK, Swiss, Japan APPI and CCPA terms.",
+  },
+  {
     title: "Privacy Policy",
     url: docUrl("/legal/privacy"),
     route: "/legal/privacy",
@@ -2120,6 +2129,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["security", "compliance"],
     headings: ["Posture at a glance", "Operational transparency", "Report a vulnerability", "What we do not claim"],
     excerpt: "How Mushi Mushi protects bug reports. Where data is stored, your own keys and storage, retention sweeps, RLS checks, prompt-injection defence, SOC 2 readiness.",
+  },
+  {
+    title: "AI features and their limits",
+    url: docUrl("/security/ai-features"),
+    route: "/security/ai-features",
+    markdown: "security/ai-features.md",
+    keywords: ["security", "ai-features", "features", "ai", "their", "limits"],
+    headings: ["What the AI does", "Known limits", "What it must not be used for", "How you can tell", "Where the data goes"],
+    excerpt: "What each Mushi Mushi AI feature reads and produces, who decides, what it gets wrong, and how you can tell that AI was involved.",
   },
   {
     title: "BYO storage",

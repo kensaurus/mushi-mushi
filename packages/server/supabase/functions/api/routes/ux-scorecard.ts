@@ -8,6 +8,7 @@
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/score      — CLI: score one page through the `ux-scorecard` route
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/group      — CLI: group the run's issues into root causes (one model call)
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/file       — CLI: file the top root causes as `ux_scorecard` reports
+ *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/pictures  — console: hash a small batch of stored screenshots that have no picture hash yet
  *   GET  /v1/admin/projects/:pid/ux-scorecard[?run=<id>]        — console: pages worst first with their trend, the causes, the runs
  *        Also: each bug made from a finding carries `mark.fixed` ({ pr, url, at }) once its fix merged;
  *        `fixesSince` ({ count, latestAt }) counts fixes merged after the check started; `moved`
@@ -44,6 +45,8 @@ import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts'
 import { extractLlmUsage, withLlmUsage, type LlmTokenUsage } from '../../_shared/llm-usage.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
 import { reuseScore, runCostFromSurfaces, scoreCacheCutoff, scoreCacheKey, type RunCostRow } from '../../_shared/ux-score-cache.ts'
+import { captureMatch, classifyMisses, comparesPictures, deepLinkOf, isHomeScreen, type MissedScreen, missNote, normalizeShot, notReachedNote, shotHashOf, type ShotPage, shotPageFromRow, thumbsWithShot } from '../../_shared/missed-screen.ts'
+import { dHashPng, PHONE_BAR_SHARE } from '../../_shared/png-dhash.ts'
 import { claudeGenerateText } from '../../_shared/claude-messages.ts'
 import { ANTHROPIC_SONNET_LATEST, OPENAI_TERRA } from '../../_shared/models.ts'
 import {
@@ -135,7 +138,7 @@ type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
 
 async function runRow(db: Db, projectId: string, localRunId: string) {
-  return db.from('ux_runs').select('id, kind, status, start_url, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
+  return db.from('ux_runs').select('id, kind, status, start_url, platform, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
 }
 
 /** Access for a write: a member who is not a viewer, on a well-formed run id. */
@@ -154,7 +157,7 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
 }
 
 /** The scorecard run a write names, or a response saying why there is none. */
-type ScorecardRunRow = { id: string; start_url: string | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
+type ScorecardRunRow = { id: string; start_url: string | null; platform?: string | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
 
 /** A fix's branch capture (ADR 0112): its scores feed the quality gate only; it files no report and is no Screens check. */
 function isBranchCapture(run: ScorecardRunRow): boolean {
@@ -244,6 +247,91 @@ async function refreshRunCost(db: Db, runRowId: string): Promise<void> {
   if (upErr) slog.warn('run cost not saved', { runRowId, err: upErr.message })
 }
 
+/** How many stored screenshots one "Check again" hashes. The page calls it once. */
+const PICTURE_HASH_BATCH = 8
+/**
+ * CPU a batch may spend hashing (Deno, measured 2026-12-07: about 230 ms for a 1080×2400
+ * screenshot). The route stops after this much and says how many are left; Screens calls again.
+ */
+const PICTURE_HASH_BUDGET_MS = 900
+
+async function bytesOf(data: unknown): Promise<Uint8Array | null> {
+  if (!data) return null
+  if (data instanceof Uint8Array) return data
+  if (typeof (data as { arrayBuffer?: unknown }).arrayBuffer === 'function') return new Uint8Array(await (data as Blob).arrayBuffer())
+  return null
+}
+
+/** A settled screenshot with no stored picture hash yet, and not one the hash already failed on. */
+function needsPictureHash(thumbs: unknown): boolean {
+  const failed = !!thumbs && typeof thumbs === 'object' && (thumbs as { shotFailed?: unknown }).shotFailed === true
+  return !failed && !shotHashOf(thumbs) && uploadShotNames(thumbs).some((n) => n.endsWith('/settled.png'))
+}
+
+/** The picture hash of a stored settled screenshot, or null when storage has none. */
+async function storedPictureHash(db: Db, projectId: string, runId: string, thumbs: unknown, platform: string | null | undefined): Promise<string | null> {
+  const storage = (db as { storage?: { from: (bucket: string) => { download: (path: string) => Promise<{ data: unknown; error: unknown }> } } }).storage
+  if (!storage) return null
+  const name = uploadShotNames(thumbs).find((n) => n.endsWith('/settled.png'))
+  const path = name ? scorecardShotPath(projectId, runId, name) : null
+  if (!path) return null
+  try {
+    const { data, error } = await storage.from(UX_CAPTURES_BUCKET).download(path)
+    if (error || !data) return null
+    const bytes = await bytesOf(data)
+    // As the upload hashes it: a web page has no system bars to leave out.
+    return bytes ? await dHashPng(bytes, platform === 'web' ? 0 : PHONE_BAR_SHARE) : null
+  } catch (err) {
+    slog.warn('stored picture unreadable', { path: path.slice(0, 160), err: String(err).slice(0, 160) })
+    return null
+  }
+}
+
+/**
+ * The page asked for is a miss: confirmed (home's picture and words), or the picture alone while
+ * the page has no score yet. Home is compared with its words (Mushi's review of #1415).
+ * `anyway` (a person's Score it anyway) lets a picture-only match through, never a confirmed miss.
+ */
+async function screenMissed(db: Db, projectId: string, run: { id: string; platform?: string | null }, self: ShotPage, anyway: boolean): Promise<MissedScreen | null> {
+  const runId = run.id
+  const { data, error } = await db.from('ux_surfaces').select('path, label, capture_hash, thumbs, facts, score').eq('run_id', runId).limit(200)
+  if (error) {
+    slog.warn('picture compare unreadable; scoring this screen', { runId, err: error.message })
+    return null
+  }
+  const rows = (data ?? []) as Array<{ path: string; label: string | null; capture_hash: string | null; thumbs: unknown; facts: unknown; score: number | null }>
+  const home = rows.find((r) => r.path !== self.key && isHomeScreen(r.path, r.label ?? ''))
+  if (!home || isHomeScreen(self.key, self.label)) return null
+  const homeHash = shotHashOf(home.thumbs) ?? (await storedPictureHash(db, projectId, runId, home.thumbs, run.platform))
+  if (!homeHash || !self.shotHash) return null
+  const match = captureMatch(self, { ...shotPageFromRow(home), shotHash: homeHash })
+  const scored = rows.find((r) => r.path === self.key)?.score != null
+  if (!match || (match === 'picture' && (scored || anyway))) return null
+  return { key: self.key, shown: home.label ?? home.path, deepLink: self.deepLink ?? null, confirmed: match === 'confirmed' }
+}
+
+/**
+ * Mark the screens that show home's picture, now that this picture is stored. A confirmed miss
+ * loses the score it was given; a possible one only marks a screen with no score. Each
+ * write is conditional on the row being as read, so a score saved meanwhile (a retry) stays.
+ */
+async function settleMissedScreens(db: Db, runId: string): Promise<void> {
+  const { data, error } = await db.from('ux_surfaces').select('path, label, capture_hash, thumbs, facts, score, note, updated_at').eq('run_id', runId).limit(200)
+  if (error || !data) return
+  const rows = data as Array<{ path: string; label: string | null; capture_hash: string | null; thumbs: unknown; facts: unknown; score: number | null; note: string | null; updated_at: string }>
+  const missed = classifyMisses(rows)
+  for (const row of rows) {
+    const m = missed.get(row.path)
+    if (!m) continue
+    const note = missNote(m)
+    if (row.score == null && row.note === note) continue
+    // The row as read: a write since then (a retry's new score) makes this update match nothing.
+    const seen = row.updated_at
+    const { error: upErr } = await db.from('ux_surfaces').update({ score: null, scorecard: null, status: 'blocked', note, updated_at: new Date().toISOString() }).eq('run_id', runId).eq('path', row.path).eq('updated_at', seen)
+    if (upErr) slog.warn('missed screen not cleared', { runId, path: row.path, err: upErr.message })
+  }
+}
+
 /**
  * `auth` replaces the routes' own check (an mcp key or the console JWT). Only
  * the website check passes one, on a private app that is never served
@@ -283,9 +371,16 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (prior && (prior as { kind: string }).kind !== 'scorecard') return jsonError(c, 'CONFLICT', 'That run id belongs to another kind of UX run.', 409)
     const now = new Date()
     // A check sent in parts closes from the pages the server already holds (re-score 2026-12-04).
+    // `pages` sent with it take the normal path, as before #1415 (Mushi's review: none dropped).
     const fromSaved = parsed.data.fromSaved === true && !!prior && !parsed.data.pages.length
     if (fromSaved) {
       const priorId = (prior as { id: string }).id
+      // A part-upload names the screens that did not reach their link, apart from the pages. Store
+      // that before the leftover pending pages are closed as "Not reviewed." A score stays.
+      for (const m of parsed.data.notReached ?? []) {
+        const { error: mErr } = await db.from('ux_surfaces').update({ status: 'blocked', note: notReachedNote(m.deepLink ?? null) }).eq('run_id', priorId).eq('path', scorecardPageKey(m.key)).is('score', null)
+        if (mErr) return dbError(c, mErr)
+      }
       const { data: rows, error: rErr } = await db.from('ux_surfaces').select('facts, scorecard, score').eq('run_id', priorId).limit(UX_CAPTURES_MAX_RUN_PAGES)
       if (rErr) return dbError(c, rErr)
       parsed.data.pages = savedRowsAsPages((rows ?? []) as Array<{ facts: unknown; scorecard: unknown; score: number | null }>)
@@ -355,7 +450,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
-    const body = (await c.req.json().catch(() => null)) as { facts?: unknown; shots?: unknown; app?: unknown; about?: unknown; other_pages?: unknown; shot_hash?: unknown; rescore?: unknown; confirm?: unknown } | null
+    const body = (await c.req.json().catch(() => null)) as { facts?: unknown; shots?: unknown; app?: unknown; about?: unknown; other_pages?: unknown; shot_hash?: unknown; rescore?: unknown; confirm?: unknown; anyway?: unknown } | null
     const parsedFacts = UxScorecardFacts.safeParse(body?.facts)
     if (!parsedFacts.success) return jsonError(c, 'VALIDATION_ERROR', parsedFacts.error.issues.slice(0, 3).map((i) => `facts.${i.path.join('.')}: ${i.message}`).join('; '))
     const facts = parsedFacts.data as UxPageFacts
@@ -378,10 +473,20 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       // A page scored after "Score the rest" no longer says its budget ran out.
       note: null,
       facts,
-      thumbs: shotNames.length ? { scorecard: shotNames } : null,
+      thumbs: thumbsWithShot(shotNames, normalizeShot(body?.shot_hash)),
       updated_at: new Date().toISOString(),
       ...fields,
     })
+    // A picture that is already another screen in this check is not scored as this page.
+    if (!confirm && comparesPictures(run)) {
+      const missed = await screenMissed(db, a.projectId, run, { key: pageKey, label: (facts.label || pageKey).slice(0, 300), shotHash: normalizeShot(body?.shot_hash), deepLink: deepLinkOf(facts, pageKey), text: facts.text, controls: facts.controls }, body?.anyway === true)
+      if (missed) {
+        const { error } = await db.from('ux_surfaces').upsert(pageRow({ score: null, scorecard: null, capture_hash: null, judge_cached: false, cost_usd: 0, status: 'blocked', note: missNote(missed) }), { onConflict: 'run_id,surface_key' })
+        if (error) return dbError(c, error)
+        await settleMissedScreens(db, run.id)
+        return c.json({ ok: true, data: { score: null, ...(missed.confirmed ? { notReached: true, deepLink: missed.deepLink } : { looksLikeHome: true }), model: null, cached: false, cost_usd: 0 } })
+      }
+    }
     // ADR 0072 (P8): this app scored the same capture in the last 30 days: reuse it, no model call.
     const captureHash = await scoreCacheKey(facts, body?.shot_hash)
     if (captureHash && body?.rescore !== true && !confirm) {
@@ -403,6 +508,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
           .upsert(pageRow({ score: reused.overall, scorecard: reused, capture_hash: captureHash, judge_cached: true, cost_usd: 0 }), { onConflict: 'run_id,surface_key' })
         if (error) return dbError(c, error)
         await refreshRunCost(db, run.id)
+        if (comparesPictures(run)) await settleMissedScreens(db, run.id)
         return c.json({ ok: true, data: { score: reused, model: null, cached: true, cost_usd: 0 } })
       }
     }
@@ -482,6 +588,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       .upsert(pageRow({ score: parsed.value.overall, scorecard: parsed.value, capture_hash: captureHash, judge_cached: false, cost_usd: priced.costUsd }), { onConflict: 'run_id,surface_key' })
     if (error) return dbError(c, error)
     await refreshRunCost(db, run.id)
+    if (comparesPictures(run)) await settleMissedScreens(db, run.id)
     return c.json({ ok: true, data: { score: parsed.value, model: usedModel, cached: false, cost_usd: priced.costUsd } })
   })
 
@@ -682,6 +789,39 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     return { count: count ?? 0, latestAt: ((data ?? []) as Array<{ merged_at: string | null }>)[0]?.merged_at ?? null }
   }
 
+  // Older phone checks stored the screenshot and no picture hash. One press hashes a small batch.
+  // The Screens page calls it until none is left; a console session only. The GET only reads hashes already stored.
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/pictures', opts.auth ?? jwtAuth, async (c) => {
+    const db = getServiceClient()
+    const a = await writeAccess(c, db)
+    if (a instanceof Response) return a
+    const run = await scorecardRun(c, db, a.projectId, a.localRunId)
+    if (run instanceof Response) return run
+    if (!comparesPictures(run)) return c.json({ ok: true, data: { hashed: 0, remaining: 0 } })
+    const { data, error } = await db.from('ux_surfaces').select('path, thumbs, updated_at').eq('run_id', run.id).order('path').limit(200)
+    if (error) return dbError(c, error)
+    const missing = ((data ?? []) as Array<{ path: string; thumbs: unknown; updated_at: string }>).filter((r) => needsPictureHash(r.thumbs))
+    const started = Date.now()
+    let done = 0
+    let hashed = 0
+    for (const r of missing.slice(0, PICTURE_HASH_BATCH)) {
+      if (done > 0 && Date.now() - started > PICTURE_HASH_BUDGET_MS) break
+      // The row as read, before the download: an upload meanwhile changes it, and the write below then matches nothing.
+      const seen = r.updated_at
+      const names = r.thumbs
+      const hash = await storedPictureHash(db, a.projectId, run.id, names, run.platform)
+      done++
+      // A picture the hash cannot read is marked, so it is not offered again.
+      const base = names && typeof names === 'object' ? (names as Record<string, unknown>) : {}
+      const thumbs = hash ? { ...base, shot: hash } : { ...base, shotFailed: true }
+      // Only if the row is as read: a capture uploaded meanwhile keeps its own screenshots (Mushi's review).
+      const { data: upd, error: upErr } = await db.from('ux_surfaces').update({ thumbs }).eq('run_id', run.id).eq('path', r.path).eq('updated_at', seen).select('path')
+      if (upErr) slog.warn('picture hash not saved', { runId: run.id, path: r.path, err: upErr.message })
+      else if (hash && (upd ?? []).length) hashed++
+    }
+    return c.json({ ok: true, data: { hashed, remaining: Math.max(0, missing.length - done) } })
+  })
+
   app.get('/v1/admin/projects/:pid/ux-scorecard', adminOrApiKeyRead(), async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
@@ -745,7 +885,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (c.req.query('lite') === '1') return c.json({ ok: true, data: { run: strip(run), runs: [], rows: [], causes: [], reports: [], viewport, checking } })
     const older = list.filter((r) => r.started_at < run.started_at).map((r) => r.id)
     const [pagesRes, histRes, reportsRes] = await Promise.all([
-      db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs').eq('run_id', run.id).order('path').limit(200),
+      db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs, capture_hash').eq('run_id', run.id).order('path').limit(200),
       older.length
         ? db
             .from('ux_surfaces')
@@ -759,12 +899,16 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (pagesRes.error) return dbError(c, pagesRes.error)
     if (histRes.error) return dbError(c, histRes.error)
     if (reportsRes.error) return dbError(c, reportsRes.error)
-    const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null; thumbs?: unknown }>
+    const pageRows = (pagesRes.data ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown; status: string; note: string | null; score: number | null; thumbs?: unknown; capture_hash?: string | null }>
+    const phoneCheck = comparesPictures({ start_url: typeof run.start_url === 'string' ? run.start_url : null, platform: typeof run.platform === 'string' ? run.platform : null, current_progress: run.current_progress })
+    // Hashes already stored only. A screen with none stays as it was saved. "Check again" fills them.
+    const missedByKey = phoneCheck ? classifyMisses(pageRows) : new Map<string, MissedScreen>()
+    const picturesLeft = phoneCheck ? pageRows.filter((r) => needsPictureHash(r.thumbs)).length : 0
     // A folder's review that lost its page: its waiting pages carry what "Finish the review" sends (P-UP1).
     const finishable = isRunningStatus(run.status) && run.current_progress == null
     // Every number is derived again from the stored per-dimension scores under today's rules (ADR 0067 corrections).
     // Findings about Mushi's own sheet go first, so a capture fault never drags a page (anchoredDimensions).
-    const pagesRead = withoutMushiUi(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p))
+    const pagesRead = withoutMushiUi(pageRows.map(scoredPageFromRow).filter((p): p is ScoredPage => !!p)).filter((p) => !missedByKey.has(p.key))
     // Without your marks: what the trend and the comparison with an earlier check read, so a mark never reads as "better".
     const unmarked = rescored(pagesRead, run.platform as string | null | undefined)
     let scored = unmarked
@@ -837,19 +981,29 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // A page that never finished loading is shown as such, never scored; so is a phone screen its link did not reach (ADR 0113).
     const unscored = pageRows
       .filter((p) => !scored.some((s) => s.key === p.path))
-      .map((p) => ({
-        key: p.path,
-        label: p.label,
-        status: p.status,
-        note: p.note,
-        notLoaded: (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE),
-        notFound: (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE),
-        notChecked: (p.note ?? '').startsWith(UX_NOT_CHECKED_NOTE),
-        // The check's budget ran out before this screen: "Score the rest" sends what the upload would have.
-        budgetLeft: isBudgetLeftSurface(p),
-        ...((finishable && p.status === 'pending') || isBudgetLeftSurface(p) ? { facts: p.facts, shots: uploadShotNames(p.thumbs) } : {}),
-      }))
-    const summary = summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs)
+      .map((p) => {
+        const miss = missedByKey.get(p.path)
+        const note = miss ? missNote(miss) : p.note
+        const looksLikeHome = !!miss && !miss.confirmed
+        return {
+          key: p.path,
+          label: p.label,
+          status: miss ? 'blocked' : p.status,
+          note,
+          notLoaded: !miss && (p.note ?? '').startsWith(SITE_CHECK_NOT_LOADED_NOTE),
+          notFound: !miss && (p.note ?? '').startsWith(SITE_CHECK_NOT_FOUND_NOTE),
+          notChecked: !miss && (p.note ?? '').startsWith(UX_NOT_CHECKED_NOTE),
+          notReached: miss?.confirmed === true,
+          // Home's picture, no words to compare: "Score it anyway" sends what the upload would have.
+          looksLikeHome,
+          deepLink: miss?.deepLink ?? null,
+          // The check's budget ran out before this screen: "Score the rest" sends what the upload would have.
+          budgetLeft: !miss && isBudgetLeftSurface(p),
+          ...(looksLikeHome || (!miss && ((finishable && p.status === 'pending') || isBudgetLeftSurface(p))) ? { facts: p.facts, shots: uploadShotNames(p.thumbs), shotHash: shotHashOf(p.thumbs) } : {}),
+        }
+      })
+    const confirmedMisses = [...missedByKey.values()].filter((m) => m.confirmed).length
+    const summary = { ...summarizeRun(scored.map((p) => ({ key: p.key, overall: p.score.overall, issues: p.score.issues })), countedCauses, sameAs), notReached: confirmedMisses, looksLikeHome: missedByKey.size - confirmedMisses }
     // A run whose pages could not be read under today's rules shows its stored scores and says so.
     const oldRule = scored.some((p) => !p.rescored)
     // Compared only with the latest earlier check of the same platform, viewport and rubric (and model, when both say).
@@ -921,6 +1075,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         fixesSince,
         // The check's address is where the app used to run (ADR 0091 moved the console): null, or where it runs now.
         moved: movedSiteOrigin(checkAddress(run), sdkSeen, new Date()),
+        picturesLeft,
         ...(shots ? { shots } : {}),
       },
     })
