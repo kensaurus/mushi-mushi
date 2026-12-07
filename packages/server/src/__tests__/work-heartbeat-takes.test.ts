@@ -4,6 +4,7 @@
  * to fail, so every lane of that machine stopped (`local_infer` was never in
  * the check; `continue_pr` waits for migration 20261212200000).
  */
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { HOST_TAKES, NEWER_TAKES } from '../../supabase/functions/_shared/work-lanes.ts'
 import { storeHost } from '../../supabase/functions/api/routes/work-heartbeat.ts'
@@ -32,4 +33,15 @@ describe('storeHost', () => {
     expect((await storeHost({ takes: ['fix_together'] } as never, fail('23514') as never)).error).toMatchObject({ code: '23514' })
     expect(n).toBe(2)
   })
+})
+
+// `local_infer` was accepted by the server for a release and never by the database.
+it('the database accepts every ability the server does (the newest work_hosts_takes_check)', () => {
+  const dir = new URL('../../supabase/migrations/', import.meta.url)
+  const lists = readdirSync(dir)
+    .sort()
+    .flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').replace(/^\s*--.*$/gm, '').matchAll(/add constraint work_hosts_takes_check\s+check \(takes <@ array\[([^\]]+)\]/gi)].map((m) => m[1]!))
+  expect(lists.length).toBeGreaterThan(1)
+  const allowed = [...lists.at(-1)!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+  expect([...allowed].sort()).toEqual([...HOST_TAKES].sort())
 })

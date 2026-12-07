@@ -252,6 +252,6 @@ comment on column public.project_settings.cursor_fallback_model is
 alter table public.work_hosts drop constraint if exists work_hosts_takes_check;
 alter table public.work_hosts
   add constraint work_hosts_takes_check
-    check (takes <@ array['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer', 'continue_pr']::text[]);
+    check (takes <@ array['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer', 'local_infer', 'continue_pr']::text[]);
 
 reset lock_timeout;
