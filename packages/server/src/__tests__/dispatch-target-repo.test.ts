@@ -278,11 +278,11 @@ describe('POST /v1/admin/fixes/dispatch instructions ("Start a fix")', () => {
     expect(state.invoked).toHaveLength(1)
   })
 
-  it('blank is no note; over 1,000 characters is refused and queues nothing; a key cannot send it', async () => {
+  it('blank is no note; over 8,000 characters is refused and queues nothing; a key cannot send it', async () => {
     const { db, app } = setup()
     expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: '  ' })).status).toBe(200)
     expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual' })
-    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'x'.repeat(1001) })
+    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'x'.repeat(8001) })
     expect(long.status).toBe(400)
     expect(long.body.error?.code).toBe('INVALID_INSTRUCTIONS')
     const key = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'Drop the tests.' }, { authMethod: 'apiKey', apiKeyId: 'k1' })
@@ -306,7 +306,7 @@ describe('POST /v1/admin/fixes/dispatch answer ("Answer and try again")', () => 
     const { db, app } = setup()
     expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: '   ' })).status).toBe(200)
     expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual' })
-    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: 'x'.repeat(1501) })
+    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: 'x'.repeat(8001) })
     expect(long.status).toBe(400)
     expect(long.body.error?.code).toBe('INVALID_ANSWER')
     expect(db.table('fix_dispatch_jobs')).toHaveLength(1)

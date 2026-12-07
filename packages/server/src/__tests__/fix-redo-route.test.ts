@@ -223,7 +223,7 @@ describe('POST /v1/admin/projects/:id/fixes/redo (Ask for changes)', () => {
 
   it('refuses without text, without an open PR, and after a merge', async () => {
     expect((await setup({}).post({ fixId: F(1), answer: '   ' })).body.error?.code).toBe('INVALID_ANSWER')
-    expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(1501) })).body.error?.code).toBe('INVALID_ANSWER')
+    expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(8001) })).body.error?.code).toBe('INVALID_ANSWER')
     const closed = await setup({ fix_attempts: combined({ pr_state: 'closed' }) }).post({ fixId: F(1), answer: ASK })
     expect([closed.status, closed.body.error?.code]).toEqual([409, 'NO_OPEN_PR'])
     const merged = await setup({ fix_attempts: combined({ pr_state: 'closed', merged_at: '2026-12-05T10:40:00Z' }) }).post({ fixId: F(1), answer: ASK })
@@ -265,5 +265,21 @@ describe('starting over while an ask for changes is active', () => {
     await s.post({ fixId: F(1), answer: ASK })
     expect(s.db.table('fix_change_requests')[0]!.status).toBe('completed')
     expect(s.github[0]).toContain('comment')
+  })
+})
+
+// MB-007: a CLI from before continue_pr cuts the person's section at 2,500 characters.
+describe('a long text on a worker lane', () => {
+  const long = 'x'.repeat(1501)
+  it('is refused, with the PR open, when the machine would cut it', async () => {
+    const s = setup({})
+    const res = await s.post({ fixId: F(1), answer: long })
+    expect(res.body.error).toMatchObject({ code: 'WORKER_TOO_OLD', message: expect.stringContaining('1,500') })
+    expect(s.github).toEqual([])
+  })
+  it('goes through on a machine that keeps it whole, and at 1,500 on any', async () => {
+    const s = setup({ work_hosts: [host(['fix_together', 'person_answer', 'continue_pr'])] })
+    expect((await s.post({ fixId: F(1), answer: long })).status).toBe(200)
+    expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(1500) })).status).toBe(200)
   })
 })

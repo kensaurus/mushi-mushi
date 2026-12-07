@@ -41,7 +41,7 @@ import { safetyCheck } from '../../_shared/safety-stops.ts'
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts'
 import { takesCapturesOnly } from '../../_shared/work-lanes.ts'
 import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAttempt, type TogetherReport } from '../../_shared/fix-together.ts'
-import { parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
+import { CONTINUE_PR_TAKE, OLD_WORKER_ANSWER_MAX, parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
 import type { GithubRepoRef } from '../../_shared/github.ts'
 import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
@@ -130,7 +130,7 @@ interface LaneRow {
   min_severity?: string | null
 }
 
-type MyLane = LaneRow & { together: boolean; answers: boolean }
+type MyLane = LaneRow & { together: boolean; answers: boolean; longAnswers: boolean }
 
 /** The caller's own fix lanes for the app, with whether their machine takes combined fixes and a person's changes. */
 async function myFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
@@ -141,7 +141,7 @@ async function myFixLanes(db: Db, projectId: string, userId: string): Promise<My
   // A "Captures only" lane never fixes code: it is not a lane to fix with.
   return ((lanes ?? []) as LaneRow[])
     .filter((l) => l.mode === 'fix' && !takesCapturesOnly(l.min_severity))
-    .map((l) => ({ ...l, together: takes.get(l.host_id)?.includes(FIX_TOGETHER_TAKE) === true, answers: takes.get(l.host_id)?.includes(PERSON_ANSWER_TAKE) === true }))
+    .map((l) => ({ ...l, together: takes.get(l.host_id)?.includes(FIX_TOGETHER_TAKE) === true, answers: takes.get(l.host_id)?.includes(PERSON_ANSWER_TAKE) === true, longAnswers: takes.get(l.host_id)?.includes(CONTINUE_PR_TAKE) === true }))
 }
 
 type Way = { via: 'worker' | 'cloud'; lane: MyLane | null }
@@ -156,7 +156,7 @@ type Way = { via: 'worker' | 'cloud'; lane: MyLane | null }
 async function chooseWay(
   c: Context,
   db: Db,
-  input: { projectId: string; userId: string; via: unknown; laneId: unknown; preferLaneId?: string | null; together: boolean; answers: boolean },
+  input: { projectId: string; userId: string; via: unknown; laneId: unknown; preferLaneId?: string | null; together: boolean; answers: boolean; answerLength?: number },
 ): Promise<Way | Response> {
   const wanted = input.via === 'worker' || input.via === 'cloud' ? input.via : 'auto'
   const lanes = await myFixLanes(db, input.projectId, input.userId)
@@ -182,6 +182,9 @@ async function chooseWay(
     }
     if (input.answers && !lane.answers) {
       return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that cannot pass your changes to its agent. Update it (npm i -g @mushi-mushi/cli@next), or choose Mushi cloud. The pull request is still open.`, 409)
+    }
+    if ((input.answerLength ?? 0) > OLD_WORKER_ANSWER_MAX && !lane.longAnswers) {
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that would cut a text over 1,500 characters (yours is ${input.answerLength}). Update it (npm i -g @mushi-mushi/cli@next), shorten the text, or choose Mushi cloud. The pull request is still open.`, 409)
     }
   }
   return { via, lane: via === 'worker' ? lane : null }
@@ -412,7 +415,7 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   // The lane that made the PR, from the lead report's latest claim (none: a cloud fix).
   const { data: claims } = await db.from('work_claims').select('lane_id').eq('report_id', lead.report_id).eq('kind', 'fix').order('claimed_at', { ascending: false }).limit(1)
   const madeOnLane = ((claims ?? []) as Array<{ lane_id: string | null }>)[0]?.lane_id ?? null
-  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, preferLaneId: madeOnLane, together: ids.length > 1, answers: true })
+  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, preferLaneId: madeOnLane, together: ids.length > 1, answers: true, answerLength: parsed.text.length })
   if (way instanceof Response) return way
 
   // Every stop that would refuse the new fix is checked while the PR is still open.

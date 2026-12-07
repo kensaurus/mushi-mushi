@@ -21,10 +21,12 @@
  *          had no way to say so.
  */
 
-/** Longest answer kept. The prompt budget is shared with the report and the code. */
-export const PERSON_ANSWER_MAX = 1500
+/** Longest answer kept (MB-007: 1,500 before). Refused when longer, never cut. */
+export const PERSON_ANSWER_MAX = 8000
 /** "Start a fix" instructions ('note'): optional, written before the first try. */
-export const PERSON_NOTE_MAX = 1000
+export const PERSON_NOTE_MAX = 8000
+/** The most a daemon without `continue_pr` passes on whole: its CLI cuts the person's section at 2,500 characters. */
+export const OLD_WORKER_ANSWER_MAX = 1500
 
 export interface PersonAnswer {
   text: string
@@ -103,6 +105,8 @@ export function personAnswerBlock(meta: unknown): string {
 
 /** The work_hosts.takes value of a daemon that puts the person's text in its agent's prompt. */
 export const PERSON_ANSWER_TAKE = 'person_answer'
+/** The take of a daemon that keeps a long text whole and continues an open pull request (MB-007). */
+export const CONTINUE_PR_TAKE = 'continue_pr'
 
 /**
  * What a claim hands the daemon: the fields, and the prompt section composed
