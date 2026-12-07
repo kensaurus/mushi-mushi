@@ -2121,7 +2121,8 @@ function categorizeFailure(err: unknown, msg: string): string {
   const m = (msg || '').toLowerCase();
   // Pinned spend-down key was already unusable. Same retry as a usage limit
   // (reportsToRetryAfterKeyLimit), and not a Sentry error.
-  if (isSpendDownPinnedKeyUnavailable(msg) || isChosenAccountRefusal(msg)) return 'cursor_api_error';
+  if (isSpendDownPinnedKeyUnavailable(msg)) return 'cursor_api_error';
+  if (isChosenAccountRefusal(msg)) return 'cursor_api_error';
   // AI-SDK structured-output failures — we throw `LLM call failed: …` and
   // the inner error name is in the message.
   if (m.includes('noobjectgeneratederror') || m.includes('no_object')) return 'llm_no_object';

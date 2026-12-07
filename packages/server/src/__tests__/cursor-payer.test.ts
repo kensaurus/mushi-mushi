@@ -156,10 +156,8 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
   })
   const get = async (db: unknown, query = '') => {
     const app = new Hono()
-    routes.registerCursorPayerRoutes(app as never, {
-      getServiceClient: (() => db) as never,
-      auth: async (c, next) => { c.set('userId', ME); c.set('authMethod', 'jwt'); await next() },
-    })
+    app.use('*', async (c, next) => { c.set('userId' as never, ME as never); c.set('authMethod' as never, 'jwt' as never); await next() })
+    routes.registerCursorPayerRoutes(app as never, { getServiceClient: (() => db) as never })
     const res = await app.request(`/v1/admin/projects/${PROJECT}/cursor-payers${query}`)
     return { status: res.status, body: (await res.json()) as { data: { cursor: boolean; accounts: Array<Record<string, unknown>>; auto: boolean; note: string | null } } }
   }

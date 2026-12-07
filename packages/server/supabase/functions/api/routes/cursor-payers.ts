@@ -16,7 +16,7 @@
  * offered here is one the dispatch accepts (cursor-payer-db.ts checks both).
  */
 
-import type { Hono, MiddlewareHandler } from 'npm:hono@4'
+import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
@@ -27,8 +27,8 @@ import { callerCanAccessProject, dbError } from '../shared.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, deps: { getServiceClient: typeof getServiceClient; auth: MiddlewareHandler } = { getServiceClient, auth: jwtAuth as MiddlewareHandler }): void {
-  app.get('/v1/admin/projects/:id/cursor-payers', deps.auth, async (c) => {
+export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, deps: { getServiceClient: typeof getServiceClient } = { getServiceClient }): void {
+  app.get('/v1/admin/projects/:id/cursor-payers', jwtAuth, async (c) => {
     const projectId = c.req.param('id') ?? ''
     const targetRepoId = c.req.query('targetRepoId') ?? ''
     if (!UUID_RE.test(projectId) || (targetRepoId && !UUID_RE.test(targetRepoId))) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The app or repository id is not valid.' } }, 400)

@@ -27433,6 +27433,21 @@ repo), `targetRepoId` on `dispatch_fix` and `POST /v1/admin/fixes/dispatch`, or
 the primary repo; another project's repo id is refused with
 `400 TARGET_REPO_NOT_IN_PROJECT`.
 
+### Who pays
+
+When the fix runs on Cursor, **Start a fix**, **Answer and try again** and
+**Retry** ask who pays. The default is **Mushi picks**: saved accounts with the
+same priority take turns, and one that fails its check is skipped. Or choose an
+account yourself. The list shows only accounts that can pay for this fix: the
+key works, it is under its usage cap, and it can reach the repository.
+
+Only the account you choose is billed. If it runs out, the fix stops and asks
+you; Mushi Mushi never moves it to another account by itself.
+
+The fix's row names the account that paid. The pull request names it too, on
+private repositories only. Choosing an account needs the console: a project API
+key that sends `cursorKeyId` gets `403 CONSOLE_ONLY`.
+
 ---
 
 ## Webhooks
