@@ -15,7 +15,7 @@ description: "Mushi Mushi's self-serve Data Processing Addendum: part of the Ter
   regulations. Mushi Mushi is run by a very small team. If your organisation
   needs legal certainty, have your own counsel read these terms.
 
-**Effective date:** 2026-12-07 · **Version:** 3. Version 3 says in section 10.2 that you can close your account yourself in the console, and that your apps' data is then deleted at once. Version 2 says that deleting a project deletes all its files, that an owner or admin can delete a single report in the console, that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. The
+**Effective date:** 2026-12-08 · **Version:** 3. Version 3 says in section 10.2 that you can close your account yourself in the console, and that your apps' data is then deleted at once. Version 2 says that deleting a project deletes all its files, that an owner or admin can delete a single report in the console, that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. The
 [page history on GitHub](https://github.com/kensaurus/mushi-mushi/commits/master/apps/docs/content/legal/dpa.mdx)
 shows every change.
 
