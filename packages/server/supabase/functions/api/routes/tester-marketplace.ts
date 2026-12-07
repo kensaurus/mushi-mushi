@@ -104,7 +104,7 @@ export async function paidPlanCustomerFor(
 
 // Wave 9: Import centralized sanctions module (replaces inline OFAC set).
 import { checkSanctions } from '../../_shared/sanctions.ts'
-import { checkTesterCountry } from '../../_shared/tester-region.ts'
+import { checkTesterCountry, regionRuleFrom } from '../../_shared/tester-region.ts'
 import { hashTesterTin, normalizeTin } from '../../_shared/tin-hash.ts'
 import { reporterKey } from '../../_shared/reporter-token.ts'
 import { parseSentryDsn, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
@@ -943,7 +943,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
 
     // Where they live now, as they told us (legal review L10).
-    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at })
+    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at, ruleFrom: await regionRuleFrom(supabase) })
     if (!region.ok) {
       const message = region.code === 'country_required' ? 'Add the country you live in under Settings first.' : region.message
       return c.json({ ok: false, error: { code: region.code, message } }, 403)
@@ -1067,7 +1067,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const tester = await resolveTester(supabase, authUserId)
     if (!tester) return c.json({ error: 'not_a_tester' }, 403)
     // Where they live now, as they told us (legal review L10).
-    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at })
+    const region = checkTesterCountry(tester.country_code, { testerSince: tester.created_at, ruleFrom: await regionRuleFrom(supabase) })
     if (!region.ok) {
       const message = region.code === 'country_required' ? 'Add the country you live in under Settings first.' : region.message
       return c.json({ ok: false, error: { code: region.code, message } }, 403)

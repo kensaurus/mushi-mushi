@@ -10,13 +10,20 @@
  *          promises (the lead, 2026-12-07). New testers are refused at once.
  */
 
-/**
- * The day the rule took effect: the release that ships it, when existing testers are emailed.
- * Set it to that release day. Existing testers keep access until REGION_GRACE_UNTIL.
- */
-export const REGION_RULE_FROM = '2026-12-08T00:00:00Z'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+
 export const REGION_GRACE_DAYS = 30
-export const REGION_GRACE_UNTIL = new Date(Date.parse(REGION_RULE_FROM) + REGION_GRACE_DAYS * 86_400_000).toISOString()
+const DAY_MS = 86_400_000
+
+/**
+ * When the rule took effect: written by migration 20261212600400 the moment it runs at deploy, the
+ * day existing testers are emailed. Null when it cannot be read: then nobody gets the grace.
+ */
+export async function regionRuleFrom(db: SupabaseClient): Promise<string | null> {
+  const { data, error } = await db.from('mushi_runtime_config').select('value').eq('key', 'tester_region_rule_from').maybeSingle()
+  const value = (data as { value?: unknown } | null)?.value
+  return !error && typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null
+}
 
 /** EU and EEA members, and the EU territories that have their own code. EL is the EU's own code for Greece. */
 const EU_EEA = new Set(
@@ -31,19 +38,20 @@ export type TesterRegion =
   | { ok: false; status: 400 | 403; code: 'country_required' | 'region_not_supported'; message: string }
 
 /**
- * `testerSince`: when they became a tester. Leave it out for someone joining now (enroll): the rule
- * applies to them at once. A tester from before REGION_RULE_FROM who lives in the EU or EEA passes
- * until REGION_GRACE_UNTIL; a missing country is asked for either way.
+ * `testerSince`: when they became a tester; `ruleFrom`: regionRuleFrom(). Leave them out for someone
+ * joining now (enroll): the rule applies to them at once. A tester from before `ruleFrom` who lives in
+ * the EU or EEA passes for REGION_GRACE_DAYS after it; a missing country is asked for either way.
  */
-export function checkTesterCountry(raw: unknown, opts: { testerSince?: string | null; now?: Date } = {}): TesterRegion {
+export function checkTesterCountry(raw: unknown, opts: { testerSince?: string | null; ruleFrom?: string | null; now?: Date } = {}): TesterRegion {
   const country = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
   if (!/^[A-Z]{2}$/.test(country) || NOT_A_COUNTRY.has(country)) {
     return { ok: false, status: 400, code: 'country_required', message: 'Choose the country you live in.' }
   }
   if (EU_EEA.has(country)) {
     const since = opts.testerSince ? Date.parse(opts.testerSince) : NaN
+    const from = opts.ruleFrom ? Date.parse(opts.ruleFrom) : NaN
     const now = (opts.now ?? new Date()).getTime()
-    if (since < Date.parse(REGION_RULE_FROM) && now < Date.parse(REGION_GRACE_UNTIL)) return { ok: true, country }
+    if (since < from && now < from + REGION_GRACE_DAYS * DAY_MS) return { ok: true, country }
     return {
       ok: false,
       status: 403,
