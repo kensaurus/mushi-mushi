@@ -313,6 +313,8 @@ describe('AskForChanges that continues the pull request', () => {
     state.optionsError = 'down'
     await render({ ...OPEN })
     expect(q('fix-ask-options-error')!.textContent).toContain('still open')
-    expect(confirmBtn().disabled).toBe(true)
+    expect(confirmBtn().textContent).toBe('Try again')
+    await click(confirmBtn())
+    expect(state.calls).toEqual([])
   })
 })

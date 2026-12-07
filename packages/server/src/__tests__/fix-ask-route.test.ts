@@ -90,6 +90,7 @@ describe('asking for changes', () => {
       [setup({ lane: true, takes: ['person_answer'] }), { runner: 'worker' }, 'WORKER_TOO_OLD'],
       [setup(), { runner: 'worker' }, 'NO_LANE'],
       [setup({ fixes: combined }), { runner: 'builtin' }, 'RUNNER_CANNOT'],
+      [setup({ fixes: [fix({ agent: 'outside' })] }), { runner: 'builtin' }, 'RUNNER_CANNOT'],
       [setup({ fixes: [fix({ pr_state: 'closed' })] }), {}, 'NO_OPEN_PR'],
       [setup({ pull: { open: false } }), {}, 'NO_OPEN_PR'],
       [setup({ pull: null }), {}, 'GITHUB_READ_FAILED'],
@@ -125,6 +126,8 @@ describe('what the dialog offers', () => {
     expect((await setup({ fixes: [fix({ agent: 'claude_code', external_agent_ref: null })] }).options()).data).toMatchObject({ runner: 'builtin', startWith: null })
     expect((await setup({ fixes: [fix({ external_agent_ref: { key_id: null, key_source: 'legacy' } })] }).options()).data.startWith).toBe('integrations')
     expect((await setup({ fixes: combined }).options()).data).toMatchObject({ builtin: false })
+    // A person's own pull request: Mushi's fixer does not push to it.
+    expect((await setup({ fixes: [fix({ agent: 'outside', external_agent_ref: null })] }).options()).data).toMatchObject({ builtin: false, runner: 'cursor_cloud' })
   })
   it('without the flag it says asking closes the pull request', async () => {
     expect((await setup({ ask: { flagOn: async () => false } }).options()).data).toEqual({ continues: false })

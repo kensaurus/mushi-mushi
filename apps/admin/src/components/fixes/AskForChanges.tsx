@@ -17,7 +17,6 @@
 
 import { useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Btn } from '../ui'
 import { WhoPaysField } from './WhoPaysField'
 import { WordsCount } from './WordsCount'
 import { useToast } from '../../lib/toast'
@@ -100,12 +99,9 @@ function AskDialog(props: DialogProps) {
   if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} chosen={startOver} />
   if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (
-    <ConfirmDialog title="Ask for changes" confirmLabel="Send the changes" confirmDisabled onCancel={onClose} onConfirm={() => {}}>
+    <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
       {options.error ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2" role="alert" data-testid="fix-ask-options-error">
-          <p className="text-xs text-danger">Mushi could not check this pull request. It is still open.</p>
-          <Btn size="sm" variant="ghost" onClick={() => options.reload()}>Try again</Btn>
-        </div>
+        <p className="mt-3 text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi could not check this pull request. It is still open.</p>
       ) : (
         <p className="mt-3 text-xs text-fg-muted" role="status">Checking this pull request…</p>
       )}

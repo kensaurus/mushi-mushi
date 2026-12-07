@@ -33,6 +33,7 @@ import { resolveChosenCursorKey } from '../../_shared/cursor-payer-db.ts'
 import { enqueueReports } from '../../_shared/work-claims.ts'
 import { readPullLive, type ReadPull } from '../../_shared/work-asks.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
+import { OUTSIDE_FIX_AGENT } from '../../_shared/auto-decide.ts'
 import { jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { defaultFixTogetherDeps, fixHeld, myFixLanes, type FixTogetherDeps } from './fix-together.ts'
@@ -139,7 +140,7 @@ export async function askOptions(c: Context, deps: FixTogetherDeps, ask: FixAskD
   if (f instanceof Response) return f
   const lanes = (await myFixLanes(o.db, o.projectId, o.userId)).map((l) => ({ id: l.id, name: l.name, ready: l.longAnswers }))
   const made = lanes.find((l) => l.id === f.madeOnLane) ?? null
-  const builtin = f.reportIds.length === 1
+  const builtin = f.reportIds.length === 1 && f.fix.agent !== OUTSIDE_FIX_AGENT
   const runner: Runner = made ? 'worker' : CLOUD.includes(f.fix.agent ?? '') || !builtin ? 'cursor_cloud' : 'builtin'
   return c.json({ ok: true, data: { continues: true, runner, builtin, lanes, laneId: made?.id ?? null, startWith: startWithOf(f.fix.external_agent_ref), repoId: f.fix.repo_id } })
 }
@@ -162,6 +163,9 @@ export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixA
   const pr = fix.pr_url ? parsePullRequestUrl(fix.pr_url) : null
   if (!pr || (fix.pr_state !== 'open' && fix.pr_state !== 'draft')) return jsonError(c, 'NO_OPEN_PR', 'This fix has no open pull request to change. Use Retry, or Fix it again from the report.', 409)
 
+  if (runner === 'builtin' && fix.agent === OUTSIDE_FIX_AGENT) {
+    return jsonError(c, 'RUNNER_CANNOT', "Mushi's fixer does not push to a pull request a person opened. Choose Cursor or your worker.", 409)
+  }
   if (runner === 'builtin' && reportIds.length > 1) {
     return jsonError(c, 'RUNNER_CANNOT', "Mushi's fixer cannot continue a pull request that fixes several reports. Choose Cursor or your worker, or start over.", 409)
   }
