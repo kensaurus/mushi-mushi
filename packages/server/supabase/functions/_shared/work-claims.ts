@@ -29,6 +29,7 @@
  *          at Supabase's 5 MB deploy limit.
  */
 
+import { reportsWithActiveAsk } from './person-changes-db.ts'
 import type { Context } from 'npm:hono@4'
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
@@ -57,7 +58,7 @@ function missingTable(error: { code?: string } | null | undefined): boolean {
  * Report ids among `reportIds` that a local worker holds an active, unexpired
  * claim on. `{ error }` on a failed read: skip those reports this tick.
  */
-export async function activeWorkClaims(db: Db, reportIds: readonly string[], now: Date = new Date()): Promise<{ ids: Set<string> } | { error: string }> {
+export async function localWorkClaims(db: Db, reportIds: readonly string[], now: Date = new Date()): Promise<{ ids: Set<string> } | { error: string }> {
   const ids = new Set<string>()
   const unique = [...new Set(reportIds)]
   for (let i = 0; i < unique.length; i += IN_CHUNK) {
@@ -74,6 +75,26 @@ export async function activeWorkClaims(db: Db, reportIds: readonly string[], now
     for (const row of (data ?? []) as Array<{ report_id: string }>) ids.add(row.report_id)
   }
   return { ids }
+}
+
+/**
+ * Report ids among `reportIds` an agent already works on: a local worker's
+ * claim, or a person's ask for changes to the report's open pull request
+ * (MB-007). Two agents never push to one branch. `{ error }` on a failed
+ * read: skip those reports this tick.
+ */
+export async function activeWorkClaims(db: Db, reportIds: readonly string[], now: Date = new Date()): Promise<{ ids: Set<string> } | { error: string }> {
+  const held = await localWorkClaims(db, reportIds, now)
+  if ('error' in held) return held
+  const unique = [...new Set(reportIds)]
+  try {
+    for (let i = 0; i < unique.length; i += IN_CHUNK) {
+      for (const id of await reportsWithActiveAsk(db as never, unique.slice(i, i + IN_CHUNK), now)) held.ids.add(id)
+    }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) }
+  }
+  return held
 }
 
 /** A queue holds its reports for its lane only while the lane's machine has sent a heartbeat this recently. */

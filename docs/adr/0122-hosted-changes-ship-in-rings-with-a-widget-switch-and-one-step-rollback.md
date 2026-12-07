@@ -190,6 +190,6 @@ Mushi owner's own apps. On 2026-12-07 one of 10 ring-0 apps belonged to another 
 - A flag with `ownerOnly: true` reaches, in ring 0, only apps a Mushi operator owns
   (`isOperatorProject`, which fails closed). `releaseFlagOn` enforces it for every reader.
 - Use it for a change that can spend Mushi's money, send data somewhere new, or merge, close or push
-  by itself. Today: `outside_fix_pr_adopt` and `pairwise_screen_hold`.
+  by itself. Today: `ask_continues_pr`, `outside_fix_pr_adopt` and `pairwise_screen_hold`.
 - Safety stops does not list such a flag on another account's app until it is for everyone.
 - Next: every flag states its audience, and a test requires it.

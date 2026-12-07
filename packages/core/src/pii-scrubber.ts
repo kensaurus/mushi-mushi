@@ -96,7 +96,7 @@ export function scrubPii(text: string, config?: PiiScrubberConfig): string {
 // Captured network URLs and route-timeline entries keep their query strings
 // for debuggability (`?tag=dragons&limit=10` is exactly what you want to see
 // on a Conduit article-list bug). But query VALUES are a PII channel:
-// `?token=eyJ…`, `?email=jake@x.com`, OAuth `?code=…`. We redact by key name
+// `?token=eyJ…`, `?email=jake@example.com`, OAuth `?code=…`. We redact by key name
 // for known-sensitive keys, and run the pattern scrubber over the remaining
 // values so a JWT hiding under an innocent key (`?next=eyJ…`) is still caught.
 // Keys are always preserved — only values are redacted.

@@ -291,8 +291,8 @@ interface PromptInput {
   personAnswer?: ReportDetail['person_answer']
 }
 
-/** Longest person's section kept: the server caps the text at 1,500 characters and adds a short frame. */
-const PERSON_ANSWER_SECTION_MAX = 2_500
+/** Longest person's section kept: the server caps the text at 8,000 characters, quotes each line (`> `) and adds a short frame. */
+const PERSON_ANSWER_SECTION_MAX = 26_000
 
 /**
  * @internal Exported for tests only. What a member of the app wrote in the
@@ -1413,14 +1413,22 @@ interface LocalFollowupClaim {
  * commits and pushes, which re-queues the AI review.
  */
 /** Used by the local worker (worker/daemon.ts). */
-export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOptions): Promise<{ fixId: string; outcome: string; prUrl?: string; agentUnavailable?: boolean }> {
+export async function followUpOne(
+  api: Api,
+  f: Pick<LocalFollowupCandidate, 'fixId' | 'prUrl'>,
+  o: WorkOptions,
+  /** What a person asked to change (MB-007): the claim already has the prompt, and the claim's own `done` records the end. */
+  ask?: { branch: string; headSha: string; prompt: string },
+): Promise<{ fixId: string; outcome: string; prUrl?: string; agentUnavailable?: boolean; headAfter?: string }> {
   // The local worker names its machine and lane (release 5), so the server judges their sandbox.
   const whoAsks = { ...(o.identity?.hostId ? { hostId: o.identity.hostId } : {}), ...(o.identity?.laneId ? { laneId: o.identity.laneId } : {}) }
-  const claim = await api<LocalFollowupClaim>(`/v1/admin/fixes/${f.fixId}/local-followup`, { method: 'POST', body: JSON.stringify(whoAsks) })
+  const claim: LocalFollowupClaim = ask
+    ? { branch: ask.branch, headSha: ask.headSha, prompt: ask.prompt, round: 1, findingsSent: 0, findingsDropped: 0 }
+    : await api<LocalFollowupClaim>(`/v1/admin/fixes/${f.fixId}/local-followup`, { method: 'POST', body: JSON.stringify(whoAsks) })
   // The round's outcome is recorded exactly once: by the run, or by a stop.
   let recorded = false
   const done = async (headAfter: string | null, note: string): Promise<void> => {
-    if (recorded) return
+    if (recorded || ask) return
     recorded = true
     await api(`/v1/admin/fixes/${f.fixId}/local-followup/done`, { method: 'POST', body: JSON.stringify({ headBefore: claim.headSha, headAfter, note }) }).catch((err: unknown) =>
       o.log(`  follow-up: outcome not recorded (${err instanceof Error ? err.message : String(err)})`),
@@ -1451,7 +1459,8 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     await installDeps(wt, o.log, box)
     o.onStage?.('agent')
     const spec = agentSpec(o.agent)
-    o.log(`  agent: ${spec.bin} on ${claim.branch}, round ${claim.round}, ${claim.findingsSent} finding(s)${claim.findingsDropped ? ` (${claim.findingsDropped} left out by the safety screen)` : ''}`)
+    if (ask) o.log(`  agent: ${spec.bin} on ${claim.branch}, the changes a person asked for`)
+    else o.log(`  agent: ${spec.bin} on ${claim.branch}, round ${claim.round}, ${claim.findingsSent} finding(s)${claim.findingsDropped ? ` (${claim.findingsDropped} left out by the safety screen)` : ''}`)
     const inv = agentRun(o.agent, { mode: 'edit', workspace: wt, model: o.model, prompt: claim.prompt })
     const blockedBefore = o.sandbox.refusedCount()
     const run = await o.sandbox.agent(o.agent, target)(inv.cmd, inv.args, { cwd: wt, timeoutMs: WORK_AGENT_TIMEOUT_MS, ...(o.signal ? { signal: o.signal } : {}), ...(inv.input !== undefined ? { input: inv.input } : {}) })
@@ -1478,7 +1487,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'], box)
-    await commitWithHooks(wt, ['--quiet', '-m', `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, box)
+    await commitWithHooks(wt, ['--quiet', '-m', ask ? 'fix: make the changes a person asked for' : `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, box)
     // The host takes only the commit's id: one commit on the reviewed head, pushed from Mushi's mirror.
     const sha = await git(wt, ['rev-parse', 'HEAD'], box)
     const mirror = await ensureMirror({ repoDir: o.repoDir, commonDir: target.git!.commonDir, noHooksDir: emptyDir(), run: runProc })
@@ -1487,7 +1496,7 @@ export async function followUpOne(api: Api, f: LocalFollowupCandidate, o: WorkOp
     o.onStage?.('push')
     await pushChecked({ box, target, mirror, url: await originUrl(o.repoDir), sha, branch: claim.branch, localRef: `refs/heads/${localBranch}`, remoteSha: claim.headSha, log: o.log })
     await done(sha, cap(last, 300))
-    return { fixId: f.fixId, outcome: `pushed ${sha.slice(0, 7)} (round ${claim.round})`, ...(f.prUrl ? { prUrl: f.prUrl } : {}) }
+    return { fixId: f.fixId, headAfter: sha, outcome: ask ? `pushed ${sha.slice(0, 7)}` : `pushed ${sha.slice(0, 7)} (round ${claim.round})`, ...(f.prUrl ? { prUrl: f.prUrl } : {}) }
   } catch (err) {
     keep = true
     const reason = err instanceof Error ? err.message : String(err)

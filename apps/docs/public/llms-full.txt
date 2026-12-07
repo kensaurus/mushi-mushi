@@ -1163,6 +1163,23 @@ write: tools that change something are neither listed nor run. To mark a report
 fixed, reply to a reporter or start a fix, use the Mushi Mushi console or an
 editor connection ([Claude Code, Cursor](/quickstart/lovable-mcp)).
 
+### The same connection without a `?`
+
+Some places, such as connector directories, take only a plain address. Use this one:
+
+```text
+https://kensaur.us/mushi-mushi/hosted-mcp/read-only
+```
+
+It lists the same tools. A sign-in for this address can only read: the approval page has no
+**Also allow changes** box, and the key it makes cannot change anything, even on the main address.
+Connections that use `?features=chat` or `?read_only=1` keep working.
+
+Claude tells Mushi Mushi which address it is signing in to. With an MCP client that leaves this
+out (the OAuth `resource` parameter), you see the normal approval page. If that client asks for
+write access and you tick **Also allow changes**, its key can make changes on the main address.
+On this address it can still only read.
+
 ### Run checks from Claude
 
 To let Claude start checks as well as read them, use this URL instead:
@@ -1187,9 +1204,9 @@ the checks.
 
 | Problem | Fix |
 | --- | --- |
-| "Couldn't connect" or sign-in fails | Use the exact `kensaur.us` URL above, with `?features=chat`. Sign-in does not work on a `supabase.co` URL. |
+| "Couldn't connect" or sign-in fails | Copy a `kensaur.us` URL from this page exactly. Sign-in does not work on a `supabase.co` URL. |
 | Claude says it can't change a report | The chat connection only reads. Use the console or an editor connection. |
-| Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL. |
+| Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL (`?project=<project-id>` on the address without a `?`). |
 | No screenshot in the answer | The report has none, or it is larger than 96 KB. Ask for the report detail; the link is still there. |
 | You want to disconnect | In the Mushi Mushi console, open **Editor agents → Connected apps** and click **Remove** next to Claude. Its keys stop working at once. Then remove the connector in Claude (**Customize → Connectors**). |
 
@@ -5470,7 +5487,7 @@ device to a merged PR.
   `contract_snapshots` and is called by `drift-walker` before every walk.
 - **`qa-story-runner`** executes `qa_stories` records on schedule (pg_cron, every
   minute) using Firecrawl, Browserbase, or local Playwright. Writes results to
-  `qa_story_runs` and `qa_story_evidence` with screenshots.
+  `qa_story_runs`. Screenshots and page text of a run are not stored yet.
 - **`intelligence-report`** generates weekly bug-intelligence digests with
   optional cross-customer benchmarking (k-anonymity enforced via materialized view).
   Runs with `verify_jwt = false`; authenticated via service-role header internally.
@@ -11310,7 +11327,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `approve_qa_story` | `mcp:write` | Approve or reject a qa_story currently in pending_review (pass approve=true\|false and an optional note). Approved stories are enabled in the QA schedule immediately; rejected ones are disabled. Returns \{ id, approval_status }. Write; idempotent — re-approving an approved story is a no-op. Use to clear the review queue from list_pending_review_stories. | `projectId*`, `qaStoryId*`, `status*` | idempotent, open world |
 | `generate_tdd_from_story` | `mcp:write` | Generate a full Playwright TypeScript test from a mapped user story id (from accepted inventory) using Claude, and insert a qa_stories row (source=test_gen_from_story). approval_status follows the project automation_mode (auto = enabled immediately; review/approve = pending_review). Optionally opens a draft GitHub PR. Returns \{ qaStoryId, prUrl, approvalStatus, needsHumanReview }. Write; consumes LLM budget; NOT idempotent. Run map_user_stories first; use test_gen_from_report to build a test from a bug report instead. | `projectId*`, `storyNodeId*`, `automationMode`, `baseUrl`, `openPr` | open world |
 | `get_map_run_status` | `mcp:read` | Poll the status and results of a story_map_run started by map_user_stories. Returns \{ status: pending\|running\|completed\|failed, pages_crawled, proposal_id (once done), cursor_pr_url (if Cursor Cloud refined the draft) }. Read-only. Use to know when a crawl has finished and which inventory_proposals row to review next. | `projectId*` | read-only, idempotent, open world |
-| `get_qa_story_run` | `mcp:read` | Fetch the full detail for a single qa_story_run: status, error_message, assertion_failures, latency_ms, provider_session_url (Browserbase replay link when available), and screenshot URLs from qa_story_evidence. Optional projectId (project_id is accepted too) defaults to the configured project. An account-level key passes the project the story belongs to; a project-bound key refuses a different project. Use this to drill into a specific failing run and understand the exact error before deciding whether to improve the story script or fix the app. | `projectId`, `storyId*`, `runId*` | read-only, idempotent, open world |
+| `get_qa_story_run` | `mcp:read` | Fetch the full detail for a single qa_story_run: status, error_message, assertion_failures, latency_ms and provider_session_url (Browserbase replay link when available). QA runs do not keep screenshots. Optional projectId (project_id is accepted too) defaults to the configured project. An account-level key passes the project the story belongs to; a project-bound key refuses a different project. Use this to drill into a specific failing run and understand the exact error before deciding whether to improve the story script or fix the app. | `projectId`, `storyId*`, `runId*` | read-only, idempotent, open world |
 | `improve_qa_story` | `mcp:write` | Analyze recently failed qa_story_runs and use Claude to write improved test scripts that address the failures. New tests are created with source=pdca, parent_story_id chained to the original, and approval gated by the original story's automation_mode. Returns \{ improvedStoryIds }. Write; consumes LLM budget; NOT idempotent. Use to repair flaky/broken tests; use run_qa_story to re-run as-is, or list_qa_story_runs to inspect failures first. | `projectId` | open world |
 | `list_pending_review_stories` | `mcp:read` | List auto-generated QA/TDD stories in approval_status=pending_review — the queue waiting for human sign-off before they run on schedule. Returns \{ stories: [\{ id, title, source, target_url, created_at }] }. Read-only. Use to find what needs review today; then approve_qa_story to approve or reject each. | `projectId*` | read-only, idempotent, open world |
 | `list_personas` | `mcp:read` | Return the user profiles a first-time user test or a PDCA critic can play for one project (ADR 0073): each persona \{ id, name, goal, locale, device (desktop \| mobile \| tablet), expertise (new \| casual \| power), accessibility (screen_reader, low_vision, keyboard_only, reduced_motion, color_blind, motor, plain_language), patienceSteps (the step cap), costCapUsd (the most one test may spend on Mushi Mushi's AI calls), brief (the words the visitor model reads), runs (its last 12 tests: status, ttfv_seconds, reached, steps) }, plus presets, the test-account setting \{ mode: off \| mushi \| hook } and the AI budget \{ monthlyUsd, spentUsd, heldUsd }. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
@@ -20299,7 +20316,7 @@ description: "Mushi Mushi's self-serve Data Processing Addendum: part of the Ter
   regulations. Mushi Mushi is run by a very small team. If your organisation
   needs legal certainty, have your own counsel read these terms.
 
-**Effective date:** 2026-12-07 · **Version:** 1. The
+**Effective date:** 2026-12-07 · **Version:** 2. Version 2 says that deleting a project deletes all its files, that an owner or admin can delete a single report in the console, that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. The
 [page history on GitHub](https://github.com/kensaurus/mushi-mushi/commits/master/apps/docs/content/legal/dpa.mdx)
 shows every change.
 
@@ -20409,9 +20426,8 @@ affected processing until you confirm or change the instruction.
 train or improve any model for anyone other than you, and we never use one
 customer's data for another. If an owner or admin of your organisation submits
 a fine-tune in the console, your data trains a model that only your project
-uses. When the job ends, we ask OpenAI to delete the training file. Our own copy
-of the exported file stays in our private storage until you ask us to delete it
-or your account is closed.
+uses. When the job ends, we ask OpenAI to delete the training file and delete
+our own copy of the exported file, unless a legal hold on the project keeps it.
 
 **3.5 AI outputs.** Diagnoses, classifications and fix proposals come from AI
 models and can be wrong. Code changes arrive as pull requests, and are
@@ -20579,9 +20595,11 @@ requires it. Notice is not an admission of fault.
 **10.1 During the term.** You can retrieve Customer Personal Data through the
 API and the console. You can delete a project in the console, and one person's
 data with a signed call to `POST /v1/sdk/erase-subject` or, on plans that include
-Compliance, in the console. Both delete the screenshots and session replays
-before the records that point to them, and stop if a file cannot be deleted. To
-delete a single report, email us. Retention windows apply as you set them
+Compliance, in the console. An owner or admin can delete a single report in the
+console. Each of these deletes the files first (screenshots, session replays and
+voice audio; for a project also screen captures, release files and fine-tune
+exports, and it asks OpenAI to delete the training files) before the records that
+point to them, and stops if a file cannot be deleted. Retention windows apply as you set them
 (Annex I, section 7).
 
 **10.2 At the end.** The Terms end for you when we close your account, within
@@ -20604,10 +20622,6 @@ under this DPA until they are:
   text with personal data patterns and secrets removed. Erasing a person asks
   Langfuse to delete the traces about their reports. At the end of the Terms we
   delete the rest for your projects on request.
-- **Some files when you delete only a project.** Voice audio you chose to keep,
-  screen captures from design and QA checks, and fine-tune export files are not
-  deleted with the project today. We delete them when you ask, and at the end of
-  the Terms.
 
 **10.4 Confirmation.** On request, we confirm deletion in writing, after checking
 both database rows and stored files, and listing any copies under 10.3 with when they
@@ -20788,6 +20802,8 @@ models for anyone other than you.
 | Screenshots and session replays | Deleted before the report they belong to. If a file cannot be deleted, the report is kept and tried again the next day |
 | Voice audio | Deleted after transcription by default, or at the window you set |
 | Voice transcripts not attached to a report | 30 days |
+| QA run records (which step, which log) | Your plan's report window, or the shorter per-project policy, unless a legal hold is set. Mushi Mushi does not keep QA screenshots |
+| Fine-tune export files | Until the fine-tune job ends, unless a legal hold is set |
 | Model-call records (no prompt or response text) and fix events | 400 days, or the shorter window you set |
 | After deletion | The copies in section 10.3 of the DPA |
 
@@ -20874,8 +20890,8 @@ announced in the [changelog](/changelog).
 
 **Retention and deletion**
 
-- A daily job deletes reports past the plan or project window, skipping legal
-  holds.
+- A daily job deletes reports and QA run records past the plan or project window,
+  skipping legal holds.
 - Subject export and erasure through a signed API call; project deletion in the
   console.
 
@@ -21039,7 +21055,7 @@ description: What Mushi Mushi collects, why, who processes it, how long it is ke
   **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-12-07 · **Version:** 11. Version 11 adds one sentence to section 8: erasing someone's data in Mushi Mushi does not erase text already sent to a service on your own account, such as your own Cursor account. It points to the new Data Processing Addendum (section 4) and says that AI agents help us run the service and what they may read (section 5). It corrects three statements: a fix never runs on Mushi Mushi's own Cursor account (section 5); an account is closed by email, not from Settings (sections 7 and 8); and fine-tune export files stay in our storage until you ask or your account is closed (section 7). There is no new sub-processor. Version 10, 2026-12-06, adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
+**Effective date:** 2026-12-07 · **Version:** 12. Version 12 says in section 7 that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. Version 11 adds one sentence to section 8: erasing someone's data in Mushi Mushi does not erase text already sent to a service on your own account, such as your own Cursor account. It points to the new Data Processing Addendum (section 4) and says that AI agents help us run the service and what they may read (section 5). It corrects three statements: a fix never runs on Mushi Mushi's own Cursor account (section 5); an account is closed by email, not from Settings (sections 7 and 8); and fine-tune export files stay in our storage until you ask or your account is closed (section 7). There is no new sub-processor. Version 10, 2026-12-06, adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
 
 This policy covers **Mushi Mushi Cloud** (the hosted service at
 `kensaur.us/mushi-mushi`), the **admin console**, the **docs site**, the
@@ -21196,7 +21212,8 @@ Dedicated US and EU clusters are planned, not live. See
 | End-user reports and everything attached to them | The retention window of your plan: **Free 30 days · Builder 90 days · Studio 180 days · Enterprise as agreed**, or a shorter per-project policy you set in **Compliance → Data retention**. On the Free plan, a project's first report is kept up to 90 days after it was filed, so a new project is not empty; after that it is deleted like the others | A daily `retention-sweep` job hard-deletes rows past the window. A report's session replay is deleted with the report, here and when a project is deleted or a person's data is erased. Legal-hold rows are skipped |
 | Model-call records and fix-progress events | 400 days, unless you set a shorter window or a legal hold applies | Daily `retention-sweep`. The audit log is not trimmed by this window |
 | Voice-inbox transcripts not attached to a report | 30 days | Daily `retention-sweep` |
-| Fine-tune export files, only if an owner or admin starts a fine-tune | Until you ask us to delete them, or your account is closed | By hand. When the job ends, we also ask OpenAI to delete its copy |
+| Fine-tune export files, only if an owner or admin starts a fine-tune | Until the fine-tune job ends, unless a legal hold on the project keeps them | Deleted when the job ends, and we ask OpenAI to delete its copy. Deleting the project deletes them too |
+| QA run records (which step ran, with which log) | The report window of your plan, or your per-project policy, unless a legal hold applies. Mushi Mushi does not keep QA screenshots | Daily `retention-sweep` |
 | Product usage events (Mushi Mushi's own console analytics) | **730 days (2 years)** | Nightly `prune_product_events` job, using the 730-day retention set on Mushi Mushi's own analytics project |
 | Docs-site analytics | 730 days (2 years) | Same table and job as above |
 | SDK key check-ins (first and last seen per key and kind of place) | While the key exists | Deleted with the key or the project (database cascade) |
@@ -21438,7 +21455,7 @@ description: The terms for Mushi Mushi Cloud, the admin console, the SDKs and th
   **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-12-07 · **Version:** 6 (version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
+**Effective date:** 2026-12-07 · **Version:** 7 (version 7 says in section 6 that our copy of a fine-tune export is deleted when the job ends; version 6 rewrites section 13 so the liability limits are separate for consumers and businesses; adds section 9a, what the AI is for; makes the [Data Processing Addendum](/legal/dpa) part of these terms in section 6; says in section 6 what happens to fine-tune files; and corrects section 12: you close an account by email, not from Settings. For accounts that existed before 2026-12-07, section 9a takes effect on 2027-01-08; version 5, 2026-12-02, says in section 6 that one customer's data is never used for another, and how a fine-tune an owner starts uses the project's data; version 1, 2026-09-21, described the Indie and Pro plans; version 2, 2026-10-28, described Free, Builder, Studio and Enterprise, each limited by apps watched and diagnoses a month, and lengthened Free history from 7 to 14 days; version 3, 2026-11-11, set the governing law and court in section 14 and added the operator's address and responsible person in section 17; version 4 raises Free in section 7 to three apps, 300 diagnoses a month and 30 days of history, with no diagnosis cap for a project that uses its own AI key). For accounts that existed before 2026-11-11, the section 14 change takes effect on 2026-12-11, 30 days after notice, as section 16 promises; everything else in version 3 takes effect on 2026-11-11.
 
 These terms are between you and **Kensaurus 合同会社** (Japan,
 "Mushi Mushi", "we") and cover **Mushi Mushi Cloud** at `kensaur.us/mushi-mushi`,
@@ -21520,9 +21537,8 @@ provide the Service to you, to keep it secure, and to meet legal duties. We do
 not train models on your reports or code, and we never use one customer's data
 for another. If an owner or admin of your organization starts a fine-tune in
 the console, your data trains a model used only for your project. When the job
-ends, we ask OpenAI to delete the training file; our own copy of the exported file
-stays in our private storage until you ask us to delete it or your account is
-closed. When you delete data, or your
+ends, we ask OpenAI to delete the training file and delete our own copy of the
+exported file, unless a legal hold on the project keeps it. When you delete data, or your
 retention window passes, the license ends for that data and we delete it on the
 schedule in the Privacy Policy.
 
@@ -23593,9 +23609,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/events/funnel` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/events/paths` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/events/summary` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/events/funnel` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/events/paths` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/events/summary` | API key or console session | `contract-debt` | api-ext |
 
 ### admin/feature-board
 
@@ -23742,8 +23758,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/orgs/{orgId}/connectors` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-ext |
 | PATCH | `/v1/admin/orgs/{orgId}/domains/{id}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api |
-| PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
+| PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/monetization` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/portfolio` | API key or console session | `contract-debt` | api, api-ext, api-loop, api-more |
 | POST | `/v1/admin/orgs/{orgId}/portfolio/changes` | API key or console session | `contract-debt` | api-ext |
@@ -23787,7 +23803,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | DELETE | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/diagram/publish-preview` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/domains` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/impact` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/codebase/knowledge/graph` | API key or console session | `contract-debt` | api-more |
@@ -27284,17 +27300,30 @@ When the coding agent stopped to ask you something (an approved version, where a
 test goes, whether a narrower scope is fine), the row reads **Your decision** and
 offers **Answer and try again** next to **Not a code bug**, **It is fixed: close**
 and **Send to my worker**. It shows the agent's question; type your answer (at
-most 1,500 characters) and press **Try again with my answer**. The retry sends
+most 8,000 characters) and press **Try again with my answer**. The retry sends
 your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
 When a fix opened a pull request that is close but not right, open the fix and
-press **Ask for changes** next to the PR link. Write what to change (at most 1,500
-characters) and press **Close it and redo the fix**. Mushi closes the pull request
+press **Ask for changes** next to the PR link and write what to change (at most
+8,000 characters).
+
+On Mushi's own apps first, an agent adds your changes to the same pull request, on
+its own branch. The pull request stays open. Choose who makes them: Cursor, your
+own worker, or Mushi's fixer (for a fix of one finding). On Cursor you also choose
+who pays, starting with the account that paid for the fix. While the agent works,
+the pull request cannot merge on its own. If the agent fails with no message, Mushi
+tries once more on your **Fallback model** (Integrations, Cursor), if you set one.
+If the changes are not made, the fix says **Needs you** and why, and the pull
+request is still open. If its branch is gone or conflicts with the base branch,
+Mushi says so, and you can start over.
+
+**Start over** in the same dialog closes the pull request instead. On every other app,
+**Ask for changes** does this for now. Press **Close it and redo the fix**. Mushi closes the pull request
 and does the fix again with your words, for the same findings: a fix of several
 findings stays one pull request. It goes back to the worker that made it, or to
-Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. The
+Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. When it runs on Cursor, you choose who pays, starting with the account that paid for the fix. The
 comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
@@ -27432,6 +27461,23 @@ repo), `targetRepoId` on `dispatch_fix` and `POST /v1/admin/fixes/dispatch`, or
 `mushi fix <reportId> --repo <repoId|owner/name>`. Without it, the fix goes to
 the primary repo; another project's repo id is refused with
 `400 TARGET_REPO_NOT_IN_PROJECT`.
+
+### Who pays
+
+When the fix runs on Cursor, **Start a fix**, **Answer and try again** and
+**Retry** ask who pays. The default is **Mushi picks**: saved accounts with the
+same priority take turns, and one that fails its check is skipped. Or choose an
+account yourself. The list shows only accounts that can pay for this fix: the
+key works, it is under its usage cap, and it can reach the repository. An app
+with a Cursor key under Integrations also lists **This app's Cursor connection**;
+when it paid for a fix, a follow-up starts on it.
+
+Only the account you choose is billed. If it runs out, the fix stops and asks
+you; Mushi Mushi never moves it to another account by itself.
+
+The fix's row names the account that paid. The pull request names it too, on
+private repositories only. Choosing an account needs the console: a project API
+key that sends `cursorKeyId` gets `403 CONSOLE_ONLY`.
 
 ---
 
@@ -30929,7 +30975,7 @@ description: Scheduled tests in the Mushi Mushi console turn plain-English user 
 > **Scenario:** You shipped a login flow last week and want to know automatically
 > if it still works — without writing a full Playwright suite from scratch.
 
-Scheduled tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and get screenshots plus failure evidence when something breaks.
+Scheduled tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and see which step failed when something breaks.
 
 ## The status line
 
@@ -30956,7 +31002,7 @@ Create story (NL prompt or Playwright script)
   → BYOK key resolution (firecrawl / browserbase / openai)
   → execute via provider
   → write qa_story_runs (status, latency_ms, provider_session_url, assertion_failures)
-  → write qa_story_evidence (screenshots, console logs, HAR)
+  → screenshots and page text are not kept yet; a run keeps its result and, on Browserbase, a replay link
   → on fail/recover → Slack Block Kit (transition-aware) + Discord webhook + dispatchPluginEvent
 ```
 
@@ -31035,7 +31081,6 @@ Click any card to open the story drawer:
   - Meta (status, provider, latency)
   - **Summary** and error message
   - **Assertion failures** table — each failing assertion listed
-  - **Evidence** — screenshots, video thumbnail, HAR download
   - **Browserbase replay** link (if Browserbase was used)
 - A live indicator and 3-second auto-poll when a run is active
 
@@ -33687,6 +33732,12 @@ agent. **Start a fix** and **Answer and try again** use it; a retry can still pi
 own agent. Cursor needs a Cursor key in **AI keys** that serves the app. The same
 choice is `GET`/`PUT /v1/admin/projects/:id/fix-agent` (`fix-agent.ts`), with the
 values `claude_code`, `cursor_cloud` and `github_cloud_agent`.
+
+**Take turns between accounts** (shown while Cursor writes the fixes and has a key)
+shares the app's fixes between two or more Cursor accounts. It is off until you tick
+them. The account that paid longest ago goes next; one that fails its check or is at
+its usage cap is skipped. Only ticked accounts pay: when none of them can, the fix
+stops and asks you. You can tick an account only if you may manage its key.
 
 Nothing merges without you, in any setting. Each bug gets one pull request: a new
 try pushes to the same branch (`mushi/fix-` and the first 6 characters of the report

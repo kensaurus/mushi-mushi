@@ -167,6 +167,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     })
     return this
   }
+  /** PostgREST's generic filter; only `eq` is needed. */
+  filter(key: string, op: string, value: unknown): this {
+    if (op !== 'eq') throw new Error(`fake filter: ${op} is not supported`)
+    return this.eq(key, value)
+  }
   not(key: string, op: string, value: string | null): this {
     if (op === 'is' && value === null) {
       // `.not(col, 'is', null)`: the column is set.

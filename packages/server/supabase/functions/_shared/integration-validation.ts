@@ -53,7 +53,7 @@ const CLAUDE_AGENT_FIELD_RULES: Record<string, { re: RegExp; message: string }> 
 export function validatePlatformBody(body: Record<string, unknown>): BodyError | null {
   for (const [k, v] of Object.entries(body)) {
     if (isVaultRef(v)) return vaultRefError(k)
-    if (k === 'cursor_default_model' && typeof v === 'string' && v.trim() !== '' && !parseCursorModelSpec(v)) {
+    if ((k === 'cursor_default_model' || k === 'cursor_fallback_model') && typeof v === 'string' && v.trim() !== '' && !parseCursorModelSpec(v)) {
       return {
         code: 'VALIDATION_ERROR',
         message: 'Cursor model must be a model id, optionally with params, e.g. grok-4.7 or grok-4.7?reasoning_effort=xhigh&context=500k.',

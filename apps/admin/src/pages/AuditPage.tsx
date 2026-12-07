@@ -105,6 +105,7 @@ const ACTION_OPTIONS = [
   'compliance.dsar.fulfilled',
   'project.created',
   'project.deleted',
+  'report.deleted',
   'api_key.minted',
   'api_key.revoked',
   'api_key.refreshed',

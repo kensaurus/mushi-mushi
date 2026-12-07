@@ -13,6 +13,7 @@
 import type { getServiceClient } from './db.ts'
 import { getStorageAdapter, getStorageSettings } from './storage.ts'
 import { parseStoragePath } from './subject-erasure.ts'
+import { asksTableMissing } from './person-changes-db.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -142,5 +143,30 @@ export async function exportSubjectData(db: Db, projectId: string, externalUserI
   const paths = Array.isArray(out.screenshot_paths) ? (out.screenshot_paths as Array<{ report_id: string; path: string }>) : []
   delete out.screenshot_paths
   out.screenshots = await signScreenshotLinks(db, paths)
+  // What the team asked to change in the fixes of this person's reports (fix_change_requests, MB-007):
+  // no staff names, and marked internal like a team comment, so the app's owner can leave it out. A
+  // combined fix's ask is about other people's reports too: the owner reads it before passing it on.
+  const reportIds = (Array.isArray(out.reports) ? (out.reports as Array<{ id?: unknown }>) : []).map((r) => r.id).filter((id): id is string => typeof id === 'string')
+  const asks: unknown[] = []
+  for (let i = 0; i < reportIds.length; i += 100) {
+    const { data: rows, error: asksErr } = await db
+      .from('fix_change_request_reports')
+      .select('report_id, fix_change_requests(body, report_count, created_at)')
+      .in('report_id', reportIds.slice(i, i + 100))
+    if (asksErr && !asksTableMissing(asksErr)) throw new Error(`asks for changes could not be exported: ${asksErr.message}`)
+    for (const row of (rows ?? []) as unknown as Array<{ report_id: string; fix_change_requests: { body: string | null; report_count: number; created_at: string } | null }>) {
+      const a = row.fix_change_requests
+      if (!a?.body) continue
+      asks.push({
+        report_id: row.report_id,
+        body: a.body,
+        created_at: a.created_at,
+        visible_to_reporter: false,
+        may_mention_other_reporters: a.report_count > 1,
+        ...(a.report_count > 1 ? { note: `This ask was about ${a.report_count} reports. Check it for other people's details before you pass it on.` } : {}),
+      })
+    }
+  }
+  out.change_requests = asks
   return out
 }

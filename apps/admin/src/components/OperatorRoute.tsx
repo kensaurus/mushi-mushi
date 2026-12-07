@@ -8,9 +8,9 @@
  *
  *          Uses the console's one operator signal (entitlements `operator`,
  *          server `operator_users` / MUSHI_OPERATOR_USER_IDS). While the
- *          entitlements load it shows a loader, and a failed read never
- *          sends anyone away: an operator reloading /queue must not be thrown
- *          off it because one request was slow.
+ *          entitlements load it shows a loader. A failed read shows nothing of
+ *          the page, only Try again: it used to open the page for everyone.
+ *          The API checks the operator again on every call.
  */
 
 import type { ReactNode } from 'react'
@@ -18,9 +18,19 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { Btn, Loading } from './ui'
 
 export function OperatorRoute({ children }: { children: ReactNode }) {
-  const { isOperator, loading, error } = useEntitlements()
-  if (isOperator || error) return <>{children}</>
+  const { isOperator, loading, error, reload } = useEntitlements()
+  if (isOperator) return <>{children}</>
   if (loading) return <Loading text="Loading…" />
+  if (error) {
+    return (
+      <div className="mx-auto max-w-md space-y-3 py-12 text-center" data-testid="operator-unknown">
+        <p className="text-sm text-fg-secondary">We couldn't check whether this page is for you. Check your connection and try again.</p>
+        <Btn size="sm" variant="primary" onClick={reload}>
+          Try again
+        </Btn>
+      </div>
+    )
+  }
   return (
     <div className="mx-auto max-w-md space-y-3 py-12 text-center" data-testid="operator-only">
       <h1 className="text-base font-semibold text-fg">This page is for the Mushi Mushi team</h1>

@@ -6,9 +6,9 @@
  *          plan badge) and, on click, opens a YouTube-Studio-style switcher:
  *
  *            ┌────────────────────────────┐
- *            │ ✓ me@acme.com      Google  │  ← active
- *            │   me@side.dev      GitHub  │  ← click to switch (no re-auth)
- *            │   old@x.com    ⚠ Re-auth   │
+ *            │ ✓ me@example.com      Google  │  ← active
+ *            │   me@example.com      GitHub  │  ← click to switch (no re-auth)
+ *            │   old@example.com    ⚠ Re-auth   │
  *            ├────────────────────────────┤
  *            │ + Add Google account       │
  *            │ + Add GitHub account       │

@@ -1005,6 +1005,24 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     expect(cursorPayerOfError(new Error('not from Cursor'))).toBeNull()
   })
 
+  // #1417: a person chose "This app's Cursor connection". Cursor refuses it: the fix stops; the pool is never billed.
+  it('a chosen Integrations key that Cursor refuses stops the fix, and nobody else pays', async () => {
+    const { db } = appWithLegacyAndShared()
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return init.headers.Authorization === 'Bearer crsr_old'
+        ? new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Invalid API key' } }), { status: 401 })
+        : created()
+    }))
+    const err = await getCloudAgentAdapter('cursor_cloud').dispatch({ ...input(db), chosenCursorKeyId: 'integrations' }).then(() => null, (e: unknown) => e as Error)
+    expect(err?.message).toBe("The Cursor run did not start: This app's Cursor connection was refused by Cursor. No other account was billed. Press Retry and choose who pays.")
+    expect(seen).toEqual(['Bearer crsr_old'])
+    expect(cursorPayerOfError(err)).toMatchObject({ key_id: null, key_source: 'legacy', key_chosen: true })
+    vi.stubGlobal('fetch', vi.fn(async () => created()))
+    expect((await getCloudAgentAdapter('cursor_cloud').dispatch({ ...input(db), chosenCursorKeyId: 'integrations' })).ref).toMatchObject({ key_id: null, key_source: 'legacy', key_chosen: true })
+  })
+
   it('fix-worker stores the payer on a failed attempt and on the dispatch', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
     expect(src).toContain('const cloudPayer = cursorPayerOfError(err);')
@@ -1325,6 +1343,87 @@ describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
     expect((mark.payload as { exhausted_until?: string }).exhausted_until).toBeTruthy()
   })
 
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('fixes nobody chose an account for take turns on two healthy accounts, and skip one in error', async () => {
+    const pool = [
+      { source: 'byok', key: 'crsr_a', keyId: 'a', label: 'One' },
+      { source: 'byok', key: 'crsr_b', keyId: 'b', label: 'Two' },
+    ]
+    mocks.resolveLlmKey.mockResolvedValue({ ...pool[0], shared: false })
+    mocks.resolveLlmKeys.mockResolvedValue(pool)
+    const paid: Record<string, string | null> = { a: null, b: null }
+    let spent: string[] = []
+    const { db } = createFakeDb((q) => {
+      if (q.table !== 'byok_keys') return { data: null }
+      if (q.op === 'update') {
+        const stamp = (q.payload as { last_used_at?: string }).last_used_at
+        // The clock may not move between two stamps in a test: keep them in order.
+        if (stamp) paid[String(eqValue(q, 'id'))] = new Date(Date.parse(stamp) + runs.length * 1000).toISOString()
+        return { data: null }
+      }
+      if (q.columns?.includes('priority')) return { data: ['a', 'b'].map((id) => ({ id, project_id: PROJECT, priority: 100, last_used_at: paid[id] })) }
+      return { data: spent.map((id) => ({ id })) }
+    })
+    const runs: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      runs.push(init.headers.Authorization)
+      return new Response(JSON.stringify({ agent: { id: 'bc-1', url: 'https://cursor.com/agents/bc-1' }, run: { id: 'run-1', status: 'CREATING' } }), { status: 201 })
+    }))
+    const fix = () => getCloudAgentAdapter('cursor_cloud')!.dispatch({
+      db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1', repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it',
+    })
+    for (let i = 0; i < 4; i++) await fix()
+    expect(runs).toEqual(['Bearer crsr_a', 'Bearer crsr_b', 'Bearer crsr_a', 'Bearer crsr_b'])
+    spent = ['a']
+    await fix()
+    await fix()
+    expect(runs.slice(4)).toEqual(['Bearer crsr_b', 'Bearer crsr_b'])
+  })
+
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('a chosen account is the one Cursor bills; when it runs out the fix stops and nobody else pays', async () => {
+    const spare = {
+      id: 'spare', provider_slug: 'cursor', project_id: null, organization_id: 'org-1', status: 'active', test_status: 'ok',
+      cooldown_until: null, vault_secret_id: 'vault-spare', exhausted_until: null, label: 'Second account',
+    }
+    // Left alone, Mushi would pick the first account.
+    const first = { ...spare, id: 'first', vault_secret_id: 'vault-first', label: 'First account' }
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_first', source: 'byok', hint: 'frst', keyId: 'first', label: 'First account' })
+    mocks.resolveLlmKeys.mockResolvedValue([{ key: 'crsr_first', source: 'byok', hint: 'frst', keyId: 'first', label: 'First account' }])
+    const { db } = createFakeDb((q) => {
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_spare' }
+      if (q.table === 'projects') return { data: { organization_id: 'org-1' } }
+      if (q.table === 'organization_members') return { data: [] }
+      if (q.table === 'byok_keys' && q.op === 'select') return { data: eqValue(q, 'id') === 'spare' ? spare : eqValue(q, 'id') === 'first' ? first : [first, spare] }
+      return { data: null }
+    })
+    const seen: string[] = []
+    let spent = false
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      if (spent) return new Response(JSON.stringify({ error: { code: 'usage_limit_exceeded', message: 'On-demand usage is required.' } }), { status: 400 })
+      return new Response(JSON.stringify({ agent: { id: 'bc-spare', url: 'https://cursor.com/agents/bc-spare' }, run: { id: 'run-spare', status: 'CREATING' } }), { status: 201 })
+    }))
+    const fix = (chosen: { chosenCursorKeyId?: string } = { chosenCursorKeyId: 'spare' }) => getCloudAgentAdapter('cursor_cloud')!.dispatch({
+      db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
+      repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it', ...chosen,
+    })
+    await fix({})
+    expect(seen.splice(0)).toEqual(['Bearer crsr_first'])
+    mocks.resolveLlmKey.mockClear()
+    mocks.resolveLlmKeys.mockClear()
+    expect((await fix()).ref).toMatchObject({ key_id: 'spare', key_label: 'Second account', key_chosen: true })
+    spent = true
+    const err = await fix().then(() => null, (e: unknown) => e as Error)
+    expect(err?.message).toBe('The Cursor run did not start: Second account is out of usage. No other account was billed. Press Retry and choose who pays.')
+    expect(cursorPayerOfError(err)).toMatchObject({ key_id: 'spare', key_chosen: true })
+    expect(seen).toEqual(['Bearer crsr_spare', 'Bearer crsr_spare'])
+    // The pool is never asked for another key.
+    expect(mocks.resolveLlmKey).not.toHaveBeenCalled()
+    expect(mocks.resolveLlmKeys).not.toHaveBeenCalled()
+    mocks.resolveLlmKeys.mockResolvedValue([])
+  })
+
   it('spend-down metadata names its key, and only a non-empty string pins the dispatch', () => {
     const key = { id: 'spare', spend_down_model: null as string | null }
     const meta = spendDownDispatchMetadata(key)
@@ -1565,6 +1664,26 @@ describe('discloseCloudPr', () => {
     expect((patch?.body as { body: string }).body).toMatch(/^> \*\*AI-generated\.\*\* .*\n\nFixes the cart total\.$/s)
   })
 
+  it('names the Cursor account that paid on a private repository only', async () => {
+    const bodyFor = async (isPrivate: boolean | undefined) => {
+      mocks.resolveProjectGithubToken.mockResolvedValue('tok')
+      const patched: string[] = []
+      const fetchImpl = (async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') patched.push((JSON.parse(String(init.body)) as { body: string }).body)
+        return new Response(JSON.stringify({ body: 'Fixes the cart total.', ...(isPrivate === undefined ? {} : { base: { repo: { private: isPrivate } } }) }), { status: 200 })
+      }) as unknown as typeof fetch
+      const world = makeFakeDb({
+        project_repos: [{ project_id: 'p1', repo_url: 'https://github.com/acme/shop', github_app_installation_id: 7 }],
+        fix_attempts: [{ id: 'fa', external_agent_ref: { key_id: 'k', key_label: 'Second account' } }],
+      })
+      await discloseCloudPr(world as never, { projectId: 'p1', attemptId: 'fa' }, PR_URL, fetchImpl)
+      return patched[0]
+    }
+    expect(await bodyFor(true)).toContain('Cursor account that paid: `Second account`')
+    expect(await bodyFor(false)).not.toContain('Second account')
+    expect(await bodyFor(undefined)).not.toContain('Second account')
+  })
+
   it('leaves a description that already says it alone', async () => {
     mocks.resolveProjectGithubToken.mockResolvedValue('tok')
     const gh = fakeGithub('> **AI-generated.** An AI coding agent wrote this change for Mushi Mushi.\n\nx')
@@ -1578,6 +1697,51 @@ describe('discloseCloudPr', () => {
     mocks.resolveProjectGithubToken.mockResolvedValue('tok')
     await discloseCloudPr(db() as never, { projectId: 'p1' }, 'https://example.com/not-a-pr', gh.fetchImpl)
     expect(gh.calls).toEqual([])
+  })
+})
+
+describe('cursorKeyForNewWork: "Take turns between these accounts" (ADR 0109, 2026-12-07)', () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 7, h)).toISOString()
+  const full = { at: new Date(Date.now() - 60_000).toISOString(), first: 99, other: 99, total: null, resetAt: null, onDemand: null, firstModels: null, plan: null }
+  const metered = { ...full, first: 10, other: 10 }
+  // The app's own unmetered account, its organization's, and one nobody ticked.
+  const rows = (o: Record<string, Record<string, unknown>> = {}) => [
+    { id: 'app', priority: 50, project_id: PROJECT, organization_id: null, last_used_at: at(1), usage_reading: null, ...o.app },
+    { id: 'org', priority: 100, project_id: null, organization_id: 'org-1', last_used_at: at(2), usage_reading: metered, ...o.org },
+    { id: 'other', priority: 1, project_id: null, organization_id: 'org-1', last_used_at: null, usage_reading: metered },
+  ]
+  const world = (ids: string[] | null, keys = rows(), exhausted: string[] = [], settingsError: unknown = null) =>
+    createFakeDb((q) => {
+      if (q.table === 'project_settings') return settingsError && (q.columns ?? '').includes('cursor_turn_key_ids') ? { data: null, error: settingsError } as never : { data: { cursor_turn_key_ids: ids } }
+      if (q.table !== 'byok_keys' || q.op !== 'select') return { data: null }
+      return (q.columns ?? '').includes('usage_reading') ? { data: keys } : { data: exhausted.map((id) => ({ id })) }
+    }).db
+  beforeEach(() => {
+    mocks.resolveLlmKey.mockResolvedValue({ source: 'byok', key: 'crsr_app', keyId: 'app', shared: false })
+    mocks.resolveLlmKeys.mockResolvedValue(['app', 'org', 'other'].map((id) => ({ source: 'byok', key: `crsr_${id}`, keyId: id })))
+  })
+
+  it('off: the usual order. On: the ticked account that paid longest ago, across tiers, metered or not', async () => {
+    expect(await cursorKeyForNewWork(world(null), PROJECT)).toMatchObject({ keyId: 'other' })
+    const on = ['app', 'org']
+    expect(await cursorKeyForNewWork(world(on), PROJECT)).toMatchObject({ keyId: 'app', key: 'crsr_app' })
+    expect(await cursorKeyForNewWork(world(on, rows({ app: { last_used_at: at(3) } })), PROJECT)).toMatchObject({ keyId: 'org', key: 'crsr_org' })
+  })
+
+  it('skips a ticked account that is used up or at its cap, and never bills one nobody ticked', async () => {
+    const on = ['app', 'org']
+    expect(await cursorKeyForNewWork(world(on, rows(), ['app']), PROJECT)).toMatchObject({ keyId: 'org' })
+    expect(await cursorKeyForNewWork(world(on, rows({ app: { last_used_at: at(3) }, org: { usage_reading: full } })), PROJECT)).toMatchObject({ keyId: 'app' })
+    expect(await cursorKeyForNewWork(world(on, rows({ org: { usage_reading: full } }), ['app']), PROJECT)).toBeNull()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Cursor must not be called') }))
+    await expect(getCloudAgentAdapter('cursor_cloud')!.dispatch({
+      db: world(on, rows({ org: { usage_reading: full } }), ['app']), projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1', repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it',
+    })).rejects.toThrow(/^The Cursor run did not start: none of the accounts that take turns/)
+  })
+
+  it('an unreadable setting stops the pick; before the migration it counts as off', async () => {
+    await expect(cursorKeyForNewWork(world(null, rows(), [], { code: '57014', message: 'timeout' }), PROJECT)).rejects.toThrow(/take turns/)
+    expect(await cursorKeyForNewWork(world(null, rows(), [], { code: '42703', message: 'no column' }), PROJECT)).toMatchObject({ keyId: 'other' })
   })
 })
 

@@ -7,6 +7,7 @@
  */
 
 import { act, createElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -16,17 +17,26 @@ const state = vi.hoisted(() => ({
   // The app's fix agent (GET .../fix-agent), and the paths the dialog read.
   agent: 'claude_code' as string | null,
   reads: [] as Array<string | null>,
+  // GET .../ask-options: an app whose asks do not continue the pull request yet, unless a test says so.
+  options: { continues: false } as Record<string, unknown> | null,
+  optionsError: null as string | null,
+  payers: { cursor: true, accounts: [{ id: 'k1', label: 'Main', remaining: 40 }], auto: true, note: null } as unknown,
 }))
 
 vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     state.reads.push(path)
+    if (path?.endsWith('/ask-options')) return { data: state.options, loading: false, error: state.optionsError, reload: () => {} }
     return { data: path && state.agent ? { agent: state.agent } : null, loading: false, error: null, reload: () => {} }
   },
 }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  apiFetch: async (path: string) => {
+    state.reads.push(path)
+    return { ok: true, data: state.payers }
+  },
   apiFetchMutate: async (path: string, opts: { body?: string; method?: string } = {}) => {
     state.calls.push({ path, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null })
     return state.mutate
@@ -47,6 +57,8 @@ beforeEach(() => {
   state.mutate = { ok: true }
   state.agent = 'claude_code'
   state.reads = []
+  state.options = { continues: false }
+  state.optionsError = null
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -59,7 +71,7 @@ afterEach(() => {
 
 async function render(fix: Parameters<typeof AskForChanges>[0]['fix'], onDone = vi.fn()) {
   await act(async () => {
-    root.render(createElement(AskForChanges, { fix, onDone }))
+    root.render(createElement(MemoryRouter, null, createElement(AskForChanges, { fix, onDone })))
   })
   return onDone
 }
@@ -74,6 +86,13 @@ async function type(el: HTMLTextAreaElement, value: string) {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
     set.call(el, value)
     el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+async function choose(value: string) {
+  const el = q('fix-ask-who') as HTMLSelectElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
   })
 }
 const confirmBtn = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLButtonElement
@@ -210,5 +229,112 @@ describe('AskForChanges cloud choice', () => {
     await click(q('fix-ask-for-changes'))
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Cloud agent')
     expect(document.body.textContent).toContain("The worker that made it (the app's cloud agent if none did)")
+  })
+})
+
+// MB-007: asking continues the pull request; closing it is Start over, its own step.
+describe('AskForChanges that continues the pull request', () => {
+  const OPTIONS = { continues: true, runner: 'cursor_cloud', builtin: true, lanes: [{ id: 'l1', name: 'solo', ready: true }, { id: 'l2', name: 'old', ready: false }], laneId: null, startWith: 'k1', repoId: null }
+  const SENT = { ok: true, data: { askId: 'a1', runner: 'cursor_cloud', lane: null, pr: { number: 1435, url: OPEN.pr_url } } }
+  const open = async (options: Record<string, unknown> = {}) => {
+    state.options = { ...OPTIONS, ...options }
+    state.mutate = SENT
+    const done = await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    return done
+  }
+  const write = (v: string) => type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, v)
+
+  it('says the pull request stays open, and sends the words to Cursor on the account that paid', async () => {
+    const done = await open()
+    expect(document.body.textContent).toContain('An agent adds your changes to pull request #1435, on the same branch. The pull request stays open.')
+    expect(document.body.textContent).not.toContain('This closes pull request')
+    await write('  Keep Playwright.  ')
+    await click(confirmBtn())
+    expect(state.calls).toEqual([
+      { path: '/v1/admin/projects/p1/fixes/ask', method: 'POST', body: { fixId: 'f1', answer: 'Keep Playwright.', runner: 'cursor_cloud', cursorKeyId: 'k1' } },
+    ])
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for a choice when the account that paid cannot pay now', async () => {
+    await open({ startWith: 'gone' })
+    await write('Keep it.')
+    expect(confirmBtn().disabled).toBe(true)
+    expect(q('who-pays-note')!.textContent).toContain('Choose who pays')
+  })
+
+  it('sends it to a worker lane or to the fixer, with no Cursor account', async () => {
+    await open()
+    await write('Keep it.')
+    await choose('l1')
+    await click(confirmBtn())
+    expect(state.calls[0]!.body).toEqual({ fixId: 'f1', answer: 'Keep it.', runner: 'worker', laneId: 'l1' })
+    await click(q('fix-ask-for-changes'))
+    await write('Again.')
+    await choose('builtin')
+    await click(confirmBtn())
+    expect(state.calls[1]!.body).toEqual({ fixId: 'f1', answer: 'Again.', runner: 'builtin' })
+  })
+
+  it('does not offer a worker whose CLI is too old, nor the fixer on a combined fix', async () => {
+    await open({ runner: 'worker', laneId: 'l2', builtin: false })
+    await write('Keep it.')
+    const option = (v: string) => (q('fix-ask-who') as HTMLSelectElement).querySelector(`option[value="${v}"]`) as HTMLOptionElement | null
+    expect(option('l2')!.disabled).toBe(true)
+    expect(option('builtin')).toBeNull()
+    expect(q('fix-ask-old-lanes')!.textContent).toContain('old needs a newer Mushi CLI')
+    expect(q('fix-ask-old-lanes')!.querySelector('a')!.getAttribute('href')).toBe('/pipeline')
+    // The lane that made it can't take it: nobody is chosen for the person.
+    expect(confirmBtn().disabled).toBe(true)
+  })
+
+  it('a refusal keeps the text; Start over then says it closes the pull request, and only then does', async () => {
+    const done = await open()
+    state.mutate = { ok: false, error: { code: 'CONFLICTS', message: 'Pull request #1435 conflicts with its base branch.', startOver: true } }
+    await write('Keep it.')
+    await click(confirmBtn())
+    expect(q('fix-ask-refused')!.textContent).toContain('conflicts with its base branch. Start over, below, closes it and does the fix again.')
+    expect(done).not.toHaveBeenCalled()
+    await click(q('fix-ask-start-over'))
+    expect(state.calls).toHaveLength(1)
+    expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
+    // Back returns to Ask for changes, text kept; nothing was sent.
+    await click(q('confirm-dialog-back'))
+    expect(document.body.textContent).toContain('The pull request stays open.')
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep it.')
+    expect(state.calls).toHaveLength(1)
+    await click(q('fix-ask-start-over'))
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep it.')
+    // Start over runs in the cloud here (no worker made it): Who pays starts on the account that paid.
+    expect((q('who-pays') as HTMLSelectElement).value).toBe('k1')
+    await click(confirmBtn())
+    expect(state.calls[1]!.path).toBe('/v1/admin/projects/p1/fixes/redo')
+    expect(state.calls[1]!.body).toMatchObject({ via: 'auto', cursorKeyId: 'k1' })
+  })
+
+  it('refuses a long text instead of cutting it', async () => {
+    await open()
+    await write('x'.repeat(8000))
+    expect(confirmBtn().disabled).toBe(false)
+    await write('x'.repeat(8003))
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toHaveLength(8003)
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).hasAttribute('maxlength')).toBe(false)
+    expect(q('words-count')!.textContent).toContain('Too long by 3')
+    expect(confirmBtn().disabled).toBe(true)
+  })
+
+  it('never falls back to closing when it could not check, or is still checking', async () => {
+    state.options = null
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    expect(document.body.textContent).toContain('Checking this pull request')
+    expect(confirmBtn().disabled).toBe(true)
+    state.optionsError = 'down'
+    await render({ ...OPEN })
+    expect(q('fix-ask-options-error')!.textContent).toContain('still open')
+    expect(confirmBtn().textContent).toBe('Try again')
+    await click(confirmBtn())
+    expect(state.calls).toEqual([])
   })
 })

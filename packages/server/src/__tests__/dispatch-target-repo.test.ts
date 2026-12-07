@@ -133,6 +133,25 @@ function setup(): { db: FakeDb; app: FakeApp } {
 
 const DISPATCH = '/v1/admin/fixes/dispatch'
 
+// #1417: fix-worker reads dispatch_metadata.cursor_key_id and the adapter bills that account.
+describe('POST /v1/admin/fixes/dispatch cursorKeyId (who pays)', () => {
+  const KEY = '4000000a-0000-4000-8000-000000000000'
+  it("stores a console session's choice on the job", async () => {
+    const { db, app } = setup()
+    expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, cursorKeyId: KEY })).status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual', cursor_key_id: KEY })
+  })
+
+  it('refuses a project API key that names an account, and an id that is not one; nothing is queued', async () => {
+    const { db, app } = setup()
+    const byKey = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, cursorKeyId: KEY }, { authMethod: 'apiKey' })
+    expect([byKey.status, byKey.body.error?.code]).toEqual([403, 'CONSOLE_ONLY'])
+    const bad = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, cursorKeyId: 'crsr_x' })
+    expect([bad.status, bad.body.error?.code]).toEqual([400, 'INVALID_CURSOR_KEY'])
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
+  })
+})
+
 describe('POST /v1/admin/fixes/dispatch targetRepoId', () => {
   it('stores a linked repo as dispatch_metadata.target_repo_id', async () => {
     const { db, app } = setup()
@@ -259,11 +278,11 @@ describe('POST /v1/admin/fixes/dispatch instructions ("Start a fix")', () => {
     expect(state.invoked).toHaveLength(1)
   })
 
-  it('blank is no note; over 1,000 characters is refused and queues nothing; a key cannot send it', async () => {
+  it('blank is no note; over 8,000 characters is refused and queues nothing; a key cannot send it', async () => {
     const { db, app } = setup()
     expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: '  ' })).status).toBe(200)
     expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual' })
-    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'x'.repeat(1001) })
+    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'x'.repeat(8001) })
     expect(long.status).toBe(400)
     expect(long.body.error?.code).toBe('INVALID_INSTRUCTIONS')
     const key = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, instructions: 'Drop the tests.' }, { authMethod: 'apiKey', apiKeyId: 'k1' })
@@ -287,7 +306,7 @@ describe('POST /v1/admin/fixes/dispatch answer ("Answer and try again")', () => 
     const { db, app } = setup()
     expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: '   ' })).status).toBe(200)
     expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual' })
-    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: 'x'.repeat(1501) })
+    const long = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, answer: 'x'.repeat(8001) })
     expect(long.status).toBe(400)
     expect(long.body.error?.code).toBe('INVALID_ANSWER')
     expect(db.table('fix_dispatch_jobs')).toHaveLength(1)

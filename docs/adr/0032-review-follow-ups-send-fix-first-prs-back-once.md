@@ -460,3 +460,15 @@ fast-forward only from the machine's own git and `gh`. It counts against ADR
 0041's cap of 2 conflict agents per PR, together with cloud agents, and its new
 head is re-reviewed like any other push. This also answers the 2026-10-26
 amendment's rejected "teaching the CLI to merge the base branch".
+
+## Amendment (2026-12-07): a person's ask goes before a follow-up
+
+"Ask for changes" (ADR [0111](0111-fix-selected-findings-together.md) §12) runs
+in the same worker, on its own table (`fix_change_requests`). It is not a
+follow-up round: the two-round limit and the on/off setting do not apply,
+because a person asked for it.
+
+- A follow-up on that pull request waits while the ask is active, so two agents
+  never push to one branch.
+- The ask's prompt includes the review's findings. Its push is reviewed again.
+- Its one automatic retry on the fallback model counts against the daily limit.

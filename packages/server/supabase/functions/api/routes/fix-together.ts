@@ -41,8 +41,12 @@ import { safetyCheck } from '../../_shared/safety-stops.ts'
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts'
 import { takesCapturesOnly } from '../../_shared/work-lanes.ts'
 import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAttempt, type TogetherReport } from '../../_shared/fix-together.ts'
-import { parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
+import { CONTINUE_PR_TAKE, OLD_WORKER_ANSWER_MAX, parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
+import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
+import { resolveChosenCursorKey } from '../../_shared/cursor-payer-db.ts'
 import type { GithubRepoRef } from '../../_shared/github.ts'
+import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
+import { releaseAskWork } from '../../_shared/work-asks.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -68,7 +72,11 @@ export interface FixTogetherDeps {
   /** Ask for changes: the app's GitHub token for the fix's repository, then the close and its comment. */
   token: (db: Db, attempt: { project_id: string; repo_id?: string | null; pr_url?: string | null }) => Promise<string | null>
   closePull: (token: string, ref: GithubRepoRef, n: number) => Promise<boolean>
+  /** Stop the Cursor agent of an ask the person ended by starting over. Never throws. */
+  stopAgent: (db: Db, ask: EndedAsk) => Promise<void>
   comment: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>
+  /** Start over on Cursor: the account the person chose, checked before the pull request closes. */
+  chosenKey: typeof resolveChosenCursorKey
 }
 
 export const defaultFixTogetherDeps: FixTogetherDeps = {
@@ -84,11 +92,38 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
     const { installationIdForAttempt, resolveProjectGithubToken } = await import('../../_shared/github.ts')
     return resolveProjectGithubToken(db as never, attempt.project_id, await installationIdForAttempt(db as never, attempt))
   },
+  stopAgent: async (db, ask) => {
+    if (!ask.cursor_agent_id || !ask.cursor_run_id) return
+    try {
+      const [{ cancelCursorRun }, { cursorKeyById }, { resolveCursorApiKeyWithSource }, { projectOrgRow }] = await Promise.all([
+        import('../../_shared/cursor-cloud.ts'),
+        import('../../_shared/cursor-key-by-id.ts'),
+        import('../../_shared/cursor-keys.ts'),
+        import('../../_shared/project-org.ts'),
+      ])
+      // Only the account that started the run can stop it.
+      let apiKey: string | null = null
+      if (ask.key_id) {
+        const org = ((await projectOrgRow(db as never, ask.project_id)).data as { organization_id?: string | null } | null)?.organization_id
+        const key = org ? await cursorKeyById(db as never, ask.key_id, org, { requireActive: false, skipScopeCheck: true }) : null
+        apiKey = key?.ok ? key.apiKey : null
+      } else if (ask.key_kind === 'legacy') {
+        const key = await resolveCursorApiKeyWithSource(db as never, ask.project_id)
+        apiKey = key?.source === 'legacy' ? key.key : null
+      }
+      if (apiKey) await cancelCursorRun({ apiKey }, ask.cursor_agent_id, ask.cursor_run_id)
+      else log.warn('ask agent not stopped: its key is gone', { askId: ask.id })
+    } catch (err) {
+      log.warn('ask agent not stopped', { askId: ask.id, err: err instanceof Error ? err.message : String(err) })
+    }
+  },
   closePull: async (token, ref, n) => (await import('../../_shared/fix-close.ts')).closePullRequest(token, ref, n),
   comment: async (token, ref, n, body) => (await import('../../_shared/github-pr.ts')).commentOnPullRequest(token, ref, n, body),
+  chosenKey: resolveChosenCursorKey,
 }
 
 export function registerFixTogetherRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps): void {
+  // /redo starts over. Ask for changes that continues the pull request is fix-ask.ts, served by api-loop.
   app.post('/v1/admin/projects/:id/fixes/together', deps.jwtAuth, (c) => fixTogether(c, deps))
   app.post('/v1/admin/projects/:id/fixes/redo', deps.jwtAuth, (c) => fixRedo(c, deps))
 }
@@ -102,10 +137,10 @@ interface LaneRow {
   min_severity?: string | null
 }
 
-type MyLane = LaneRow & { together: boolean; answers: boolean }
+type MyLane = LaneRow & { together: boolean; answers: boolean; longAnswers: boolean }
 
 /** The caller's own fix lanes for the app, with whether their machine takes combined fixes and a person's changes. */
-async function myFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
+export async function myFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
   const { data: hosts, error } = await db.from('work_hosts').select('id, takes').eq('owner_user_id', userId).is('revoked_at', null)
   if (error || !hosts?.length) return []
   const takes = new Map((hosts as Array<{ id: string; takes: string[] | null }>).map((h) => [h.id, Array.isArray(h.takes) ? h.takes : []]))
@@ -113,7 +148,7 @@ async function myFixLanes(db: Db, projectId: string, userId: string): Promise<My
   // A "Captures only" lane never fixes code: it is not a lane to fix with.
   return ((lanes ?? []) as LaneRow[])
     .filter((l) => l.mode === 'fix' && !takesCapturesOnly(l.min_severity))
-    .map((l) => ({ ...l, together: takes.get(l.host_id)?.includes(FIX_TOGETHER_TAKE) === true, answers: takes.get(l.host_id)?.includes(PERSON_ANSWER_TAKE) === true }))
+    .map((l) => ({ ...l, together: takes.get(l.host_id)?.includes(FIX_TOGETHER_TAKE) === true, answers: takes.get(l.host_id)?.includes(PERSON_ANSWER_TAKE) === true, longAnswers: takes.get(l.host_id)?.includes(CONTINUE_PR_TAKE) === true }))
 }
 
 type Way = { via: 'worker' | 'cloud'; lane: MyLane | null }
@@ -128,7 +163,7 @@ type Way = { via: 'worker' | 'cloud'; lane: MyLane | null }
 async function chooseWay(
   c: Context,
   db: Db,
-  input: { projectId: string; userId: string; via: unknown; laneId: unknown; preferLaneId?: string | null; together: boolean; answers: boolean },
+  input: { projectId: string; userId: string; via: unknown; laneId: unknown; preferLaneId?: string | null; together: boolean; answers: boolean; answerLength?: number },
 ): Promise<Way | Response> {
   const wanted = input.via === 'worker' || input.via === 'cloud' ? input.via : 'auto'
   const lanes = await myFixLanes(db, input.projectId, input.userId)
@@ -154,6 +189,9 @@ async function chooseWay(
     }
     if (input.answers && !lane.answers) {
       return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that cannot pass your changes to its agent. Update it (npm i -g @mushi-mushi/cli@next), or choose Mushi cloud. The pull request is still open.`, 409)
+    }
+    if ((input.answerLength ?? 0) > OLD_WORKER_ANSWER_MAX && !lane.longAnswers) {
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that would cut a text over 1,500 characters (yours is ${input.answerLength}). Update it (npm i -g @mushi-mushi/cli@next), shorten the text, or choose Mushi cloud. The pull request is still open.`, 409)
     }
   }
   return { via, lane: via === 'worker' ? lane : null }
@@ -181,7 +219,7 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
 }
 
 /** The app's own stops on this way of fixing, or null when it may start. */
-async function fixHeld(c: Context, deps: FixTogetherDeps, db: Db, projectId: string, via: 'worker' | 'cloud', autofixEnabled: boolean): Promise<Response | null> {
+export async function fixHeld(c: Context, deps: FixTogetherDeps, db: Db, projectId: string, via: 'worker' | 'cloud', autofixEnabled: boolean): Promise<Response | null> {
   if (via === 'cloud' && !autofixEnabled) {
     return jsonError(c, 'AUTOFIX_DISABLED', 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.', 400)
   }
@@ -201,7 +239,7 @@ async function startFixes(
   c: Context,
   deps: FixTogetherDeps,
   db: Db,
-  input: { projectId: string; userId: string; ids: string[]; way: Way; answer?: PersonAnswer; replaced?: { number: number; url: string } },
+  input: { projectId: string; userId: string; ids: string[]; way: Way; answer?: PersonAnswer; replaced?: { number: number; url: string }; cursorKeyId?: string | null },
 ): Promise<Response> {
   const { projectId, userId, ids, answer } = input
   const { via, lane } = input.way
@@ -279,6 +317,8 @@ async function startFixes(
             source: answer ? 'fix_redo' : 'fix_together',
             ...(rest.length ? { together: { report_ids: group } } : {}),
             ...(answer ? { person_answer: { ...answer } } : {}),
+            // The account the person chose pays (who pays); without it Mushi picks.
+            ...(input.cursorKeyId ? { cursor_key_id: input.cursorKeyId } : {}),
           },
         })
         .select('id')
@@ -355,11 +395,13 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   const viewer = denyViewerWrite(c, (a.role as string | null | undefined) ?? null, 'ask for changes')
   if (viewer) return viewer
 
-  const body = (await c.req.json().catch(() => ({}))) as { fixId?: unknown; answer?: unknown; via?: unknown; laneId?: unknown }
+  const body = (await c.req.json().catch(() => ({}))) as { fixId?: unknown; answer?: unknown; via?: unknown; laneId?: unknown; cursorKeyId?: unknown }
   const fixId = typeof body.fixId === 'string' && UUID_RE.test(body.fixId) ? body.fixId : null
   if (!fixId) return jsonError(c, 'VALIDATION_ERROR', 'fixId must be a uuid', 400)
   const parsed = parsePersonAnswer(body.answer)
   if (!parsed.ok) return jsonError(c, 'INVALID_ANSWER', parsed.message, 400)
+  const keyChoice = parseCursorKeyChoice(body.cursorKeyId)
+  if (!keyChoice.ok) return jsonError(c, 'INVALID_CURSOR_KEY', keyChoice.message, 400)
   if (!parsed.text) return jsonError(c, 'INVALID_ANSWER', 'Write what to change.', 400)
 
   // The fix, or the combined fix it belongs to: the lead attempt owns the pull request.
@@ -384,19 +426,39 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   // The lane that made the PR, from the lead report's latest claim (none: a cloud fix).
   const { data: claims } = await db.from('work_claims').select('lane_id').eq('report_id', lead.report_id).eq('kind', 'fix').order('claimed_at', { ascending: false }).limit(1)
   const madeOnLane = ((claims ?? []) as Array<{ lane_id: string | null }>)[0]?.lane_id ?? null
-  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, preferLaneId: madeOnLane, together: ids.length > 1, answers: true })
+  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, preferLaneId: madeOnLane, together: ids.length > 1, answers: true, answerLength: parsed.text.length })
   if (way instanceof Response) return way
 
   // Every stop that would refuse the new fix is checked while the PR is still open.
-  const { data: settings, error: settingsErr } = await db.from('project_settings').select('autofix_enabled').eq('project_id', projectId).maybeSingle()
+  const { data: settings, error: settingsErr } = await db.from('project_settings').select('autofix_enabled, cursor_default_model').eq('project_id', projectId).maybeSingle()
   if (settingsErr) return jsonError(c, 'DB_ERROR', 'Could not read the app settings. Try again.', 500)
-  const held = await fixHeld(c, deps, db, projectId, way.via, (settings as { autofix_enabled?: boolean | null } | null)?.autofix_enabled === true)
+  const s = settings as { autofix_enabled?: boolean | null; cursor_default_model?: string | null } | null
+  const held = await fixHeld(c, deps, db, projectId, way.via, s?.autofix_enabled === true)
   if (held) return held
+  // A worker lane never bills a Cursor account here: the choice applies to the cloud only.
+  const cursorKeyId = way.via === 'cloud' ? keyChoice.id : null
+  if (cursorKeyId) {
+    const paid = await deps.chosenKey(db as never, projectId, cursorKeyId, { repoUrl: `https://github.com/${pr.owner}/${pr.repo}`, model: s?.cursor_default_model ?? null, viewerId: userId })
+    if (!paid.ok) return jsonError(c, 'ACCOUNT_CANNOT_PAY', `${paid.message} The pull request is still open.`, 409)
+  }
 
   // Close the PR first: the reports are free again only once it is closed.
   const token = await deps.token(db, lead)
   if (!token) return jsonError(c, 'NO_GITHUB', 'Connect GitHub for this app first. The pull request is still open.', 409)
   const ref = { owner: pr.owner, repo: pr.repo }
+  // An ask for changes on this PR counts as an agent on its reports (MB-007): left active, the PR would
+  // close and nothing would start. End it and stop its agent first; if that fails the PR stays open.
+  let ended: EndedAsk[]
+  try {
+    ended = await endActiveAsks(db as never, lead.id, 'You started over.', deps.now())
+  } catch (err) {
+    log.warn('start over refused: active ask not ended', { fixId: lead.id, err: err instanceof Error ? err.message : String(err) })
+    return jsonError(c, 'DB_ERROR', 'Mushi could not stop the changes being made to this pull request. It is still open; try again.', 500)
+  }
+  for (const ask of ended) {
+    await deps.stopAgent(db, ask)
+    if (ask.runner === 'worker') await releaseAskWork(db as never, ask.id, deps.now())
+  }
   await deps.comment(token, ref, pr.number, REDO_PR_COMMENT)
   const { closeFixPullRequest } = await import('../../_shared/fix-close.ts')
   const closed = await closeFixPullRequest(
@@ -411,10 +473,10 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
     },
     () => deps.closePull(token, ref, pr.number),
   )
-  if (!closed.ok) return jsonError(c, 'GITHUB_CLOSE_FAILED', `GitHub did not close pull request #${pr.number}. Nothing was started; try again.`, 502)
+  if (!closed.ok) return jsonError(c, 'GITHUB_CLOSE_FAILED', `GitHub did not close pull request #${pr.number}. Nothing was started; try again.${ended.length ? ' The changes being made were stopped.' : ''}`, 502)
 
   // A queue row left from before would keep its place and drop the text (the upsert ignores duplicates).
   if (way.via === 'worker' && way.lane) await db.from('work_queue').delete().eq('lane_id', way.lane.id).in('report_id', ids)
   const answer: PersonAnswer = { text: parsed.text, at: deps.now().toISOString(), by: userId, kind: 'changes', replaces: lead.pr_url! }
-  return startFixes(c, deps, db, { projectId, userId, ids, way, answer, replaced: { number: pr.number, url: lead.pr_url! } })
+  return startFixes(c, deps, db, { projectId, userId, ids, way, answer, replaced: { number: pr.number, url: lead.pr_url! }, cursorKeyId })
 }

@@ -110,6 +110,23 @@ write: tools that change something are neither listed nor run. To mark a report
 fixed, reply to a reporter or start a fix, use the Mushi Mushi console or an
 editor connection ([Claude Code, Cursor](/quickstart/lovable-mcp)).
 
+### The same connection without a `?`
+
+Some places, such as connector directories, take only a plain address. Use this one:
+
+```text
+https://kensaur.us/mushi-mushi/hosted-mcp/read-only
+```
+
+It lists the same tools. A sign-in for this address can only read: the approval page has no
+**Also allow changes** box, and the key it makes cannot change anything, even on the main address.
+Connections that use `?features=chat` or `?read_only=1` keep working.
+
+Claude tells Mushi Mushi which address it is signing in to. With an MCP client that leaves this
+out (the OAuth `resource` parameter), you see the normal approval page. If that client asks for
+write access and you tick **Also allow changes**, its key can make changes on the main address.
+On this address it can still only read.
+
 ### Run checks from Claude
 
 To let Claude start checks as well as read them, use this URL instead:
@@ -134,9 +151,9 @@ the checks.
 
 | Problem | Fix |
 | --- | --- |
-| "Couldn't connect" or sign-in fails | Use the exact `kensaur.us` URL above, with `?features=chat`. Sign-in does not work on a `supabase.co` URL. |
+| "Couldn't connect" or sign-in fails | Copy a `kensaur.us` URL from this page exactly. Sign-in does not work on a `supabase.co` URL. |
 | Claude says it can't change a report | The chat connection only reads. Use the console or an editor connection. |
-| Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL. |
+| Answers mix up your apps | Say which app you mean, or pin the connection to one: add `&project=<project-id>` to the URL (`?project=<project-id>` on the address without a `?`). |
 | No screenshot in the answer | The report has none, or it is larger than 96 KB. Ask for the report detail; the link is still there. |
 | You want to disconnect | In the Mushi Mushi console, open **Editor agents → Connected apps** and click **Remove** next to Claude. Its keys stop working at once. Then remove the connector in Claude (**Customize → Connectors**). |
 

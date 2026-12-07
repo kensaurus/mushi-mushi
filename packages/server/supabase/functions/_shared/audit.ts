@@ -75,6 +75,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'worker.account_routing_change'
   // ADR 0109: a Cursor key's usage meter turned on or off (opt-in, with a reason), or its caps changed
   | 'byok.usage_settings_changed'
+  // ADR 0109 (2026-12-07): which Cursor accounts take turns on an app's fixes
+  | 'byok.turns_changed'
   // ADR 0115: another app's saved Supabase token copied to this app after the ownership proof
   | 'byok.supabase_token_reused'
   // ADR 0093: a Slack click acted as a linked member; a member linked or unlinked a Slack user
@@ -89,6 +91,7 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'org.invite_revoked'
   | 'project.created'
   | 'project.deleted'
+  | 'report.deleted'
   | 'report.reporter_replied'
   // Prompt governance (ADR 0089). Approvals and promotions are written by
   // approve_prompt_rollout in SQL as 'prompt.traffic_approved' / 'prompt.promoted'.

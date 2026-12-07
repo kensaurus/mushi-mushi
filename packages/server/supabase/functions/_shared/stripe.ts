@@ -185,7 +185,7 @@ export const createCheckoutSession = (
 ): Promise<CheckoutSession> => {
   // Read from the canonical SUPPORT_EMAIL helper rather than re-implementing
   // the env-var fallback inline (the previous duplicate hard-coded
-  // `support@mushimushi.dev` and silently drifted out of sync with
+  // an unowned domain and silently drifted out of sync with
   // `_shared/support.ts` once we changed the maintainer inbox).
   const supportEmail = SUPPORT_EMAIL
   const body = form({

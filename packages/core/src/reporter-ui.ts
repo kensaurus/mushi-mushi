@@ -436,7 +436,7 @@ const ES: ReporterCopy = {
     trackIt: 'Seguirlo',
     done: 'Listo',
     emailOptIn: 'Recibir novedades por correo',
-    emailPlaceholder: 'tu@ejemplo.com',
+    emailPlaceholder: 'tu@example.com',
     emailSubmit: 'Enviarme novedades',
     emailCheckInbox: 'Revisa tu correo y toca el enlace para confirmar.',
     emailInvalid: 'Eso no parece un correo electrónico.',

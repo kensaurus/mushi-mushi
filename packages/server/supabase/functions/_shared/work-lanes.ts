@@ -399,10 +399,14 @@ export interface HeartbeatLane {
  * 0111); `person_answer`, it puts a person's "Ask for changes" text from the
  * claim in the agent's prompt (2026-12-05); `local_infer`, its worker.json
  * names a local model server, so it runs the app's shadow runs (local models
- * P0, release 9). A daemon that predates the list sends none and is offered none.
+ * P0, release 9); `continue_pr`, it continues a fix's open pull request with
+ * what a person asked for, and keeps a text of up to 8,000 characters whole
+ * (MB-007). A daemon that predates the list sends none and is offered none.
  */
-export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer', 'local_infer'] as const
+export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer', 'local_infer', 'continue_pr'] as const
 export type HostTake = (typeof HOST_TAKES)[number]
+/** Abilities a database may not accept yet (work_hosts_takes_check): a heartbeat is then stored without them, never refused. */
+export const NEWER_TAKES: readonly HostTake[] = ['local_infer', 'continue_pr']
 /** What the daemon can do when the console asks (ADR 0048 amendment 2026-10-28): a closed list, stored in the host's status as `can`. */
 export const HOST_CAN = ['cursor_login', 'lane_agent'] as const
 export type HostCan = (typeof HOST_CAN)[number]

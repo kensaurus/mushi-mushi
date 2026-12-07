@@ -12,7 +12,6 @@ import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
 import { registerAdminOpsRoutes } from './routes/admin-ops.ts';
 import { registerBillingProjectsQueueGraphRoutes } from './routes/billing-projects-queue-graph.ts';
 import { registerCodebaseRoutes } from './routes/codebase.ts';
-import { registerRepoDigestRoutes } from './routes/repo-digest.ts';
 import {
   registerPreRegionDiscoveryRoutes,
   registerPostRegionDiscoveryRoutes,
@@ -43,21 +42,19 @@ import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
-import { registerPortfolioFunnelRoutes } from './routes/portfolio-funnel.ts';
 import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
 import { registerActivationRoutes } from './routes/activation.ts';
-import { registerUxCloudRoutes } from './routes/ux-cloud.ts';
 import { registerBootstrapRoutes } from './routes/bootstrap.ts';
 import { registerIdentitySecretRoutes } from './routes/identity-secret.ts';
 import { registerSessionRoutes } from './routes/sessions.ts';
 import { registerEventRoutes } from './routes/events.ts';
 import { forwardPageView } from './page-view-forward.ts';
-import { registerEventsAdminRoutes } from './routes/events-admin.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
 import { registerSlackEventsRoutes } from './routes/slack-events.ts';
 import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
-import { registerPushRoutes } from './routes/push.ts';
 import { registerReportFileRoutes } from './routes/report-file.ts';
+import { registerReportDeleteRoute } from './routes/report-delete.ts';
+import { registerAccountCloseRoutes } from './routes/account-close.ts';
 import { registerRunnerIngestRoute } from './routes/ci-runner-ingest.ts';
 import { registerWorkerHeartbeatRoute } from './routes/work-heartbeat.ts';
 
@@ -550,7 +547,8 @@ forwardToApiMore([
   '/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry',
 ]);
 
-registerRepoDigestRoutes(app);
+// repo-digest.ts: served by api-more, which already bundles it (api upload budget, release 15).
+forwardToApiMore(['/v1/admin/projects/:id/codebase/digest']);
 
 // The codebase diagram and its public page (repo-diagram.ts): served by api-more (api size budget 2026-12-01;
 // moved from api-loop at its own budget, 2026-12-05).
@@ -941,7 +939,8 @@ forwardToApiLoop(['/v1/admin/projects/:id/store', '/v1/admin/projects/:id/store/
 forwardToApiLoop(['/v1/admin/bug-trail/dismissals', '/v1/admin/bug-trail/signals']);
 registerFindingExplainRoutes(app);
 registerGateFindingDismissRoutes(app);
-registerPortfolioFunnelRoutes(app);
+// portfolio-funnel.ts: served by api-ext, beside events-admin.ts (api upload budget, release 15).
+forwardToApiExt(['/v1/admin/orgs/:orgId/funnel']);
 // spend-ledger.ts (the org's bill imports): served by api-ext for the same
 // reason; a few calls a day.
 forwardToApiExt(['/v1/admin/orgs/:orgId/spend', '/v1/admin/orgs/:orgId/spend/imports', '/v1/admin/orgs/:orgId/spend/imports/:importId']);
@@ -969,7 +968,8 @@ forwardToApiExt(['/v1/admin/skills', '/v1/admin/skills/*']);
 forwardToApiExt(['/v1/admin/byok/anthropic/models']);
 // SDK upgrade PRs (sdk-upgrade.ts); api size budget, 2026-11-21 (hosted LLM order + Langfuse OTLP).
 forwardToApiExt(['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']);
-registerUxCloudRoutes(app);
+// ux-cloud.ts: served by api-loop (api upload budget, release 15).
+forwardToApiLoop(['/v1/admin/projects/:pid/ux-runs/cloud']);
 forwardToApiLoop([
   // ux-runs.ts; deploy size limit, 2026-10-22 (api-ext); api-loop since 2026-11-27.
   '/v1/admin/projects/:pid/ux-runs',
@@ -1058,22 +1058,32 @@ forwardToApiMore(['/v1/admin/growth/funnel']);
 // beacon's rate-limit bucket, page-view-forward.ts).
 forwardToApiExt(['/v1/admin/growth/daily', '/v1/admin/kensaurus/ops']);
 app.post('/v1/public/page-view', forwardPageView);
-registerEventsAdminRoutes(app);
+// events-admin.ts (Analytics): served by api-ext (api upload budget, release 15).
+forwardToApiExt([
+  '/v1/admin/events/summary',
+  '/v1/admin/events/funnel',
+  '/v1/admin/events/paths',
+  '/v1/admin/events/people',
+  '/v1/admin/events/retention',
+]);
 registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
 // needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9), served by api-more.
 forwardToApiMore(['/v1/admin/needs-you/counts']);
 // fix-agent.ts: who writes an app's fixes (user-walk, r9), served by api-more.
-forwardToApiMore(['/v1/admin/projects/:id/fix-agent']);
+forwardToApiMore(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers', '/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);
-registerPushRoutes(app);
+// push.ts (browser notifications): served by api-ext (api upload budget, release 15).
+forwardToApiExt(['/v1/push/vapid-public-key', '/v1/push/subscriptions', '/v1/push/test']);
 // Sentry issue import (sentry-import.ts): served by api-ext (api-loop size budget, 2026-12-04).
 forwardToApiExt(['/v1/admin/projects/:id/sentry/import']);
 // Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-ext too.
 forwardToApiExt(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
 registerReportFileRoutes(app);
+registerReportDeleteRoute(app);
+registerAccountCloseRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
 // The runner push (about one a minute per runner) is served here, not
 // forwarded: a forward costs a second edge invocation (2026-11-11 audit).
@@ -1129,7 +1139,8 @@ forwardToApiMore(['/v1/admin/projects/:id/ai-scan', '/v1/admin/projects/:id/ai-s
 // and endpoint probes (ADR 0107): set up, prove ownership, agree, run.
 forwardToApiMore(['/v1/admin/projects/:id/ai-probes', '/v1/admin/projects/:id/ai-probes/target', '/v1/admin/projects/:id/ai-probes/verify', '/v1/admin/projects/:id/ai-probes/run', '/v1/admin/projects/:id/ai-probes/qa-mailbox/code', '/v1/admin/projects/:id/ai-probes/no-tools']);
 // Fix selected together (ADR 0111): several findings, one pull request; and Ask for changes on an open one.
-forwardToApiMore(['/v1/admin/projects/:id/fixes/together', '/v1/admin/projects/:id/fixes/redo']);
+// With Ask for changes that continues the pull request (MB-007): api-loop, for api-more's upload budget.
+forwardToApiLoop(['/v1/admin/projects/:id/fixes/together', '/v1/admin/projects/:id/fixes/redo', '/v1/admin/projects/:id/fixes/ask', '/v1/admin/projects/:id/fixes/:fixId/ask-options']);
 // Reading a Cursor key's usage meter on or off (ADR 0109); api-more for the api upload budget.
 forwardToApiMore(['/v1/admin/byok/keys/:keyId/usage-meter']);
 // Use the Supabase token saved for another app in this workspace (ADR 0115).

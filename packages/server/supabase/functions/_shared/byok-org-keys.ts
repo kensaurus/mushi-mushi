@@ -64,6 +64,18 @@ export interface OrgKeyRow {
   created_by?: string | null
 }
 
+/**
+ * Why a key fails, in one of a fixed set of sentences. `byok_keys.last_error`
+ * is the provider's own text (it can name accounts, request ids, contacts),
+ * so it never leaves the server.
+ */
+export function orgKeyProblem(row: { status?: string | null; test_status?: string | null }): string | null {
+  if (row.test_status === 'error_auth' || row.status === 'auth_failed') return 'The provider rejected this key.'
+  if (row.test_status === 'error_quota' || row.status === 'quota_exhausted') return 'The account is rate-limited or out of quota.'
+  if (row.test_status === 'error_network') return 'Mushi could not reach the provider to test this key.'
+  return null
+}
+
 export type OrgKeyRemoval = 'yes' | 'if_dead' | 'no'
 
 /**

@@ -648,7 +648,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/events-admin.ts"
     },
@@ -659,7 +659,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/events-admin.ts"
     },
@@ -670,7 +670,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/events-admin.ts"
     },
@@ -1539,7 +1539,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/portfolio-funnel.ts"
     },
@@ -1550,7 +1550,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/portfolio-funnel.ts"
     },
@@ -1985,7 +1985,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-more"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-digest.ts"
@@ -4453,7 +4452,7 @@
       "status": "contract",
       "operationId": "pushVapidPublicKey",
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/push.ts"
     },

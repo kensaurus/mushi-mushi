@@ -58,7 +58,7 @@ function combined(over: Record<string, unknown> = {}) {
 const lane = { id: 'l1', name: 'solo-boss', project_id: P, host_id: 'h1', mode: 'fix' }
 const host = (takes: string[]) => ({ id: 'h1', owner_user_id: U, takes, revoked_at: null })
 
-function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { closes?: boolean; safety?: FixTogetherDeps['safety']; token?: string | null } = {}) {
+function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { closes?: boolean; safety?: FixTogetherDeps['safety']; token?: string | null; chosenKey?: FixTogetherDeps['chosenKey'] } = {}) {
   const db = makeFakeDb(
     {
       project_settings: [{ project_id: P, autofix_enabled: true, github_repo_url: 'https://github.com/o/r' }],
@@ -97,10 +97,14 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { clo
       github.push(`close ${ref.owner}/${ref.repo}#${n}`)
       return opts.closes ?? true
     },
+    stopAgent: async (_db, ask) => {
+      github.push(`stop ${ask.cursor_agent_id}`)
+    },
     comment: async (_t, ref, n, body) => {
       github.push(`comment ${ref.owner}/${ref.repo}#${n}: ${body}`)
       return true
     },
+    chosenKey: opts.chosenKey ?? (async (_d, _p, keyId) => ({ ok: true, key: { key: 's', keyId, source: 'pool', label: 'Main' } }) as never),
   }
   const app = new Hono()
   registerFixTogetherRoutes(app as never, deps)
@@ -220,11 +224,107 @@ describe('POST /v1/admin/projects/:id/fixes/redo (Ask for changes)', () => {
 
   it('refuses without text, without an open PR, and after a merge', async () => {
     expect((await setup({}).post({ fixId: F(1), answer: '   ' })).body.error?.code).toBe('INVALID_ANSWER')
-    expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(1501) })).body.error?.code).toBe('INVALID_ANSWER')
+    expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(8001) })).body.error?.code).toBe('INVALID_ANSWER')
     const closed = await setup({ fix_attempts: combined({ pr_state: 'closed' }) }).post({ fixId: F(1), answer: ASK })
     expect([closed.status, closed.body.error?.code]).toEqual([409, 'NO_OPEN_PR'])
     const merged = await setup({ fix_attempts: combined({ pr_state: 'closed', merged_at: '2026-12-05T10:40:00Z' }) }).post({ fixId: F(1), answer: ASK })
     expect([merged.status, merged.body.error?.code]).toEqual([409, 'ALREADY_MERGED'])
     expect((await setup({}, { token: null }).post({ fixId: F(1), answer: ASK })).body.error?.code).toBe('NO_GITHUB')
+  })
+})
+
+// MB-007: an active ask counts as an agent on these reports, so a redo would close the PR and then start nothing.
+describe('starting over while an ask for changes is active', () => {
+  const ask = (over: Record<string, unknown> = {}) => ({
+    fix_change_requests: [{ id: 'a1', project_id: P, fix_attempt_id: F(1), pr_url: PR, runner: 'cursor_cloud', status: 'running', created_at: '2026-12-05T10:50:00Z', cursor_agent_id: 'bc-1', cursor_run_id: 'run1', key_id: 'k1', key_kind: 'pool', ...over }],
+    fix_change_request_reports: [1, 2, 3].map((n) => ({ request_id: 'a1', report_id: R(n) })),
+  })
+
+  it('stops the ask and its agent, then closes the PR and starts the fix again', async () => {
+    const s = setup(ask())
+    const res = await s.post({ fixId: F(1), answer: ASK })
+    expect(res.body.data.groups).toEqual([{ leadReportId: R(1), reportIds: [R(1), R(2), R(3)] }])
+    expect(s.db.table('fix_change_requests')[0]).toMatchObject({ status: 'needs_person', reason: 'You started over.' })
+    expect(s.github).toEqual(['stop bc-1', `comment o/r#1435: ${REDO_PR_COMMENT}`, 'close o/r#1435'])
+  })
+
+  it('a refusal leaves both the ask and the PR alone', async () => {
+    const s = setup(ask(), { token: null })
+    expect((await s.post({ fixId: F(1), answer: ASK })).status).toBe(409)
+    expect(s.db.table('fix_change_requests')[0]!.status).toBe('running')
+    expect(s.github).toEqual([])
+  })
+
+  it('says so when the ask was stopped but GitHub did not close the PR', async () => {
+    const s = setup(ask(), { closes: false })
+    const res = await s.post({ fixId: F(1), answer: ASK })
+    expect(res.body.error).toMatchObject({ code: 'GITHUB_CLOSE_FAILED', message: expect.stringContaining('The changes being made were stopped') })
+  })
+
+  it('an ask that already ended is left as it is', async () => {
+    const s = setup(ask({ status: 'completed' }))
+    await s.post({ fixId: F(1), answer: ASK })
+    expect(s.db.table('fix_change_requests')[0]!.status).toBe('completed')
+    expect(s.github[0]).toContain('comment')
+  })
+})
+
+// MB-007: a CLI from before continue_pr cuts the person's section at 2,500 characters.
+describe('a long text on a worker lane', () => {
+  const long = 'x'.repeat(1501)
+  it('is refused, with the PR open, when the machine would cut it', async () => {
+    const s = setup({})
+    const res = await s.post({ fixId: F(1), answer: long })
+    expect(res.body.error).toMatchObject({ code: 'WORKER_TOO_OLD', message: expect.stringContaining('1,500') })
+    expect(s.github).toEqual([])
+  })
+  it('goes through on a machine that keeps it whole, and at 1,500 on any', async () => {
+    const s = setup({ work_hosts: [host(['fix_together', 'person_answer', 'continue_pr'])] })
+    expect((await s.post({ fixId: F(1), answer: long })).status).toBe(200)
+    expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(1500) })).status).toBe(200)
+  })
+})
+
+it('starting over while a worker makes the changes frees its claim, so the new fix is queued', async () => {
+  const s = setup({
+    fix_change_requests: [{ id: 'a1', project_id: P, fix_attempt_id: F(1), runner: 'worker', status: 'running', created_at: '2026-12-05T10:50:00Z', cursor_agent_id: null, cursor_run_id: null }],
+    fix_change_request_reports: [1, 2, 3].map((n) => ({ request_id: 'a1', report_id: R(n) })),
+    work_claims: [{ id: 'c1', report_id: R(1), lane_id: 'l1', kind: 'fix', status: 'active', claimed_at: '2026-12-05T10:55:00Z', lease_until: '2026-12-05T11:30:00Z', person_answer: { kind: 'changes', ask: 'a1' } }],
+  })
+  const res = await s.post({ fixId: F(1), answer: ASK })
+  expect(res.body.data.groups).toEqual([{ leadReportId: R(1), reportIds: [R(1), R(2), R(3)] }])
+  expect(s.db.table('work_claims')[0]).toMatchObject({ status: 'done', outcome: 'stopped' })
+})
+
+// Start over on Cursor spends too (lead, 2026-12-07): the account the person chose pays, checked
+// while the pull request is still open, and never another one.
+describe('Start over: who pays', () => {
+  const KEY = '40000000-0000-4000-8000-000000000001'
+  const jobKey = (s: ReturnType<typeof setup>) => (s.db.table('fix_dispatch_jobs')[0]?.dispatch_metadata as { cursor_key_id?: string } | undefined)?.cursor_key_id
+
+  it('puts the chosen account on the new fix, which is the one billed', async () => {
+    const s = setup({})
+    const res = await s.post({ fixId: F(1), answer: ASK, via: 'cloud', cursorKeyId: KEY })
+    expect(res.status).toBe(200)
+    expect(jobKey(s)).toBe(KEY)
+    const auto = setup({})
+    await auto.post({ fixId: F(1), answer: ASK, via: 'cloud' })
+    expect(jobKey(auto)).toBeUndefined()
+  })
+
+  it('refuses before closing anything when that account cannot pay', async () => {
+    const s = setup({}, { chosenKey: async () => ({ ok: false, message: "Main can't pay: it is out of usage." }) })
+    const res = await s.post({ fixId: F(1), answer: ASK, via: 'cloud', cursorKeyId: KEY })
+    expect(res.status).toBe(409)
+    expect(res.body.error).toMatchObject({ code: 'ACCOUNT_CANNOT_PAY', message: expect.stringContaining('still open') })
+    expect(s.github).toEqual([])
+    expect(s.db.table('fix_dispatch_jobs')).toEqual([])
+  })
+
+  it('a bad id is refused, and a worker lane is never given an account', async () => {
+    expect((await setup({}).post({ fixId: F(1), answer: ASK, via: 'cloud', cursorKeyId: 'not-an-id' })).body.error?.code).toBe('INVALID_CURSOR_KEY')
+    const lane = setup({})
+    expect((await lane.post({ fixId: F(1), answer: ASK, cursorKeyId: KEY })).body.data.via).toBe('worker')
+    expect(lane.db.table('fix_dispatch_jobs')).toEqual([])
   })
 })

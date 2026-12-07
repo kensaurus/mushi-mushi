@@ -135,6 +135,14 @@ describe('PlatformIntegrationCard — Remove key', () => {
     expect(moreActions()).toBeNull()
   })
 
+  // MB-007: a setting that does nothing in this app is not shown; the server leaves it out.
+  it('shows the fallback model only when the server sends it', async () => {
+    await render({ isEditing: true, config: { cursor_default_model: 'grok-4.7' } })
+    expect(container.textContent).not.toContain('Fallback model')
+    await render({ isEditing: true, config: { cursor_default_model: 'grok-4.7', cursor_fallback_model: null } })
+    expect(container.textContent).toContain('Fallback model')
+  })
+
   // A not-connected card had a red "Configure" and a red "Connect" doing the
   // same thing (integrator's walk, 2026-10-28).
   it('offers one way to connect a card that is not connected', async () => {

@@ -36,6 +36,7 @@ import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
+import type { AskStatus } from './person-changes-status.ts'
 
 type BugStateName =
   | 'new'
@@ -449,7 +450,12 @@ interface DeriveBugStateInput {
    * review said not to merge is a decision, never "Ready to review".
    */
   reviewVerdicts?: ReadonlyMap<string, string | null> | null
+  /** The newest "Ask for changes" per attempt that owns a PR (MB-007), from loadReportFixTruths. */
+  asks?: ReadonlyMap<string, AskStatus> | null
 }
+
+/** A line on the bug stays short; the fix row has the whole reason. */
+const ASK_LINE_MAX = 260
 
 /** Review verdicts that mean "do not merge this PR as it is". */
 const REVIEW_BLOCKS: ReadonlySet<string> = new Set(['hold', 'fix_first'])
@@ -528,6 +534,14 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   }
   if (truth?.state === 'pr_open') {
     const pr = attempts.find((a) => a.pr_url && !isAttemptMerged(a) && a.pr_state !== 'closed') ?? null
+    // A person asked for changes: an agent is making them, or it could not and the person decides.
+    // Either says more than a review of the commit they asked to change.
+    const ask = pr ? input.asks?.get(pr.combined_into ?? pr.id) : null
+    const askLine = ask && ask.line.length > ASK_LINE_MAX ? `${ask.line.slice(0, ASK_LINE_MAX - 1).trimEnd()}…` : ask?.line
+    if (ask?.state === 'making') return { ...make('drafting', askLine!, NONE, fixOffered), label: 'Changing' }
+    if (ask?.state === 'needs_person') {
+      return make('needs_you', askLine!, { kind: 'review_pr', label: prLabel('Open', pr), url: pr?.pr_url ?? null }, fixOffered)
+    }
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
     if (pr && REVIEW_BLOCKS.has(verdict)) {
@@ -542,7 +556,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     }
     return make(
       'ready_to_review',
-      `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
+      ask?.state === 'changed' ? ask.line : `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
       { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
       fixOffered,
     )

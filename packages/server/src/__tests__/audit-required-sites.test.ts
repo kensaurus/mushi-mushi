@@ -58,7 +58,10 @@ const SITES: Site[] = [
   { file: 'supabase-token-reuse.ts', handler: 'async function reuse(', change: "db.rpc('vault_store_secret'" },
   { file: 'projects-crud.ts', handler: 'let autoKey', change: ".from('project_api_keys').insert(" },
   // Project delete.
-  { file: 'projects-crud.ts', handler: "app.delete('/v1/admin/projects/:id'", change: 'moveBillingAnchors(' },
+  // The one path for a project delete, also used when a person closes their account.
+  { file: '../project-delete.ts', handler: 'export async function deleteProjectCompletely', change: 'moveBillingAnchors(' },
+  // One report deleted from the console.
+  { file: 'report-delete.ts', handler: 'async function deleteReport', change: 'deleteStoredObject(' },
   // Members and roles.
   { file: 'organizations.ts', handler: "app.patch('/v1/org/:id/members/:userId'", change: '.update({ role: body.role })' },
   { file: 'organizations.ts', handler: "app.delete('/v1/org/:id/members/:userId'", change: ".from('organization_members')\n      .delete()" },

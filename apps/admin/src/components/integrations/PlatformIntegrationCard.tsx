@@ -300,6 +300,8 @@ export function PlatformIntegrationCard({
   const hasDependencyBlock = def.dependsOn != null && !dependencyOk
 
   // Summarise inheritance sources for badge display
+  // The server leaves the fallback model out where it does nothing (release flag ask_continues_pr).
+  const fields = def.fields.filter((f) => f.name !== 'cursor_fallback_model' || 'cursor_fallback_model' in config)
   const orgFields = def.fields.filter((f) => sourceByField?.[f.name] === 'org').length
   const envFields = def.fields.filter((f) => sourceByField?.[f.name] === 'env').length
   const projectFields = def.fields.filter((f) => sourceByField?.[f.name] === 'project').length
@@ -492,7 +494,7 @@ export function PlatformIntegrationCard({
           <p className="text-2xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{def.whyItMatters}</p>
 
           {requiredOk && !isEditing && (
-            <IntegrationCredentialChips fields={def.fields} config={config} />
+            <IntegrationCredentialChips fields={fields} config={config} />
           )}
 
           {def.webhookPath && requiredOk && <WebhookReceiveUrl path={def.webhookPath} latest={latestDelivery} />}
@@ -566,13 +568,14 @@ export function PlatformIntegrationCard({
               </a>
             </p>
           )}
-          {def.fields.map((field) => {
+          {fields.map((field) => {
             // The catalog belongs to the saved Cursor key; an unsaved key may not offer it.
             const cursorKeyChanged =
               def.kind === 'cursor_cloud' &&
               (draft.cursor_api_key_ref ?? '') !== String(config.cursor_api_key_ref ?? '')
             const fieldSource = sourceByField?.[field.name]
             const isDraftEmpty = !(draft[field.name] ?? '').trim()
+            const isCursorModel = field.name === 'cursor_default_model' || field.name === 'cursor_fallback_model'
             return (
               <div key={field.name}>
                 <label className="text-2xs text-fg-muted mb-0.5 flex items-center gap-1">
@@ -585,7 +588,7 @@ export function PlatformIntegrationCard({
                 {/* Secrets use SecretInput (type="text", CSS-masked, reveal
                     toggle) so password managers never offer to save an API
                     token as the site login. */}
-                {field.name === 'cursor_default_model' && cursorKeyChanged ? (
+                {isCursorModel && cursorKeyChanged ? (
                   <div>
                     <Input
                       aria-label={field.label}
@@ -594,18 +597,22 @@ export function PlatformIntegrationCard({
                       onChange={(e) => onChangeField(field.name, e.target.value)}
                       autoComplete="off"
                     />
+                    {field.name === 'cursor_default_model' ? (
                     <p className="mt-1 text-2xs text-fg-muted" data-testid="cursor-model-after-save">
                       The model list is for the saved key. Save the new key to pick from its models, or type a model id now.
                     </p>
+                    ) : null}
                   </div>
-                ) : field.name === 'cursor_default_model' ? (
+                ) : isCursorModel ? (
                   <CursorModelPicker
                     value={draft[field.name] ?? ''}
                     onChange={(spec) => onChangeField(field.name, spec)}
                     label={field.label}
                     labelled={false}
                     emptyLabel={
-                      isDraftEmpty && fieldSource === 'env'
+                      field.name === 'cursor_fallback_model'
+                        ? 'None: the review settings decide'
+                        : isDraftEmpty && fieldSource === 'env'
                         ? 'Environment variable'
                         : isDraftEmpty && fieldSource === 'org'
                           ? 'Organization default'

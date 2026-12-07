@@ -54,10 +54,10 @@ describe('Screens captures on the daemon', () => {
     const without = harness()
     await without.daemon.tick()
     // fix_together (ADR 0111) and person_answer (Ask for changes) are in every heartbeat of this version.
-    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together', 'person_answer'])
+    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together', 'person_answer', 'continue_pr'])
     const able = harness(async () => ({ result: 'ran', detail: 'ok' }))
     await able.daemon.tick()
-    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['screens_capture', 'fix_together', 'person_answer'])
+    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['screens_capture', 'fix_together', 'person_answer', 'continue_pr'])
   })
 
   it("takes the capture in any lane of the app, with the lane's clone, and never logs the build address", async () => {

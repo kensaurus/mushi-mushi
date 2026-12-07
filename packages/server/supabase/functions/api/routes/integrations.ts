@@ -17,6 +17,7 @@ import { fieldsSharedAcrossApps, platformCardValues } from '../../_shared/platfo
 import { removePlatformKeys, type PlatformKeyStore } from '../../_shared/platform-key-removal.ts';
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
+import { releaseFlagOn } from '../../_shared/rollout.ts';
 import { vaultRoutingSecrets } from '../../_shared/routing-secrets.ts';
 import {
   orgFieldsOf,
@@ -487,6 +488,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     cursor_cloud: [
       'cursor_api_key_ref',
       'cursor_default_model',
+      'cursor_fallback_model',
       'cursor_auto_create_pr',
     ],
     // The three settings the card renders next to the key. They were missing
@@ -523,9 +525,10 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     // reflected in the card's "configured" state and inheritance badges.
     // Fields the resolver does not track come from the project row; select(*)
     // so a column a pending migration adds is simply absent, not an error.
-    const [{ settings: effectiveSettings, sourceByField, organizationId }, rawRowRes] = await Promise.all([
+    const [{ settings: effectiveSettings, sourceByField, organizationId }, rawRowRes, askContinues] = await Promise.all([
       resolveEffectivePlatformSettings(db, project.id as string),
       db.from('project_settings').select('*').eq('project_id', project.id).maybeSingle(),
+      releaseFlagOn(db, project.id as string, 'ask_continues_pr').catch(() => false),
     ]);
     // Without the row every untracked card field (Sentry slug, DSN, toggles,
     // extra slugs) would come back null and the card would show it unset.
@@ -574,6 +577,8 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
       platform[kind] = {};
       for (const [f, v] of Object.entries(values)) platform[kind][f] = maskField(f, v);
     }
+    // Only an ask that continues a pull request reads it: elsewhere the card has no such field (MB-007).
+    if (!askContinues) delete platform.cursor_cloud?.cursor_fallback_model;
 
     // canManage mirrors requireProjectAdmin on the PUT / apply / routing /
     // Linear writes, so the console can disable those controls up front.

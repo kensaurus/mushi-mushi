@@ -21,10 +21,12 @@
  *          had no way to say so.
  */
 
-/** Longest answer kept. The prompt budget is shared with the report and the code. */
-export const PERSON_ANSWER_MAX = 1500
+/** Longest answer kept (MB-007: 1,500 before). Refused when longer, never cut. */
+export const PERSON_ANSWER_MAX = 8000
 /** "Start a fix" instructions ('note'): optional, written before the first try. */
-export const PERSON_NOTE_MAX = 1000
+export const PERSON_NOTE_MAX = 8000
+/** The most a daemon without `continue_pr` passes on whole: its CLI cuts the person's section at 2,500 characters. */
+export const OLD_WORKER_ANSWER_MAX = 1500
 
 export interface PersonAnswer {
   text: string
@@ -34,8 +36,10 @@ export interface PersonAnswer {
   by: string
   /** 'answer' (the default): to the agent's question. 'changes': what to change in the pull request it replaces. 'note': instructions given with "Start a fix". */
   kind?: 'answer' | 'changes' | 'note'
-  /** The pull request this fix replaces, for 'changes'. */
+  /** The pull request this fix replaces, for 'changes' (with `continues`: the one it continues). */
   replaces?: string
+  /** 'changes' that go on top of the open pull request (MB-007), instead of starting again from the base. */
+  continues?: true
 }
 
 /**
@@ -62,7 +66,7 @@ export function personAnswerOf(meta: unknown): PersonAnswer | null {
     text: a.text,
     at: typeof a.at === 'string' ? a.at : '',
     by: typeof a.by === 'string' ? a.by : '',
-    ...(a.kind === 'changes' ? { kind: 'changes' as const, ...(typeof a.replaces === 'string' ? { replaces: a.replaces } : {}) } : a.kind === 'note' ? { kind: 'note' as const } : {}),
+    ...(a.kind === 'changes' ? { kind: 'changes' as const, ...(typeof a.replaces === 'string' ? { replaces: a.replaces } : {}), ...(a.continues === true ? { continues: true as const } : {}) } : a.kind === 'note' ? { kind: 'note' as const } : {}),
   }
 }
 
@@ -85,6 +89,14 @@ export function personAnswerBlock(meta: unknown): string {
       `Follow it where it fits the report. ${scope}`,
     ].join('\n')
   }
+  if (a.kind === 'changes' && a.continues) {
+    return [
+      `## Changes a person asked for${day}`,
+      `A member of this app reviewed the open pull request for this fix${a.replaces ? ` (${a.replaces})` : ''}. In the Mushi console they wrote what to change:`,
+      quoted,
+      `Make these changes on top of the pull request. Keep the work already in it, except what they ask you to change or undo. ${scope}`,
+    ].join('\n')
+  }
   if (a.kind === 'changes') {
     return [
       `## Changes a person asked for${day}`,
@@ -103,6 +115,8 @@ export function personAnswerBlock(meta: unknown): string {
 
 /** The work_hosts.takes value of a daemon that puts the person's text in its agent's prompt. */
 export const PERSON_ANSWER_TAKE = 'person_answer'
+/** The take of a daemon that keeps a long text whole and continues an open pull request (MB-007). */
+export const CONTINUE_PR_TAKE = 'continue_pr'
 
 /**
  * What a claim hands the daemon: the fields, and the prompt section composed

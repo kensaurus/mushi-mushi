@@ -140,7 +140,7 @@ export function BillingPredictabilityControls({
             type="email"
             value={emailInput}
             onChange={(e) => setEmailInput(e.target.value)}
-            placeholder="owner@yourcompany.com"
+            placeholder="owner@example.com"
             disabled={disabled || savingEmail}
           />
           <InlineProof className="border-0 bg-transparent px-0 py-0 text-fg-muted">

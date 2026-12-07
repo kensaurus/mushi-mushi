@@ -58,6 +58,12 @@ own agent. Cursor needs a Cursor key in **AI keys** that serves the app. The sam
 choice is `GET`/`PUT /v1/admin/projects/:id/fix-agent` (`fix-agent.ts`), with the
 values `claude_code`, `cursor_cloud` and `github_cloud_agent`.
 
+**Take turns between accounts** (shown while Cursor writes the fixes and has a key)
+shares the app's fixes between two or more Cursor accounts. It is off until you tick
+them. The account that paid longest ago goes next; one that fails its check or is at
+its usage cap is skipped. Only ticked accounts pay: when none of them can, the fix
+stops and asks you. You can tick an account only if you may manage its key.
+
 Nothing merges without you, in any setting. Each bug gets one pull request: a new
 try pushes to the same branch (`mushi/fix-` and the first 6 characters of the report
 id). A draft that changes more than 8 files or 400 lines opens no pull request; the

@@ -193,3 +193,38 @@ and it matched the dashboard within a point on 2026-12-03.
 - **ADR 0028 changes.** Spend-down still needs a typed expiry date, and inside
   its window it now paces by the account's own reset and cap. Its note that
   "Cursor has no API for remaining credit" was updated.
+
+## Amendment 2026-12-07: who pays for a cloud fix (#1417)
+
+Accepted by the lead, owner-delegated. Cloud fixes only; local workers are
+unchanged.
+
+1. **Automatic picks take turns.** Among keys at the same place (same tier and
+   priority), the one that paid longest ago goes next (`byok_keys.last_used_at`,
+   stamped when Cursor accepts the run). Ties keep the rule above: the earliest
+   reset, then the most room. Turns never cross a tier or a priority: those
+   decide whose account is billed (ADR 0023/0031).
+2. **A person can choose.** Start a fix, Answer and try again, and Retry show
+   "Who pays". It starts on "Mushi picks"; then come the saved accounts that can
+   pay for this fix: in the app's scope, healthy, under their cap, able to reach
+   the repository. The app's Integrations key is a choice too ("This app's
+   Cursor connection", id `integrations`). A server without the route keeps
+   today's dialogs: no field, Mushi picks. The fix cannot start before that answer is in. Only a console
+   session may choose; a project API key that sends `cursorKeyId` is refused.
+3. **A chosen account is never swapped.** If it can't pay, the fix stops, says
+   why and asks the person to choose again. Spend-down does not send it again
+   on another key.
+4. **Names.** The browser gets an account's id, label and percent left, nothing
+   else. A label that looks like an email address or a key reads "Cursor
+   account". Someone else's universal key reads "A teammate's account". The run
+   row names the payer; the pull request names it on private repositories only.
+5. **"Take turns between these accounts"** (per app, off by default;
+   `project_settings.cursor_turn_key_ids`). The ticked accounts count as equal
+   across tiers and priorities, metered or not: the one that paid longest ago
+   goes next. Health, caps and repo reach still apply. While it is on, only
+   ticked accounts pay for automatic picks, so the app's Integrations key is
+   not used; when none can pay, the fix stops and asks. Ticking needs an owner
+   or admin of the app who may also manage that key; it is audited first. A
+   person's own choice and spend-down (its own opt-in per key) are unchanged.
+6. **Known limit.** Nothing is locked. Fixes started in the same second can read
+   the same "paid longest ago" and land on one account (BL-271).

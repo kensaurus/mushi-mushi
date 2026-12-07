@@ -688,24 +688,21 @@ export function registerQaCoverageRoutes(app: Hono<{ Variables: Variables }>): v
       .order('captured_at', { ascending: true });
     if (evErr) return dbError(c, evErr);
 
-    // Generate 1-hour signed URLs for binary artefacts (screenshot, video, har, trace).
-    // Console/network/dom are usually stored as text and surfaced via storage_path directly.
-    const SIGNED_KINDS = new Set(['screenshot', 'video', 'trace', 'har']);
-    const withUrls = await Promise.all(
-      (evidence ?? []).map(async (ev) => {
-        let signed_url: string | null = null;
-        if (SIGNED_KINDS.has(ev.kind)) {
-          // storage_path is stored as "qa-evidence/{pid}/{runId}/{filename}" (includes bucket prefix).
-          // Strip the leading bucket segment so createSignedUrl gets the intra-bucket path.
+    // A row is evidence only when its file exists: every kind gets a 1-hour signed URL, and a row
+    // without one is left out. Older runs recorded rows for files that were never uploaded
+    // (27,066 on 2026-12-07); they stay in the table but are never shown.
+    // storage_path is "qa-evidence/{pid}/{runId}/{filename}" (with the bucket prefix); createSignedUrl
+    // wants the path inside the bucket.
+    const withUrls = (
+      await Promise.all(
+        (evidence ?? []).map(async (ev) => {
           const inBucketPath = ev.storage_path.replace(/^qa-evidence\//, '');
-          const { data: urlData } = await db.storage
-            .from('qa-evidence')
-            .createSignedUrl(inBucketPath, 3600);
-          signed_url = toPublicSupabaseUrl(urlData?.signedUrl ?? null);
-        }
-        return { ...ev, signed_url };
-      }),
-    );
+          const { data: urlData } = await db.storage.from('qa-evidence').createSignedUrl(inBucketPath, 3600);
+          const signed_url = toPublicSupabaseUrl(urlData?.signedUrl ?? null);
+          return signed_url ? { ...ev, signed_url } : null;
+        }),
+      )
+    ).filter((ev): ev is NonNullable<typeof ev> => ev !== null);
 
     return c.json({ ok: true, data: { evidence: withUrls } });
   });

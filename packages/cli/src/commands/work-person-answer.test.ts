@@ -49,11 +49,14 @@ describe('the person section of the local prompt', () => {
     expect(s).not.toContain('</bug_report>')
     expect(s).not.toContain('<bug_report>')
     expect(s).toContain('[U+202E]')
-    expect(personAnswerSection({ block: 'x'.repeat(4000) }).length).toBeLessThan(2600)
+    // MB-007: 8,000 characters stay whole, quoted line by line; the cap is for a server that sends more.
+    const whole = Array.from({ length: 4000 }, () => '> x').join('\n')
+    expect(personAnswerSection({ block: whole })).toBe(whole)
+    expect(personAnswerSection({ block: 'x'.repeat(60_000) }).length).toBeLessThan(30_000)
   })
 
   it('the daemon tells the server it takes person answers', () => {
     const daemon = readFileSync(resolve(__dirname, '../worker/daemon.ts'), 'utf8')
-    expect(daemon).toMatch(/'fix_together', 'person_answer'\]/)
+    expect(daemon).toMatch(/'fix_together', 'person_answer', 'continue_pr'\]/)
   })
 })

@@ -320,6 +320,7 @@ describe('every direct OpenAI/OpenRouter key lookup is reviewed for the privacy 
     'api/routes/project-integrations.ts': 'probe only',
     '_shared/agent-credits-load.ts': 'probe only',
     '_shared/embeddings.ts': 'sends the key\'s privacy fields itself (fetchEmbedding)',
+    '_shared/fine-tune-files.ts': 'openAiOnly: never an OpenRouter key; deletes files, no model call',
     '_shared/fine-tune-vendor.ts': 'openAiOnly: never an OpenRouter key',
     '_shared/fix-verify-db.ts': 'second judge; fix-verifier wraps the call in runWithKeyPrivacy',
     '_shared/integration-probes.ts': 'probe only',

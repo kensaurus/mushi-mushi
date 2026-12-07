@@ -55,7 +55,7 @@ let root: Root
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   pageData.current = { integrations: [], syncDestinations: undefined }
-  apiFetch.mockReset()
+  apiFetch.mockReset().mockResolvedValue({ ok: true, data: { cursor: false, accounts: [], auto: true, note: null } })
   toast.info.mockReset()
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -171,7 +171,9 @@ describe('Start a fix instructions', () => {
     const field = document.body.querySelector('[data-testid="dispatch-instructions"]') as HTMLTextAreaElement
     expect(field).not.toBeNull()
     expect(field.value).toBe('')
-    expect(field.maxLength).toBe(1000)
+    // MB-007: up to 8,000 characters, refused when longer and never cut, so the box has no maxLength.
+    expect(field.hasAttribute('maxlength')).toBe(false)
+    expect(document.body.querySelector('[data-testid="words-count"]')!.textContent).toMatch(/^0\/8000\./)
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
       set.call(field, '  Keep the public API.  ')
@@ -179,7 +181,7 @@ describe('Start a fix instructions', () => {
     })
     const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
     await act(async () => Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
-    expect(onDispatch).toHaveBeenCalledWith('Keep the public API.')
+    expect(onDispatch).toHaveBeenCalledWith({ instructions: 'Keep the public API.' })
 
     // Opened again: the field starts empty and an empty field sends no note.
     await act(async () => buttonByText('Start a fix')?.click())
@@ -187,7 +189,7 @@ describe('Start a fix instructions', () => {
     expect(again.value).toBe('')
     const dialog2 = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
     await act(async () => Array.from(dialog2!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
-    expect(onDispatch).toHaveBeenLastCalledWith(undefined)
+    expect(onDispatch).toHaveBeenLastCalledWith({})
   })
 })
 
@@ -288,6 +290,31 @@ describe('No sync destination (sweep 2026-11-18)', () => {
     const link = document.querySelector('[data-testid="triage-connect-destination"]')
     expect(link?.textContent).toContain('Connect a destination')
     expect(link?.getAttribute('href')).toMatch(/integrations$/)
+  })
+})
+
+// mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+describe('Start a fix: who pays', () => {
+  it('waits for the accounts of the chosen repo, then sends the one the person picks', async () => {
+    let answer: (v: unknown) => void = () => {}
+    apiFetch.mockReturnValue(new Promise((r) => { answer = r }))
+    const onDispatch = vi.fn()
+    await render(choice([FRONTEND, BACKEND], 'repo-back'), onDispatch)
+    expect(apiFetch).not.toHaveBeenCalled()
+    await act(async () => buttonByText('Start a fix')?.click())
+    expect(apiFetch.mock.calls[0][0]).toBe('/v1/admin/projects/project-1/cursor-payers?agent=project&targetRepoId=repo-back')
+    const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')!
+    const confirm = () => Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')!
+    expect(confirm().disabled).toBe(true)
+    await act(async () => answer({ ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }))
+    const select = dialog.querySelector('[data-testid="who-pays"]') as HTMLSelectElement
+    expect(select.value).toBe('auto')
+    await act(async () => {
+      select.value = 'k2'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => confirm().click())
+    expect(onDispatch).toHaveBeenCalledWith({ cursorKeyId: 'k2' })
   })
 })
 

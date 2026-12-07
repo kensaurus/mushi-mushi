@@ -192,6 +192,22 @@ describe('local CI repair, handed over from the console', () => {
 
 // 2026-11-30: every daemon lane lists this every 15 min; the org's cloud
 // follow-up switch only matters for an open cloud-agent PR.
+describe("a person's ask for changes on the same pull request (MB-007)", () => {
+  const CLAIM = '/v1/admin/fixes/:id/local-followup'
+  it('a local round cannot be claimed while it is active, and can once it ended', async () => {
+    db.table('fix_reviews')[0]!.verdict = 'fix_first'
+    db.table('fix_reviews')[0]!.findings = [{ severity: 'major', file: 'a.ts', line: 1, issue: 'x', suggested_fix: 'y' }]
+    db.table('fix_attempts')[0]!.agent = 'mcp'
+    const ask = { id: 'a1', fix_attempt_id: F, status: 'running', created_at: new Date().toISOString() }
+    db.table('fix_change_requests').push(ask)
+    const held = await app.call('POST', CLAIM, { id: F })
+    expect(held).toMatchObject({ status: 409, body: { error: { code: 'CHANGES_IN_PROGRESS' } } })
+    expect(db.table('fix_events')).toEqual([])
+    ask.status = 'completed'
+    expect((await app.call('POST', CLAIM, { id: F })).body.error?.code).not.toBe('CHANGES_IN_PROGRESS')
+  })
+})
+
 describe('the follow-up list reads the cloud switch only when it can matter', () => {
   const projectReads = () => {
     const from = vi.spyOn(db, 'from')

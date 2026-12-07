@@ -26,6 +26,7 @@ import { createNotification, buildNotificationMessage } from '../../_shared/noti
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { stripTerminalCodes } from '../../_shared/terminal-text.ts';
+import { payerNameFromRef } from '../../_shared/cursor-payer.ts';
 import { createExternalIssue } from '../../_shared/integrations.ts';
 import { getActivePlugins, dispatchPluginEventDetached } from '../../_shared/plugins.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
@@ -58,6 +59,7 @@ import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
+import { loadAskStatuses } from '../../_shared/person-changes-db.ts';
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { isWorkerOnlyKey, workerClaimDenial } from '../../_shared/work-claims.ts';
@@ -689,7 +691,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       .select(
         // cursor_* / claude_workflow_run_url / check_run_updated_at feed the
         // agent badges, links, artifacts gallery and "CI synced" (QA #89).
-        'id, report_id, project_id, agent, branch, pr_url, pr_number, commit_sha, status, files_changed, lines_changed, summary, rationale, review_passed, review_reasoning, started_at, completed_at, created_at, langfuse_trace_id, llm_model, llm_input_tokens, llm_output_tokens, check_run_status, check_run_conclusion, ci_infra, check_run_updated_at, pr_state, merged_at, merged_via_pr_number, merged_via_pr_url, error, spec_validation_warnings, inventory_action_node_id, failure_category, cursor_agent_id, cursor_artifacts, claude_workflow_run_url',
+        'id, report_id, project_id, agent, branch, pr_url, pr_number, commit_sha, status, files_changed, lines_changed, summary, rationale, review_passed, review_reasoning, started_at, completed_at, created_at, langfuse_trace_id, llm_model, llm_input_tokens, llm_output_tokens, check_run_status, check_run_conclusion, ci_infra, check_run_updated_at, pr_state, merged_at, merged_via_pr_number, merged_via_pr_url, error, spec_validation_warnings, inventory_action_node_id, failure_category, cursor_agent_id, cursor_artifacts, claude_workflow_run_url, external_agent_ref',
         { count: 'exact' },
       )
       .in('project_id', listProjectIds)
@@ -747,11 +749,16 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         if (sc?.label && sc.status && sc.status !== 'not_needed') screens.set(q.fix_attempt_id, { line: sc.label.slice(0, 160), status: sc.status, verdict: q.verdict, headSha: q.head_sha });
       }
     }
+    // MB-007: the newest "Ask for changes" on each open pull request, never its words.
+    const asks = await loadAskStatuses(db as never, fixes.filter((f) => f.pr_url && !f.merged_at && (f.pr_state === 'open' || f.pr_state === 'draft')).map((f) => f.id as string));
     const enriched = fixes.map((f) => {
+      const row = f as typeof f & { external_agent_ref?: unknown }
+      const { external_agent_ref, ...rest } = row
       const t = loaded.truths.get(f.report_id as string);
       const report = loaded.reports.get(f.report_id as string);
       return {
-        ...f,
+        ...rest,
+        payer_label: payerNameFromRef(external_agent_ref, (c.get('userId') as string | undefined) ?? null),
         // Older workers stored hook output with its colour codes.
         error: stripTerminalCodes(f.error as string | null),
         report_title: reportTitle(report),
@@ -768,6 +775,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         screens_line: screens.get(f.id as string)?.line ?? null,
         screens_status: screens.get(f.id as string)?.status ?? null,
         quality_verdict: screens.get(f.id as string)?.verdict ?? null,
+        changes: asks.get(f.id as string) ?? null,
       };
     });
 

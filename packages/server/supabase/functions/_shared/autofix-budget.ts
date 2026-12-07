@@ -1,3 +1,4 @@
+import { askRetriesToday } from './person-changes-db.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 export interface AutofixBudgetSettings {
@@ -130,6 +131,11 @@ export async function checkAutofixBudget(
     throw new AutofixBudgetUnavailableError('review changes today', followupErr.message)
   }
 
+  // The one automatic retry of a person's ask for changes (MB-007) counts too.
+  const askRetries = await askRetriesToday(db, [projectId], dayStart.toISOString()).catch((err) => {
+    throw new AutofixBudgetUnavailableError('changes retried today', err instanceof Error ? err.message : String(err))
+  })
+
   // Priced spend. An unpriced row (cost_usd NULL: no catalog price) adds no
   // dollars and is counted in unpricedCalls30d instead of reading as $0.
   let spendUsd30d = 0
@@ -148,7 +154,7 @@ export async function checkAutofixBudget(
       r.id !== opts.excludeDispatchId &&
       r.status !== 'skipped' &&
       dispatchTrigger(r.dispatch_metadata) === 'automatic')
-    .length + (followupErr ? 0 : (followupRes.data ?? []).length)
+    .length + (followupErr ? 0 : (followupRes.data ?? []).length) + askRetries
 
   const spendReached = maxSpend != null && spendUsd30d >= maxSpend
   const dailyReached = maxDaily != null && dispatchesToday >= maxDaily

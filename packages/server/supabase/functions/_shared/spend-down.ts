@@ -42,6 +42,7 @@
  *
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
+import { payerWasChosen } from './cursor-payer.ts'
 
 export interface SpendDownKey {
   id: string
@@ -135,10 +136,10 @@ export function isSpendDownPinnedKeyUnavailable(message: string | null | undefin
  * from the keys that still had credits.
  */
 export function reportsToRetryAfterKeyLimit(
-  attempts: Array<{ report_id: string; failure_category: string | null; error?: string | null; created_at: string }>,
+  attempts: Array<{ report_id: string; failure_category: string | null; error?: string | null; created_at: string; external_agent_ref?: unknown }>,
   now: Date,
 ): Set<string> {
-  const byReport = new Map<string, Array<{ failure_category: string | null; error?: string | null; created_at: string }>>()
+  const byReport = new Map<string, Array<{ failure_category: string | null; error?: string | null; created_at: string; external_agent_ref?: unknown }>>()
   for (const a of attempts) byReport.set(a.report_id, [...(byReport.get(a.report_id) ?? []), a])
   const out = new Set<string>()
   for (const [id, list] of byReport) {
@@ -148,6 +149,8 @@ export function reportsToRetryAfterKeyLimit(
       a.failure_category === 'cursor_api_error' &&
       (isCursorKeyLimitError(a.error) || isSpendDownPinnedKeyUnavailable(a.error))
     if (!limited(latest)) continue
+    // A person chose who pays (#1417): only they may move the fix to another account.
+    if (payerWasChosen(latest.external_agent_ref)) continue
     // A timestamp ahead of this tick has not happened yet.
     if (Date.parse(latest.created_at) > now.getTime()) continue
     if (sorted.filter(limited).length > KEY_LIMIT_MAX_RETRIES) continue

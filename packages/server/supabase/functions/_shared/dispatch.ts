@@ -209,7 +209,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   // unreadable lease is not read as "free".
   const held = await reportHasActiveWorkClaim(db, input.reportId)
   if (held) {
-    return { ok: false, code: 'ALREADY_DISPATCHED', message: 'A local worker (mushi work) is working on this report right now' }
+    return { ok: false, code: 'ALREADY_DISPATCHED', message: 'An agent is working on this report right now: a local worker, or changes a person asked for.' }
   }
   if (held === null) {
     return { ok: false, code: 'DISPATCH_FAILED', message: 'Could not check whether a local worker holds this report. Try again in a minute.' }

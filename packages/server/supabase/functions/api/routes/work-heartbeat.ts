@@ -15,6 +15,7 @@
  * types and helpers below.
  */
 
+import { NEWER_TAKES, type HostTake } from '../../_shared/work-lanes.ts'
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -98,6 +99,20 @@ export interface LaneRow {
   last_seen_at: string
   /** The coding agent the console set (ADR 0080); undefined before migration 20261201210000. */
   agent?: string | null
+}
+
+type HostWrite = { data: unknown; error: { code?: string; message: string } | null }
+
+/**
+ * Store a heartbeat's host row. A database from before one of NEWER_TAKES
+ * refuses the whole row (23514): store it again without them, so the machine
+ * keeps working and is only not offered that work.
+ * @internal Exported for tests.
+ */
+export async function storeHost<F extends { takes: HostTake[] }>(fields: F, write: (f: F) => PromiseLike<HostWrite>): Promise<HostWrite> {
+  const res = await write(fields)
+  if (res.error?.code !== '23514' || !fields.takes.some((t) => NEWER_TAKES.includes(t))) return res
+  return await write({ ...fields, takes: fields.takes.filter((t) => !NEWER_TAKES.includes(t)) })
 }
 
 export const HOST_COLUMNS = 'id, owner_user_id, api_key_id, host_id, hostname, platform, mushi_version, last_heartbeat_at, status, guards, revoked_at, takes, unsandboxed_decision, unsandboxed_reason, unsandboxed_decided_at'
@@ -191,15 +206,16 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   // nor a counter claim (2026-11-29: the read was ~110 GETs an hour). A
   // revoked host never matches (`revoked_at is null`) and is refused below.
   const gapStart = new Date(now.getTime() - UNCOUNTED_HEARTBEAT_GAP_MS).toISOString()
-  const { data: wonRow, error: wonErr } = await db
-    .from('work_hosts')
-    .update(hostFields)
-    .eq('api_key_id', keyId)
-    .eq('host_id', hb.host.hostId)
-    .is('revoked_at', null)
-    .lt('last_heartbeat_at', gapStart)
-    .select(BEAT_HOST_COLUMNS)
-    .maybeSingle()
+  const { data: wonRow, error: wonErr } = await storeHost(hostFields, (f) =>
+    db
+      .from('work_hosts')
+      .update(f)
+      .eq('api_key_id', keyId)
+      .eq('host_id', hb.host.hostId)
+      .is('revoked_at', null)
+      .lt('last_heartbeat_at', gapStart)
+      .select(BEAT_HOST_COLUMNS)
+      .maybeSingle())
   if (wonErr) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
   const won = (wonRow as BeatHostRow | null) ?? null
 
@@ -214,11 +230,11 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     const limited = await claimRate()
     if (limited) return limited
     if (existing) {
-      const { data, error } = await db.from('work_hosts').update(hostFields).eq('id', (existing as HostRow).id).select(BEAT_HOST_COLUMNS).single()
+      const { data, error } = await storeHost(hostFields, (f) => db.from('work_hosts').update(f).eq('id', (existing as HostRow).id).select(BEAT_HOST_COLUMNS).single())
       if (error || !data) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
       host = data as BeatHostRow
     } else {
-      const { data, error } = await db.from('work_hosts').insert({ ...hostFields, api_key_id: keyId, host_id: hb.host.hostId }).select(BEAT_HOST_COLUMNS).single()
+      const { data, error } = await storeHost(hostFields, (f) => db.from('work_hosts').insert({ ...f, api_key_id: keyId, host_id: hb.host.hostId }).select(BEAT_HOST_COLUMNS).single())
       if (error || !data) return err(c, 'DB_ERROR', 'This worker could not be registered.', 500)
       host = data as BeatHostRow
     }

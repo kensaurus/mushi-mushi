@@ -22,7 +22,7 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { pluralize, pluralizeWithCount } from '../lib/format'
-import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge } from '../components/ui'
+import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, SelectField } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
@@ -38,6 +38,7 @@ import { InflightDispatches } from '../components/fixes/InflightDispatches'
 import { StatusMark } from '../components/signal/StatusMark'
 import { VitalText } from '../components/signal/VitalText'
 import { FixesTable } from '../components/fixes/FixesTable'
+import { WhoPaysField } from '../components/fixes/WhoPaysField'
 import { FixBulkActionBar } from '../components/fixes/FixBulkActionBar'
 import { canMergeFix, isFixMerged, mergeFixAttempt } from '../lib/mergeFix'
 import { queueMerges } from '../lib/mergeQueue'
@@ -57,6 +58,7 @@ import type { FixAttempt, DispatchJob, FixSummary } from '../components/fixes/ty
 import { FixesStatusBanner } from '../components/fixes/FixesStatusBanner'
 import { reconcileFixesStats, stoppedDispatches } from '../lib/fixesBannerReconcile'
 import { usePersistentState } from '../lib/usePersistentState'
+import { useWhoPays } from '../lib/useWhoPays'
 import { FixesPipelineGuide } from '../components/fixes/FixesPipelineGuide'
 import { FixesStartCard } from '../components/fixes/FixesStartCard'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
@@ -214,6 +216,8 @@ export function FixesPage() {
   // Every retry spends LLM budget, so each one goes through a confirm that
   // also picks the agent (console QA 96, 241).
   const [retryRequest, setRetryRequest] = useState<RetryRequest | null>(null)
+  const retryAgent = retryRequest?.agent
+  const who = useWhoPays({ open: retryRequest !== null, projectId: activeProjectId, agent: retryAgent === 'cursor_cloud' ? 'cursor_cloud' : retryAgent === 'auto' ? 'project' : 'other' })
   // Bulk selection on the Attempts tab. Set of fix_attempt ids.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -561,11 +565,11 @@ export function FixesPage() {
   }, [])
 
   const retryOne = useCallback(
-    async (reportId: string, agent: RetryAgent) => {
+    async (reportId: string, agent: RetryAgent, payer?: string) => {
       const optimisticId = pushOptimistic(reportId)
       const res = await apiFetch('/v1/admin/fixes/dispatch', {
         method: 'POST',
-        body: retryDispatchBody(reportId, activeProjectId, agent),
+        body: retryDispatchBody(reportId, activeProjectId, agent, payer),
       })
       if (res.ok) {
         trackSelf('fix_dispatched', { report_id: reportId, agent: agent === 'auto' ? 'default' : agent })
@@ -589,7 +593,7 @@ export function FixesPage() {
     [fixes],
   )
 
-  const retryReports = useCallback(async (list: FixAttempt[], agent: RetryAgent) => {
+  const retryReports = useCallback(async (list: FixAttempt[], agent: RetryAgent, payer?: string) => {
     if (list.length === 0) return
     setRetryingAll(true)
     const optimisticIds = list.map((f) => ({ reportId: f.report_id, id: pushOptimistic(f.report_id) }))
@@ -597,7 +601,7 @@ export function FixesPage() {
       optimisticIds.map(({ reportId }) =>
         apiFetch('/v1/admin/fixes/dispatch', {
           method: 'POST',
-          body: retryDispatchBody(reportId, activeProjectId, agent),
+          body: retryDispatchBody(reportId, activeProjectId, agent, payer),
         }),
       ),
     )
@@ -618,7 +622,7 @@ export function FixesPage() {
     }
     void loadFixes()
   }, [activeProjectId, loadFixes, pushOptimistic, settleOptimistic, toast])
-  const retryAllFailed = useCallback((agent: RetryAgent) => retryReports(failedFixes, agent), [retryReports, failedFixes])
+  const retryAllFailed = useCallback((agent: RetryAgent, payer?: string) => retryReports(failedFixes, agent, payer), [retryReports, failedFixes])
 
   // ── Bulk selection ────────────────────────────────────────────────────────
   // Drop ids that have scrolled out of existence (e.g. after a reload removed a
@@ -760,7 +764,7 @@ export function FixesPage() {
     void loadFixes()
   }, [selectedMergeable, loadFixes, toast])
 
-  const retrySelected = useCallback(async (agent: RetryAgent) => {
+  const retrySelected = useCallback(async (agent: RetryAgent, payer?: string) => {
     if (selectedFailed.length === 0) return
     setBulkBusy(true)
     setBulkProgress(`Sending ${selectedFailed.length} again…`)
@@ -769,7 +773,7 @@ export function FixesPage() {
       optimisticIds.map(({ reportId }) =>
         apiFetch('/v1/admin/fixes/dispatch', {
           method: 'POST',
-          body: retryDispatchBody(reportId, activeProjectId, agent),
+          body: retryDispatchBody(reportId, activeProjectId, agent, payer),
         }),
       ),
     )
@@ -1267,31 +1271,32 @@ export function FixesPage() {
             cancelLabel="Cancel"
             tone="danger"
             loading={busy}
+            confirmDisabled={!who.ready}
             onConfirm={() => {
               const req = retryRequest
+              const payer = who.cursorKeyId
               setRetryRequest(null)
-              if (req.kind === 'one') void retryOne(req.reportId, req.agent)
-              else if (req.kind === 'all') void retryAllFailed(req.agent)
-              else if (req.kind === 'list') void retryReports(req.fixes, req.agent)
-              else void retrySelected(req.agent)
+              if (req.kind === 'one') void retryOne(req.reportId, req.agent, payer)
+              else if (req.kind === 'all') void retryAllFailed(req.agent, payer)
+              else if (req.kind === 'list') void retryReports(req.fixes, req.agent, payer)
+              else void retrySelected(req.agent, payer)
             }}
             onCancel={() => {
               if (!busy) setRetryRequest(null)
             }}
           >
-            <label className="flex flex-col gap-1 text-2xs text-fg-secondary">
-              <span className="font-medium">Run it with</span>
-              <select
-                value={retryRequest.agent}
-                onChange={(e) => setRetryRequest({ ...retryRequest, agent: e.target.value as RetryAgent })}
-                className="input text-xs"
-                aria-label="Agent for the retry"
-              >
-                {RETRY_AGENT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label="Run it with"
+              value={retryRequest.agent}
+              onChange={(e) => setRetryRequest({ ...retryRequest, agent: e.target.value as RetryAgent })}
+              aria-label="Agent for the retry"
+              data-autofocus
+            >
+              {RETRY_AGENT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </SelectField>
+            <WhoPaysField who={who} count={count} />
           </ConfirmDialog>
         )
       })() : null}

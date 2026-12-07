@@ -205,3 +205,21 @@ describe('GET /v1/admin/fixes', () => {
     expect(byId.get('f3')).toMatchObject({ screens_line: null, quality_verdict: null })
   })
 })
+
+// MB-007: the newest ask on an open pull request, without its words; a merged fix no longer needs anyone.
+it('says what became of "Ask for changes" on an open pull request only', async () => {
+  const pr = (n: number, extra: Row) => attempt(n, { pr_url: `https://github.com/o/r/pull/${n}`, merged_at: null, ...extra })
+  const ask = (id: string, fix: string, status: string, created_at: string) => ({ id, fix_attempt_id: fix, status, created_at, runner: 'cursor_cloud', model: 'grok-4.7', reason: null, body: 'private words' })
+  db = makeFakeDb({
+    fix_attempts: [pr(1, { pr_state: 'draft' }), pr(2, { pr_state: 'merged', merged_at: '2026-12-07T00:00:00Z' }), pr(3, { pr_state: 'open' })],
+    fix_change_requests: [
+      ask('a1', 'f1', 'needs_person', '2026-12-06T00:00:00Z'),
+      ask('a2', 'f1', 'completed', '2026-12-07T00:00:00Z'),
+      ask('a3', 'f2', 'needs_person', '2026-12-06T00:00:00Z'),
+    ],
+  })
+  const res = await get('/v1/admin/fixes')
+  const changes = Object.fromEntries(res.json.data.fixes.map((f: Row) => [f.id, f.changes]))
+  expect(changes).toEqual({ f1: { state: 'made', line: 'Cursor (grok-4.7) made the changes a person asked for.' }, f2: null, f3: null })
+  expect(JSON.stringify(res.json)).not.toContain('private words')
+})

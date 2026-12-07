@@ -187,6 +187,7 @@ import {
   pinnedCursorKeyIdFromDispatch,
   recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
+import { isChosenAccountRefusal } from '../_shared/cursor-payer.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
 import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftConfirmRefusal, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
@@ -217,7 +218,8 @@ import { loadFixRecipeBlock } from '../_shared/fix-recipe-block.ts';
 import { PRIOR_ATTEMPTS_MAX, priorAttemptsBlock } from '../_shared/prior-attempts.ts';
 import type { FollowupFinding } from '../_shared/review-followup.ts';
 import { sanitizeForLLM } from '../_shared/sanitize.ts';
-import { reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
+import { localWorkClaims, reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
+import { askForDispatch, finishAsk } from '../_shared/person-changes-db.ts';
 import { safetyCheck } from '../_shared/safety-stops.ts';
 import { releaseFlagOn } from '../_shared/rollout.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
@@ -360,10 +362,16 @@ Deno.serve(
     // dispatchFixForReport and spend-down already skip a claimed report; this
     // is the last check before an agent starts, for a claim taken between
     // the dispatch and now. An unreadable lease counts as held.
-    const held = await reportHasActiveWorkClaim(db, dispatch.report_id);
-    if (held !== false) {
-      const reason = held
-        ? 'Skipped: a local worker (mushi work --daemon) holds this report right now.'
+    // A job for what a person asked to change (MB-007): its own ask holds the report, so only a local
+    // worker's claim stops it; an ask that ended meanwhile does not run.
+    const asked = await askForDispatch(db, dispatch);
+    const ask = asked?.ok ? asked.ask : null;
+    const held = ask ? await hasLocalClaim(db, dispatch.report_id) : await reportHasActiveWorkClaim(db, dispatch.report_id);
+    if (held !== false || asked?.ok === false) {
+      const reason = asked?.ok === false
+        ? asked.reason
+        : held
+        ? 'Skipped: an agent is working on this report right now (a local worker, or changes a person asked for).'
         : 'Skipped: could not read the local worker lease; the next dispatch tries again.';
       await db
         .from('fix_dispatch_jobs')
@@ -928,6 +936,9 @@ Deno.serve(
           prFilesBefore = Array.isArray(listed) ? listed.filter((p): p is string => typeof p === 'string') : [];
         }
       }
+      if (ask && reuse?.prUrl.toLowerCase() !== ask.pr_url) {
+        throw new Error('The pull request the changes were asked for is no longer this fix\'s open pull request. Nothing was pushed.');
+      }
       const fullSpan = trace.span('context.full-files');
       // The known native error playbook (ADR 0086) comes out of the same
       // context budget as the files, at most a tenth, like the repo map.
@@ -1173,6 +1184,8 @@ ${
         ? { ...report, description: `${(report.description as string | null | undefined) ?? ''}\n\nVersion to pin: npm's latest published version of ${pinPkg} is ${pinTo} (registry.npmjs.org, ${new Date().toISOString().slice(0, 10)}). Pin exactly this version.` }
         : report;
       // "Answer and try again": the person's answer to the last try's question (person-answer.ts).
+      // An ask's words live on the ask, never on the job: put them where the prompt reads a person's text.
+      if (ask) dispatch.dispatch_metadata = { ...(dispatch.dispatch_metadata as Record<string, unknown> | null), person_answer: { text: ask.body, at: '', by: '', kind: 'changes', continues: true, replaces: ask.pr_url } };
       const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
       const promptReport = answerBlock
         ? { ...pinnedReport, description: `${(pinnedReport.description as string | null | undefined) ?? ''}\n\n${answerBlock}` }
@@ -1783,6 +1796,7 @@ ${
           ? { spec_validation_warnings: specValidationWarnings }
           : {}),
       });
+      if (ask) await finishAsk(db, ask.id, { fixAttemptId, headSha: prResult.commitSha });
       // Any other open PR of this bug in the same repo is closed with a link
       // to this one (one PR per bug). Never throws.
       await supersedeOlderFixPrs(db, {
@@ -2015,6 +2029,9 @@ ${
         // spend-down, not a server bug. 47 of the 59 "Fix worker failed"
         // events by 2026-10-23 (MUSHI-MUSHI-SERVER-28).
         log.warn('Fix worker stopped: Cursor account out of usage', logFields);
+      } else if (isChosenAccountRefusal(errMsg)) {
+        // The account a person chose cannot pay: shown on the fix, and they choose again.
+        log.warn('Fix worker stopped: the chosen Cursor account cannot pay', logFields);
       } else if (failureCategory === 'cursor_api_error' && isSpendDownPinnedKeyUnavailable(errMsg)) {
         // The key spend-down pinned was already unusable. The next tick pins
         // another key and sends this report again. Not a server bug.
@@ -2118,6 +2135,7 @@ function categorizeFailure(err: unknown, msg: string): string {
   // Pinned spend-down key was already unusable. Same retry as a usage limit
   // (reportsToRetryAfterKeyLimit), and not a Sentry error.
   if (isSpendDownPinnedKeyUnavailable(msg)) return 'cursor_api_error';
+  if (isChosenAccountRefusal(msg)) return 'cursor_api_error';
   // AI-SDK structured-output failures — we throw `LLM call failed: …` and
   // the inner error name is in the message.
   if (m.includes('noobjectgeneratederror') || m.includes('no_object')) return 'llm_no_object';
@@ -2532,6 +2550,8 @@ async function dispatchToCloudAgent(
   // Spend-down stored the key it is billing. Pin it so the Cursor call does
   // not resolve the pool again and land on a quota-held key.
   const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
+  // "Who pays" (#1417): the account the person chose. The adapter checks it and never swaps it.
+  const chosenCursorKeyId = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
   const result = await adapter.dispatch({
     db,
     projectId: dispatch.project_id,
@@ -2546,6 +2566,7 @@ async function dispatchToCloudAgent(
     name: `Mushi fix ${dispatch.report_id.slice(0, 8)}`,
     autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
+    ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
   });
   dispatchSpan.end({
     agent: requestedAgent,
@@ -2967,6 +2988,12 @@ async function autofixBrakeVerdict(
  * `validation_rejected` is in the fix_attempts.failure_category CHECK and in
  * EXPECTED_FAILURE_CATEGORIES, so this never pages Sentry.
  */
+/** A local worker's own claim on the report, an active ask for changes left out; null when unreadable. */
+async function hasLocalClaim(db: ReturnType<typeof getServiceClient>, reportId: string): Promise<boolean | null> {
+  const res = await localWorkClaims(db, [reportId]);
+  return 'error' in res ? null : res.ids.has(reportId);
+}
+
 async function blockFixAttempt(
   db: ReturnType<typeof getServiceClient>,
   trace: { end: () => Promise<unknown> },

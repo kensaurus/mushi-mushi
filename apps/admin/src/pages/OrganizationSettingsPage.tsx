@@ -895,7 +895,7 @@ export function OrganizationSettingsPage() {
             <Input
               label="Email"
               value={email}
-              placeholder="teammate@company.com"
+              placeholder="teammate@example.com"
               onChange={(e) => setEmail(e.target.value)}
               disabled={!teamsEnabled || !canManage}
             />

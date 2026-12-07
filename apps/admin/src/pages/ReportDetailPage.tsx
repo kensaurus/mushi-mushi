@@ -543,10 +543,11 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const repoChoice = useDispatchTargetRepo(report.project_id, report.sentry_release)
   const { dispatchTargetRepoId } = repoChoice
   const dispatch = useCallback(
-    (instructions?: string) =>
+    (input?: { instructions?: string; cursorKeyId?: string }) =>
       dispatchFix({
         ...(dispatchTargetRepoId ? { targetRepoId: dispatchTargetRepoId } : {}),
-        ...(instructions ? { instructions } : {}),
+        ...(input?.instructions ? { instructions: input.instructions } : {}),
+        ...(input?.cursorKeyId ? { cursorKeyId: input.cursorKeyId } : {}),
       }),
     [dispatchFix, dispatchTargetRepoId],
   )

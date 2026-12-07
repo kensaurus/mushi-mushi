@@ -7,7 +7,7 @@
  *
  * Safe by default: never throws. When RESEND_FROM_EMAIL is unset the send is
  * skipped with `{ ok: false, reason: 'no_sender' }` — there is no fallback
- * sender any more (the old `noreply@mushi-mushi.dev` default was an unverified
+ * sender any more (the old default sender was at an unverified
  * domain and Resend rejected it). Set RESEND_FROM_EMAIL to a verified sender,
  * e.g. `Mushi Mushi <mushi@kensaur.us>`, before expecting any email out.
  *

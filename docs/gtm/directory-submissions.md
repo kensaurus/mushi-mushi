@@ -13,6 +13,7 @@ configs stays `mushi` (that is what the console, CLI and docs write).
 | --- | --- | --- |
 | Hosted MCP URL | `https://kensaur.us/mushi-mushi/hosted-mcp/` | `packages/brand/src/index.js` `hostedMcp` |
 | Builder tool set | `https://kensaur.us/mushi-mushi/hosted-mcp/?features=vibe` (12 tools) | `packages/mcp/src/feature-groups.ts` `PRESET_TOOLS.vibe` |
+| Read-only address, no query | `https://kensaur.us/mushi-mushi/hosted-mcp/read-only` (20 tools; live once `verify-hosted-mcp.mjs --read-only` passes) | `PRESET_TOOLS.chat`, ADR 0097 |
 | Full catalog | 133 tools, 8 resources, 4 prompts (`?features=all`) | `node scripts/check-catalog-count.mjs` |
 | Auth | MCP OAuth (authorization code + PKCE); API key header for headless | `apps/docs/content/quickstart/mcp.mdx` |
 | Transport | Streamable HTTP; legacy and 2026-07-28 protocol eras | `AGENTS.md`, `routes/openapi.ts` `x-mushi-extensions` |
@@ -93,14 +94,14 @@ Portal steps and what to enter:
 
 | Step | Enter |
 | --- | --- |
-| 1 Connection | `https://kensaur.us/mushi-mushi/hosted-mcp/?features=vibe` (one URL for everyone) |
-| 2 Tools | Synced from the server. Expect 12 tools; check none is flagged |
-| 3 Listing | Name, one-liner, long description above; categories; docs URL; privacy URL; support contact; icon; slug `mushi-mushi` (permanent once published) |
-| 4 Use cases | Read and write. Needs a Mushi Mushi account with a project (free) |
+| 1 Connection | `https://kensaur.us/mushi-mushi/hosted-mcp/read-only` (one URL for everyone; the directory refuses an address with a `?`) |
+| 2 Tools | Synced from the server. Expect 20 tools, 22 with several projects; check none is flagged |
+| 3 Listing | Name; the one-liner and description in `docs/marketing/launch-2026-11/submissions/02-claude-connectors-directory.md` (the copy above is for the full server); categories; docs URL; privacy URL; support contact; icon; slug `mushi-mushi` (permanent once published) |
+| 4 Use cases | Read only. Needs a Mushi Mushi account with a project (free) |
 | 5 Company | kensaurus LLC, `https://kensaur.us`, owner's contact |
 | 6 Authentication | Required; MCP OAuth (dynamic client registration). No client secret to hold |
 | 7 Data handling | Own API. No health data, no sponsored content |
-| 8 Test & launch | Run every one of the 12 tools as a custom connector in Claude first. No credentials in the portal; a reviewer asks by email for test access if needed |
+| 8 Test & launch | Run every tool as a custom connector in Claude first. No credentials in the portal; a reviewer asks by email for test access if needed |
 | 9 Compliance | Seven acknowledgments, all required |
 
 After submit: an automatic scan, then a Community listing by default.

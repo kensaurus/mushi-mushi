@@ -1121,7 +1121,7 @@ export function CompliancePage() {
                   <Input
                     label="Subject email"
                     helpId="compliance.dsar.subject_email"
-                    placeholder="subject@your-domain.com"
+                    placeholder="subject@example.com"
                     value={dsarForm.subjectEmail}
                     onChange={(e) => setDsarForm((f) => ({ ...f, subjectEmail: e.target.value }))}
                   />

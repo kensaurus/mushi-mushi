@@ -169,3 +169,22 @@ describe('a fix that shipped in another PR (F1)', () => {
     expect(host.querySelector('[data-testid="fix-row-link-shipped"]')).toBeNull()
   })
 })
+
+// MB-007: the row says what became of "Ask for changes".
+describe('changes a person asked for', () => {
+  it('says needs you with the reason, and who is making them', () => {
+    const line = () => host.querySelector('[data-testid="fix-row-changes"]')
+    render(fix({}))
+    expect(line()).toBeNull()
+    render(fix({ changes: { state: 'making', line: 'Cursor (grok-4.7) is making the changes a person asked for.' } }))
+    expect(line()!.textContent).toBe('Cursor (grok-4.7) is making the changes a person asked for.')
+    // One word per status everywhere: the Queue says Changing too.
+    expect(pills()).toEqual(expect.arrayContaining([['running', 'Changing']]))
+    expect(line()!.className).toContain('text-fg-muted')
+    // Finished reads apart from in progress.
+    render(fix({ changes: { state: 'made', line: 'Cursor (grok-4.7) made the changes a person asked for.' } }))
+    expect(line()!.className).toMatch(/(^| )text-fg( |$)/)
+    render(fix({ changes: { state: 'needs_person', line: 'The changes a person asked for were not made. The pull request is still open.' } }))
+    expect(line()!.textContent).toBe('Needs you: The changes a person asked for were not made. The pull request is still open.')
+  })
+})

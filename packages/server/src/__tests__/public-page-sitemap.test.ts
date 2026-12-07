@@ -163,7 +163,7 @@ describe('writing the sitemap to S3', () => {
 describe('call sites', () => {
   const FN = resolve(__dirname, '../../supabase/functions/api/routes')
   const diagram = readFileSync(resolve(FN, 'repo-diagram.ts'), 'utf8')
-  const projects = readFileSync(resolve(FN, 'projects-crud.ts'), 'utf8')
+  const projects = readFileSync(resolve(FN, '../project-delete.ts'), 'utf8')
   const after = (src: string, start: string, first: string, then: string) => {
     const body = src.slice(src.indexOf(start))
     const a = body.indexOf(first)

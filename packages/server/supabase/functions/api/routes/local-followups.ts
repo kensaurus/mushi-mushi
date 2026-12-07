@@ -21,6 +21,7 @@
  * these three routes as an mcp:write CLI key does.
  */
 
+import { activeAskRefusal } from '../../_shared/person-changes-db.ts';
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -379,6 +380,8 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
         round: done.length + 1,
       });
     }
+    // A pull request a person asked for changes to is still listed (this list is one call, polled by every
+    // lane); its claim is refused while an agent makes them (MB-007).
     return c.json({ ok: true, data: { fixes } });
   });
 
@@ -398,6 +401,9 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const safety = await safetyCheck(db, attempt.project_id, 'fix', { log: llog });
     if (!safety.allowed) return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, 409);
     if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
+
+    const asked = await activeAskRefusal(db, [attempt.id], null);
+    if (asked) return c.json({ ok: false, error: { code: asked.code, message: 'A person asked for changes to this pull request, and an agent is making them (or Mushi could not check). Try again once they are in.' } }, 409);
 
     const review = await loadFixReviewRow(db, attempt.id);
     if (review.error) return c.json({ ok: false, error: { code: 'REVIEW_UNAVAILABLE', message: 'Could not read the review. Try again in a minute.' } }, 503);

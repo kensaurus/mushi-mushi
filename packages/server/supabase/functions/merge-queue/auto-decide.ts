@@ -16,6 +16,7 @@ import { recordFixDecision } from '../_shared/fix-decisions.ts'
 import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
+import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import {
   closeComment,
@@ -173,6 +174,9 @@ export async function runAutoDecide(
   ])
   for (const r of [queueRes, reviewRes, repairRes, reportRes, siblingRes]) if (r.error) throw new Error(`auto-decide read failed: ${r.error.message}`)
 
+  // An ask for changes holds its PR (MB-007); a failed read stops the tick rather than close one.
+  const asked = await fixesWithActiveAsk(db, ids, now)
+
   // A PR the queue knows (queued, merged, or taken out by a person) is not ours to decide.
   const queued = new Set(((queueRes.data ?? []) as Array<{ fix_attempt_id: string }>).map((r) => r.fix_attempt_id))
   const latestReview = new Map<string, Record<string, unknown>>()
@@ -262,6 +266,7 @@ export async function runAutoDecide(
           : null,
         ci,
         repairActive: repairing.has(a.id),
+        askActive: asked.has(a.id),
         prAttempts: a.report_id ? (siblings.get(a.report_id) ?? []).length : 1,
         now,
       })

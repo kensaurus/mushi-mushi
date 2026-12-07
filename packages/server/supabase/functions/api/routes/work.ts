@@ -55,6 +55,7 @@
  * reads, so a report a lane holds gets no cloud agent at the same time.
  */
 
+import { askIdOf, claimAsk, settleAskClaim, type ReadPull } from '../../_shared/work-asks.ts'
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -66,7 +67,7 @@ import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
-import { PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
+import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
 import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
 import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
@@ -167,6 +168,8 @@ type Role = 'owner' | 'admin' | 'member' | 'viewer' | null
 
 export interface WorkRouteDeps {
   getServiceClient: () => Db
+  /** Ask for changes: the pull request a lane is about to continue (work-asks.ts). */
+  readPull?: ReadPull
   /** A worker:run key (JWTs fall through and are refused in workerOnly). */
   workerAuth: MiddlewareHandler
   adminOrApiKeyRead: MiddlewareHandler
@@ -277,6 +280,13 @@ async function ownLane(db: Db, c: Ctx, laneId: string): Promise<{ lane: LaneRow;
   return { lane: lane as LaneRow, host: host as HostRow }
 }
 
+/** The ask for changes a fix claim works on (MB-007), or null. Read on its own: the column is newer than the table. */
+async function claimAskId(db: Db, claim: Pick<ClaimRow, 'id' | 'kind'>): Promise<string | null> {
+  if (claim.kind !== 'fix') return null
+  const { data } = await db.from('work_claims').select('person_answer').eq('id', claim.id).maybeSingle()
+  return askIdOf((data as { person_answer?: unknown } | null)?.person_answer)
+}
+
 /** The worker's own claim, by id. */
 async function ownClaim(db: Db, c: Ctx, claimId: string): Promise<ClaimRow | Refusal> {
   if (!UUID_RE.test(claimId)) return new Refusal(err(c, 'VALIDATION_ERROR', 'claim id must be a uuid.', 400))
@@ -369,7 +379,9 @@ export async function expireLeases(db: Db, projectId: string, now: Date): Promis
     } else if (claim.kind === 'capture') {
       await endCaptureRun(db, claim.ux_run_id, 'lease_expired', null, now)
     } else {
-      await autoRequeue(db, claim, 'infra', 'lease_expired', now)
+      const askId = await claimAskId(db, claim)
+      if (askId) await settleAskClaim(db as never, askId, { headAfter: null, detail: 'the worker stopped answering.' }, now)
+      else await autoRequeue(db, claim, 'infra', 'lease_expired', now)
     }
   }
   return n
@@ -447,7 +459,7 @@ function candidateDiagnosis(r: CandidateReport) {
  * fixed once: never while another member is being fixed, and one member at a
  * time (onePerGroup).
  */
-export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { together?: boolean; answers?: boolean } = {}): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
+export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { together?: boolean; answers?: boolean; /** Filled with the queue's asks for changes (MB-007). */ asks?: Array<{ askId: string; reportId: string }> } = {}): Promise<Array<CandidateReport & { fromQueue: boolean }>> {
   const skillOnly = lane.mode === 'skill'
   // "Queue only" (Takes): no ranked report at all, decided before the floor
   // below, where an unknown value would read as "every severity".
@@ -486,6 +498,12 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
     .map((r) => r.report_id)
     .filter((id) => opts.together || !combinedOf.has(id))
     .filter((id) => opts.answers || !answerOf.has(id))
+    // An ask that continues a pull request (MB-007) is claimed on its own (claimAsk), never as a plain fix.
+    .filter((id) => !askIdOf(answerOf.get(id)))
+  for (const [reportId, a] of answerOf) {
+    const askId = askIdOf(a)
+    if (askId) opts.asks?.push({ askId, reportId })
+  }
 
   // ADR 0075 amendment (2026-12-06): a lane leaves public reports for the team, ring 0 first (ADR 0122).
   const publicReportsWait = skillOnly || queueOnly ? false : await releaseFlagOn(db, lane.project_id, 'public_reports_wait')
@@ -837,12 +855,24 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg, madeBy)
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg, madeBy)
 
+  const queuedAsks: Array<{ askId: string; reportId: string }> = []
   let candidates
   try {
-    candidates = await claimCandidates(db, lane, now, { together: (host.takes ?? []).includes(FIX_TOGETHER_TAKE), answers: (host.takes ?? []).includes(PERSON_ANSWER_TAKE) })
+    candidates = await claimCandidates(db, lane, now, { together: (host.takes ?? []).includes(FIX_TOGETHER_TAKE), answers: (host.takes ?? []).includes(PERSON_ANSWER_TAKE), asks: queuedAsks })
   } catch (e) {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
+  }
+  // What a person asked to change in an open pull request goes first (MB-007).
+  for (const q of (host.takes ?? []).includes(CONTINUE_PR_TAKE) ? queuedAsks : []) {
+    const taken = await claimAsk(db as never, lane, q, now, async () => {
+      const row = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: q.reportId, status: 'active', from_queue: true, lease_until: leaseUntil, claimed_at: now.toISOString(), updated_at: now.toISOString(), person_answer: { kind: 'changes', ask: q.askId } }
+      const { data, error } = await db.from('work_claims').insert({ ...row, ...madeBy }).select('id').single()
+      if (error && error.code !== '23505') wlog.warn('ask claim not stored', { askId: q.askId, err: error.message })
+      return (data as { id: string } | null)?.id ?? null
+    }, deps.readPull)
+    if (!taken) continue
+    return c.json({ ok: true, data: { claim: { id: taken.claimId, kind: 'fix', laneId: lane.id, projectId: lane.project_id, leaseUntil, fromQueue: true, model: cfg.model, agent: laneAgentOf(lane), report: { id: q.reportId }, continue: taken.target } } })
   }
   // A drift finding whose saved removals wait for a person on Security is never handed out (drift-confirm.ts).
   const waitingDrift = await driftConfirmBlocks(db as never, candidates.map((r) => r.id))
@@ -1072,7 +1102,9 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (!parsed.ok) return err(c, 'VALIDATION_ERROR', parsed.message, 400)
   const d = parsed.value
   if (own.status !== 'active') return err(c, 'CLAIM_ENDED', `This claim already ended (${own.outcome ?? own.status}).`, 409)
-  const wrongKind = outcomeKindRefusal(d.outcome, own.kind)
+  const askId = await claimAskId(db, own)
+  // A run on an ask pushes to an open pull request, as a conflict run does.
+  const wrongKind = askId && d.outcome === 'pushed' ? null : outcomeKindRefusal(d.outcome, own.kind)
   if (wrongKind) return err(c, 'VALIDATION_ERROR', wrongKind, 400)
   let fixId: string | null = null
   if (d.fixId) {
@@ -1133,6 +1165,10 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   }
   if (own.kind === 'capture') {
     await endCaptureRun(db, own.ux_run_id, d.outcome, d.detail, now)
+    return c.json({ ok: true, data: { requeued: false } })
+  }
+  if (askId) {
+    await settleAskClaim(db as never, askId, { headAfter: d.outcome === 'pushed' ? d.headAfter : null, detail: d.detail }, now)
     return c.json({ ok: true, data: { requeued: false } })
   }
   if (d.outcome === 'gone' && own.report_id) await closeGoneReport(db, own.project_id, own.report_id, d.detail ?? '', now, fixId, deps)

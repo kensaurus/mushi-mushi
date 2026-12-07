@@ -271,7 +271,7 @@ function parsePersonaTarget(raw: unknown): Parsed<FreshEyesPersonaTarget | undef
 
 /** `agent`: the lane's agent when the claim was made (ADR 0080); null = the machine's default or a server that predates it. */
 type ParsedClaim = { agent: LocalAgent | null } & (
-  | { kind: 'fix'; id: string; model: string | null; raw: Record<string, unknown> }
+  | { kind: 'fix'; id: string; model: string | null; raw: Record<string, unknown>; continues?: { fixId: string; prUrl: string | null; branch: string; headSha: string; prompt: string } }
   | { kind: 'conflict'; id: string; model: string | null; conflict: ConflictTarget }
   | { kind: 'audit'; id: string; model: string | null; audit: { reviewModel: string | null; findingsLeft: number; recheck: boolean; propose: boolean } }
   | { kind: 'fresh_eyes'; id: string; model: string | null; freshEyes: FreshEyesTarget }
@@ -336,7 +336,15 @@ export function parseClaim(raw: unknown): Parsed<ParsedClaim> {
   if (kind === 'fix') {
     const report = c.report as Record<string, unknown> | undefined
     if (!report || typeof report.id !== 'string' || !UUID_RE.test(report.id)) return { ok: false, message: 'the fix claim has no report' }
-    return { ok: true, value: { agent, kind: 'fix', id: c.id, model, raw: c } }
+    if (c.continue == null) return { ok: true, value: { agent, kind: 'fix', id: c.id, model, raw: c } }
+    // What a person asked to change in an open pull request (MB-007): its branch, its commit and the prompt.
+    const t = c.continue as Record<string, unknown>
+    if (typeof t.fixId !== 'string' || !UUID_RE.test(t.fixId)) return { ok: false, message: 'the claim to continue a pull request has no fix' }
+    if (typeof t.branch !== 'string' || !BRANCH_RE.test(t.branch)) return { ok: false, message: 'the branch to continue is not a branch name' }
+    if (typeof t.headSha !== 'string' || !SHA_RE.test(t.headSha)) return { ok: false, message: 'the head to continue is not a commit' }
+    if (typeof t.prompt !== 'string' || !t.prompt.trim()) return { ok: false, message: 'the claim to continue a pull request has no prompt' }
+    const url = typeof t.prUrl === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(t.prUrl) ? t.prUrl : null
+    return { ok: true, value: { agent, kind: 'fix', id: c.id, model, raw: c, continues: { fixId: t.fixId, prUrl: url, branch: t.branch, headSha: t.headSha, prompt: t.prompt } } }
   }
   if (kind === 'conflict') {
     const t = (c.conflict ?? {}) as Record<string, unknown>

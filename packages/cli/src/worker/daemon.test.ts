@@ -434,10 +434,10 @@ describe('a first-time user test the console queued (ADR 0053 amendment)', () =>
     const without = harness()
     await without.daemon.tick()
     // Every daemon of this version fixes combined claims (ADR 0111) and passes a person's changes to its agent.
-    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together', 'person_answer'])
+    expect((without.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fix_together', 'person_answer', 'continue_pr'])
     const able = harness({ freshEyes: async () => ({ result: 'ran', detail: 'ok' }) })
     await able.daemon.tick()
-    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fresh_eyes', 'fresh_eyes_persona', 'fix_together', 'person_answer'])
+    expect((able.calls[0]!.body as { host: { takes: string[] } }).host.takes).toEqual(['fresh_eyes', 'fresh_eyes_persona', 'fix_together', 'person_answer', 'continue_pr'])
   })
 
   it('a fix lane runs it before its own work, reports ran, and never logs the test account', async () => {
@@ -881,5 +881,40 @@ describe('Cursor accounts on one machine (ADR 0109)', () => {
     await daemon.settle()
     expect(started).toBe(0)
     expect(calls.find((c) => c.path === `/v1/worker/claims/${CLAIM}/done`)!.body).toMatchObject({ outcome: 'failed', detail: expect.stringMatching(/cannot run Cursor on a chosen account/) })
+  })
+})
+
+describe('continuing a pull request with what a person asked for (MB-007)', () => {
+  const target = { fixId: 'f1f1f1f1-0000-4000-8000-000000000000', prUrl: 'https://github.com/o/r/pull/7', branch: 'bugfix/x', headSha: 'a'.repeat(40), prompt: 'Keep the old total.' }
+  const reply = (t: unknown) => ok({ claim: { id: CLAIM, kind: 'fix', laneId: LANE, model: null, report: { id: R1 }, continue: t } })
+  const doneOf = (calls: Array<{ path: string; body: unknown }>) => calls.find((c) => c.path.endsWith('/done'))?.body
+
+  it('runs the server prompt on the pull request branch, never a new fix, and reports the pushed commit', async () => {
+    const seen: unknown[] = []
+    const { daemon, calls, runs } = harness({ claim: [reply(target)], extra: { followUpOne: (async (...a: unknown[]) => { seen.push(a[1], a[3]); return { fixId: target.fixId, outcome: 'pushed bbbbbbb', headAfter: 'b'.repeat(40) } }) as never } })
+    await daemon.tick()
+    await daemon.settle()
+    expect(runs).toEqual([])
+    expect(seen).toEqual([{ fixId: target.fixId, prUrl: target.prUrl }, target])
+    expect(doneOf(calls)).toMatchObject({ outcome: 'pushed', headAfter: 'b'.repeat(40) })
+  })
+
+  it('reports no change and a failure as they are', async () => {
+    for (const [outcome, result] of [['no change: the API has to stay', 'no_change'], ['failed: git fetch', 'failed']] as const) {
+      const { daemon, calls } = harness({ claim: [reply(target)], extra: { followUpOne: async () => ({ fixId: 'x', outcome }) } })
+      await daemon.tick()
+      await daemon.settle()
+      expect(doneOf(calls)).toMatchObject({ outcome: result, detail: outcome })
+    }
+  })
+
+  it('gives a claim back whose target is not a branch and a commit', async () => {
+    for (const bad of [{ ...target, branch: '--upload-pack=x' }, { ...target, headSha: 'HEAD' }, { ...target, prompt: '' }]) {
+      const { daemon, calls, runs } = harness({ claim: [reply(bad)] })
+      await daemon.tick()
+      await daemon.settle()
+      expect(runs).toEqual([])
+      expect(doneOf(calls)).toMatchObject({ outcome: 'skipped' })
+    }
   })
 })

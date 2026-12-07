@@ -250,11 +250,11 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
 
   const { data: attempts, error: attemptsErr } = await db
     .from('fix_attempts')
-    .select('id, report_id, failure_category, error, created_at')
+    .select('id, report_id, failure_category, error, created_at, external_agent_ref')
     .eq('project_id', projectId)
     .in('report_id', rows.map((r) => r.id))
   if (attemptsErr) throw new Error(`spend-down: fix attempts read failed: ${attemptsErr.message}`)
-  const attemptRows = (attempts ?? []) as Array<{ id: string; report_id: string; failure_category: string | null; error: string | null; created_at: string }>
+  const attemptRows = (attempts ?? []) as Array<{ id: string; report_id: string; failure_category: string | null; error: string | null; created_at: string; external_agent_ref?: unknown }>
   const settled = reportsWithNoRetryVerdict(attemptRows)
   // A dispatch the pinned key could not run (usage limit, or the key was
   // already unusable) started no agent: the next tick may send it again.

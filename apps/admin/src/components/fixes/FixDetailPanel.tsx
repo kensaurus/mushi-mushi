@@ -146,7 +146,7 @@ export function FixDetailPanel({
             {`PR${fix.pr_number ? ` #${fix.pr_number}` : ''} ↗`}
           </a>
         )}
-        {/* Close the open PR and do the fix again with what the person wants changed (2026-12-05). */}
+        {/* Tell an agent what to change on the open PR, or start over (2026-12-05, MB-007). */}
         {!isInFlight && <AskForChanges fix={fix} onDone={onRefreshed} />}
         {/* The merged PR its change shipped in, when its own PR closed unmerged (F1). */}
         <ShippedInLink fix={fix} />

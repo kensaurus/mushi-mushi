@@ -56,7 +56,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   const n = Math.max(1, projectIds.length)
   const [loaded, diagRes, olderRes, flags] = await Promise.all([
     // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
-    loadRecentFixTruths(db as never, [...projectIds], now, { reviews: !opts.countsOnly }),
+    loadRecentFixTruths(db as never, [...projectIds], now, { reviews: !opts.countsOnly, asks: true }),
     // A diagnosis that stopped is "Needs you" too (Diagnose again), with no fix attempt.
     db
       .from('reports')
@@ -91,7 +91,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   // Their full truths (all their attempts), merged into the window's: deriveBugState decides each one.
   const older = [...new Set(((olderRes.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))].filter((id) => !loaded.attemptsByReport.has(id))
   if (older.length > 0) {
-    const more = await loadReportFixTruths(db as never, older, { reviews: !opts.countsOnly })
+    const more = await loadReportFixTruths(db as never, older, { reviews: !opts.countsOnly, asks: true })
     for (const [k, v] of more.truths) loaded.truths.set(k, v)
     for (const [k, v] of more.reports) loaded.reports.set(k, v)
     for (const [k, v] of more.attemptsByReport) loaded.attemptsByReport.set(k, v)
@@ -99,6 +99,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       loaded.reviewVerdicts ??= new Map()
       for (const [k, v] of more.reviewVerdicts) loaded.reviewVerdicts.set(k, v)
     }
+    loaded.asks = new Map([...(loaded.asks ?? []), ...(more.asks ?? [])])
   }
 
   const ids = [...new Set([...loaded.truths.keys(), ...((diagRes.data ?? []) as Array<{ id: string }>).map((r) => r.id)])]
@@ -147,6 +148,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       truth: loaded.truths.get(rid) ?? null,
       attempts: loaded.attemptsByReport.get(rid) ?? [],
       reviewVerdicts: loaded.reviewVerdicts ?? null,
+      asks: loaded.asks ?? null,
     })
     const row: FixQueueRow = {
       report_id: rid,

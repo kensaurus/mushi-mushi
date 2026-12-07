@@ -32,7 +32,9 @@ import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn
 import { isCursorKeyLimitError } from './spend-down.ts'
 import {
   cursorKeyForNewWork,
+  markCursorKeyPaid,
   cursorReachBlock,
+  cursorTurnKeyIds,
   isCursorKeyRefused,
   resolveCursorApiKey,
   resolveCursorApiKeyWithSource,
@@ -41,6 +43,8 @@ import {
   type CursorKeySource,
 } from './cursor-keys.ts'
 import { creditsEndFor, storedUsage } from './cursor-usage.ts'
+import { chosenAccountRefusal, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
+import { payerNameFields, resolveChosenCursorKey } from './cursor-payer-db.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
@@ -191,6 +195,8 @@ export interface CloudDispatchInput {
    * after its cooldown, which would bill the key spend-down skipped.
    */
   pinnedCursorKeyId?: string
+  /** The person confirmed this saved Cursor account. It pays, or the dispatch fails. */
+  chosenCursorKeyId?: string
   /**
    * false = branch-only: the agent pushes a branch and Cursor opens no pull
    * request (`mushi fix --no-auto-pr`, or the app's `cursor_auto_create_pr`).
@@ -500,8 +506,15 @@ const cursorAdapter: CloudAgentAdapter = {
     if (input.pinnedCursorKeyId && !pinned) {
       throw new Error('Spend-down Cursor key is not usable for this app.')
     }
-    const picked = pinned ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null }))
+    // A person chose who pays (#1417): that account, or the fix does not start. Never another one.
+    const chosenId = input.pinnedCursorKeyId ? undefined : input.chosenCursorKeyId
+    const chosen = chosenId ? await resolveChosenCursorKey(input.db, input.projectId, chosenId, { repoUrl: input.repoUrl, model: input.model ?? null }) : null
+    if (chosen && !chosen.ok) throw new Error(chosenAccountRefusal(chosen.message))
+    const picked = pinned ?? chosen?.key ?? (await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null }))
     if (!picked?.key) {
+      if (!pinned && (await cursorTurnKeyIds(input.db, input.projectId)).length) {
+        throw new Error(chosenAccountRefusal("none of the accounts that take turns on this app's fixes can pay right now."))
+      }
       // Keys exist, but none whose account reaches this repo: say that, not "not configured".
       const block = input.pinnedCursorKeyId ? null : await cursorReachBlock(input.db, input.projectId, input.repoUrl).catch(() => null)
       if (block) throw new Error(block)
@@ -526,20 +539,32 @@ const cursorAdapter: CloudAgentAdapter = {
     let key = picked
     let legacyRefused = false
     let limitSwaps = 0
+    const payerRef = async () => ({ ...cursorPayerRef(key, legacyRefused), ...(await payerNameFields(input.db, key.keyId)), ...(chosen ? { key_chosen: true as const } : {}) })
     for (;;) {
       try {
         const result = await cursorDispatchWithKey(input, { apiKey: key.key })
+        await markCursorKeyPaid(input.db, key.keyId)
         // The run is polled and cancelled with the key that started it, and
         // the attempt says which key paid.
-        return { ...result, ref: { ...(result.ref ?? {}), ...cursorPayerRef(key, legacyRefused) } }
+        return { ...result, ref: { ...(result.ref ?? {}), ...(await payerRef()) } }
       } catch (err) {
         // A failed dispatch still says which key Cursor answered for, so the
         // failed attempt records it too (fix-worker reads cursorPayerOfError).
-        attachCursorPayer(err, cursorPayerRef(key, legacyRefused))
+        attachCursorPayer(err, await payerRef())
         const message = err instanceof Error ? err.message : String(err)
+        if (chosen) {
+          // A person chose who pays: never another key. Plain words, and not Cursor's limit text,
+          // which spend-down would send again on another key.
+          const limited = isCursorKeyLimitError(message)
+          if (limited && key.keyId) await markCursorKeyExhausted(input.db, key.keyId, message)
+          if (!limited && !isCursorKeyRefused(err)) throw err
+          const refusal = new Error(chosenAccountRefusal(`${payerLabel(key.label)} ${limited ? 'is out of usage.' : 'was refused by Cursor.'}`))
+          attachCursorPayer(refusal, await payerRef())
+          throw refusal
+        }
         if (key.source === 'legacy' && !legacyRefused && isCursorKeyRefused(err)) {
           legacyRefused = true
-          const next = await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: true })
+          const next = await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: true })
           if (!next?.key) throw err
           alog.warn("Cursor refused the app's Integrations key; dispatching on the pool", {
             status: (err as { status?: number }).status,
@@ -552,7 +577,7 @@ const cursorAdapter: CloudAgentAdapter = {
         await markCursorKeyExhausted(input.db, key.keyId, message)
         if (input.pinnedCursorKeyId) throw err
         const next = limitSwaps++ === 0
-          ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, skipLegacy: legacyRefused })
+          ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: legacyRefused })
           : null
         if (!next?.key || next.keyId === key.keyId) throw err
         alog.info('Cursor key used up; dispatching on the next key', { usedUp: key.keyId, next: next.keyId })
@@ -952,12 +977,13 @@ function failureCategoryFor(agent: string, explicit?: string | null): string {
  * it AI-generated (ai-disclosure.ts): the `ai-generated` label, and the
  * disclosure line first in its description unless the agent already wrote
  * it. Uses the project's GitHub token; a PR that token cannot edit keeps the
- * vendor's text.
+ * vendor's text. In a private repository it also names the Cursor account
+ * that paid: a label can be a person's handle, so never on a public PR.
  * @internal Exported for unit tests; applyCloudAgentOutcome calls it.
  */
 export async function discloseCloudPr(
   db: SupabaseClient,
-  target: Pick<CloudAgentOutcomeTarget, 'projectId'>,
+  target: Pick<CloudAgentOutcomeTarget, 'projectId'> & { attemptId?: string },
   prUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
@@ -975,8 +1001,14 @@ export async function discloseCloudPr(
   await fetchImpl(`${api}/issues/${pr.number}/labels`, { method: 'POST', headers, body: JSON.stringify({ labels: [AI_GENERATED_LABEL] }) })
   const res = await fetchImpl(`${api}/pulls/${pr.number}`, { headers })
   if (!res.ok) return
-  const body = ((await res.json()) as { body?: string | null }).body ?? ''
-  const next = withAiGeneratedLine(body)
+  const live = (await res.json()) as { body?: string | null; base?: { repo?: { private?: boolean } } }
+  const body = live.body ?? ''
+  let next = withAiGeneratedLine(body)
+  if (live.base?.repo?.private === true && target.attemptId) {
+    const { data: att } = await db.from('fix_attempts').select('external_agent_ref').eq('id', target.attemptId).maybeSingle()
+    const payer = payerNameFromRef((att as { external_agent_ref?: unknown } | null)?.external_agent_ref, null)
+    if (payer) next = withPayerLine(next, payer)
+  }
   if (next !== body) await fetchImpl(`${api}/pulls/${pr.number}`, { method: 'PATCH', headers, body: JSON.stringify({ body: next }) })
 }
 

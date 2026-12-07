@@ -103,7 +103,7 @@ export function togetherSkip(report: TogetherReport | null | undefined, id: stri
     const pr = prOf(attempts)
     return skip('already_fixing', pr ? `Already being fixed in PR #${pr}.` : 'A fix is already running for it.')
   }
-  if (facts.claimed.has(id)) return skip('already_fixing', 'A local worker is fixing it right now.')
+  if (facts.claimed.has(id)) return skip('already_fixing', 'An agent is working on it right now.')
   if (!facts.hasRepo) return skip('no_repo', 'This app has no GitHub repository linked. Link one in Settings.')
   // An earlier fix of this report went to another of the app's repositories: it is fixed there, on its own.
   const other = facts.repoId ? [...attempts].reverse().find((a) => a.repo_id && a.repo_id !== facts.repoId) : undefined

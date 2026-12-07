@@ -32,6 +32,7 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
@@ -40,10 +41,10 @@ import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerContentQualityRoutes } from '../api/routes/content-quality.ts'
 import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerBugGuardRoutes } from '../api/routes/bug-guards.ts'
-import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
+import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerCostsRoutes } from '../api/routes/costs.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
@@ -61,6 +62,8 @@ import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
 import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerFixAgentRoutes } from '../api/routes/fix-agent.ts'
+import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
+import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
@@ -87,8 +90,6 @@ registerAiProbeRoutes(app)
 registerQualityGateRoutes(app)
 // Bug guards (ADR 0129): coverage, a report's guards, retire one, the guard policy.
 registerBugGuardRoutes(app)
-// Fix selected together (ADR 0111): several findings, one pull request.
-registerFixTogetherRoutes(app)
 
 // Moved from api for its upload budget (2026-12-04 r2): lessons and clusters, content quality.
 registerLessonsRoutes(app)
@@ -150,8 +151,24 @@ registerA2ATaskRoutes(app)
 registerGrowthRoutes(app)
 // Who writes an app's fixes (user-walk 2026-12-06, release 9): the console's choice.
 registerFixAgentRoutes(app)
+// "Who pays" on the fix dialogs (#1417).
+registerCursorPayerRoutes(app)
+registerCursorTurnsRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
 registerSchemaRoutes(app)
+// The codebase digest, moved from api for its upload budget (release 15).
+registerRepoDigestRoutes(app)
+
+// Fix together and Start over moved to api-loop in release 15. The release 14 `api` still sends them
+// here: while a deploy runs (api goes last) and after a rollback of api alone. Remove after release 15.
+for (const path of ['/v1/admin/projects/:id/fixes/together', '/v1/admin/projects/:id/fixes/redo']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

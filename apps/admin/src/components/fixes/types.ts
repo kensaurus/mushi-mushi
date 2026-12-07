@@ -68,6 +68,8 @@ export interface FixAttempt {
   failure_category?: string | null;
   /** Cursor Cloud agent run ID — set when agent = 'cursor_cloud'. */
   cursor_agent_id?: string | null;
+  /** The Cursor account that paid, by its label. Never the key. */
+  payer_label?: string | null;
   /** Screenshot / video artifacts produced by the Cursor Cloud agent run. */
   cursor_artifacts?: Array<{ kind: 'screenshot' | 'video' | 'log' | 'file'; path: string; mime: string; url?: string }> | null;
   /** Claude Code / Anthropic workflow run URL — set when agent = 'claude_code_agent'. */
@@ -97,6 +99,8 @@ export interface FixAttempt {
   screens_line?: string | null;
   screens_status?: 'pass' | 'fail' | 'needs_person' | 'not_checked' | null;
   quality_verdict?: 'ship' | 'hold' | 'needs_you' | null;
+  /** The newest "Ask for changes" on this fix's pull request (MB-007); null when nobody asked. */
+  changes?: { state: 'making' | 'needs_person' | 'made' | 'changed'; line: string } | null;
 }
 
 export interface DispatchJob {
@@ -169,4 +173,3 @@ export const DISPATCH_STATUS_LABEL: Record<DispatchJob['status'], string> = {
   skipped: 'Skipped',
   skipped_no_sandbox: 'Skipped — sandbox required',
 };
-

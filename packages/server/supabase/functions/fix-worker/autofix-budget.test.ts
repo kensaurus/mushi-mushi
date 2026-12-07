@@ -15,7 +15,7 @@ import { siblingDispatchRow } from '../_shared/sibling-dispatch.ts'
 type Row = Record<string, unknown>
 
 /**
- * In-memory stand-in for the two tables the budget reads. eq / neq / gte are
+ * In-memory stand-in for the tables the budget reads. eq / neq / in / gte are
  * applied to the rows, so the tests check the real query, not a canned count.
  */
 // deno-lint-ignore no-explicit-any
@@ -29,6 +29,7 @@ function fakeDb(tables: { llm_invocations?: Row[]; fix_dispatch_jobs?: Row[] }, 
         limit: () => b,
         eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
         neq: (c: string, v: unknown) => (filters.push((r) => r[c] !== v), b),
+        in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), b),
         gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), b),
         then(resolve: (v: unknown) => void) {
           if (fail[table]) return resolve({ data: null, error: { message: fail[table] } })

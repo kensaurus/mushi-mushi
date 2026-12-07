@@ -44,6 +44,9 @@
  *
  * Every step adds a `followup` fix event. Nothing here merges.
  *
+ * Before that, each tick works on what people asked to change in a fix's pull
+ * request ("Ask for changes", MB-007: ./person-changes.ts).
+ *
  * Cursor API: https://cursor.com/docs/cloud-agent/api/endpoints (verified
  * 2026-10-21). A follow-up run on the original agent cannot switch model and
  * bills the account that created it, so a follow-up is always a new agent.
@@ -138,6 +141,8 @@ import { markCursorKeyExhausted, resolveCursorApiKeyWithSource } from '../_share
 import { isCursorKeyRefused } from '../_shared/cursor-keys.ts'
 import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
+import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
+import { runPersonChanges } from './person-changes.ts'
 
 const log = rootLog.child('review-followup')
 
@@ -153,7 +158,7 @@ const AGENT_RESULT_MAX = 2_000
 
 const ROW_COLUMNS =
   'id, fix_review_id, fix_attempt_id, project_id, report_id, pr_url, head_sha_before, status, attempts, cursor_failures, queued_at, created_at, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at'
-const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch_name, pr_url, pr_state, merged_at, repo_id, ci_infra'
+const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch_name, branch, pr_url, pr_state, merged_at, repo_id, ci_infra'
 
 export interface FollowupRow {
   id: string
@@ -185,6 +190,8 @@ interface AttemptRow {
   agent: string | null
   /** The branch the agent created; the PR head must be exactly this branch. */
   branch_name: string | null
+  /** The branch of a fix made by Mushi's fixer or a local worker. */
+  branch?: string | null
   pr_url: string | null
   pr_state: string | null
   merged_at: string | null
@@ -205,6 +212,8 @@ export interface FollowupDeps {
   getRun?: (apiKey: string, agentId: string, runId: string) => Promise<CursorRun>
   resolveGithubToken?: (db: SupabaseClient, attempt: AttemptRow) => Promise<string | null>
   fetchPr?: (token: string, ref: GithubRepoRef, n: number) => Promise<PullRequestDetails | null>
+  /** A comment on the PR; true when GitHub took it. */
+  commentPr?: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>
   /** The PR's changed files: a finding about any other file is not sent. */
   fetchFiles?: (token: string, ref: GithubRepoRef, n: number) => Promise<{ files: PullRequestFile[]; complete: boolean } | null>
   cancelRun?: (apiKey: string, agentId: string, runId: string) => Promise<unknown>
@@ -212,6 +221,8 @@ export interface FollowupDeps {
   keyForCancel?: (db: SupabaseClient, row: FollowupRow, organizationId: string) => Promise<FollowupKey>
   checkBudget?: (db: SupabaseClient, projectId: string, settings: AutofixBudgetSettings) => Promise<AutofixBudgetCheck>
   enqueueReview?: typeof enqueueFixReview
+  /** Ask for changes on Mushi's built-in fixer (./person-changes.ts). */
+  invokeFixWorker?: (dispatchId: string) => Promise<void>
   /** CI repair: the ci_jobs rows of one head (throws on a read error). */
   readCiJobs?: (db: SupabaseClient, projectId: string, headSha: string) => Promise<CiJobForRepair[]>
   /** CI repair: the tail of one job's log, or null when unreadable. */
@@ -314,6 +325,7 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     getRun: deps.getRun ?? ((apiKey, agentId, runId) => getCursorRun({ apiKey }, agentId, runId)),
     resolveGithubToken: deps.resolveGithubToken ?? defaultGithubToken,
     fetchPr: deps.fetchPr ?? fetchPullRequestDetails,
+    commentPr: deps.commentPr ?? (async (token, ref, n, body) => (await import('../_shared/fix-close.ts')).commentOnPull(token, ref, n, body)),
     fetchFiles: deps.fetchFiles ?? fetchPullRequestFiles,
     cancelRun: deps.cancelRun ?? ((apiKey, agentId, runId) => cancelCursorRun({ apiKey }, agentId, runId)),
     keyForCancel:
@@ -325,6 +337,7 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     checkBudget:
       deps.checkBudget ?? ((d, pid, s) => checkAutofixBudget(d, pid, s, { trigger: 'automatic' })),
     enqueueReview: deps.enqueueReview ?? enqueueFixReview,
+    invokeFixWorker: deps.invokeFixWorker ?? (async (id) => (await import('../_shared/dispatch.ts')).invokeFixWorker(id)),
     readCiJobs:
       deps.readCiJobs ?? (async (d, pid, sha) => (await ciJobsForHeads(d, [pid], [sha])).get(sha) ?? []),
     fetchJobLog:
@@ -605,6 +618,12 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
   // key, model or GitHub call is spent. Both findings rounds and CI repairs.
   const safety = await d.safety(db, row.project_id)
   if (!safety.allowed) return wait('paused', safety.reason)
+  // A person's ask is being worked on (MB-007): two agents never push to one branch.
+  try {
+    if ((await fixesWithActiveAsk(db, [row.fix_attempt_id], now)).size > 0) return wait('another_running')
+  } catch (err) {
+    return wait('another_running', err instanceof Error ? err.message.slice(0, 300) : String(err))
+  }
 
   // The key that pays, then the model it may run (fail closed).
   const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId })
@@ -1205,6 +1224,16 @@ export function pickFollowupBatch<T extends { project_id: string }>(rows: T[], b
  * dispatch, leaving the row queued for a later tick; polling running agents
  * is never gated. The default is off, so callers that pass none run as before.
  */
+const runAsks = (db: SupabaseClient, d: Required<FollowupDeps>) =>
+  runPersonChanges(db, {
+    deps: d,
+    readAttempt,
+    livePr: (c, attempt) => livePr(c, d, attempt),
+    changedFiles: (c, attempt) => changedFiles(c, d, attempt),
+    projectContext,
+    asFindings,
+  })
+
 export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps = {}, gate: HealthGate = OFF_GATE): Promise<FollowupRunSummary> {
   const now = (deps.now ?? (() => new Date()))()
   const summary: FollowupRunSummary = {
@@ -1233,6 +1262,8 @@ export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps 
   } catch (err) {
     log.warn('settling verdicts failed (next tick)', { err: err instanceof Error ? err.message : String(err) })
   }
+  // What a person asked for goes first; a follow-up on the same pull request then waits for it.
+  await runAsks(db, defaults(deps))
   summary.discovered = await discover(db, now)
 
   const nowIso = now.toISOString()
@@ -1297,8 +1328,13 @@ export async function handler(req: Request): Promise<Response> {
   }
   const unauthorized = requireServiceRoleAuth(req)
   if (unauthorized) return unauthorized
-  const raw = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { trigger?: unknown }) : {}
+  const raw = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { trigger?: unknown; asksOnly?: unknown }) : {}
   const db = getServiceClient()
+  // The console just stored an ask for changes (fix-ask.ts): start it now; the rest keeps its 10-minute tick.
+  if (raw?.asksOnly === true) {
+    const asks = await runAsks(db, defaults({}))
+    return new Response(JSON.stringify({ ok: true, data: { asks: asks.length } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
   const cronRun = await startCronRun(db, 'review-followup', raw?.trigger === 'cron' ? 'cron' : 'http')
   try {
     const summary = await runReviewFollowups(db, {}, await createHealthGate(db, 'review-followup'))

@@ -120,6 +120,13 @@ describe('coerceApiResult', () => {
     expect(res.error?.issues).toEqual(issues)
   })
 
+  // MB-007 screenshots, 2026-12-07: coercion dropped it, so a refusal never pointed to Start over.
+  it('keeps startOver on the error (Ask for changes), only when it is true', () => {
+    const refusal = (startOver: unknown) => coerceApiResult({ ok: false, error: { code: 'CONFLICTS', message: 'm', startOver } }).error
+    expect(refusal(true)?.startOver).toBe(true)
+    expect(refusal('yes')).not.toHaveProperty('startOver')
+  })
+
   // Group K entry 8: POST /v1/admin/rewards/webhooks returns the one-time signing
   // secret only in `meta`, which coercion used to drop.
   it('keeps top-level meta beside data on success', () => {

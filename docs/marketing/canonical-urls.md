@@ -13,6 +13,7 @@ Do not point cold discovery at subdomains that are not verified live.
 | Cloud API (`MUSHI_API_ENDPOINT`) | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` | ✅ |
 | Hosted HTTP MCP (direct Supabase; API-key header only) | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp` | ✅ |
 | Hosted MCP for OAuth login (Claude Code, Cursor, any client without a key header) | `https://kensaur.us/mushi-mushi/hosted-mcp/` | ✅ |
+| Read-only hosted MCP, plain address (directory listings) | `https://kensaur.us/mushi-mushi/hosted-mcp/read-only` | ✅ |
 | Origin RFC 9728 PRM (Smithery probe) | `https://kensaur.us/.well-known/oauth-protected-resource/mushi-mushi/hosted-mcp` | ✅ |
 | Hosted MCP (lean features) | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp?features=triage,fixes,inventory,setup,docs` | ✅ |
 | MCP server card (Smithery scan fallback) | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/.well-known/mcp/server-card.json` | ✅ |
