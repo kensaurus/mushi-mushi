@@ -474,8 +474,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     const userEmail = c.get('userEmail') as string | undefined;
     const db = getServiceClient();
 
-    // Release flag self_close_account: whether Settings shows "Close account".
-    const [entitlement, closeAccount] = await Promise.all([resolveActiveEntitlement(c), accountCloseOpen(db, userId)]);
+    const entitlement = await resolveActiveEntitlement(c);
 
     // No project yet → return a hobby-shaped response so the UI can render
     // the "create your first project" empty state without crashing.
@@ -489,30 +488,31 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
           gatedRoutes: GATED_ROUTES.map((r) => ({ ...r, allowed: false })),
           isSuperAdmin: false,
           operator: isOperatorUser(userId),
-          closeAccount,
+          // Release flag self_close_account: whether Settings shows "Close account".
+          closeAccount: await accountCloseOpen(db, userId),
           hasProject: false,
         },
       });
     }
 
     // The two lookups below are independent, so they run together.
-    const [isSuperAdmin, projectRole] = await Promise.all([
+    const [{ isSuperAdmin, appMetadata }, projectRole] = await Promise.all([
       // Super-admin lookup. We piggyback on `auth.users.raw_app_meta_data.role`
       // because Supabase exposes that as a JWT claim — promoted by the
       // 20260427_super_admin_role.sql migration. Read fresh from GoTrue (not
       // the token) so a demotion applies at once. Fail closed on any read
       // error so a transient outage can't accidentally elevate a caller.
-      (async (): Promise<boolean> => {
+      (async (): Promise<{ isSuperAdmin: boolean; appMetadata: Record<string, unknown> | null }> => {
         try {
           const { data: userRow } = await db.auth.admin.getUserById(userId);
-          const role = (userRow?.user?.app_metadata as Record<string, unknown> | null)?.role;
-          return role === 'super_admin';
+          const appMetadata = (userRow?.user?.app_metadata as Record<string, unknown> | null) ?? null;
+          return { isSuperAdmin: appMetadata?.role === 'super_admin', appMetadata };
         } catch (err) {
           log.warn('entitlements_super_admin_lookup_failed', {
             userId,
             err: err instanceof Error ? err.message : String(err),
           });
-          return false;
+          return { isSuperAdmin: false, appMetadata: null };
         }
       })(),
       // The caller's role on the active project, so the console can hide or
@@ -556,7 +556,8 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
         // Founder/operator flag (secret MUSHI_OPERATOR_USER_IDS) — drives the
         // /growth nav item; the route itself re-checks via requireOperator.
         operator: isOperatorUser(userId),
-        closeAccount,
+        // Release flag self_close_account, from the user row read above (no extra read).
+        closeAccount: await accountCloseOpen(db, userId, appMetadata),
         hasProject: true,
         userEmail: userEmail ?? null,
       },
