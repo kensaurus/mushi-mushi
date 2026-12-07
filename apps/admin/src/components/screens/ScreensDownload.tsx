@@ -9,7 +9,10 @@
 import { useId } from 'react'
 import { Btn } from '../ui'
 
-/** Why Download is off: the check kept no pictures (none were saved, or they are no longer stored). */
+/**
+ * Why Download is off: the check kept no pictures (none were saved, or they are no longer stored).
+ * @internal Exported for tests only.
+ */
 export const NOTHING_TO_DOWNLOAD = 'Nothing to download: this check has no saved pictures.'
 
 export function ScreensDownload({
