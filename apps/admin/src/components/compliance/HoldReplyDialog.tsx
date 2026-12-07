@@ -44,7 +44,7 @@ export function HoldReplyDialog({ appName, onClose }: { appName: string; onClose
       title="Reply to this person"
       footer={
         <div className="flex justify-end">
-          <Btn variant="ghost" size="sm" onClick={onClose}>
+          <Btn kind="quiet" variant="ghost" size="sm" onClick={onClose}>
             Close
           </Btn>
         </div>
@@ -56,10 +56,10 @@ export function HoldReplyDialog({ appName, onClose }: { appName: string; onClose
           point, not legal advice.
         </p>
         <div className="flex items-center gap-2">
-          <Btn size="sm" variant={lang === 'en' ? 'primary' : 'ghost'} aria-pressed={lang === 'en'} onClick={() => pick('en')}>
+          <Btn kind="quiet" glyph="none" size="sm" variant={lang === 'en' ? 'primary' : 'ghost'} aria-pressed={lang === 'en'} onClick={() => pick('en')}>
             English
           </Btn>
-          <Btn size="sm" variant={lang === 'ja' ? 'primary' : 'ghost'} aria-pressed={lang === 'ja'} onClick={() => pick('ja')}>
+          <Btn kind="quiet" glyph="none" size="sm" variant={lang === 'ja' ? 'primary' : 'ghost'} aria-pressed={lang === 'ja'} onClick={() => pick('ja')}>
             日本語
           </Btn>
           <CopyButton value={text} label="Copy reply" size="md" className="ml-auto" />

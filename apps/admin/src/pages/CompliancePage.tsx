@@ -785,7 +785,7 @@ export function CompliancePage() {
                 tone="warn"
                 label={`${scheduledErasures.length} waiting ${scheduledErasures.length === 1 ? 'erasure runs' : 'erasures run'} from ${consoleDate(scheduledErasures[0]?.erase_after ?? '')}`}
                 action={
-                  <Btn size="sm" variant="ghost" onClick={() => setActiveTab('dsars')}>
+                  <Btn kind="open" size="sm" variant="ghost" onClick={() => setActiveTab('dsars')}>
                     See data requests
                   </Btn>
                 }
@@ -1288,7 +1288,7 @@ export function CompliancePage() {
                               {open ? (
                                 <div className="flex flex-wrap gap-1">
                                   {d.status === 'waiting_legal_hold' && (
-                                    <Btn size="sm" variant="ghost" onClick={() => setHoldReplyFor(d)}>
+                                    <Btn kind="open" size="sm" variant="ghost" onClick={() => setHoldReplyFor(d)}>
                                       Reply to this person
                                     </Btn>
                                   )}

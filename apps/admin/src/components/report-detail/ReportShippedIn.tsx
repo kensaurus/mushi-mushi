@@ -68,7 +68,7 @@ export function ReportShippedIn({
       {foldMerged != null && reportId ? (
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="report-fold-merged">
           <span>{`Did #${foldMerged} ship this fix? If it did, give its number below. If it didn't, the bug goes back to Diagnosed.`}</span>
-          <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void notShipped()} data-testid="report-fold-not-shipped">
+          <Btn kind="triage" size="sm" variant="ghost" disabled={busy} onClick={() => void notShipped()} data-testid="report-fold-not-shipped">
             It didn't ship
           </Btn>
         </div>

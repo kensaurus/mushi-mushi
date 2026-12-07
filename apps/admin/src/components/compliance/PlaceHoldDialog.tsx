@@ -41,10 +41,10 @@ export function PlaceHoldDialog({ projectName, busy, extend = false, onConfirm, 
       title={extend ? `Change the review date for ${projectName}` : `Place ${projectName} on legal hold`}
       footer={
         <div className="flex justify-end gap-2">
-          <Btn variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
+          <Btn kind="quiet" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
             Cancel
           </Btn>
-          <Btn
+          <Btn kind="save"
             variant={extend ? 'primary' : 'danger'}
             size="sm"
             loading={busy}
