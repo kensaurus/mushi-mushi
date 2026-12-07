@@ -245,7 +245,10 @@ describe('RepoCleanup', () => {
     vi.useFakeTimers()
     try {
       const { reload } = render(view({ actions: [pending('executing', { executedAt: new Date().toISOString() })] }))
-      act(() => { vi.advanceTimersByTime(5000) })
+      // MB-089: every 10 s while a run started in the last 10 minutes is running.
+      act(() => { vi.advanceTimersByTime(9_900) })
+      expect(reload).not.toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(200) })
       expect(reload).toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
@@ -314,7 +317,7 @@ describe('RepoCleanup batch 4', () => {
       expect(host.querySelector('[data-testid="repo-cleanup-last-run"]')?.textContent).toContain('Running…')
       expect(button(/^Run now$/)).toBeUndefined()
       reload.mockClear()
-      act(() => { vi.advanceTimersByTime(5000) })
+      act(() => { vi.advanceTimersByTime(10_100) })
       expect(reload).toHaveBeenCalled()
     } finally {
       vi.useRealTimers()

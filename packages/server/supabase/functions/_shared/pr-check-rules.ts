@@ -740,13 +740,26 @@ const FACT_RES: ReadonlyArray<RegExp> = [
   /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{4}年\d{1,2}月(?:\d{1,2}日)?/g,
   new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b`, 'gi'),
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
-  /\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+  // A digit inside a name ("FSRS-6 word bank", "GPT-4 users") is not an amount (glot.it #1710).
+  /(?<![A-Za-z][-.])\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
 ]
+
+/**
+ * An i18n plural form's key (`receiptsReady_one`, `groupA11yOne`, `count_two`): its own number ("1件",
+ * "1 time") is grammar, not a fact (yen-yen #698, help-her-take-photo #434).
+ */
+const PLURAL_KEY = /^\s*["']?[\w$-]*?(?:_(zero|one|two)|(Zero|One|Two))["']?\s*[:=]/
+const PLURAL_NUMBER: Record<string, string> = { zero: '0', one: '1', two: '2' }
 
 /** Pure: the facts written in one line, normalised ("$ 9" and "$9" are one fact). */
 export function factsIn(line: string): string[] {
   const out: string[] = []
   for (const re of FACT_RES) for (const m of line.matchAll(re)) out.push(m[0].replace(/\s+/g, '').toLowerCase())
+  const plural = PLURAL_KEY.exec(line)
+  if (plural) {
+    const n = PLURAL_NUMBER[(plural[1] ?? plural[2] ?? '').toLowerCase()]!
+    return out.filter((x) => (/^\d[\d,.]*/.exec(x)?.[0] ?? '') !== n)
+  }
   return out
 }
 
@@ -768,6 +781,44 @@ export interface FactChange {
    * Noted, never a hold (#1411). Legal and plan files deleted whole still hold.
    */
   deletedFile?: boolean
+  /**
+   * The copy went with its panel: a JSX block or component the change removes whole from a screen
+   * file it keeps, nothing written in its place. Noted like deletedFile; a fact edited in a block
+   * that stays still holds (#1411).
+   */
+  deletedBlock?: boolean
+}
+
+/** A JSX tag that opens (`<dl`, `<>`), closes (`</dl>`, `</>`), or closes itself (`/>`); `Record<string` is a type. */
+const JSX_TAG = /<\/[\w.:-]*>|\/>|(?<![\w$.\])])<(?:[A-Za-z][\w.:-]*|>)/g
+/** A quoted string; an apostrophe inside a word (`don't`) does not open one. */
+const QUOTED = /(?<!\w)(['"`])(?:\\.|(?!\1)[^\\])*\1/g
+
+/**
+ * Pure: removed lines that are whole JSX, one or more elements or a component, each bracket and
+ * tag that opens in them closed in them, none closing what they did not open (#1411: a panel
+ * removed whole). At least three lines and one element: a single line taken out of a list that
+ * stays, or rows of data, are not a panel. Strings and comments do not count.
+ */
+function wholeJsxBlock(lines: readonly string[]): boolean {
+  if (lines.filter((l) => l.trim() !== '').length < 3) return false
+  let brackets = 0
+  let tags = 0
+  let elements = 0
+  for (const raw of withoutBlockComments(lines)) {
+    const line = raw.replace(QUOTED, '""').replace(/\/\/.*$/, '')
+    for (const ch of line) {
+      if (ch === '{' || ch === '(' || ch === '[') brackets++
+      else if (ch === '}' || ch === ')' || ch === ']') brackets--
+      if (brackets < 0) return false
+    }
+    for (const m of line.matchAll(JSX_TAG)) {
+      if (m[0].startsWith('</') || m[0] === '/>') tags--
+      else { tags++; elements++ }
+      if (tags < 0) return false
+    }
+  }
+  return brackets === 0 && tags === 0 && elements > 0
 }
 
 /** A line that only sets when something was last changed: `lastUpdated: "2026-12-05",`. */
@@ -871,6 +922,8 @@ function withoutStyling(line: string): string {
     .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix|translate[XYZ3d]*|scale[XYZ3d]*|rotate[XYZ3d]*|skew[XY]?|matrix3?d?|perspective)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
     // A position, size or transform set as a style property (`left: '80%'`, `transform: '…'`), one per line in a style object (#1411).
     .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
+    // …or as an expression (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
+    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*[^,;}\n]*%[^,;}\n]*/g, ' ')
     // SVG geometry attributes (`<stop offset="0%">`, `x1="50%"`) (#1411).
     .replace(/\b(?:offset|x|y|x1|x2|y1|y2|cx|cy|fx|fy|r|rx|ry|dx|dy|width|height|stopOpacity|stop-opacity|opacity)\s*=\s*(["'])[^"']*\1/g, ' ')
 }
@@ -886,7 +939,9 @@ function wordsOf(text: string): string {
 }
 
 /** A plan or limit line that sets a value (`reports: 50`, `{ free: 1 }`, `const VAT = 0.1`), not arithmetic (`(n ?? 0) + 5`). */
-const CONFIG_VALUE = /(?:^\s*|[{,]\s*)["']?[\w$-]+["']?\s*[:=]\s*-?\d|^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+(?:\s*:\s*[^=]+)?\s*=\s*-?\d/
+// A declaration counts only as an exported or SCREAMING_CASE constant (`export const VAT = 0.1`,
+// `const MAX_SEATS = 5`); a local `let sum = 0` is code (yen-yen #705).
+const CONFIG_VALUE = /(?:^\s*|[{,]\s*)["']?(?!(?:let|var|const)\b)[\w$-]+["']?\s*[:=]\s*-?\d|^\s*(?:export\s+(?:const|let|var)\s+[\w$]+|const\s+[A-Z][A-Z0-9_]*)(?:\s*:\s*[^=]+)?\s*=\s*-?\d/
 
 /**
  * What a moved fact travels in: each string of a line long enough to be a sentence (20+ characters),
@@ -926,6 +981,12 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   // A sentence the change leaves in place elsewhere (an unchanged locale line) still says the fact:
   // removing a hard-coded copy of it loses nothing (yen-yen #692).
   const keptKeys = new Set<string>()
+  // Each added line's words with its numbers masked, and the facts it carries: a line removed with
+  // its panel or file but written back elsewhere in the same words with another fact was edited on
+  // the way (a panel extracted into a component, 30 days made 7), never only removed.
+  const masked = (l: string) => wordsOf(l).replace(/\d[\d,.:/]*/g, '#').toLowerCase().replace(/\s+/g, ' ').trim()
+  const factsOfLine = (l: string) => factsIn(withoutStyling(withoutClassStrings(l))).join('|')
+  const addedByMask = new Map<string, Set<string>>()
   for (const f of files) {
     if (!f.patch || TEST_PATH.test(f.filename)) continue
     for (const raw of f.patch.split('\n')) {
@@ -934,6 +995,10 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       if (raw.startsWith(' ')) { for (const k of movableKeys(text)) if (k.startsWith('s:')) keptKeys.add(k); continue }
       const side = raw.startsWith('-') ? 'removed' : raw.startsWith('+') ? 'added' : null
       if (!side) continue
+      if (side === 'added' && /\d/.test(text)) {
+        const m = masked(text)
+        addedByMask.set(m, (addedByMask.get(m) ?? new Set<string>()).add(factsOfLine(text)))
+      }
       if (norm(text).length >= 12) (side === 'removed' ? removedLines : addedLines).add(norm(text))
       for (const k of movableKeys(text)) {
         ;(side === 'removed' ? removedKeys : addedKeys).add(k)
@@ -945,6 +1010,13 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   const movedFacts = (line: string, facts: readonly string[], other: ReadonlySet<string>): Set<string> => {
     const keys = movableKeys(line).filter((k) => other.has(k))
     return new Set(facts.filter((x) => keys.some((k) => k.includes(x))))
+  }
+  /** A removed line with a fact, written back elsewhere in the change in the same words with another fact. */
+  const rewrittenElsewhere = (line: string) => {
+    const own = factsOfLine(line)
+    if (own === '') return false
+    const written = addedByMask.get(masked(line))
+    return written !== undefined && [...written].some((x) => x !== own)
   }
   const keyOf = (l: string) => /^\s*["']?([\w$.-]+)["']?\s*:/.exec(l)?.[1] ?? null
   for (const f of files) {
@@ -1012,6 +1084,18 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
         for (const x of fb) if (!fa.includes(x) && !gone.includes(x)) gone.push(x)
         for (const x of fa) if (!fb.includes(x) && !fresh.includes(x)) fresh.push(x)
       }
+      // A unit word put on (or taken off) the same number is not a new fact: `'{{count}}/7'` to
+      // `'{{count}}/7 days'` (yen-yen #704). A different number with a unit still is one.
+      // Bare numbers only: not a price, a percentage or a number already carrying a unit.
+      const numbersIn = (lines: readonly string[]) => new Set(lines.flatMap((l) => l.match(/(?<![\w.$€£¥₹฿₩])\d[\d,.]*(?![\d.%\w]|\s?%)/g) ?? []))
+      const numBefore = numbersIn(before)
+      const numAfter = numbersIn(after.map((a) => a.text))
+      const unitOnly = (x: string, other: ReadonlySet<string>) => {
+        const m = /^(\d[\d,.]*)[a-z぀-ヿ一-鿿]+$/.exec(x)
+        return m !== null && other.has(m[1]!)
+      }
+      for (let i = fresh.length - 1; i >= 0; i--) if (unitOnly(fresh[i]!, numBefore)) fresh.splice(i, 1)
+      for (let i = gone.length - 1; i >= 0; i--) if (unitOnly(gone[i]!, numAfter)) gone.splice(i, 1)
       const textChanged = wordsOf(before.join('\n')) !== wordsOf(after.map((a) => a.text).join('\n'))
       const holds = legal
         ? textChanged
@@ -1024,6 +1108,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
             // Screen code: only a fact that was there and is now different.
             : gone.length > 0
       if (holds) {
+        // Gone with its panel or file only when no line of it was written back elsewhere with another fact.
+        const rewritten = removed.some((r) => rewrittenElsewhere(r.text))
         // The example shown is the strongest pair: the line that lost the most facts, and the added
         // line that carries a new fact or shares the most words with it, never an unrelated line.
         const lost = (l: string) => read(l).filter((x) => gone.includes(x)).length
@@ -1044,7 +1130,9 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
           facts: { removed: [...new Set(gone)].slice(0, 6), added: [...new Set(fresh)].slice(0, 6) },
           why: legal || legalCode ? 'legal' : plan ? 'plan' : 'copy',
           ...(!legal && !plan && autoDateBump(before, after.map((a) => a.text), fresh, opts.headDate) ? { auto: true } : {}),
-          ...(!legal && !legalCode && !plan && deletedWhole ? { deletedFile: true } : {}),
+          ...(!legal && !legalCode && !plan && deletedWhole && !rewritten ? { deletedFile: true } : {}),
+          // A panel removed whole from a screen file the change keeps, nothing written in its place (#1411).
+          ...(screen && codeFile && !deletedWhole && !rewritten && added.every((a) => a.text.trim() === '') && wholeJsxBlock(removed.map((r) => r.text)) ? { deletedBlock: true } : {}),
         })
       }
       removed = []

@@ -5,6 +5,7 @@ import { apiErrorMessage } from '../../lib/humanizeApiError'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { ExploreUnderstandEmpty } from './ExploreUnderstandEmpty'
 import type { CodebaseUnderstandError } from './exploreUnderstandTypes'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 interface WikiSource {
   id: string
@@ -82,7 +83,9 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
   const busy = sources.some((s) => (s.status === 'pending' || s.status === 'indexing') && !isStale(s, now))
   useEffect(() => {
     if (!busy) return
-    const t = setInterval(() => void reload(), 4000)
+    const t = setInterval(() => {
+      if (tabVisible()) void reload()
+    }, LIVE_RUN_POLL_MS)
     return () => clearInterval(t)
   }, [busy, reload])
 

@@ -20,6 +20,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { uxMergeBlocker, uxRequiredChecks, type UxCheckResult, type UxPullRequest, type UxRunListItem } from '../../lib/uxRuns'
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
+import { asUserRetry } from '../../lib/userRetry'
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
@@ -166,7 +167,7 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
           {blocker && <span className="text-2xs text-fg-secondary">{blocker}</span>}
           {/* GitHub hiccups clear on their own; a missing PR or connection does not. */}
           {!data && pr.error && pr.errorCode !== 'NO_PR' && pr.errorCode !== 'GITHUB_NOT_CONNECTED' && (
-            <Btn size="sm" variant="ghost" onClick={reload}>Try again</Btn>
+            <Btn size="sm" variant="ghost" onClick={() => asUserRetry(reload)}>Try again</Btn>
           )}
         </div>
       )}

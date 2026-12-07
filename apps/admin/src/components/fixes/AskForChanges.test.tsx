@@ -100,7 +100,8 @@ describe('AskForChanges', () => {
     }
     const done = await render(OPEN)
     await click(q('fix-ask-for-changes'))
-    expect(document.body.textContent).toContain('Mushi closes pull request #1435 and does this fix again with your words')
+    // MB-007: people expect the agent to continue, so the dialog says first what sending does to the PR.
+    expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
     expect(document.body.textContent).toContain('does not quote you')
     expect(confirmBtn().disabled).toBe(true)
     await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, '  Keep Playwright pinned. Remove only Bash(*).  ')

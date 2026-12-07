@@ -91,6 +91,7 @@ import {
 } from '../lib/skillPipelines'
 import { consoleDate } from '../lib/format'
 import { bugRunLabel, skillDisplayName, skillSlugIsSecondary } from '../lib/skillDisplay'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -1497,14 +1498,15 @@ function SourcesTab({
   const startSyncPoll = () => {
     if (pollRef.current) clearInterval(pollRef.current)
     let ticks = 0
+    // The same minute of watching a sync the person started, every 10 s while visible (MB-089).
     pollRef.current = setInterval(() => {
       ticks += 1
-      reload()
-      if (ticks >= 12) {
+      if (tabVisible()) reload()
+      if (ticks >= 6) {
         if (pollRef.current) clearInterval(pollRef.current)
         pollRef.current = null
       }
-    }, 5000)
+    }, LIVE_RUN_POLL_MS)
   }
 
   const syncSource = async (id: string, force = false) => {

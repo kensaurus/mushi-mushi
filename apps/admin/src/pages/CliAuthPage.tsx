@@ -35,11 +35,12 @@ import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { CliAuthReadout } from '../components/cli-auth/CliAuthReadout'
 import { Btn, Callout, ErrorAlert } from '../components/ui'
+import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
 
 type ApproveState = 'idle' | 'approving' | 'waiting' | 'connected' | 'denied' | 'error'
 
 /** How often the page checks whether the CLI picked the token up. */
-const CLAIM_POLL_MS = 2_500
+const CLAIM_POLL_MS = LIVE_RUN_POLL_MS
 /** After this long without a claim, surface stale-tab troubleshooting help. */
 const CLAIM_SLOW_AFTER_MS = 45_000
 

@@ -218,24 +218,34 @@ export function onlyPinnedActionBumps(files: readonly PrCheckFile[]): boolean {
     const after = actions(added)
     if (before.some((a) => a === null) || after.some((a) => a === null)) return false
     if ([...before].sort().join('\n') !== [...after].sort().join('\n')) return false
+    // A new major version (`# v4.8.0` to `# v6.3.0`) can change what the action does: a person looks
+    // (mushi-mushi #1350, setup-java). A version comment missing on either side is not a known minor bump.
+    const majors = (lines: string[]) => new Map(lines.map((l) => [PINNED_USES.exec(l)?.[1] ?? '', /#\s*v?(\d+)(?:\.\d+)*\b/.exec(l)?.[1] ?? null]))
+    const was = majors(removed)
+    for (const [action, major] of majors(added)) if (major === null || was.get(action) === null || major !== was.get(action)) return false
   }
   return true
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
 function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, deletedCopyNote = false): PrCheckItem {
-  const all = factChanges(files, { headDate }).map((c) => (deletedCopyNote || !c.deletedFile ? c : { ...c, deletedFile: undefined }))
-  // Copy deleted with its file (a feature removed whole) is expected: noted, never a hold (#1411).
-  const gone = all.filter((c) => c.deletedFile && !c.auto)
-  const changes = all.filter((c) => !c.auto && !c.deletedFile)
+  const all = factChanges(files, { headDate }).map((c) => (deletedCopyNote || (!c.deletedFile && !c.deletedBlock) ? c : { ...c, deletedFile: undefined, deletedBlock: undefined }))
+  // Copy deleted with its file, or with a panel removed whole from a kept file (a feature removed
+  // whole), is expected: noted, never a hold (#1411).
+  const gone = all.filter((c) => (c.deletedFile || c.deletedBlock) && !c.auto)
+  const changes = all.filter((c) => !c.auto && !c.deletedFile && !c.deletedBlock)
   const bumps = all.filter((c) => c.auto)
-  const goneNote = gone.length > 0 ? ` ${gone.length} more went with files this change deletes (${gone.slice(0, 2).map((c) => c.file).join(', ')}${gone.length > 2 ? ' and others' : ''}): noted, not held.` : ''
+  const goneFiles = gone.some((c) => c.deletedFile)
+  const gonePanels = gone.some((c) => c.deletedBlock)
+  const goneWhat = goneFiles && gonePanels ? 'files and panels' : gonePanels ? (gone.length === 1 ? 'panel' : 'panels') : gone.length === 1 ? 'file' : 'files'
+  const goneWhere = goneFiles && gonePanels ? 'files and panels this change deletes whole' : gonePanels ? 'panels this change removes whole' : 'files this change deletes'
+  const goneNote = gone.length > 0 ? ` ${gone.length} more went with ${goneWhere} (${gone.slice(0, 2).map((c) => c.file).join(', ')}${gone.length > 2 ? ' and others' : ''}): noted, not held.` : ''
   if (changes.length === 0 && bumps.length === 0 && gone.length > 0) {
     return {
       id: 'facts',
       status: 'pass',
-      label: `Content facts: ${gone.length} removed with deleted ${gone.length === 1 ? 'file' : 'files'}`,
-      detail: `Only copy in files this change deletes whole went (${gone[0]!.file}). A feature removed with its words: noted, not held.`,
+      label: `Content facts: ${gone.length} removed with deleted ${goneWhat}`,
+      detail: `Only copy in ${goneFiles ? (gonePanels ? 'files and panels' : 'files') : 'panels'} this change deletes whole went (${gone[0]!.file}). A feature removed with its words: noted, not held.`,
       facts: gone.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
     }
   }

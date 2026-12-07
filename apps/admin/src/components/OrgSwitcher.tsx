@@ -24,6 +24,7 @@ import { useCreateOrganization } from '../lib/useCreateOrganization'
 import { headerDropdownPanelClass } from '../lib/appChrome'
 import { HeaderContextChip, HeaderContextChipSkeleton } from './ui/chrome'
 import { IconMembers } from './icons'
+import { asUserRetry } from '../lib/userRetry'
 
 export interface OrganizationSummary {
   id: string
@@ -175,7 +176,7 @@ export function OrgSwitcher() {
       <HeaderContextChip
         label="Teams unavailable"
         trailing={<span className="text-fg-faint">Retry</span>}
-        onClick={() => orgsQuery.reload()}
+        onClick={() => asUserRetry(orgsQuery.reload)}
         title={`Could not load your teams: ${orgsQuery.error}. Click to retry.`}
       />
     ) : (

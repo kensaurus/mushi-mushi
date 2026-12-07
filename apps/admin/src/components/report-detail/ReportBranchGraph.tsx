@@ -18,6 +18,7 @@ import {
 import type { ReportFixAttempt } from './types'
 import { InsideCardContext } from '../../lib/insideCard'
 import { CHIP_TONE, prStateTone } from '../../lib/chipTone'
+import { MIN_BACKGROUND_REFRESH_MS } from '../../lib/useFocusRefresh'
 
 interface Props {
   fix: ReportFixAttempt
@@ -123,7 +124,7 @@ function badgeToneClass(
   }
 }
 
-const POLL_INTERVAL_MS = 15000
+const POLL_INTERVAL_MS = MIN_BACKGROUND_REFRESH_MS
 
 export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = null }: Props) {
   const [open, setOpen] = useState(() => readOpen(fix.id, true))

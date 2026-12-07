@@ -97,6 +97,26 @@ describe('applyGuardMerge and retireGuard', () => {
     expect(await loadLiveGuards(db as never, P, 'Acme/Web')).toEqual([{ id: 'g1', reportId: R, testPath: 'tests/draft.test.ts', reportTitle: null }])
   })
 
+  // ADR 0129, r13 (pipeline-rethink review 3): an override answers a false hold more often than not.
+  it('an override of a held guard keeps it (marked lax_suspect); only a deletion retires', async () => {
+    const db = seed({
+      bug_guards: [guard('g1', 'src/draft.test.ts'), guard('g2', 'e2e/pay.spec.ts')],
+      pr_checks: [{
+        project_id: P, repo: 'acme/web', pr_number: 14, head_sha: 'eeeeeee5', created_at: '2026-12-02T00:00:00Z', override_reason: 'the helper was only renamed',
+        checks: [{ id: 'guards', status: 'fail', hits: [
+          { rule: 'bug-guard', kind: 'assertions_changed', guardId: 'g1', reportId: R, file: 'src/draft.test.ts', line: 0, text: '', message: '' },
+          { rule: 'bug-guard', kind: 'deleted', guardId: 'g2', reportId: R, file: 'e2e/pay.spec.ts', line: 0, text: '', message: '' },
+        ] }],
+      }],
+    })
+    expect(await applyGuardMerge(db as never, { projectId: P, repo: 'acme/web', prNumber: 14, headSha: 'eeeeeee5' })).toEqual({ moved: 0, retired: 1, lax: 1 })
+    const [g1, g2] = db.table('bug_guards')
+    expect(g1).toMatchObject({ state: 'lax_suspect' })
+    expect(g1!.retired_at).toBeFalsy()
+    expect(g2).toMatchObject({ state: 'retired', retired_reason: 'deleted in #14: the helper was only renamed' })
+    expect((await loadLiveGuards(db as never, P, 'acme/web')).map((g) => g.id)).toEqual(['g1'])
+  })
+
   it('"Feature removed" needs a reason and retires once', async () => {
     const db = seed({ bug_guards: [guard('g1', 'src/draft.test.ts')] })
     await expect(retireGuard(db as never, { projectId: P, guardId: 'g1', reason: '  ' })).rejects.toThrow('reason')

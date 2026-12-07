@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
 import { Btn, Card } from '../ui'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 
 interface ScopeSettings {
   scope_paths: string[] | null
@@ -23,7 +24,8 @@ interface Props {
 }
 
 /** 30 polls x 2 s: after this the job is still running, not "done". */
-const ANALYZE_POLLS = 30
+// The same wait before giving up as 30 polls at 2 s were (MB-089: 10 s while watched).
+const ANALYZE_POLLS = 6
 
 export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
   const [scopePaths, setScopePaths] = useState('')
@@ -99,7 +101,7 @@ export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
     const jobId = res.data.job_id
     let finished = false
     for (let i = 0; i < ANALYZE_POLLS; i++) {
-      await new Promise((r) => setTimeout(r, 2000))
+      await new Promise((r) => setTimeout(r, LIVE_RUN_POLL_MS))
       const poll = await apiFetch<AnalyzeJob>(
         `/v1/admin/projects/${projectId}/codebase/analyze/${jobId}`,
       )

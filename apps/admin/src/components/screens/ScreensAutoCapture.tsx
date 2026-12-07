@@ -30,6 +30,7 @@ import { usePageData } from '../../lib/usePageData'
 import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
 import { inOrder } from '../../lib/stepOrder'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
+import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 interface FoundAppId {
   id: string
@@ -344,7 +345,9 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
   const running = view?.state === 'running'
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => q.reload(), 20_000)
+    const t = setInterval(() => {
+      if (tabVisible()) q.reload()
+    }, MIN_BACKGROUND_REFRESH_MS)
     return () => clearInterval(t)
   }, [running, q.reload])
   // "Capture again" on the Overview line: once this card has read where it stands, bring it into view and,

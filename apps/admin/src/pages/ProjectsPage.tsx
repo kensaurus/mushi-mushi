@@ -17,6 +17,7 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
 import { usePageCopy } from '../lib/copy'
 import { useRealtimeReload } from '../lib/realtime'
+import { useFocusRefresh } from '../lib/useFocusRefresh'
 import { pluralizeWithCount } from '../lib/format'
 import {
   Btn,
@@ -237,7 +238,10 @@ export function ProjectsPage() {
     reloadStats()
   }, [reload, reloadStats])
 
-  useRealtimeReload(['projects', 'project_api_keys', 'reports'], reloadAll)
+  // Apps and their keys only (MB-089): a report in any app used to reload this page and its stats
+  // (~25 queries) within half a second. Report counts refresh on focus and every minute instead.
+  useRealtimeReload(['projects', 'project_api_keys'], reloadAll, { debounceMs: 5000, maxWaitMs: 15_000 })
+  useFocusRefresh(reloadStats, { intervalMs: 60_000 })
   // Hide rows that the user is currently undoing — they're already
   // pretending to be deleted from the user's POV. If the timer fires and
   // the DELETE succeeds, the next reload drops them for real; if the user

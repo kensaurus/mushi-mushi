@@ -1,0 +1,5844 @@
+{
+ "GET /health": {
+  "status": "ok",
+  "version": "abcdef0123456789abcdef0123456789abcdef01",
+  "k1": "2026-11-30T10:00:00.000Z",
+  "mode": "hosted",
+  "region": "us",
+  "k2": "lorem ipsum dolor",
+  "loadFreeze": null,
+  "dbMemory": null
+ },
+ "GET /v1/admin/setup": {
+  "ok": true,
+  "data": {
+   "admin_endpoint_host": "https://example.test/page-1",
+   "has_any_project": true,
+   "projects": [
+    {
+     "project_id": "00000000-0000-4000-8000-000000000001",
+     "project_name": "Example 1",
+     "project_slug": "app-1",
+     "created_at": "2026-11-30T10:01:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 2",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-1",
+       "cta_label": "Example 3"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 4",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-2",
+       "cta_label": "Example 5"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 6",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-3",
+       "cta_label": "Example 7",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:02:00.000Z",
+        "last_sdk_origin": "https://example.test/page-2",
+        "last_sdk_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua",
+        "last_sdk_endpoint_host": "https://example.test/page-3",
+        "last_sdk_key_label": "Example 8",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 9",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-4",
+       "cta_label": "Example 10"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 11",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-5",
+       "cta_label": "Example 12"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 13",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-6",
+       "cta_label": "Example 14"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 15",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-7",
+       "cta_label": "Example 16"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 17",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 18"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 19",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-8",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 20",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": true,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 21"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 9,
+     "done": true,
+     "report_count": 847,
+     "fix_count": 1196,
+     "merged_fix_count": 259,
+     "indexed_file_count": 1133
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000003",
+     "project_name": "mushi-mushi",
+     "project_slug": "mushi-mushi",
+     "created_at": "2026-11-30T10:03:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 22",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-9",
+       "cta_label": "Example 23"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 24",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-10",
+       "cta_label": "Example 25"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 26",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-11",
+       "cta_label": "Example 27",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:04:00.000Z",
+        "last_sdk_origin": "https://example.test/page-4",
+        "last_sdk_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua",
+        "last_sdk_endpoint_host": "https://example.test/page-5",
+        "last_sdk_key_label": "Example 28",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 29",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-12",
+       "cta_label": "Example 30"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 31",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-13",
+       "cta_label": "Example 32"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 33",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-14",
+       "cta_label": "Example 34"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 35",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-15",
+       "cta_label": "Example 36"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 37",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 38"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 39",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-16",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 40",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": false,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 41"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 7,
+     "done": true,
+     "report_count": 388,
+     "fix_count": 635,
+     "merged_fix_count": 187,
+     "indexed_file_count": 1146
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000004",
+     "project_name": "Example 42",
+     "project_slug": "app-2",
+     "created_at": "2026-11-30T10:05:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 43",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-17",
+       "cta_label": "Example 44"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 45",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-18",
+       "cta_label": "Example 46"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 47",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-19",
+       "cta_label": "Example 48",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:06:00.000Z",
+        "last_sdk_origin": null,
+        "last_sdk_user_agent": "node",
+        "last_sdk_endpoint_host": "https://example.test/page-6",
+        "last_sdk_key_label": "Example 49",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 50",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-20",
+       "cta_label": "Example 51"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 52",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-21",
+       "cta_label": "Example 53"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 54",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-22",
+       "cta_label": "Example 55"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 56",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-23",
+       "cta_label": "Example 57"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 58",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 59"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 60",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-24",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 61",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": true,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 62"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 8,
+     "done": true,
+     "report_count": 507,
+     "fix_count": 830,
+     "merged_fix_count": 141,
+     "indexed_file_count": 2372
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000005",
+     "project_name": "Example 63",
+     "project_slug": "app-3",
+     "created_at": "2026-11-30T10:07:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 64",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-25",
+       "cta_label": "Example 65"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 66",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-26",
+       "cta_label": "Example 67"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 68",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-27",
+       "cta_label": "Example 69",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:08:00.000Z",
+        "last_sdk_origin": null,
+        "last_sdk_user_agent": "lorem ipsum dolor",
+        "last_sdk_endpoint_host": "https://example.test/page-7",
+        "last_sdk_key_label": "default",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 70",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-28",
+       "cta_label": "Example 71"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 72",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-29",
+       "cta_label": "Example 73"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 74",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-30",
+       "cta_label": "Example 75"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 76",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-31",
+       "cta_label": "Example 77"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 78",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 79"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 80",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-32",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 81",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": true,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 82"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 9,
+     "done": true,
+     "report_count": 174,
+     "fix_count": 497,
+     "merged_fix_count": 53,
+     "indexed_file_count": 941
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000006",
+     "project_name": "Example 83",
+     "project_slug": "app-4",
+     "created_at": "2026-11-30T10:09:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 84",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-33",
+       "cta_label": "Example 85"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 86",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-34",
+       "cta_label": "Example 87"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 88",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-35",
+       "cta_label": "Example 89",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:10:00.000Z",
+        "last_sdk_origin": "https://example.test/page-8",
+        "last_sdk_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit",
+        "last_sdk_endpoint_host": "https://example.test/page-9",
+        "last_sdk_key_label": "Example 90",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 91",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-36",
+       "cta_label": "Example 92"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 93",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-37",
+       "cta_label": "Example 94"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 95",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-38",
+       "cta_label": "Example 96"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 97",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-39",
+       "cta_label": "Example 98"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 99",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 100"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 101",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-40",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 102",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": true,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 103"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 9,
+     "done": true,
+     "report_count": 152,
+     "fix_count": 282,
+     "merged_fix_count": 62,
+     "indexed_file_count": 528
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000007",
+     "project_name": "Example 104",
+     "project_slug": "app-5",
+     "created_at": "2026-11-30T10:11:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 105",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-41",
+       "cta_label": "Example 106"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 107",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-42",
+       "cta_label": "Example 108"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 109",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-43",
+       "cta_label": "Example 110",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:12:00.000Z",
+        "last_sdk_origin": null,
+        "last_sdk_user_agent": "lorem ipsum dolor",
+        "last_sdk_endpoint_host": "https://example.test/page-10",
+        "last_sdk_key_label": "Example 111",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 112",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-44",
+       "cta_label": "Example 113"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 114",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-45",
+       "cta_label": "Example 115"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 116",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-46",
+       "cta_label": "Example 117"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 118",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-47",
+       "cta_label": "Example 119"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 120",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 121"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 122",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-48",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 123",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": true,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 124"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 8,
+     "done": true,
+     "report_count": 183,
+     "fix_count": 331,
+     "merged_fix_count": 95,
+     "indexed_file_count": 290
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000008",
+     "project_name": "Example 125",
+     "project_slug": "app-6",
+     "created_at": "2026-11-30T10:13:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 126",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-49",
+       "cta_label": "Example 127"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 128",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-50",
+       "cta_label": "Example 129"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 130",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-51",
+       "cta_label": "Example 131",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:14:00.000Z",
+        "last_sdk_origin": "https://example.test/page-11",
+        "last_sdk_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit",
+        "last_sdk_endpoint_host": "https://example.test/page-12",
+        "last_sdk_key_label": "Example 132",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 133",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-52",
+       "cta_label": "Example 134"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 135",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-53",
+       "cta_label": "Example 136"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 137",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-54",
+       "cta_label": "Example 138"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 139",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-55",
+       "cta_label": "Example 140"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 141",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 142"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 143",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-56",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 144",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": true,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 145"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 8,
+     "done": true,
+     "report_count": 311,
+     "fix_count": 671,
+     "merged_fix_count": 126,
+     "indexed_file_count": 1177
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000009",
+     "project_name": "Example 146",
+     "project_slug": "mushi-demo",
+     "created_at": "2026-11-30T10:15:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 147",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-57",
+       "cta_label": "Example 148"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 149",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-58",
+       "cta_label": "Example 150"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 151",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": true,
+       "cta_to": "/page-59",
+       "cta_label": "Example 152",
+       "diagnostic": {
+        "last_sdk_seen_at": null,
+        "last_sdk_origin": null,
+        "last_sdk_user_agent": null,
+        "last_sdk_endpoint_host": null,
+        "last_sdk_key_label": null,
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 153",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": false,
+       "required": true,
+       "cta_to": "/page-60",
+       "cta_label": "Example 154"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 155",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-61",
+       "cta_label": "Example 156"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 157",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-62",
+       "cta_label": "Example 158"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 159",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-63",
+       "cta_label": "Example 160"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 161",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 162"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 163",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-64",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 164",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": false,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 165"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 2,
+     "total": 10,
+     "complete": 2,
+     "done": false,
+     "report_count": 7,
+     "fix_count": 0,
+     "merged_fix_count": 0,
+     "indexed_file_count": 0
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000010",
+     "project_name": "Example 166",
+     "project_slug": "app-7",
+     "created_at": "2026-11-30T10:16:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 167",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-65",
+       "cta_label": "Example 168"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 169",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-66",
+       "cta_label": "Example 170"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 171",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-67",
+       "cta_label": "Example 172",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:17:00.000Z",
+        "last_sdk_origin": "https://example.test/page-13",
+        "last_sdk_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua",
+        "last_sdk_endpoint_host": "https://example.test/page-14",
+        "last_sdk_key_label": "Example 173",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 174",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-68",
+       "cta_label": "Example 175"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 176",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-69",
+       "cta_label": "Example 177"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 178",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-70",
+       "cta_label": "Example 179"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 180",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-71",
+       "cta_label": "Example 181"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 182",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 183"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 184",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-72",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 185",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": true,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 186"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 8,
+     "done": true,
+     "report_count": 98,
+     "fix_count": 171,
+     "merged_fix_count": 55,
+     "indexed_file_count": 0
+    },
+    {
+     "project_id": "00000000-0000-4000-8000-000000000011",
+     "project_name": "Example 187",
+     "project_slug": "app-8",
+     "created_at": "2026-11-30T10:18:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "steps": [
+      {
+       "id": "project_created",
+       "label": "Example 188",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-73",
+       "cta_label": "Example 189"
+      },
+      {
+       "id": "api_key_generated",
+       "label": "Example 190",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-74",
+       "cta_label": "Example 191"
+      },
+      {
+       "id": "sdk_installed",
+       "label": "Example 192",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-75",
+       "cta_label": "Example 193",
+       "diagnostic": {
+        "last_sdk_seen_at": "2026-11-30T10:19:00.000Z",
+        "last_sdk_origin": "https://example.test/page-15",
+        "last_sdk_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+        "last_sdk_endpoint_host": "https://example.test/page-16",
+        "last_sdk_key_label": "Example 194",
+        "revoked_key_seen_at": null
+       }
+      },
+      {
+       "id": "first_report_received",
+       "label": "Example 195",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "complete": true,
+       "required": true,
+       "cta_to": "/page-76",
+       "cta_label": "Example 196"
+      },
+      {
+       "id": "github_connected",
+       "label": "Example 197",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "complete": true,
+       "required": false,
+       "cta_to": "/page-77",
+       "cta_label": "Example 198"
+      },
+      {
+       "id": "sentry_connected",
+       "label": "Example 199",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-78",
+       "cta_label": "Example 200"
+      },
+      {
+       "id": "byok_anthropic",
+       "label": "Example 201",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-79",
+       "cta_label": "Example 202"
+      },
+      {
+       "id": "first_fix_dispatched",
+       "label": "Example 203",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+       "complete": false,
+       "required": false,
+       "cta_to": "/reports",
+       "cta_label": "Example 204"
+      },
+      {
+       "id": "slack_connected",
+       "label": "Example 205",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "complete": false,
+       "required": false,
+       "cta_to": "/page-80",
+       "cta_label": "Add to Slack"
+      },
+      {
+       "id": "first_qa_story_passing",
+       "label": "Example 206",
+       "description": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "complete": false,
+       "required": false,
+       "cta_to": "/qa-coverage",
+       "cta_label": "Example 207"
+      }
+     ],
+     "required_total": 4,
+     "required_complete": 4,
+     "total": 10,
+     "complete": 5,
+     "done": true,
+     "report_count": 6,
+     "fix_count": 0,
+     "merged_fix_count": 0,
+     "indexed_file_count": 58
+    }
+   ]
+  }
+ },
+ "GET /v1/admin/workspace/nav-meta": {
+  "ok": true,
+  "data": {
+   "generatedAt": "2026-11-30T10:20:00.000Z",
+   "slices": {
+    "contentQuality": null,
+    "codeHealth": null,
+    "qaCoverage": null,
+    "experiments": null,
+    "lessons": null,
+    "drift": null,
+    "anomalies": null,
+    "iterate": null,
+    "onboarding": {
+     "setupDone": true,
+     "requiredComplete": 4,
+     "requiredTotal": 4,
+     "sdkHostMismatch": false
+    },
+    "rewards": null,
+    "billing": null,
+    "audit": null,
+    "intelligence": null,
+    "releases": null,
+    "fullstackAudit": null,
+    "dashboard": {
+     "openBacklog": 0,
+     "fixesFailed": 9,
+     "fixesInProgress": 2,
+     "integrationIssues": 1,
+     "topPriority": "fixes_failed"
+    },
+    "explore": null,
+    "promptLab": null,
+    "research": null,
+    "graph": null,
+    "inventory": null,
+    "health": null,
+    "judge": {
+     "lastEvalAt": "2026-11-30T10:21:00.000Z",
+     "disagreementCount": 0,
+     "totalEvaluations": 82,
+     "staleHours": 21,
+     "topPriority": "healthy"
+    },
+    "fixes": {
+     "failed": 9,
+     "inProgress": 2,
+     "specWarnings": 0,
+     "topPriority": "failed"
+    },
+    "repo": null,
+    "workers": null,
+    "mcp": null,
+    "marketplace": null,
+    "settings": {
+     "byokKeysFailing": 0,
+     "byokKeysNeedingAction": 1,
+     "byokKeysUntested": 0,
+     "byokKeysExpiring": 0,
+     "byokKeysConfigured": 8,
+     "slackConfigured": false,
+     "githubRepoConfigured": true
+    },
+    "costs": null,
+    "sso": null,
+    "compliance": null,
+    "storage": null,
+    "query": null,
+    "integrations": null,
+    "featureBoard": null,
+    "skills": null
+   },
+   "counts": {
+    "fixesInFlight": 2,
+    "fixesFailed": 9,
+    "fixesRetryable": 0,
+    "prsOpen": 0,
+    "untriagedBacklog": 0,
+    "untriagedAutomated": 0,
+    "notificationsUnread": 274,
+    "queueFailed": 0,
+    "flaggedDevices": 2,
+    "feedbackWithReply": 0,
+    "judgeDisagreements": 0,
+    "fixesNeedsYou": 6,
+    "urgentOpenReports": 2,
+    "regressedActions": null,
+    "superAdminSignups7d": null,
+    "superAdminChurn30d": null
+   },
+   "failedSlices": [],
+   "k3": {
+    "/page-4": 151,
+    "/page-5": 432,
+    "/page-6": 441,
+    "/page-7": 555,
+    "/page-8": 573,
+    "/page-9": 1249,
+    "/page-10": 1456,
+    "/v1/admin/settings/stats": 1843,
+    "/page-11": 1950,
+    "/page-12": 1949,
+    "/page-13": 1948,
+    "/page-14": 2630,
+    "/v1/admin/fixes/stats": 3722,
+    "/page-15": 3935
+   },
+   "projects": null,
+   "members": null,
+   "k16": false,
+   "k17": 3936
+  }
+ },
+ "GET /v1/org": {
+  "ok": true,
+  "data": {
+   "organizations": [
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "name": "Example 208",
+     "slug": "app-9",
+     "plan_id": "pro",
+     "created_at": "2026-11-30T10:22:00.000Z",
+     "is_personal": true,
+     "billing_mode": "complimentary",
+     "role": "owner"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "name": "Mushi Mushi",
+     "slug": "app-10",
+     "plan_id": "pro",
+     "created_at": "2026-11-30T10:23:00.000Z",
+     "is_personal": false,
+     "billing_mode": "complimentary",
+     "role": "owner"
+    }
+   ]
+  }
+ },
+ "GET /v1/admin/billing": {
+  "ok": true,
+  "data": {
+   "projects": [
+    {
+     "project_id": "00000000-0000-4000-8000-000000000003",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "project_name": "mushi-mushi",
+     "plan": "pro",
+     "tier": {
+      "id": "pro",
+      "display_name": "Example 209",
+      "monthly_price_usd": 2,
+      "included_reports_per_month": null,
+      "overage_unit_amount_decimal": null,
+      "included_diagnoses_per_month": 3000,
+      "overage_unit_amount_decimal_diagnoses": 3,
+      "monthly_spend_cap_usd": 4,
+      "retention_days": 180,
+      "feature_flags": {
+       "sso": false,
+       "byok": true,
+       "soc2": false,
+       "teams": true,
+       "plugins": true,
+       "audit_log": true,
+       "sla_hours": 8,
+       "k18": true,
+       "self_hosted": false,
+       "inventory_v2": true,
+       "k19": true,
+       "usage_alerts": true,
+       "k20": true,
+       "k21": true,
+       "rewards_program": true,
+       "rewards_monetary": false,
+       "plugin_marketplace": true,
+       "marketplace_publish": true,
+       "intelligence_reports": true,
+       "k22": false
+      }
+     },
+     "subscription": {
+      "project_id": "00000000-0000-4000-8000-000000000003",
+      "organization_id": "00000000-0000-4000-8000-000000000002",
+      "status": "active",
+      "plan_id": "pro",
+      "stripe_price_id": null,
+      "stripe_subscription_id": null,
+      "current_period_start": "2026-11-30T10:24:00.000Z",
+      "current_period_end": "2026-11-30T10:25:00.000Z",
+      "cancel_at_period_end": false,
+      "overage_subscription_item_id": null,
+      "synthetic": true,
+      "billing_interval": "monthly"
+     },
+     "customer": null,
+     "billing_mode": "complimentary",
+     "period_start": "2026-11-30T10:26:00.000Z",
+     "usage": {
+      "reports": 63,
+      "fixes": 0,
+      "fixesSucceeded": 65,
+      "tokens": 0,
+      "diagnoses": 11
+     },
+     "usage_series": {
+      "days": [
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 5
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 0
+       },
+       {
+        "day": "2026-11-30",
+        "reports": 50
+       }
+      ]
+     },
+     "llm_cost_usd_this_month": 5,
+     "limit_reports": null,
+     "over_quota": false,
+     "usage_pct": null,
+     "diagnoses_used": 79,
+     "limit_diagnoses": 3000,
+     "diagnoses_usage_pct": 3,
+     "byok_uncapped": false,
+     "over_diagnosis_quota": false,
+     "spend_cap_usd": 6,
+     "alert_email": null
+    }
+   ],
+   "plans": [
+    {
+     "id": "hobby",
+     "display_name": "Example 210",
+     "position": 0,
+     "monthly_price_usd": 0,
+     "base_price_lookup_key": null,
+     "overage_price_lookup_key": null,
+     "included_reports_per_month": null,
+     "overage_unit_amount_decimal": null,
+     "included_diagnoses_per_month": 100,
+     "overage_unit_amount_decimal_diagnoses": null,
+     "monthly_spend_cap_usd": null,
+     "max_projects": 1,
+     "retention_days": 14,
+     "seat_limit": 1,
+     "is_self_serve": true,
+     "active": false,
+     "feature_flags": {
+      "sso": false,
+      "byok": true,
+      "soc2": false,
+      "teams": false,
+      "plugins": false,
+      "audit_log": false,
+      "sla_hours": null,
+      "self_hosted": false,
+      "inventory_v2": false,
+      "usage_alerts": false,
+      "k20": false,
+      "k21": false,
+      "rewards_program": false,
+      "rewards_monetary": false,
+      "plugin_marketplace": false,
+      "marketplace_publish": false,
+      "intelligence_reports": false,
+      "k22": false
+     },
+     "annual_price_usd": null,
+     "annual_discount_pct": null
+    },
+    {
+     "id": "starter",
+     "display_name": "Example 211",
+     "position": 1,
+     "monthly_price_usd": 7,
+     "base_price_lookup_key": "lorem ipsum dolor sit",
+     "overage_price_lookup_key": "lorem ipsum dolor sit amet consectetur",
+     "included_reports_per_month": null,
+     "overage_unit_amount_decimal": null,
+     "included_diagnoses_per_month": 100,
+     "overage_unit_amount_decimal_diagnoses": null,
+     "monthly_spend_cap_usd": null,
+     "max_projects": 1,
+     "retention_days": 14,
+     "seat_limit": 1,
+     "is_self_serve": true,
+     "active": false,
+     "feature_flags": {
+      "sso": false,
+      "byok": true,
+      "soc2": false,
+      "teams": false,
+      "plugins": false,
+      "audit_log": false,
+      "sla_hours": null,
+      "self_hosted": false,
+      "inventory_v2": false,
+      "usage_alerts": false,
+      "k20": false,
+      "k21": false,
+      "rewards_program": false,
+      "rewards_monetary": false,
+      "plugin_marketplace": false,
+      "marketplace_publish": false,
+      "intelligence_reports": false,
+      "k22": false
+     },
+     "annual_price_usd": null,
+     "annual_discount_pct": null
+    },
+    {
+     "id": "free_cloud",
+     "display_name": "Example 212",
+     "position": 10,
+     "monthly_price_usd": 0,
+     "base_price_lookup_key": null,
+     "overage_price_lookup_key": null,
+     "included_reports_per_month": null,
+     "overage_unit_amount_decimal": null,
+     "included_diagnoses_per_month": 300,
+     "overage_unit_amount_decimal_diagnoses": null,
+     "monthly_spend_cap_usd": null,
+     "max_projects": 3,
+     "retention_days": 30,
+     "seat_limit": 1,
+     "is_self_serve": true,
+     "active": true,
+     "feature_flags": {
+      "sso": false,
+      "byok": true,
+      "soc2": false,
+      "teams": false,
+      "plugins": true,
+      "audit_log": false,
+      "sla_hours": null,
+      "self_hosted": false,
+      "inventory_v2": false,
+      "usage_alerts": true,
+      "k20": false,
+      "k21": false,
+      "rewards_program": false,
+      "rewards_monetary": false,
+      "plugin_marketplace": true,
+      "marketplace_publish": false,
+      "intelligence_reports": false,
+      "k22": false
+     },
+     "annual_price_usd": null,
+     "annual_discount_pct": null
+    },
+    {
+     "id": "indie",
+     "display_name": "Example 213",
+     "position": 11,
+     "monthly_price_usd": 8,
+     "base_price_lookup_key": "lorem ipsum dolor sit",
+     "overage_price_lookup_key": "lorem ipsum dolor sit amet consectetur",
+     "included_reports_per_month": null,
+     "overage_unit_amount_decimal": null,
+     "included_diagnoses_per_month": 1000,
+     "overage_unit_amount_decimal_diagnoses": 9,
+     "monthly_spend_cap_usd": 1,
+     "max_projects": 3,
+     "retention_days": 90,
+     "seat_limit": 1,
+     "is_self_serve": true,
+     "active": true,
+     "feature_flags": {
+      "sso": false,
+      "byok": true,
+      "soc2": false,
+      "teams": false,
+      "plugins": true,
+      "audit_log": true,
+      "sla_hours": 48,
+      "k18": true,
+      "self_hosted": false,
+      "inventory_v2": false,
+      "usage_alerts": true,
+      "k20": true,
+      "k21": false,
+      "rewards_program": true,
+      "rewards_monetary": false,
+      "plugin_marketplace": true,
+      "marketplace_publish": false,
+      "intelligence_reports": false,
+      "k22": false
+     },
+     "annual_price_usd": 2,
+     "annual_discount_pct": 17
+    },
+    {
+     "id": "pro",
+     "display_name": "Example 214",
+     "position": 12,
+     "monthly_price_usd": 3,
+     "base_price_lookup_key": "lorem ipsum dolor",
+     "overage_price_lookup_key": "lorem ipsum dolor sit amet consectetur",
+     "included_reports_per_month": null,
+     "overage_unit_amount_decimal": null,
+     "included_diagnoses_per_month": 3000,
+     "overage_unit_amount_decimal_diagnoses": 4,
+     "monthly_spend_cap_usd": 5,
+     "max_projects": 10,
+     "retention_days": 180,
+     "seat_limit": 5,
+     "is_self_serve": true,
+     "active": true,
+     "feature_flags": {
+      "sso": false,
+      "byok": true,
+      "soc2": false,
+      "teams": true,
+      "plugins": true,
+      "audit_log": true,
+      "sla_hours": 8,
+      "k18": true,
+      "self_hosted": false,
+      "inventory_v2": true,
+      "k19": true,
+      "usage_alerts": true,
+      "k20": true,
+      "k21": true,
+      "rewards_program": true,
+      "rewards_monetary": false,
+      "plugin_marketplace": true,
+      "marketplace_publish": true,
+      "intelligence_reports": true,
+      "k22": false
+     },
+     "annual_price_usd": 6,
+     "annual_discount_pct": 17
+    },
+    {
+     "id": "enterprise",
+     "display_name": "Example 215",
+     "position": 13,
+     "monthly_price_usd": 7,
+     "base_price_lookup_key": null,
+     "overage_price_lookup_key": null,
+     "included_reports_per_month": null,
+     "overage_unit_amount_decimal": null,
+     "included_diagnoses_per_month": null,
+     "overage_unit_amount_decimal_diagnoses": null,
+     "monthly_spend_cap_usd": null,
+     "max_projects": null,
+     "retention_days": 365,
+     "seat_limit": null,
+     "is_self_serve": false,
+     "active": true,
+     "feature_flags": {
+      "sso": true,
+      "byok": true,
+      "soc2": true,
+      "teams": true,
+      "plugins": true,
+      "audit_log": true,
+      "sla_hours": 4,
+      "k18": true,
+      "self_hosted": true,
+      "inventory_v2": true,
+      "k19": true,
+      "usage_alerts": true,
+      "k20": true,
+      "k23": true,
+      "k21": true,
+      "rewards_program": true,
+      "rewards_monetary": true,
+      "plugin_marketplace": true,
+      "marketplace_publish": true,
+      "intelligence_reports": true,
+      "k22": true
+     },
+     "annual_price_usd": null,
+     "annual_discount_pct": null
+    }
+   ],
+   "free_limit_reports_per_month": 1000,
+   "k24": 300
+  }
+ },
+ "GET /v1/admin/privacy-status": {
+  "ok": true,
+  "data": {
+   "byok_configured": true,
+   "llm_provider": "byok",
+   "storage_provider": "supabase",
+   "region": "lorem ipsum dolor",
+   "retention_days": 90,
+   "last_audit_at": null,
+   "require_byok": false
+  }
+ },
+ "GET /v1/admin/projects": {
+  "ok": true,
+  "data": {
+   "projects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "name": "Example 216",
+     "slug": "app-11",
+     "created_at": "2026-11-30T10:27:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "free",
+     "data_residency_region": null,
+     "icon_url": null,
+     "store_names": {},
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 6,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:28:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 217",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000014",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:29:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 218",
+       "last_seen_at": "2026-11-30T10:30:00.000Z",
+       "last_seen_origin": "https://example.test/page-17",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+       "last_seen_endpoint_host": "https://example.test/page-18"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000015",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:31:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 219",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000016",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:32:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 220",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      }
+     ],
+     "active_key_count": 4,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000017",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T10:33:00.000Z",
+     "pdca_bottleneck": null,
+     "pdca_bottleneck_label": null,
+     "pdca_bottleneck_count": null,
+     "failed_fixes_preview": [],
+     "sdk_package": "@mushi-mushi/web",
+     "sdk_version": "1.40.0",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "1.41.0",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000018",
+      "repo_url": "https://example.test/page-19",
+      "role": "monorepo",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T10:34:00.000Z",
+      "last_index_attempt_at": "2026-11-30T10:35:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T10:36:00.000Z",
+      "index_coverage_state": "complete",
+      "index_files_indexed": 231,
+      "index_files_eligible": 231
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000018",
+       "repo_url": "https://example.test/page-20",
+       "role": "monorepo",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T10:37:00.000Z",
+       "last_index_attempt_at": "2026-11-30T10:38:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T10:39:00.000Z",
+       "index_coverage_state": "complete",
+       "index_files_indexed": 231,
+       "index_files_eligible": 231
+      }
+     ],
+     "indexed_file_count": 58,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 6,
+      "total": 6
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 2,
+      "prev7d": 0,
+      "delta": 2,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000010",
+     "name": "Example 221",
+     "slug": "app-12",
+     "created_at": "2026-11-30T10:40:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "free",
+     "data_residency_region": null,
+     "icon_url": "https://example.test/page-21",
+     "store_names": {
+      "google_play": "lorem ipsum dolor sit amet consectetur",
+      "app_store": "lorem ipsum dolor sit amet consectetur"
+     },
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 98,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000019",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:41:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write"
+       ],
+       "label": "Example 222",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000020",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:42:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 223",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000021",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:43:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 224",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000022",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:44:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 225",
+       "last_seen_at": "2026-11-30T10:45:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-22"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000023",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:46:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 226",
+       "last_seen_at": "2026-11-30T10:47:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-23"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000024",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:48:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 227",
+       "last_seen_at": "2026-11-30T10:49:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-24"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000025",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:50:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write"
+       ],
+       "label": "Example 228",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000026",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:51:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 229",
+       "last_seen_at": "2026-11-30T10:52:00.000Z",
+       "last_seen_origin": "https://example.test/page-25",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua",
+       "last_seen_endpoint_host": "https://example.test/page-26"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000027",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:53:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 230",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000028",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:54:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 231",
+       "last_seen_at": "2026-11-30T10:55:00.000Z",
+       "last_seen_origin": "https://example.test/page-27",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-28"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000029",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:56:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 232",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      }
+     ],
+     "active_key_count": 6,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T10:57:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 233",
+     "pdca_bottleneck_count": 15,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000031",
+       "report_id": "00000000-0000-4000-8000-000000000032",
+       "error_head": null,
+       "report_title": "Example 234"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000033",
+       "report_id": "00000000-0000-4000-8000-000000000034",
+       "error_head": null,
+       "report_title": "Example 235"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000035",
+       "report_id": "00000000-0000-4000-8000-000000000036",
+       "error_head": null,
+       "report_title": "Example 236"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/web",
+     "sdk_version": "1.40.0",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "1.41.0",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000037",
+      "repo_url": "https://example.test/page-29",
+      "role": "monorepo",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": false,
+      "last_indexed_at": null,
+      "last_index_attempt_at": null,
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": null,
+      "index_coverage_state": null,
+      "index_files_indexed": null,
+      "index_files_eligible": null
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000037",
+       "repo_url": "https://example.test/page-30",
+       "role": "monorepo",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": false,
+       "last_indexed_at": null,
+       "last_index_attempt_at": null,
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": null,
+       "index_coverage_state": null,
+       "index_files_indexed": null,
+       "index_files_eligible": null
+      }
+     ],
+     "indexed_file_count": 0,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 32,
+      "total": 32
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 30,
+      "prev7d": 0,
+      "delta": 30,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000009",
+     "name": "Example 237",
+     "slug": "mushi-demo",
+     "created_at": "2026-11-30T10:58:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "pro",
+     "data_residency_region": null,
+     "icon_url": null,
+     "store_names": {},
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 7,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000038",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T10:59:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000039",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:00:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000040",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:01:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 238",
+       "last_seen_at": "2026-11-30T11:02:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-31"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000041",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:03:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 239",
+       "last_seen_at": "2026-11-30T11:04:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum",
+       "last_seen_endpoint_host": "https://example.test/page-32"
+      }
+     ],
+     "active_key_count": 3,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T11:05:00.000Z",
+     "pdca_bottleneck": null,
+     "pdca_bottleneck_label": null,
+     "pdca_bottleneck_count": null,
+     "failed_fixes_preview": [],
+     "sdk_package": null,
+     "sdk_version": null,
+     "sdk_observation_source": null,
+     "sdk_latest_version": null,
+     "sdk_deprecation_message": null,
+     "sdk_status": "unknown",
+     "primary_repo": null,
+     "repos": [],
+     "indexed_file_count": 0,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 0,
+      "total": 0
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 0,
+      "prev7d": 0,
+      "delta": 0,
+      "direction": "flat"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000008",
+     "name": "Example 240",
+     "slug": "app-13",
+     "created_at": "2026-11-30T11:06:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "free",
+     "data_residency_region": null,
+     "icon_url": null,
+     "store_names": {},
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 311,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000042",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:07:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 241",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000043",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:08:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 242",
+       "last_seen_at": "2026-11-30T11:09:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-33"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000044",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:10:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 243",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000045",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:11:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 244",
+       "last_seen_at": "2026-11-30T11:12:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-34"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000046",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:13:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 245",
+       "last_seen_at": "2026-11-30T11:14:00.000Z",
+       "last_seen_origin": "https://example.test/page-35",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-36"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000047",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:15:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 246",
+       "last_seen_at": "2026-11-30T11:16:00.000Z",
+       "last_seen_origin": "https://example.test/page-37",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-38"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000048",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:17:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 247",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000049",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:18:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write"
+       ],
+       "label": "Example 248",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000050",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:19:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 249",
+       "last_seen_at": "2026-11-30T11:20:00.000Z",
+       "last_seen_origin": "https://example.test/page-39",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "last_seen_endpoint_host": "https://example.test/page-40"
+      }
+     ],
+     "active_key_count": 6,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T11:21:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 250",
+     "pdca_bottleneck_count": 6,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000051",
+       "report_id": "00000000-0000-4000-8000-000000000052",
+       "error_head": null,
+       "report_title": "Example 251"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000053",
+       "report_id": "00000000-0000-4000-8000-000000000054",
+       "error_head": null,
+       "report_title": "Example 252"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000055",
+       "report_id": "00000000-0000-4000-8000-000000000056",
+       "error_head": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing",
+       "report_title": "Example 253"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/web",
+     "sdk_version": "1.40.0",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "1.41.0",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000057",
+      "repo_url": "https://example.test/page-41",
+      "role": "monorepo",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T11:22:00.000Z",
+      "last_index_attempt_at": "2026-11-30T11:23:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T11:24:00.000Z",
+      "index_coverage_state": "complete",
+      "index_files_indexed": 4535,
+      "index_files_eligible": 4535
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000057",
+       "repo_url": "https://example.test/page-42",
+       "role": "monorepo",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T11:25:00.000Z",
+       "last_index_attempt_at": "2026-11-30T11:26:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T11:27:00.000Z",
+       "index_coverage_state": "complete",
+       "index_files_indexed": 4535,
+       "index_files_eligible": 4535
+      }
+     ],
+     "indexed_file_count": 1177,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 62,
+      "total": 62
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 36,
+      "prev7d": 12,
+      "delta": 24,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000007",
+     "name": "Example 254",
+     "slug": "app-14",
+     "created_at": "2026-11-30T11:28:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "pro",
+     "data_residency_region": null,
+     "icon_url": "https://example.test/page-43",
+     "store_names": {
+      "google_play": "lorem ipsum dolor sit amet",
+      "app_store": "lorem ipsum dolor sit amet"
+     },
+     "store_name_suggestions": [],
+     "name_follows_store": true,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 183,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000058",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:29:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 255",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000059",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:30:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 256",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000060",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:31:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 257",
+       "last_seen_at": "2026-11-30T11:32:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-44"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000061",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:33:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 258",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000062",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:34:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 259",
+       "last_seen_at": "2026-11-30T11:35:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-45"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000063",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:36:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 260",
+       "last_seen_at": "2026-11-30T11:37:00.000Z",
+       "last_seen_origin": "https://example.test/page-46",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-47"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000064",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:38:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 261",
+       "last_seen_at": "2026-11-30T11:39:00.000Z",
+       "last_seen_origin": "https://example.test/page-48",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-49"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000065",
+       "key_prefix": "lorem ipsum dolor",
+       "created_at": "2026-11-30T11:40:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read",
+        "mcp:write",
+        "report:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 262",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000066",
+       "key_prefix": "lorem ipsum dolor",
+       "created_at": "2026-11-30T11:41:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 263",
+       "last_seen_at": "2026-11-30T11:42:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum dolor",
+       "last_seen_endpoint_host": "https://example.test/page-50"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000067",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:43:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 264",
+       "last_seen_at": "2026-11-30T11:44:00.000Z",
+       "last_seen_origin": "https://example.test/page-51",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum",
+       "last_seen_endpoint_host": "https://example.test/page-52"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000068",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:45:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 265",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000069",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:46:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 266",
+       "last_seen_at": "2026-11-30T11:47:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum dolor",
+       "last_seen_endpoint_host": "https://example.test/page-53"
+      }
+     ],
+     "active_key_count": 10,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T11:48:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 267",
+     "pdca_bottleneck_count": 2,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000070",
+       "report_id": "00000000-0000-4000-8000-000000000071",
+       "error_head": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing",
+       "report_title": "Example 268"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000072",
+       "report_id": "00000000-0000-4000-8000-000000000073",
+       "error_head": null,
+       "report_title": "Example 269"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/react-native",
+     "sdk_version": "0.26.1",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "0.26.2",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000074",
+      "repo_url": "https://example.test/page-54",
+      "role": "monorepo",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T11:49:00.000Z",
+      "last_index_attempt_at": "2026-11-30T11:50:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T11:51:00.000Z",
+      "index_coverage_state": "complete",
+      "index_files_indexed": 1233,
+      "index_files_eligible": 1233
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000074",
+       "repo_url": "https://example.test/page-55",
+       "role": "monorepo",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T11:52:00.000Z",
+       "last_index_attempt_at": "2026-11-30T11:53:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T11:54:00.000Z",
+       "index_coverage_state": "complete",
+       "index_files_indexed": 1233,
+       "index_files_eligible": 1233
+      }
+     ],
+     "indexed_file_count": 290,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 51,
+      "total": 51
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 32,
+      "prev7d": 8,
+      "delta": 24,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000006",
+     "name": "Example 270",
+     "slug": "app-15",
+     "created_at": "2026-11-30T11:55:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "growth",
+     "data_residency_region": null,
+     "icon_url": "https://example.test/page-56",
+     "store_names": {
+      "google_play": "lorem ipsum dolor sit amet consectetur",
+      "app_store": "lorem ipsum dolor sit amet consectetur"
+     },
+     "store_name_suggestions": [
+      "lorem ipsum dolor"
+     ],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 152,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000075",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:56:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 271",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000076",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:57:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:write"
+       ],
+       "label": "Example 272",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000077",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:58:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 273",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000078",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T11:59:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 274",
+       "last_seen_at": "2026-11-30T12:00:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-57"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000079",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:01:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 275",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000080",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:02:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 276",
+       "last_seen_at": "2026-11-30T12:03:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-58"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000081",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:04:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read"
+       ],
+       "label": "Example 277",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000082",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:05:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 278",
+       "last_seen_at": "2026-11-30T12:06:00.000Z",
+       "last_seen_origin": "https://example.test/page-59",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-60"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000083",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:07:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 279",
+       "last_seen_at": "2026-11-30T12:08:00.000Z",
+       "last_seen_origin": "https://example.test/page-61",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "last_seen_endpoint_host": "https://example.test/page-62"
+      }
+     ],
+     "active_key_count": 7,
+     "member_count": 2,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000084",
+       "role": "owner"
+      },
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T12:09:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 280",
+     "pdca_bottleneck_count": 29,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000085",
+       "report_id": "00000000-0000-4000-8000-000000000086",
+       "error_head": null,
+       "report_title": "Example 281"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000087",
+       "report_id": "00000000-0000-4000-8000-000000000088",
+       "error_head": null,
+       "report_title": "Example 282"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000089",
+       "report_id": "00000000-0000-4000-8000-000000000090",
+       "error_head": null,
+       "report_title": "Example 283"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/web",
+     "sdk_version": "1.40.0",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "1.41.0",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000091",
+      "repo_url": "https://example.test/page-63",
+      "role": "monorepo",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T12:10:00.000Z",
+      "last_index_attempt_at": "2026-11-30T12:11:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T12:12:00.000Z",
+      "index_coverage_state": "complete",
+      "index_files_indexed": 1099,
+      "index_files_eligible": 1099
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000091",
+       "repo_url": "https://example.test/page-64",
+       "role": "monorepo",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T12:13:00.000Z",
+       "last_index_attempt_at": "2026-11-30T12:14:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T12:15:00.000Z",
+       "index_coverage_state": "complete",
+       "index_files_indexed": 1099,
+       "index_files_eligible": 1099
+      }
+     ],
+     "indexed_file_count": 528,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 64,
+      "total": 64
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 52,
+      "prev7d": 5,
+      "delta": 47,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000005",
+     "name": "Example 284",
+     "slug": "app-16",
+     "created_at": "2026-11-30T12:16:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "free",
+     "data_residency_region": null,
+     "icon_url": "https://example.test/page-65",
+     "store_names": {
+      "google_play": "lorem ipsum dolor sit amet consectetur",
+      "app_store": "lorem ipsum dolor sit amet"
+     },
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 174,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000092",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:17:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 285",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000093",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:18:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 286",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000094",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:19:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 287",
+       "last_seen_at": "2026-11-30T12:20:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-66"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000095",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:21:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 288",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000096",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:22:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 289",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000097",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:23:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read"
+       ],
+       "label": "Example 290",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000098",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:24:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 291",
+       "last_seen_at": "2026-11-30T12:25:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-67"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000099",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:26:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 292",
+       "last_seen_at": "2026-11-30T12:27:00.000Z",
+       "last_seen_origin": "https://example.test/page-68",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-69"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000100",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:28:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 293",
+       "last_seen_at": "2026-11-30T12:29:00.000Z",
+       "last_seen_origin": "https://example.test/page-70",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-71"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000101",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:30:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 294",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000102",
+       "key_prefix": "lorem ipsum dolor",
+       "created_at": "2026-11-30T12:31:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read",
+        "mcp:write",
+        "report:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 295",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000103",
+       "key_prefix": "lorem ipsum dolor",
+       "created_at": "2026-11-30T12:32:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 296",
+       "last_seen_at": "2026-11-30T12:33:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem",
+       "last_seen_endpoint_host": "https://example.test/page-72"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000104",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:34:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 297",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000105",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:35:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 298",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000106",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:36:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:read",
+        "mcp:write"
+       ],
+       "label": "Example 299",
+       "last_seen_at": "2026-11-30T12:37:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-73"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000107",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:38:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": "2026-11-30T12:39:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum dolor",
+       "last_seen_endpoint_host": "https://example.test/page-74"
+      }
+     ],
+     "active_key_count": 13,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T12:40:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 300",
+     "pdca_bottleneck_count": 39,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000108",
+       "report_id": "00000000-0000-4000-8000-000000000109",
+       "error_head": null,
+       "report_title": "Example 301"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000110",
+       "report_id": "00000000-0000-4000-8000-000000000111",
+       "error_head": null,
+       "report_title": "Example 302"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000112",
+       "report_id": "00000000-0000-4000-8000-000000000113",
+       "error_head": null,
+       "report_title": "Example 303"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/react-native",
+     "sdk_version": "0.26.1",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "0.26.2",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000114",
+      "repo_url": "https://example.test/page-75",
+      "role": "monorepo",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T12:41:00.000Z",
+      "last_index_attempt_at": "2026-11-30T12:42:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T12:43:00.000Z",
+      "index_coverage_state": "complete",
+      "index_files_indexed": 2727,
+      "index_files_eligible": 2727
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000114",
+       "repo_url": "https://example.test/page-76",
+       "role": "monorepo",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T12:44:00.000Z",
+       "last_index_attempt_at": "2026-11-30T12:45:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T12:46:00.000Z",
+       "index_coverage_state": "complete",
+       "index_files_indexed": 2727,
+       "index_files_eligible": 2727
+      }
+     ],
+     "indexed_file_count": 941,
+     "severity_breakdown_30d": {
+      "critical": 1,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 58,
+      "total": 59
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 44,
+      "prev7d": 4,
+      "delta": 40,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000004",
+     "name": "Example 304",
+     "slug": "app-17",
+     "created_at": "2026-11-30T12:47:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "free",
+     "data_residency_region": "us",
+     "icon_url": null,
+     "store_names": {},
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 507,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000115",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:48:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 305",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000116",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:49:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 306",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000117",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:50:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 307",
+       "last_seen_at": "2026-11-30T12:51:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-77"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000118",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:52:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 308",
+       "last_seen_at": "2026-11-30T12:53:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-78"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000119",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:54:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 309",
+       "last_seen_at": "2026-11-30T12:55:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-79"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000120",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:56:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 310",
+       "last_seen_at": "2026-11-30T12:57:00.000Z",
+       "last_seen_origin": "https://example.test/page-80",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-81"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000121",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T12:58:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 311",
+       "last_seen_at": "2026-11-30T12:59:00.000Z",
+       "last_seen_origin": "https://example.test/page-82",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-83"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000122",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:00:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 312",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000123",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:01:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 313",
+       "last_seen_at": "2026-11-30T13:02:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-84"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000124",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:03:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 314",
+       "last_seen_at": "2026-11-30T13:04:00.000Z",
+       "last_seen_origin": "https://example.test/page-85",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua",
+       "last_seen_endpoint_host": "https://example.test/page-86"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000125",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:05:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 315",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000126",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:06:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 316",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      }
+     ],
+     "active_key_count": 10,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T13:07:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 317",
+     "pdca_bottleneck_count": 21,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000127",
+       "report_id": "00000000-0000-4000-8000-000000000128",
+       "error_head": null,
+       "report_title": "Example 318"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000129",
+       "report_id": "00000000-0000-4000-8000-000000000130",
+       "error_head": null,
+       "report_title": "Example 319"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000131",
+       "report_id": "00000000-0000-4000-8000-000000000132",
+       "error_head": null,
+       "report_title": "Example 320"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/web",
+     "sdk_version": "1.40.0",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "1.41.0",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000133",
+      "repo_url": "https://example.test/page-87",
+      "role": "frontend",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T13:08:00.000Z",
+      "last_index_attempt_at": "2026-11-30T13:09:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T13:10:00.000Z",
+      "index_coverage_state": "capped",
+      "index_files_indexed": 5000,
+      "index_files_eligible": 6256
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000133",
+       "repo_url": "https://example.test/page-88",
+       "role": "frontend",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T13:11:00.000Z",
+       "last_index_attempt_at": "2026-11-30T13:12:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T13:13:00.000Z",
+       "index_coverage_state": "capped",
+       "index_files_indexed": 5000,
+       "index_files_eligible": 6256
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000134",
+       "repo_url": "https://example.test/page-89",
+       "role": "backend",
+       "default_branch": "main",
+       "is_primary": false,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T13:14:00.000Z",
+       "last_index_attempt_at": "2026-11-30T13:15:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T13:16:00.000Z",
+       "index_coverage_state": "complete",
+       "index_files_indexed": 2933,
+       "index_files_eligible": 2933
+      }
+     ],
+     "indexed_file_count": 2372,
+     "severity_breakdown_30d": {
+      "critical": 2,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 109,
+      "total": 111
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 62,
+      "prev7d": 6,
+      "delta": 56,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000003",
+     "name": "mushi-mushi",
+     "slug": "mushi-mushi",
+     "created_at": "2026-11-30T13:17:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "free",
+     "data_residency_region": "us",
+     "icon_url": null,
+     "store_names": {},
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 388,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000135",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:18:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 321",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000136",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:19:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 322",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000137",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:20:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read"
+       ],
+       "label": "Example 323",
+       "last_seen_at": "2026-11-30T13:21:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-90"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000138",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:22:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 324",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000139",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:23:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 325",
+       "last_seen_at": "2026-11-30T13:24:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-91"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000140",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:25:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 326",
+       "last_seen_at": "2026-11-30T13:26:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-92"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000141",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:27:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 327",
+       "last_seen_at": "2026-11-30T13:28:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-93"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000142",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:29:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read"
+       ],
+       "label": "Example 328",
+       "last_seen_at": "2026-11-30T13:30:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-94"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000143",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:31:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 329",
+       "last_seen_at": "2026-11-30T13:32:00.000Z",
+       "last_seen_origin": "https://example.test/page-95",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-96"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000144",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:33:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 330",
+       "last_seen_at": "2026-11-30T13:34:00.000Z",
+       "last_seen_origin": "https://example.test/page-97",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-98"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000145",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:35:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 331",
+       "last_seen_at": "2026-11-30T13:36:00.000Z",
+       "last_seen_origin": "https://example.test/page-99",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-100"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000146",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:37:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 332",
+       "last_seen_at": "2026-11-30T13:38:00.000Z",
+       "last_seen_origin": "https://example.test/page-101",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-102"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000147",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:39:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 333",
+       "last_seen_at": "2026-11-30T13:40:00.000Z",
+       "last_seen_origin": "https://example.test/page-103",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-104"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000148",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:41:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 334",
+       "last_seen_at": "2026-11-30T13:42:00.000Z",
+       "last_seen_origin": "https://example.test/page-105",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-106"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000149",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:43:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 335",
+       "last_seen_at": "2026-11-30T13:44:00.000Z",
+       "last_seen_origin": "https://example.test/page-107",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-108"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000150",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:45:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 336",
+       "last_seen_at": "2026-11-30T13:46:00.000Z",
+       "last_seen_origin": "https://example.test/page-109",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-110"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000151",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:47:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 337",
+       "last_seen_at": "2026-11-30T13:48:00.000Z",
+       "last_seen_origin": "https://example.test/page-111",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua",
+       "last_seen_endpoint_host": "https://example.test/page-112"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000152",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:49:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "voice:write"
+       ],
+       "label": "Example 338",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000153",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:50:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 339",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000154",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:51:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "voice:write"
+       ],
+       "label": "Example 340",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000155",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:52:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "voice:write"
+       ],
+       "label": "Example 341",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000156",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:53:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "voice:write"
+       ],
+       "label": "Example 342",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000157",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:54:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "voice:write"
+       ],
+       "label": "Example 343",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000158",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:55:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "voice:write"
+       ],
+       "label": "Example 344",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000159",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T13:56:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "voice:write"
+       ],
+       "label": "Example 345",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      }
+     ],
+     "active_key_count": 10,
+     "member_count": 1,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      }
+     ],
+     "last_report_at": "2026-11-30T13:57:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 346",
+     "pdca_bottleneck_count": 9,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000160",
+       "report_id": "00000000-0000-4000-8000-000000000161",
+       "error_head": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing",
+       "report_title": "Example 347"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000162",
+       "report_id": "00000000-0000-4000-8000-000000000163",
+       "error_head": null,
+       "report_title": "Example 348"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000164",
+       "report_id": "00000000-0000-4000-8000-000000000165",
+       "error_head": null,
+       "report_title": "Example 349"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/web",
+     "sdk_version": "1.41.0",
+     "sdk_observation_source": "report",
+     "sdk_latest_version": "1.41.0",
+     "sdk_deprecation_message": null,
+     "sdk_status": "up-to-date",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000166",
+      "repo_url": "https://example.test/page-113",
+      "role": "monorepo",
+      "default_branch": "master",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T13:58:00.000Z",
+      "last_index_attempt_at": "2026-11-30T13:59:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T14:00:00.000Z",
+      "index_coverage_state": "capped",
+      "index_files_indexed": 5000,
+      "index_files_eligible": 6067
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000166",
+       "repo_url": "https://example.test/page-114",
+       "role": "monorepo",
+       "default_branch": "master",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T14:01:00.000Z",
+       "last_index_attempt_at": "2026-11-30T14:02:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T14:03:00.000Z",
+       "index_coverage_state": "capped",
+       "index_files_indexed": 5000,
+       "index_files_eligible": 6067
+      }
+     ],
+     "indexed_file_count": 1146,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 120,
+      "total": 120
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 96,
+      "prev7d": 8,
+      "delta": 88,
+      "direction": "up"
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Example 350",
+     "slug": "app-18",
+     "created_at": "2026-11-30T14:04:00.000Z",
+     "organization_id": "00000000-0000-4000-8000-000000000002",
+     "plan_tier": "free",
+     "data_residency_region": "us",
+     "icon_url": "https://example.test/page-115",
+     "store_names": {
+      "google_play": "lorem ipsum dolor sit",
+      "app_store": "lorem ipsum dolor sit"
+     },
+     "store_name_suggestions": [],
+     "name_follows_store": false,
+     "organization_role": "owner",
+     "my_role": "owner",
+     "can_manage": true,
+     "can_delete": true,
+     "report_count": 847,
+     "api_keys": [
+      {
+       "id": "00000000-0000-4000-8000-000000000167",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:05:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 351",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000168",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:06:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:write"
+       ],
+       "label": "Example 352",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000169",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:07:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "ops:write"
+       ],
+       "label": "Example 353",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000170",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:08:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 354",
+       "last_seen_at": "2026-11-30T14:09:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-116"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000171",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:10:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 355",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000172",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:11:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 356",
+       "last_seen_at": "2026-11-30T14:12:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-117"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000173",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:13:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "runner:write"
+       ],
+       "label": "Example 357",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000174",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:14:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "runner:write"
+       ],
+       "label": "Example 358",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000175",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:15:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 359",
+       "last_seen_at": "2026-11-30T14:16:00.000Z",
+       "last_seen_origin": "https://example.test/page-118",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-119"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000176",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:17:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 360",
+       "last_seen_at": "2026-11-30T14:18:00.000Z",
+       "last_seen_origin": "https://example.test/page-120",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-121"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000177",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:19:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 361",
+       "last_seen_at": "2026-11-30T14:20:00.000Z",
+       "last_seen_origin": "https://example.test/page-122",
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+       "last_seen_endpoint_host": "https://example.test/page-123"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000178",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:21:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write",
+        "mcp:read",
+        "mcp:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 362",
+       "last_seen_at": "2026-11-30T14:22:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-124"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000179",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:23:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 363",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000180",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:24:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 364",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000181",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:25:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 365",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000182",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:26:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 366",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000183",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:27:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:write",
+        "mcp:read",
+        "report:write",
+        "fixes:dispatch"
+       ],
+       "label": "Example 367",
+       "last_seen_at": "2026-11-30T14:28:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "node",
+       "last_seen_endpoint_host": "https://example.test/page-125"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000184",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:29:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": "2026-11-30T14:30:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum",
+       "last_seen_endpoint_host": "https://example.test/page-126"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000185",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:31:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000186",
+       "key_prefix": "lorem ipsum dolor sit amet consectetur",
+       "created_at": "2026-11-30T14:32:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": "2026-11-30T14:33:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+       "last_seen_endpoint_host": "https://example.test/page-127"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000187",
+       "key_prefix": "lorem ipsum dolor",
+       "created_at": "2026-11-30T14:34:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": "2026-11-30T14:35:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum",
+       "last_seen_endpoint_host": "https://example.test/page-128"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000188",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:36:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "mcp:write",
+        "mcp:read",
+        "report:write"
+       ],
+       "label": "Example 368",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000189",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:37:00.000Z",
+       "is_active": true,
+       "revoked": false,
+       "scopes": [
+        "mcp:read"
+       ],
+       "label": "Example 369",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000190",
+       "key_prefix": "lorem ipsum",
+       "created_at": "2026-11-30T14:38:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "default",
+       "last_seen_at": null,
+       "last_seen_origin": null,
+       "last_seen_user_agent": null,
+       "last_seen_endpoint_host": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000191",
+       "key_prefix": "lorem ipsum dolor",
+       "created_at": "2026-11-30T14:39:00.000Z",
+       "is_active": false,
+       "revoked": true,
+       "scopes": [
+        "report:write"
+       ],
+       "label": "Example 370",
+       "last_seen_at": "2026-11-30T14:40:00.000Z",
+       "last_seen_origin": null,
+       "last_seen_user_agent": "lorem ipsum",
+       "last_seen_endpoint_host": "https://example.test/page-129"
+      }
+     ],
+     "active_key_count": 15,
+     "member_count": 2,
+     "members": [
+      {
+       "user_id": "00000000-0000-4000-8000-000000000030",
+       "role": "owner"
+      },
+      {
+       "user_id": "00000000-0000-4000-8000-000000000192",
+       "role": "admin"
+      }
+     ],
+     "last_report_at": "2026-11-30T14:41:00.000Z",
+     "pdca_bottleneck": "do",
+     "pdca_bottleneck_label": "Example 371",
+     "pdca_bottleneck_count": 20,
+     "failed_fixes_preview": [
+      {
+       "id": "00000000-0000-4000-8000-000000000193",
+       "report_id": "00000000-0000-4000-8000-000000000194",
+       "error_head": null,
+       "report_title": "Example 372"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000195",
+       "report_id": "00000000-0000-4000-8000-000000000196",
+       "error_head": null,
+       "report_title": "Example 373"
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000197",
+       "report_id": "00000000-0000-4000-8000-000000000198",
+       "error_head": null,
+       "report_title": "Example 374"
+      }
+     ],
+     "sdk_package": "@mushi-mushi/web",
+     "sdk_version": "1.40.0",
+     "sdk_observation_source": "heartbeat",
+     "sdk_latest_version": "1.41.0",
+     "sdk_deprecation_message": null,
+     "sdk_status": "outdated",
+     "primary_repo": {
+      "id": "00000000-0000-4000-8000-000000000199",
+      "repo_url": "https://example.test/page-130",
+      "role": "monorepo",
+      "default_branch": "main",
+      "is_primary": true,
+      "indexing_enabled": true,
+      "last_indexed_at": "2026-11-30T14:42:00.000Z",
+      "last_index_attempt_at": "2026-11-30T14:43:00.000Z",
+      "last_index_error": null,
+      "github_app_connected": true,
+      "index_swept_at": "2026-11-30T14:44:00.000Z",
+      "index_coverage_state": "complete",
+      "index_files_indexed": 3960,
+      "index_files_eligible": 3960
+     },
+     "repos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000199",
+       "repo_url": "https://example.test/page-131",
+       "role": "monorepo",
+       "default_branch": "main",
+       "is_primary": true,
+       "indexing_enabled": true,
+       "last_indexed_at": "2026-11-30T14:45:00.000Z",
+       "last_index_attempt_at": "2026-11-30T14:46:00.000Z",
+       "last_index_error": null,
+       "github_app_connected": true,
+       "index_swept_at": "2026-11-30T14:47:00.000Z",
+       "index_coverage_state": "complete",
+       "index_files_indexed": 3960,
+       "index_files_eligible": 3960
+      }
+     ],
+     "indexed_file_count": 1133,
+     "severity_breakdown_30d": {
+      "critical": 0,
+      "major": 0,
+      "minor": 0,
+      "trivial": 0,
+      "other": 131,
+      "total": 131
+     },
+     "open_critical": 0,
+     "sentry_connected": false,
+     "sentry_connected_reports_30d": 0,
+     "trend_7d": {
+      "last7d": 46,
+      "prev7d": 39,
+      "delta": 7,
+      "direction": "up"
+     }
+    }
+   ],
+   "admin_host": "https://example.test/page-132",
+   "k25": {
+    "@mushi-mushi/core": {
+     "version": "1.41.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:48:00.000Z"
+    },
+    "@mushi-mushi/cli": {
+     "version": "0.46.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:49:00.000Z"
+    },
+    "@mushi-mushi/node": {
+     "version": "1.3.8",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:50:00.000Z"
+    },
+    "@mushi-mushi/mcp": {
+     "version": "0.35.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:51:00.000Z"
+    },
+    "@mushi-mushi/capacitor": {
+     "version": "1.2.1",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:52:00.000Z"
+    },
+    "@mushi-mushi/react-native": {
+     "version": "0.26.2",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:53:00.000Z"
+    },
+    "@mushi-mushi/angular": {
+     "version": "1.6.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:54:00.000Z"
+    },
+    "@mushi-mushi/svelte": {
+     "version": "1.6.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:55:00.000Z"
+    },
+    "@mushi-mushi/vue": {
+     "version": "1.6.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:56:00.000Z"
+    },
+    "@mushi-mushi/react": {
+     "version": "1.41.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:57:00.000Z"
+    },
+    "@mushi-mushi/web": {
+     "version": "1.41.0",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:58:00.000Z"
+    },
+    "k27": {
+     "version": "0.2.2",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T14:59:00.000Z"
+    },
+    "k28": {
+     "version": "0.2.7",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:00:00.000Z"
+    },
+    "k29": {
+     "version": "0.2.3",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:01:00.000Z"
+    },
+    "k30": {
+     "version": "0.2.1",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:02:00.000Z"
+    },
+    "k31": {
+     "version": "0.2.3",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:03:00.000Z"
+    },
+    "k32": {
+     "version": "0.2.1",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:04:00.000Z"
+    },
+    "k33": {
+     "version": "0.2.3",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:05:00.000Z"
+    },
+    "k34": {
+     "version": "0.2.3",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:06:00.000Z"
+    },
+    "k35": {
+     "version": "0.3.1",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:07:00.000Z"
+    },
+    "mushi-mushi": {
+     "version": "0.6.4",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:08:00.000Z"
+    },
+    "k36": {
+     "version": "0.5.3",
+     "deprecated": false,
+     "k26": null,
+     "released_at": "2026-11-30T15:09:00.000Z"
+    }
+   }
+  }
+ },
+ "GET /v1/admin/entitlements": {
+  "ok": true,
+  "data": {
+   "planId": "pro",
+   "planName": "Example 375",
+   "projectId": "00000000-0000-4000-8000-000000000001",
+   "organizationId": "00000000-0000-4000-8000-000000000002",
+   "featureFlags": {
+    "sso": false,
+    "byok": true,
+    "soc2": false,
+    "teams": true,
+    "plugins": true,
+    "audit_log": true,
+    "sla_hours": 8,
+    "k18": true,
+    "self_hosted": false,
+    "inventory_v2": true,
+    "k19": true,
+    "usage_alerts": true,
+    "k20": true,
+    "k21": true,
+    "rewards_program": true,
+    "rewards_monetary": false,
+    "plugin_marketplace": true,
+    "marketplace_publish": true,
+    "intelligence_reports": true,
+    "k22": false
+   },
+   "gatedRoutes": [
+    {
+     "prefix": "/page-81",
+     "flag": "sso",
+     "allowed": false
+    },
+    {
+     "prefix": "/page-82",
+     "flag": "byok",
+     "allowed": true
+    },
+    {
+     "prefix": "/page-83",
+     "flag": "plugins",
+     "allowed": true
+    },
+    {
+     "prefix": "/page-84",
+     "flag": "intelligence_reports",
+     "allowed": true
+    },
+    {
+     "prefix": "/page-85",
+     "flag": "teams",
+     "allowed": true
+    },
+    {
+     "prefix": "/page-86",
+     "flag": "inventory_v2",
+     "except": [
+      "/page-87"
+     ],
+     "allowed": true
+    }
+   ],
+   "isSuperAdmin": false,
+   "projectRole": "owner",
+   "operator": true,
+   "hasProject": true,
+   "userEmail": "user1@example.test"
+  }
+ },
+ "GET /v1/admin/health/history": {
+  "ok": true,
+  "data": {
+   "history": [
+    {
+     "id": "00000000-0000-4000-8000-000000000200",
+     "kind": "sentry",
+     "status": "ok",
+     "latency_ms": 826,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:10:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000201",
+     "kind": "langfuse",
+     "status": "ok",
+     "latency_ms": 76,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:11:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000202",
+     "kind": "github",
+     "status": "ok",
+     "latency_ms": 374,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:12:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000203",
+     "kind": "claude_code_agent",
+     "status": "ok",
+     "latency_ms": 1910,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:13:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000204",
+     "kind": "cursor_cloud",
+     "status": "ok",
+     "latency_ms": 1226,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:14:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000205",
+     "kind": "sentry",
+     "status": "ok",
+     "latency_ms": 718,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:15:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000206",
+     "kind": "langfuse",
+     "status": "ok",
+     "latency_ms": 105,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:16:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000207",
+     "kind": "github",
+     "status": "ok",
+     "latency_ms": 399,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:17:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000208",
+     "kind": "claude_code_agent",
+     "status": "ok",
+     "latency_ms": 1109,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:18:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000209",
+     "kind": "cursor_cloud",
+     "status": "ok",
+     "latency_ms": 1375,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:19:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000210",
+     "kind": "sentry",
+     "status": "ok",
+     "latency_ms": 618,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:20:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000211",
+     "kind": "langfuse",
+     "status": "ok",
+     "latency_ms": 139,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:21:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000212",
+     "kind": "github",
+     "status": "ok",
+     "latency_ms": 333,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:22:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000213",
+     "kind": "claude_code_agent",
+     "status": "ok",
+     "latency_ms": 983,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:23:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000214",
+     "kind": "cursor_cloud",
+     "status": "ok",
+     "latency_ms": 2299,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:24:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000215",
+     "kind": "sentry",
+     "status": "ok",
+     "latency_ms": 769,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:25:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000216",
+     "kind": "langfuse",
+     "status": "ok",
+     "latency_ms": 82,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:26:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000217",
+     "kind": "github",
+     "status": "ok",
+     "latency_ms": 413,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:27:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000218",
+     "kind": "claude_code_agent",
+     "status": "ok",
+     "latency_ms": 1081,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:28:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000219",
+     "kind": "cursor_cloud",
+     "status": "ok",
+     "latency_ms": 1149,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:29:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000220",
+     "kind": "sentry",
+     "status": "ok",
+     "latency_ms": 1627,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:30:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000221",
+     "kind": "langfuse",
+     "status": "ok",
+     "latency_ms": 61,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:31:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000222",
+     "kind": "github",
+     "status": "ok",
+     "latency_ms": 343,
+     "message": "lorem ipsum",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:32:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000223",
+     "kind": "claude_code_agent",
+     "status": "ok",
+     "latency_ms": 1047,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:33:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000224",
+     "kind": "cursor_cloud",
+     "status": "ok",
+     "latency_ms": 1109,
+     "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+     "source": "cron",
+     "checked_at": "2026-11-30T15:34:00.000Z"
+    }
+   ]
+  }
+ },
+ "GET /v1/admin/integrations/platform": {
+  "ok": true,
+  "data": {
+   "platform": {
+    "sentry": {
+     "sentry_org_slug": "example-org",
+     "sentry_project_slug": "app-19",
+     "sentry_auth_token_ref": "Saved",
+     "sentry_dsn": null,
+     "k37": false,
+     "sentry_webhook_secret": null,
+     "sentry_consume_user_feedback": true,
+     "sentry_auto_import": true,
+     "sentry_extra_project_slugs": [
+      "lorem ipsum dolor"
+     ],
+     "k38": "2026-11-30T15:35:00.000Z"
+    },
+    "langfuse": {
+     "langfuse_host": "https://example.test/page-133",
+     "langfuse_public_key_ref": "Saved",
+     "langfuse_secret_key_ref": "Saved"
+    },
+    "github": {
+     "github_repo_url": "https://example.test/page-134",
+     "k39": "main",
+     "github_installation_token_ref": "Saved",
+     "github_webhook_secret": null,
+     "github_deploy_key": null
+    },
+    "cursor_cloud": {
+     "cursor_api_key_ref": "Saved",
+     "cursor_default_model": "lorem ipsum dolor sit amet consectetur adipiscing",
+     "cursor_auto_create_pr": true
+    },
+    "claude_code_agent": {
+     "claude_api_key_ref": null,
+     "claude_default_model": "lorem ipsum dolor",
+     "claude_workflow_event": "lorem ipsum dolor",
+     "claude_default_branch": "main"
+    },
+    "linear": {
+     "linear_api_key_ref": null,
+     "linear_access_token_ref": null,
+     "linear_workspace_name": null,
+     "linear_team_id": null,
+     "linear_webhook_secret_ref": null,
+     "linear_actor_token_ref": null
+    }
+   },
+   "sourceByField": {
+    "sentry_org_slug": "project",
+    "sentry_auth_token_ref": "project",
+    "langfuse_host": "project",
+    "langfuse_public_key_ref": "project",
+    "langfuse_secret_key_ref": "project",
+    "github_repo_url": "project",
+    "github_installation_token_ref": "project",
+    "cursor_api_key_ref": "project",
+    "cursor_default_model": "project",
+    "claude_api_key_ref": "env",
+    "slack_bot_token_ref": "env",
+    "linear_api_key_ref": null,
+    "linear_access_token_ref": null,
+    "linear_refresh_token_ref": null,
+    "linear_workspace_name": null,
+    "linear_team_id": null,
+    "linear_webhook_secret_ref": null,
+    "linear_actor_token_ref": null
+   },
+   "organizationId": "00000000-0000-4000-8000-000000000002",
+   "canManage": true
+  }
+ },
+ "GET /v1/sdk/latest-version": {
+  "ok": true,
+  "data": {
+   "package": "@mushi-mushi/web",
+   "latest": "1.41.0",
+   "deprecated": false,
+   "deprecationMessage": null,
+   "k40": "2026-11-30T15:36:00.000Z"
+  }
+ },
+ "GET /v1/admin/settings": {
+  "ok": true,
+  "data": {
+   "project_id": "00000000-0000-4000-8000-000000000003",
+   "stage1_model": "lorem ipsum dolor sit amet",
+   "provider": "anthropic",
+   "slack_webhook_url": null,
+   "slack_webhook_url_set": false,
+   "dedup_threshold": 0.82,
+   "k41": 90,
+   "k42": false,
+   "created_at": "2026-11-30T15:37:00.000Z",
+   "updated_at": "2026-11-30T15:38:00.000Z",
+   "stage2_model": "lorem ipsum dolor",
+   "stage1_confidence_threshold": 0.85,
+   "embedding_model": "lorem ipsum dolor sit",
+   "sentry_dsn": null,
+   "sentry_webhook_secret": null,
+   "sentry_webhook_secret_set": false,
+   "sentry_consume_user_feedback": true,
+   "judge_model": "lorem ipsum dolor",
+   "k43": true,
+   "k44": 50,
+   "k45": 10,
+   "discord_webhook_url": null,
+   "k46": false,
+   "reporter_notifications_enabled": true,
+   "k47": true,
+   "codebase_index_enabled": true,
+   "k48": null,
+   "k49": 180,
+   "autofix_agent": "cursor_cloud",
+   "k50": 200,
+   "k51": "component",
+   "autofix_enabled": true,
+   "github_repo_url": "https://example.test/page-135",
+   "github_deploy_key": null,
+   "k52": false,
+   "k53": 365,
+   "k54": false,
+   "k55": null,
+   "fine_tuned_stage1_model": null,
+   "k56": null,
+   "k57": "lorem ipsum",
+   "k58": true,
+   "k59": "lorem",
+   "k60": 1,
+   "k61": "UTC",
+   "k62": false,
+   "k63": 20,
+   "k64": "openai",
+   "k65": null,
+   "k66": "lorem ipsum",
+   "k67": "lorem ipsum dolor sit",
+   "k68": [],
+   "k69": 30,
+   "k70": null,
+   "k71": false,
+   "byok_anthropic_key_ref": null,
+   "k72": false,
+   "k73": null,
+   "k74": false,
+   "k75": null,
+   "k76": null,
+   "k77": null,
+   "k78": null,
+   "benchmarking_optin": false,
+   "benchmarking_optin_at": null,
+   "k79": null,
+   "k80": "sql_only",
+   "byok_openai_base_url": null,
+   "byok_openai_test_status": null,
+   "k81": null,
+   "k82": null,
+   "k83": null,
+   "github_webhook_secret": null,
+   "k84": false,
+   "sentry_org_slug": "example-org",
+   "sentry_project_slug": "app-20",
+   "sentry_auth_token_ref": "lorem ipsum",
+   "k85": true,
+   "k37": false,
+   "langfuse_host": "https://example.test/page-136",
+   "langfuse_public_key_ref": "lorem ipsum",
+   "k86": true,
+   "langfuse_secret_key_ref": "lorem ipsum",
+   "k87": true,
+   "github_installation_token_ref": "lorem ipsum",
+   "k88": true,
+   "k39": "main",
+   "k89": null,
+   "k90": false,
+   "k91": null,
+   "k92": null,
+   "k93": false,
+   "k94": null,
+   "k95": null,
+   "k96": null,
+   "k97": null,
+   "firecrawl_allowed_domains": [],
+   "firecrawl_max_pages_per_call": 5,
+   "sdk_config_enabled": true,
+   "sdk_widget_position": "bottom-right",
+   "sdk_widget_theme": "auto",
+   "sdk_widget_trigger_text": "lorem",
+   "sdk_capture_console": true,
+   "sdk_capture_network": true,
+   "sdk_capture_performance": false,
+   "sdk_capture_screenshot": "on-report",
+   "sdk_capture_element_selector": false,
+   "sdk_native_trigger_mode": "both",
+   "sdk_min_description_length": 20,
+   "sdk_config_updated_at": "2026-11-30T15:39:00.000Z",
+   "k98": false,
+   "synthetic_monitor_enabled": false,
+   "synthetic_monitor_cadence_minutes": 15,
+   "synthetic_monitor_target_url": null,
+   "crawler_base_url": "https://example.test/page-137",
+   "k99": null,
+   "k100": false,
+   "k101": "lorem ipsum dolor",
+   "k102": false,
+   "k103": null,
+   "k104": null,
+   "k105": null,
+   "k106": null,
+   "cursor_api_key_ref": "lorem ipsum",
+   "k107": true,
+   "k108": null,
+   "cursor_default_model": "lorem ipsum dolor sit amet consectetur adipiscing",
+   "cursor_auto_create_pr": true,
+   "k109": 1,
+   "monthly_llm_budget_usd": null,
+   "k110": "all",
+   "supabase_project_ref": "lorem ipsum dolor sit",
+   "claude_api_key_ref": null,
+   "k111": false,
+   "claude_default_model": "lorem ipsum dolor",
+   "claude_workflow_event": "lorem ipsum dolor",
+   "claude_default_branch": "main",
+   "k112": true,
+   "k113": null,
+   "k114": false,
+   "require_byok": false,
+   "k115": null,
+   "k116": "00000000-0000-4000-8000-000000000225",
+   "marketplace_monthly_budget_usd": 0,
+   "marketplace_max_testers": 100,
+   "synthetic_monitor_allow_mutations": false,
+   "k117": null,
+   "k118": null,
+   "k119": null,
+   "k120": null,
+   "k121": null,
+   "k122": 0,
+   "sdk_widget_launcher": "banner",
+   "sdk_banner_variant": "brand",
+   "sdk_banner_position": "top",
+   "sdk_banner_bug_cta": null,
+   "sdk_banner_feature_cta": true,
+   "slack_channel_id": null,
+   "slack_team_id": null,
+   "k123": null,
+   "k124": null,
+   "k125": false,
+   "crawl_max_pages_per_day": 150,
+   "crawl_max_runs_per_day": 8,
+   "tdd_max_gens_per_day": 20,
+   "sdk_banner_message": null,
+   "sdk_banner_label": null,
+   "slack_bot_token_ref": null,
+   "slack_bot_token_ref_set": false,
+   "k126": null,
+   "notification_prefs": {
+    "fix.pr_opened": true,
+    "fix.dispatched": true,
+    "qa_story.failed": true,
+    "report.classified": true,
+    "qa_story.recovered": true,
+    "intelligence.report": true,
+    "report_severity_min": "low"
+   },
+   "k127": null,
+   "k128": null,
+   "k129": null,
+   "fix_branch_template": null,
+   "k130": false,
+   "autofix_max_spend_usd": 8,
+   "autofix_max_dispatches_per_day": 100,
+   "autofix_approval_cost_threshold_usd": null,
+   "k131": null,
+   "k132": null,
+   "k133": "en",
+   "assistant_identity_secret_ref": null,
+   "k134": false,
+   "assistant_enabled": false,
+   "assistant_label": null,
+   "assistant_greeting": null,
+   "assistant_suggestions": null,
+   "k135": null,
+   "sdk_screenshot_sensitive_hint": null,
+   "k136": null,
+   "k137": null,
+   "k138": "2026-11-30T15:40:00.000Z",
+   "alert_email": null,
+   "k139": "2026-11-30T15:41:00.000Z",
+   "teams_webhook_url": null,
+   "k140": false,
+   "k141": null,
+   "linear_api_key_ref": null,
+   "k142": false,
+   "linear_access_token_ref": null,
+   "k143": false,
+   "linear_refresh_token_ref": null,
+   "k144": false,
+   "linear_workspace_name": null,
+   "linear_team_id": null,
+   "linear_webhook_secret_ref": null,
+   "k145": false,
+   "linear_actor_token_ref": null,
+   "k146": false,
+   "k147": null,
+   "k148": false,
+   "voice_intake_enabled": true,
+   "voice_audio_retention_days": 0,
+   "voice_languages": [
+    "en",
+    "ja"
+   ],
+   "telegram_bot_token_ref": null,
+   "k149": false,
+   "github_user_token_ref": null,
+   "k150": false,
+   "product_events_enabled": true,
+   "k151": 730,
+   "widget_brand_footer": null,
+   "reporter_updates_mode": "auto",
+   "reporter_templates": {},
+   "reporter_email_enabled": false,
+   "reporter_push_enabled": false,
+   "sentry_extra_project_slugs": [
+    "lorem ipsum dolor"
+   ],
+   "k152": 40,
+   "k153": false,
+   "k154": false,
+   "auto_release_enabled": false,
+   "store_review_intake_enabled": false,
+   "store_review_max_rating": 2,
+   "store_review_last_pulled_at": null,
+   "store_review_last_status": null,
+   "store_review_last_error": null,
+   "sdk_widget_attach_selector": null,
+   "k155": 30,
+   "llm_budget_alert_state": null,
+   "sentry_auto_import": true,
+   "k38": "2026-11-30T15:42:00.000Z",
+   "k156": null,
+   "known_issues_search_enabled": true,
+   "agent_pr_review_enabled": true,
+   "spend_down_stop_loss_reset_at": null,
+   "verified_auto_merge": false,
+   "verified_auto_merge_daily_limit": 5,
+   "verify_runs_on": [
+    "ubuntu-latest"
+   ],
+   "verify_test_command": null,
+   "verify_max_files": 3,
+   "verify_max_lines": 150,
+   "verify_protected_globs": [],
+   "verify_second_judge": "auto",
+   "verify_second_judge_model": null,
+   "auto_revert": "pr",
+   "agent_pr_review_model": null,
+   "vuln_reports_daily_limit": 10,
+   "release_mode": "train",
+   "train_interval_minutes": 1440,
+   "train_max_members": 15,
+   "k157": null,
+   "auto_decide_enabled": false,
+   "journey_recording_until": null,
+   "journey_recording_sample": 1,
+   "k158": null,
+   "k159": 25,
+   "ux_scorecard_viewport": "1440x900",
+   "sdk_widget_accent": null,
+   "k160": 24,
+   "ux_baseline_auto_pin": false,
+   "security_reports_daily_limit": 10,
+   "release_kit_clips_enabled": false,
+   "release_kit_clip_max_seconds": 30,
+   "release_kit_clip_max_mb": 25,
+   "k161": "off",
+   "fresh_eyes_account_hook_url": null,
+   "fresh_eyes_account_hook_secret_id": null,
+   "autofix_max_open_prs": 5,
+   "autofix_mode": "on_request",
+   "k162": true,
+   "k163": true,
+   "k164": null,
+   "k165": true,
+   "k166": [],
+   "k167": null,
+   "k168": null,
+   "k169": null,
+   "k170": [],
+   "merge_without_ci": false,
+   "k171": 24,
+   "k172": 5,
+   "k173": 9,
+   "k174": 1,
+   "k175": 2,
+   "k176": 8,
+   "monthly_llm_alert_usd": 3,
+   "behaviour_drift_alert_state": {
+    "sent": {},
+    "checked_day": "2026-11-30"
+   },
+   "openrouter_privacy": "off",
+   "firecrawl_zdr": false,
+   "k177": "lorem ipsum",
+   "k178": true,
+   "k179": false,
+   "quality_gate_mode": "block",
+   "k180": [
+    "lorem ipsum dolor",
+    "lorem ipsum dolor",
+    "lorem ipsum",
+    "lorem"
+   ],
+   "k181": 2,
+   "k182": false,
+   "k183": [],
+   "k184": null,
+   "k185": false,
+   "k186": null,
+   "k187": null,
+   "screens_serve_command": null,
+   "screens_signin_grant_until": null,
+   "screens_signin_grant_by": null,
+   "k188": null,
+   "k189": null,
+   "pr_check_mode": "warn",
+   "k190": 0,
+   "release_ring": 0,
+   "ai_task_policies": {}
+  }
+ },
+ "GET /v1/admin/projects/:project/preflight": {
+  "ok": true,
+  "data": {
+   "ready": true,
+   "checks": [
+    {
+     "key": "github",
+     "ready": true,
+     "label": "Example 376",
+     "hint": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor",
+     "fixHref": "https://example.test/page-138"
+    },
+    {
+     "key": "codebase",
+     "ready": true,
+     "label": "Example 377",
+     "hint": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+     "fixHref": "https://example.test/page-139"
+    },
+    {
+     "key": "agent",
+     "ready": true,
+     "label": "Example 378",
+     "hint": "lorem ipsum dolor sit amet consectetur",
+     "fixHref": "https://example.test/page-140"
+    },
+    {
+     "key": "autofix",
+     "ready": true,
+     "label": "Example 379",
+     "hint": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+     "fixHref": "https://example.test/page-141"
+    }
+   ],
+   "repoUrl": "https://example.test/page-142",
+   "baseBranch": "master"
+  }
+ },
+ "GET /v1/admin/workspace/projects": {
+  "ok": true,
+  "data": {
+   "teams": [
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "name": "Example 380",
+     "role": "owner",
+     "isPersonal": true
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "name": "Mushi Mushi",
+     "role": "owner",
+     "isPersonal": false
+    }
+   ],
+   "projects": [
+    {
+     "id": "00000000-0000-4000-8000-000000000007",
+     "name": "Example 381",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Example 382",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "name": "Example 383",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000010",
+     "name": "Example 384",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000009",
+     "name": "Example 385",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000003",
+     "name": "mushi-mushi",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000004",
+     "name": "Example 386",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000006",
+     "name": "Example 387",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000008",
+     "name": "Example 388",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000005",
+     "name": "Example 389",
+     "organizationId": "00000000-0000-4000-8000-000000000002"
+    }
+   ]
+  }
+ }
+}

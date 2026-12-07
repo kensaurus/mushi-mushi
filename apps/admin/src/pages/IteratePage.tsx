@@ -35,6 +35,7 @@ import {
   type IterateStats,
   type IterateTabId,
 } from '../components/iterate/IterateStatsTypes'
+import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../lib/useFocusRefresh'
 
 const TABS: Array<{ id: IterateTabId; label: string; description: string }> = [
   {
@@ -136,7 +137,10 @@ export function IteratePage() {
   useEffect(() => {
     const hasActive = stats.running + stats.queued > 0 || activeRuns.length > 0
     if (hasActive && !pollRef.current) {
-      pollRef.current = setInterval(reloadAll, 4000)
+      // Realtime above already reloads on every run change; this is the backstop (MB-089).
+      pollRef.current = setInterval(() => {
+        if (tabVisible()) reloadAll()
+      }, MIN_BACKGROUND_REFRESH_MS)
     } else if (!hasActive && pollRef.current) {
       clearInterval(pollRef.current)
       pollRef.current = null

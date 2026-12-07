@@ -22,8 +22,8 @@ vi.mock('../../lib/supabase', () => ({ apiFetch: state.apiFetch, apiFetchMutate:
 
 import { CiCostFixButton } from './CiCostFixButton'
 
-/** CiCostFixButton reads a job in flight again every 3 s. */
-const COST_FIX_POLL_MS = 3_000
+/** CiCostFixButton reads a job in flight again every 10 s (LIVE_RUN_POLL_MS, MB-089). */
+const COST_FIX_POLL_MS = 10_000
 import { CiAdviceList } from './CiSections'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

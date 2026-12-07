@@ -133,12 +133,15 @@ describe('AiScanSection, Worth a look', () => {
 
   it('Meant to be this way? keeps the key with its reason and files nothing', async () => {
     await render(response())
-    const box = host.querySelector('[data-testid="ai-scan-worth-accept"] input') as HTMLInputElement
+    // The reason is asked in a dialog, opened from the row (console IA r13: no form in the view).
+    expect(host.querySelector('[data-testid="ai-scan-worth-accept"] input')).toBeNull()
+    await act(async () => (host.querySelector('[data-testid="ai-scan-worth-accept"] button') as HTMLButtonElement).click())
+    const box = document.body.querySelector('[role="dialog"] input') as HTMLInputElement
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Read-only and scoped to one project')
       box.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    const accept = [...host.querySelectorAll('[data-testid="ai-scan-worth-accept"] button')].find((b) => b.textContent?.trim() === 'Accept for this app')!
+    const accept = [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.trim() === 'Accept for this app')!
     await act(async () => (accept as HTMLButtonElement).click())
     expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/settings'])
     expect(JSON.parse(state.mutations[0]!.body!).overrides.accepted).toContainEqual({ key: 'k2', reason: 'Read-only and scoped to one project', at: expect.any(String) })
@@ -167,8 +170,14 @@ describe('AiScanSection', () => {
 
   it('"Meant to be this way?" suggests a reason that fits the kind of finding', async () => {
     await render(response({ findings: [finding(), finding({ reportId: 'r7', key: 'ai_probe:probe_markup:api.example.com', title: 'Your model writes an image link a message asked for', scanner: 'endpoint_probes', file: null, line: null })] }))
-    const boxes = [...host.querySelectorAll('[data-testid="ai-scan-accept"] input')].map((i) => (i as HTMLInputElement).placeholder)
-    expect(boxes).toEqual(['Our own package, released with this repo', 'Our app shows replies as plain text'])
+    const placeholders: string[] = []
+    for (const open of host.querySelectorAll('[data-testid="ai-scan-accept"] button')) {
+      await act(async () => (open as HTMLButtonElement).click())
+      placeholders.push((document.body.querySelector('[role="dialog"] input') as HTMLInputElement).placeholder)
+      const cancel = [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.trim() === 'Cancel')!
+      await act(async () => (cancel as HTMLButtonElement).click())
+    }
+    expect(placeholders).toEqual(['Our own package, released with this repo', 'Our app shows replies as plain text'])
   })
 
   it('a closed finding a person accepted shows why and when, and Reopen takes it off the list and reopens the report', async () => {

@@ -55,6 +55,7 @@ import { offerProjectCreate } from '../lib/orgPermissions'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import type { OrganizationSummary } from './OrgSwitcher'
 import { HeaderContextChip, HeaderContextChipLink, HeaderContextChipSkeleton } from './ui/chrome'
+import { asUserRetry } from '../lib/userRetry'
 import {
   ALL_APPS_VALUE,
   OPEN_PROJECT_SWITCHER_EVENT,
@@ -428,7 +429,7 @@ export function ProjectSwitcher() {
         <HeaderContextChip
           label="Loading apps"
           trailing={<span className="text-fg-faint">Retrying…</span>}
-          onClick={() => setup.reload()}
+          onClick={() => asUserRetry(setup.reload)}
           title="Your apps are taking long to load. Mushi is trying again; click to try now."
         />
       )
@@ -438,7 +439,7 @@ export function ProjectSwitcher() {
         <HeaderContextChip
           label="Apps unavailable"
           trailing={<span className="text-fg-faint">Retry</span>}
-          onClick={() => setup.reload()}
+          onClick={() => asUserRetry(setup.reload)}
           title={`Could not load your apps: ${setup.error}. Click to retry.`}
         />
       )
@@ -457,7 +458,7 @@ export function ProjectSwitcher() {
           data-testid="project-switcher-chip"
           aria-label="App: All apps — switch app"
           title="All apps. The app list is still loading. Click to try again."
-          onClick={() => setup.reload()}
+          onClick={() => asUserRetry(setup.reload)}
           label={
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <AllAppsGlyph size={14} />
@@ -482,7 +483,7 @@ export function ProjectSwitcher() {
               ? `This page shows one app at a time: ${pendingName}. All apps stays on elsewhere. The app list is still loading.`
               : `App: ${pendingName}. The app list is still loading.`
           }
-          onClick={() => setup.reload()}
+          onClick={() => asUserRetry(setup.reload)}
           label={
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <span className="truncate">{pendingName}</span>

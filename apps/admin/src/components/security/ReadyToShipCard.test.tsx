@@ -6,6 +6,7 @@
  * Not checked / Running), one reason and one link named for where it goes.
  * No "Next:" line repeating a row, no grouped "did not run" line, and the
  * whole card passes the comprehension check (lib/comprehension.ts).
+ * r13 (one job per view): the card is the page's navigation, so every row links.
  */
 
 import { act, createElement } from 'react'
@@ -35,7 +36,7 @@ afterEach(() => {
 const render = async (v: ShipVerdict, details?: Parameters<typeof ReadyToShipCard>[0]['details']) => {
   await act(async () => root.render(createElement(MemoryRouter, null, createElement(ReadyToShipCard, { verdict: v, details }))))
 }
-const word = (id: string) => host.querySelector(`[data-testid="ready-row-${id}"] [data-status-word]`)?.textContent
+const word = (id: string) => host.querySelector(`[data-testid="ready-to-ship-row-${id}"] [data-status-word]`)?.textContent
 
 /** The 2026-12-05 the-wanting-mind card, as the page builds it. */
 const liveWalkRows = [
@@ -52,7 +53,7 @@ describe('ReadyToShipCard', () => {
       supabase: <span>5 open findings. None was tested live: Mushi has no public key for this project.</span>,
       ai_scan: <span>Nothing found in the checks that ran.</span>,
     })
-    expect(host.querySelector('[data-testid="ready-to-ship"]')!.textContent).toBe('Not proven ready: 1 needs you, 3 not checked, 1 OK.')
+    expect(host.querySelector('[data-testid="ready-to-ship-headline"]')!.textContent).toBe('Not proven ready: 1 needs you, 3 not checked, 1 OK.')
     // No "Next:" line and no grouped line: every check is one row.
     expect(host.querySelector('[data-testid="ready-next"]')).toBeNull()
     expect(host.querySelector('[data-testid="ready-not-checked"]')).toBeNull()
@@ -62,32 +63,35 @@ describe('ReadyToShipCard', () => {
     expect(comprehensionProblems(host)).toEqual([])
   })
 
-  it('names each link for where it goes, and links nowhere for an OK row or this page', async () => {
+  it('is the navigation: every row links, its own checks to their view and the rest to their page (r13)', async () => {
     await render(verdict(liveWalkRows))
-    const link = (id: string) => host.querySelector(`[data-testid="ready-row-${id}"] a`)
-    expect(link('proof')!.textContent).toBe('Set it up')
-    expect(link('proof')!.getAttribute('href')).toBe('/releases')
-    expect(link('probes')!.textContent).toBe('Open probes')
-    expect(link('probes')!.getAttribute('href')).toBe('#endpoint-probes')
-    expect(link('supabase')).toBeNull()
-    expect(link('quality')).toBeNull()
+    const link = (id: string) => host.querySelector(`[data-testid="ready-to-ship-row-${id}"] a`)
+    expect(['supabase', 'ai_scan', 'probes', 'proof', 'quality'].map((id) => link(id)?.getAttribute('href'))).toEqual([
+      '/security?view=findings',
+      '/security?view=ai',
+      '/security?view=probes',
+      '/releases',
+      '/fixes',
+    ])
+    expect(link('proof')!.textContent).toBe('Set it up →')
+    expect(link('quality')!.textContent).toBe('Open Fixes →')
     expect(host.textContent).not.toContain('Go there')
   })
 
-  it('a check running now says Running, with no link', async () => {
+  it('a check running now says Running, and still links to where it runs; one not connected links to Connect', async () => {
     await render(verdict([
       row({ id: 'supabase', label: 'Supabase data', state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.', href: '/connect' }),
       row({ id: 'proof', label: 'Security proof in CI', state: 'not_checked', href: '/releases' }),
     ]))
     expect(word('supabase')).toBe('Running')
-    expect(host.querySelector('[data-testid="ready-row-supabase"] a')).toBeNull()
+    expect(host.querySelector('[data-testid="ready-to-ship-row-supabase"] a')!.textContent).toBe('Connect Supabase →')
     expect(word('proof')).toBe('Not checked')
   })
 
   it('a check that blocks is a red Needs you', async () => {
     await render(verdict([row({ id: 'supabase', label: 'Supabase data', state: 'blocks', detail: '2 critical or high findings open.' })], 'Not ready to ship: 1 needs you.'))
     expect(word('supabase')).toBe('Needs you')
-    expect(host.querySelector('[data-testid="ready-row-supabase"] [data-status-word="blocks"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="ready-to-ship-row-supabase"] [data-status-word="blocks"]')).not.toBeNull()
     expect(comprehensionProblems(host)).toEqual([])
   })
 

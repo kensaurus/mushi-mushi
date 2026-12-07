@@ -141,6 +141,16 @@ describe('guardsItem: Mushi check on a guard', () => {
     const scan = scanGuards([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["// test.skip('pays')"]) }], guards, { agentPr: true })
     expect(scan.hits).toEqual([])
   })
+
+  it('a skip or an assertion inside a fixture string is text, not code (pipeline-rethink, r13)', () => {
+    const fixture = [
+      `  const src = "test.skip('pays', () => {})"`,
+      `  const line = 'expect(total).toBe(2)'`,
+    ]
+    expect(scanGuards([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], fixture) }], guards, { agentPr: true }).hits).toEqual([])
+    // A real skip still counts.
+    expect(scanGuards([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], ["test.skip('pays', async () => {"]) }], guards, { agentPr: true }).hits[0]).toMatchObject({ kind: 'skipped' })
+  })
 })
 
 describe('guardChangesOnMerge', () => {

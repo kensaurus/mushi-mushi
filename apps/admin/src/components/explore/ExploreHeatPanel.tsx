@@ -78,7 +78,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
     let cancelled = false
     setLoading(true)
     setError(null)
-    void apiFetch<CodebaseHeatResponse>(`/v1/admin/projects/${projectId}/codebase/heat`, { cache: 'no-store' }).then((res) => {
+    void apiFetch<CodebaseHeatResponse>(`/v1/admin/projects/${projectId}/codebase/heat`, { cache: 'no-store', ...(reloadKey > 0 ? { userRetry: true } : {}) }).then((res) => {
       if (cancelled) return
       setLoading(false)
       if (res.ok && res.data) setHeat(res.data)

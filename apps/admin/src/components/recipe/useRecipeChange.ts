@@ -36,6 +36,8 @@ import type {
   RecipeChangeJobStatus,
   RecipeChangeStreamStatus,
 } from '../../lib/recipeTypes'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { clearVisibleTimeout, visibleTimeout, type VisibleTimeout } from '../../lib/visibleTimeout'
 
 type Phase = 'idle' | 'previewing' | 'previewed' | 'submitting' | 'following' | 'done' | 'error'
 
@@ -59,7 +61,7 @@ export interface RecipeChangeState {
 
 const IDLE: RecipeChangeState = { phase: 'idle', preview: null, job: null, error: null, note: null }
 const TERMINAL: readonly RecipeChangeJobStatus[] = ['pr_opened', 'failed', 'rejected']
-const POLL_MS = 2_000
+const POLL_MS = LIVE_RUN_POLL_MS
 const POLL_MAX_MS = 10 * 60_000
 /**
  * Consecutive transient poll failures (network, 5xx) tolerated before the error is shown.
@@ -104,13 +106,13 @@ export function useRecipeChange(projectId: string, element: RecipeChangeElement,
   const inFlight = useRef(false)
   const generation = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
-  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pollTimer = useRef<VisibleTimeout | null>(null)
   const base = `/v1/admin/projects/${projectId}/recipe/changes`
 
   const stopFollowing = useCallback(() => {
     abortRef.current?.abort()
     abortRef.current = null
-    if (pollTimer.current) clearTimeout(pollTimer.current)
+    clearVisibleTimeout(pollTimer.current)
     pollTimer.current = null
   }, [])
 
@@ -161,7 +163,7 @@ export function useRecipeChange(projectId: string, element: RecipeChangeElement,
             return
           }
         }
-        pollTimer.current = setTimeout(() => void tick(), pollMs)
+        pollTimer.current = visibleTimeout(() => void tick(), pollMs)
       }
       void tick()
     },

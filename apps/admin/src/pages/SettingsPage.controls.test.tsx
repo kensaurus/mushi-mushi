@@ -83,9 +83,12 @@ const ESTABLISHED: Fixture = {
 // team that requires two-step sign-in links here to set it up.
 // +1 control (2026-12-05, Screens check "Disconnected Slack setup has no direct route"): "Connect
 // Slack" in the Bug alerts row's empty action slot, only while Slack is not connected (words kept).
+// +1 control (2026-12-07, console IA r13 "one job per view"): the Security tab. Security's setup
+// (probe endpoint, live-test logins) moved here from the Security status page, which dropped its
+// 24 form controls (check:status-forms).
 const BUDGET = {
-  fresh: { controls: 36, words: 394 },
-  established: { controls: 36 },
+  fresh: { controls: 37, words: 394 },
+  established: { controls: 37 },
 }
 
 const state = vi.hoisted(() => ({ fx: null as unknown as Fixture }))

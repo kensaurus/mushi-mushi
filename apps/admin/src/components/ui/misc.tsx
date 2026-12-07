@@ -9,6 +9,7 @@ import { shouldTooltipNowrap, tooltipLayoutClasses } from './tooltip-layout';
 import { TOOLTIP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces';
 import { CHIP_TONE, GLYPH_TONE } from '../../lib/chipTone'
 import { InsideCardContext } from '../../lib/insideCard'
+import { asUserRetry } from '../../lib/userRetry'
 
 
 /* ── FilterChip ─────────────────────────────────────────────────────────── */
@@ -711,7 +712,7 @@ export function ErrorAlert({
           {(onRetry || (actions && actions.length > 0)) && (
             <div className="mt-2 flex flex-wrap gap-2">
               {onRetry && (
-                <Btn variant="ghost" size="sm" onClick={onRetry}>Retry</Btn>
+                <Btn variant="ghost" size="sm" onClick={() => asUserRetry(onRetry)}>Retry</Btn>
               )}
               {actions?.map((a, i) => (
                 <Btn

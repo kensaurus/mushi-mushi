@@ -24,8 +24,9 @@ import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, percent, type JourneyDays, type JourneysData } from '../lib/journeys'
 import { VISIT_NAMES } from '../lib/numberNames'
+import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
-const SCAN_POLL_MS = 4_000
+const SCAN_POLL_MS = LIVE_RUN_POLL_MS
 const SCORE_ACCENT = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', off: 'text-fg-secondary' } as const
 /** Keep checking a scan this long after starting it, even if a refresh fails. */
 const SCAN_WATCH_MS = 25 * 60_000
@@ -80,7 +81,9 @@ function JourneysBody({ projectId }: { projectId: string }) {
   // While a scan runs, refresh until it lands.
   useEffect(() => {
     if (!scanRunning && !watching) return
-    const t = setInterval(reload, SCAN_POLL_MS)
+    const t = setInterval(() => {
+      if (tabVisible()) reload()
+    }, SCAN_POLL_MS)
     return () => clearInterval(t)
   }, [scanRunning, watching, reload])
 

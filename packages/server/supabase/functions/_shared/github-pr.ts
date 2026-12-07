@@ -585,11 +585,15 @@ export async function createBranchWithSingleCommit(
  *
  *   - The branch does not exist: it is created at that commit (parent
  *     `baseSha`).
- *   - It exists: the commit gets two parents, the branch's current head and
- *     `baseSha`, and the branch moves forward to it. Its tree is built from
- *     `baseSha`, so the pull request then shows exactly this fix against the
- *     base: files only an earlier attempt changed go back to the base, and
- *     the earlier commits stay in the history.
+ *   - It exists and `continues`: `baseSha` is the open pull request's head
+ *     (readOpenPullHead), so the commit goes on top and keeps everything the
+ *     pull request already holds. A branch that moved or went since then is
+ *     refused, never overwritten.
+ *   - It exists and nothing is open on it (a closed attempt): the commit gets
+ *     two parents, the branch's head and `baseSha`, with `baseSha`'s files,
+ *     so the new pull request shows exactly this fix. With a pull request
+ *     still open on it this is refused: it would put files only that pull
+ *     request changed back to the base (MB-007).
  *
  * Returns the new commit SHA. Throws when GitHub refuses (for example the
  * branch moved in between, which is not a fast-forward).
@@ -602,6 +606,8 @@ export async function commitFixToBranch(opts: {
   baseSha: string
   message: string
   files: FileChange[]
+  /** `baseSha` is the head of the open pull request this fix continues. */
+  continues?: boolean
 }): Promise<{ commitSha: string; created: boolean }> {
   const { token, owner, repo, branch, baseSha, message, files } = opts
   const headers = ghHeaders(token)
@@ -611,6 +617,14 @@ export async function commitFixToBranch(opts: {
     | { object?: { sha?: string } }
     | null
   const head = typeof ref?.object?.sha === 'string' ? ref.object.sha : null
+  if (opts.continues && !head) throw new Error(`The pull request's branch ${branch} is gone, or GitHub did not show it. Nothing was pushed.`)
+  if (opts.continues && head !== baseSha) {
+    throw new Error(`The pull request's branch ${branch} moved while Mushi was writing this fix. Nothing was pushed; try again to build on the new commits.`)
+  }
+  if (head && head !== baseSha) {
+    const open = (await ghFetch(`${api}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`, { headers })) as Array<{ number?: number }>
+    if (open.length > 0) throw new Error(`The branch ${branch} has an open pull request #${open[0]?.number}. Nothing was pushed: starting it again from the base would drop that work.`)
+  }
 
   const baseCommit = (await ghFetch(`${api}/git/commits/${baseSha}`, { headers })) as { tree: { sha: string } }
   const tree = (await ghFetch(`${api}/git/trees`, {
@@ -645,9 +659,31 @@ export async function commitFixToBranch(opts: {
 }
 
 /**
+ * The commit a retry builds on: the head of the bug's pull request while it
+ * is open. Throws when GitHub cannot be read or the head is in a fork, so an
+ * unreadable pull request is never taken for a closed one.
+ */
+export async function readOpenPullHead(
+  token: string,
+  ref: { owner: string; repo: string },
+  number: number,
+): Promise<{ open: true; headSha: string; headRef: string } | { open: false }> {
+  const pr = (await ghFetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${number}`, { headers: ghHeaders(token) })) as {
+    state?: string
+    head?: { sha?: string; ref?: string; repo?: { full_name?: string } | null }
+  }
+  if (pr.state !== 'open') return { open: false }
+  if (pr.head?.repo?.full_name?.toLowerCase() !== `${ref.owner}/${ref.repo}`.toLowerCase()) {
+    throw new Error(`Pull request #${number} comes from a fork, or its branch is gone, so Mushi cannot add to it.`)
+  }
+  if (!pr.head.sha || !pr.head.ref) throw new Error(`GitHub did not return the head of pull request #${number}.`)
+  return { open: true, headSha: pr.head.sha, headRef: pr.head.ref }
+}
+
+/**
  * A retry's commit is on the branch of a PR Mushi already knows by number:
- * when that PR is still open, its title and body now describe this attempt
- * and the labels are added. No `POST /pulls`, so a PR a person's token
+ * when that PR is still open, `append` is added to its description (the
+ * earlier work is still in it) and the labels are added. No `POST /pulls`, so a PR a person's token
  * opened is reused too. `{ open: false }` when GitHub says it is closed (or
  * cannot be read): the caller opens a new PR for the branch instead.
  */
@@ -655,17 +691,17 @@ export async function refreshOpenPullRequest(
   token: string,
   ref: { owner: string; repo: string },
   number: number,
-  update: { title: string; body: string; labels?: string[] },
+  update: { append: string; labels?: string[] },
 ): Promise<{ open: true; url: string; number: number } | { open: false }> {
   const api = `https://api.github.com/repos/${ref.owner}/${ref.repo}`
   const pr = (await ghFetchOptional(`${api}/pulls/${number}`, { headers: ghHeaders(token) })) as
-    | { state?: string; html_url?: string; number?: number }
+    | { state?: string; html_url?: string; number?: number; body?: string | null }
     | null
   if (!pr || pr.state !== 'open' || typeof pr.html_url !== 'string') return { open: false }
   await ghFetchOptional(`${api}/pulls/${number}`, {
     method: 'PATCH',
     headers: ghHeaders(token),
-    body: JSON.stringify({ title: update.title, body: update.body }),
+    body: JSON.stringify({ body: [pr.body?.trimEnd(), update.append].filter(Boolean).join('\n\n') }),
   })
   if (update.labels && update.labels.length > 0) {
     await ghFetchOptional(`${api}/issues/${number}/labels`, {

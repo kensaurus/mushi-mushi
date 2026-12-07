@@ -38,6 +38,22 @@ describe('a Mushi fix pull request', () => {
     expect(testWeakeningHits([changed('src/a.test.ts', ['it.skip("x", () => {})'], ['it("x", () => {})'])]).hits).toEqual([])
   })
 
+  // mushi-mushi #1413: a test of the guards rule carries `test.skip(` and `expect(` as text in a fixture.
+  it('a marker or an assertion written inside a string is text, not a skip or a check', () => {
+    const fixture = changed('packages/server/src/__tests__/bug-guards.test.ts', [], [
+      "    const item = guardsItem([{ filename: 'e2e/checkout.spec.ts', status: 'modified', patch: patchOf([], [\"test.skip('pays', async () => {\"]) }], guards, { agentPr: true })",
+      '    const t = `it.only("x")`',
+      "    const py = '@pytest.mark.skip(reason=\"flaky\")'",
+    ])
+    expect(testWeakeningHits([fixture]).hits).toEqual([])
+    // A fixture that held an expect( string removed is not an assertion removed.
+    const lessFixture = changed('src/a.test.ts', ["    const f = patchOf(['  expect(draft).toBe(\"kept\")'], [])"], ['    const f = patchOf([], [])'])
+    expect(testWeakeningHits([lessFixture]).hits).toEqual([])
+    // A real skip whose title is a string still counts, and so does a real assertion removed.
+    expect(testWeakeningHits([changed('src/a.test.ts', [], ["test.skip('pays', async () => {"])]).hits.map((h) => h.kind)).toEqual(['skip'])
+    expect(testWeakeningHits([changed('src/a.test.ts', ["  expect(draft).toBe('kept')"], [])]).hits.map((h) => h.kind)).toEqual(['assertions'])
+  })
+
   it('deleting a test file holds', () => {
     const item = testWeakeningItem([src, { filename: 'src/cart.test.ts', patch: patchOf(['it("x", () => { expect(1).toBe(1) })'], []), status: 'removed' }], true)
     expect(item.status).toBe('fail')

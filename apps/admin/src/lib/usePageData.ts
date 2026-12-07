@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ZodType } from 'zod'
 import { apiFetch } from './supabase'
+import { inUserRetry } from './userRetry'
 import { peekLastGood } from './lastGoodCache'
 import { useActiveProjectSignal, useProjectDataEpoch } from './activeProject'
 import { useActiveOrgSignal } from './activeOrg'
@@ -178,7 +179,13 @@ export function usePageData<T>(
   // This hook's own read starts in the last second (the limit for reads the page asked for).
   const ownStarts = useRef<number[]>([])
 
-  const reload = useCallback(() => setTick((t) => t + 1), [])
+  // A person pressed Retry: the next read skips the server-failure backoff (userRetry.ts, MB-089).
+  const userAsked = useRef(false)
+
+  const reload = useCallback(() => {
+    if (inUserRetry()) userAsked.current = true
+    setTick((t) => t + 1)
+  }, [])
 
   // We intentionally serialise deps to a string so consumers can pass arrays
   // of primitives without worrying about identity churn.
@@ -189,6 +196,7 @@ export function usePageData<T>(
       // Nothing to load. A request this path set off was aborted when it went
       // null, and its finally skips the reset: Releases' Refresh spun forever
       // after the page switched to the New draft tab mid-load (2026-10-28).
+      userAsked.current = false
       setLoading(false)
       setIsValidating(false)
       return
@@ -240,6 +248,8 @@ export function usePageData<T>(
     setErrorEndpoint(null)
     const key = `${scope}|${path}`
     const run = () => {
+      const userRetry = userAsked.current
+      userAsked.current = false
       const at = Date.now()
       readStarts.set(key, [...(readStarts.get(key) ?? []).filter((t) => at - t < WINDOW_MS), at])
       ownStarts.current = [...ownStarts.current.filter((t) => at - t < WINDOW_MS), at]
@@ -252,6 +262,7 @@ export function usePageData<T>(
           // dedup so concurrent component mounts share one request.
           const res = await apiFetch<T>(path, {
             ...(tick > 0 ? { cache: 'no-store' } : {}),
+            ...(userRetry ? { userRetry } : {}),
             ...(schema ? { schema } : {}),
             ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
             scope,

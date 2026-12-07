@@ -37,6 +37,7 @@ import { FirecrawlPanel } from '../components/settings/FirecrawlPanel';
 import { KnownIssuesSearchCard } from '../components/settings/KnownIssuesSearchCard';
 import { BrowserbasePanel } from '../components/settings/BrowserbasePanel';
 import { VoiceIntakePanel } from '../components/settings/VoiceIntakePanel';
+import { SecuritySettingsPanel } from '../components/settings/SecuritySettingsPanel';
 import { HealthPanel } from '../components/settings/HealthPanel';
 import { DevToolsPanel } from '../components/settings/DevToolsPanel';
 import { LabsPanel } from '../components/settings/LabsPanel';
@@ -383,6 +384,7 @@ function SettingsPageBody({
           </>
         )}
         {active === 'voice' && <VoiceIntakePanel />}
+        {active === 'security' && <SecuritySettingsPanel />}
         {active === 'sdk' && (
           <>
             <div id={SETTINGS_SECTION_IDS.connection} className="scroll-mt-6 space-y-4">
