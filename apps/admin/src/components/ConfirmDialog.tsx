@@ -62,7 +62,9 @@ export function ConfirmDialog({
       {children}
       <div ref={wrapperRef} className="flex justify-end gap-1.5 pt-1">
         {onBack ? (
-          <Btn variant="ghost" className="mr-auto" onClick={onBack} disabled={loading} data-testid="confirm-dialog-back">
+          // A quiet link, left of the buttons (console-design): the red confirm stays on one line at 390.
+          // It needs kind="quiet" once Btn takes a kind (wip/button-kinds-r15).
+          <Btn variant="link" size="sm" className="mr-auto self-center" onClick={onBack} disabled={loading} data-testid="confirm-dialog-back">
             {backLabel}
           </Btn>
         ) : null}
