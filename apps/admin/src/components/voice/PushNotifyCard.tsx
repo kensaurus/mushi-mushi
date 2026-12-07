@@ -112,15 +112,15 @@ export function PushNotifyCard({ compact }: PushNotifyCardProps) {
         {current ? (
           <>
             <InlineProof>Subscribed · {pushServiceLabel(current.host)}</InlineProof>
-            <Btn variant="ghost" size="sm" onClick={() => void test()} loading={busy === 'test'} disabled={busy !== null} title="Send a test notification to every device you subscribed">
+            <Btn kind="send" variant="ghost" size="sm" onClick={() => void test()} loading={busy === 'test'} disabled={busy !== null} title="Send a test notification to every device you subscribed">
               Send test
             </Btn>
-            <Btn variant="cancel" size="sm" onClick={() => void stop()} loading={busy === 'unsubscribe'} disabled={busy !== null} title="Stop pushes on this device">
+            <Btn kind="destructive" glyph="stop" variant="cancel" size="sm" onClick={() => void stop()} loading={busy === 'unsubscribe'} disabled={busy !== null} title="Stop pushes on this device">
               Stop
             </Btn>
           </>
         ) : (
-          <Btn
+          <Btn kind="save"
             variant="primary"
             size="sm"
             onClick={() => void subscribe()}

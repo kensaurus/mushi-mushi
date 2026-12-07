@@ -189,7 +189,7 @@ export function QueryPromptLibrary({
               </span>
             </button>
             <Tooltip content="Run now" side="left">
-              <Btn
+              <Btn kind="run"
                 size="sm"
                 variant="ghost"
                 className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 motion-safe:transition-opacity"

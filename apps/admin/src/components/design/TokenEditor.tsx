@@ -36,7 +36,7 @@ export function TokenEditor({ token, editable, set, queued, onQueue, locked }: T
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Btn
+        <Btn kind="save" glyph="edit"
           size="sm"
           variant="ghost"
           disabled={locked}
@@ -105,7 +105,7 @@ export function TokenEditor({ token, editable, set, queued, onQueue, locked }: T
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Btn
+        <Btn kind="save" glyph="plus"
           size="sm"
           variant="primary"
           type="submit"
@@ -114,7 +114,7 @@ export function TokenEditor({ token, editable, set, queued, onQueue, locked }: T
         >
           {queued ? 'Update queued edit' : 'Add to queue'}
         </Btn>
-        <Btn size="sm" variant="ghost" type="button" onClick={() => setOpen(false)}>
+        <Btn kind="quiet" size="sm" variant="ghost" type="button" onClick={() => setOpen(false)}>
           Cancel
         </Btn>
       </div>

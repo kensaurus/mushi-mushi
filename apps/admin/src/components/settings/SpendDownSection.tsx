@@ -161,7 +161,7 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                   <span>{p.text}</span>
                   <span className="text-fg-muted">· probing 1/day{p.canResume ? ' ·' : ''}</span>
                   {p.canResume && (
-                    <Btn
+                    <Btn kind="save"
                       size="sm"
                       variant="ghost"
                       type="button"
@@ -205,7 +205,7 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                 </p>
               )}
               {!readOnly && !open && (
-                <Btn
+                <Btn kind="save" glyph="edit"
                   size="sm"
                   variant="ghost"
                   type="button"
@@ -267,10 +267,10 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                     onChange={(v) => setDraft({ ...draft, enabled: v })}
                   />
                   <div className="flex flex-wrap items-center gap-2">
-                    <Btn type="submit" size="sm" loading={saving}>
+                    <Btn kind="save" type="submit" size="sm" loading={saving}>
                       Save
                     </Btn>
-                    <Btn type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                    <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
                       Cancel
                     </Btn>
                   </div>

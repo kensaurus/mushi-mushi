@@ -137,7 +137,7 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
 export function RowAction({ row }: { row: FixOnceRow }) {
   if (row.to && row.action) {
     return (
-      <Btn size="sm" variant="ghost" className="whitespace-nowrap" to={row.to}>
+      <Btn kind="open" size="sm" variant="ghost" className="whitespace-nowrap" to={row.to}>
         {row.action}
       </Btn>
     )

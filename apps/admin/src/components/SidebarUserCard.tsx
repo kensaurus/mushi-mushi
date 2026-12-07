@@ -272,7 +272,7 @@ export function SignOutAllDialog({
     }
   }
   return (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="destructive"
       title="Sign out of mushi mushi?"
       body="This signs out of every account on this device and returns you to the sign-in screen. Any unsaved drafts on this tab will be discarded."
       confirmLabel="Sign out of all"

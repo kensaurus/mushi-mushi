@@ -62,7 +62,7 @@ export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) 
         {fileName ? 'Choose another file' : 'Choose inventory.yaml'}
       </label>
       <span className="min-w-0 text-2xs text-fg-muted wrap-break-word" data-testid="inventory-yaml-file">{fileName ?? 'No file picked yet.'}</span>
-      <Btn
+      <Btn kind="open" glyph="none"
         size="sm"
         variant="ghost"
         type="button"

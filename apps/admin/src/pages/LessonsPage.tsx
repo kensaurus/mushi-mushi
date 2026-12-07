@@ -454,7 +454,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
             )}
             <div className="pt-2 flex gap-2">
               {!selectedLesson.retired_at && !selectedLesson.approved_at ? (
-                <Btn
+                <Btn kind="save"
                   size="sm"
                   disabled={!canApproveLessons || approving === selectedLesson.id}
                   title={canApproveLessons ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
@@ -466,7 +466,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
                   Approve lesson
                 </Btn>
               ) : null}
-              <Btn
+              <Btn kind="destructive"
                 size="sm"
                 variant={selectedLesson.retired_at ? 'ghost' : 'danger'}
                 disabled={!canEditProject}
@@ -490,7 +490,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
       {confirmRemove && (() => {
         const verb = lessonRemoveVerb(confirmRemove) === 'Reject' ? 'Reject' : 'Retire'
         return (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="destructive"
             title={`${verb} this lesson?`}
             body={
               verb === 'Reject'
@@ -608,7 +608,7 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
           </p>
         </div>
         {canPromote(cluster) && (
-          <Btn
+          <Btn kind="save"
             size="sm"
             variant={cluster.id === firstReady?.id ? 'primary' : 'ghost'}
             loading={promoting === cluster.id}
@@ -749,7 +749,7 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
           />
         </div>
         {/* Nothing to match against with no lessons: off, with the reason beside it (2026-11-19). */}
-        <Btn loading={loading} onClick={handleQuery} disabled={lessonCount === 0} aria-describedby={lessonCount === 0 ? 'lessons-query-blocked' : undefined}>
+        <Btn kind="run" loading={loading} onClick={handleQuery} disabled={lessonCount === 0} aria-describedby={lessonCount === 0 ? 'lessons-query-blocked' : undefined}>
           Query lessons
         </Btn>
         {lessonCount === 0 && (

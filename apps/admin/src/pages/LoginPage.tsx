@@ -309,7 +309,7 @@ export function LoginPage() {
             </p>
             <p className="text-2xs text-fg-faint text-center">
               Didn't receive it? Check your spam folder or{' '}
-              <Btn
+              <Btn kind="open"
                 type="button"
                 variant="linkAccent"
                 size="sm"
@@ -320,7 +320,7 @@ export function LoginPage() {
               </Btn>.
             </p>
             <div className="pt-1">
-              <Btn
+              <Btn kind="open"
                 type="button"
                 onClick={() => switchMode('login')}
                 className="w-full justify-center"
@@ -347,7 +347,7 @@ export function LoginPage() {
               you'll receive a password reset link shortly.
             </p>
             <div className="pt-1">
-              <Btn
+              <Btn kind="open"
                 type="button"
                 onClick={() => switchMode('login')}
                 className="w-full justify-center"
@@ -380,7 +380,7 @@ export function LoginPage() {
               </p>
             </div>
             <div className="flex gap-2">
-              <Btn
+              <Btn kind="open"
                 type="button"
                 variant="ghost"
                 onClick={() => {
@@ -391,7 +391,7 @@ export function LoginPage() {
               >
                 Send again
               </Btn>
-              <Btn type="button" onClick={() => switchMode('login')} className="flex-1 justify-center">
+              <Btn kind="open" type="button" onClick={() => switchMode('login')} className="flex-1 justify-center">
                 Use password
               </Btn>
             </div>
@@ -542,7 +542,7 @@ export function LoginPage() {
                     <p className="text-2xs text-fg-secondary font-semibold">Last used email</p>
                     <p className="truncate text-xs font-medium text-fg-secondary">{rememberedEmail}</p>
                   </div>
-                  <Btn
+                  <Btn kind="quiet"
                     type="button"
                     variant="link"
                     size="sm"
@@ -634,7 +634,7 @@ export function LoginPage() {
               <div className="rounded-sm border border-danger/30 bg-danger-muted/10 px-3 py-2">
                 <p className="text-xs text-danger">{error}</p>
                 {error === NO_ACCOUNT_FOR_EMAIL_LINK && (
-                  <Btn
+                  <Btn kind="open"
                     type="button"
                     variant="ghost"
                     size="sm"
@@ -657,7 +657,7 @@ export function LoginPage() {
               </HelpBanner>
             )}
 
-            <Btn type="submit" disabled={loading} className="w-full justify-center">
+            <Btn kind="save" glyph="key" variant={githubLeads ? 'ghost' : 'primary'} type="submit" disabled={loading} className="w-full justify-center">
               {loading
                 ? 'Please wait...'
                 : mode === 'forgot'
@@ -672,7 +672,7 @@ export function LoginPage() {
             {/* Secondary ways in are links under the one solid button (ADR 0099), not two more boxes. */}
             {mode === 'login' && (
               <div className="flex flex-wrap items-center justify-center gap-x-4">
-                <Btn
+                <Btn kind="open"
                   type="button"
                   variant="link"
                   size="sm"
@@ -682,7 +682,7 @@ export function LoginPage() {
                   Forgot your password?
                 </Btn>
                 {track !== 'tester' && (
-                  <Btn
+                  <Btn kind="save" glyph="key"
                     type="button"
                     variant="link"
                     size="sm"
@@ -701,28 +701,28 @@ export function LoginPage() {
               {mode === 'forgot' ? (
                 <>
                   Remember your password?{' '}
-                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
+                  <Btn kind="open" type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Sign in
                   </Btn>
                 </>
               ) : mode === 'magic' ? (
                 <>
                   Prefer a password?{' '}
-                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
+                  <Btn kind="open" type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Use password
                   </Btn>
                 </>
               ) : mode === 'login' ? (
                 <>
                   Don't have an account?{' '}
-                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('signup')} className="text-2xs">
+                  <Btn kind="open" type="button" variant="linkAccent" size="sm" onClick={() => switchMode('signup')} className="text-2xs">
                     Sign up
                   </Btn>
                 </>
               ) : (
                 <>
                   Already have an account?{' '}
-                  <Btn type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
+                  <Btn kind="open" type="button" variant="linkAccent" size="sm" onClick={() => switchMode('login')} className="text-2xs">
                     Sign in
                   </Btn>
                 </>

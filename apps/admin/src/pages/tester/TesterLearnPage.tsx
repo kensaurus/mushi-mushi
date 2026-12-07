@@ -165,7 +165,7 @@ function LearnEnrollStrip() {
           <span>I agree to the Mushi Mushi Bounties tester terms</span>
         </label>
       </div>
-      <Btn variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted}>
+      <Btn kind="save" variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted}>
         Activate profile
       </Btn>
     </div>

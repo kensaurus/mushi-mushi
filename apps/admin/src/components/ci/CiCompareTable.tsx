@@ -63,7 +63,7 @@ function useExpandedRepos() {
 function MoreRowsButton({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
   if (!expanded && hidden === 0) return null
   return (
-    <Btn size="sm" variant="ghost" onClick={onToggle} aria-expanded={expanded}>
+    <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={onToggle} aria-expanded={expanded}>
       {expanded ? 'Show fewer runners' : `Show ${hidden} more runner${hidden === 1 ? '' : 's'}`}
     </Btn>
   )
@@ -245,7 +245,7 @@ export function CiCompareTable({ data }: { data: Pick<CiCompare, 'rows' | 'repos
       <PhoneList groups={shown} expanded={expanded} />
       {(hiddenRepos > 0 || allRepos) && (
         <div className="mt-2">
-          <Btn size="sm" variant="ghost" onClick={() => setAllRepos((v) => !v)} aria-expanded={allRepos} data-testid="ci-compare-more-repos">
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setAllRepos((v) => !v)} aria-expanded={allRepos} data-testid="ci-compare-more-repos">
             {allRepos ? 'Show fewer repositories' : `Show ${hiddenRepos} more repositor${hiddenRepos === 1 ? 'y' : 'ies'}`}
           </Btn>
         </div>

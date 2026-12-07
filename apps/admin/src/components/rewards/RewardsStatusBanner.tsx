@@ -56,7 +56,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
         title="Rewards program needs Builder or higher"
         subtitle={`Preview tabs below are read-only on Free — upgrade to edit rules, tiers, and webhooks for ${orgLabel}.`}
         action={
-          <Btn to="/billing" size="sm" variant="ghost">View plans</Btn>
+          <Btn kind="open" to="/billing" size="sm" variant="ghost">View plans</Btn>
         }
       />
     )
@@ -75,11 +75,11 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
         action={
           // The old "Open Settings" link went to a tab with no rewards toggle.
           onEnableRewards ? (
-            <Btn size="sm" variant="primary" loading={enabling} onClick={onEnableRewards}>Turn on rewards</Btn>
+            <Btn kind="save" size="sm" variant="primary" loading={enabling} onClick={onEnableRewards}>Turn on rewards</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('settings')}>Open rewards settings</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('settings')}>Open rewards settings</Btn>
           ) : (
-            <Btn to="/rewards?tab=settings" size="sm" variant="primary">Open rewards settings</Btn>
+            <Btn kind="open" to="/rewards?tab=settings" size="sm" variant="primary">Open rewards settings</Btn>
           )
         }
       />
@@ -94,9 +94,9 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
         subtitle={label}
         action={
           onTab && actionTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab(actionTab)}>Fix webhooks</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab(actionTab)}>Fix webhooks</Btn>
           ) : (
-            <Btn to="/rewards?tab=settings" size="sm" variant="ghost">Fix webhooks</Btn>
+            <Btn kind="open" to="/rewards?tab=settings" size="sm" variant="ghost">Fix webhooks</Btn>
           )
         }
       />
@@ -111,9 +111,9 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
         subtitle={label}
         action={
           onTab && actionTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab(actionTab)}>Review disputes</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab(actionTab)}>Review disputes</Btn>
           ) : (
-            <Btn to="/rewards?tab=settings" size="sm" variant="ghost">Review disputes</Btn>
+            <Btn kind="open" to="/rewards?tab=settings" size="sm" variant="ghost">Review disputes</Btn>
           )
         }
       />
@@ -126,7 +126,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
         tone="warn"
         title="No activity rules enabled"
         subtitle={label}
-        action={onTab ? <Btn size="sm" variant="primary" onClick={() => onTab('rules')}>Add rules</Btn> : null}
+        action={onTab ? <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('rules')}>Add rules</Btn> : null}
       />
     )
   }
@@ -137,7 +137,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
         tone="warn"
         title={`High rejection rate — ${stats.rejectionRatePct24h}% in 24h`}
         subtitle={label}
-        action={onTab ? <Btn size="sm" variant="ghost" onClick={() => onTab('overview')}>Debug feed</Btn> : null}
+        action={onTab ? <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('overview')}>Debug feed</Btn> : null}
       />
     )
   }
@@ -148,7 +148,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
         tone="brand"
         title="Program configured — no contributor activity yet"
         subtitle={label}
-        action={onTab ? <Btn size="sm" variant="primary" onClick={() => onTab('sandbox')}>Run simulator</Btn> : null}
+        action={onTab ? <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('sandbox')}>Run simulator</Btn> : null}
       />
     )
   }
@@ -160,11 +160,11 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
       subtitle={label}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             Refresh
           </Btn>
         ) : onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('contributors')}>View leaderboard</Btn>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('contributors')}>View leaderboard</Btn>
         ) : null
       }
     />

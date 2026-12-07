@@ -61,7 +61,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
     return (
       <Card className="p-4">
         <p className="text-sm text-fg-muted">No domains extracted yet.</p>
-        <Btn size="sm" variant="ghost" className="mt-2" onClick={() => void load(true)}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" className="mt-2" onClick={() => void load(true)}>
           Retry
         </Btn>
       </Card>
@@ -88,7 +88,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
           {source === 'llm' && (
             <Badge tone="ok">LLM extracted</Badge>
           )}
-          <Btn size="sm" variant="ghost" onClick={() => void load(true)} loading={loading}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void load(true)} loading={loading}>
             Refresh
           </Btn>
         </div>

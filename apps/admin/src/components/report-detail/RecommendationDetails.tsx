@@ -36,7 +36,7 @@ export function RecommendationDetails({ recommendation, dispatchAction }: { reco
       {actions.length > 0 ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {actions.map((a) => (
-            <Btn key={a.label} size="sm" variant="ghost" to={a.to} href={a.href} onClick={a.onClick} disabled={a.disabled}>
+            <Btn kind={a.to || a.href ? 'open' : (a.kind ?? 'fix')} key={a.label} size="sm" variant="ghost" to={a.to} href={a.href} onClick={a.onClick} disabled={a.disabled}>
               {a.label}
             </Btn>
           ))}
@@ -49,7 +49,7 @@ export function RecommendationDetails({ recommendation, dispatchAction }: { reco
 export function MergeHoldNote({ reason }: { reason: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2" data-testid="report-merge-held">
-      <Btn size="sm" variant="ghost" disabled title={reason}>
+      <Btn kind="send" glyph="merge" size="sm" variant="ghost" disabled title={reason}>
         Merge PR
       </Btn>
       <span className="text-2xs text-fg-muted">{reason}</span>

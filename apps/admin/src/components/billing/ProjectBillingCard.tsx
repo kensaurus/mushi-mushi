@@ -9,6 +9,7 @@ import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { ConfigHelp } from '../ConfigHelp'
 import { ResponsiveTable } from '../ResponsiveTable'
 import { PlanBenefitsList } from './PlanBenefitsList'
+import { isPlanToFill } from './PlanComparisonTable'
 import { BillingPredictabilityControls } from './BillingPredictabilityControls'
 import { BillingUsageBar } from './BillingUsageBar'
 import { usePageData } from '../../lib/usePageData'
@@ -148,7 +149,7 @@ export function ProjectBillingCard({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {purchasable.length > 0 && !isComplimentary && (
-            <Btn
+            <Btn kind={pickerOpen ? 'open' : 'send'} glyph={pickerOpen ? 'down' : 'pay'}
               onClick={onTogglePicker}
               disabled={actioning?.startsWith(`checkout:${project.project_id}`) ?? false}
             >
@@ -156,7 +157,7 @@ export function ProjectBillingCard({
             </Btn>
           )}
           {project.customer?.stripe_customer_id && !isComplimentary && (
-            <Btn
+            <Btn external kind="open"
               variant="ghost"
               onClick={onManage}
               disabled={actioning === `portal:${project.project_id}`}
@@ -339,7 +340,7 @@ function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: Pla
                   ) : null}
                 </div>
               </ContainedBlock>
-              <Btn
+              <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
                 size="sm"
                 className="mt-2 w-full"
                 onClick={() => onPick(p.id, billingInterval)}

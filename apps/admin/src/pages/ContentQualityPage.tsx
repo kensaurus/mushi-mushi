@@ -323,7 +323,7 @@ export function ContentQualityPage() {
                 metrics={toMetrics(lead.metrics)}
                 action={
                   lead.next === 'flags' && reason !== 'user_flag' ? (
-                    <Btn size="sm" variant="primary" onClick={() => changeFilter(() => setReason('user_flag'))}>
+                    <Btn kind="open" size="sm" variant="primary" onClick={() => changeFilter(() => setReason('user_flag'))}>
                       Show what users flagged
                     </Btn>
                   ) : undefined
@@ -428,7 +428,7 @@ export function ContentQualityPage() {
             </span>
             <span className="text-fg-faint">{history.data == null ? '· ' : ''}from the scores, flags and ratings your apps send</span>
             {(history.data?.total ?? 0) > 0 && (
-              <Btn size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => changeFilter(() => setStatus('all'))}>
+              <Btn kind="open" size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => changeFilter(() => setStatus('all'))}>
                 Show past issues
               </Btn>
             )}
@@ -630,10 +630,10 @@ export function ContentQualityPage() {
               Showing {page * LIMIT + 1}–{Math.min((page + 1) * LIMIT, total)} of {total}
             </span>
             <div className="flex gap-2">
-              <Btn size="sm" variant="ghost" disabled={page === 0} onClick={() => { setPage(p => Math.max(0, p - 1)); setSelected(new Set()) }}>
+              <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={page === 0} onClick={() => { setPage(p => Math.max(0, p - 1)); setSelected(new Set()) }}>
                 Previous
               </Btn>
-              <Btn size="sm" variant="ghost" disabled={(page + 1) * LIMIT >= total} onClick={() => { setPage(p => p + 1); setSelected(new Set()) }}>
+              <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={(page + 1) * LIMIT >= total} onClick={() => { setPage(p => p + 1); setSelected(new Set()) }}>
                 Next
               </Btn>
             </div>

@@ -71,7 +71,7 @@ export function DependencyHolesTable({ rows }: { rows: readonly HoleRow[] }) {
                   </td>
                   <td className="border-t border-edge-subtle py-1 text-right whitespace-nowrap">
                     {r.reportId ? (
-                      <Btn size="sm" variant="ghost" to={`/reports/${r.reportId}`} title="Open its bug report: the Fix button there opens a pull request with this upgrade">
+                      <Btn kind="open" size="sm" variant="ghost" to={`/reports/${r.reportId}`} title="Open its bug report: the Fix button there opens a pull request with this upgrade">
                         Fix in a PR →
                       </Btn>
                     ) : r.target ? (

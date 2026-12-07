@@ -1010,7 +1010,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="fixed top-3 right-3 z-50 flex items-center gap-2 rounded-sm border border-edge bg-surface-raised px-2 py-1.5 shadow-raised">
           <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
           <span className="text-2xs text-fg-secondary font-medium">Focus mode</span>
-          <Btn
+          <Btn kind="quiet"
             type="button"
             variant="ghost"
             size="sm"

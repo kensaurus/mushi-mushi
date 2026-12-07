@@ -159,7 +159,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                     <span>· up to {w.page_limit} pages a day</span>
                     {w.estimated_credits_per_month != null && <span>· about {w.estimated_credits_per_month.toLocaleString()} credits a month</span>}
                     {w.page_limit < SITE_WATCH_MAX_PAGES && (
-                      <Btn size="sm" variant="ghost" type="button" loading={busy === a.projectId} onClick={() => void put(a, w.base_url, SITE_WATCH_MAX_PAGES, `${a.name}: watching up to ${SITE_WATCH_MAX_PAGES} pages.`)}>
+                      <Btn kind="save" size="sm" variant="ghost" type="button" loading={busy === a.projectId} onClick={() => void put(a, w.base_url, SITE_WATCH_MAX_PAGES, `${a.name}: watching up to ${SITE_WATCH_MAX_PAGES} pages.`)}>
                         Watch up to {SITE_WATCH_MAX_PAGES} pages
                       </Btn>
                     )}
@@ -282,7 +282,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
       </p>
       {notice && <ResultChip tone={notice.ok ? 'success' : 'error'}>{notice.message}</ResultChip>}
       {confirmOff && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Stop watching ${confirmOff.name}?`}
           body="The daily check stops and its Firecrawl monitor is deleted. Reports it already filed stay."
           confirmLabel="Stop watching"

@@ -243,7 +243,7 @@ export function OpenPullRequests({
       {shown?.hasMore && limit < MAX_LIMIT && (
         <div className="flex flex-wrap items-center gap-2" data-testid="open-prs-more">
           <span className="text-2xs text-fg-muted">Showing the {prs.length} most recently updated.</span>
-          <Btn size="sm" variant="ghost" loading={list.isValidating && !list.data} onClick={() => setLimit((l) => Math.min(MAX_LIMIT, l + PAGE))}>
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" loading={list.isValidating && !list.data} onClick={() => setLimit((l) => Math.min(MAX_LIMIT, l + PAGE))}>
             Show more pull requests
           </Btn>
         </div>
@@ -353,7 +353,7 @@ function OpenPullRequestRow({
           {merged ? (
             <Badge tone="ok">Merged</Badge>
           ) : (
-            <Btn size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
+            <Btn kind="send" glyph="merge" size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
               Merge
             </Btn>
           )}
@@ -386,10 +386,10 @@ function OpenPullRequestRow({
                 <option value="merge">Merge commit</option>
                 <option value="rebase">Rebase</option>
               </SelectField>
-              <Btn size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
+              <Btn kind="send" glyph="merge" size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
                 {merging ? 'Merging…' : override ? 'Merge anyway' : 'Confirm merge'}
               </Btn>
-              <Btn size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
+              <Btn kind="quiet" size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
                 Cancel
               </Btn>
             </div>

@@ -288,7 +288,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
           {/* Account-wide: every app, whichever one is selected; the breadcrumb names the selected app (live walk 2026-12-01, U16). */}
           <Badge tone="neutral" title="This page shows every app, whichever app is selected.">All apps</Badge>
           <FreshnessPill at={fetchedAt} isValidating={page.isValidating} />
-          <Btn size="sm" variant="ghost" onClick={refresh} loading={page.isValidating || refreshingIcons} title="Read every app again, and look up their store icons again">
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={refresh} loading={page.isValidating || refreshingIcons} title="Read every app again, and look up their store icons again">
             Refresh
           </Btn>
         </PageHeaderBar>
@@ -310,7 +310,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                   ]}
                   action={
                     status.first && firstReason ? (
-                      <Btn size="sm" variant="primary" to={appLink(firstReason.to, status.first.card.projectId)} onClick={() => openApp(status.first!.card.projectId)}>
+                      <Btn kind="open" size="sm" variant="primary" to={appLink(firstReason.to, status.first.card.projectId)} onClick={() => openApp(status.first!.card.projectId)}>
                         Fix {status.first.card.name}
                       </Btn>
                     ) : undefined

@@ -125,7 +125,7 @@ export function ApplySuggestedCapsButton({ projectId, values, onApplied }: Props
 
   return (
     <>
-      <Btn
+      <Btn kind="save"
         size="sm"
         variant="primary"
         onClick={() => void open()}
@@ -135,7 +135,7 @@ export function ApplySuggestedCapsButton({ projectId, values, onApplied }: Props
         Apply suggested caps
       </Btn>
       {(phase === 'confirm' || phase === 'saving') && plan && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title="Apply the suggested spend caps?"
           body={confirmBody(plan)}
           confirmLabel="Apply caps"

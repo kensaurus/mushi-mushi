@@ -8,7 +8,7 @@
 
 import { useState } from 'react'
 import { Badge, Btn, Callout, Card, SegmentedControl } from '../ui'
-import { IconCheck, IconFlag } from '../icons'
+import { IconCheck } from '../icons'
 import { apiFetchMutate } from '../../lib/supabase'
 import { VitalText } from '../signal/VitalText'
 import { foldSteps, problemLines, UX_PLAN_STEP_META, UX_STATUS_META, type UxIterationRow, type UxSurfaceRow, type UxViewport } from '../../lib/uxRuns'
@@ -310,10 +310,9 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
       {worthFiling && (
       <div className="flex flex-wrap items-center gap-2">
         {surface.report_id ? (
-          <Btn to={`/reports/${surface.report_id}`} size="sm" variant="ghost">Open the filed report</Btn>
+          <Btn kind="open" to={`/reports/${surface.report_id}`} size="sm" variant="ghost">Open the filed report</Btn>
         ) : (
-          <Btn size="sm" variant="ghost" onClick={fileAsBug} loading={filing} disabled={filing}>
-            <IconFlag className="h-3.5 w-3.5" aria-hidden />
+          <Btn kind="save" glyph="flag" size="sm" variant="ghost" onClick={fileAsBug} loading={filing} disabled={filing}>
             File as bug
           </Btn>
         )}

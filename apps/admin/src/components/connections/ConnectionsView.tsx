@@ -78,7 +78,7 @@ function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone
   const [busy, setBusy] = useState(false)
   if (fix.kind === 'open') {
     return (
-      <Btn size="sm" variant="ghost" to={fix.href}>
+      <Btn kind="open" size="sm" variant="ghost" to={fix.href}>
         {fix.label}
       </Btn>
     )
@@ -104,7 +104,7 @@ function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone
     onDone(r.data.done ? 'Set up. Captures can upload now.' : failed?.message ?? 'Finish it on Screens.', r.data.done)
   }
   return (
-    <Btn size="sm" variant="primary" onClick={() => void press()} loading={busy}>
+    <Btn kind="save" size="sm" variant="primary" onClick={() => void press()} loading={busy}>
       {fix.label}
     </Btn>
   )
@@ -163,7 +163,7 @@ export function ConnectionsView() {
         purpose="Each app's GitHub, Sentry, fix agent and Screens, with one button per problem."
         showCopyLink={false}
       >
-        <Btn size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
           Check again
         </Btn>
       </PageHeaderBar>

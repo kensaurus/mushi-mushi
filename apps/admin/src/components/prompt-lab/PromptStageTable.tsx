@@ -110,7 +110,7 @@ export function PromptStageTable({
     return (
       <>
       {isCustomizablePromptStage(stage) ? (
-        <Btn
+        <Btn kind="save" glyph="none"
           size="sm"
           variant="ghost"
           className={ICON_BTN}
@@ -131,7 +131,7 @@ export function PromptStageTable({
       )}
       {!isGlobal && (
         <>
-          <Btn
+          <Btn kind="save" glyph="none"
             size="sm"
             variant="ghost"
             className={ICON_BTN}
@@ -143,7 +143,7 @@ export function PromptStageTable({
             <IconPencil />
           </Btn>
           {p.parent_version_id && (
-            <Btn
+            <Btn kind="open" glyph="none"
               size="sm"
               variant="ghost"
               className={ICON_BTN}
@@ -160,7 +160,7 @@ export function PromptStageTable({
             // primary forward action and "Activate" is
             // a one-way swap of the live prompt; the
             // explicit verb is the safety rail.
-            <Btn
+            <Btn kind="save"
               size="sm"
               variant="success"
               disabled={busy === p.id}
@@ -171,7 +171,7 @@ export function PromptStageTable({
             </Btn>
           )}
           {!p.is_active && (
-            <Btn
+            <Btn kind="save" glyph="none"
               size="sm"
               variant="ghost"
               className={ICON_BTN}
@@ -183,7 +183,7 @@ export function PromptStageTable({
               <IconSliders />
             </Btn>
           )}
-          <Btn
+          <Btn kind="destructive" glyph="none"
             size="sm"
             variant="danger"
             className={ICON_BTN}

@@ -176,7 +176,7 @@ function GettingStarted({ hasVisits, hasScan, sdkInstalled }: { hasVisits: boole
         ))}
       </ol>
       {!sdkInstalled && !hasVisits && (
-        <Btn variant="ghost" size="sm" className="mt-3" to="/connect">
+        <Btn kind="open" variant="ghost" size="sm" className="mt-3" to="/connect">
           Set up the SDK
         </Btn>
       )}

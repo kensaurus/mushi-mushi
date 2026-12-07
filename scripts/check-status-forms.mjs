@@ -32,8 +32,6 @@ const OVERLAY_TAGS = ['Drawer', 'Modal', 'ConfirmDialog', 'AnchoredPopoverPanel'
  * the release that moves its setup to Settings or a drawer. A page's count may only go down.
  */
 export const KNOWN = new Map([
-  // r13: the exemplar and the owner-named page.
-  ['/screens', { count: 16, wave: 'r14', reason: 'add-screens, site and signed-in checks move to a "Set up checks" drawer (Cursor run R4, dispatched after r13 deploys)' }],
   // r14: page by page, with the audit table.
   ['/releases', { count: 18, wave: 'r14', reason: 'auto-release, store upload and release-kit setup move to Settings or drawers' }],
   ['/inventory', { count: 17, wave: 'r14', reason: 'crawler settings move to Settings' }],

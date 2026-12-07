@@ -211,7 +211,7 @@ export function ActionDetailDrawer({
           </pre>
         </details>
 
-        <Btn variant="cancel" type="button" onClick={onClose}>
+        <Btn kind="quiet" variant="cancel" type="button" onClick={onClose}>
           Close
         </Btn>
       </div>

@@ -184,11 +184,11 @@ function NextStepPanel({
         <p className="text-xs text-fg-secondary">Reports from your app reach Mushi Mushi and get a plain-English diagnosis.</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {rail.firstReportId ? (
-            <Btn size="sm" variant="primary" to={`/reports/${rail.firstReportId}`}>
+            <Btn kind="open" size="sm" variant="primary" to={`/reports/${rail.firstReportId}`}>
               Open first report
             </Btn>
           ) : (
-            <Btn size="sm" variant="primary" to="/reports">
+            <Btn kind="open" size="sm" variant="primary" to="/reports">
               Open your bugs
             </Btn>
           )}
@@ -201,7 +201,7 @@ function NextStepPanel({
     return (
       <div className={panel} data-testid="setup-next-step">
         <p className="text-xs text-fg-secondary">Name your app. Mushi Mushi makes its key for you.</p>
-        <Btn size="sm" variant="primary" className="mt-2" onClick={() => onTab('steps')}>
+        <Btn kind="open" size="sm" variant="primary" className="mt-2" onClick={() => onTab('steps')}>
           Create your app
         </Btn>
       </div>
@@ -220,7 +220,7 @@ function NextStepPanel({
         <p className="text-xs text-fg-secondary">
           Your app sends reports with a key. One press makes it and fills it into the code for your app. It is shown once.
         </p>
-        <Btn size="sm" variant="primary" className="mt-2" onClick={onMintKey} loading={minting} disabled={minting}>
+        <Btn kind="save" glyph="key" size="sm" variant="primary" className="mt-2" onClick={onMintKey} loading={minting} disabled={minting}>
           Make the key and show the code
         </Btn>
       </div>
@@ -248,7 +248,7 @@ function ReportFromAppStep({ onSendTest, testing, sawTest }: { onSendTest: () =>
         Open your app, press the report button, write one line and send it. It shows here within a minute, with a plain-English diagnosis.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <Btn size="sm" variant={sawTest ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
+        <Btn kind="run" glyph="plane" size="sm" variant={sawTest ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
           {sawTest ? 'Send another test report' : 'Send a test report from here'}
         </Btn>
       </div>
@@ -307,7 +307,7 @@ function SnippetStep({
       </p>
       {apiKey ? null : (
         <div className="flex flex-wrap items-center gap-3">
-          <Btn size="sm" variant="primary" onClick={onMintKey} loading={minting} disabled={minting} data-testid="setup-snippet-make-key">
+          <Btn kind="save" glyph="key" size="sm" variant="primary" onClick={onMintKey} loading={minting} disabled={minting} data-testid="setup-snippet-make-key">
             Make a key and show the code
           </Btn>
           {showWithoutKey ? null : (
@@ -332,7 +332,7 @@ function SnippetStep({
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         {showCode ? (
-          <Btn size="sm" variant={apiKey ? 'primary' : 'ghost'} onClick={copy}>
+          <Btn kind="bring" glyph="copy" size="sm" variant={apiKey ? 'primary' : 'ghost'} onClick={copy}>
             {copied ? 'Copied' : apiKey ? 'Copy snippet' : 'Copy without a key'}
           </Btn>
         ) : null}

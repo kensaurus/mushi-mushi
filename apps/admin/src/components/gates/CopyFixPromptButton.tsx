@@ -97,7 +97,7 @@ export function CopyPromptButton({
     }
   }
   return (
-    <Btn size="sm" variant={variant} onClick={() => void copy()} title={title} data-testid={testId}>
+    <Btn kind="bring" glyph="copy" size="sm" variant={variant} onClick={() => void copy()} title={title} data-testid={testId}>
       {copied ? 'Copied' : label}
     </Btn>
   )

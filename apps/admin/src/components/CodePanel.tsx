@@ -55,11 +55,12 @@ export function CodePanel({ label, language, code, onCopy, copied, maxHeight }: 
           </span>
         </div>
         <CopyButton
+          onCode
           onCopy={onCopy}
           copied={copied}
           label={`Copy ${label.toLowerCase()} snippet`}
           copiedLabel={`${label} snippet copied`}
-          className="shrink-0 text-code-surface-fg-muted hover:text-code-surface-fg hover:bg-white/10 focus-visible:ring-code-surface-fg-muted/40"
+          className="shrink-0"
         />
       </div>
       <pre

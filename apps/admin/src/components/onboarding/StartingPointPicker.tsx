@@ -61,11 +61,11 @@ export function StartingPointPicker({ initial, onChoose, submitLabel = 'Continue
         ))}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
-        <Btn type="submit" size="sm" disabled={!choice} loading={busy} data-testid={`${testId}-submit`}>
+        <Btn kind="save" type="submit" size="sm" disabled={!choice} loading={busy} data-testid={`${testId}-submit`}>
           {submitLabel}
         </Btn>
         {onCancel ? (
-          <Btn type="button" size="sm" variant="ghost" onClick={onCancel}>
+          <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={onCancel}>
             Cancel
           </Btn>
         ) : (

@@ -77,7 +77,7 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
         {chosen !== data.policy && (
           <>
             <input aria-label="Why you change it" className="min-w-48 rounded border px-2 py-1 text-sm" placeholder="Why you change it" value={reason} onChange={(e) => setReason(e.target.value)} />
-            <Btn size="sm" disabled={saving || reason.trim().length < 3} onClick={() => void save()}>
+            <Btn kind="save" size="sm" disabled={saving || reason.trim().length < 3} onClick={() => void save()}>
               Save
             </Btn>
           </>

@@ -135,7 +135,7 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
     <div className="flex min-w-0 flex-col gap-1" data-testid="ci-cost-fix">
       <div className="flex flex-wrap items-center gap-1.5">
         {canOpen && (
-          <Btn size="sm" variant="primary" onClick={() => setConfirming(true)} loading={busy} aria-label={`Open fix PR for ${fixable.label}`}>
+          <Btn kind="send" size="sm" variant="primary" onClick={() => setConfirming(true)} loading={busy} aria-label={`Open fix PR for ${fixable.label}`}>
             Open fix PR
           </Btn>
         )}
@@ -157,7 +157,7 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
           </a>
         )}
         {prOpen && !job?.mergedAt && (
-          <Btn size="sm" variant="ghost" onClick={() => void refresh(job!.id)}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void refresh(job!.id)}>
             Check again
           </Btn>
         )}
@@ -177,7 +177,7 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
         </p>
       )}
       {confirming && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title="Open a draft fix PR?"
           body={CI_COST_FIX_CHANGE[autofix.kind]}
           details={

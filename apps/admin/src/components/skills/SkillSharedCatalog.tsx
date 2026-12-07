@@ -126,16 +126,15 @@ function SharedSourceCard({
       </div>
       {detailed?.can_sync ? (
         <div className="flex flex-col gap-1 flex-shrink-0">
-          <Btn type="button" variant="ghost" size="sm" onClick={() => onSync(detailed.id, false)} disabled={busy}>
+          <Btn kind="bring" glyph="refresh" type="button" variant="ghost" size="sm" onClick={() => onSync(detailed.id, false)} disabled={busy}>
             {syncingId === detailed.id ? 'Syncing…' : 'Sync now'}
           </Btn>
-          <Btn
+          <Btn kind="bring" glyph="refresh"
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => onSync(detailed.id, true)}
             disabled={busy}
-            className="text-brand"
             title="Re-fetch every SKILL.md even if unchanged"
           >
             {forceSyncingId === detailed.id ? 'Re-syncing…' : 'Full re-sync'}

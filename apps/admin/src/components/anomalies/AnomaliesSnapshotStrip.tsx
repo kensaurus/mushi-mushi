@@ -38,7 +38,7 @@ export function AnomaliesSnapshotStrip({ stats, statsFetchedAt, statsValidating,
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       action={
         onReview && stats.openAnomalies > 0 ? (
-          <Btn size="sm" variant="primary" onClick={onReview}>
+          <Btn kind="open" size="sm" variant="primary" onClick={onReview}>
             Confirm or dismiss
           </Btn>
         ) : undefined

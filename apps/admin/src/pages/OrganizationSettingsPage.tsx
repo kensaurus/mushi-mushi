@@ -627,7 +627,7 @@ export function OrganizationSettingsPage() {
             title="You are not on that team"
             description={`No team you belong to uses the link name “${slugResolution.slug}”. Ask its owner to invite you, or open your own team.`}
             action={
-              <Btn to="/organization/members" size="sm">
+              <Btn kind="open" to="/organization/members" size="sm">
                 Open my team
               </Btn>
             }
@@ -659,7 +659,7 @@ export function OrganizationSettingsPage() {
           description="Pick a team from the header org switcher, or create a project first — every project belongs to a team."
           action={
             <Link to="/projects" className="inline-block">
-              <Btn size="sm">Open Projects</Btn>
+              <Btn kind="open" size="sm">Open Projects</Btn>
             </Link>
           }
         />
@@ -817,7 +817,7 @@ export function OrganizationSettingsPage() {
               disabled={renamingOrg}
             />
             <div className="flex items-end gap-1">
-              <Btn
+              <Btn kind="save"
                 type="submit"
                 disabled={
                   renamingOrg || !orgNameDraft.trim() || orgNameDraft.trim() === orgName
@@ -828,7 +828,7 @@ export function OrganizationSettingsPage() {
                 Save
               </Btn>
               {orgNameDraft !== orgName && !renamingOrg && (
-                <Btn
+                <Btn kind="quiet"
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -862,7 +862,7 @@ export function OrganizationSettingsPage() {
           <li>Deleting a team is not available in the console. Contact support if you need a team removed.</li>
         </ul>
         <div className="mt-3">
-          <Btn size="sm" variant="ghost" onClick={() => setTab('roster')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => setTab('roster')}>
             Open roster
           </Btn>
         </div>
@@ -914,11 +914,11 @@ export function OrganizationSettingsPage() {
               {!canManage && teamsEnabled ? (
                 <Tooltip content="Only owners and admins can invite new teammates. Ask your org owner to invite, or have them promote you to admin from this page.">
                   <span className="inline-flex">
-                    <Btn disabled>Invite</Btn>
+                    <Btn kind="send" disabled>Invite</Btn>
                   </span>
                 </Tooltip>
               ) : (
-                <Btn
+                <Btn kind="send"
                   onClick={invite}
                   disabled={!email || !teamsEnabled || !canManage || submitting}
                   loading={submitting}
@@ -1080,7 +1080,7 @@ export function OrganizationSettingsPage() {
                     <div className="flex shrink-0 items-center gap-1">
                       <Badge className={ROLE_TONE[invite.role]}>{invite.role}</Badge>
                       {canManage && invite.token && (
-                        <Btn
+                        <Btn kind="bring" glyph="none"
                           size="sm"
                           variant="ghost"
                           onClick={() => void copyInviteLink(invite)}
@@ -1096,7 +1096,7 @@ export function OrganizationSettingsPage() {
                         </Btn>
                       )}
                       {canManage ? (
-                        <Btn
+                        <Btn kind="send" glyph="none"
                           size="sm"
                           variant="ghost"
                           onClick={() => void resendInvite(invite)}
@@ -1108,31 +1108,29 @@ export function OrganizationSettingsPage() {
                               ? 'Invite expired — cancel and send a new one'
                               : `Resend invitation email to ${invite.email}`
                           }
-                          className="px-2 text-fg-secondary hover:text-brand"
+                          className="px-2"
                         >
                           <IconResend />
                         </Btn>
                       ) : null}
                       {canManage ? (
-                        <Btn
+                        <Btn kind="quiet"
                           size="sm"
                           variant="ghost"
                           onClick={() => setPendingCancel(invite)}
                           aria-label={`Cancel invitation for ${invite.email}`}
                           title={`Cancel invitation for ${invite.email}`}
-                          className="text-fg-secondary hover:text-danger hover:bg-danger-muted/15"
                         >
                           Cancel
                         </Btn>
                       ) : (
                         <Tooltip content="Only owners and admins can cancel invitations.">
                           <span className="inline-flex">
-                            <Btn
+                            <Btn kind="open"
                               size="sm"
                               variant="ghost"
                               disabled
                               aria-label={`Cancel invitation for ${invite.email}`}
-                              className="text-fg-faint"
                             >
                               Cancel
                             </Btn>
@@ -1289,24 +1287,22 @@ export function OrganizationSettingsPage() {
                   </td>
                   <td className="ml-auto block text-right min-[480px]:table-cell min-[480px]:px-1 min-[480px]:py-2 sm:px-2">
                     {perms.removeAction === 'leave' ? (
-                      <Btn
+                      <Btn kind="destructive" glyph="stop"
                         size="sm"
                         variant="ghost"
                         onClick={() => setPendingRemove(member)}
                         aria-label="Leave this team"
                         title="Leave this team"
-                        className="text-fg-secondary hover:text-danger"
                       >
                         Leave
                       </Btn>
                     ) : perms.removeAction === 'remove' ? (
-                      <Btn
+                      <Btn kind="destructive"
                         size="sm"
                         variant="ghost"
                         onClick={() => setPendingRemove(member)}
                         aria-label={`Remove ${memberLabel}`}
                         title={`Remove ${memberLabel}`}
-                        className="text-fg-secondary hover:text-danger hover:bg-danger-muted/15"
                       >
                         Remove
                       </Btn>
@@ -1319,7 +1315,7 @@ export function OrganizationSettingsPage() {
                     ) : (
                       <Tooltip content={perms.removeLockedReason ?? 'You cannot remove this person.'}>
                         <span className="inline-flex">
-                          <Btn size="sm" variant="ghost" disabled aria-label={`Remove ${memberLabel}`} className="text-fg-faint">
+                          <Btn kind="destructive" size="sm" variant="ghost" disabled aria-label={`Remove ${memberLabel}`}>
                             Remove
                           </Btn>
                         </span>
@@ -1337,7 +1333,7 @@ export function OrganizationSettingsPage() {
 
       {pendingRemove && (
         pendingRemove.user_id === currentUserId ? (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="destructive"
             title={`Leave ${data?.organization?.name ?? 'this team'}?`}
             body="You lose access to every project in this team within a minute. An owner or admin can invite you back."
             details={activeOrgId ? (
@@ -1353,7 +1349,7 @@ export function OrganizationSettingsPage() {
             }}
           />
         ) : (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="destructive"
             title="Remove this teammate?"
             body={`${pendingRemove.email ?? 'This teammate'} loses access to every project in ${data?.organization?.name ?? 'this team'} within a minute. You can invite them again later.`}
             details={activeOrgId ? (
@@ -1372,7 +1368,7 @@ export function OrganizationSettingsPage() {
       )}
 
       {pendingCancel && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Cancel this invitation?"
           body={`${pendingCancel.email} will not be able to join with the link they were sent. You can invite them again later.`}
           confirmLabel="Cancel invitation"
@@ -1387,7 +1383,7 @@ export function OrganizationSettingsPage() {
       )}
 
       {roleChangeTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={`Change role for ${roleChangeTarget.email}?`}
           body={`${roleChangeTarget.fromRole} → ${roleChangeTarget.toRole}. Owners can manage billing and delete the org; admins can invite and configure integrations.`}
           details={activeOrgId && (roleChangeTarget.fromRole === 'owner' || roleChangeTarget.fromRole === 'admin')

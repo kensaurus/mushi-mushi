@@ -291,7 +291,7 @@ export function PlatformIntegrationCard({
       // Alert rules are where Sentry's webhook action lives.
       const org = typeof config.sentry_org_slug === 'string' ? config.sentry_org_slug : null
       const url = org ? `https://${encodeURIComponent(org)}.sentry.io/alerts/rules/` : 'https://sentry.io/alerts/rules/'
-      return { label: 'Open Sentry', onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
+      return { label: 'Open Sentry', external: true, onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
     }
     if (connection.state === 'attention') return { label: 'Test again', onClick: onTest }
     return undefined
@@ -393,7 +393,7 @@ export function PlatformIntegrationCard({
 
             {requiredOk && (
               <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
-                <Btn
+                <Btn kind="run" glyph="none"
                   variant="ghost"
                   onClick={onTest}
                   disabled={testing}
@@ -410,7 +410,7 @@ export function PlatformIntegrationCard({
                 (2026-10-28). Members still see it, disabled, with the reason. */}
             {!isEditing && (requiredOk || !canManage) && (
               <Tooltip content={!canManage ? ADMIN_ONLY_HINT : requiredOk ? 'Edit credentials' : 'Configure integration'}>
-                <Btn
+                <Btn kind="save" glyph="edit"
                   variant={requiredOk ? 'ghost' : 'primary'}
                   onClick={onStartEdit}
                   disabled={!canManage}
@@ -422,7 +422,7 @@ export function PlatformIntegrationCard({
               </Tooltip>
             )}
             {isEditing && (
-              <Btn variant="cancel" onClick={onCancelEdit}>
+              <Btn kind="quiet" variant="cancel" onClick={onCancelEdit}>
                 Cancel
               </Btn>
             )}
@@ -430,7 +430,7 @@ export function PlatformIntegrationCard({
             {canManage && !isEditing && (showApplyToAll || showRemoveKey) && (
               <div className="relative" onBlur={handleOverflowBlur}>
                 <Tooltip content="More actions">
-                  <Btn
+                  <Btn kind="open" glyph="none"
                     variant="ghost"
                     aria-label="More actions"
                     className="px-1.5"
@@ -661,10 +661,10 @@ export function PlatformIntegrationCard({
             </div>
           )}
           <div className="flex items-center gap-2 pt-1">
-            <Btn onClick={onSave} disabled={saving} loading={saving}>
+            <Btn kind="save" onClick={onSave} disabled={saving} loading={saving}>
               Save
             </Btn>
-            <Btn variant="cancel" onClick={onCancelEdit}>Cancel</Btn>
+            <Btn kind="quiet" variant="cancel" onClick={onCancelEdit}>Cancel</Btn>
           </div>
         </div>
       )}

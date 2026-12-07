@@ -462,7 +462,7 @@ export function CodeHealthPage() {
         helpHowToUse="Mint an SDK ingest key under Projects, add MUSHI_API_URL and MUSHI_INGEST_KEY to your CI secrets, and run scan-god-files.mjs in bundle-budget.yml. Security holes in your dependencies are on Full-stack audit."
         helpFlowPath="/code-health"
       >
-        <Btn size="sm" variant="ghost" onClick={handleReload}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={handleReload}>
           Refresh
         </Btn>
       </PageHeaderBar>
@@ -496,7 +496,7 @@ export function CodeHealthPage() {
           metrics={statusMetrics}
           action={
             oversized.length > 0 ? (
-              <Btn size="sm" variant="primary" to={`${location.pathname}${location.search}#god-files`}>
+              <Btn kind="open" size="sm" variant="primary" to={`${location.pathname}${location.search}#god-files`}>
                 Review oversized files
               </Btn>
             ) : undefined

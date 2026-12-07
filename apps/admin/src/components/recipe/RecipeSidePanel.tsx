@@ -74,7 +74,7 @@ export function RecipeSidePanel({ projectId, element, onClose }: RecipeSidePanel
             </span>
           </div>
         </div>
-        <Btn size="sm" variant="ghost" onClick={onClose} aria-label="Close element details">
+        <Btn kind="quiet" size="sm" variant="ghost" onClick={onClose} aria-label="Close element details">
           Close
         </Btn>
       </div>

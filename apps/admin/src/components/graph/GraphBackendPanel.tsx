@@ -118,7 +118,7 @@ export function GraphBackendPanel() {
         {/* Drift snapshots compare SQL with AGE; without AGE there is nothing to
             compare, so the button only exists when it can run. */}
         {data?.ageAvailable ? (
-          <Btn size="sm" onClick={snapshot} disabled={snapshotting} loading={snapshotting} className="shrink-0 whitespace-nowrap">
+          <Btn kind="run" size="sm" onClick={snapshot} disabled={snapshotting} loading={snapshotting} className="shrink-0 whitespace-nowrap">
             Snapshot drift
           </Btn>
         ) : null}

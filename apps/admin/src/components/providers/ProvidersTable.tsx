@@ -191,7 +191,7 @@ export function ProvidersTable({ providers, routes, incidents, now, pending, onT
                 disabled={busy}
                 onChange={(next) => onToggle(p, next)}
               />
-              <Btn size="sm" variant="ghost" aria-label={`Thresholds for ${p.label}`} title="Thresholds" disabled={busy} onClick={() => onEditThresholds(p)}>
+              <Btn kind="save" glyph="none" size="sm" variant="ghost" aria-label={`Thresholds for ${p.label}`} title="Thresholds" disabled={busy} onClick={() => onEditThresholds(p)}>
                 <IconSliders size={14} />
               </Btn>
             </span>
@@ -199,7 +199,7 @@ export function ProvidersTable({ providers, routes, incidents, now, pending, onT
               <p className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-secondary md:pl-32" data-testid="provider-needs">
                 <span className="min-w-0">{needs.text}</span>
                 {needs.action === 'turn_on' ? (
-                  <Btn size="sm" variant="primary" disabled={busy} onClick={() => onToggle(p, true)}>
+                  <Btn kind="save" size="sm" variant="ghost" disabled={busy} onClick={() => onToggle(p, true)}>
                     Turn on
                   </Btn>
                 ) : null}

@@ -159,8 +159,8 @@ export function TesterHomePage() {
           title="Could not load dashboard"
           description={loadError}
         />
-        <Btn
-          variant="primary"
+        <Btn kind="bring" glyph="refresh"
+          variant="ghost"
           onClick={() => {
             reloadStatus()
             void reloadApps()

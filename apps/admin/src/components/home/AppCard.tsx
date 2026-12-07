@@ -114,7 +114,7 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
             )}
           </div>
           {canEdit && app.thumbnailState.canRefresh && (
-            <Btn size="sm" variant="ghost" onClick={() => void refresh()} loading={busy}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void refresh()} loading={busy}>
               Refresh picture
             </Btn>
           )}

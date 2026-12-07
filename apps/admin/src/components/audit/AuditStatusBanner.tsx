@@ -34,7 +34,7 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
         title="No project selected"
         subtitle="Audit entries are scoped per project — pick an app in the header switcher before investigating mutations."
         action={
-          <Btn to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
+          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
         }
       />
     )
@@ -48,11 +48,11 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
         subtitle="Failed fixes and disconnected integrations need a look before the next review."
         action={
           onFilterFailures ? (
-            <Btn size="sm" variant="ghost" onClick={onFilterFailures}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={onFilterFailures}>
               View failures
             </Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('log')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('log')}>
               Open log
             </Btn>
           ) : null
@@ -69,7 +69,7 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
         subtitle={`Mutations like report triage, key rotation, and settings saves on ${projectLabel} will appear here automatically.`}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('log')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('log')}>
               Watch log
             </Btn>
           ) : null
@@ -86,7 +86,7 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
         subtitle="Revoked keys and uninstalled plugins are tracked — review before they stack into compliance debt."
         action={
           onFilterWarns ? (
-            <Btn size="sm" variant="ghost" onClick={onFilterWarns}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={onFilterWarns}>
               View warns
             </Btn>
           ) : null
@@ -110,7 +110,7 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
         }
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('breakdown')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('breakdown')}>
               View breakdown
             </Btn>
           ) : null
@@ -131,7 +131,7 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
       }
       action={
         onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('log')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('log')}>
             Open log
           </Btn>
         ) : null

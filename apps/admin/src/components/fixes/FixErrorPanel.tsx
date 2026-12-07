@@ -106,6 +106,7 @@ export function FixErrorPanel({ error, agent, category, onRetry, supersededNote 
             }`}
           >
             {action.label}
+            {action.target.kind === 'external' ? <span aria-hidden="true"> ↗</span> : null}
           </button>
         )}
         <button

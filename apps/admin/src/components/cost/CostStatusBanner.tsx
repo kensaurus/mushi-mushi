@@ -42,7 +42,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
           'Send a test bug or run classify — each step logs tokens and cost here.'
         }
         action={
-          <Btn to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
+          <Btn kind="open" to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
         }
       />
     )
@@ -66,7 +66,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
         }
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('log')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('log')}>
               {actions.log ?? 'Inspect log'}
             </Btn>
           ) : null
@@ -87,7 +87,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
         }
         action={
           onViewFailures || onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => (onViewFailures ? onViewFailures() : onTab?.('log'))}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => (onViewFailures ? onViewFailures() : onTab?.('log'))}>
               {actions.failures ?? 'View failures'}
             </Btn>
           ) : null
@@ -107,7 +107,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
         }
         subtitle={`${fmtUsd(stats.spend24hUsd)} in 24h on platform keys — add your own AI key in Settings to control billing.`}
         action={
-          <Btn to="/settings?tab=byok" size="sm" variant="ghost">{actions.byok ?? 'Add BYOK'}</Btn>
+          <Btn kind="open" to="/settings?tab=byok" size="sm" variant="ghost">{actions.byok ?? 'Add BYOK'}</Btn>
         }
       />
     )

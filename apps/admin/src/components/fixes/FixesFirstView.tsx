@@ -172,7 +172,7 @@ export function FixesReadyToMerge({ fixes, pipeline, busy, onQueue }: ReadyProps
       icon={<IconCheck />}
       action={
         toQueue.length > 0 ? (
-          <Btn size="sm" variant="primary" loading={busy} onClick={() => onQueue(toQueue)} data-testid="fixes-ready-queue-all">
+          <Btn kind="send" glyph="merge" size="sm" variant="primary" loading={busy} onClick={() => onQueue(toQueue)} data-testid="fixes-ready-queue-all">
             Merge {toQueue.length === 1 ? 'it' : `${toQueue.length}`} when ready
           </Btn>
         ) : undefined
@@ -195,7 +195,7 @@ export function FixesReadyToMerge({ fixes, pipeline, busy, onQueue }: ReadyProps
                 <StatusPill status="waiting" label="In the merge queue" />
               </span>
             ) : (
-              <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onQueue([f])} data-testid={`fixes-ready-${f.id}-queue`}>
+              <Btn kind="send" glyph="merge" size="sm" variant="ghost" disabled={busy} onClick={() => onQueue([f])} data-testid={`fixes-ready-${f.id}-queue`}>
                 Merge when ready
               </Btn>
             )}
@@ -265,7 +265,7 @@ export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onSh
               {r.label}
             </button>
             {r.retryable.length > 0 && (
-              <Btn
+              <Btn kind="fix"
                 size="sm"
                 variant="ghost"
                 disabled={busy}

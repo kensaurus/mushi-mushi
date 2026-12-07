@@ -61,7 +61,7 @@ export function GitHubShareAccess({ projectId, onShared }: { projectId: string; 
           <span className="min-w-0 flex-1 text-fg-secondary">
             {c.name} can already open {q.data?.repo ?? 'this repo'}. Give this app the same access, with nothing to paste.
           </span>
-          <Btn size="sm" variant="primary" onClick={() => void share()} loading={busy}>
+          <Btn kind="save" size="sm" variant="primary" onClick={() => void share()} loading={busy}>
             Use the same GitHub access as {c.name}
           </Btn>
         </>

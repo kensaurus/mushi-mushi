@@ -58,7 +58,7 @@ export function CheckVerificationHub() {
         ]}
         helpHowToUse="Choose a tab, then open the tool you need. For Mushi Mushi’s own AI calls and jobs, open Mushi Mushi itself → Mushi Mushi health."
       >
-        <Btn to="/health" size="sm" variant="ghost">
+        <Btn kind="open" to="/health" size="sm" variant="ghost">
             Open live health dashboard →
           </Btn>
       </PageHeaderBar>

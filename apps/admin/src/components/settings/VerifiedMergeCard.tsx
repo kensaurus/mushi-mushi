@@ -384,7 +384,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
               <div className="flex flex-wrap items-center gap-1.5" data-testid="verify-label-suggestions">
                 <span className="text-xs text-fg-muted">From your CI runners:</span>
                 {suggestions.slice(0, 8).map((s) => (
-                  <Btn
+                  <Btn kind="save" glyph="none"
                     key={s}
                     type="button"
                     size="sm"
@@ -413,7 +413,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                     onKeyDown={onLabelKey}
                   />
                 </div>
-                <Btn type="button" size="sm" variant="ghost" className="mt-5" onClick={() => addLabel(newLabel)}>
+                <Btn kind="save" glyph="plus" type="button" size="sm" variant="ghost" className="mt-5" onClick={() => addLabel(newLabel)}>
                   Add
                 </Btn>
               </div>
@@ -574,7 +574,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           status={workflowStatus}
           action={
             <>
-              <Btn
+              <Btn kind="bring" glyph="copy"
                 type="button"
                 size="sm"
                 variant="ghost"
@@ -586,7 +586,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                 Copy workflow
               </Btn>
               {!readOnly && data.workflowInstalled !== true && (
-                <Btn
+                <Btn kind="send"
                   type="button"
                   size="sm"
                   onClick={() => void openWorkflowPr()}

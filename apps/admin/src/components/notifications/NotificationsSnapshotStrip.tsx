@@ -35,7 +35,7 @@ export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, sta
       freshness={{ at: fetchedAt, isValidating }}
       action={
         action && onTab ? (
-          <Btn size="sm" variant={action.primary ? 'primary' : 'ghost'} onClick={() => onTab(action.tab)} data-testid="notifications-status-action">
+          <Btn kind="open" size="sm" variant={action.primary ? 'primary' : 'ghost'} onClick={() => onTab(action.tab)} data-testid="notifications-status-action">
             {action.label}
           </Btn>
         ) : null

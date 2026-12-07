@@ -25,7 +25,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
         title="No projects — anti-gaming idle"
         subtitle="Create a project and ingest reports before devices appear."
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
         }
       />
     )
@@ -54,7 +54,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
           </div>
         </div>
         <div className="shrink-0">
-          <Btn to="/onboarding?tab=verify" size="sm" variant="ghost" className="whitespace-nowrap">Send test report</Btn>
+          <Btn kind="open" to="/onboarding?tab=verify" size="sm" variant="ghost" className="whitespace-nowrap">Send test report</Btn>
         </div>
       </div>
     )
@@ -70,11 +70,11 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
           // The page's handler filters and scrolls; a bare link to the same
           // page only changed the URL.
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('devices')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('devices')}>
               Review devices
             </Btn>
           ) : stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Review devices</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Review devices</Btn>
           ) : null
         }
       />
@@ -89,11 +89,11 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('devices')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('devices')}>
               Open flagged
             </Btn>
           ) : stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Open flagged</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Open flagged</Btn>
           ) : null
         }
       />
@@ -108,11 +108,11 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('events')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('events')}>
               Open events
             </Btn>
           ) : stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Open events</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Open events</Btn>
           ) : null
         }
       />
@@ -133,13 +133,13 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
       }
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             Refresh
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">View devices</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">View devices</Btn>
         ) : onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('devices')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('devices')}>
             View devices
           </Btn>
         ) : null

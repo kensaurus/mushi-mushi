@@ -18,7 +18,7 @@ export function WhoPaysField({ who, count = 1 }: { who: WhoPays; count?: number 
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2" role="alert" data-testid="who-pays-error">
         <p className="text-xs text-danger">{who.note}</p>
-        <Btn size="sm" variant="ghost" onClick={who.retry}>Try again</Btn>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={who.retry}>Try again</Btn>
       </div>
     )
   }

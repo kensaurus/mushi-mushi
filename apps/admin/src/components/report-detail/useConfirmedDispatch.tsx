@@ -87,7 +87,7 @@ export function useConfirmedDispatch(input: {
   const who = useWhoPays({ open, projectId: report.project_id, agent: 'project', targetRepoId: repoChoice?.dispatchTargetRepoId })
   const target = repoChoice?.target
   const dialog = open ? (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="fix"
       title="Start a fix for this report?"
       body={dispatchConfirmBody({
         ...(target ? { repoUrl: target.repo_url, baseBranch: target.default_branch } : { repoUrl: preflight?.repoUrl, baseBranch: preflight?.baseBranch }),

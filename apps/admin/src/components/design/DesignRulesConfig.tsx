@@ -180,7 +180,7 @@ export function DesignRulesConfig({ rules, editable, change, onPreview, onConfir
         </div>
         {diff.errors.length > 0 && <ErrorAlert message={diff.errors.join(' ')} />}
         <div className="flex flex-wrap items-center gap-2">
-          <Btn
+          <Btn kind="send"
             size="sm"
             variant="primary"
             onClick={() => onPreview(diff.changes)}

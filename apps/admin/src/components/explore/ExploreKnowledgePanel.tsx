@@ -155,7 +155,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
             className="sm:w-40 text-sm rounded-md border border-edge-subtle bg-surface-raised px-3 py-2"
             aria-label="Wiki source label"
           />
-          <Btn size="sm" variant="primary" loading={loading} onClick={() => void addSource()} disabled={!rootPath.trim()}>
+          <Btn kind="save" glyph="plus" size="sm" variant="primary" loading={loading} onClick={() => void addSource()} disabled={!rootPath.trim()}>
             Add source
           </Btn>
         </div>
@@ -187,7 +187,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
                     <span className="flex items-center gap-2">
                       <Badge className={`rounded-full px-1.5 py-0.5 text-3xs ${status.tone}`}>{status.label}</Badge>
                       {s.status === 'failed' || s.status === 'ready' || stale ? (
-                        <Btn
+                        <Btn kind="run" glyph="refresh"
                           size="sm"
                           variant="ghost"
                           loading={retryingId === s.id}

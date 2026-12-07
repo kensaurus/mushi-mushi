@@ -438,6 +438,8 @@ type CopyButtonProps = {
   /** Optional sizing knob for callers in tight rows; defaults to "sm"
    *  (16x16 hit target, 11x11 glyph) which matches the original icon. */
   size?: 'sm' | 'md'
+  /** It sits on a code block, which is near-black in every theme: light ink, never the theme's. */
+  onCode?: boolean
   /** Forwarded onto the underlying <button>. Several legacy callsites
    *  asserted on a Playwright `data-testid` (e.g. `mcp-snippet-copy`) so
    *  we forward it explicitly rather than spreading the rest of the
@@ -449,7 +451,7 @@ type CopyButtonProps = {
 )
 
 export function CopyButton(props: CopyButtonProps) {
-  const { className = '', label = 'Copy to clipboard', copiedLabel = 'Copied', size = 'sm' } = props
+  const { className = '', label = 'Copy to clipboard', copiedLabel = 'Copied', size = 'sm', onCode = false } = props
   const [internalCopied, setInternalCopied] = useState(false)
   // Branch on the discriminator: in `value` mode we own the timer; in
   // `onCopy` mode we trust the parent's `copied` boolean and just render.
@@ -489,9 +491,11 @@ export function CopyButton(props: CopyButtonProps) {
         // hover for the tooltip — important on long forms where the
         // button can be far below the focus point.
         className={`inline-flex ${dims.box} items-center justify-center rounded-sm ${
-          copied
-            ? 'text-ok hover:text-ok'
-            : 'text-fg-faint hover:text-fg-muted hover:bg-surface-overlay'
+          onCode
+            ? 'text-code-surface-fg hover:bg-white/10'
+            : copied
+              ? 'text-ok hover:text-ok'
+              : 'text-act-bring-foreground hover:bg-surface-overlay'
         } focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 motion-safe:transition-opacity ${className}`}
       >
         <svg
@@ -592,7 +596,7 @@ export function CodeValue({ value, tone = 'neutral', copyable = true, className 
         >
           <code className="block min-w-0">{value}</code>
         </pre>
-        {copyable && <CopyButton value={value} className="absolute right-1 top-1" />}
+        {copyable && <CopyButton onCode value={value} className="absolute right-1 top-1" />}
       </div>
     )
   }
@@ -605,7 +609,7 @@ export function CodeValue({ value, tone = 'neutral', copyable = true, className 
       >
         {value}
       </code>
-      {copyable && <CopyButton value={value} className="absolute right-1 top-0.5" />}
+      {copyable && <CopyButton onCode value={value} className="absolute right-1 top-0.5" />}
     </div>
   )
 }

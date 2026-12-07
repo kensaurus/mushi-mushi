@@ -133,7 +133,7 @@ export function PluginCard({
           <span />
         )}
         {inst ? (
-          <Btn
+          <Btn kind="destructive"
             variant="danger"
             size="sm"
             onClick={onUninstall}
@@ -151,7 +151,7 @@ export function PluginCard({
             Already on Integrations →
           </Link>
         ) : (
-          <Btn size="sm" onClick={onInstall} disabled={busy || Boolean(blockedReason)} title={blockedReason}>
+          <Btn kind="save" glyph="link" size="sm" onClick={onInstall} disabled={busy || Boolean(blockedReason)} title={blockedReason}>
             Install
           </Btn>
         )}

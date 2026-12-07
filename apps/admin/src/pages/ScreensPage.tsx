@@ -41,26 +41,27 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
+import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { ScreensAdd } from '../components/screens/ScreensAdd'
-import { ScreensSiteCheck, type SiteRetry } from '../components/screens/ScreensSiteCheck'
-import { ScreensAutoCapture, type CaptureRetry } from '../components/screens/ScreensAutoCapture'
-import { ScreensSignedInCheck } from '../components/screens/ScreensSignedInCheck'
+import { ScreensSetupDrawer } from '../components/screens/ScreensSetupDrawer'
+import { ScreensDownload } from '../components/screens/ScreensDownload'
+import type { SiteRetry } from '../components/screens/ScreensSiteCheck'
+import type { CaptureRetry } from '../components/screens/ScreensAutoCapture'
 import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
 import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
+import { ScreensStatusLine, statusLead } from '../components/screens/ScreensStatusLine'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
-import { afterDeployOf, checkAgain, LAUNCH_ONLY_DOCS, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
+import { afterDeployOf, checkAgain, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import {
   accuracyLabel,
   causeCounted,
@@ -135,6 +136,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [pickNonce, setPickNonce] = useState(0)
   const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
+  // Closing "Set up checks" on a first visit stays closed until they open it again.
+  const [setupDismissed, setSetupDismissed] = useState(false)
   // An older phone check has screenshots and no picture hash. The page read never hashes; this
   // calls the small hashing route until none is left, then reads once (Mushi's review of #1415:
   // one batch left the rest unchecked). One retry for a failed call; a viewer is refused and stops.
@@ -256,62 +259,51 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const showFailed = !siteRetry && !retriedCapture && !(view === 'add' && params.get('retry'))
   const failedLine = failed && retryKind && showFailed ? <ScreensFailedCheck run={failed} kind={retryKind} onRetry={retry} /> : null
   const newest = data?.runs[0] ?? null
-  const add = (
-    <ScreensAdd
-      key={params.get('retry') ?? 'new'}
+  const setup = (open: boolean) => (
+    <ScreensSetupDrawer
+      open={open}
+      onClose={() => { setSetupDismissed(true); set({ view: null, site: null, retry: null }) }}
       projectId={projectId}
       appName={appName}
+      lead={!!failedLine}
+      filesReady={filesReady}
+      siteRetry={siteRetry}
+      prefill={params.get('site')}
+      pickNonce={pickNonce}
+      captureRetry={captureRetry}
       initial={params.get('retry') === '1' ? retryFiles : null}
       last={newest ? { appVersion: data?.runs.find((r) => r.app_version)?.app_version ?? null, platform: newest.platform ?? null, device: newest.device ?? null } : null}
-      onDone={(id) => { openCheck(id, { view: null, retry: null }); q.reload() }}
-      onFailed={() => q.reload()}
-      // One dark button per view: a failed check's retry leads, then Review once screens are in.
-      primary={!failedLine}
-      pickNonce={pickNonce}
+      onUploaded={(id) => { openCheck(id, { view: null, retry: null }); q.reload() }}
+      onUploadFailed={() => q.reload()}
       onReadyChange={setFilesReady}
+      onSiteDone={(id) => { setSiteRetry(null); openCheck(id, { view: null, retry: null, site: null }); q.reload() }}
+      onSiteFailed={() => { setSiteRetry(null); q.reload() }}
+      onSignedIn={(id) => { openCheck(id, { view: null, retry: null, site: null }); q.reload() }}
+      retryKey={params.get('retry') ?? 'new'}
     />
   )
 
   if (q.loading && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<Loading text="Loading screens…" /></div>
   if (q.error && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /></div>
 
-  // First visit (or only checks that saved nothing): the only thing on the page is how to add screens.
-  if (!run || view === 'add' || (run.saved === 0 && !runId)) {
+  // First visit (or only checks that saved nothing): how to add screens, in the drawer.
+  const noScreens = !run || (run.saved === 0 && !runId)
+  if (noScreens || view === 'add') {
+    const setupOpen = view === 'add' || !setupDismissed
     return (
       <div className={PAGE_CONTENT_STACK}>
-        {header()}
+        {header(setupOpen ? null : <Btn kind="open" size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>)}
         {run ? tabs : null}
         {failedLine}
-        <section className="flex flex-col gap-4" aria-label="Add screens">
-          {!run || run.saved === 0 ? (
-            <div>
-              <h2 className="text-lg font-semibold text-fg">See every screen of your app, and what to fix</h2>
-              <p className="mt-1 max-w-reading text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
-            </div>
-          ) : (
-            <p className="max-w-reading text-sm text-fg-secondary">Four ways to add screens. Pick the one that fits your app.</p>
-          )}
-          <ScreensSiteCheck
-            projectId={projectId}
-            primary={!failedLine && !filesReady}
-            retry={siteRetry}
-            // "Check <where the app runs now>" on Overview: the address to check (and save) instead.
-            prefill={params.get('site')}
-            onDone={(id) => { setSiteRetry(null); openCheck(id, { view: null, retry: null, site: null }); q.reload() }}
-            onFailed={() => { setSiteRetry(null); q.reload() }}
-          />
-          {/* Pages behind a sign-in, on a computer of the person's (ADR 0110). */}
-          <ScreensSignedInCheck projectId={projectId} onOpen={(id) => { openCheck(id, { view: null, retry: null, site: null }); q.reload() }} />
-          <ScreensAutoCapture projectId={projectId} retry={captureRetry} />
-          <Card className="flex flex-col gap-4 p-4 sm:p-5">
-            <div>
-              <h3 className="text-base font-semibold text-fg">Add your own screenshots</h3>
-              <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Drop a folder of pictures from a phone, an emulator or a capture script.</p>
-            </div>
-            {add}
-            <CaptureHelp />
-          </Card>
-        </section>
+        {!run || run.saved === 0 ? (
+          <div>
+            <h2 className="text-lg font-semibold text-fg">See every screen of your app, and what to fix</h2>
+            <p className="mt-1 max-w-reading text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
+          </div>
+        ) : (
+          <p className="max-w-reading text-sm text-fg-secondary">Set up checks opens the ways to add screens.</p>
+        )}
+        {setup(setupOpen)}
       </div>
     )
   }
@@ -388,6 +380,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // problems 0" above pages marked "2 serious").
   const notGrouped = !!early?.ungrouped && data!.causes.length === 0
   const checkThere = (to: string) => set({ view: 'add', site: to })
+  // One status line, one main action. A launch-only capture has no filled button of its own.
+  const noticeLead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
   const runningLine = (
     <ScreensRunningCheck
@@ -404,11 +398,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       <p className="flex flex-wrap items-center gap-x-2 text-sm text-fg" role="status" data-testid="screens-check-ready">
         <span className="inline-block h-1.5 w-1.5 rounded-full bg-ok" aria-hidden />
         <span className="font-medium">New check ready:</span>
-        <Btn size="sm" variant="primary" onClick={() => { openCheck(readyRun); setReadyRun(null); q.reload() }} data-testid="screens-check-ready-open">
+        <Btn kind="open" size="sm" variant="primary" onClick={() => { openCheck(readyRun); setReadyRun(null); q.reload() }} data-testid="screens-check-ready-open">
           Open
         </Btn>
       </p>
     ) : null
+  // A failed check, or a check that just finished, already has the page's filled button.
+  const noticeQuiet = !!(failedLine || readyLine)
 
   const zip = async () => {
     setZipping('0')
@@ -422,11 +418,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     <div className={PAGE_CONTENT_STACK}>
       {header(
         <>
-          <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
-            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
-          </Btn>
-          {/* One dark button: an out-of-date check's own "Check again" leads instead. */}
-          <Btn size="sm" variant={failedLine || readyLine || again || moved || early ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
+          <ScreensDownload
+            label={downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
+            busy={zipping}
+            disabled={!shotsWithUrl.length}
+            onDownload={() => void zip()}
+          />
+          {/* One dark button: the status line's action leads instead. */}
+          <Btn kind="open" size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
         </>,
       )}
       {tabs}
@@ -444,55 +443,19 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         />
       ) : (
         <>
-          {/* A check that stopped early says what it left out and why, with one "Check again". */}
-          {budgetLeft ? (
-            <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} />
-          ) : null}
-          {alike.length ? <ScreensScoreAnyway {...scoreProps} keys={alike} line /> : null}
-          {early && !budgetLeft ? (
-            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stopped-early">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
-                <span className="font-medium" title={early.detail}>{early.line}</span>
-                {again || moved ? null : (
-                  <Btn size="sm" variant={failedLine || readyLine ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })} data-testid="screens-stopped-early-again">
-                    Check again
-                  </Btn>
-                )}
-              </p>
-            </div>
-          ) : null}
-          {launch ? (
-            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-launch-only">
-              <p className="text-sm font-medium text-fg">{launch.line}</p>
-              <p className="text-xs text-fg-secondary">
-                {launch.next}{' '}
-                <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
-                  Show the steps
-                </a>
-              </p>
-            </div>
-          ) : null}
-          {/* An out-of-date check leads (owner 2026-12-04): its age, the fixes since, one "Check again". */}
-          {again || moved ? (
-            <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stale">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
-                <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
-                <Btn
-                  size="sm"
-                  variant={failedLine || readyLine ? 'ghost' : 'primary'}
-                  onClick={() => (moved ? checkThere(moved.to) : set({ view: 'add' }))}
-                  data-testid="screens-check-again"
-                >
-                  {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
-                </Btn>
-              </p>
-              <p className="text-xs text-fg-secondary">
-                {[moved && again ? again.line : null, again?.scoresNote ?? null, moved ? `Mushi last heard from your app there on ${screensDate(moved.lastSeenTo)}, and at the old address on ${screensDate(moved.lastSeenFrom)}.` : null]
-                  .filter(Boolean)
-                  .join(' ')}
-              </p>
-            </div>
-          ) : null}
+          <ScreensStatusLine
+            again={again}
+            moved={moved}
+            early={early}
+            budgetLeft={budgetLeft}
+            covered={screens.filter((s) => s.row).length}
+            alike={alike}
+            launch={launch}
+            quiet={noticeQuiet}
+            scoreProps={scoreProps}
+            onCheckAgain={() => set({ view: 'add' })}
+            onCheckMoved={checkThere}
+          />
           {/* Which check, its numbers and how it compares: one block, 4 px apart, not three sections 24 px apart. */}
           <div className="flex flex-col gap-1">
             {/* One muted line (ADR 0081): which check this is, cut at the edge, whole on hover. */}
@@ -516,7 +479,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="screens-newer-partial">
                 A newer check from {screensDate(newerPartial.started_at, { time: true })} took only {newerPartial.saved ?? 0}{' '}
                 {newerPartial.saved === 1 ? 'screen' : 'screens'}, so it is listed as partial and this fuller check stays the headline.
-                <Btn size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
                   Open it
                 </Btn>
               </p>
@@ -544,7 +507,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               items={[
                 {
                   key: 'screens',
-                  label: 'Screens',
+                  label: 'Scored screens',
                   value: summary.screens,
                   detail: [summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null].filter(Boolean).join(' · '),
                 },
@@ -614,16 +577,20 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             verdicts={{ ...verdicts, causes: data!.causes }}
             focusFinding={focusFinding}
             scoreAnyway={(key) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />}
+            // The status line has one action. When it leads with another notice, scoring the rest (or the
+            // launch-lookalikes) stays one click away under that group's header (lead 2026-12-07).
+            groupAction={(id) =>
+              id === 'unscored' && budgetLeft > 0 && noticeLead !== 'budget' ? (
+                <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} primary={false} inGroup />
+              ) : id === 'launch' && alike.length > 0 && noticeLead !== 'alike' ? (
+                <ScreensScoreAnyway {...scoreProps} keys={alike} testId="screens-group-score-anyway" />
+              ) : null
+            }
           />
         </>
       )}
     </div>
   )
-}
-
-/** "mushi.kensaur.us", "kensaur.us/mushi-mushi/admin": an address without its scheme or a trailing slash. */
-function plainAddress(url: string): string {
-  return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
 }
 
 /** A check that can be compared: finished, with screens. */
@@ -660,7 +627,7 @@ function PastChecks({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
+        <Btn kind="open" size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
           Compare
         </Btn>
         <span className="text-sm text-fg-secondary">{pair.length === 2 ? 'Compare the two ticked checks, screen by screen.' : `Tick two checks to compare (${pair.length} of 2 ticked).`}</span>
@@ -679,7 +646,7 @@ function PastChecks({
                 checked={ticked.includes(r.local_run_id)}
                 disabled={!canTick}
                 onChange={() => tick(r.local_run_id)}
-                aria-label={`Compare the check from ${screensDate(r.started_at, { time: true })}`}
+                aria-label={`Select: compare the check from ${screensDate(r.started_at, { time: true })}`}
                 title={canTick ? undefined : 'Only a finished check with screens can be compared'}
               />
               <span className="min-w-0 flex-1">
@@ -708,7 +675,7 @@ function PastChecks({
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
               ) : (
-                <Btn variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)}>
+                <Btn kind="open" variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)}>
                   Open
                 </Btn>
               )}
@@ -723,20 +690,3 @@ function PastChecks({
   )
 }
 
-/** By hand, folded away: the buttons above do this for you. */
-function CaptureHelp() {
-  return (
-    <details className="rounded-lg border border-edge-subtle bg-surface px-4 py-3 text-sm text-fg-secondary">
-      <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-semibold text-fg max-sm:min-h-10">Do it by hand</summary>
-      <ol className="mt-2 flex max-w-reading list-decimal flex-col gap-2 pl-5">
-        <li>
-          <span className="font-medium text-fg">Android phone or emulator:</span> open each screen and run{' '}
-          <code className="rounded-xs bg-surface-overlay px-1 font-mono">adb exec-out screencap -p &gt; home.png</code> in Git Bash. Name each file after the screen, then drop the folder above.
-        </li>
-        <li>
-          <span className="font-medium text-fg">Every screen at once, with its version:</span> the capture scripts in Mushi's <code className="rounded-xs bg-surface-overlay px-1 font-mono">docs/templates/ux-native/</code> write a folder (with a build.json) you can drop above.
-        </li>
-      </ol>
-    </details>
-  )
-}

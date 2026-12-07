@@ -59,7 +59,7 @@ export function OpsKeyRow({ projectId, projectName }: { projectId: string; proje
             How ↗
           </a>
         </p>
-        <Btn size="sm" variant="ghost" onClick={() => void mint()} loading={busy} leadingIcon={<IconKey size={12} />} aria-label={`Create an ops key for ${projectName}`} title="Create a new ops:write key. It is shown once.">
+        <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={() => void mint()} loading={busy} leadingIcon={<IconKey size={12} />} aria-label={`Create an ops key for ${projectName}`} title="Create a new ops:write key. It is shown once.">
           Create ops key
         </Btn>
       </div>
@@ -79,7 +79,7 @@ export function OpsKeyRow({ projectId, projectName }: { projectId: string; proje
               </div>
             </div>
           ))}
-          <Btn size="sm" variant="ghost" onClick={() => setMinted(null)}>
+          <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setMinted(null)}>
             Done, hide the key
           </Btn>
         </div>

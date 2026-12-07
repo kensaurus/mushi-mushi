@@ -50,7 +50,7 @@ export function MarketplaceStatusBanner({
         title={'Plugins need Builder'}
         subtitle="Browse the catalog read-only — installing webhook plugins needs the plugins entitlement."
         action={
-          <Btn to="/billing" size="sm" variant="ghost">{actions.plans ?? 'View plans'}</Btn>
+          <Btn kind="open" to="/billing" size="sm" variant="ghost">{actions.plans ?? 'View plans'}</Btn>
         }
       />
     )
@@ -70,9 +70,9 @@ export function MarketplaceStatusBanner({
         subtitle={label}
         action={
           onTab && actionTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab(actionTab)}>{actions.deliveries ?? 'View deliveries'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab(actionTab)}>{actions.deliveries ?? 'View deliveries'}</Btn>
           ) : (
-            <Btn to="/marketplace?tab=deliveries" size="sm" variant="ghost">{actions.deliveries ?? 'View deliveries'}</Btn>
+            <Btn kind="open" to="/marketplace?tab=deliveries" size="sm" variant="ghost">{actions.deliveries ?? 'View deliveries'}</Btn>
           )
         }
       />
@@ -87,7 +87,7 @@ export function MarketplaceStatusBanner({
         subtitle={label}
         action={
           onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('installed')}>{actions.resume ?? 'Resume plugins'}</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('installed')}>{actions.resume ?? 'Resume plugins'}</Btn>
           ) : null
         }
       />
@@ -102,9 +102,9 @@ export function MarketplaceStatusBanner({
         subtitle={label}
         action={
           onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('browse')}>{actions.browse ?? 'Browse catalog'}</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('browse')}>{actions.browse ?? 'Browse catalog'}</Btn>
           ) : (
-            <Btn to="/marketplace?tab=browse" size="sm" variant="primary">{actions.browse ?? 'Browse catalog'}</Btn>
+            <Btn kind="open" to="/marketplace?tab=browse" size="sm" variant="primary">{actions.browse ?? 'Browse catalog'}</Btn>
           )
         }
       />
@@ -118,11 +118,11 @@ export function MarketplaceStatusBanner({
       subtitle={label}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('deliveries')}>{actions.deliveries ?? 'View log'}</Btn>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('deliveries')}>{actions.deliveries ?? 'View log'}</Btn>
         ) : null
       }
     />

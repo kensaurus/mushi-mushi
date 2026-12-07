@@ -241,9 +241,9 @@ export function ConnectorsCard({
                         <p className="text-2xs text-fg-muted">{copy.note}</p>
                         <Textarea label={copy.label} rows={2} value={writeKey[i.id] ?? ''} onChange={(e) => setWriteKey({ ...writeKey, [i.id]: e.target.value })} spellCheck={false} />
                         <div className="flex gap-2">
-                          <Btn size="sm" disabled={busy || !(writeKey[i.id] ?? '').trim()} onClick={() => act(() => apiFetchMutate(`${path}/${i.id}`, { method: 'PATCH', body: JSON.stringify({ writeCredential: writeKey[i.id], enabledCapabilities: [...new Set([...i.enabled_capabilities, 'act'])] }) }), copy.done)}>Turn on</Btn>
-                          {actOn && <Btn size="sm" variant="ghost" disabled={busy} onClick={() => act(() => apiFetchMutate(`${path}/${i.id}`, { method: 'PATCH', body: JSON.stringify({ writeCredential: null }) }), `${copy.name} are off and the write key is deleted.`)}>Turn off</Btn>}
-                          <Btn size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Btn>
+                          <Btn kind="save" size="sm" disabled={busy || !(writeKey[i.id] ?? '').trim()} onClick={() => act(() => apiFetchMutate(`${path}/${i.id}`, { method: 'PATCH', body: JSON.stringify({ writeCredential: writeKey[i.id], enabledCapabilities: [...new Set([...i.enabled_capabilities, 'act'])] }) }), copy.done)}>Turn on</Btn>
+                          {actOn && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy} onClick={() => act(() => apiFetchMutate(`${path}/${i.id}`, { method: 'PATCH', body: JSON.stringify({ writeCredential: null }) }), `${copy.name} are off and the write key is deleted.`)}>Turn off</Btn>}
+                          <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Btn>
                         </div>
                       </div>
                     )}
@@ -255,7 +255,7 @@ export function ConnectorsCard({
                         </SelectField>
                         <Input label={FORM[i.kind].bindingLabel} value={bindDraft[i.id]?.externalId ?? ''} onChange={(e) => setBindDraft({ ...bindDraft, [i.id]: { projectId: bindDraft[i.id]?.projectId ?? '', externalId: e.target.value } })} />
                         <div className="flex gap-2">
-                          <Btn
+                          <Btn kind="save"
                             size="sm"
                             disabled={busy || !bindDraft[i.id]?.projectId || !bindDraft[i.id]?.externalId.trim()}
                             onClick={() => act(async () => {
@@ -270,7 +270,7 @@ export function ConnectorsCard({
                           >
                             Bind
                           </Btn>
-                          <Btn size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Btn>
+                          <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Btn>
                         </div>
                       </div>
                     )}
@@ -321,7 +321,7 @@ export function ConnectorsCard({
                 <Input label={form?.bindingLabel ?? 'External id'} value={externalId} onChange={(e) => setExternalId(e.target.value)} />
               </div>
               <div>
-                <Btn size="sm" onClick={create} loading={busy} disabled={busy}>Connect</Btn>
+                <Btn kind="save" glyph="link" size="sm" onClick={create} loading={busy} disabled={busy}>Connect</Btn>
               </div>
             </div>
           </DisclosurePanel>
@@ -329,7 +329,7 @@ export function ConnectorsCard({
         </div>
       )}
       {confirmRemove && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove ${confirmRemove.name}?`}
           body="Mushi Mushi stops reading this source and deletes its stored credential. To connect it again you will need the credential from the provider."
           confirmLabel="Remove source"

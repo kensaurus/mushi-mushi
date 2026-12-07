@@ -110,7 +110,7 @@ export function ResourceCsvImport({ orgId, onImported }: Props) {
           />
           {file ? 'Choose another CSV' : 'Choose a CSV file'}
         </label>
-        <Btn
+        <Btn kind="bring" glyph="tray"
           size="sm"
           variant={file ? 'primary' : 'ghost'}
           type="button"

@@ -589,7 +589,7 @@ export function OnboardingPage() {
             aria-describedby={createError ? 'onboarding-create-error' : undefined}
           />
         </div>
-        <Btn
+        <Btn kind="save" glyph="plus"
           onClick={createProject}
           loading={creating}
           disabled={creating || !projectName.trim()}
@@ -703,7 +703,7 @@ export function OnboardingPage() {
       {refreshFailed ? (
         <p className="text-xs text-warn-foreground" role="status" data-testid="onboarding-refresh-failed">
           Couldn&apos;t refresh this page just now; what you see is from a moment ago.{' '}
-          <Btn size="sm" variant="linkAccent" onClick={reloadAll}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="linkAccent" onClick={reloadAll}>
             Try again
           </Btn>
         </p>
@@ -857,7 +857,7 @@ export function OnboardingPage() {
           {!apiKey ? (
             <>
               <div className="inline-flex items-center gap-1">
-                <Btn onClick={generateKey} loading={generatingKey} disabled={generatingKey}>
+                <Btn kind="save" glyph="key" onClick={generateKey} loading={generatingKey} disabled={generatingKey}>
                   Make the key
                 </Btn>
                 <ConfigHelp helpId="onboarding.first_key_label" />
@@ -886,7 +886,7 @@ export function OnboardingPage() {
               <p className="text-xs text-fg-muted">Send a test report:</p>
             </ContainedBlock>
             <div className="flex items-center gap-3 flex-wrap">
-              <Btn
+              <Btn kind="run" glyph="plane"
                 onClick={submitTestReport}
                 loading={testStatus === 'running'}
                 disabled={testStatus === 'running'}
@@ -922,7 +922,7 @@ export function OnboardingPage() {
           <h3 className="text-sm font-semibold text-fg">Send another test report</h3>
           <ConnectionStatus />
           <div className="border-t border-edge-subtle pt-3 flex items-center gap-3 flex-wrap">
-            <Btn
+            <Btn kind="run" glyph="plane"
               size="sm"
               onClick={submitTestReport}
               loading={testStatus === 'running'}
@@ -960,7 +960,7 @@ export function OnboardingPage() {
           <div className="flex flex-wrap items-center gap-2">
             {/* /reports reads no `filter` param, so ?filter=test showed every
                 report (QA bug 263). Open the test report itself. */}
-            <Btn
+            <Btn kind="open"
               to={testReportId ? testReportHref(testReportId, project.project_id) : `/reports?project=${project.project_id}`}
               size="sm"
               variant="primary"
@@ -1007,7 +1007,7 @@ export function OnboardingPage() {
       {!project ? (
         <Card className="p-4 border border-info/30 bg-info/5">
           <p className="text-xs text-fg-muted">Create a project on the Steps tab first — the install snippet needs a project to bind to.</p>
-          <Btn size="sm" variant="ghost" className="mt-2" onClick={() => setActiveTab('steps')}>Go to Steps</Btn>
+          <Btn kind="open" size="sm" variant="ghost" className="mt-2" onClick={() => setActiveTab('steps')}>Go to Steps</Btn>
         </Card>
       ) : (
         <div className="space-y-3">

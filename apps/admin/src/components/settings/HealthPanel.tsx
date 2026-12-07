@@ -55,7 +55,7 @@ export function HealthPanel({ projectId, projectName }: HealthPanelProps) {
           purpose="Checks that this browser can reach the database, sign-in and report services."
           status={<BackendDiagnostics compact />}
           action={
-            <Btn size="sm" variant="ghost" aria-expanded={showChecks} onClick={() => setShowChecks(!showChecks)}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={showChecks} onClick={() => setShowChecks(!showChecks)}>
               {showChecks ? 'Hide each check' : 'Show each check'}
             </Btn>
           }
@@ -68,7 +68,7 @@ export function HealthPanel({ projectId, projectName }: HealthPanelProps) {
           title="Where your data lives"
           purpose={`Now: ${currentBackendLabel()}. Change it only if you run your own Mushi Mushi backend.`}
           action={
-            <Btn size="sm" variant="ghost" aria-expanded={showBackend} onClick={() => setShowBackend(!showBackend)}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={showBackend} onClick={() => setShowBackend(!showBackend)}>
               {showBackend ? 'Cancel' : 'Change'}
             </Btn>
           }
@@ -82,7 +82,7 @@ export function HealthPanel({ projectId, projectName }: HealthPanelProps) {
           icon={<IconTerminal size={16} />}
           title="Install command and setup code"
           purpose="Framework picker, live preview and this project's keys are on Connect."
-          action={<Btn to="/connect#connect-sdk" size="sm" variant="ghost">Open Connect →</Btn>}
+          action={<Btn kind="open" to="/connect#connect-sdk" size="sm" variant="ghost">Open Connect →</Btn>}
         />
         <SettingsRow
           icon={<IconGlobe size={16} />}
@@ -128,7 +128,7 @@ function QuickTestRow({ project }: { project: { id: string; name: string } }) {
       purpose="Sends a test report through the same path your users' reports take, including the diagnosis and your alerts."
       status={status}
       action={
-        <Btn size="sm" variant="primary" onClick={() => void runTest()} loading={running}>
+        <Btn kind="run" glyph="plane" size="sm" variant="primary" onClick={() => void runTest()} loading={running}>
           {result ? 'Send another' : 'Send test bug'}
         </Btn>
       }

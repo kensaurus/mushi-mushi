@@ -109,7 +109,7 @@ export function ReportsFileIssue({ projectId, projectName, onClose, onFiled }: P
             Write it the way a user would. Mushi Mushi explains it and, with a worker lane chosen, opens a fix PR.
           </p>
         </div>
-        <Btn type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close report form">
+        <Btn kind="quiet" type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close report form">
           Close
         </Btn>
       </div>
@@ -169,7 +169,7 @@ export function ReportsFileIssue({ projectId, projectName, onClose, onFiled }: P
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn type="button" size="sm" onClick={() => void send()} disabled={!canSend} data-testid="mushi-reports-file-issue-send">
+        <Btn kind="run" glyph="plane" type="button" size="sm" onClick={() => void send()} disabled={!canSend} data-testid="mushi-reports-file-issue-send">
           {busy ? 'Filing…' : 'File report'}
         </Btn>
         <span className="text-2xs text-fg-faint">Counts toward the app's diagnoses, like a report from the widget.</span>

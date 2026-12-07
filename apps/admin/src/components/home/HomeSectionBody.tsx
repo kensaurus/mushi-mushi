@@ -35,7 +35,7 @@ export function HomeSectionBody<T>({ section, what, notConnectedText, children }
         {/* One plain line: a dashed box inside the card was a card in a card (sweep 2026-11-18). */}
         <p className="min-w-0 flex-1 text-xs text-fg-muted">{notConnectedText}</p>
         {section.connect && (
-          <Btn size="sm" variant="ghost" to={homeConnectHref(section.connect)}>
+          <Btn kind="open" size="sm" variant="ghost" to={homeConnectHref(section.connect)}>
             {section.connect.label}
           </Btn>
         )}

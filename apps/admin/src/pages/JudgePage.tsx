@@ -686,10 +686,10 @@ export function JudgePage() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Click "Run judge now" to score recent unjudged reports immediately. The leaderboard ranks prompt versions by mean judge score; click a row to see the evaluations that drove it.'}
       >
-        <Btn size="sm" variant="ghost" onClick={loadAll} loading={statsValidating || evalsQuery.isValidating || weeksQuery.isValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={loadAll} loading={statsValidating || evalsQuery.isValidating || weeksQuery.isValidating}>
           Refresh
         </Btn>
-        <Btn
+        <Btn kind="run"
           size="sm"
           variant={stats.totalEvaluations > 0 ? 'ghost' : 'primary'}
           id={JUDGE_RUN_BUTTON_ID}
@@ -1034,7 +1034,7 @@ export function JudgePage() {
       )}
 
       {runConfirmOpen && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="run"
           title="Run the judge now?"
           body={judgeRunConfirmBody(stats.ungradedReports)}
           confirmLabel="Run judge"

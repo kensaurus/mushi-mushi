@@ -42,7 +42,7 @@ export function CiRunnersCard() {
           <h3 className="text-sm font-semibold text-fg">CI runners</h3>
           <p className="text-xs text-fg-muted">Why fixes are slow to land: where tests run and how long they wait.</p>
         </div>
-        <Btn size="sm" variant="ghost" to="/ci">
+        <Btn kind="open" size="sm" variant="ghost" to="/ci">
           Open CI runners
         </Btn>
       </div>

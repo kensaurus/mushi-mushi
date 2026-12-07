@@ -49,7 +49,7 @@ export function WaitingOnOwnerControl({ reportId, customMetadata, onChanged }: P
         <span>
           Waiting on the owner: Mushi does not retry this bug on its own{hold.reason ? ` (${hold.reason})` : ''}.
         </span>
-        <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void save(null)} data-testid="waiting-on-owner-clear">
+        <Btn kind="save" size="sm" variant="ghost" disabled={busy} onClick={() => void save(null)} data-testid="waiting-on-owner-clear">
           Let Mushi retry it
         </Btn>
       </p>
@@ -57,11 +57,11 @@ export function WaitingOnOwnerControl({ reportId, customMetadata, onChanged }: P
   }
   return (
     <>
-      <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(true)} data-testid="waiting-on-owner-set">
+      <Btn kind="save" size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(true)} data-testid="waiting-on-owner-set">
         Waiting on the owner
       </Btn>
       {asking ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title="Wait for the owner?"
           body="Mushi stops retrying this bug on its own. You can still start a fix yourself, and clear this any time."
           confirmLabel="Wait for the owner"

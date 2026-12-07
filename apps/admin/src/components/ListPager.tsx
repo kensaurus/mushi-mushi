@@ -37,13 +37,13 @@ export function ListPager({ page, pageSize, total, noun, onPage, busy = false }:
         Showing {from}–{to} of {total} {noun}
       </span>
       <span className="flex items-center gap-1.5">
-        <Btn size="sm" variant="ghost" onClick={() => onPage(page - 1)} disabled={busy || page <= 1}>
+        <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => onPage(page - 1)} disabled={busy || page <= 1}>
           ← Previous
         </Btn>
         <span className="tabular-nums">
           Page {Math.min(page, pages)} of {pages}
         </span>
-        <Btn size="sm" variant="ghost" onClick={() => onPage(page + 1)} disabled={busy || page >= pages}>
+        <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => onPage(page + 1)} disabled={busy || page >= pages}>
           Next →
         </Btn>
       </span>

@@ -301,7 +301,7 @@ function ReadinessItem({ item, onAnchorJump }: { item: ChecklistItem; onAnchorJu
           <p className="text-2xs text-fg-muted mt-1 leading-relaxed">{item.description}</p>
         </div>
         {!item.ctaHref && item.ctaAnchorId && (
-          <Btn
+          <Btn kind="open"
             size="sm"
             variant="ghost"
             className="shrink-0"
@@ -340,7 +340,7 @@ function ReadinessItem({ item, onAnchorJump }: { item: ChecklistItem; onAnchorJu
               {item.snippet}
             </pre>
             {/* CopyButton shows "Copied" so the click has visible feedback. */}
-            <CopyButton value={item.snippet} label="Copy snippet" className="absolute top-1 right-1" />
+            <CopyButton onCode value={item.snippet} label="Copy snippet" className="absolute top-1 right-1" />
           </div>
         </details>
       )}

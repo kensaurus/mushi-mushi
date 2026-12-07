@@ -317,13 +317,13 @@ export function ReportsTable({
         </span>
         {/* The pager stays on one line: "1 / 43" wrapped to three at 390px. */}
         <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap" data-testid="reports-pager">
-          <Btn variant="ghost" size="sm" disabled={page === 0} onClick={() => onSetPage(page - 1)}>
+          <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page === 0} onClick={() => onSetPage(page - 1)}>
             <Kbd>[</Kbd> Prev
           </Btn>
           <span className="whitespace-nowrap tabular-nums px-2">
             {page + 1} / {totalPages}
           </span>
-          <Btn
+          <Btn kind="open" glyph="none"
             variant="ghost"
             size="sm"
             disabled={page >= totalPages - 1}

@@ -57,7 +57,7 @@ export function GitHubAppInstallButton({ projectId, hasInstallation = false, cla
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <Btn variant={hasInstallation ? 'ghost' : 'primary'} size="sm" to={connectPath}>
+      <Btn kind="open" variant={hasInstallation ? 'ghost' : 'primary'} size="sm" to={connectPath}>
         {hasInstallation ? 'Change repository' : 'Connect GitHub'}
       </Btn>
       {hasInstallation && (

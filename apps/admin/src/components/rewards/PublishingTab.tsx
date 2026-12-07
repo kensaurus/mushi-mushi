@@ -376,7 +376,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
         <EmptyState
           title="Marketplace publishing needs Studio"
           description="Upgrade your workspace to publish apps to the Mushi Mushi Bounties marketplace and start rewarding testers."
-          action={<Btn variant="primary" onClick={() => navigate('/billing')}>Upgrade to Studio</Btn>}
+          action={<Btn kind="open" variant="primary" onClick={() => navigate('/billing')}>Upgrade to Studio</Btn>}
         />
       )
     }
@@ -425,11 +425,11 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
             Review submissions
           </Link>
           {isLive ? (
-            <Btn variant="ghost" size="sm" loading={publishing} onClick={handlePause}>
+            <Btn kind="save" variant="ghost" size="sm" loading={publishing} onClick={handlePause}>
               Pause
             </Btn>
           ) : (
-            <Btn variant="primary" size="sm" loading={publishing} onClick={handlePublish}
+            <Btn kind="send" variant="primary" size="sm" loading={publishing} onClick={handlePublish}
               disabled={publishBlocked != null}
               aria-describedby={publishBlocked ? 'rewards-publish-blocked' : undefined}
             >
@@ -538,7 +538,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               />
             </div>
             <div className="flex justify-end pt-2">
-              <Btn variant="primary" size="sm" loading={saving} onClick={handleSave}
+              <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={handleSave}
                 disabled={!name.trim()}
               >
                 Save draft
@@ -583,7 +583,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               </div>
             </div>
             <div className="mt-3 flex justify-end border-t border-edge-subtle/40 pt-3">
-              <Btn variant="primary" size="sm" loading={savingBudget} onClick={handleSaveBudget}>
+              <Btn kind="save" variant="primary" size="sm" loading={savingBudget} onClick={handleSaveBudget}>
                 Save budget
               </Btn>
             </div>
@@ -679,7 +679,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               <p className="text-xs text-fg-muted">
                 1,000 pts ≈ $10 gift card or $13 Mushi Mushi Pro credit (1.3×). Points are stamped at submit time.
               </p>
-              <Btn variant="primary" size="sm" loading={savingBounties} onClick={handleSaveBounties}>
+              <Btn kind="save" variant="primary" size="sm" loading={savingBounties} onClick={handleSaveBounties}>
                 Save bounties
               </Btn>
             </div>
@@ -750,7 +750,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                 </div>
               </div>
               <div className="flex justify-end pt-2">
-                <Btn variant="primary" size="sm" loading={savingTargeting} onClick={handleSaveTargeting}>
+                <Btn kind="save" variant="primary" size="sm" loading={savingTargeting} onClick={handleSaveTargeting}>
                   Save targeting
                 </Btn>
               </div>

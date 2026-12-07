@@ -731,10 +731,10 @@ export function CompliancePage() {
           <Badge tone="warn">{stats.planDisplayName} — upgrade for compliance</Badge>
         )}
         {/* Header actions are size sm on every page; these two were the default size (audit 2026-11-21). */}
-        <Btn size="sm" onClick={refreshEvidence} disabled={refreshing} loading={refreshing} data-dav-anchor="compliance:act">
+        <Btn kind="bring" variant="ghost" glyph="refresh" size="sm" onClick={refreshEvidence} disabled={refreshing} loading={refreshing} data-dav-anchor="compliance:act">
           Refresh evidence
         </Btn>
-        <Btn size="sm" variant="ghost" onClick={() => window.print()} title="Renders the page via @media print so you can save as PDF">
+        <Btn kind="bring" glyph="download" size="sm" variant="ghost" onClick={() => window.print()} title="Renders the page via @media print so you can save as PDF">
           Export PDF
         </Btn>
       </PageHeaderBar>
@@ -906,7 +906,7 @@ export function CompliancePage() {
                           </td>
                           <td className="opacity-70">{consoleDate(ev.generated_at, { time: true })}</td>
                           <td className="text-right">
-                            <Btn
+                            <Btn kind="open" glyph="none"
                               size="sm"
                               variant="ghost"
                               onClick={() => setPayloadModalEvidence(ev)}
@@ -988,7 +988,7 @@ export function CompliancePage() {
                               Legal hold
                             </SignalChip>
                           )}
-                          <Btn
+                          <Btn kind={p.legal_hold ? 'destructive' : 'save'} glyph={p.legal_hold ? 'stop' : 'check'}
                             size="sm"
                             variant={p.legal_hold ? 'danger' : 'ghost'}
                             disabled={policyBusy || p.can_manage === false}
@@ -1057,7 +1057,7 @@ export function CompliancePage() {
                           </p>
                         </div>
                         <div className="inline-flex items-center gap-1">
-                          <Btn
+                          <Btn kind="save"
                             size="sm"
                             variant="ghost"
                             disabled={policyBusy || planWindow == null || locked}
@@ -1066,7 +1066,7 @@ export function CompliancePage() {
                           >
                             Set a custom policy
                           </Btn>
-                          <Btn
+                          <Btn kind="save"
                             size="sm"
                             variant="ghost"
                             disabled={policyBusy || planWindow == null || locked}
@@ -1138,7 +1138,7 @@ export function CompliancePage() {
                     onChange={(e) => setDsarForm((f) => ({ ...f, notes: e.target.value }))}
                   />
                   <div className="md:col-span-4 flex justify-end">
-                    <Btn size="sm" onClick={fileDsar} disabled={filing} loading={filing}>
+                    <Btn kind="save" size="sm" onClick={fileDsar} disabled={filing} loading={filing}>
                       File DSAR
                     </Btn>
                   </div>
@@ -1227,7 +1227,7 @@ export function CompliancePage() {
                               {open ? (
                                 <div className="flex flex-wrap gap-1">
                                   {d.status === 'pending' && (
-                                    <Btn
+                                    <Btn kind="save"
                                       size="sm"
                                       variant="success"
                                       onClick={() => setDsarStatus(d.id, 'in_progress')}
@@ -1235,7 +1235,7 @@ export function CompliancePage() {
                                       Start triage
                                     </Btn>
                                   )}
-                                  <Btn
+                                  <Btn kind="save"
                                     size="sm"
                                     variant="success"
                                     onClick={() => setDsarStatus(d.id, 'completed')}
@@ -1243,7 +1243,7 @@ export function CompliancePage() {
                                     Complete
                                   </Btn>
                                   {d.subject_id && (
-                                    <Btn
+                                    <Btn kind="bring" glyph="download"
                                       size="sm"
                                       variant="ghost"
                                       disabled={exportingId === d.id}
@@ -1253,11 +1253,11 @@ export function CompliancePage() {
                                     </Btn>
                                   )}
                                   {d.subject_id && d.request_type === 'deletion' && (
-                                    <Btn size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
+                                    <Btn kind="destructive" size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
                                       Erase data…
                                     </Btn>
                                   )}
-                                  <Btn size="sm" variant="danger" onClick={() => setRejectingDsar(d)}>
+                                  <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setRejectingDsar(d)}>
                                     Reject…
                                   </Btn>
                                 </div>
@@ -1334,7 +1334,7 @@ export function CompliancePage() {
           disposition — leaving it null silently
           would later trip the auditor's WARN heuristic. */}
       {retentionConfirm && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Shorten ${RETENTION_FIELD_LABELS[retentionConfirm.field].toLowerCase()} retention?`}
           body={describeRetentionChange(
             retentionConfirm.field,
@@ -1360,7 +1360,7 @@ export function CompliancePage() {
       )}
 
       {newPolicyTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={`Create a retention policy for ${newPolicyTarget.name}?`}
           body={describeNewPolicy(newPolicyTarget.name, effectiveWindowById.get(newPolicyTarget.id) ?? 0)}
           confirmLabel="Create policy"
@@ -1375,7 +1375,7 @@ export function CompliancePage() {
       )}
 
       {liftHoldTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Lift the legal hold on ${projectNameById.get(liftHoldTarget.project_id) ?? 'this project'}?`}
           body={`Deletion resumes at the next nightly sweep: reports older than ${liftHoldTarget.reports_retention_days} days and audit log entries older than ${liftHoldTarget.audit_retention_days} days will be permanently deleted. Only lift the hold once the matter it protects is closed.`}
           confirmLabel="Lift legal hold"
@@ -1390,7 +1390,7 @@ export function CompliancePage() {
       )}
 
       {erasingDsar && (
-        <PromptDialog
+        <PromptDialog confirmKind="destructive"
           title="Erase this person's data"
           body={`Deletes every report, comment, screenshot, voice note, session and model-call trace this project holds for user ID ${erasingDsar.subject_id}. This cannot be undone. The audit log records it first.`}
           label="Type the user ID to confirm"
@@ -1406,7 +1406,7 @@ export function CompliancePage() {
       )}
 
       {rejectingDsar && (
-        <PromptDialog
+        <PromptDialog confirmKind="destructive"
           title="Reject DSAR"
           body={`Recording a rejection reason for ${rejectingDsar.subject_email}. This is written to the audit log under compliance.dsar.updated.`}
           label="Rejection reason"

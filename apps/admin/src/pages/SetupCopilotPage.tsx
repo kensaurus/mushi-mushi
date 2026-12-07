@@ -160,7 +160,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
         ]}
         helpHowToUse="Select a project, paste connect credentials, open the SDK wizard, then run Verify Setup for both reports and fixes."
       >
-        <Btn to="/projects" variant="ghost" size="sm">← Projects</Btn>
+        <Btn kind="open" to="/projects" variant="ghost" size="sm">← Projects</Btn>
       </PageHeaderBar>}
 
       <nav
@@ -280,7 +280,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
             </p>
             {/* A Card around a single button was pure chrome — the Section
                 already frames this step. */}
-            <Btn variant="primary" size="sm" to={`/onboarding?tab=sdk&project=${projectId}`}>
+            <Btn kind="open" variant="primary" size="sm" to={`/onboarding?tab=sdk&project=${projectId}`}>
               Open SDK install wizard →
             </Btn>
           </Step>

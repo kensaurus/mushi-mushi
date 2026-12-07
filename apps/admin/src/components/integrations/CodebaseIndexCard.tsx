@@ -325,7 +325,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
               {rotateError && (
                 <span className="text-2xs text-danger">{rotateError}</span>
               )}
-              <Btn
+              <Btn kind="destructive" glyph="key"
                 variant="ghost"
                 size="sm"
                 onClick={() => setConfirmRotate(true)}
@@ -338,7 +338,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
             </>
           )}
           {!editing && (
-            <Btn
+            <Btn kind="save"
               variant="ghost"
               size="sm"
               onClick={() => setEditing(true)}
@@ -499,8 +499,8 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
             <ErrorAlert title="Enable failed" message={enableError} />
           )}
           <div className="flex items-center justify-end gap-2">
-            <Btn variant="cancel" size="sm" onClick={() => setEditing(false)} disabled={saving}>Cancel</Btn>
-            <Btn variant="primary" size="sm" onClick={() => void enable()} loading={saving}>
+            <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setEditing(false)} disabled={saving}>Cancel</Btn>
+            <Btn kind="run" variant="primary" size="sm" onClick={() => void enable()} loading={saving}>
               {enabled ? 'Save & re-sweep' : 'Index now'}
             </Btn>
           </div>
@@ -508,7 +508,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
       )}
 
       {confirmRotate && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Rotate the GitHub webhook secret?"
           body="The old secret stops working at once: push indexing and CI check-run updates fail until you paste the new secret into your GitHub repo's webhook settings. This is the same secret the GitHub card uses. The new one is shown only once."
           confirmLabel="Rotate secret"
@@ -638,7 +638,7 @@ function WebhookSecretReveal({ secret, onDismiss }: { secret: string; onDismiss:
           label="Copy webhook secret"
           copiedLabel="Webhook secret copied"
         />
-        <Btn variant="cancel" size="sm" onClick={onDismiss}>I&apos;ve stored it {EM_DASH} hide</Btn>
+        <Btn kind="quiet" variant="cancel" size="sm" onClick={onDismiss}>I&apos;ve stored it {EM_DASH} hide</Btn>
         <a
           href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries"
           target="_blank"

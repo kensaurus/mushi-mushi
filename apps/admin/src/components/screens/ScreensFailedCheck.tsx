@@ -58,7 +58,7 @@ export function ScreensFailedCheck({ run, kind, onRetry }: { run: UxScorecardRun
         <span className="font-semibold">Your check from {screensDate(run.started_at, { time: true })} did not finish.</span>{' '}
         <span className="text-fg-secondary">{failedReason(run)}</span>
       </span>
-      <Btn size="sm" onClick={onRetry} data-testid="screens-failed-retry">
+      <Btn kind="run" glyph="refresh" size="sm" onClick={onRetry} data-testid="screens-failed-retry">
         {RETRY_LABEL[kind]}
       </Btn>
     </div>

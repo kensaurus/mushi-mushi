@@ -57,7 +57,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
       <div className="flex flex-wrap items-center gap-2 text-2xs" data-testid="mushi-check-none">
         <Badge tone="neutral">Mushi check: Not checked</Badge>
         <span className="text-fg-muted">This pull request was open before Mushi check was on.</span>
-        <Btn size="sm" variant="ghost" loading={busy} onClick={() => void act(() => runMushiCheck(projectId, repo, number))} data-testid="mushi-check-run">
+        <Btn kind="run" glyph="refresh" size="sm" variant="ghost" loading={busy} onClick={() => void act(() => runMushiCheck(projectId, repo, number))} data-testid="mushi-check-run">
           Check this pull request now
         </Btn>
         {error && <span role="alert" className="text-danger">{error}</span>}
@@ -78,17 +78,17 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
         <Badge tone={s.tone}>Mushi check: {s.word}</Badge>
         <span className="min-w-0 flex-1 text-fg-secondary wrap-break-word" data-testid="mushi-check-line">{s.line}</span>
         {shown > 0 && (
-          <Btn size="sm" variant="link" aria-expanded={showHits} onClick={() => setShowHits((v) => !v)}>
+          <Btn kind="open" glyph="down" size="sm" variant="link" aria-expanded={showHits} onClick={() => setShowHits((v) => !v)}>
             {hits.length + facts.length === 0
               ? showHits ? 'Hide the notes' : `Show the notes (${noteHits.length})`
               : showHits ? 'Hide the problems' : `Show the problems (${shown})`}
           </Btn>
         )}
-        <Btn size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
+        <Btn kind="run" size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
           Check again
         </Btn>
         {canOverride && !overriding && (
-          <Btn size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(true); setError(null) }} data-testid="mushi-check-override">
+          <Btn kind="send" size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(true); setError(null) }} data-testid="mushi-check-override">
             Override…
           </Btn>
         )}
@@ -150,7 +150,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
               placeholder="I looked at the screens myself"
             />
           </div>
-          <Btn
+          <Btn kind="send"
             size="sm"
             loading={busy}
             disabled={busy || reason.trim().length < 3}
@@ -159,7 +159,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
           >
             Let this commit through
           </Btn>
-          <Btn size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(false); setReason('') }}>
+          <Btn kind="quiet" size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(false); setReason('') }}>
             Cancel
           </Btn>
         </div>

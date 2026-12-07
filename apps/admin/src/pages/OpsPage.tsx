@@ -166,7 +166,7 @@ export function OpsPage() {
       >
         {/* Account-wide: every app, whichever one is selected; the breadcrumb names the selected app (live walk 2026-12-01, U16). */}
         <Badge tone="neutral" title="This page shows every app, whichever app is selected.">All apps</Badge>
-        <Btn size="sm" variant="ghost" onClick={reloadAll} aria-label="Refresh" title="Read the latest events now" aria-busy={(feed.isValidating && !feed.loading) || undefined}>
+        <Btn kind="bring" glyph="none" size="sm" variant="ghost" onClick={reloadAll} aria-label="Refresh" title="Read the latest events now" aria-busy={(feed.isValidating && !feed.loading) || undefined}>
           <IconRefresh size={14} className={feed.isValidating && !feed.loading ? 'motion-safe:animate-spin' : ''} />
         </Btn>
       </PageHeaderBar>
@@ -239,7 +239,7 @@ export function OpsPage() {
               title="No events yet"
               description="Give an app its ops key (Projects → Ops key) and send one event, or connect GitHub deployments and Sentry: Mushi Mushi adds those itself."
               action={
-                <Btn size="sm" variant="ghost" href={docsUrl('/integrations/ops-hub')}>
+                <Btn kind="open" size="sm" variant="ghost" href={docsUrl('/integrations/ops-hub')}>
                   How to send events
                 </Btn>
               }
@@ -250,7 +250,7 @@ export function OpsPage() {
           )}
           {nextBefore && (
             <div className="mt-2 flex justify-center">
-              <Btn size="sm" variant="ghost" loading={loadingOlder} onClick={() => void loadOlder()}>
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" loading={loadingOlder} onClick={() => void loadOlder()}>
                 Show older events
               </Btn>
             </div>

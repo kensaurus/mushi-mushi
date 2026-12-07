@@ -121,7 +121,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                   onChange={(e) => setDraft({ base: data.threshold, text: e.target.value })}
                 />
               </label>
-              <Btn
+              <Btn kind="save"
                 size="sm"
                 variant="ghost"
                 type="button"
@@ -162,7 +162,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
             </div>
             {data.canEdit && (
               <div className="flex flex-wrap items-center gap-2">
-                <Btn
+                <Btn kind="send"
                   size="sm"
                   variant="ghost"
                   type="button"
@@ -191,7 +191,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
           </>
         )}
         {confirmSend && (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="send"
             title="Send design findings to an agent?"
             body={`Mushi Mushi opens one report for each of up to ${FILES_PER_SEND} files from the latest scan and starts a fix for each. Autofix's spend and per-day caps apply.`}
             confirmLabel="Send findings"

@@ -53,7 +53,7 @@ export function CiCostFixRollout() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="ci-rollout-open">
+      <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="ci-rollout-open">
         Apply to every app
       </Btn>
       {open && <RolloutModal onClose={() => setOpen(false)} />}
@@ -124,7 +124,7 @@ function RolloutModal({ onClose }: { onClose: () => void }) {
 
   const footer = results ? (
     <div className="flex justify-end">
-      <Btn variant="ghost" onClick={onClose}>
+      <Btn kind="quiet" variant="ghost" onClick={onClose}>
         Close
       </Btn>
     </div>
@@ -136,10 +136,10 @@ function RolloutModal({ onClose }: { onClose: () => void }) {
           : 'Pick the fixes to open.'}
       </p>
       <div className="flex gap-1.5">
-        <Btn variant="ghost" onClick={onClose}>
+        <Btn kind="quiet" variant="ghost" onClick={onClose}>
           Cancel
         </Btn>
-        <Btn
+        <Btn kind="send"
           variant="primary"
           disabled={!request || request.repos.length === 0 || !!capNote}
           onClick={() => setConfirming(true)}
@@ -186,7 +186,7 @@ function RolloutModal({ onClose }: { onClose: () => void }) {
         )}
       </div>
       {confirming && request && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title={`Open ${request.repos.length} draft ${request.repos.length === 1 ? 'pull request' : 'pull requests'}?`}
           body={`One per repo, with ${request.items} ${request.items === 1 ? 'fix' : 'fixes'} in total: ${rolloutSavingText(request.monthSavingUsd, request.unpriced)}.`}
           details={

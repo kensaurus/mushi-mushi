@@ -149,7 +149,7 @@ describe('SecurityPage', () => {
   })
 
   it('has one primary button: the next step (Supabase fixes, then AI and agents, then Scan now)', async () => {
-    const isPrimary = (b: Element | undefined) => Boolean(b?.className.includes('bg-(image:--gradient-brand)'))
+    const isPrimary = (b: Element | undefined) => b?.getAttribute('data-button-strength') === 'main'
     const btn = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(label))
     state.data = response({ findings: [finding({}), finding({ reportId: 'r2', title: 'Anyone can change rows: posts.update', severity: 'high', ruleId: 'policy_open_write', probe: null, evidence: null, migration: null })] })
     state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [{ reportId: 'a1', key: 'k', ruleId: null, title: 't', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 1, owasp: [], state: 'open', proof: null, updatedAt: null }] }

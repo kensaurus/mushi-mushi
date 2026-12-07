@@ -42,7 +42,7 @@ export function ComplianceStatusBanner({
         title="No project selected"
         subtitle="Compliance evidence and DSARs are scoped per project — pick an app in the header switcher first."
         action={
-          <Btn to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
+          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
         }
       />
     )
@@ -55,7 +55,7 @@ export function ComplianceStatusBanner({
         title="SOC 2 console needs Enterprise"
         subtitle={`${stats.planDisplayName} on ${projectLabel} doesn't include the compliance pack — upgrade to unlock evidence vault and DSAR tooling.`}
         action={
-          <Btn to="/billing?tab=plans" size="sm" variant="ghost">View plans</Btn>
+          <Btn kind="open" to="/billing?tab=plans" size="sm" variant="ghost">View plans</Btn>
         }
       />
     )
@@ -69,11 +69,11 @@ export function ComplianceStatusBanner({
         subtitle="Remediate before your next audit — expand payload rows on Evidence to see what the nightly sweep flagged."
         action={
           onFilter ? (
-            <Btn size="sm" variant="ghost" onClick={() => onFilter('fail')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onFilter('fail')}>
               View failing
             </Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('evidence')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('evidence')}>
               Open evidence
             </Btn>
           ) : null
@@ -90,7 +90,7 @@ export function ComplianceStatusBanner({
         subtitle="GDPR / CCPA require fulfilment within 30 days — mark complete or reject with an audit reason."
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('dsars')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('dsars')}>
               Open DSAR queue
             </Btn>
           ) : null
@@ -107,7 +107,7 @@ export function ComplianceStatusBanner({
         subtitle={`Nightly sweeps run at 04:30 UTC — click Refresh evidence for an on-demand SOC 2 control pack for ${projectLabel}.`}
         action={
           onRefreshEvidence ? (
-            <Btn size="sm" variant="ghost" onClick={onRefreshEvidence} loading={refreshing} disabled={refreshing}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefreshEvidence} loading={refreshing} disabled={refreshing}>
               Refresh evidence
             </Btn>
           ) : null
@@ -130,7 +130,7 @@ export function ComplianceStatusBanner({
         }
         action={
           onFilter ? (
-            <Btn size="sm" variant="ghost" onClick={() => onFilter('open')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onFilter('open')}>
               View open items
             </Btn>
           ) : null
@@ -147,7 +147,7 @@ export function ComplianceStatusBanner({
         subtitle="Retention sweeps are paused for held projects — lift hold when litigation ends."
         action={
           onFilter ? (
-            <Btn size="sm" variant="ghost" onClick={() => onFilter('legal_hold')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onFilter('legal_hold')}>
               View holds
             </Btn>
           ) : null
@@ -170,7 +170,7 @@ export function ComplianceStatusBanner({
       }
       action={
         onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('overview')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('overview')}>
             View snapshot
           </Btn>
         ) : null

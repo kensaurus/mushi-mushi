@@ -30,7 +30,7 @@ export function SeatBillingCallout(props: Props) {
       action={
         billingLink ? (
           <Link to="/billing" className="shrink-0">
-            <Btn size="sm" variant="ghost">View billing</Btn>
+            <Btn kind="open" size="sm" variant="ghost">View billing</Btn>
           </Link>
         ) : undefined
       }
