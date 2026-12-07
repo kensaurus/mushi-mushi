@@ -2,7 +2,7 @@
   "$comment": "Applied migrations whose code was edited after their first commit (scripts/check-migration-edits.mjs, MB-119). Each pins the code hash it has now and says why hosted is fine. A fix to an applied migration is a new migration, not an entry here.",
   "edits": {
     "deploy/helm/migrations/20260509200000_advisor_cleanup.sql": {
-      "reason": "Helm copy. Self-host idempotency (#1168): the pg_net/citext schema moves became one guarded loop. Hosted ran the first body; same end state (both extensions live in extensions).",
+      "reason": "Helm copy. Self-host idempotency (#1168): the pg_net/citext moves now run only for an extension in public that can move. Hosted ran the first body in May 2026: citext is in extensions, pg_net stayed in public (it cannot be moved); the new guard leaves that same state (checked 2026-12-08).",
       "hash": "c798216014afd626"
     },
     "deploy/helm/migrations/20260511120500_revoke_anon_security_definer.sql": {
@@ -182,7 +182,7 @@
       "hash": "f4d2be67eff6ca25"
     },
     "packages/server/supabase/migrations/20260509200000_advisor_cleanup.sql": {
-      "reason": "Self-host idempotency (#1168): the pg_net/citext schema moves became one guarded loop. Hosted ran the first body; same end state (both extensions live in extensions).",
+      "reason": "Self-host idempotency (#1168): the pg_net/citext moves now run only for an extension in public that can move. Hosted ran the first body in May 2026: citext is in extensions, pg_net stayed in public (it cannot be moved); the new guard leaves that same state (checked 2026-12-08).",
       "hash": "c798216014afd626"
     },
     "packages/server/supabase/migrations/20260511120500_revoke_anon_security_definer.sql": {
