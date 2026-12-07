@@ -15,6 +15,19 @@ type Db = ReturnType<typeof getServiceClient>
 export const RESTRICTED_REASON =
   "This report is restricted while its person's erasure waits for a legal hold: no AI runs on it and no notifications go out about it."
 
+/**
+ * processing_attempts of a report held back while it is restricted (migration
+ * 20261212600000 writes the same number). Pipeline recovery skips it, and the
+ * daily sweep puts it back once the mark is gone. It is held on purpose, so
+ * stuck and failed counts leave it out (notParked).
+ */
+export const PARKED_ATTEMPTS = 1000
+
+/** A reports query without parked reports. processing_attempts is NOT NULL, so no row is lost to a null. */
+export function notParked<Q extends { lt(column: string, value: number): Q }>(query: Q): Q {
+  return query.lt('processing_attempts', PARKED_ATTEMPTS)
+}
+
 export function isRestricted(row: { restricted_at?: unknown } | null | undefined): boolean {
   return Boolean(row?.restricted_at)
 }

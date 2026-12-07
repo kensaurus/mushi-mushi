@@ -70,6 +70,7 @@ import {
   platformOrClause,
   reportWindowStartIso,
 } from '../../_shared/report-list-filters.ts';
+import { notParked } from '../../_shared/restricted-reports.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -130,10 +131,13 @@ async function unpinnedReportStats(
     ),
     mustCount(bugsIn().gte('created_at', sinceIso).in('status', ['new', 'queued'])),
     mustCount(
-      bugsIn()
-        .gte('created_at', sinceIso)
-        .in('status', ['new', 'queued'])
-        .lt('created_at', hourAgoIso),
+      // Stuck for over an hour; a report held while its person's erasure waits is not stuck.
+      notParked(
+        bugsIn()
+          .gte('created_at', sinceIso)
+          .in('status', ['new', 'queued'])
+          .lt('created_at', hourAgoIso),
+      ),
     ),
     mustCount(openSignalsQuery(inProjects(), new Date(now))),
     db

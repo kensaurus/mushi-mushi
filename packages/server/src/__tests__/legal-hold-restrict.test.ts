@@ -73,4 +73,17 @@ describe('restricted reports get no AI', () => {
     expect(fn.indexOf('reportRestricted(')).toBeGreaterThan(0)
     expect(fn.indexOf('reportRestricted(')).toBeLessThan(fn.indexOf("from('reporter_notifications')") === -1 ? Infinity : fn.indexOf("from('reporter_notifications')"))
   })
+
+  it('a parked report is never counted as stuck, and the migration parks with the same number', async () => {
+    const { PARKED_ATTEMPTS } = await import('../../supabase/functions/_shared/restricted-reports.ts')
+    const sql = readFileSync(resolve(ROOT, '../migrations/20261212600000_legal_hold_before_erasure.sql'), 'utf8')
+    const parked = [...sql.matchAll(/processing_attempts\s*:?=\s*(?:case when [^;]*?then )?(\d{3,})/g)].map((m) => Number(m[1]))
+    expect(parked.length).toBeGreaterThanOrEqual(3)
+    expect(parked.every((n) => n === PARKED_ATTEMPTS)).toBe(true)
+    expect(sql).toMatch(new RegExp(`new\.processing_attempts := ${PARKED_ATTEMPTS}`))
+    // Every stuck count reads attempts below the parking value: the queue page (< 3) or this filter.
+    for (const rel of ['api/routes/doctor.ts', 'api/routes/projects-crud.ts']) expect(read(rel), rel).toMatch(/\.lt\('processing_attempts', PARKED_ATTEMPTS\)/)
+    expect(read('api/routes/reports.ts')).toMatch(/notParked\(\s*bugsIn\(\)[\s\S]{0,140}\.lt\('created_at', hourAgoIso\)/)
+    for (const rel of ['api/routes/queue.ts', 'api/queue-actions.ts']) expect(read(rel), rel).toMatch(/\.lt\('processing_attempts', 3\)/)
+  })
 })
