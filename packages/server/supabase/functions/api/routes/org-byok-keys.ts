@@ -27,6 +27,7 @@ import {
   checkKeyDeadNow,
   emailKeyOwnerRemoved,
   orgKeyFilter,
+  orgKeyProblem,
   orgKeyRemoval,
   providerName,
   type OrgKeyRow,
@@ -35,7 +36,7 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KEY_COLUMNS =
-  'id, provider_slug, label, priority, status, test_status, last_tested_at, last_error, key_hint, base_url, created_at, created_by, organization_id, owner_user_id, project_id, vault_secret_id'
+  'id, provider_slug, label, priority, status, test_status, last_tested_at, key_hint, base_url, created_at, created_by, organization_id, owner_user_id, project_id, vault_secret_id'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -72,7 +73,7 @@ export function registerOrgByokKeyRoutes(app: Hono<{ Variables: Variables }>): v
       status: k.status,
       testStatus: k.test_status ?? null,
       lastTestedAt: k.last_tested_at ?? null,
-      lastError: k.last_error ?? null,
+      lastError: orgKeyProblem(k as { status?: string | null; test_status?: string | null }),
       scope: k.owner_user_id ? 'universal' : 'organization',
       ownedByMe: !!k.owner_user_id && k.owner_user_id === userId,
       removal: orgKeyRemoval(k, ctx.scope, { userId, role: ctx.role }),
