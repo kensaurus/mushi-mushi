@@ -90,6 +90,8 @@ export function fixtureKey(method, href) {
 
 /** Each answer takes this long, past apiFetch's 200 ms share window: instant answers hid every repeated GET (2026-12-07). */
 const ANSWER_MS = 300
+/** The load is over after this long with no request: a busy CI machine can take over 1.5 s to run a page chunk. */
+const QUIET_MS = 3_000
 /** The app stored from the last visit: the measured link names another one, the harder case. */
 const LAST_APP = '00000000-0000-4000-8000-0000000000bb'
 
@@ -113,7 +115,10 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   await ctx.route('**/*', async (r) => {
     const req = r.request()
     const href = req.url()
-    if (href.startsWith(base)) return r.continue()
+    if (href.startsWith(base)) {
+      last = Date.now() // a page chunk still loading is not a quiet page
+      return r.continue()
+    }
     if (/\/auth\/v1\/user/.test(href)) return r.fulfill({ json: FAKE_USER })
     if (/\/auth\/v1\/token/.test(href)) return r.fulfill({ json: FAKE_SESSION })
     const key = fixtureKey(req.method(), href)
@@ -146,10 +151,11 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
     last = Date.now()
   })
   const page = await ctx.newPage()
+  page.on('requestfinished', () => { last = Date.now() })
   const projectId = shell['GET /v1/admin/projects']?.data?.projects?.[0]?.id
   await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'domcontentloaded' })
-  const deadline = Date.now() + 15_000
-  while (Date.now() < deadline && (inFlight > 0 || Date.now() - last < 1500)) await page.waitForTimeout(250)
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline && (inFlight > 0 || Date.now() - last < QUIET_MS)) await page.waitForTimeout(250)
   const view = () => page.evaluate((maxLines) => {
     const main = document.querySelector('main') ?? document.body
     let h = document.scrollingElement.scrollHeight
