@@ -95,10 +95,11 @@ function HomeToday() {
   const { user } = useAuth()
 
   // A report or fix on this app changes Home. One /home read is several
-  // seconds of queries, and a busy pipeline writes fix events every few
-  // seconds: only this app's rows, at most one reload per 5-15 s.
+  // seconds of queries: only this app's rows that carry a status (reports, fix attempts, dispatch
+  // jobs), at most one reload per 5-15 s. Not fix_events: a busy pipeline appends one every few
+  // seconds and none of them changes what Home shows until its attempt's status moves (MB-089).
   const { channelState } = useRealtimeReload(
-    ['reports', 'fix_attempts', 'fix_events', 'fix_dispatch_jobs'],
+    ['reports', 'fix_attempts', 'fix_dispatch_jobs'],
     reload,
     { debounceMs: 5000, maxWaitMs: 15_000, projectId: activeProjectId, enabled: !loading && !error && !!data },
   )

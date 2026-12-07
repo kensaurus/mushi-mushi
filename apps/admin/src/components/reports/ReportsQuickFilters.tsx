@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useActiveProjectSignal } from '../../lib/activeProject'
 import { useRealtimeReload } from '../../lib/realtime'
+import { useFocusRefresh } from '../../lib/useFocusRefresh'
 import { FilterChip } from '../ui'
 import { FilterChipCell, FilterChipRail } from '../FilterChipRail'
 import { SEVERITY_CHIPS, STATUS_CHIPS, chipStats, severityChipScope, statusChipCount, statusChipShown, type ReportStatusStats } from '../../lib/reportsListFilters'
@@ -66,7 +67,10 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
   }, [load])
 
   // useActiveProjectSignal is the open app's id ('' when none), with no router needed.
-  useRealtimeReload(['reports'], load, { debounceMs: 1000, projectId: scope === 'project' ? activeProjectSignal || null : null })
+  // One app's reports, at most every 5-15 s (MB-089); across all apps, on focus and every minute.
+  const oneApp = scope === 'project' && !!activeProjectSignal
+  useRealtimeReload(['reports'], load, { debounceMs: 5000, maxWaitMs: 15_000, projectId: activeProjectSignal || null, enabled: oneApp })
+  useFocusRefresh(load, { enabled: !oneApp, intervalMs: 60_000 })
 
   const sevScope = severityChipScope(status, stats)
 
