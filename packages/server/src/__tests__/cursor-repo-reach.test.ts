@@ -100,11 +100,12 @@ describe('spend-down passes a key over for an app it cannot reach', () => {
 })
 
 describe('Move to this workspace', () => {
-  it('its owner may; the person who added it only when the owner is a test or seed account', () => {
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u1', createdBy: 'u2', ownerEmail: 'real@example.com' })).toBe(true)
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u9', createdBy: 'u1', ownerEmail: 'test@mushimushi.dev' })).toBe(true)
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u9', createdBy: 'u1', ownerEmail: 'person@example.com' })).toBe(false)
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u9', createdBy: 'u2', ownerEmail: 'test@mushimushi.dev' })).toBe(false)
-    expect(mayMoveUniversalKey({ viewerId: null, ownerUserId: 'u9', createdBy: null, ownerEmail: null })).toBe(false)
+  it('its owner may; the person who added it only when the owner is the seed account', () => {
+    const SEED = 'eb0c15cc-4139-490b-a335-35b3d87428df'
+    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u1', createdBy: 'u2' })).toBe(true)
+    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: SEED, createdBy: 'u1' })).toBe(true)
+    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u9', createdBy: 'u1' })).toBe(false)
+    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: SEED, createdBy: 'u2' })).toBe(false)
+    expect(mayMoveUniversalKey({ viewerId: null, ownerUserId: SEED, createdBy: null })).toBe(false)
   })
 })
