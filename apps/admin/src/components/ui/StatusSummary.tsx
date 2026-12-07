@@ -14,7 +14,7 @@ import { StatusWord } from './StatusWord'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { StatusWordState } from '../../lib/statusWords'
 
-export interface StatusSummaryRow {
+interface StatusSummaryRow {
   id: string
   label: string
   state: StatusWordState

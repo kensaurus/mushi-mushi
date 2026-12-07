@@ -24,7 +24,7 @@ export interface CodeBlockProps {
   'data-testid'?: string
 }
 
-export const CODE_BLOCK_MAX_LINES = 20
+const CODE_BLOCK_MAX_LINES = 20
 
 const linesWord = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`
 

@@ -93,7 +93,7 @@ export type NavIconKey =
   | 'camera'
 
 /** What a page is for; see NavRegistryEntry.kind. */
-export type NavPageKind = 'status' | 'list' | 'detail' | 'settings' | 'workspace'
+type NavPageKind = 'status' | 'list' | 'detail' | 'settings' | 'workspace'
 
 export interface NavRegistryEntry {
   id: string

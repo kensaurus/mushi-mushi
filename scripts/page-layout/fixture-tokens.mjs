@@ -12,14 +12,14 @@
 import { codeLiterals } from './code-literals.mjs'
 
 /** The generator's own words. */
-export const SYNTH_VOCAB = new Set('lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua example examples app user users test org page https http www fixture'.split(' '))
+const SYNTH_VOCAB = new Set('lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua example examples app user users test org page https http www fixture'.split(' '))
 
 /** Words of the hand-written scenarios (security.json's drift migration, screens.json's Cheezu-like screens). */
-export const SCENARIO_VOCAB = new Set(('notes photos albums profiles shares rule fn create replace function returns void language plpgsql security definer search path begin perform from limit end policy permissive select authenticated using owner auid uid note written live repo matches ' +
+const SCENARIO_VOCAB = new Set(('notes photos albums profiles shares rule fn create replace function returns void language plpgsql security definer search path begin perform from limit end policy permissive select authenticated using owner auid uid note written live repo matches ' +
   'scenario route responses shot one drift finding objects line migration screens scored fell back with the your and ' +
   'policies functions made outside your migrations launch screen camera changelog circle new direct frame mushi reports onboarding open pair scanqr settings account notifications album share accept profile help tokushoho privacy terms upgrade welcome what are you doing today take photo partner shot png settled').split(' '))
 
-export const tokensOf = (s) => String(s).replace(/\d{4}-\d\d-\d\d(T[\d:.]+Z?)?/g, ' ').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !/^\d+$/.test(t) && !/^(k|user|app|page)\d+$/.test(t))
+const tokensOf = (s) => String(s).replace(/\d{4}-\d\d-\d\d(T[\d:.]+Z?)?/g, ' ').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !/^\d+$/.test(t) && !/^(k|user|app|page)\d+$/.test(t))
 /** A synthetic hex hash or a code-like hex value: allowed (the generator writes them). */
 const HEX = /^[0-9a-f]{6,64}$/
 

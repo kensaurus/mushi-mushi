@@ -32,7 +32,7 @@ import {
 export type SecurityDecision = 'accept' | 'later' | 'reopen'
 
 /** "Fix later" choices, in days from today. */
-export const LATER_DAYS = [
+const LATER_DAYS = [
   { days: 30, label: 'in 30 days' },
   { days: 90, label: 'in 90 days' },
   { days: 180, label: 'in 6 months' },

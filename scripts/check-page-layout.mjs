@@ -19,11 +19,12 @@
  */
 
 import { createServer } from 'node:http'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { navEntries } from './check-status-forms.mjs'
 import { dbReadsFor } from './console-read-budget.mjs'
+import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'apps/admin/dist')
@@ -218,6 +219,13 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     server.close()
   }
   const violations = []
+  // Fixtures stay synthetic: every word is the console code's own or from the synthetic vocabulary
+  // (the same rule check-page-layout.test.mjs pins), so no real name can ship in a fixture.
+  const allowed = allowedTokens(ROOT)
+  for (const f of readdirSync(FIXTURES).filter((n) => n.endsWith('.json'))) {
+    const unknown = unknownTokens(JSON.parse(readFileSync(join(FIXTURES, f), 'utf8')), allowed)
+    if (unknown.length) violations.push(`${f}: words that are neither code nor synthetic: ${unknown.slice(0, 5).map((u) => u.token).join(', ')}`)
+  }
   for (const m of measured) {
     const budget = BUDGET.get(m.route)?.budget ?? LIMITS.budget
     const later = LAYOUT.get(m.route)
