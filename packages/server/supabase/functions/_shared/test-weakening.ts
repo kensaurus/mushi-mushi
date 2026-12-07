@@ -77,7 +77,8 @@ export function diffLines(patch: string): { added: Array<{ n: number; text: stri
 export function code(line: string): string {
   const t = line.trim()
   if (t.startsWith('//') || t.startsWith('#') || t.startsWith('*') || t.startsWith('/*')) return ''
-  return line.replace(/\s\/\/.*$/, '')
+  // A string is text: `"test.skip('pays'"` in a fixture skips nothing (#1413).
+  return line.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""').replace(/\s\/\/.*$/, '')
 }
 
 interface TestWeakeningScan {

@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-pr-check-test-strings",
+      "date": "2026-12-07",
+      "title": "Mushi's check reads a skip written inside a string as text",
+      "summary": "The Tests item noted a skipped test wherever `test.skip(` appeared, even inside a string a test uses as sample input. A string is now text: only a real skip or focus counts.",
+      "upgrade": {
+        "change": "Every app with the Tests item: a skip or focus marker, or an assertion, written inside a quoted string (a test's sample diff or fixture) no longer counts as a skipped test or a removed check. A real `test.skip('title', …)` still does.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off: this fixes a wrong finding."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "Tests (test-weakened): `test.skip(` or `expect(` inside a string is text, not a skip or an assertion."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-pr-check-resample-fixes",
       "date": "2026-12-07",
       "title": "Mushi's check: fewer wrong holds on copy and folded fixes, and a new major action version is held",
