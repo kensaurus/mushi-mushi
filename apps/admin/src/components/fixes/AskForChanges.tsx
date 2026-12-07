@@ -85,7 +85,7 @@ export function AskForChanges({ fix, onDone }: Props) {
       {open && (
         <ConfirmDialog
           title="Ask for changes"
-          body={`Write what to change. Mushi closes ${pr} and does this fix again with your words, for the same findings. The comment it leaves on GitHub does not quote you.`}
+          body={`This closes ${pr} and starts again from the base branch. Write what to change: the new fix covers the same findings, with your words. The comment Mushi leaves on GitHub does not quote you.`}
           confirmLabel="Close it and redo the fix"
           loading={busy}
           confirmDisabled={!trimmed || trimmed.length > ASK_FOR_CHANGES_MAX}
