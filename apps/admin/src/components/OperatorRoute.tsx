@@ -25,7 +25,7 @@ export function OperatorRoute({ children }: { children: ReactNode }) {
     return (
       <div className="mx-auto max-w-md space-y-3 py-12 text-center" data-testid="operator-unknown">
         <p className="text-sm text-fg-secondary">We couldn't check whether this page is for you. Check your connection and try again.</p>
-        <Btn size="sm" variant="primary" onClick={reload}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="primary" onClick={reload}>
           Try again
         </Btn>
       </div>

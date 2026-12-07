@@ -65,7 +65,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
   const viewer = turns !== null && !turns.can_change
   return (
     <>
-      <Btn size="sm" variant="ghost" onClick={() => void show()} data-testid="cursor-turns-open">
+      <Btn kind="open" size="sm" variant="ghost" onClick={() => void show()} data-testid="cursor-turns-open">
         Take turns between accounts
       </Btn>
       {open ? (
@@ -73,6 +73,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
           title="Take turns between these accounts"
           body="Tick the Cursor accounts that share this app's fixes. The one that paid longest ago goes next. Only ticked accounts pay: when none of them can, the fix stops and asks you."
           confirmLabel="Save"
+          confirmKind="save"
           cancelLabel={viewer ? 'Close' : 'Cancel'}
           hideConfirm={viewer}
           loading={saving}
@@ -84,7 +85,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
             {error ? (
               <div className="flex flex-wrap items-center gap-2" role="alert">
                 <p className="text-xs text-danger">{error}</p>
-                <Btn size="sm" variant="ghost" onClick={() => void load()}>Try again</Btn>
+                <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void load()}>Try again</Btn>
               </div>
             ) : null}
             {!turns && !error ? <p className="text-xs text-fg-muted" role="status">Loading accounts…</p> : null}
