@@ -12,14 +12,16 @@ import { holdReviewDateOk } from '../../supabase/functions/_shared/legal-hold.ts
 const read = (f: string) => readFileSync(resolve(__dirname, '../../supabase/functions', f), 'utf8')
 
 describe('legal hold in the routes', () => {
-  it('deleting an app: the hold is checked after the typed slug and before the audit row, the diagram page and any file', () => {
-    const src = read('api/routes/projects-crud.ts')
-    const route = src.slice(src.indexOf("app.delete('/v1/admin/projects/:id'"))
-    const at = (s: string) => route.indexOf(s)
-    expect(at('legalHoldFor(db, projectId)')).toBeGreaterThan(at("code: 'SLUG_MISMATCH'"))
-    expect(at('legalHoldFor(db, projectId)')).toBeLessThan(at("action: 'project.deleted'"))
-    expect(at('legalHoldFor(db, projectId)')).toBeLessThan(at('removeProjectPublicPage('))
-    expect(at('legalHoldFor(db, projectId)')).toBeLessThan(at('deleteProjectScreenshots('))
+  it('deleting an app or one report: one hold check, through legalHoldFor, before the audit row and any file', () => {
+    const del = read('api/project-delete.ts')
+    expect(del.match(/legalHoldFor\(/g)).toHaveLength(1)
+    expect(del.indexOf('legalHoldFor(db, projectId)')).toBeLessThan(del.indexOf('requireAudit('))
+    expect(del.indexOf('legalHoldFor(db, projectId)')).toBeLessThan(del.indexOf('deleteProjectFiles('))
+    // The route hands over to deleteProjectCompletely and reads no hold of its own.
+    expect(read('api/routes/projects-crud.ts')).not.toMatch(/legalHoldFor|legal_hold/)
+    const one = read('api/routes/report-delete.ts')
+    expect(one.indexOf('legalHoldFor(db, report.project_id)')).toBeGreaterThan(0)
+    expect(one.indexOf('legalHoldFor(db, report.project_id)')).toBeLessThan(one.indexOf('deleteStoredObject('))
   })
 
   it("the person's own delete: holds are read before erase_end_user, and its refusal is the same answer", () => {

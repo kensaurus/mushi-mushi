@@ -86,10 +86,6 @@ export const LEGAL_HOLD_PERSON_MESSAGE =
   'The app has to keep your data for now because of a legal matter, so it was not deleted yet. ' +
   'Your request is saved and will be finished when that ends. Contact the app owner to ask about it.';
 
-/** Deleting an app that is on hold. */
-export const LEGAL_HOLD_DELETE_MESSAGE =
-  'This app is on legal hold, so it cannot be deleted. Lift the hold in Compliance › Retention first. Nothing was deleted.';
-
 /**
  * Keep an erasure that a hold stopped as a waiting request, so it is not lost.
  * One open waiting request per project and subject. It remembers whether the
