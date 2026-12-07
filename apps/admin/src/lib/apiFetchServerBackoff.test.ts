@@ -108,6 +108,42 @@ describe('apiFetch after a server failure', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it("a person's Retry goes out at once; a new 503 makes everyone else wait longer", async () => {
+    const fetchMock = vi.fn(async () => down())
+    vi.stubGlobal('fetch', fetchMock)
+    const { apiFetch } = await import('./supabase')
+    const auto = () => apiFetch<{ n: number }>('/v1/admin/backoff-f', { cache: 'no-store' })
+    await auto()
+    await auto()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await apiFetch('/v1/admin/backoff-f', { cache: 'no-store', userRetry: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    // The second failure in a row waits 4 s, not 2 s.
+    at(3_900)
+    await auto()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    at(4_000)
+    await auto()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it("a person's Retry that succeeds clears the wait for everyone", async () => {
+    const answers = [down(), fine(), fine()]
+    const fetchMock = vi.fn(async () => answers.shift()!)
+    vi.stubGlobal('fetch', fetchMock)
+    const { apiFetch } = await import('./supabase')
+    const { asUserRetry } = await import('./userRetry')
+    const read = () => apiFetch<{ n: number }>('/v1/admin/backoff-g', { cache: 'no-store' })
+    await read()
+    let retried: ReturnType<typeof read> | undefined
+    asUserRetry(() => {
+      retried = read()
+    })
+    expect((await retried!).ok).toBe(true)
+    expect((await read()).ok).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
   it('writes and 4xx answers are never held back', async () => {
     const answers = [down(), down(), new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'x' } }), { status: 404 }), fine()]
     const fetchMock = vi.fn(async () => answers.shift()!)

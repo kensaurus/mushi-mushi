@@ -54,6 +54,7 @@ import {
 } from '../../lib/repoCleanup'
 import { consoleDate } from '../../lib/format'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { asUserRetry } from '../../lib/userRetry'
 
 type Notice = { tone: 'info' | 'danger'; text: string } | null
 type ListAction = 'delete_branches' | 'close_prs'
@@ -498,7 +499,7 @@ function RepoSection({ projectId, repo, epoch, onLoaded, ...card }: CardProps & 
       {q.error ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-danger">Could not read this repository: {q.errorMessage ?? q.error}</span>
-          <Btn size="sm" variant="ghost" onClick={q.reload}>Try again</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => asUserRetry(q.reload)}>Try again</Btn>
         </div>
       ) : (
         <ReadingLine />

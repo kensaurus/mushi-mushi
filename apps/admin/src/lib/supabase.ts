@@ -22,6 +22,7 @@ import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGood
 import { clearShellReads, readShellRead, writeShellRead } from './shellReadStore'
 import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
 import type * as CrossTeamProject from './crossTeamProject'
+import { inUserRetry } from './userRetry'
 
 const authOptions = {
   // Web defaults are true today, but making them explicit documents the
@@ -286,6 +287,8 @@ export interface ApiFetchOptions<T> extends RequestInit {
    * - `none`: no tenant context headers
    */
   scope?: 'enumeration' | 'project' | 'none'
+  /** A person pressed Retry: send the read now, even while its server-failure backoff runs (MB-089). */
+  userRetry?: boolean
 }
 
 export async function apiFetch<T>(
@@ -294,6 +297,8 @@ export async function apiFetch<T>(
 ): Promise<ApiResult<T>> {
   const method = (options?.method ?? 'GET').toUpperCase()
   const scope = options?.scope ?? 'project'
+  // Read before the first await: the Retry handler that called us is still running (userRetry.ts).
+  const userRetry = options?.userRetry === true || inUserRetry()
   // Before the cache key and headers are read: both depend on the team.
   await waitForTenant(scope)
   const cacheKey =
@@ -335,7 +340,7 @@ export async function apiFetch<T>(
     }
   }
 
-  const promise = doFetch<T>(path, options, method)
+  const promise = doFetch<T>(path, options, method, userRetry)
   if (scope === 'project') {
     // The gate checks a project's team once per project. If the team changed since (another
     // tab, or this one), the API answers PROJECT_NOT_FOUND: forget that check, so the next
@@ -410,7 +415,8 @@ const GET_TIMEOUT_MS = 15_000
  * incident every panel, sibling component and realtime reload asking again doubled the load
  * (2026-12-07). After a failure the same GET waits 2 s, then 4 s, 8 s … at most 60 s; while it
  * waits, a caller gets the failure back without a request. A hidden tab never sends it again
- * until it is visible. A success clears the wait.
+ * until it is visible. A success clears the wait. A person's Retry goes out at once (userRetry);
+ * if that fails too, the wait for everyone else grows.
  */
 const SERVER_FAIL_BACKOFF_MS = 2_000
 const SERVER_FAIL_BACKOFF_CAP_MS = 60_000
@@ -474,10 +480,11 @@ async function doFetch<T>(
   path: string,
   options: ApiFetchOptions<T> | undefined,
   method: string,
+  userRetry: boolean,
 ): Promise<ApiResult<T>> {
   // MB-089: a read the server just failed waits out its backoff instead of going out again.
   const bKey = backoffKey(method, path)
-  const held = heldServerFailure(bKey)
+  const held = userRetry ? null : heldServerFailure(bKey)
   if (held) {
     debugWarn('api', `${method} ${path} → held after a server failure (backing off)`)
     return held as ApiResult<T>

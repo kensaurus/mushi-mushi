@@ -121,7 +121,7 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
     let cancelled = false
     setLoading(true)
     setError(false)
-    apiFetch<{ notification_prefs?: Partial<NotifPrefs> | null }>('/v1/admin/settings')
+    apiFetch<{ notification_prefs?: Partial<NotifPrefs> | null }>('/v1/admin/settings', { userRetry: reloadNonce > 0 })
       .then((res) => {
         if (cancelled) return
         if (res.ok) {

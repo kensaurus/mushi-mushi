@@ -48,6 +48,7 @@ import {
 } from '../../lib/reportPipelineTrail'
 import { consoleDate } from '../../lib/format'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { asUserRetry } from '../../lib/userRetry'
 
 interface Props {
   reportId: string
@@ -105,7 +106,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
           <h3 className="text-sm font-semibold text-fg">Progress</h3>
           {error ? (
             <p className="text-2xs text-fg-muted" data-testid="report-pipeline-error">
-              The progress trail did not load. <button type="button" className="font-medium text-brand hover:underline" onClick={reload}>Retry</button>
+              The progress trail did not load. <button type="button" className="font-medium text-brand hover:underline" onClick={() => asUserRetry(reload)}>Retry</button>
             </p>
           ) : null}
         </div>
