@@ -54,6 +54,14 @@ describe('CodeBlock', () => {
     expect(writeText).toHaveBeenCalledWith(SQL)
   })
 
+  it('says when the copy failed, closed or open', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true })
+    act(() => root.render(createElement(CodeBlock, { title: 'View SQL', code: SQL, language: 'sql' })))
+    expect(by('code-block-copy-failed')).toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Copy"]')!.click())
+    expect(by('code-block-copy-failed')!.textContent).toContain('Copy failed.')
+  })
+
   it('a short block has no "Show all"', () => {
     act(() => root.render(createElement(CodeBlock, { title: 'View the command', code: 'npx mushi-mushi', defaultOpen: true })))
     expect(host.querySelector('pre')!.textContent).toBe('npx mushi-mushi')

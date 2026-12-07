@@ -677,9 +677,12 @@ describe('made outside your migrations', () => {
     'create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
   ].join('\n')
   const driftFinding = () => finding({ reportId: 'd1', title: 'Policies and functions made outside your migrations', severity: 'medium', ruleId: 'live_only', probe: null, evidence: null, target: { kind: 'drift', name: 'objects' }, migration: DRIFT })
+  /** One object's Keep or Remove button, and what each object is set to. */
+  const choice = (row: Element, target: string, word: 'Keep' | 'Remove') =>
+    [...row.querySelectorAll(`[role="radiogroup"][aria-label="Keep or remove ${target}"] [role="radio"]`)].find((b) => b.textContent === word) as HTMLButtonElement
+  const choices = (row: Element) => [...row.querySelectorAll('[data-testid="security-drift-row"] [role="radio"][aria-checked="true"]')].map((b) => b.textContent)
   const tick = async (row: Element, target: string) => {
-    const box = row.querySelector(`input[aria-label="Remove ${target}"]`) as HTMLInputElement
-    await act(async () => box.click())
+    await act(async () => (choice(row, target, 'Remove')).click())
   }
 
   it('tick one to remove: Fix it says what is removed and kept, needs a reason, saves the choice, then starts the fix', async () => {
@@ -689,7 +692,7 @@ describe('made outside your migrations', () => {
       : { ok: true, data: {} }
     render()
     const row = await openFinding()
-    expect(row.querySelectorAll('[data-testid="security-drift-remove"]')).toHaveLength(2)
+    expect(choices(row)).toEqual(['Keep', 'Keep'])
     await tick(row, 'public.execute_sql')
     await act(async () => button(row, 'Fix it')!.click())
     // Nothing is sent before the confirm.
@@ -744,17 +747,14 @@ describe('made outside your migrations', () => {
     state.data = response({ findings: [{ ...driftFinding(), migration: DRIFT.replace('-- object: public.execute_sql | keep', '-- object: public.execute_sql | remove') }] })
     render()
     const drawer = await openFinding()
-    const boxes = [...drawer.querySelectorAll('[data-testid="security-drift-remove"]')] as HTMLInputElement[]
-    expect(boxes).toHaveLength(2)
-    expect(boxes.filter((b) => b.checked)).toEqual([])
-    expect(drawer.querySelector('[data-testid="security-drift-objects"]')!.textContent).not.toContain('Remove')
+    expect(choices(drawer)).toEqual(['Keep', 'Keep'])
   })
 
   it('a database other apps share: the list is read-only, with no tick boxes, no Fix it and one line saying why', async () => {
     state.data = response({ findings: [driftFinding()], sharedDatabase: { apps: ['hhtp', 'yen-yen'], elsewhere: 0 } })
     render()
     const row = await openFinding()
-    expect(row.querySelectorAll('input[type="checkbox"][data-testid="security-drift-remove"]')).toHaveLength(0)
+    expect(row.querySelectorAll('[data-testid="security-drift-row"]')).toHaveLength(0)
     expect(row.querySelector('[data-testid="security-drift-objects"]')).toBeNull()
     expect(button(row, 'Fix it')).toBeUndefined()
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toBe("This database is shared by hhtp and yen-yen. Mushi can't tell which app owns these objects yet, so it won't drop any.")
@@ -776,9 +776,8 @@ describe('made outside your migrations', () => {
     state.data = response({ findings: [{ ...driftFinding(), migration: owned, drift, savedRemove: ['public.grant_admin'] }], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
     render()
     const row = await openFinding()
-    const boxes = [...row.querySelectorAll('[data-testid="security-drift-remove"]')] as HTMLInputElement[]
-    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Remove public.grant_admin'])
-    expect(boxes[0]!.checked).toBe(false)
+    expect([...row.querySelectorAll('[data-testid="security-drift-row"] [role="radiogroup"]')].map((g) => g.getAttribute('aria-label'))).toEqual(['Keep or remove public.grant_admin'])
+    expect(choices(row)).toEqual(['Keep'])
     expect(button(row, 'Fix it')).toBeDefined()
     const un = row.querySelector('[data-testid="security-drift-unclaimed"]')!
     expect(un.querySelectorAll('input')).toHaveLength(0)
@@ -788,16 +787,16 @@ describe('made outside your migrations', () => {
     expect(un.textContent).toContain('and 5 more')
     expect(un.textContent).toContain("4 more are in yen-yen's migrations, so they are theirs and left out here.")
     // A plan saved before this page asked again is named as waiting, and its box is not ticked.
-    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: 1 object was saved to remove before this page asked again, marked in the list below. Nothing drops it until you tick it there and press Fix it.')
+    expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: 1 object was saved to remove before this page asked again, marked in the list below. Nothing drops it until you set it to Remove there and press Fix it.')
     // The name is marked in the folded list, not printed in the sentence (2026-12-05: no raw names in view).
     const marked = row.querySelector('[data-testid="security-drift-saved-mark"]')!
-    expect(marked.closest('label')!.querySelector('[title="public.grant_admin"]')).not.toBeNull()
+    expect(marked.closest('tr')!.querySelector('[title="public.grant_admin"]')).not.toBeNull()
     expect(comprehensionProblems(host)).toEqual([])
     act(() => root.unmount())
     root = createRoot(host)
     state.data = response({ findings: [{ ...driftFinding(), migration: owned, drift, savedRemove: ['public.grant_admin'], savedRemoveConfirmed: true }], sharedDatabase: { apps: ['yen-yen'], elsewhere: 0 } })
     render()
-    expect((await openFinding()).querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Saved to remove earlier: 1 object, marked in the list below. Tick it again to keep that choice; otherwise Fix it keeps it and asks why.')
+    expect((await openFinding()).querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Saved to remove earlier: 1 object, marked in the list below. Set it to Remove again to keep that choice; otherwise Fix it keeps it and asks why.')
     expect(comprehensionProblems(host)).toEqual([])
   })
 
@@ -806,12 +805,12 @@ describe('made outside your migrations', () => {
     state.data = response({ findings: [{ ...driftFinding(), migration: null, drift }], sharedDatabase: { apps: ['app-b'], elsewhere: 0 } })
     render()
     const row = await openFinding()
-    expect(row.querySelectorAll('input[data-testid="security-drift-remove"]')).toHaveLength(0)
+    expect(row.querySelectorAll('[data-testid="security-drift-row"]')).toHaveLength(0)
     expect(button(row, 'Fix it')).toBeUndefined()
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toContain('Mushi could not read the migrations of app-b')
   })
 
-  it('reads: one sentence on what Fix it does, the objects folded and grouped by table, nothing said twice (2026-12-05)', async () => {
+  it('reads: one sentence on what Fix it does, the objects in a closed table, then the SQL, closed too', async () => {
     const policies = [
       '-- object: public.notes.notes_owner_select | keep',
       'create policy notes_owner_select on public.notes for select using (true);',
@@ -823,15 +822,29 @@ describe('made outside your migrations', () => {
     render()
     const row = await openFinding()
     expect(row.textContent).toContain("4 objects exist live but in none of your repo's SQL files. Fix it writes them into a migration as they are, so your repo matches.")
-    // No Keep/Remove badge beside each box: the box is the one control.
-    expect(row.querySelector('[data-testid="security-drift-objects"]')!.textContent).not.toMatch(/Keep|Remove/)
-    const folded = row.querySelector('[data-testid="security-drift-objects"]')!.closest('details') as HTMLDetailsElement
+    const table = row.querySelector('[data-testid="security-drift-objects"]')!
+    const folded = table.closest('details') as HTMLDetailsElement
     expect(folded.open).toBe(false)
     expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects')
-    const labels = [...row.querySelectorAll('[data-testid="security-drift-objects"] p')].map((p) => p.textContent)
-    expect(labels).toEqual(['Database functions', 'Access rules on the notes table'])
+    const cells = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].slice(0, 3).map((td) => td.textContent))
+    expect(cells).toEqual([
+      ['grant_admin', 'Function', 'none'],
+      ['execute_sql', 'Function', 'none'],
+      ['notes_owner_select', 'Access rule', 'notes'],
+      ['Service role only', 'Access rule', 'notes'],
+    ])
     await tick(row, 'public.notes.Service role only')
+    expect(choices(row)).toEqual(['Keep', 'Keep', 'Keep', 'Remove'])
     expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects (1 to remove)')
+    // The choice goes back to Keep the same way.
+    await act(async () => choice(row, 'public.notes.Service role only', 'Keep').click())
+    expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects')
+    // The SQL comes after the objects, closed, and says the choices are not in it yet.
+    const sql = row.querySelector('[data-testid="security-migration"]')!
+    expect(folded.compareDocumentPosition(sql) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(sql.textContent).toContain('View SQL')
+    expect(row.querySelector('pre')).toBeNull()
+    expect(row.querySelector('[data-testid="security-migration-original"]')!.textContent).toContain('Your Keep and Remove choices apply when you press Fix it.')
     // The page reads: the SQL names sit only inside the closed list.
     expect(comprehensionProblems(host)).toEqual([])
   })

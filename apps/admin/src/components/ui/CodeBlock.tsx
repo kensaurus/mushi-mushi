@@ -32,6 +32,7 @@ export function CodeBlock({ title, code, language = 'text', defaultOpen = false,
   const [open, setOpen] = useState(defaultOpen)
   const [all, setAll] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const bodyId = useId()
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
@@ -41,11 +42,14 @@ export function CodeBlock({ title, code, language = 'text', defaultOpen = false,
   const shown = long && !all ? lines.slice(0, maxLines).join('\n') : lines.join('\n')
 
   const copyAll = () => {
-    void navigator.clipboard?.writeText(code).then(() => {
+    const failed = () => setCopyFailed(true)
+    if (!navigator.clipboard?.writeText) return failed()
+    void navigator.clipboard.writeText(code).then(() => {
+      setCopyFailed(false)
       setCopied(true)
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => setCopied(false), 1500)
-    })
+    }, failed)
   }
 
   return (
@@ -63,8 +67,9 @@ export function CodeBlock({ title, code, language = 'text', defaultOpen = false,
           {title}
           <span className="text-fg-faint">· {linesWord(lines.length)}</span>
         </button>
-        {!open && <CopyButton value={code} label={`Copy: ${title}`} copiedLabel="Copied" />}
+        {!open && <CopyButton onCopy={copyAll} copied={copied} label={`Copy: ${title}`} copiedLabel="Copied" />}
       </div>
+      {copyFailed && <p role="alert" className="mt-1 text-xs text-danger" data-testid="code-block-copy-failed">Copy failed. Open it, show all the lines, and copy them by hand.</p>}
       {open && (
         <div id={bodyId} className="mt-1.5">
           <CodePanel label={title} language={language} code={shown} onCopy={copyAll} copied={copied} />

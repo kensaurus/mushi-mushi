@@ -344,7 +344,7 @@ jobs:
       # Console IA guards C1/C1b/C3b/C5 (r13, "one job per view"): each page with a fixture, in
       # Chromium on the console `pnpm build` just made, with synthetic API answers: its default view
       # fits 2.5 viewports at 1440 and 4 at 390, shows no long code, and loads with at most 12
-      # non-repeating API calls (2026-12-07: console fan-out took prod Postgres down). Offline.
+      # non-repeating API calls. Offline.
       - name: Check console page layout and request budget
         run: |
           pnpm exec playwright install chromium

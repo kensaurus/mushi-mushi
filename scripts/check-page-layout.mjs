@@ -6,7 +6,7 @@
  *   C1b  at most 4 viewports at 390×900;
  *   C3b  no visible code block over 20 lines outside a collapse;
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
- *        GET twice (2026-12-07: console pages fanning out to the API took prod Postgres down).
+ *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
  *        as :project), for MB-089's DB-reads-per-path budget (scripts/console-read-budget.mjs).
  *
@@ -41,11 +41,12 @@ export const BUDGET = new Map([
 ])
 
 /**
- * A page's opened state: the clicks that open its detail (a drawer, a disclosure). C3b is checked
- * there too, so code a person opens is collapsed past 20 lines as well, not only in the default view.
+ * A page's opened state: the clicks that open its detail (a drawer, then what it folds away), done at
+ * 1440 and at 390. There too: no code over 20 lines, the same height limits, and no sideways scroll
+ * (2026-12-07: a four-column table in the detail made 14 objects ten phone screens tall).
  */
 export const OPENED = new Map([
-  ['/security', ['[data-testid="security-finding-review"]', '[data-testid="code-block-toggle"]']],
+  ['/security', ['[data-testid="security-finding-review"]', '[data-testid="security-finding-detail"] details:has([data-testid="security-drift-objects"]) > summary', '[data-testid="code-block-toggle"]']],
 ])
 
 /** The release being built: a LAYOUT line due in it must meet the limits. */
@@ -163,22 +164,32 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   await page.waitForTimeout(600)
   const at390 = await view()
   await shot(390)
-  let openedCode = null
-  const clicks = OPENED.get(route)
-  if (clicks) {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.waitForTimeout(300)
-    for (const sel of clicks) {
-      await page.click(sel, { timeout: 5000 })
+  // The first load's calls, before the opened state reloads the page.
+  const loadKeys = [...calls]
+  const opened = []
+  for (const w of OPENED.has(route) ? [1440, 390] : []) {
+    await page.setViewportSize({ width: w, height: 900 })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    for (const sel of OPENED.get(route)) {
+      await page.click(sel, { timeout: 15_000 })
       await page.waitForTimeout(500)
     }
-    // Code in an overlay counts as on screen: the drawer renders outside main.
-    openedCode = await page.evaluate((maxLines) => [...document.querySelectorAll('pre')].filter((e) => !!(e.offsetParent || e.getClientRects().length) && !e.closest('details:not([open])')).map((e) => e.textContent.split('\n').length).filter((n) => n > maxLines), LIMITS.codeLines)
-    if (shots) await page.screenshot({ path: `${shots}/${route.slice(1).replace(/\//g, '_') || 'home'}-1440-open.png` })
+    // The drawer renders outside main, in its own scroller.
+    opened.push({ w, ...(await page.evaluate((maxLines) => {
+      const box = document.querySelector('[role="dialog"]') ?? document.querySelector('main') ?? document.body
+      const inside = [box, ...box.querySelectorAll('*')]
+      const scrolls = inside.filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.tagName !== 'PRE')
+      return {
+        vp: Math.round((Math.max(window.innerHeight, ...scrolls.map((e) => e.scrollHeight)) / window.innerHeight) * 100) / 100,
+        sideways: scrolls.some((e) => e.scrollWidth > e.clientWidth + 1),
+        code: [...document.querySelectorAll('pre')].filter((e) => e.getClientRects().length && !e.closest('details:not([open])')).map((e) => e.textContent.split('\n').length).filter((n) => n > maxLines),
+      }
+    }, LIMITS.codeLines)) })
+    if (shots) await page.screenshot({ path: `${shots}/${route.slice(1).replace(/\//g, '_') || 'home'}-${w}-open.png` })
   }
   await ctx.close()
-  const repeats = calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i)
-  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, openedCode, calls: calls.length, callKeys: [...calls], repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
+  const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
+  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -213,7 +224,12 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     const max = later && later.wave !== DUE ? later : LIMITS
     if (m.vp1440 > max.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${max.vp1440}${max === LIMITS ? '' : `, until ${later.wave}`})`)
     if (m.vp390 > max.vp390) violations.push(`${m.route}: C1b ${m.vp390} viewports at 390 (at most ${max.vp390}${max === LIMITS ? '' : `, until ${later.wave}`})`)
-    if (m.openedCode?.length) violations.push(`${m.route}: C3b opened: ${m.openedCode.length} visible code block(s) of ${m.openedCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
+    for (const o of m.opened) {
+      const limit = o.w === 1440 ? LIMITS.vp1440 : LIMITS.vp390
+      if (o.code.length) violations.push(`${m.route}: C3b opened at ${o.w}: ${o.code.length} visible code block(s) of ${o.code.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
+      if (o.vp > limit) violations.push(`${m.route}: opened at ${o.w}: ${o.vp} viewports (at most ${limit})`)
+      if (o.sideways) violations.push(`${m.route}: opened at ${o.w}: scrolls sideways`)
+    }
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)
@@ -230,7 +246,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const m of r.measured) {
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
-    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)
   for (const v of r.violations) console.error(`✗ ${v}`)

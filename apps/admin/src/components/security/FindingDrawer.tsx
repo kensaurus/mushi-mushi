@@ -6,7 +6,7 @@
  *          and "Meant to be this way?". The Findings view keeps one line and one action per finding.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Drawer } from '../Drawer'
@@ -15,6 +15,7 @@ import { CodeBlock } from '../ui/CodeBlock'
 import { Details } from '../ui/Details'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { humanizeFixError } from '../../lib/humanizeFixError'
+import { DriftObjectsTable } from './DriftMigration'
 import {
   ADVICE_ONLY_SHORT,
   adviceOnly,
@@ -76,11 +77,11 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
   const ownedOnly = attributed ? new Set(f.drift!.owned) : null
   const action = driftReadOnly || (attributed && !f.migration) ? null : findingAction(f)
   const [reason, setReason] = useState('')
-  // "Made outside your migrations": tick the objects that should not exist; Fix it drops those and writes the rest down.
+  // "Made outside your migrations": set the objects that should not exist to Remove; Fix it drops those and writes the rest down.
   const objects = f.ruleId === 'live_only' && f.state === 'open' ? driftObjects(f.migration).filter((o) => !ownedOnly || ownedOnly.has(o.target)) : []
   const unclaimed = attributed && f.state === 'open' ? f.drift!.unclaimed : []
   const saved = f.ruleId === 'live_only' && f.state === 'open' ? (f.savedRemove ?? []) : []
-  // Nothing to remove starts ticked: a removal is always a person's own tick, never a default.
+  // Everything starts on Keep: a removal is always a person's own choice, never a default.
   const [remove, setRemove] = useState<ReadonlySet<string>>(() => new Set())
   const [confirmFix, setConfirmFix] = useState(false)
   const [fixWhy, setFixWhy] = useState('')
@@ -95,19 +96,6 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
           <a href={f.remediation} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Supabase's steps for this</a>
         </p>
       )}
-      {/* G7 (2026-12-06): on a shared database scanned before Mushi could sort objects by app, the
-          proposed migration listed other apps' objects as "keep" blocks; pasted or read by an agent,
-          it would write their policies into this repo. It is not offered until a scan sorts them. */}
-      {f.migration && !driftReadOnly && (
-        <div className="mt-2">
-          {f.state === 'open' && adviceOnly(f.migration) && <p className="text-sm text-fg-secondary" data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</p>}
-          <CodeBlock title="Proposed migration" code={f.migration} language="sql" data-testid="security-migration" />
-        </div>
-      )}
-      {/* The drift list (2026-12-05): what Fix it does in one plain sentence, then the objects
-          behind a disclosure, grouped by table, one tick box each, names that wrap on a phone. The
-          live walk found 100 raw schema.table.policy rows, each with a box and a Keep badge, and
-          the page scrolling sideways at 390. */}
       {objects.length > 0 && driftReadOnly && (
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
@@ -122,8 +110,8 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       {objects.length > 0 && !driftReadOnly && saved.length > 0 && (
         <p className="mt-2 text-sm text-fg" data-testid="security-drift-saved">
           {f.savedRemoveConfirmed
-            ? `Saved to remove earlier: ${objectsWord(saved.length)}, marked in the list below. Tick ${saved.length === 1 ? 'it' : 'them'} again to keep that choice; otherwise Fix it keeps ${saved.length === 1 ? 'it' : 'them'} and asks why.`
-            : `Waiting for your confirmation: ${objectsWord(saved.length)} ${saved.length === 1 ? 'was' : 'were'} saved to remove before this page asked again, marked in the list below. Nothing drops ${saved.length === 1 ? 'it' : 'them'} until you tick ${saved.length === 1 ? 'it' : 'them'} there and press Fix it.`}
+            ? `Saved to remove earlier: ${objectsWord(saved.length)}, marked in the list below. Set ${saved.length === 1 ? 'it' : 'them'} to Remove again to keep that choice; otherwise Fix it keeps ${saved.length === 1 ? 'it' : 'them'} and asks why.`
+            : `Waiting for your confirmation: ${objectsWord(saved.length)} ${saved.length === 1 ? 'was' : 'were'} saved to remove before this page asked again, marked in the list below. Nothing drops ${saved.length === 1 ? 'it' : 'them'} until you set ${saved.length === 1 ? 'it' : 'them'} to Remove there and press Fix it.`}
         </p>
       )}
       {objects.length > 0 && !driftReadOnly && (
@@ -132,32 +120,21 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
             {attributed
               ? `This app's own ${objectsWord(objects.length)} (its migrations and name prefix match them): live, but in none of your repo's SQL files.`
               : `${objectsWord(objects.length, true)} live but in none of your repo's SQL files.`}{' '}
-            Fix it writes them into a migration as they are, so your repo matches. Tick any that should not exist to remove it instead.
+            Fix it writes them into a migration as they are, so your repo matches. Set any that should not exist to Remove.
           </p>
           <Details className="mt-1" summary={`Review the ${objectsWord(objects.length)}${remove.size ? ` (${remove.size} to remove)` : ''}`}>
-            <fieldset data-testid="security-drift-objects">
-              <legend className="sr-only">Tick the ones to remove</legend>
-              <DriftList
-                objects={objects}
-                saved={saved}
-                tick={(target) => (
-                  <input
-                    type="checkbox"
-                    aria-label={`Remove ${target}`}
-                    checked={remove.has(target)}
-                    disabled={busy}
-                    onChange={(e) => setRemove((cur) => {
-                      const next = new Set(cur)
-                      if (e.target.checked) next.add(target)
-                      else next.delete(target)
-                      return next
-                    })}
-                    data-testid="security-drift-remove"
-                    className="h-3.5 w-3.5 shrink-0 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                  />
-                )}
-              />
-            </fieldset>
+            <DriftObjectsTable
+              objects={objects}
+              saved={saved}
+              remove={remove}
+              busy={busy}
+              onToggle={(target, on) => setRemove((cur) => {
+                const next = new Set(cur)
+                if (on) next.add(target)
+                else next.delete(target)
+                return next
+              })}
+            />
           </Details>
         </div>
       )}
@@ -176,6 +153,18 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
             </>
           )}
           {f.drift!.excludedCount > 0 && <p className="mt-1 text-xs text-fg-muted">{f.drift!.excludedCount} more are in {f.drift!.sharedWith.length === 1 ? `${f.drift!.sharedWith[0]}'s` : "the other apps'"} migrations, so they are theirs and left out here.</p>}
+        </div>
+      )}
+      {/* The SQL comes after the objects it is about. G7 (2026-12-06): on a shared database scanned before
+          Mushi could sort objects by app, the draft listed other apps' objects as "keep" blocks; pasted or
+          read by an agent, it would write their policies into this repo. Not offered until a scan sorts them. */}
+      {f.migration && !driftReadOnly && (
+        <div className="mt-2">
+          {f.state === 'open' && adviceOnly(f.migration) && <p className="text-sm text-fg-secondary" data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</p>}
+          <CodeBlock title={objects.length > 0 ? 'View SQL' : 'Proposed migration'} code={f.migration} language="sql" data-testid="security-migration" />
+          {objects.length > 0 && (
+            <p className="mt-1 text-xs text-fg-muted" data-testid="security-migration-original">This is the original draft. Your Keep and Remove choices apply when you press Fix it.</p>
+          )}
         </div>
       )}
       {action && (
@@ -231,14 +220,14 @@ function objectsWord(n: number, exist = false): string {
   return `${n} ${n === 1 ? 'object' : 'objects'}${exist ? (n === 1 ? ' exists' : ' exist') : ''}`
 }
 
-/** The drift objects grouped by table (functions together), each name on its own line, wrapping. */
 /** The stopped fix's reason in words (" The agent needs a decision from you."), or "" when no rule knows it. */
 export function lastFixReason(why: string): string {
   const h = humanizeFixError(why)
   return h && h.known !== false ? ` ${h.title}` : ''
 }
 
-function DriftList({ objects, tick, saved = [] }: { objects: ReadonlyArray<{ target: string }>; tick?: (target: string) => ReactNode; saved?: readonly string[] }) {
+/** The read-only list (a database other apps share): grouped by table, functions together, names that wrap. */
+function DriftList({ objects }: { objects: ReadonlyArray<{ target: string }> }) {
   return (
     <div className="flex flex-col gap-2">
       {driftGroups(objects).map((g) => (
@@ -247,15 +236,7 @@ function DriftList({ objects, tick, saved = [] }: { objects: ReadonlyArray<{ tar
           <ul className="flex flex-col">
             {g.items.map((o) => (
               <li key={o.target} className="min-w-0">
-                {tick ? (
-                  <label className="flex min-h-11 cursor-pointer items-center gap-2 sm:min-h-8">
-                    {tick(o.target)}
-                    <span className="min-w-0 wrap-break-word" title={o.target}>{o.name}</span>
-                    {saved.includes(o.target) && <span className="shrink-0 text-2xs text-fg-muted" data-testid="security-drift-saved-mark">saved to remove</span>}
-                  </label>
-                ) : (
-                  <span className="block min-w-0 wrap-break-word py-0.5" title={o.target}>{o.name}</span>
-                )}
+                <span className="block min-w-0 wrap-break-word py-0.5" title={o.target}>{o.name}</span>
               </li>
             ))}
           </ul>
@@ -264,4 +245,3 @@ function DriftList({ objects, tick, saved = [] }: { objects: ReadonlyArray<{ tar
     </div>
   )
 }
-
