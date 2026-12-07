@@ -43,7 +43,7 @@ import type { FollowupDeps } from './index.ts'
 const log = rootLog.child('person-changes')
 const BATCH = 20
 const COLUMNS =
-  'id, project_id, fix_attempt_id, report_id, pr_url, body, runner, status, head_sha_before, model, retried, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at, created_at'
+  'id, project_id, fix_attempt_id, report_id, report_count, pr_url, body, runner, status, head_sha_before, model, retried, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at, created_at'
 
 export interface AskRow {
   id: string
@@ -51,6 +51,7 @@ export interface AskRow {
   /** Null once the fix went with its deleted report; the row only holds the pull request then. */
   fix_attempt_id: string | null
   report_id: string | null
+  report_count: number
   pr_url: string
   /** Null once erased with a linked report. */
   body: string | null
@@ -60,6 +61,7 @@ export interface AskRow {
   model: string | null
   retried: boolean
   cursor_agent_id: string | null
+  /** The Cursor run; for the built-in fixer, its fix_dispatch_jobs id. */
   cursor_run_id: string | null
   /** The account that pays. `key_kind` null: nobody chose one yet, so Mushi picks. */
   key_id: string | null
@@ -68,7 +70,7 @@ export interface AskRow {
   created_at: string
 }
 
-type Attempt = { id: string; project_id: string; branch_name: string | null; pr_url: string | null }
+type Attempt = { id: string; project_id: string; branch_name: string | null; branch?: string | null; pr_url: string | null }
 type ProjectContext = { organizationId: string | null; settings: Record<string, unknown> | null; error: string | null }
 
 /** The review-followup worker's own reads, handed in so both loops share one definition. */
@@ -186,7 +188,16 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     if (row.runner !== 'cursor_cloud' || !(await cancelRun())) return wait('The fix was deleted; waiting for its agent to stop.')
     return (await save({ status: 'needs_person', reason: 'The fix was deleted.', finished_at: nowIso })) ? 'needs_person' : 'not_claimed'
   }
-  if (row.runner !== 'cursor_cloud') return (await save({})) ? 'running' : 'not_claimed'
+  // A worker lane takes its own ask from its queue.
+  if (row.runner === 'worker') return (await save({})) ? 'running' : 'not_claimed'
+  if (row.runner === 'builtin' && row.status !== 'queued') {
+    // fix-worker ends the ask itself when it pushes; a job that ended any other way goes to the person.
+    const { data: job, error: jobErr } = await db.from('fix_dispatch_jobs').select('status, error').eq('id', row.cursor_run_id ?? '').maybeSingle()
+    const j = job as { status: string; error: string | null } | null
+    if (jobErr || j?.status === 'queued' || j?.status === 'running') return (await save({})) ? 'running' : 'not_claimed'
+    if (j?.status === 'completed') return (await save({ status: 'completed', reason: null, finished_at: nowIso })) ? 'pushed' : 'not_claimed'
+    return needsPerson(`Mushi's fixer did not make the changes: ${j?.error ?? 'its job is gone.'}`)
+  }
   if (ctx.error || !ctx.organizationId) return wait('The app could not be read.')
   const organizationId = ctx.organizationId
   const attempt = await h.readAttempt(db, fixId)
@@ -272,12 +283,28 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   const live = await h.livePr(db, attempt)
   if (!live?.headSha) return wait('GitHub could not be read.')
   if (!live.open) return needsClosed()
-  if (!live.headRepoId || live.headRepoId !== live.baseRepoId || !attempt.branch_name || live.headRef !== attempt.branch_name) {
+  if (!live.headRepoId || live.headRepoId !== live.baseRepoId || !live.headRef || ![attempt.branch_name, attempt.branch].includes(live.headRef)) {
     return needsPerson("The pull request is not on the fix's own branch any more, so Mushi does not push to it.")
   }
   if (await branchBusy(db, row.id, fixId, now)) return wait('An agent is already working on this pull request.')
   const safety = await d.safety(db, row.project_id)
   if (!safety.allowed) return wait(safety.reason)
+
+  if (row.runner === 'builtin') {
+    // Its push moves the pull request to a new fix record, which would cut a combined fix from its other reports.
+    if (row.report_count > 1 || !row.report_id) return needsPerson("Mushi's fixer cannot continue a pull request that fixes several reports. Ask again with Cursor or your worker, or start over.")
+    const { data: job, error: jobErr } = await db
+      .from('fix_dispatch_jobs')
+      .insert({ project_id: row.project_id, report_id: row.report_id, status: 'queued', dispatch_metadata: { trigger: 'manual', source: 'ask_for_changes', ask_id: row.id, agent_override: 'claude_code' } })
+      .select('id')
+      .single()
+    if (jobErr || !job) return wait(`The fix could not be queued: ${text(jobErr)}`)
+    const jobId = (job as { id: string }).id
+    if (!(await save({ status: 'dispatched', cursor_run_id: jobId, head_sha_before: live.headSha, dispatched_at: nowIso, reason: null }))) return 'not_claimed'
+    await event('pending', 'Making the changes you asked for', "Mushi's fixer is working on the pull request's own branch.", 'dispatched')
+    await d.invokeFixWorker(jobId)
+    return 'dispatched'
+  }
 
   // The account on the row, and only that one. A chosen account that was deleted leaves key_kind without key_id.
   const key: FollowupKey = row.key_kind && !row.key_id

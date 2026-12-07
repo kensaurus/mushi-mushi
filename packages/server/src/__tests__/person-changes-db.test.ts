@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { activeAskRefusal, ASKS_NOT_SET_UP, fixesWithActiveAsk } from '../../supabase/functions/_shared/person-changes-db.ts'
+import { activeAskRefusal, askForDispatch, ASKS_NOT_SET_UP, fixesWithActiveAsk } from '../../supabase/functions/_shared/person-changes-db.ts'
 import { exportSubjectData } from '../../supabase/functions/_shared/report-objects.ts'
 
 const now = new Date('2026-12-07T12:00:00Z')
@@ -84,5 +84,26 @@ describe('wiring', () => {
     const merge = src('_shared/gated-merge.ts')
     expect(merge).toContain('activeAskRefusal(db, [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds], `https://github.com/${owner}/${repo}/pull/${input.number}`)')
     expect(merge).toContain('activeAskRefusal(db, [m.fixAttemptId], `https://github.com/')
+  })
+})
+
+describe('a fix job made for an ask', () => {
+  const job = (meta: unknown) => ({ report_id: 'r1', dispatch_metadata: meta })
+  const one = (row: unknown) => { const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: row, error: null }) }; return { from: () => q } as never }
+  const live = { id: 'a1', status: 'dispatched', runner: 'builtin', report_id: 'r1', body: 'Keep it.', pr_url: 'https://github.com/o/r/pull/7', created_at: '2026-12-07T11:00:00Z' }
+  it('is the ask only while it is active, with its words, for this report', async () => {
+    expect(await askForDispatch(one(live), job({ trigger: 'manual' }), now)).toBeNull()
+    expect(await askForDispatch(one(live), job({ ask_id: 'a1' }), now)).toMatchObject({ ok: true, ask: { id: 'a1', body: 'Keep it.' } })
+    for (const over of [{ status: 'needs_person' }, { body: null }, { report_id: 'r2' }, { created_at: '2026-12-06T11:00:00Z' }, { runner: 'worker' }]) {
+      expect(await askForDispatch(one({ ...live, ...over }), job({ ask_id: 'a1' }), now), JSON.stringify(over)).toMatchObject({ ok: false })
+    }
+    expect(await askForDispatch(one(null), job({ ask_id: 'a1' }), now)).toMatchObject({ ok: false })
+  })
+  it('the fix worker checks it, continues that pull request only, and ends the ask', () => {
+    const src = readFileSync(new URL('../../supabase/functions/fix-worker/index.ts', import.meta.url), 'utf8')
+    expect(src.indexOf('await askForDispatch(db, dispatch')).toBeGreaterThan(0)
+    expect(src.indexOf('await askForDispatch(db, dispatch')).toBeLessThan(src.indexOf("from('fix_attempts')\n      .insert({"))
+    expect(src).toMatch(/if \(ask && reuse\?\.prUrl\.toLowerCase\(\) !== ask\.pr_url\) \{/)
+    expect(src).toContain('await finishAsk(db, ask.id, { fixAttemptId, headSha: prResult.commitSha })')
   })
 })

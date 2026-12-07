@@ -158,7 +158,7 @@ const AGENT_RESULT_MAX = 2_000
 
 const ROW_COLUMNS =
   'id, fix_review_id, fix_attempt_id, project_id, report_id, pr_url, head_sha_before, status, attempts, cursor_failures, queued_at, created_at, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at'
-const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch_name, pr_url, pr_state, merged_at, repo_id, ci_infra'
+const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch_name, branch, pr_url, pr_state, merged_at, repo_id, ci_infra'
 
 export interface FollowupRow {
   id: string
@@ -190,6 +190,8 @@ interface AttemptRow {
   agent: string | null
   /** The branch the agent created; the PR head must be exactly this branch. */
   branch_name: string | null
+  /** The branch of a fix made by Mushi's fixer or a local worker. */
+  branch?: string | null
   pr_url: string | null
   pr_state: string | null
   merged_at: string | null
@@ -217,6 +219,8 @@ export interface FollowupDeps {
   keyForCancel?: (db: SupabaseClient, row: FollowupRow, organizationId: string) => Promise<FollowupKey>
   checkBudget?: (db: SupabaseClient, projectId: string, settings: AutofixBudgetSettings) => Promise<AutofixBudgetCheck>
   enqueueReview?: typeof enqueueFixReview
+  /** Ask for changes on Mushi's built-in fixer (./person-changes.ts). */
+  invokeFixWorker?: (dispatchId: string) => Promise<void>
   /** CI repair: the ci_jobs rows of one head (throws on a read error). */
   readCiJobs?: (db: SupabaseClient, projectId: string, headSha: string) => Promise<CiJobForRepair[]>
   /** CI repair: the tail of one job's log, or null when unreadable. */
@@ -330,6 +334,7 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     checkBudget:
       deps.checkBudget ?? ((d, pid, s) => checkAutofixBudget(d, pid, s, { trigger: 'automatic' })),
     enqueueReview: deps.enqueueReview ?? enqueueFixReview,
+    invokeFixWorker: deps.invokeFixWorker ?? (async (id) => (await import('../_shared/dispatch.ts')).invokeFixWorker(id)),
     readCiJobs:
       deps.readCiJobs ?? (async (d, pid, sha) => (await ciJobsForHeads(d, [pid], [sha])).get(sha) ?? []),
     fetchJobLog:

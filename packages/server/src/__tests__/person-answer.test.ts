@@ -45,6 +45,13 @@ describe('personAnswerBlock', () => {
     expect(personAnswerBlock({ person_answer: { text: '  ' } })).toBe('')
   })
 
+  it('an ask that continues the pull request keeps its work and never starts again (MB-007)', () => {
+    const block = personAnswerBlock({ person_answer: { text: 'Keep it.', at: '', by: 'u1', kind: 'changes', continues: true, replaces: 'https://github.com/o/r/pull/7' } })
+    expect(block).toContain('> Keep it.')
+    expect(block).toMatch(/Keep the work already in it/)
+    expect(block).not.toMatch(/closed it|Start again/)
+  })
+
   it('Ask for changes: names the closed pull request and says to start again from the base branch', () => {
     const changes = { person_answer: { text: 'Keep Playwright.\nRemove only Bash(*).', at: '2026-12-05T11:00:00.000Z', by: 'u1', kind: 'changes', replaces: 'https://github.com/o/r/pull/1435' } }
     const block = personAnswerBlock(changes)

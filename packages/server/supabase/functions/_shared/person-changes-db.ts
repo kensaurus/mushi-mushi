@@ -61,6 +61,45 @@ async function prHasActiveAsk(db: SupabaseClient, prUrl: string, now: Date): Pro
   return ((data ?? []) as Array<{ status: string; created_at: string }>).some((a) => askIsActive(a, now))
 }
 
+export interface DispatchedAsk {
+  id: string
+  body: string
+  pr_url: string
+}
+
+/**
+ * The ask a fix job was made for (dispatch_metadata.ask_id), or null for any
+ * other job. The job never carries the person's words: they are read here,
+ * so an ask that ended, or whose words were erased, does not run.
+ */
+export async function askForDispatch(
+  db: SupabaseClient,
+  dispatch: { report_id: string; dispatch_metadata: unknown },
+  now = new Date(),
+): Promise<{ ok: true; ask: DispatchedAsk } | { ok: false; reason: string } | null> {
+  const id = (dispatch.dispatch_metadata as { ask_id?: unknown } | null)?.ask_id
+  if (typeof id !== 'string') return null
+  const { data, error } = await db.from('fix_change_requests').select('id, status, runner, report_id, body, pr_url, created_at').eq('id', id).maybeSingle()
+  if (error) return { ok: false, reason: 'Skipped: the changes a person asked for could not be read.' }
+  const a = data as (DispatchedAsk & { status: string; runner: string; report_id: string | null; body: string | null; created_at: string }) | null
+  if (!a || a.runner !== 'builtin' || a.report_id !== dispatch.report_id || !a.body || !askIsActive(a, now)) {
+    return { ok: false, reason: 'Skipped: the changes a person asked for were stopped, finished or erased.' }
+  }
+  return { ok: true, ask: { id: a.id, body: a.body, pr_url: a.pr_url } }
+}
+
+/** The built-in fixer pushed an ask's changes: the ask is done and follows the fix that owns the pull request now. */
+export async function finishAsk(db: SupabaseClient, askId: string, done: { fixAttemptId: string; headSha: string }, now = new Date()): Promise<void> {
+  const at = now.toISOString()
+  const { error } = await db
+    .from('fix_change_requests')
+    .update({ status: 'completed', head_sha_after: done.headSha, fix_attempt_id: done.fixAttemptId, reason: null, finished_at: at, updated_at: at })
+    .eq('id', askId)
+    .in('status', ['queued', 'dispatched', 'running'])
+  // The worker tick closes it from the finished job if this write is lost.
+  if (error) console.warn(JSON.stringify({ level: 'warn', msg: 'ask not marked done', askId, err: error.message }))
+}
+
 /** An ask a person ended, with what is needed to stop its Cursor agent. */
 export interface EndedAsk {
   id: string

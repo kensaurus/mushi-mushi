@@ -31,7 +31,7 @@ const NOW = new Date('2026-12-07T10:00:00Z')
 const PR_URL = 'https://github.com/acme/app/pull/7'
 const ask = (over: Row = {}): Row => ({
   id: 'ask1', project_id: 'p1', fix_attempt_id: 'f1', report_id: 'r1', pr_url: PR_URL, body: 'Keep Playwright.', runner: 'cursor_cloud', status: 'queued',
-  head_sha_before: 'head1', model: null, retried: false, cursor_agent_id: null, cursor_run_id: null, key_id: 'key1', key_kind: 'pool',
+  head_sha_before: 'head1', model: null, retried: false, cursor_agent_id: null, cursor_run_id: null, key_id: 'key1', key_kind: 'pool', report_count: 1,
   run_id: null, claimed_at: null, dispatched_at: null, created_at: '2026-12-07T09:50:00Z', updated_at: '2026-12-07T09:50:00Z', ...over,
 })
 const out = (over: Row = {}) => ask({ status: 'running', model: 'grok-4.7', cursor_agent_id: 'bc-1', cursor_run_id: 'run1', dispatched_at: '2026-12-07T09:52:00Z', ...over })
@@ -46,7 +46,7 @@ function setup(row: Row, over: Partial<FollowupDeps> = {}, opts: { head?: string
     reports: [{ id: 'r1', summary: 'MCP config is open', component: null, stage2_analysis: null }],
     fix_review_followups: [], fix_events: [], fix_change_requests: [row], ...opts.seed,
   }, { autoId: true, uniques: { fix_events: ['dedupe_key'] } })
-  const calls = { create: [] as Array<{ apiKey: string; input: Record<string, unknown> }>, keys: [] as Array<string | null>, reviews: 0, cancelled: 0 }
+  const calls = { create: [] as Array<{ apiKey: string; input: Record<string, unknown> }>, keys: [] as Array<string | null>, reviews: 0, cancelled: 0, invoked: [] as string[] }
   let n = 0
   const key = { ok: true as const, apiKey: 'crsr_1', keyId: 'key1', cacheKey: 'key:1', source: 'pool' as const }
   const deps: FollowupDeps = {
@@ -62,6 +62,7 @@ function setup(row: Row, over: Partial<FollowupDeps> = {}, opts: { head?: string
     fetchPr: async () => ({ number: 7, draft: true, state: opts.open === false ? 'closed' : 'open', merged: false, htmlUrl: PR_URL, headRef: 'cursor/fix', headSha: opts.head ?? 'head1', baseRef: 'main', baseRepoId: 1, headRepoId: 1, mergeable: true, mergeableState: 'clean' }),
     fetchFiles: async () => ({ files: [{ filename: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch: '' }], complete: true }),
     checkBudget: async () => ({ allowed: true, trigger: 'automatic', spendUsd30d: 0, dispatchesToday: 0, maxSpendUsd: null, maxDispatchesPerDay: null, capExceeded: false }),
+    invokeFixWorker: async (id) => { calls.invoked.push(id) },
     enqueueReview: async () => { calls.reviews++; return { queued: true } },
     safety: async () => ({ allowed: true, tripped: [] }),
     ...over,
@@ -71,6 +72,7 @@ function setup(row: Row, over: Partial<FollowupDeps> = {}, opts: { head?: string
 const ended = (status: string, result?: string): Partial<FollowupDeps> => ({ getRun: async (_k, agentId, id) => ({ id, agentId, status, ...(result ? { result } : {}) }) as never })
 
 beforeEach(() => { clearCursorModelCache(); exhausted.mockClear() })
+
 
 describe('starting', () => {
   it("starts one new agent on the pull request's own branch, with the words, the findings and the chosen account", async () => {
@@ -209,7 +211,7 @@ describe('ending', () => {
     }
   })
 
-  it('leaves a local or built-in ask to its own runner', async () => {
+  it('leaves a worker ask to its lane', async () => {
     const t = setup(ask({ runner: 'worker' }))
     await t.tick()
     expect(t.row()).toMatchObject({ status: 'queued', run_id: null })
@@ -285,5 +287,34 @@ describe('after a linked report was deleted', () => {
     const stuck = setup(out({ body: null, fix_attempt_id: null }), { cancelRun: async () => { throw new Error('down') } })
     await stuck.tick()
     expect(stuck.row().status).toBe('running')
+  })
+})
+
+describe("Mushi's built-in fixer", () => {
+  const builtin = (over: Row = {}) => ask({ runner: 'builtin', key_id: null, key_kind: null, ...over })
+  const own = { fix_attempts: [{ id: 'f1', project_id: 'p1', report_id: 'r1', agent: 'claude_code', branch_name: null, branch: 'cursor/fix', pr_url: PR_URL, pr_state: 'draft', merged_at: null, status: 'completed' }] }
+
+  it("starts one fix job that names the ask, never the person's words, and no Cursor agent", async () => {
+    const t = setup(builtin(), {}, { seed: { ...own, fix_dispatch_jobs: [] } })
+    await t.tick()
+    const jobs = t.db.table('fix_dispatch_jobs')
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]).toMatchObject({ project_id: 'p1', report_id: 'r1', status: 'queued', dispatch_metadata: { trigger: 'manual', source: 'ask_for_changes', ask_id: 'ask1', agent_override: 'claude_code' } })
+    expect(JSON.stringify(jobs[0])).not.toContain('Playwright')
+    expect(t.row()).toMatchObject({ status: 'dispatched', cursor_agent_id: null, cursor_run_id: jobs[0]!.id })
+    expect(t.calls).toMatchObject({ create: [], keys: [], invoked: [jobs[0]!.id] })
+  })
+
+  it('waits while the job runs; a failed or skipped job goes to the person with its reason', async () => {
+    const job = (status: string, error: string | null = null) => setup(builtin({ status: 'dispatched', cursor_run_id: 'j1', dispatched_at: '2026-12-07T09:52:00Z' }), {}, { seed: { ...own, fix_dispatch_jobs: [{ id: 'j1', status, error, report_id: 'r1' }] } })
+    for (const s of ['queued', 'running']) { const t = job(s); await t.tick(); expect(t.row().status, s).toBe('dispatched') }
+    for (const s of ['failed', 'skipped', 'cancelled']) { const t = job(s, 'The edits did not apply.'); await t.tick(); expect(t.row(), s).toMatchObject({ status: 'needs_person', reason: expect.stringContaining('The edits did not apply.') }) }
+  })
+
+  it('does not take over a combined fix', async () => {
+    const t = setup(builtin({ report_count: 2 }), {}, { seed: { ...own, fix_dispatch_jobs: [] } })
+    await t.tick()
+    expect(t.db.table('fix_dispatch_jobs')).toEqual([])
+    expect(t.row()).toMatchObject({ status: 'needs_person', reason: expect.stringContaining('several reports') })
   })
 })

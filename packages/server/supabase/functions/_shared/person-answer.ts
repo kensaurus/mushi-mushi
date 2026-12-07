@@ -36,8 +36,10 @@ export interface PersonAnswer {
   by: string
   /** 'answer' (the default): to the agent's question. 'changes': what to change in the pull request it replaces. 'note': instructions given with "Start a fix". */
   kind?: 'answer' | 'changes' | 'note'
-  /** The pull request this fix replaces, for 'changes'. */
+  /** The pull request this fix replaces, for 'changes' (with `continues`: the one it continues). */
   replaces?: string
+  /** 'changes' that go on top of the open pull request (MB-007), instead of starting again from the base. */
+  continues?: true
 }
 
 /**
@@ -64,7 +66,7 @@ export function personAnswerOf(meta: unknown): PersonAnswer | null {
     text: a.text,
     at: typeof a.at === 'string' ? a.at : '',
     by: typeof a.by === 'string' ? a.by : '',
-    ...(a.kind === 'changes' ? { kind: 'changes' as const, ...(typeof a.replaces === 'string' ? { replaces: a.replaces } : {}) } : a.kind === 'note' ? { kind: 'note' as const } : {}),
+    ...(a.kind === 'changes' ? { kind: 'changes' as const, ...(typeof a.replaces === 'string' ? { replaces: a.replaces } : {}), ...(a.continues === true ? { continues: true as const } : {}) } : a.kind === 'note' ? { kind: 'note' as const } : {}),
   }
 }
 
@@ -85,6 +87,14 @@ export function personAnswerBlock(meta: unknown): string {
       'A member of this app started this fix in the Mushi console and wrote:',
       quoted,
       `Follow it where it fits the report. ${scope}`,
+    ].join('\n')
+  }
+  if (a.kind === 'changes' && a.continues) {
+    return [
+      `## Changes a person asked for${day}`,
+      `A member of this app reviewed the open pull request for this fix${a.replaces ? ` (${a.replaces})` : ''}. In the Mushi console they wrote what to change:`,
+      quoted,
+      `Make these changes on top of the pull request. Keep the work already in it, except what they ask you to change or undo. ${scope}`,
     ].join('\n')
   }
   if (a.kind === 'changes') {
