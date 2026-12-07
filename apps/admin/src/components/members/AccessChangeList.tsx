@@ -2,8 +2,9 @@
  * FILE: apps/admin/src/components/members/AccessChangeList.tsx
  * PURPOSE: MB-106. What removing a teammate (or lowering their role to member or viewer) takes
  *          with it, read from GET /v1/org/:id/members/:userId/access-plan before the click:
- *          apps that move to the team's owner, keys they made that stop working, and keys whose
- *          maker Mushi never recorded, each with its own revoke box (never revoked in bulk).
+ *          apps that move to the team's owner, keys they made that stop working, keys they made
+ *          that also send reports (narrowed to sending reports and handed to the owner), and keys
+ *          whose maker Mushi never recorded, each with its own revoke box (never revoked in bulk).
  */
 
 import { usePageData } from '../../lib/usePageData'
@@ -24,6 +25,7 @@ export interface AccessPlan {
   heir?: string | null
   apps_moving?: Array<{ id: string; name: string }>
   keys_revoked?: PlanKey[]
+  keys_narrowed?: PlanKey[]
   keys_maker_unknown?: PlanKey[]
   keys_moving?: number
   app_rows_deleted?: Array<{ app: string; role: string }>
@@ -73,13 +75,14 @@ export function AccessChangeList({
   const names = data.appNames ?? {}
   const apps = data.apps_moving ?? []
   const revoked = data.keys_revoked ?? []
+  const narrowed = data.keys_narrowed ?? []
   const unknown = selfLeaving ? [] : (data.keys_maker_unknown ?? [])
   const rows = data.app_rows_deleted ?? []
   const moving = data.keys_moving ?? 0
   const toggle = (id: string, on: boolean) =>
     onTickedChange(on ? [...new Set([...ticked, id])] : ticked.filter((x) => x !== id))
 
-  const nothing = apps.length === 0 && revoked.length === 0 && unknown.length === 0 && rows.length === 0 && moving === 0
+  const nothing = apps.length === 0 && revoked.length === 0 && narrowed.length === 0 && unknown.length === 0 && rows.length === 0 && moving === 0
   if (nothing) return <p className="text-2xs text-fg-muted">No apps or keys change hands.</p>
 
   return (
@@ -102,6 +105,22 @@ export function AccessChangeList({
           <ul className="mt-1 list-disc pl-4 space-y-0.5">
             {revoked.map((k) => (
               <li key={k.id}><KeyLine k={k} appNames={names} /></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {narrowed.length > 0 && (
+        <div>
+          <p>
+            These keys they made also send bug reports. They keep sending reports, now as the team's owner, and can
+            do nothing else:
+          </p>
+          <ul className="mt-1 list-disc pl-4 space-y-0.5">
+            {narrowed.map((k) => (
+              <li key={k.id}>
+                <span className="text-fg">{k.label}</span> on {k.app ? names[k.app] ?? 'an app' : 'an app'},{' '}
+                {k.last_used ? `last used ${consoleDate(k.last_used)}` : 'never used'}.
+              </li>
             ))}
           </ul>
         </div>

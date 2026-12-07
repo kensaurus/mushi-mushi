@@ -10,7 +10,10 @@
 --     owner). Never to nobody: no heir refuses the delete, as om_last_owner already does.
 --   * Keys U made for T's apps that do more than send reports are revoked, and so are U's
 --     account keys limited to T's apps, plus any key in T's apps whose maker was never
---     recorded that the person removing U ticked (mushi.also_revoke).
+--     recorded that the person removing U ticked (mushi.also_revoke). A key U made that sends
+--     reports and does more is narrowed to report:write instead and handed on (lead,
+--     2026-12-07): sending reports gives U nothing a public SDK key doesn't, and the app's
+--     reports keep arriving.
 --   * Every key still acting as U in T's apps (report-only keys among them) moves to the heir,
 --     so an app's bug reports keep arriving.
 --   * U's hosted MCP sign-ins on the revoked keys end; U's per-app rows in T are deleted.
@@ -53,6 +56,7 @@
 --   drop trigger if exists trg_app_member_removed on public.project_members;
 --   drop function if exists public.app_member_removed();
 --   drop function if exists public.team_heir(uuid, uuid);
+--   drop function if exists public.api_key_made_by(uuid, uuid, uuid);
 --   drop function if exists public.team_remove_member(uuid, uuid, uuid, uuid[]);
 --   drop function if exists public.team_set_member_role(uuid, uuid, text, uuid, uuid[]);
 --   drop function if exists public.team_access_plan(uuid, uuid, text, uuid);
@@ -124,6 +128,20 @@ AS $$
       ORDER BY m.created_at, m.user_id LIMIT 1));
 $$;
 
+-- Whether p_user made this key: created_by, or, where created_by was never set (a key made before
+-- the mint paths set it), an editor sign-in they approved on it.
+CREATE OR REPLACE FUNCTION public.api_key_made_by(p_key uuid, p_created_by uuid, p_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT p_created_by = p_user
+      OR (p_created_by IS NULL
+          AND (EXISTS (SELECT 1 FROM mcp_oauth_refresh_tokens t WHERE t.api_key_id = p_key AND t.user_id = p_user)
+            OR EXISTS (SELECT 1 FROM mcp_oauth_requests q WHERE q.api_key_id = p_key AND q.user_id = p_user)));
+$$;
+
 -- p_change: 'remove' (leaving the team) or 'demote' (to member or viewer). p_project: only that
 -- app of the team (losing a per-app row), else every app of the team.
 CREATE OR REPLACE FUNCTION public.team_access_plan(p_org uuid, p_user uuid, p_change text, p_project uuid DEFAULT NULL)
@@ -151,16 +169,17 @@ BEGIN
                        'also_sends_reports', 'report:write' = ANY(k.scopes)) ORDER BY k.label), '[]')
                        FROM project_api_keys k
                       WHERE k.is_active AND k.scopes <> '{report:write}'
-                        AND ((k.project_id = ANY(v_apps)
-                              AND (k.created_by = p_user
-                                -- An editor sign-in they approved names them even where created_by
-                                -- was never set (a key made before the mint paths set it).
-                                OR (k.created_by IS NULL
-                                    AND (EXISTS (SELECT 1 FROM mcp_oauth_refresh_tokens t WHERE t.api_key_id = k.id AND t.user_id = p_user)
-                                      OR EXISTS (SELECT 1 FROM mcp_oauth_requests q WHERE q.api_key_id = k.id AND q.user_id = p_user)))))
+                        AND ((k.project_id = ANY(v_apps) AND NOT ('report:write' = ANY(k.scopes))
+                              AND api_key_made_by(k.id, k.created_by, p_user))
                           OR (k.is_org_scoped AND k.owner_user_id = p_user
                               AND k.allowed_project_ids IS NOT NULL AND cardinality(k.allowed_project_ids) > 0
                               AND k.allowed_project_ids <@ v_apps))),
+    -- Theirs, sending reports and more: narrowed to report:write and handed on, not revoked.
+    'keys_narrowed', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'label', k.label, 'scopes', k.scopes,
+                       'last_used', k.last_seen_at, 'app', k.project_id) ORDER BY k.label), '[]')
+                       FROM project_api_keys k
+                      WHERE k.is_active AND k.scopes <> '{report:write}' AND 'report:write' = ANY(k.scopes)
+                        AND k.project_id = ANY(v_apps) AND api_key_made_by(k.id, k.created_by, p_user)),
     'keys_maker_unknown', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'label', k.label, 'scopes', k.scopes,
                        'last_used', k.last_seen_at, 'app', k.project_id,
                        'also_sends_reports', 'report:write' = ANY(k.scopes)) ORDER BY k.label), '[]')
@@ -223,10 +242,16 @@ BEGIN
     RETURNING k.id)
   SELECT coalesce(array_agg(id), '{}') INTO v_revoked FROM r;
 
+  -- Keys of theirs that also send reports keep only that, and go on with the rest below.
+  UPDATE project_api_keys SET scopes = '{report:write}'
+   WHERE is_active AND id IN (SELECT (e->>'id')::uuid FROM jsonb_array_elements(v_plan->'keys_narrowed') e);
+
   UPDATE project_api_keys SET owner_user_id = v_heir
    WHERE is_active AND project_id = ANY(v_apps) AND owner_user_id = OLD.user_id;
 
-  DELETE FROM mcp_oauth_refresh_tokens WHERE api_key_id = ANY(v_revoked);
+  DELETE FROM mcp_oauth_refresh_tokens
+   WHERE api_key_id = ANY(v_revoked)
+      OR api_key_id IN (SELECT (e->>'id')::uuid FROM jsonb_array_elements(v_plan->'keys_narrowed') e);
 
   IF TG_OP = 'DELETE' THEN
     -- Done here for every app at once: the per-app trigger stands aside.
@@ -242,6 +267,7 @@ BEGIN
          'organization_member', OLD.user_id::text,
          jsonb_build_object('role', OLD.role, 'new_role', CASE WHEN TG_OP = 'UPDATE' THEN NEW.role END,
                             'heir', v_heir, 'revoked_keys', to_jsonb(v_revoked),
+                            'narrowed_keys', v_plan->'keys_narrowed',
                             'apps_moved', v_plan->'apps_moving', 'keys_moved', v_plan->'keys_moving',
                             'app_rows_deleted', v_plan->'app_rows_deleted'),
          OLD.organization_id
@@ -303,16 +329,21 @@ BEGIN
     RETURNING k.id)
   SELECT coalesce(array_agg(id), '{}') INTO v_revoked FROM r;
 
+  UPDATE project_api_keys SET scopes = '{report:write}'
+   WHERE is_active AND id IN (SELECT (e->>'id')::uuid FROM jsonb_array_elements(v_plan->'keys_narrowed') e);
+
   UPDATE project_api_keys SET owner_user_id = v_heir
    WHERE is_active AND project_id = OLD.project_id AND owner_user_id = OLD.user_id;
 
-  DELETE FROM mcp_oauth_refresh_tokens WHERE api_key_id = ANY(v_revoked);
+  DELETE FROM mcp_oauth_refresh_tokens
+   WHERE api_key_id = ANY(v_revoked)
+      OR api_key_id IN (SELECT (e->>'id')::uuid FROM jsonb_array_elements(v_plan->'keys_narrowed') e);
 
   INSERT INTO audit_logs (project_id, actor_id, actor_type, action, resource_type, resource_id, metadata, organization_id)
   VALUES (OLD.project_id, coalesce(v_actor, OLD.user_id), CASE WHEN v_actor IS NULL THEN 'system' ELSE 'user' END,
           'app_member.access_removed', 'project_member', OLD.user_id::text,
           jsonb_build_object('role', OLD.role, 'heir', v_heir, 'revoked_keys', to_jsonb(v_revoked),
-                             'apps_moved', v_plan->'apps_moving', 'keys_moved', v_plan->'keys_moving'),
+                             'narrowed_keys', v_plan->'keys_narrowed', 'apps_moved', v_plan->'apps_moving', 'keys_moved', v_plan->'keys_moving'),
           v_org);
   RETURN OLD;
 END;
@@ -365,6 +396,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.team_heir(uuid, uuid) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.api_key_made_by(uuid, uuid, uuid) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.app_member_removed() FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.team_access_plan(uuid, uuid, text, uuid) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.team_access_change() FROM public, anon, authenticated;

@@ -137,10 +137,10 @@ describe('migration 20261212600300_team_removal_takes_access', () => {
     expect(plan.removed).toBe(true)
     expect(plan.heir).toBe(OWNER)
     expect(await one('select owner_id from public.projects where id = $1', [APP_BY_LEAVER])).toEqual({ owner_id: OWNER })
-    // Revoked: the CLI key and the mixed key they made here, and their account key limited to this team.
+    // Revoked: the CLI key they made here, and their account key limited to this team.
     // Kept: the SDK key (now the owner's), the unrecorded key (listed, not ticked), the owner's key,
     // their key in another team and their account key for every app (access checks stop it here).
-    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8), k(9), k(10)])
+    expect(await active()).toEqual([k(1), k(3), k(4), k(5), k(6), k(8), k(9), k(10)])
     expect(await keyOwner(k(1))).toBe(OWNER)
     expect(await rows('select token_hash from public.mcp_oauth_refresh_tokens')).toEqual([{ token_hash: 't5' }])
     expect(await rows('select project_id from public.project_members where user_id = $1', [LEAVER])).toEqual([{ project_id: APP_ELSEWHERE }])
@@ -148,18 +148,21 @@ describe('migration 20261212600300_team_removal_takes_access', () => {
       `select project_id, actor_id, actor_type from public.audit_logs where action = 'team_member.access_removed' order by project_id`)
     expect(audit).toEqual([APP_BY_LEAVER, APP_BY_OWNER].sort().map((p) => ({ project_id: p, actor_id: OWNER, actor_type: 'user' })))
     expect((plan.keys_maker_unknown as Array<{ id: string }>).map((x) => x.id)).toEqual([k(3)])
-    expect((plan.keys_revoked as Array<{ id: string; also_sends_reports: boolean }>).find((x) => x.id === k(4))?.also_sends_reports).toBe(true)
+    // The mixed key they made keeps sending reports and nothing else, as the team's owner (lead 2026-12-07).
+    expect((plan.keys_narrowed as Array<{ id: string }>).map((x) => x.id)).toEqual([k(4)])
+    expect((plan.keys_revoked as Array<{ id: string }>).map((x) => x.id)).not.toContain(k(4))
+    expect(await one('select scopes, owner_user_id from public.project_api_keys where id = $1', [k(4)])).toEqual({ scopes: ['report:write'], owner_user_id: OWNER })
   })
 
   it('revokes a key whose maker was never recorded only when the person removing them ticks it', async () => {
     await db.query(`select public.team_remove_member($1, $2, $3, $4)`, [TEAM, LEAVER, OWNER, [k(3), k(5), k(6)]])
     // k(3) was ticked and has no maker: revoked. k(5) is another team's, k(6) has a maker: untouched.
-    expect(await active()).toEqual([k(1), k(5), k(6), k(8), k(9), k(10)])
+    expect(await active()).toEqual([k(1), k(4), k(5), k(6), k(8), k(9), k(10)])
   })
 
   it('a plain delete, as an account close or any route does it, does the same, as the system', async () => {
     await db.exec(`delete from public.organization_members where organization_id = '${TEAM}' and user_id = '${LEAVER}'`)
-    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8), k(9), k(10)])
+    expect(await active()).toEqual([k(1), k(3), k(4), k(5), k(6), k(8), k(9), k(10)])
     expect(await one('select owner_id from public.projects where id = $1', [APP_BY_LEAVER])).toEqual({ owner_id: OWNER })
     const types = await rows<{ actor_id: string; actor_type: string }>(`select distinct actor_id, actor_type from public.audit_logs where action like 'team_member.%'`)
     expect(types).toEqual([{ actor_id: LEAVER, actor_type: 'system' }])
@@ -171,7 +174,7 @@ describe('migration 20261212600300_team_removal_takes_access', () => {
     const plan = (await one<{ p: Record<string, unknown> }>(`select public.team_set_member_role($1, $2, 'member', $3) as p`, [TEAM, LEAVER, OWNER])).p
     expect(plan.changed).toBe(true)
     expect(await one('select role from public.organization_members where organization_id = $1 and user_id = $2', [TEAM, LEAVER])).toEqual({ role: 'member' })
-    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8), k(9), k(10)])
+    expect(await active()).toEqual([k(1), k(3), k(4), k(5), k(6), k(8), k(9), k(10)])
     expect(await one('select owner_id from public.projects where id = $1', [APP_BY_LEAVER])).toEqual({ owner_id: OWNER })
     expect(await rows('select project_id from public.project_members where user_id = $1 order by project_id', [LEAVER])).toHaveLength(2)
     expect(await rows(`select 1 from public.audit_logs where action = 'team_member.access_lowered'`)).toHaveLength(2)

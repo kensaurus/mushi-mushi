@@ -47,6 +47,7 @@ const RAW = {
   sdk: 'mushi_appsdkkey00000000000000000000d',
   strangerAccount: 'mushi_strangeraccountkey000000000e',
   unknown: 'mushi_nobodyeverhadthiskey0000000f',
+  mixed: 'mushi_leavermixedkey00000000000001',
 }
 const KEY_ID = {
   app: '9000000a-0000-4000-8000-00000000000a',
@@ -54,6 +55,7 @@ const KEY_ID = {
   account: '9000000a-0000-4000-8000-00000000000c',
   sdk: '9000000a-0000-4000-8000-00000000000d',
   strangerAccount: '9000000a-0000-4000-8000-00000000000e',
+  mixed: '9000000a-0000-4000-8000-000000000010',
 }
 
 let app: Hono
@@ -114,6 +116,8 @@ function seed(when: 'member' | 'removed'): FakeDb {
         key(KEY_ID.account, hash.account, { project_id: null, is_org_scoped: true, owner_user_id: LEAVER, scopes: ['mcp:read', 'mcp:write'], projects: null }),
         // The app's SDK key: handed to the team's owner, still active.
         key(KEY_ID.sdk, hash.sdk, { project_id: APP, owner_user_id: removed ? OWNER : LEAVER, scopes: ['report:write'] }),
+        // Made by the leaver, sending reports and more: narrowed to report:write and handed on.
+        key(KEY_ID.mixed, hash.mixed, { project_id: APP, owner_user_id: removed ? OWNER : LEAVER, scopes: removed ? ['report:write'] : ['report:write', 'mcp:read', 'mcp:write'] }),
         key(KEY_ID.strangerAccount, hash.strangerAccount, { project_id: null, is_org_scoped: true, owner_user_id: STRANGER, scopes: ['mcp:read', 'mcp:write'], projects: null }),
       ],
       reports: [],
@@ -153,8 +157,9 @@ const singleApp = (methods: string[]) =>
  * after it (on a fresh team, past the kept answers). Returns the routes the key opened before and the
  * routes where it still differs from the stranger after.
  */
-async function walk(kind: 'app' | 'oauth' | 'account', methods: string[]) {
-  const yardstick = kind === 'account' ? RAW.strangerAccount : RAW.unknown
+async function walk(kind: 'app' | 'oauth' | 'account' | 'mixed', methods: string[]) {
+  // A narrowed key must answer exactly as the app's own report-only SDK key does.
+  const yardstick = kind === 'account' ? RAW.strangerAccount : kind === 'mixed' ? RAW.sdk : RAW.unknown
   const opened: string[] = []
   const stillOpen: string[] = []
   for (const route of singleApp(methods)) {
@@ -180,7 +185,7 @@ describe('keys of someone removed from the team, against a stranger', () => {
     expect(unloaded).toEqual([])
   })
 
-  for (const kind of ['app', 'oauth', 'account'] as const) {
+  for (const kind of ['app', 'oauth', 'account', 'mixed'] as const) {
     it(`${kind} key: every single-app read answers as a stranger's`, async () => {
       const { opened, stillOpen } = await walk(kind, ['GET'])
       expect(stillOpen).toEqual([])
@@ -219,6 +224,9 @@ describe('keys of someone removed from the team, against a stranger', () => {
     const after = await send()
     const refused = (seed('removed'), later(), await app.request('/v1/reports', { method: 'POST', headers: { 'X-Mushi-Api-Key': RAW.unknown, 'content-type': 'application/json' }, body }))
     expect(after.status).toBe(before.status)
+    // The key they made that also sent reports still does, narrowed to that alone.
+    const mixed = await app.request('/v1/reports', { method: 'POST', headers: { 'X-Mushi-Api-Key': RAW.mixed, 'content-type': 'application/json' }, body })
+    expect(mixed.status).toBe(after.status)
     expect(after.status, after.text.slice(0, 200)).toBeLessThan(300)
     expect(refused.status).toBe(401)
   }, 60_000)
