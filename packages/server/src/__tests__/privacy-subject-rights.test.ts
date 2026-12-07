@@ -421,6 +421,19 @@ describe('G-14 console DSAR buttons', () => {
     expect(writes.some((w) => w.includes('"status":"completed"'))).toBe(true)
   })
 
+  it('a waiting request erases the identity too when that was asked, and keeps waiting while another hold keeps it', async () => {
+    const answer = (identity: unknown) => vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: { identity }, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))
+    for (const [identity, completed] of [['kept: legal hold on another app', false], [{ end_users: 1 }, true]] as const) {
+      const { db: d, writes } = db({ ...request, status: 'waiting_legal_hold', source: 'person' } as never)
+      const erase = answer(identity)
+      const x = ctx('d1', { confirm: 'user-42' })
+      await handleDsarErase(x.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
+      expect(x.res.status).toBe(200)
+      expect((erase.mock.calls as unknown[][])[0][3]).toBe(true)
+      expect(writes.some((w) => w.includes('"status":"completed"'))).toBe(completed)
+    }
+  })
+
   it('erase anyway under a legal hold needs a reason of 10 characters, audits it first, and passes it on', async () => {
     const { db: d, writes } = db(request)
     const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))

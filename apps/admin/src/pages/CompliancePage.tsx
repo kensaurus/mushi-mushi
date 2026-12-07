@@ -42,6 +42,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { NextStep } from '../components/NextStep'
 import { ComplianceStatusBanner, isComplianceStatusBannerCritical } from '../components/compliance/ComplianceStatusBanner'
 import { ComplianceGuide } from '../components/compliance/ComplianceGuide'
+import { HoldReplyDialog } from '../components/compliance/HoldReplyDialog'
 import { PlaceHoldDialog } from '../components/compliance/PlaceHoldDialog'
 import { ComplianceSnapshotStrip } from '../components/compliance/ComplianceSnapshotStrip'
 import { ComplianceReadout } from '../components/compliance/ComplianceReadout'
@@ -316,6 +317,7 @@ export function CompliancePage() {
   } | null>(null)
   const [liftHoldTarget, setLiftHoldTarget] = useState<RetentionPolicy | null>(null)
   const [placeHoldTarget, setPlaceHoldTarget] = useState<{ projectId: string; name: string; seed?: Partial<RetentionPolicy> } | null>(null)
+  const [holdReplyFor, setHoldReplyFor] = useState<Dsar | null>(null)
   const [eraseDespiteHold, setEraseDespiteHold] = useState<{ dsar: Dsar; typed: string } | null>(null)
   const [newPolicyTarget, setNewPolicyTarget] = useState<ResidencyProject | null>(null)
   const [policyBusy, setPolicyBusy] = useState(false)
@@ -1237,6 +1239,11 @@ export function CompliancePage() {
                             <td>
                               {open ? (
                                 <div className="flex flex-wrap gap-1">
+                                  {d.status === 'waiting_legal_hold' && (
+                                    <Btn size="sm" variant="ghost" onClick={() => setHoldReplyFor(d)}>
+                                      Reply to this person
+                                    </Btn>
+                                  )}
                                   {d.status === 'pending' && (
                                     <Btn
                                       size="sm"
@@ -1388,7 +1395,7 @@ export function CompliancePage() {
       {liftHoldTarget && (
         <ConfirmDialog
           title={`Lift the legal hold on ${projectNameById.get(liftHoldTarget.project_id) ?? 'this project'}?`}
-          body={`Deletion resumes at the next nightly sweep: reports older than ${liftHoldTarget.reports_retention_days} days and audit log entries older than ${liftHoldTarget.audit_retention_days} days will be permanently deleted. Only lift the hold once the matter it protects is closed.`}
+          body={`Deletion resumes at the next nightly sweep: reports older than ${liftHoldTarget.reports_retention_days} days and audit log entries older than ${liftHoldTarget.audit_retention_days} days will be permanently deleted. Erasure requests that wait for this hold run 7 days after Mushi Mushi emails the owner that it ended, unless the app is placed on hold again. Only lift the hold once the matter it protects is closed.`}
           confirmLabel="Lift legal hold"
           tone="danger"
           loading={policyBusy}
@@ -1413,6 +1420,13 @@ export function CompliancePage() {
             if (ok) setPlaceHoldTarget(null)
           }}
           onCancel={() => (policyBusy ? undefined : setPlaceHoldTarget(null))}
+        />
+      )}
+
+      {holdReplyFor && (
+        <HoldReplyDialog
+          appName={projectNameById.get(holdReplyFor.project_id) ?? 'our app'}
+          onClose={() => setHoldReplyFor(null)}
         />
       )}
 

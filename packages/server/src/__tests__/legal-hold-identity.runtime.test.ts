@@ -17,7 +17,8 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', () => ({ loadIdentitySecret: async () => 's', verifyHs256: async () => null }))
 vi.mock('../../supabase/functions/_shared/storage.ts', () => ({ getStorageAdapter: async () => ({}), getStorageSettings: async () => null }))
 vi.stubGlobal('Deno', { env: { get: () => undefined, toObject: () => ({}) } })
-const { runSubjectErasure } = await import('../../supabase/functions/api/routes/erase-subject.ts')
+const { runSubjectErasure } = await import('../../supabase/functions/_shared/run-subject-erasure.ts')
+const { finishWaitingErasures, holdEndedText } = await import('../../supabase/functions/_shared/legal-hold-finish.ts')
 
 const SQL = readFileSync(resolve(__dirname, '../../supabase/migrations/20261212600000_legal_hold_before_erasure.sql'), 'utf8')
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -56,6 +57,7 @@ function client() {
       const q = {
         select: () => q,
         limit: () => q,
+        order: () => q,
         eq: (c: string, v: unknown) => (where.push(`${c} = $${params.push(v)}`), q),
         in: (c: string, v: unknown[]) => (where.push(`${c} = any($${params.push(v)})`), q),
         update: (p: Record<string, unknown>) => ((patch = p), q),
@@ -90,7 +92,7 @@ beforeEach(async () => {
     create table public.project_retention_policies (project_id uuid primary key references public.projects(id) on delete cascade, legal_hold boolean not null default false, legal_hold_reason text);
     create table public.end_users (id uuid primary key, organization_id uuid not null, external_user_id text);
     create table public.reports (project_id uuid references public.projects(id) on delete cascade, sub text, file text);
-    create table public.data_subject_requests (id uuid primary key default gen_random_uuid(), project_id uuid not null, request_type text not null, subject_email text not null, subject_id text, status text not null default 'pending');
+    create table public.data_subject_requests (id uuid primary key default gen_random_uuid(), project_id uuid not null, request_type text not null, subject_email text not null, subject_id text, status text not null default 'pending', fulfilled_at timestamptz);
     create function public.erase_subject_targets(p_project_id uuid, p_external_user_id text) returns jsonb language sql as
       $$ select coalesce(jsonb_agg(jsonb_build_object('screenshot_path', file)), '[]') from public.reports where project_id = p_project_id and sub = p_external_user_id $$;
     create function public.erase_subject_extras(p_project_id uuid, p_external_user_id text) returns jsonb language sql as $$ select '{}'::jsonb $$;
@@ -103,6 +105,7 @@ beforeEach(async () => {
         delete from public.reports where project_id = p_project_id and sub = p_external_user_id;
         if p_erase_identity then v := public.erase_end_user((select id from public.end_users where external_user_id = p_external_user_id)); end if;
         return jsonb_build_object('identity', v); end $$;
+    create table public.audit_logs (id uuid primary key, project_id uuid, actor_id uuid, actor_email text, actor_type text, action text, resource_type text, resource_id text, metadata jsonb, ip_address text, user_agent text, created_at timestamptz not null default now());
     insert into auth.users values ('${OWNER}'); insert into public.organizations values ('${ORG}');
     insert into public.projects values ('${A}', 'A', '${ORG}', '${OWNER}'), ('${B}', 'B', '${ORG}', '${OWNER}');
     insert into public.end_users values ('${EU}', '${ORG}', 'u1');
@@ -188,5 +191,97 @@ describe('deleting an account whose apps go with it', () => {
   it('works when nothing is on hold', async () => {
     expect(await del(`delete from auth.users where id = '${OWNER}'`)).toBeNull()
     expect(await rows('select id from public.projects')).toEqual([])
+  })
+})
+
+describe('finishing erasures that waited for a hold', () => {
+  const lift = (p: string) => pg.exec(`update public.project_retention_policies set legal_hold = false where project_id = '${p}'`)
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000 + 60_000)
+  const tellOwner = vi.fn(async () => 'email' as const)
+  const run = (days: number, over: Record<string, unknown> = {}) => finishWaitingErasures(client(), inDays(days), { ...deps, tellOwner, ...over } as never)
+  const statuses = async () => (await rows('select status from public.data_subject_requests order by project_id')).map((r) => r.status)
+  const wait = (project: string, source: string, identity = false) =>
+    pg.exec(`insert into public.data_subject_requests (project_id, request_type, subject_id, status, source, erase_identity, hold_waiting_since)
+      values ('${project}', 'deletion', 'u1', 'waiting_legal_hold', '${source}', ${identity}, now())`)
+  beforeEach(() => void tellOwner.mockClear())
+
+  it('tells the owner once, erases nothing for 7 days, then erases the app data only', async () => {
+    await hold(A)
+    await wait(A, 'app_backend')
+    expect(await run(0)).toMatchObject({ waiting: 1, notices: 0, finished: 0 })
+    await lift(A)
+    expect(await run(0)).toMatchObject({ notices: 1, finished: 0 })
+    expect(await run(6)).toMatchObject({ notices: 0, finished: 0 })
+    expect(files.size).toBe(2)
+    expect(await run(7)).toMatchObject({ notices: 0, finished: 1, failed: 0 })
+    expect(tellOwner).toHaveBeenCalledTimes(1)
+    expect([...files]).toEqual(['b.png'])
+    await filesMatchRows()
+    expect(await identityLeft()).toBe(true)
+    expect(await statuses()).toEqual(['completed'])
+  })
+
+  it('no notice, no erasure: a failed email is tried again', async () => {
+    await wait(A, 'console')
+    const broken = { tellOwner: async () => Promise.reject(new Error('email down')) }
+    expect(await run(0, broken)).toMatchObject({ notices: 0, failed: 1 })
+    expect(await run(30, broken)).toMatchObject({ finished: 0, failed: 1 })
+    expect(files.size).toBe(2)
+  })
+
+  it('a hold put back stops it, and its end needs a new notice', async () => {
+    await hold(A)
+    await wait(A, 'app_backend')
+    await lift(A)
+    await run(0)
+    await hold(A)
+    expect(await run(8)).toMatchObject({ finished: 0 })
+    await lift(A)
+    expect(await run(8)).toMatchObject({ notices: 1, finished: 0 })
+    expect(files.size).toBe(2)
+  })
+
+  it("an identity request under a free app waits for the other app's hold, then the identity goes", async () => {
+    await hold(B)
+    await runSubjectErasure(client(), A, 'u1', true, deps)
+    expect(await run(30)).toMatchObject({ waiting: 1, notices: 0, finished: 0 })
+    await lift(B)
+    await run(0)
+    expect(await run(7)).toMatchObject({ finished: 1 })
+    expect(await identityLeft()).toBe(false)
+    expect([...files]).toEqual(['b.png'])
+  })
+
+  it("the person's own delete closes all their requests, removes the identity and keeps the reports", async () => {
+    await wait(A, 'person')
+    await wait(B, 'person')
+    await run(0)
+    expect(await run(7)).toMatchObject({ finished: 2, failed: 0 })
+    expect(await identityLeft()).toBe(false)
+    expect(files.size).toBe(2)
+    await filesMatchRows()
+    expect(await statuses()).toEqual(['completed', 'completed'])
+  })
+
+  it('a file that cannot be deleted leaves the request waiting', async () => {
+    await wait(A, 'app_backend')
+    await run(0)
+    expect(await run(7, { deleteObject: async () => Promise.reject(new Error('storage down')) })).toMatchObject({ finished: 0, failed: 1 })
+    expect(await statuses()).toEqual(['waiting_legal_hold'])
+    await filesMatchRows()
+  })
+
+  it('no audit row, no erasure', async () => {
+    await wait(A, 'app_backend')
+    await run(0)
+    await pg.exec("alter table public.audit_logs add constraint no_erase check (action <> 'compliance.dsar.erased')")
+    expect(await run(7)).toMatchObject({ finished: 0, failed: 1 })
+    expect(files.size).toBe(2)
+  })
+
+  it("the owner's email says how many, when, and how to stop it", () => {
+    const m = holdEndedText('Acme', 2, new Date('2026-12-20T03:00:00Z'), 'https://console.example.com/compliance?tab=dsars')
+    expect(m.subject).toBe('Acme: 2 waiting erasures run on 2026-12-20')
+    expect(m.text).toContain('place the app on legal hold again before that day')
   })
 })

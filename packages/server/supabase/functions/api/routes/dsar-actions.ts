@@ -23,7 +23,8 @@ import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { deleteStoredObject, exportSubjectData } from '../../_shared/report-objects.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
-import { runSubjectErasure } from './erase-subject.ts';
+import { IDENTITY_KEPT } from '../../_shared/legal-hold.ts';
+import { runSubjectErasure } from '../../_shared/run-subject-erasure.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -33,6 +34,9 @@ interface DsarRow {
   request_type: string;
   subject_id: string | null;
   status: string | null;
+  /** Set on a request that waited for a legal hold: the organization-wide identity goes too. */
+  erase_identity?: boolean | null;
+  source?: string | null;
 }
 
 export interface DsarActionDeps {
@@ -54,7 +58,7 @@ async function loadRequest(
   const id = c.req.param('id') ?? '';
   const { data, error } = await deps.db
     .from('data_subject_requests')
-    .select('id, project_id, request_type, subject_id, status')
+    .select('*')
     .eq('id', id)
     .maybeSingle();
   if (error) return err(c, 500, 'DB_ERROR', 'Could not read the request. Try again.');
@@ -128,7 +132,9 @@ export async function handleDsarErase(c: Context, deps: DsarActionDeps): Promise
   });
   if (refused) return refused;
 
-  const result = await deps.erase(deps.db, row.project_id, subject, false, { deleteObject: deleteStoredObject }, {
+  // What was asked for: the person's own delete, and some app requests, include the identity.
+  const eraseIdentity = row.erase_identity === true || row.source === 'person';
+  const result = await deps.erase(deps.db, row.project_id, subject, eraseIdentity, { deleteObject: deleteStoredObject }, {
     source: 'console',
     requestId: row.id,
     ...(despiteHold ? { despiteHold } : {}),
@@ -139,6 +145,10 @@ export async function handleDsarErase(c: Context, deps: DsarActionDeps): Promise
       code: result.body.ok ? null : result.body.error.code,
     }).catch(() => {});
     return c.json(result.body, result.status);
+  }
+  // Another app's hold kept the identity: this same request goes on waiting for it.
+  if (result.body.ok && result.body.data.erased.identity === IDENTITY_KEPT && row.status === 'waiting_legal_hold') {
+    return c.json(result.body, 200);
   }
   await deps.db
     .from('data_subject_requests')
