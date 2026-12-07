@@ -21,6 +21,9 @@
     "navMeta": 34,
     "activity": 3,
     "shell": 84,
-    "withHome": 125
+    "withHome": 125,
+    "coldFirstScreen": 125,
+    "coldTotal": 125,
+    "secondWithin60s": 44
   }
 }

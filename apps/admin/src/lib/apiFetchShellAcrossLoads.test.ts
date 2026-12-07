@@ -104,6 +104,25 @@ describe('shell reads across page loads', () => {
 
   // MB-089 (lead 2026-12-07): the sidebar counts are the same on every page. A reload within 60 s
   // reuses them; a person's write or a later load re-reads them.
+  // MB-089: a second navigation within 60 s re-reads only the page (Home) and the activity feed.
+  it('every shell read is reused for 60 s across page loads', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const reads = ['/v1/admin/setup', '/v1/admin/projects?view=switcher', '/v1/admin/entitlements', '/v1/admin/billing?view=plan', '/v1/admin/privacy-status?project_id=p1', '/v1/org']
+      const fetchMock = vi.fn(async () => json({}))
+      vi.stubGlobal('fetch', fetchMock)
+      const first = await pageLoad()
+      for (const p of reads) await first.apiFetch(p, { scope: 'none' })
+      expect(fetchMock).toHaveBeenCalledTimes(reads.length)
+      vi.setSystemTime(Date.now() + 55_000)
+      const second = await pageLoad()
+      for (const p of reads) await second.apiFetch(p, { scope: 'none' })
+      expect(fetchMock).toHaveBeenCalledTimes(reads.length)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('the sidebar counts are reused for 60 s across page loads, and a write re-reads them', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {

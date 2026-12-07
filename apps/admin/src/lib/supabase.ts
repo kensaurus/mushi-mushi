@@ -125,7 +125,9 @@ const MAX_CACHE_ENTRIES = 64
 // re-read all of them: 21k api calls an hour on 2026-12-04 09Z (privacy-status 1.8k, billing 1.1k,
 // entitlements 1.1k), and every console call slowed with the load (/admin/projects p90 0.8 s at
 // 800 calls an hour, 3.5-4.5 s at 15-21k). They still clear on any write and on reload().
-const SHELL_READ_TTL_MS = 30_000
+// 2026-12-07 (MB-089, lead): 30 s -> 60 s, with the sidebar counts: a second navigation within a
+// minute re-reads only its page and the activity feed (44 reads instead of 125).
+const SHELL_READ_TTL_MS = 60_000
 const SHELL_READ_PATHS = new Set([
   '/v1/admin/setup',
   '/v1/admin/projects',
@@ -147,7 +149,7 @@ const PERSISTED_SHELL_MAX_AGE_MS: ReadonlyMap<string, number> = new Map<string, 
   ...[...SHELL_READ_PATHS].map((p): [string, number] => [p, SHELL_READ_TTL_MS]),
   // The sidebar counts are the same on every page (MB-089, lead 2026-12-07): reused for 60 s. A write
   // clears them, and realtime changes ask for a fresh read (useNavCounts `fresh`).
-  ['/v1/admin/workspace/nav-meta', 60_000],
+  ['/v1/admin/workspace/nav-meta', SHELL_READ_TTL_MS],
   ['/v1/sdk/latest-version', 5 * 60_000],
 ])
 

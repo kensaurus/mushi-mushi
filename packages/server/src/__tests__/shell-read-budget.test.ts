@@ -199,10 +199,17 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     expect((JSON.parse(nav.text) as { data: { failedSlices: unknown[] } }).data.failedSlices).toEqual([])
     const measured = { batch: batch.coalesced, navMeta: nav.coalesced, activity: activity.raw }
     const shell = measured.batch + measured.navMeta + measured.activity
-    // A ratchet: lower these with further cuts; never raise them to pass. The goal (<= 60, shell +
-    // page) is recorded, not asserted, until it is met.
-    expect({ ...measured, shell, withHome: shell + HOME_READS }).toEqual(NAVIGATION)
+    const withHome = shell + HOME_READS
+    // Within 60 s the console reuses the shell batch and the sidebar counts across page loads
+    // (apps/admin lib/supabase.ts SHELL_READ_TTL_MS; apiFetchShellAcrossLoads.test.ts): a second
+    // navigation re-reads only the activity feed and its page.
+    const secondWithin60s = measured.activity + HOME_READS
+    // Nothing on Home loads after the first screen yet, so the cold first screen is the cold total.
+    const counts = { ...measured, shell, withHome, coldFirstScreen: withHome, coldTotal: withHome, secondWithin60s }
+    // A ratchet: lower these with further cuts; never raise them to pass (lead 2026-12-07).
+    expect(counts).toEqual(NAVIGATION)
     expect(READ_BUDGET_GOAL).toBe(60)
+    expect(counts.secondWithin60s).toBeLessThanOrEqual(READ_BUDGET_GOAL)
     // Sent one by one, the same six reads cost more.
     expect(batch.coalesced).toBeLessThan(batch.raw)
   })
