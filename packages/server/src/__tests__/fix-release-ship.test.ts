@@ -340,6 +340,10 @@ describe('shipScanMergedPr', () => {
       expect(await scan(db, 'Upload fixes.')).toBe(0)
       // The batch merged without its lines: the report says so, and a person is asked (bug-state link_shipped).
       expect(findQueries(queries, 'reports', 'update').map((u) => u.payload)).toEqual([{ custom_metadata: { folded_into: { ...folded, merged_at: '2026-12-05T07:04:00Z' } } }])
+      // Asked once: a second merge event (webhook redelivery, the close check) writes nothing more.
+      const again = fakeDb({ ...folded, merged_at: '2026-12-05T07:04:00Z' })
+      expect(await scan(again.db, 'Upload fixes.')).toBe(0)
+      expect(findQueries(again.queries, 'reports', 'update')).toHaveLength(0)
     })
 
     it('a PR that names neither, or a fold into another PR, ships nothing', async () => {
