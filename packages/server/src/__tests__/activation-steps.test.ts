@@ -14,6 +14,7 @@ import {
   summarizeSignupToA1,
   type StepReportRow,
 } from '../../supabase/functions/_shared/activation-steps.ts'
+import { summarizeSignupToA1ByGoal } from '../../supabase/functions/_shared/signup-to-a1-load.ts'
 
 const MEMBERS = new Set(['owner-1'])
 const T = (m: number) => new Date(Date.UTC(2026, 10, 30, 12, m)).toISOString()
@@ -161,5 +162,26 @@ describe('summarizeSignupToA1', () => {
   it('no account reached A1: median is null', () => {
     expect(summarizeSignupToA1([{ signedUpAt: T(0), a1At: null }])).toEqual({ accounts: 1, reachedA1: 0, medianMinutes: null })
     expect(summarizeSignupToA1([])).toEqual({ accounts: 0, reachedA1: 0, medianMinutes: null })
+  })
+})
+
+// ADR 0128 decision 8: the headline median per starting point, 'none' for accounts that never picked one.
+describe('summarizeSignupToA1ByGoal', () => {
+  it('one median per goal that has accounts, in goal order, none last', () => {
+    expect(
+      summarizeSignupToA1ByGoal([
+        { signedUpAt: T(0), a1At: T(4), goal: 'agent' },
+        { signedUpAt: T(0), a1At: T(8), goal: 'agent' },
+        { signedUpAt: T(0), a1At: null, goal: 'pr_check' },
+        { signedUpAt: T(0), a1At: T(20) },
+        { signedUpAt: T(0), a1At: T(2), goal: 'web' },
+      ]),
+    ).toEqual([
+      { goal: 'web', accounts: 1, reachedA1: 1, medianMinutes: 2 },
+      { goal: 'pr_check', accounts: 1, reachedA1: 0, medianMinutes: null },
+      { goal: 'agent', accounts: 2, reachedA1: 2, medianMinutes: 6 },
+      { goal: 'none', accounts: 1, reachedA1: 1, medianMinutes: 20 },
+    ])
+    expect(summarizeSignupToA1ByGoal([])).toEqual([])
   })
 })

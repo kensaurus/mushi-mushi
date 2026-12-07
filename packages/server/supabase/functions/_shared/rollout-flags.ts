@@ -144,6 +144,13 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-05',
   },
   {
+    name: 'drift_attribution_v2',
+    description: 'On a Supabase project your apps share, each object made outside migrations shows on one app only: the app that made it, or the first app connected there. A report whose objects move closes as moved, not fixed.',
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'pr_check_fold_quality',
     description: "Mushi's check on a pull request that folds in Mushi fixes holds it while any folded fix's quality check said hold or asked a person and no owner approved it, the same check a fix gets when it merges on its own.",
     stage: 'ring0',
@@ -156,6 +163,41 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     // Needs both the ring and a per-app policy (project_settings.ai_task_policies); an empty policy runs nothing.
     stage: 'ring0',
     added: '2026-12-06',
+    removeBy: '2027-01-05',
+  },
+  {
+    name: 'bug_guard_registry',
+    description: "When a fix ships, the tests Mushi verify saw fail without it and pass with it become that bug's guards, and Fixes shows how many fixed bugs a test guards.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'pr_check_bug_guards',
+    description: "Mushi's check holds a pull request an agent or Mushi opened when it deletes, skips or weakens a test that guards a fixed bug. On a person's pull request it is a note that names the guard and the bug it protects.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'fix_guard_gate',
+    description: 'The quality gate shows whether a fix comes with a test proven to fail without it. It holds the fix only when the app chose "Require a guard"; by default it is shown, never a stop.',
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'guard_recurrence_link',
+    description: "When a fixed bug comes back by the same Sentry issue or CloudWatch alarm, Mushi marks its guard test as too lax and records the recurrence on the fix; the same error in a new report is shown as a possible regression, never reopened. A merge or release never marks a security or AI scan finding fixed while the scan still finds it: it reads Merged, not live yet.",
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
+    name: 'starting_point',
+    description: "Home's first steps follow the starting point the person picked (web app, pull request checks, mobile, coding agent, own server, or just looking), Connect's steps come in that order, and the click-through tour is gone (ADR 0128).",
+    stage: 'ring0',
+    added: '2026-12-07',
     removeBy: '2027-01-05',
   },
 ]

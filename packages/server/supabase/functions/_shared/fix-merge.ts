@@ -38,6 +38,8 @@ import { invokeSecurityCheck } from './security-check/invoke.ts';
 import { invokeAiScan } from './ai-scan/invoke.ts';
 import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { closeDecision, mergeDecision, recordFixDecision, type Decider } from './fix-decisions.ts';
+import { BUG_GUARD_FLAGS, shipLeavesOpen, withMergedFix } from './bug-guards-ship.ts';
+import { releaseFlagOn } from './rollout.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -327,7 +329,7 @@ export async function finalizeFixMerge(
 
   const { data: report } = await db
     .from('reports')
-    .select('id, status, reporter_token_hash, source, pattern_key')
+    .select('id, status, reporter_token_hash, source, pattern_key, custom_metadata')
     .eq('id', attempt.report_id)
     .eq('project_id', attempt.project_id)
     .maybeSingle();
@@ -335,8 +337,36 @@ export async function finalizeFixMerge(
   let reportStatus: string | null = report?.status ?? null;
   const previousStatus = report?.status ?? null;
 
+  // ADR 0129 §4 (flag guard_recurrence_link): a finding only a re-scan closes is never marked fixed by a
+  // merge or a release ship; its newest scan still finds it until the re-scan runs. The report stays open
+  // as "merged, still open" with the fix recorded, and the re-scan closes it as proven (yen-yen 57c9cffe).
+  const source = (report as { source?: string | null } | null)?.source ?? null;
+  const leaveOpen =
+    !!report &&
+    shipLeavesOpen(source) &&
+    report.status !== 'fixed' &&
+    report.status !== 'dismissed' &&
+    (await releaseFlagOn(db as never, attempt.project_id, BUG_GUARD_FLAGS.recurrence).catch(() => false));
+
   let resolveExternal = false;
-  if (report && report.status !== 'fixed' && report.status !== 'dismissed') {
+  if (leaveOpen) {
+    await db
+      .from('reports')
+      .update({
+        updated_at: now,
+        fix_pr_url: meta.shippedVia?.url ?? meta.prUrl,
+        ...(attempt.branch ? { fix_branch: attempt.branch } : {}),
+        custom_metadata: withMergedFix((report as { custom_metadata?: unknown }).custom_metadata, {
+          at: now,
+          prUrl: meta.shippedVia?.url ?? meta.prUrl,
+          attemptId: attempt.id,
+          via: meta.shippedVia ? 'release' : 'merge',
+        }),
+      })
+      .eq('id', attempt.report_id)
+      .eq('project_id', attempt.project_id)
+      .eq('status', report!.status);
+  } else if (report && report.status !== 'fixed' && report.status !== 'dismissed') {
     // Every close this path makes says how and by which PR, so a wrong close can be traced
     // (2026-12-06: three closes had fixed_at and nothing else). A console merge is a person's.
     const { error } = await db
@@ -359,14 +389,15 @@ export async function finalizeFixMerge(
 
   // A security finding's fix merged: re-test it now (ADR 0095). It closes as
   // "Closed, proven" only when the re-test no longer reproduces it.
-  if (justMerged && (report as { source?: string | null } | null)?.source === 'security_check') {
+  // A release ship re-tests too when the finding was left open (before ADR 0129 only an own merge did).
+  if ((justMerged || (leaveOpen && meta.shippedVia)) && (report as { source?: string | null } | null)?.source === 'security_check') {
     invokeSecurityCheck(attempt.project_id, 'fix_merged');
   }
   // An AI and agents finding's fix merged: re-scan the repo now (ADR 0101).
   // An endpoint probe finding (ADR 0107) waits for the deploy: a probe now
   // would hit the old code, so the console asks for a re-run once it is live.
   const aiReport = report as { source?: string | null; pattern_key?: string | null } | null
-  if (justMerged && aiReport?.source === 'ai_scan' && !aiReport.pattern_key?.startsWith('ai_probe:')) {
+  if ((justMerged || (leaveOpen && meta.shippedVia)) && aiReport?.source === 'ai_scan' && !aiReport.pattern_key?.startsWith('ai_probe:')) {
     invokeAiScan(attempt.project_id, 'fix_merged');
   }
 
@@ -498,6 +529,7 @@ export async function finalizeFixMerge(
       }
     }
   }
+
 
   // A combined fix (ADR 0111): every other report the pull request fixed
   // moves the same way, each on its own.

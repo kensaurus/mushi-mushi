@@ -166,6 +166,38 @@ describe('GrowthPage', () => {
     expect(container.querySelector('[data-testid="growth-signup-to-a1"]')!.textContent).toContain('no new account has reached it yet')
   })
 
+  // ADR 0128 decision 8: the same measure per starting point, under the headline line.
+  it('breaks sign-up to first diagnosis down by starting point when the server sends it', async () => {
+    data.byPath = {
+      '/v1/admin/growth/funnel': {
+        data: {
+          weeks: [],
+          by_source: [],
+          activation: {
+            window_days: 30,
+            accounts: 3,
+            reached_a1: 2,
+            median_minutes_to_a1: 6,
+            by_goal: [
+              { goal: 'agent', accounts: 2, reached_a1: 2, median_minutes_to_a1: 6 },
+              { goal: 'none', accounts: 1, reached_a1: 0, median_minutes_to_a1: null },
+            ],
+          },
+          generated_at: '2026-11-30T13:27:15Z',
+        },
+      },
+      '/v1/admin/growth/daily': { data: { days: [], by_src: [] } },
+    }
+    await render()
+    expect(container.querySelector('[data-testid="growth-signup-to-a1-by-goal"]')!.textContent).toBe(
+      'By starting point: Coding agent 6 min (2 of 2) · Not picked – (0 of 1)',
+    )
+    // The headline line is unchanged.
+    expect(container.querySelector('[data-testid="growth-signup-to-a1"]')!.textContent).toBe(
+      'Sign-up to first diagnosis: median 6 min · 2 of 3 accounts from the last 30 days',
+    )
+  })
+
   it('says the daily scorecard was not checked when its read timed out', async () => {
     data.byPath = {
       '/v1/admin/growth/funnel': { data: { weeks: [], by_source: [], generated_at: '2026-11-18T13:27:15Z' } },

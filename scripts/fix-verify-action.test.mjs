@@ -274,8 +274,10 @@ test('buildResult and checkRunPayload follow the Plan 024 contract', () => {
     durationS: 41.6,
     log: 'x'.repeat(10_000),
   })
-  assert.deepEqual(Object.keys(result), ['schema', 'head_sha', 'base_sha', 'tests', 'head', 'base', 'verdict', 'command', 'runner', 'duration_s', 'log_tail'])
+  assert.deepEqual(Object.keys(result), ['schema', 'reason_checked', 'head_sha', 'base_sha', 'tests', 'head', 'base', 'verdict', 'command', 'runner', 'duration_s', 'log_tail'])
   assert.equal(result.schema, 1)
+  // ADR 0129: this action judges the base run, so its proof counts as "by an assertion".
+  assert.equal(result.reason_checked, true)
   assert.equal(result.duration_s, 42)
   assert.ok(result.log_tail.length <= LOG_TAIL_MAX)
 

@@ -47,6 +47,16 @@
         "types": "./dist/diagnostics.d.cts",
         "default": "./dist/diagnostics.cjs"
       }
+    },
+    "./console-events": {
+      "import": {
+        "types": "./dist/console-events.d.ts",
+        "default": "./dist/console-events.js"
+      },
+      "require": {
+        "types": "./dist/console-events.d.cts",
+        "default": "./dist/console-events.cjs"
+      }
     }
   },
   "typesVersions": {
@@ -59,6 +69,9 @@
       ],
       "diagnostics": [
         "./dist/diagnostics.d.ts"
+      ],
+      "console-events": [
+        "./dist/console-events.d.ts"
       ]
     }
   },

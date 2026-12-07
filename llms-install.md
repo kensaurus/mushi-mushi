@@ -29,10 +29,11 @@ or start fixes). Keys start with `mushi_`. The SDK key that sits in their app
 
 URL: `https://kensaur.us/mushi-mushi/hosted-mcp/`
 
-Add `?features=vibe` to the URL to load only the 12 tools a builder needs
-(triage, diagnosis, fix context, setup, docs). Without it the server lists its
-default groups (triage, fixes, inventory, setup, docs); `?features=all` lists
-every tool.
+Without `?features=` the server lists the `core` preset: 12 tools for the
+report-to-fix loop, including `find_tools` to search the rest and
+`enable_toolset` to turn a group on. Add `?features=vibe` for the chat-builder
+set, `?features=triage,fixes,inventory,setup,docs` for the pre-2026-11-30
+default, or `?features=all` for every tool.
 
 With sign-in (no key): add the server with the URL only and no headers. On the
 first call the client opens the Mushi Mushi consent page; the user signs in,

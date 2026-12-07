@@ -51,6 +51,7 @@ import { recordDiagnosisViewed, type DiagnosisSurface } from '../../lib/diagnosi
 import { firstDiagnosisGuide } from '../../lib/fieldGuide'
 import { setupProgressLabel } from '../../lib/setupRail'
 import { Mascot } from '../mascot/Mascot'
+import { useStartingPointOn } from '../../lib/startingPoint'
 
 const CURSOR_SETUP_COMMAND = 'npx mushi-mushi setup --ide cursor'
 
@@ -158,7 +159,8 @@ function DiagnosisCard({
 }: {
   diagnosis: Diagnosis
   projectId: string
-  onTour: () => void
+  /** Absent where the starting point retired the tour (ADR 0128 decision 7). */
+  onTour?: () => void
 }) {
   const severityLabel = severityTrafficLabel(diagnosis.severity)
   const severityClass =
@@ -203,9 +205,11 @@ function DiagnosisCard({
         >
           Open the full report →
         </Link>
-        <Btn size="sm" variant="ghost" onClick={onTour}>
-          Take the 2-minute tour
-        </Btn>
+        {onTour ? (
+          <Btn size="sm" variant="ghost" onClick={onTour}>
+            Take the 2-minute tour
+          </Btn>
+        ) : null}
       </div>
     </Card>
   )
@@ -309,6 +313,8 @@ interface FirstDiagnosisScreenProps {
    * install, so three asks at once cost the one that matters).
    */
   hasRealReport?: boolean
+  /** The starting point applies: no coach-mark tour (ADR 0128 decision 7). */
+  tourRetired?: boolean
 }
 
 export function FirstDiagnosisScreen({
@@ -319,6 +325,7 @@ export function FirstDiagnosisScreen({
   onDiagnosed,
   setupProgress,
   hasRealReport = false,
+  tourRetired = false,
 }: FirstDiagnosisScreenProps) {
   const { state, send, keepWaiting, retryConnection } = useFirstDiagnosis({
     projectId,
@@ -399,7 +406,7 @@ export function FirstDiagnosisScreen({
           <DiagnosisCard
             diagnosis={state.diagnosis}
             projectId={projectId}
-            onTour={() => startFirstRunTour({ reportId: state.reportId })}
+            onTour={tourRetired ? undefined : () => startFirstRunTour({ reportId: state.reportId })}
           />
         )}
       </Card>
@@ -484,6 +491,8 @@ export function FirstDiagnosisInline({
   className = '',
 }: FirstDiagnosisInlineProps) {
   const { state, send, keepWaiting, retryConnection } = useFirstDiagnosis({ projectId, surface, onDiagnosed })
+  // The coach-mark tour is retired where the starting point applies (ADR 0128 decision 7).
+  const tourRetired = useStartingPointOn(projectId)
   const diagnosed = state.phase === 'diagnosed'
   const busy = state.phase === 'sending' || isPolling(state)
 
@@ -525,7 +534,7 @@ export function FirstDiagnosisInline({
         <DiagnosisCard
           diagnosis={state.diagnosis}
           projectId={projectId}
-          onTour={() => startFirstRunTour({ reportId: state.reportId })}
+          onTour={tourRetired ? undefined : () => startFirstRunTour({ reportId: state.reportId })}
         />
       )}
 

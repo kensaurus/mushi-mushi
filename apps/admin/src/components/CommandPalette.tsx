@@ -43,6 +43,8 @@ import { PaletteAssistView } from './PaletteAssistView'
 import { fixDeepLinkPath } from '../lib/fixDeepLink'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
+import { useActiveProjectId } from './ProjectSwitcher'
+import { useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
 import { SignOutAllDialog } from './SidebarUserCard'
 import { consoleDate } from '../lib/format'
 
@@ -147,6 +149,9 @@ export function CommandPalette() {
   const { pathname } = useLocation()
   const pageCtx = usePageContext()
   const recentEntities = useRecentEntities()
+  // ADR 0128: "Change starting point" where the starting point applies or was picked.
+  const startingPointOnHere = useStartingPointOn(useActiveProjectId())
+  const pickedGoal = useStartingPoint()
 
   const [query, setQuery] = useState('')
   const [recents, setRecents] = useState<string[]>(() => readRecents())
@@ -484,6 +489,17 @@ export function CommandPalette() {
         setSignOutOpen(true)
       },
     },
+    ...(startingPointOnHere || pickedGoal
+      ? [
+          {
+            id: 'action:starting-point',
+            label: 'Change starting point',
+            hint: 'What you want Mushi to do first: the steps on Home follow it',
+            keywords: ['starting point', 'goal', 'use case', 'onboarding', 'first steps', 'getting started', 'setup'],
+            onSelect: () => handleSelect('action:starting-point', () => navigate('/settings?tab=display#starting-point')),
+          },
+        ]
+      : []),
     {
       id: 'action:labs',
       label: 'Display & sidebar settings',

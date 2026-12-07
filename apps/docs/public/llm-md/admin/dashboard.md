@@ -102,7 +102,11 @@ a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
 
 - **Stations:** fix ready → CI → in train → merged → deployed, with the number of
   fixes at each and how many are stuck. Same stages and "Stuck" count as
-  [Pipeline](/admin/pipeline).
+  [Pipeline](/admin/pipeline). A fix run that ended without a pull request counts
+  as **failed**, not stuck.
+- **No live site:** an app marked as having no live site shows one **Fixes merged**
+  station and no "not deployed yet" count, and Needs you stops asking about
+  deploys. Mark the app as having a live site on Home to bring the deploy step back.
 - **Train and version:** the release train on the tracks (or the last one) and the
   newest version Mushi Mushi saw, from a deploy check or a bug report's release tag
   ([Releases](/admin/releases)).

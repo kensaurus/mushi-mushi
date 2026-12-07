@@ -267,6 +267,45 @@ describe('GET /v1/admin/pipeline', () => {
     state.query = { projectId: P1 }
     expect((await app.call('GET', '/v1/admin/pipeline')).status).toBe(404)
   })
+
+  // F4 (user-walk 2026-12-06): a local app the owner marked "No live site" showed
+  // "3 Merged, not deployed yet" in its release stations. Its shape: three completed fixes,
+  // PRs merged, CI green, reports fixed, no deploy ever recorded.
+  const mergedNoDeploy = (id: string) =>
+    attempt(id, { pr_state: 'merged', check_run_conclusion: 'success', merged_at: '2026-10-26T08:00:00Z', completed_at: '2026-10-26T07:00:00Z' })
+  type StationRow = { id: string; label: string; count: number; stuck: number }
+
+  it('an app with no live site: merged is the end, never "not deployed yet" (F4)', async () => {
+    const { app, db } = setup()
+    db.table('fix_attempts').length = 0
+    db.table('fix_attempts').push(mergedNoDeploy(F1), mergedNoDeploy(F2), { ...mergedNoDeploy(F3), project_id: P1 })
+    ;(db.table('projects') as Array<Record<string, unknown>>).find((p) => p.id === P1)!.no_live_site = true
+    state.query = { projectId: P1 }
+    const res = await app.call('GET', '/v1/admin/pipeline')
+    const data = res.body.data as { stations?: StationRow[]; noLiveSite?: boolean }
+    expect(data.noLiveSite).toBe(true)
+    expect(data.stations?.map((s) => s.id)).toEqual(['waiting', 'fix', 'ci', 'train', 'merged'])
+    const merged = data.stations!.find((s) => s.id === 'merged')!
+    expect(merged).toMatchObject({ label: 'Fixes merged (no live site)', count: 3, stuck: 0 })
+    expect(data.stations!.map((s) => s.label)).not.toContain('Merged, not deployed yet')
+  })
+
+  it('an app with a live site still waits for its deploy; all apps need every app to say "no live site"', async () => {
+    const { app, db } = setup()
+    db.table('fix_attempts').length = 0
+    db.table('fix_attempts').push(mergedNoDeploy(F1), { ...mergedNoDeploy(F3), project_id: P2 })
+    state.query = { projectId: P1 }
+    const one = (await app.call('GET', '/v1/admin/pipeline')).body.data as { stations?: StationRow[]; noLiveSite?: boolean }
+    expect(one.noLiveSite).toBe(false)
+    expect(one.stations?.find((s) => s.id === 'merged')).toMatchObject({ label: 'Merged, not deployed yet', count: 1 })
+    expect(one.stations?.map((s) => s.id)).toContain('deployed')
+    // P1 has no live site, P2 has one: across both apps the deploy step stays.
+    ;(db.table('projects') as Array<Record<string, unknown>>).find((p) => p.id === P1)!.no_live_site = true
+    state.query = {}
+    const all = (await app.call('GET', '/v1/admin/pipeline')).body.data as { stations?: StationRow[]; noLiveSite?: boolean }
+    expect(all.noLiveSite).toBe(false)
+    expect(all.stations?.find((s) => s.id === 'merged')).toMatchObject({ label: 'Merged, not deployed yet', count: 2 })
+  })
 })
 
 describe('POST /v1/admin/pipeline/actions', () => {

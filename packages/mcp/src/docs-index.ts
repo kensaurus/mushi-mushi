@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 263 pages, generated from llms.txt. @internal Exported for tests. */
+/** 264 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -597,7 +597,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/safety-stops",
     markdown: "admin/safety-stops.md",
     keywords: ["admin", "safety-stops", "safety", "stops", "automatic"],
-    headings: ["When Mushi stops on its own", "Where the stop is checked", "Kill switches", "Resetting a stop", "Alerts", "Behaviour trend", "See also"],
+    headings: ["When Mushi stops on its own", "Where the stop is checked", "Kill switches", "Widget on your sites and early access", "Load freeze", "Resetting a stop", "Alerts", "Behaviour trend"],
     excerpt: "Mushi Mushi pauses its own fixes, merges and local lanes when fixes keep breaking or AI spend jumps. Owners and admins reset stops or pause by hand.",
   },
   {
@@ -1780,6 +1780,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Free, open-source bug report widget for any website, no framework needed: install mushi-mushi or paste one script tag, then add your project key.",
   },
   {
+    title: "REST API reference",
+    url: docUrl("/reference/rest-api"),
+    route: "/reference/rest-api",
+    markdown: "reference/rest-api.md",
+    keywords: ["reference", "rest-api", "rest", "api"],
+    headings: ["The contract", "Every other route", "admin/activation", "admin/approvals", "admin/auth", "admin/billing", "admin/bootstrap", "admin/byok"],
+    excerpt: "Every REST route an API key can call, generated from the server code, with the stable OpenAPI contract and what each other route is.",
+  },
+  {
     title: "Roadmap",
     url: docUrl("/roadmap"),
     route: "/roadmap",
@@ -1965,8 +1974,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/mcp-tools",
     markdown: "sdks/mcp-tools.md",
     keywords: ["sdks", "mcp-tools", "mcp", "tools", "reference"],
-    headings: ["Read tools (mcp:read)", "Write tools (mcp:write)", "Resources", "Prompts"],
-    excerpt: "Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its read or write scope, from the catalog.",
+    headings: ["triage toolset", "fixes toolset", "inventory toolset", "setup toolset", "qa toolset", "skills toolset", "rewards toolset", "admin toolset"],
+    excerpt: "Every tool, resource and prompt the Mushi Mushi MCP server exposes to Cursor, Claude Code and other editors, with its parameters, scope and hints.",
   },
   {
     title: "Next.js App Router + CSP",

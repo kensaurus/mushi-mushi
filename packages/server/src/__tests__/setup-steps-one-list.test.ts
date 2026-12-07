@@ -218,6 +218,8 @@ describe('every setup route counts the same steps', () => {
 
       const setup = await get('/v1/admin/setup')
       const project = setup.projects[0]
+      // ADR 0128: starting_point ships at ring0, so a new account's question still waits (both routes).
+      expect(setup.starting_point_everyone).toBe(false)
       expect(project.steps.map((x: { id: string }) => x.id)).toEqual(SETUP_STEPS.map((x) => x.id))
       expect(project.required_total).toBe(SETUP_REQUIRED_TOTAL)
       expect(project.required_complete).toBe(expected.requiredComplete)

@@ -12,6 +12,7 @@ import { ownedProjectIds } from '../shared.ts';
 import { loadProjectSetupSignals, type ProjectSetupSignals } from '../../_shared/setup-signals.ts';
 import { evaluateSetupSteps, requiredSetupProgress, type EvaluatedSetupStep } from '../../_shared/setup-steps.ts';
 import { revokedKeyInUse } from '../../_shared/revoked-key.ts';
+import { releaseFlagStage } from '../../_shared/rollout.ts';
 
 export const SetupResponseSchema = {
   async parseAsync<T>(value: T): Promise<T> {
@@ -99,6 +100,8 @@ export async function buildSetupResponse(
   accessibleIdsOverride?: string[],
 ) {
   const accessibleIds = accessibleIdsOverride ?? (await ownedProjectIds(db, userId));
+  // ADR 0128: a new account has no app, so no ring; its first-run question waits for `everyone`.
+  const startingPointP = releaseFlagStage(db as never, 'starting_point').then((s) => s === 'everyone', () => false);
   const { data: projects } = accessibleIds.length
     ? await db
         .from('projects')
@@ -112,6 +115,7 @@ export async function buildSetupResponse(
       admin_endpoint_host: adminHost,
       has_any_project: false,
       projects: [],
+      starting_point_everyone: await startingPointP,
     };
   }
 
@@ -127,5 +131,6 @@ export async function buildSetupResponse(
     admin_endpoint_host: adminHost,
     has_any_project: true,
     projects: projects.map((p) => buildSetupProject(p, signalsByProject.get(p.id))),
+    starting_point_everyone: await startingPointP,
   };
 }

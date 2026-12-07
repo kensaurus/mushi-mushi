@@ -4,7 +4,7 @@
  * connected repo creates. A partial or missing repo read is "not checked",
  * never a pass.
  */
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   declaredIn,
@@ -427,6 +427,120 @@ describe('keep or remove, per object', () => {
       const sc = (reportOf(db).environment as { securityCheck: { facts: Record<string, unknown> } }).securityCheck
       expect(sc.facts.owned).toEqual([])
       expect(String(sc.facts.ownerNote)).toContain('an app in another workspace')
+    })
+  })
+
+  describe('one place per object on a shared database (release flag drift_attribution_v2)', () => {
+    const OTHER = '1000000d-0000-4000-8000-000000000000'
+    const ORG = '0000000a-0000-4000-8000-000000000000'
+    const fn = (name: string, oid: string) => ({ name, args: '', oid, def: DEF.replaceAll('grant_admin(uid uuid)', `${name}()`), grantees: ['service_role'] })
+    const repoOf = (names: string[], tables: string[] = []) => ({ ok: true as const, repo: 'acme/x', sha: SHA, files: [{ path: 'supabase/migrations/1.sql', text: [...names.map((n) => `create function public.${n}() returns void language sql security definer as $ select 1 $;`), ...tables.map((t) => `create table public.${t} (id int);`)].join('\n') }] })
+    const A = repoOf(['app_a_one', 'app_a_two', 'app_a_three'])
+    const B = repoOf(['app_b_one', 'app_b_two', 'app_b_three'], ['b_events'])
+    // Live: A's own hand-made function; two of B's (its prefix, a policy on a table B creates);
+    // three no connected app made (another product's table, a tool's function, a storage policy).
+    const LIVE: Live = {
+      policies: [
+        { schema: 'public', table: 'b_events', name: 'b_events_insert_own' },
+        { schema: 'public', table: 'hear_hear_notes', name: 'Users can read own notes' },
+        { schema: 'storage', table: 'objects', name: 'tsumagoi_frigate_read' },
+      ],
+      definers: [fn('app_a_hand_made', '1'), fn('app_b_hand_made', '2'), fn('kenji_daily_digest', '3')],
+    }
+    const OUTSIDE = ['public.hear_hear_notes.Users can read own notes', 'storage.objects.tsumagoi_frigate_read', 'public.kenji_daily_digest']
+    const twoApps = (opts: { ring: 0 | 1; firstConnected: 'a' | 'b' }) => {
+      const a = { id: P, name: 'app-a', organization_id: ORG, created_at: opts.firstConnected === 'a' ? '2026-01-01T00:00:00Z' : '2026-03-01T00:00:00Z' }
+      const b = { id: OTHER, name: 'app-b', organization_id: ORG, created_at: opts.firstConnected === 'b' ? '2026-01-01T00:00:00Z' : '2026-03-01T00:00:00Z' }
+      const db = seed({ projects: [a, b], release_flags: [] })
+      db.table('project_settings')[0]!.release_ring = opts.ring
+      db.table('project_settings').push({ project_id: OTHER, supabase_project_ref: REF })
+      const d = deps(LIVE, A)
+      d.repoMigrations = async (_db, id) => (id === P ? A : B)
+      return { db, d }
+    }
+    const setRing = (db: FakeDb, ring: 0 | 1) => {
+      db.table('project_settings')[0]!.release_ring = ring
+    }
+    const liveOnlyReports = (db: FakeDb) => db.table('reports').filter((r) => (r.environment as { securityCheck?: { ruleId?: string } }).securityCheck?.ruleId === 'live_only')
+    const factsOf = (r: Record<string, unknown>) => (r.environment as { securityCheck: { facts: Record<string, unknown>; target: { name: string } } }).securityCheck
+
+    beforeEach(async () => {
+      ;(await import('../../supabase/functions/_shared/rollout.ts')).resetRolloutCache()
+    })
+
+    it('the first-connected app: its own objects to decide on, the other app\'s only counted, and ONE finding of objects no connected app made', async () => {
+      const { db, d } = twoApps({ ring: 0, firstConnected: 'a' })
+      const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+      const own = s.findings.find((f) => f.ruleId === 'live_only' && f.target.name === 'objects')!
+      expect(own.message).toContain('2 more belong to other connected apps (app-b 2) and are on their own findings.')
+      expect(own.message).not.toContain('hear_hear')
+      expect(driftChoices(own.migration!).map((c) => c.target)).toEqual(['public.app_a_hand_made'])
+      const outside = s.findings.find((f) => f.ruleId === 'live_only' && f.target.name === 'outside')!
+      expect(outside).toMatchObject({ title: 'Policies and functions no connected app made', severity: 'low', migration: null })
+      expect(outside.message).toContain("3 policies and functions in this database are not in any connected app's migrations: hear_ 1 · kenji_ 1 · tsumagoi_ 1.")
+      expect(outside.message).toContain('Shown on app-a because it was the first connected to this database.')
+      expect([...(outside.targets ?? [])].sort()).toEqual([...OUTSIDE].sort())
+      const rows = liveOnlyReports(db)
+      expect(rows).toHaveLength(2)
+      expect(factsOf(rows.find((r) => factsOf(r).target.name === 'objects')!).facts).toMatchObject({ owned: ['public.app_a_hand_made'], unclaimed: [], otherApps: { 'app-b': 2 } })
+      // Nothing of B's and nothing outside is ever in a draft.
+      for (const r of rows) for (const x of ['app_b_hand_made', 'b_events_insert_own', 'hear_hear_notes', 'kenji_daily_digest']) expect(String(r.description)).not.toMatch(new RegExp(`^(drop|create).*${x}`, 'm'))
+    })
+
+    it('an app that was not first: no list of outside objects, only where they are', async () => {
+      const { db, d } = twoApps({ ring: 0, firstConnected: 'b' })
+      const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+      expect(s.findings.some((f) => f.target.name === 'outside')).toBe(false)
+      const own = s.findings.find((f) => f.ruleId === 'live_only')!
+      expect(own.message).toContain('3 more that no connected app made are listed once, on app-b.')
+      expect(own.targets).toEqual(['public.app_a_hand_made'])
+    })
+
+    it('flag off: today\'s behaviour on the same data (every object not this app\'s listed here); flag on: not', async () => {
+      const { db, d } = twoApps({ ring: 1, firstConnected: 'b' })
+      const off = await run.runSecurityCheck(db as never, P, d, 'manual')
+      expect(off.findings.filter((f) => f.ruleId === 'live_only').map((f) => f.target.name)).toEqual(['objects'])
+      const offFacts = factsOf(liveOnlyReports(db)[0]!).facts
+      expect(offFacts.unclaimedCount).toBe(5)
+      expect(offFacts.otherApps).toBeUndefined()
+      setRing(db, 0)
+      await run.runSecurityCheck(db as never, P, d, 'manual')
+      const onFacts = factsOf(liveOnlyReports(db).find((r) => r.status !== 'dismissed' && r.status !== 'verified')!).facts
+      expect(onFacts.unclaimedCount).toBe(0)
+      expect(onFacts.otherApps).toEqual({ 'app-b': 2 })
+    })
+
+    it("a report from before (lets-talk's 1,014 objects): its objects moved, so it closes as moved, never as verified", async () => {
+      const { db, d } = twoApps({ ring: 1, firstConnected: 'b' })
+      // Before the flag: this app owns nothing, so its one report lists the other app's and the outside objects.
+      const noOwn = { ...LIVE, definers: LIVE.definers.filter((f) => f.name !== 'app_a_hand_made') }
+      d.mcpFor = deps(noOwn, A).mcpFor
+      await run.runSecurityCheck(db as never, P, d, 'manual')
+      const before = liveOnlyReports(db)
+      expect(before).toHaveLength(1)
+      expect(factsOf(before[0]!).facts.targets).toHaveLength(5)
+      // Under the flag: nothing here is this app's, the rest is on app-b and on app-b's outside finding.
+      setRing(db, 0)
+      const s = await run.runSecurityCheck(db as never, P, d, 'cron')
+      const r = db.table('reports').find((x) => x.id === before[0]!.id)!
+      expect(r).toMatchObject({ status: 'dismissed', closed_reason: 'moved_to_other_app' })
+      expect(r.fixed_at ?? null).toBeNull()
+      const res = (r.custom_metadata as { resolution: { kind: string; proof: string; still: number } }).resolution
+      expect(res).toMatchObject({ kind: 'drift_moved', still: 5 })
+      expect(res.proof).toBe("Moved, not fixed: 5 objects it listed still exist, now shown on app-b's finding of objects no connected app made and app-b's own finding.")
+      expect(s.closed).toEqual([])
+      expect(s.moved).toEqual([{ reportId: r.id, key: r.pattern_key, proof: res.proof }])
+    })
+
+    it('objects really dropped still close as verified under the flag', async () => {
+      const { db, d } = twoApps({ ring: 0, firstConnected: 'a' })
+      await run.runSecurityCheck(db as never, P, d, 'manual')
+      expect(liveOnlyReports(db)).toHaveLength(2)
+      d.mcpFor = deps({ policies: [], definers: [] }, A).mcpFor
+      const s = await run.runSecurityCheck(db as never, P, d, 'cron')
+      expect(liveOnlyReports(db).map((r) => r.status).sort()).toEqual(['verified', 'verified'])
+      expect(s.moved).toBeUndefined()
+      expect(s.closed).toHaveLength(2)
     })
   })
 

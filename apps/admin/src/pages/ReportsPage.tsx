@@ -64,6 +64,7 @@ import { toggleExpandParam } from '../components/reports/reportDisplayRows'
 import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, otherTabsMatch, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
+import { StartingPointHint } from '../components/onboarding/StartingPointHint'
 
 export function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -994,6 +995,7 @@ export function ReportsPage() {
               }}
             />
           )}
+          <StartingPointHint projectId={setup.activeProject.project_id} surface="bugs" />
           <SdkConnectivityEmptyState
             projectId={setup.activeProject.project_id}
             projectName={setup.activeProject.project_name}

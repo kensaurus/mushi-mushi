@@ -28,6 +28,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'fix.reverted' | 'fix.quality_approved' | 'release.rolled_back' | 'quality.mode_changed' | 'release.freeze_lifted'
   // ADR 0116: "Mushi check" on every pull request: its mode changed, an owner overrode one head.
   | 'pr_check.mode_changed' | 'pr_check.overridden'
+  // ADR 0129: a person retired a bug guard ("Feature removed" or another reason), or changed the guard policy.
+  | 'guard.retired' | 'guard.policy_changed'
   // A person's OK for an action a key asked for (ADR 0088)
   | 'approval.approved' | 'approval.declined'
   | 'integration.synced' | 'plugin.executed'

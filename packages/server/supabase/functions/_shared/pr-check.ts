@@ -28,6 +28,7 @@ import { blastRadiusItem, type PolicyScan } from './rls-blast-radius.ts'
 import { expectationMarkdown, type Expectation } from './expectation-contract.ts'
 import { migrationSafetyItem } from './migration-safety.ts'
 import { testWeakeningItem } from './test-weakening.ts'
+import { guardsItem, type LiveGuard } from './bug-guards.ts'
 import { apiContractItem, type ApiContractState } from './api-contract-item.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
@@ -95,6 +96,12 @@ export interface PrCheckInput {
    * a weakened test holds; on anyone else's it is a note. Absent: no item.
    */
   testWeakening?: { agentPr: boolean }
+  /**
+   * Release flag pr_check_bug_guards is on for the app (ADR 0129): a Bug guards item over the
+   * repo's live guards. `agentPr`: an agent or Mushi opened this pull request, so a weakened
+   * guard holds; on a person's it is a note naming the guard and its report. Absent: no item.
+   */
+  guards?: { agentPr: boolean; live: readonly LiveGuard[] }
   /**
    * Release flag pr_check_api_contract is on for the app: an API contract item
    * from the app's spec-drift run for this head (api-contract-item.ts). Absent: no item.
@@ -369,6 +376,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   if (input.policyScan) checks.push(policiesItem(files, input.policyScan, input.now ?? new Date()))
   if (input.migrationSafety) checks.push({ id: 'migrations', ...migrationSafetyItem(files) })
   if (input.testWeakening) checks.push({ id: 'tests', ...testWeakeningItem(files, input.testWeakening.agentPr) })
+  if (input.guards) checks.push({ id: 'guards', ...guardsItem(files, input.guards.live, { agentPr: input.guards.agentPr }) })
   if (input.apiContract) checks.push({ id: 'api_contract', ...apiContractItem(files, input.apiContract) })
 
   // Release flag pr_check_rules_advisory (ADR 0116 Block promotion, lead 2026-12-06): an agent

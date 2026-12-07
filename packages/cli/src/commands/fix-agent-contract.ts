@@ -10,7 +10,7 @@
  */
 
 export const FIX_AGENT_CONTRACT = `## How to fix it
-1. Reproduce it first. Find or write a test that fails because of this bug, and run it to see it fail. When no test can show it (no test setup for this code, or it only shows on a device or in a browser), say so: that is a valid answer, not a failure.
+1. Reproduce it first, before you change the code. Find or write a test that fails because of this bug, and run it to see it fail on an assertion about what the user should see or get, not only that the code runs. Name it for the behaviour it protects, and put the comment \`mushi-report: <report id>\` on the line above it: it becomes this bug's guard. A bug that only shows in a browser gets a Playwright spec with the tag \`@mushi-guard\` when the repository already runs Playwright tests. When no test can show it (no test setup for this code, or it only shows on a device), say so: that is a valid answer, not a failure.
 2. Find the cause, then make the smallest change that removes it. Do not refactor unrelated code. Never add a guard, a try/catch or a log line only to hide the symptom.
 3. Run that test again and see it pass. Then run the tests of the files you changed and a typecheck of their package. Skip full suites and end-to-end runs; CI runs them.
 4. If you cannot find the cause, change nothing and give a verdict instead (below).

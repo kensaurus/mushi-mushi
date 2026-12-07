@@ -51,6 +51,13 @@ projects start at **Diagnose only**.
 | **Draft a fix when I ask** | Writes a fix only when you press Fix on a bug. |
 | **Draft fixes for confident diagnoses** | Also writes fixes on its own for bugs a person reported, or that Mushi Mushi is at least 80% sure about. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
 
+**Who writes the fixes** (shown once fixes are on; owners and admins; audited) picks
+the coding agent for the app's fixes: Mushi Mushi's fixer, Cursor, or GitHub's coding
+agent. **Start a fix** and **Answer and try again** use it; a retry can still pick its
+own agent. Cursor needs a Cursor key in **AI keys** that serves the app. The same
+choice is `GET`/`PUT /v1/admin/projects/:id/fix-agent` (`fix-agent.ts`), with the
+values `claude_code`, `cursor_cloud` and `github_cloud_agent`.
+
 Nothing merges without you, in any setting. Each bug gets one pull request: a new
 try pushes to the same branch (`mushi/fix-` and the first 6 characters of the report
 id). A draft that changes more than 8 files or 400 lines opens no pull request; the

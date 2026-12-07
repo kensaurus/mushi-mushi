@@ -58,6 +58,7 @@ import { SdkInstallPreview } from './sdk-install/SdkInstallPreview'
 import { SdkInstallSnippetColumn } from './sdk-install/SdkInstallSnippetColumn'
 import { HostingGuide } from './sdk-install/HostingGuide'
 import type { AssistantPreviewState, RemoteSdkConfig, SdkInstallCardProps } from './sdk-install/sdk-install-types'
+import { useActiveGoal } from '../lib/startingPoint'
 
 export function SdkInstallCard({
   projectId,
@@ -84,9 +85,10 @@ export function SdkInstallCard({
   // The user's answer wins over the repo read; null is "not asked yet".
   const [pickedSetup, setPickedSetup] = useState<ReactSetup | null>(null)
   const reactSetup: ReactSetup | null = pickedSetup ?? detectedBundler
+  const goal = useActiveGoal(projectId)
   const detectedFramework = useMemo(
-    () => resolveDefaultSdkFramework(projectSlug, packageJson),
-    [projectSlug, packageJson],
+    () => resolveDefaultSdkFramework(projectSlug, packageJson, goal),
+    [projectSlug, packageJson, goal],
   )
   const [framework, setFramework] = useState<Framework>(() => detectedFramework)
   const autoFrameworkApplied = useRef(false)

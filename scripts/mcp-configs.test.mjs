@@ -270,3 +270,50 @@ describe('committed files', () => {
     }
   })
 })
+
+// A plugin subagent with a `tools:` line gets only the tools it lists ("Inherits every tool
+// available to subagents if omitted", code.claude.com/docs/en/sub-agents). A plugin's MCP
+// tools are named mcp__plugin_<plugin>_<server>__<tool> (code.claude.com/docs/en/plugins/components).
+// The mushi-debugger agent's line named only built-in tools, so it could not call the mushi
+// tools its own workflow uses.
+describe('Claude Code plugin subagent', () => {
+  const pluginDir = resolve(dirname(fileURLToPath(import.meta.url)), '../plugins/mushi-debugger')
+  const plugin = JSON.parse(readFileSync(resolve(pluginDir, '.claude-plugin/plugin.json'), 'utf8'))
+  const servers = Object.keys(JSON.parse(readFileSync(resolve(pluginDir, '.mcp.json'), 'utf8')).mcpServers ?? {})
+  const agent = readFileSync(resolve(pluginDir, 'agents/mushi-debugger.md'), 'utf8')
+  const front = /^---\n([\s\S]*?)\n---/.exec(agent.replace(/\r\n/g, '\n'))?.[1] ?? ''
+  const toolsLine = /^tools:\s*(.+)$/m.exec(front)?.[1]
+
+  it('lets the agent call every tool of the MCP servers its plugin declares', () => {
+    if (!toolsLine) return // no tools line: the agent inherits every tool
+    const listed = toolsLine.split(',').map((s) => s.trim())
+    for (const server of servers) {
+      assert.ok(listed.includes(`mcp__plugin_${plugin.name}_${server}__*`), `tools: needs mcp__plugin_${plugin.name}_${server}__*`)
+    }
+  })
+
+  it('names only tools the MCP catalog has', () => {
+    const catalog = readFileSync(resolve(pluginDir, '../../packages/mcp/src/catalog.ts'), 'utf8')
+    const known = new Set([...catalog.matchAll(/name: '([a-z_]+)'/g)].map((m) => m[1]))
+    const named = [...agent.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1])
+    assert.ok(named.length > 0)
+    for (const tool of named) assert.ok(known.has(tool), `${tool} is not an MCP tool`)
+  })
+})
+
+// The MCP default toolset changed to the `core` preset on 2026-11-30; the README and
+// llms-install.md kept saying the old five groups for a week. They must name the
+// default the code uses (packages/mcp/src/feature-groups.ts DEFAULT_FEATURE_GROUPS).
+describe('MCP default toolset prose', () => {
+  const groups = readFileSync(resolve(ROOT, 'packages/mcp/src/feature-groups.ts'), 'utf8')
+  const defaults = [.../DEFAULT_FEATURE_GROUPS[^=]*=\s*\[([^\]]*)\]/.exec(groups)[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1])
+
+  for (const rel of ['packages/mcp/README.md', 'llms-install.md']) {
+    it(`${rel} names the default the code uses`, () => {
+      const text = readFileSync(resolve(ROOT, rel), 'utf8')
+      assert.deepEqual(defaults, ['core'], 'update this test and the prose together when the default changes')
+      assert.match(text, /`core` preset/)
+      assert.doesNotMatch(text, /lean default: `triage`|lists its\s+default groups \(triage/)
+    })
+  }
+})

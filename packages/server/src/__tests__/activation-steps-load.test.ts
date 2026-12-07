@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadActivationSteps } from '../../supabase/functions/_shared/activation-steps-load.ts'
+import { loadSignupToA1Summary } from '../../supabase/functions/_shared/signup-to-a1-load.ts'
 
 type Call = { table: string; ops: unknown[][] }
 type TableResult = { data: unknown[]; error?: { message: string } | null }
@@ -87,5 +88,28 @@ describe('loadActivationSteps — A1 by your own free check', () => {
     g.Deno = { env: { get: (k) => (k === 'MUSHI_SELF_PROJECT_ID' ? SELF : undefined) } }
     const { db } = makeDb({ ...base, product_events: { data: [], error: { message: 'boom' } } })
     await expect(loadActivationSteps(db, 'org-1')).resolves.toMatchObject({ a1: { done: false, at: null } })
+  })
+})
+
+// ADR 0128 decision 8: the operator's sign-up -> A1 median gains a breakdown by the owner's starting
+// point, read from user metadata through parseGoal; the headline fields stay as they were.
+describe('loadSignupToA1Summary — by starting point', () => {
+  it("reads each owner's mushi_goal, validated; unset or unknown counts as none", async () => {
+    g.Deno = { env: { get: () => undefined } }
+    const { db } = makeDb({
+      ...base,
+      organizations: { data: [{ id: 'o1', owner_id: 'u1', created_at: '2026-12-01T00:00:00Z' }, { id: 'o2', owner_id: 'u2', created_at: '2026-12-02T00:00:00Z' }, { id: 'o3', owner_id: null, created_at: '2026-12-03T00:00:00Z' }] },
+      operator_users: { data: [] },
+    })
+    const meta: Record<string, unknown> = { u1: { mushi_goal: { id: 'agent', at: 'x', from: 'first_run', v: 1 } }, u2: { mushi_goal: { id: 'admin' } } }
+    ;(db as unknown as { auth: unknown }).auth = {
+      admin: { getUserById: async (id: string) => ({ data: { user: { created_at: '2026-12-01T00:00:00Z', user_metadata: meta[id] ?? {} } }, error: null }) },
+    }
+    const s = await loadSignupToA1Summary(db, new Date('2026-12-07T00:00:00Z'))
+    expect(s).toMatchObject({ accounts: 3, reachedA1: 0, medianMinutes: null, windowDays: 30 })
+    expect(s.byGoal).toEqual([
+      { goal: 'agent', accounts: 1, reachedA1: 0, medianMinutes: null },
+      { goal: 'none', accounts: 2, reachedA1: 0, medianMinutes: null },
+    ])
   })
 })

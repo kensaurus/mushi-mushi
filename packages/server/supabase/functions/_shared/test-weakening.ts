@@ -42,7 +42,8 @@ export function isTestPath(path: string): boolean {
 }
 
 /** Markers that stop a test from running, or run only some (added lines only). */
-const SKIP_MARKERS: ReadonlyArray<{ re: RegExp; words: string }> = [
+/** @internal Shared with bug-guards.ts (ADR 0129): one rule for a skipped test. */
+export const SKIP_MARKERS: ReadonlyArray<{ re: RegExp; words: string }> = [
   { re: /\b(?:it|test|describe|suite|context|bench)\.(?:skip|only|todo|fixme)\b/, words: 'skips or focuses a test' },
   { re: /\b(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(/, words: 'skips or focuses a test' },
   { re: /@pytest\.mark\.(?:skip|skipif|xfail)\b|@unittest\.skip|\bpytest\.skip\s*\(/, words: 'skips a Python test' },
@@ -50,10 +51,12 @@ const SKIP_MARKERS: ReadonlyArray<{ re: RegExp; words: string }> = [
 ]
 
 /** A line that checks something. Counted on both sides of the diff. */
-const ASSERTION = /\bexpect\s*\(|\bassert\w*\s*[.(]|\bassert\s+\S|\.should\b|\bt\.(?:Error|Fatal)f?\s*\(|\bself\.assert\w*\s*\(/
+/** @internal Shared with bug-guards.ts: one rule for an assertion line. */
+export const ASSERTION = /\bexpect\s*\(|\bassert\w*\s*[.(]|\bassert\s+\S|\.should\b|\bt\.(?:Error|Fatal)f?\s*\(|\bself\.assert\w*\s*\(/
 
 /** Added and removed lines of a patch, with head line numbers for the added ones. */
-function diffLines(patch: string): { added: Array<{ n: number; text: string }>; removed: string[] } {
+/** @internal Shared with bug-guards.ts. */
+export function diffLines(patch: string): { added: Array<{ n: number; text: string }>; removed: string[] } {
   const added: Array<{ n: number; text: string }> = []
   const removed: string[] = []
   let n = 0
@@ -70,7 +73,8 @@ function diffLines(patch: string): { added: Array<{ n: number; text: string }>; 
 }
 
 /** A line with its comment stripped, so a commented-out `.skip` or assertion is not counted. */
-function code(line: string): string {
+/** @internal Shared with bug-guards.ts. */
+export function code(line: string): string {
   const t = line.trim()
   if (t.startsWith('//') || t.startsWith('#') || t.startsWith('*') || t.startsWith('/*')) return ''
   return line.replace(/\s\/\/.*$/, '')

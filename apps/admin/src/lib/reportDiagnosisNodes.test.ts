@@ -44,6 +44,13 @@ describe('fixNodes: the next step', () => {
     expect(step?.why).toContain("What's stuck")
   })
 
+  it('a Security drift report whose objects moved says moved, not that someone closed it', () => {
+    const step = nextStep(report('dismissed', failedAttempt({ failure_category: null }), 'moved_to_other_app'))
+    expect(step?.title).toBe('Moved: these objects belong to another app')
+    expect(step?.why).toContain('Nothing was fixed or dropped.')
+    expect(step?.why).not.toContain('Someone closed')
+  })
+
   it('an open report the agent handed to a person says a person decides', () => {
     const step = nextStep(report('classified', failedAttempt({ failure_category: 'needs_human' })))
     expect(step?.title).toBe('A person decides this one')

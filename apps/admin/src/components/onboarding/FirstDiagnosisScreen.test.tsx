@@ -94,7 +94,7 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     vi.useRealTimers()
   })
 
-  function renderScreen(extra: { setupProgress?: { done: number; total: number }; hasRealReport?: boolean } = {}): void {
+  function renderScreen(extra: { setupProgress?: { done: number; total: number }; hasRealReport?: boolean; tourRetired?: boolean } = {}): void {
     act(() => {
       root.render(
         createElement(
@@ -138,6 +138,22 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
       surface: 'onboarding',
       sample: true,
     })
+  })
+
+  // ADR 0128 decision 7: where the starting point applies, the coach-mark tour is retired.
+  it('offers the tour under the diagnosis, and not where the starting point retired it', async () => {
+    serveDiagnosis()
+    renderScreen()
+    await sendAndDiagnose()
+    const tourButton = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Take the 2-minute tour')
+    expect(tourButton()).toBeTruthy()
+    act(() => root.unmount())
+    root = createRoot(container)
+    serveDiagnosis()
+    renderScreen({ tourRetired: true })
+    await sendAndDiagnose()
+    expect(container.querySelector('[data-testid="first-diagnosis-card"]')).toBeTruthy()
+    expect(tourButton()).toBeUndefined()
   })
 
   it('the inline card reports the page that embeds it as the surface', async () => {

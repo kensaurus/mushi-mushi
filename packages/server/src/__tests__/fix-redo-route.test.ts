@@ -179,6 +179,19 @@ describe('POST /v1/admin/projects/:id/fixes/redo (Ask for changes)', () => {
     expect(s.db.table('fix_dispatch_jobs')).toHaveLength(1)
   })
 
+  // Copy honesty (2026-12-07): the console named "Mushi cloud" for every cloud redo, also on an app
+  // whose fix agent is Cursor. The answer says which agent the fix worker will run (no override sent).
+  it("says which agent runs a cloud redo: the app's fix agent, Mushi Mushi's own when none is set", async () => {
+    const cursor = setup({ project_settings: [{ project_id: P, autofix_enabled: true, github_repo_url: 'https://github.com/o/r', autofix_agent: 'cursor_cloud' }] })
+    expect((await cursor.post({ fixId: F(1), answer: ASK, via: 'cloud' })).body.data.agent).toBe('cursor_cloud')
+    const unset = setup({})
+    expect((await unset.post({ fixId: F(1), answer: ASK, via: 'cloud' })).body.data.agent).toBe('claude_code')
+    const lane = setup({})
+    const onLane = await lane.post({ fixId: F(1), answer: ASK })
+    expect(onLane.body.data.via).toBe('worker')
+    expect(onLane.body.data.agent).toBeNull()
+  })
+
   it('checks the stops before it closes anything', async () => {
     const stopped: FixTogetherDeps['safety'] = async () => ({ allowed: false, code: 'SAFETY_STOP', reason: 'A safety stop holds fixes for this app.' })
     const s = setup({}, { safety: stopped })

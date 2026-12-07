@@ -108,6 +108,8 @@ export interface SetupResponse {
   projects: SetupProject[]
   /** Host this admin is reading from; compared to per-step diagnostics. */
   admin_endpoint_host?: string | null
+  /** ADR 0128: the `starting_point` flag reached everyone (new accounts get the question). */
+  starting_point_everyone?: boolean
 }
 
 interface SetupSelectors {

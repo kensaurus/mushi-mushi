@@ -24,6 +24,8 @@ export const SETTINGS_SECTION_IDS = {
   ciCost: 'ci-cost',
   ciPolicy: 'ci-policy',
   sidebarPages: 'sidebar-pages',
+  /** ADR 0128: "What do you want Mushi to do first?", in Display. */
+  startingPoint: 'starting-point',
   opsSlackBot: 'ops-slack-bot',
   /** Your own two-step sign-in (ADR 0093), in "For every app". */
   twoStep: 'two-step-sign-in',

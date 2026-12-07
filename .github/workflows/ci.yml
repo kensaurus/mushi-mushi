@@ -465,6 +465,14 @@ jobs:
       - name: Check API route manifest
         run: pnpm check:route-manifest
 
+      - name: Check the REST API reference and OpenAPI coverage
+        # Every external route is in the OpenAPI contract (api/routes/openapi.ts) or has a
+        # reason in scripts/openapi-contract.json (contract-debt only shrinks); recorded
+        # contract operations never disappear without a major version. The static reference
+        # (apps/docs/public/openapi.json, api-routes.json, content/reference/rest-api.mdx)
+        # matches the code. Run `pnpm gen:rest-reference` and commit when this fails.
+        run: pnpm check:openapi-coverage && pnpm check:rest-reference
+
       - name: Check fix-error titles and error codes match their catalogs
         # The two parts of `check:drift` no other step runs: humanizeFixError titles
         # (console vs server) and the error-code registry vs OpenAPI vs the docs catalog.

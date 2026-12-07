@@ -56,6 +56,10 @@ export interface PrCheckFile {
   patch: string | null
   /** The whole file at the PR head; null when it was not read (the patch's new side is used). */
   head: string | null
+  /** The path before a rename (GitHub's previous_filename); bug guards follow it (ADR 0129). */
+  previous_filename?: string | null
+  /** Lines added plus removed, as GitHub counts them (0 for a pure rename, which has no patch). */
+  changes?: number | null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -97,7 +97,7 @@ vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) =>
     path?.includes('/sdk-health')
       ? pageData({ problems: [], notes: [], installed: null, lastSeenAt: null, repoUrl: null, siteUrl: null, checkedAt: '2026-10-26T00:00:00Z' })
-      : path?.endsWith('/home')
+      : /\/home(\?|$)/.test(path ?? '')
         ? pageData(home)
         : pageData(null),
 }))
@@ -282,3 +282,68 @@ describe('Home: first steps (A1-A3)', () => {
     expect(container.querySelector('[data-testid="home-how-this-works"]')).toBeTruthy()
   })
 })
+
+// ADR 0128: where the starting point applies (the server's `startingPoint`), the goal's steps
+// replace the three, and a goal that does not start with the report button no longer lets the
+// open SDK step hold Home. Where it does not apply, the saved goal changes nothing.
+describe('Home: first steps follow the starting point', () => {
+  let container: HTMLDivElement
+  let root: Root
+  const row = (id: string, done = false, optional = false) => ({ id, done, at: null, ...(optional ? { optional: true } : {}) })
+  const withHome = home as typeof home & { activation?: unknown; startingPoint?: boolean; firstSteps?: unknown }
+  beforeEach(async () => {
+    window.localStorage.setItem('mushi:starting-point', 'pr_check')
+    const { resetStartingPointCache } = await import('../lib/startingPoint')
+    resetStartingPointCache()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+  afterEach(async () => {
+    act(() => root.unmount())
+    container.remove()
+    delete withHome.activation
+    delete withHome.startingPoint
+    delete withHome.firstSteps
+    window.localStorage.clear()
+    const { resetStartingPointCache } = await import('../lib/startingPoint')
+    resetStartingPointCache()
+  })
+  async function mount() {
+    const { DashboardPage } = await import('./DashboardPage')
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(DashboardPage)))
+    })
+    await flush()
+  }
+
+  it("shows the pull request goal's steps, with Change, while the open SDK step stops holding Home", async () => {
+    withHome.activation = { a1: { done: false, at: null }, a2: { done: false, at: null }, a3: { done: false, at: null }, complete: false, next: 'a1' }
+    withHome.startingPoint = true
+    withHome.firstSteps = {
+      goal: 'pr_check',
+      rows: [row('github', true), row('check_on'), row('check_posted'), row('check_screens', false, true), row('check_block', false, true)],
+      next: 'check_on',
+      complete: false,
+    }
+    await mount()
+    expect(container.querySelector('[data-testid="home-first-steps"]')!.getAttribute('data-goal')).toBe('pr_check')
+    expect(container.querySelector('[data-testid="home-first-step-check_on"]')).toBeTruthy()
+    expect(container.querySelector('[data-testid="home-first-step-a1"]')).toBeNull()
+    expect(container.querySelector('[data-testid="home-first-steps-next"]')!.textContent).toBe('Turn on Mushi check')
+    expect(container.textContent).toContain('1 of 3 done')
+    expect(container.querySelector('[data-testid="home-first-steps-change"]')!.textContent).toBe('Change')
+    // The SDK step's checklist ("Show me how") no longer claims the page for this goal.
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Show me how')).toBe(false)
+  })
+
+  it('changes nothing where the starting point does not apply', async () => {
+    withHome.activation = { a1: { done: false, at: null }, a2: { done: false, at: null }, a3: { done: false, at: null }, complete: false, next: 'a1' }
+    withHome.startingPoint = false
+    withHome.firstSteps = null
+    await mount()
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Show me how')).toBe(true)
+    expect(container.querySelector('[data-testid="home-first-steps-change"]')).toBeNull()
+  })
+})
+

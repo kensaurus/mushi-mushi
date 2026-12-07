@@ -59,3 +59,20 @@ Deno.test('sanitizeProperties caps the number of keys', () => {
   assertEquals(Object.keys(properties).length, EVENT_PROPERTY_LIMITS.maxKeys)
   assertEquals(dropped, 5)
 })
+
+Deno.test('a console-only event outside the SDK entry is still accepted (starting_point_chosen)', async () => {
+  // packages/core/src/console-events.ts keeps it out of the SDK; the generated mirror merges it back.
+  const { MUSHI_EVENTS } = await import('../../_shared/analytics-taxonomy.generated.ts')
+  const { SERVER_OWNED_EVENTS } = await import('./events.ts')
+  assertEquals(MUSHI_EVENT_NAMES.includes('starting_point_chosen'), true)
+  assertEquals(MUSHI_EVENTS.starting_point_chosen.surface, 'console')
+  assertEquals([...MUSHI_EVENTS.starting_point_chosen.required], ['goal', 'from', 'suggested'])
+  // A console event: a public SDK key may send it, only server events are reserved.
+  assertEquals(SERVER_OWNED_EVENTS.has('starting_point_chosen'), false)
+  const parsed = batchSchema.safeParse({
+    anon_id: 'rt_abc',
+    surface: 'console',
+    events: [{ name: 'starting_point_chosen', properties: { goal: 'web', from: 'first_run', suggested: true } }],
+  })
+  assertEquals(parsed.success, true)
+})

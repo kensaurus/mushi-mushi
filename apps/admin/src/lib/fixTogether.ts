@@ -25,6 +25,11 @@ interface FixTogetherSkip {
 export interface FixTogetherResult {
   via: 'worker' | 'cloud'
   lane: { id: string; name: string } | null
+  /**
+   * Who runs a cloud fix: the app's fix agent as the server resolved it (`claude_code`,
+   * `cursor_cloud`, `github_cloud_agent`, ...). Null for a worker lane, and from an older server.
+   */
+  agent: string | null
   groups: FixTogetherGroup[]
   skipped: FixTogetherSkip[]
   splitReason: string | null
@@ -49,6 +54,7 @@ export async function startFixTogether(
     data: {
       via: d.via === 'worker' ? 'worker' : 'cloud',
       lane: d.lane ?? null,
+      agent: typeof d.agent === 'string' && d.agent ? d.agent : null,
       groups: Array.isArray(d.groups) ? d.groups : [],
       skipped: Array.isArray(d.skipped) ? d.skipped : [],
       splitReason: d.splitReason ?? null,
@@ -59,9 +65,43 @@ export async function startFixTogether(
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** Who fixes them, in plain words. */
-function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane'>): string {
-  return r.via === 'worker' && r.lane ? `your worker lane ${r.lane.name}` : 'Mushi cloud'
+/**
+ * Where a cloud fix runs, by the app's fix agent (fix-agent-choice.ts on the server). Null for an
+ * agent this list does not know, or none: the line then says nothing about where rather than guess.
+ */
+const CLOUD_RUNNER: Readonly<Record<string, string>> = {
+  claude_code: 'Mushi cloud',
+  rest_fix_worker: 'Mushi cloud',
+  llm: 'Mushi cloud',
+  cursor_cloud: 'Cursor',
+  github_cloud_agent: "GitHub Copilot's coding agent",
+}
+
+/** Where a cloud fix runs for this agent, in plain words; null for an unknown agent or none. */
+export function cloudAgentLabel(agent: string | null | undefined): string | null {
+  return agent ? CLOUD_RUNNER[agent] ?? null : null
+}
+
+/** The app's fix agent (GET /v1/admin/projects/:id/fix-agent), read before a fix starts. */
+export function fixAgentPath(projectId: string): string {
+  return `/v1/admin/projects/${encodeURIComponent(projectId)}/fix-agent`
+}
+
+/** The cloud choice in a "who fixes it" picker: the app's agent, or a neutral name when unknown. */
+export function cloudChoiceLabel(agent: string | null | undefined): string {
+  return cloudAgentLabel(agent) ?? 'Cloud agent'
+}
+
+/** Who fixes them, in plain words. Null when the server did not say (an older server). @internal Exported for tests. */
+function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane' | 'agent'>): string | null {
+  if (r.via === 'worker') return r.lane ? `your worker lane ${r.lane.name}` : null
+  return cloudAgentLabel(r.agent)
+}
+
+/** ", on <where>" or nothing. */
+const onWhere = (r: Pick<FixTogetherResult, 'via' | 'lane' | 'agent'>): string => {
+  const where = fixTogetherWhere(r)
+  return where ? `, on ${where}` : ''
 }
 
 /** The result panel's one status line. */
@@ -72,7 +112,7 @@ export function fixTogetherHeadline(r: FixTogetherResult): string {
   }
   const prs = r.groups.length === 1 ? 'One pull request' : `${r.groups.length} pull requests`
   const skipped = r.skipped.length ? ` ${plural(r.skipped.length, 'finding')} skipped.` : ''
-  return `${prs} for ${plural(went, 'finding')}, on ${fixTogetherWhere(r)}.${skipped}`
+  return `${prs} for ${plural(went, 'finding')}${onWhere(r)}.${skipped}`
 }
 
 export interface FixTogetherRow {
@@ -101,9 +141,10 @@ export function fixTogetherRows(r: FixTogetherResult, titleOf: (id: string) => s
 /** What happens next, once something started. */
 export function fixTogetherNext(r: FixTogetherResult): string | null {
   if (r.groups.length === 0) return null
+  const runner = fixTogetherWhere(r)
   const where = r.via === 'worker'
     ? 'Your worker takes it after what it is working on now.'
-    : 'Mushi cloud starts it now.'
+    : runner ? `${runner} starts it now.` : 'It starts now.'
   return `${where} Each finding shows the pull request on its page and on Fixes. When it merges, every finding in it is marked fixed; if it closes without merging, they all go back to open.`
 }
 
@@ -137,6 +178,7 @@ export async function startFixRedo(
     data: {
       via: d.via === 'worker' ? 'worker' : 'cloud',
       lane: d.lane ?? null,
+      agent: typeof d.agent === 'string' && d.agent ? d.agent : null,
       groups: Array.isArray(d.groups) ? d.groups : [],
       skipped: Array.isArray(d.skipped) ? d.skipped : [],
       splitReason: d.splitReason ?? null,
@@ -151,5 +193,5 @@ export function fixRedoHeadline(r: FixRedoResult): string {
   const closed = r.replaced ? `Pull request #${r.replaced.number} closed. ` : ''
   const went = r.groups.reduce((n, g) => n + g.reportIds.length, 0)
   if (r.groups.length === 0) return `${closed}Nothing started again: ${[...r.skipped.map((s) => s.reason), ...r.notStarted.map((n) => n.reason)][0] ?? 'see the report.'}`
-  return `${closed}Redoing it with your changes for ${plural(went, 'finding')}, on ${fixTogetherWhere(r)}.`
+  return `${closed}Redoing it with your changes for ${plural(went, 'finding')}${onWhere(r)}.`
 }
