@@ -48,10 +48,14 @@ function groupOf(p) {
   return parts[1] ?? 'other'
 }
 
-/** Text safe inside an MDX table cell (no JSX, no pipes, one line). */
-function cell(text) {
+/**
+ * @internal Exported for tests. Text safe inside an MDX table cell (no JSX, no pipes, one line).
+ * Backslashes are escaped first, so an escape already in the text can't swallow the next one.
+ */
+export function cell(text) {
   return String(text ?? '')
     .replace(/\s+/g, ' ')
+    .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|')
     .replace(/[{}<>]/g, (ch) => `\\${ch}`)
     .trim()
