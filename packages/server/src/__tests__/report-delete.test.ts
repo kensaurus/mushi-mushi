@@ -133,4 +133,15 @@ describe('deleting one report', () => {
     expect(res.text).toContain('FIX_IN_PROGRESS')
     expect(removed).toEqual([])
   })
+
+  // Legal review L1 with sec-fix: a hold keeps every report, and nothing is audited as deleted.
+  it('an app on legal hold keeps the report, and no file or row goes', async () => {
+    db.table('project_retention_policies').push({ project_id: P, legal_hold: true })
+    const res = await del()
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('LEGAL_HOLD')
+    expect(removed).toEqual([])
+    expect(ids('reports')).toEqual([R, R2])
+    expect(db.table('audit_logs')).toHaveLength(0)
+  })
 })

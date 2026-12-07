@@ -5,7 +5,9 @@
  *          outside Postgres first (screenshot, replay, voice audio, Langfuse traces), because the
  *          rows are the only record of it; any failure stops before a row is touched. Then the voice
  *          note (its link would only be nulled), then the report; comments, fixes and history cascade.
- *          Pull requests and issues in other services stay.
+ *          Pull requests and issues in other services stay. An app on legal hold keeps every report
+ *          (409 LEGAL_HOLD); a hold that cannot be read counts as held. Swap the read for sec-fix's
+ *          legalHoldFor (_shared/legal-hold.ts) once both are on master.
  */
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
@@ -36,6 +38,10 @@ async function deleteReport(c: Context): Promise<Response> {
 
   const body = (await c.req.json().catch(() => ({}))) as { confirm?: unknown };
   if (body.confirm !== true) return fail(400, 'CONFIRM_REQUIRED', 'Send confirm: true. Deleting a report cannot be undone.');
+  const { data: hold, error: holdErr } = await db.from('project_retention_policies').select('legal_hold').eq('project_id', report.project_id).maybeSingle();
+  if (holdErr || (hold as { legal_hold?: boolean } | null)?.legal_hold === true) {
+    return fail(409, 'LEGAL_HOLD', 'This app is on legal hold, so its reports must be kept. Lift the hold in Compliance › Retention first. Nothing was deleted.');
+  }
   if ((await reportsBeingFixed(db, report.project_id, [reportId])).has(reportId)) {
     return fail(409, 'FIX_IN_PROGRESS', 'An agent is fixing this report. Stop the fix or wait for it, then delete the report.');
   }
