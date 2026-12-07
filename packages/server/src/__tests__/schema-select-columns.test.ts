@@ -48,6 +48,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   project_api_keys: { migration: '20261208120000_project_api_keys_revoked_seen_at', columns: ['revoked_seen_at'] },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: { migration: '20261209300100_local_model_shadow and 20261212400000_cursor_accounts_take_turns', columns: ['ai_task_policies', 'cursor_turn_key_ids'] },
+  project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
 }
 
 
