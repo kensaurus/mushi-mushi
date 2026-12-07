@@ -450,6 +450,8 @@ interface DeriveBugStateInput {
    * review said not to merge is a decision, never "Ready to review".
    */
   reviewVerdicts?: ReadonlyMap<string, string | null> | null
+  /** The scope note of a review whose only objection is scope (scope-decision.ts), per attempt. */
+  scopeNotes?: ReadonlyMap<string, string> | null
   /** The newest "Ask for changes" per attempt that owns a PR (MB-007), from loadReportFixTruths. */
   asks?: ReadonlyMap<string, AskStatus> | null
 }
@@ -544,6 +546,8 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     }
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
+    const scope = pr && verdict === 'fix_first' ? input.scopeNotes?.get(pr.id) : null
+    if (pr && scope) return make('needs_you', `${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered)
     if (pr && REVIEW_BLOCKS.has(verdict)) {
       return make(
         'needs_you',

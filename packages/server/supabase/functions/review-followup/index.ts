@@ -534,12 +534,12 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     finish(expireIfStale(row, { action: 'wait', reason, detail }, now) as Exclude<DispatchGate, { action: 'dispatch' }>, extra)
 
   const [{ data: reviewData }, attempt, { data: priorData }, ctx] = await Promise.all([
-    db.from('fix_reviews').select('id, status, verdict, head_sha, findings').eq('id', row.fix_review_id).maybeSingle(),
+    db.from('fix_reviews').select('id, status, verdict, head_sha, findings, needs_human_decision').eq('id', row.fix_review_id).maybeSingle(),
     readAttempt(db, row.fix_attempt_id),
     db.from('fix_review_followups').select(PRIOR_COLUMNS).eq('fix_attempt_id', row.fix_attempt_id),
     projectContext(db, row.project_id),
   ])
-  const review = reviewData as { id: string; status: string; verdict: string | null; head_sha: string | null; findings: unknown } | null
+  const review = reviewData as { id: string; status: string; verdict: string | null; head_sha: string | null; findings: unknown; needs_human_decision: string | null } | null
   // A failed read is not "no organization": wait rather than skip for good.
   if (ctx.error) return wait('budget_unavailable', `app read failed: ${ctx.error}`)
   if (!ctx.organizationId) return finish({ action: 'skip', reason: 'attempt_missing' })
@@ -1087,7 +1087,7 @@ export async function discover(db: SupabaseClient, now: Date): Promise<number> {
       for (const verdict of ['fix_first', 'merge'] as const) {
         const { data, error } = await db
           .from('fix_reviews')
-          .select('id, fix_attempt_id, project_id, report_id, status, verdict, head_sha')
+          .select('id, fix_attempt_id, project_id, report_id, status, verdict, head_sha, needs_human_decision')
           .in('project_id', ids.slice(i, i + 100))
           .eq('status', 'completed')
           .eq('verdict', verdict)

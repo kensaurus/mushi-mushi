@@ -927,7 +927,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         report: bugStateReportInput(r as Record<string, unknown>),
         truth: fixTruths?.truths.get(rid) ?? null,
         attempts: fixTruths?.attemptsByReport.get(rid) ?? [],
-        reviewVerdicts: fixTruths?.reviewVerdicts ?? null, asks: fixTruths?.asks ?? null,
+        reviewVerdicts: fixTruths?.reviewVerdicts ?? null, scopeNotes: fixTruths?.scopeNotes ?? null, asks: fixTruths?.asks ?? null,
       });
       return {
         ...r,
@@ -1274,7 +1274,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       report: bugStateReportInput(data as Record<string, unknown>),
       truth: fixTruths?.truths.get(reportId) ?? null,
       attempts: fixTruths?.attemptsByReport.get(reportId) ?? [],
-      reviewVerdicts: fixTruths?.reviewVerdicts ?? null, asks: fixTruths?.asks ?? null,
+      reviewVerdicts: fixTruths?.reviewVerdicts ?? null, scopeNotes: fixTruths?.scopeNotes ?? null, asks: fixTruths?.asks ?? null,
       deployLive: deploy_live,
     });
     // true / false from project_settings; null when unknown (no row, the

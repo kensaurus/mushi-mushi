@@ -10,6 +10,7 @@
  * GitHub is injected (`files`), so tests run without a token.
  */
 
+import { scopeIsOnlyObjection } from './scope-decision.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   evaluateQuality,
@@ -157,16 +158,17 @@ export async function modelRecordFor(db: SupabaseClient, projectId: string, mode
 }
 
 /** The latest finished AI review verdict on this exact head, or null. */
-export async function aiReviewFor(db: SupabaseClient, fixAttemptId: string, headSha: string): Promise<string | null> {
+export async function aiReviewFor(db: SupabaseClient, fixAttemptId: string, headSha: string): Promise<{ verdict: string | null; personDecides: boolean }> {
   const { data } = await db
     .from('fix_reviews')
-    .select('verdict, completed_at')
+    .select('verdict, completed_at, needs_human_decision')
     .eq('fix_attempt_id', fixAttemptId)
     .eq('head_sha', headSha)
     .eq('status', 'completed')
     .order('completed_at', { ascending: false })
     .limit(1)
-  return ((data ?? []) as Array<{ verdict: string | null }>)[0]?.verdict ?? null
+  const row = ((data ?? []) as Array<{ verdict: string | null; needs_human_decision: string | null }>)[0]
+  return { verdict: row?.verdict ?? null, personDecides: scopeIsOnlyObjection(row) }
 }
 
 function rowToStored(row: Record<string, unknown>, notChecked: string[] = []): StoredQuality {
@@ -306,7 +308,8 @@ export async function evaluateFixQuality(
     policy,
     title: input.title,
     modelRecord,
-    aiReview,
+    aiReview: aiReview.verdict,
+    aiReviewPersonDecides: aiReview.personDecides,
     // ADR 0122: a judge drop holds only when the side-by-side look agrees (ring 0 first).
     pairwise,
     // Past the wait a missing look is no longer awaited: the fix still waits for a person, and says why.
