@@ -317,6 +317,16 @@ export const SERVE_SETUP_WHY = "Screens are not compared on this app yet: set ho
 /** Why a fork's screens are not captured (ADR 0116): its code is nobody's we know. */
 export const FORK_SCREENS_WHY = "This pull request comes from a fork, so Mushi does not run its code on your worker. A person looks at its screens."
 
+/**
+ * The pull request's branch, read from GitHub, for a run that has no event to take it from (the sweep,
+ * a restarted run). Undefined when GitHub cannot say: ruleItemsFor then keeps the answer the first run
+ * stored. ADR 0129 needs it to tell an agent's branch (cursor/, claude/, …/MUSHI-) from a person's.
+ */
+async function branchOf(gh: PrCheckGithub, token: string, row: Pick<PrCheckRow, 'repo' | 'pr_number'>): Promise<string | undefined> {
+  const pull = await gh.readPull(token, row.repo, row.pr_number).catch(() => null)
+  return typeof pull?.headRef === 'string' && pull.headRef ? pull.headRef : undefined
+}
+
 async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, headRef: string | null, force = false): Promise<void> {
   const { gh, now } = deps
   let access: { token: string; canPostChecks: boolean }
@@ -327,6 +337,8 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     await finish(db, deps, row, policy, null, { outcome: 'not_checked', checks: [], reasons: [why], uiTouched: false })
     return
   }
+  // A restarted run (the sweep found it stale) has no event branch: read it, as the sweep does (ADR 0129).
+  if (headRef === null) headRef = (await branchOf(gh, access.token, row)) ?? null
   const detailsUrl = deps.detailsUrl(row.project_id, row.id)
   let checkRunId = row.check_run_id
   let postError: string | null = access.canPostChecks ? null : postErrorWords('the installation has no Checks: write')
@@ -856,7 +868,9 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       const folded = await foldedFixes(db, deps.gh, access.token, row)
       const policyScan = await policyScanFor(db, row.project_id, files.files, deps.detailsUrl(row.project_id, row.id))
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files)), pairwise, pairwiseTimedOut, now })
+      // ADR 0129: the sweep has no GitHub event, so it reads the branch, or an agent's branch under a
+      // person's login would read as a person's pull request (r13, pipeline-rethink review 1).
+      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, await branchOf(deps.gh, access.token, row))), pairwise, pairwiseTimedOut, now })
       if (waitForLook) {
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {

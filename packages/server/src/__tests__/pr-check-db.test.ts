@@ -605,6 +605,30 @@ describe('sweepPrChecks', () => {
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
   })
 
+  // ADR 0129, r13 (pipeline-rethink review 1): the sweep and a restarted run have no GitHub event, so
+  // they read the branch. Before r13 an agent branch under the owner login read as a person (a note).
+  const guards = [{ id: 'g1', report_id: 'r1', test_path: 'e2e/pay.spec.ts', reports: { summary: 'Checkout double charge' } }]
+  const skipGuard = [{ filename: 'e2e/pay.spec.ts', status: 'modified', patch: ['@@ -1 +1 @@', "-test('pays once', async () => {", "+test.skip('pays once', async () => {"].join('\n') }]
+  const guardItem = (row: Record<string, unknown> | null) => (row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'guards')
+  const pullOn = (headRef: string) => ({ open: true, draft: false, headSha: HEAD, headRef, baseRef: 'master', title: 'fix checkout', author: 'kenji', fromFork: false })
+
+  it('ADR 0129: the sweep reads the branch, so a cursor/ branch under the owner login holds on a weakened guard', async () => {
+    const d = fakeDb({ row: { ...waiting, author: 'kenji' }, ring: 0, guards, capture: { status: 'failed', started_at: '2026-12-05T07:00:00Z', detail: 'capture failed' } })
+    await sweepPrChecks(d.db, deps(fakeGithub({ files: skipGuard, pull: pullOn('cursor/fix-checkout-1a2b') }).gh))
+    expect(guardItem(d.row())).toMatchObject({ status: 'fail' })
+    resetRolloutCache()
+    const own = fakeDb({ row: { ...waiting, author: 'kenji' }, ring: 0, guards, capture: { status: 'failed', started_at: '2026-12-05T07:00:00Z', detail: 'capture failed' } })
+    await sweepPrChecks(own.db, deps(fakeGithub({ files: skipGuard, pull: pullOn('feat/new-checkout') }).gh))
+    expect(guardItem(own.row())).toMatchObject({ status: 'pass' })
+  })
+
+  it('ADR 0129: a restarted run reads the branch too (claude/ under the owner login holds)', async () => {
+    const stale = { ...waiting, status: 'running', author: 'kenji', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null }
+    const d = fakeDb({ row: stale, ring: 0, guards })
+    await sweepPrChecks(d.db, deps(fakeGithub({ files: skipGuard, pull: pullOn('claude/fix-checkout') }).gh))
+    expect(guardItem(d.row())).toMatchObject({ status: 'fail' })
+  })
+
   it('leaves a capture that is still running alone', async () => {
     const d = fakeDb({ row: waiting, capture: { status: 'running', started_at: '2026-12-05T07:30:00Z' } })
     const { gh, calls } = fakeGithub({ files: uiFiles })
