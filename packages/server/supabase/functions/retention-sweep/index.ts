@@ -36,7 +36,9 @@
 //      _shared/fresh-eyes-cleanup.ts).
 //   4. Deletes free Production Check reports (`production_checks`)
 //      older than 90 days (sweepProductionChecks).
-//   5. Writes ONE audit_logs row per project per sweep with
+//   5. Finishes erasures that waited for a legal hold, 7 days after the
+//      owner was told it ended (_shared/legal-hold-finish.ts).
+//   6. Writes ONE audit_logs row per project per sweep with
 //      { deleted_count, retention_days, plan_id, source, outcome }, so the
 //      operator UI can render "last sweep on X projects, deleted N rows".
 //      Every project gets its row, a day with nothing to delete, a legal
@@ -70,6 +72,7 @@ import { deleteProjectFiles } from '../_shared/project-files.ts'
 import { firstRealReportId, type OldestReportRow } from '../_shared/first-report.ts'
 import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cleanup.ts'
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
+import { finishWaitingErasures, holdFinishDeps } from '../_shared/legal-hold-finish.ts'
 
 // Ambient `Deno` so the file type-checks under both Deno (real Edge Function
 // runtime) and Node/Vitest (the unit tests for `deleteOldReportsBatch`).
@@ -137,6 +140,14 @@ const handler = async (req: Request): Promise<Response> => {
     const localShadow = await sweepLocalShadow(db, new Date())
     // Review attention past 90 days becomes daily counts; old GitHub logins on decisions are cleared (ADR 0124).
     const fixAttention = await rollUpFixAttention(db)
+    // Erasures that waited for a legal hold (L1 rule 5). A failure here erases nothing and never stops the sweep.
+    const holdErasures = await finishWaitingErasures(db, new Date(), holdFinishDeps(db)).catch((err) => {
+      rlog.error('hold_erasures_failed', { err: err instanceof Error ? err.message : String(err) })
+      return { waiting: 0, notices: 0, finished: 0, failed: 1 }
+    })
+    // Reports parked while restricted whose mark is gone: at most 20 go back to classification a run.
+    const { data: requeued, error: requeueErr } = await db.rpc('requeue_parked_reports', { p_limit: 20 })
+    if (requeueErr) rlog.warn('requeue_parked_failed', { err: requeueErr.message })
 
     await cron.finish({
       rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
@@ -161,6 +172,11 @@ const handler = async (req: Request): Promise<Response> => {
         production_checks_deleted: productionChecks.deleted,
         fix_attention_rolled_up: fixAttention.events_rolled_up,
         fix_decision_logins_cleared: fixAttention.logins_cleared,
+        hold_erasures_waiting: holdErasures.waiting,
+        hold_erasure_notices: holdErasures.notices,
+        hold_erasures_finished: holdErasures.finished,
+        hold_erasures_failed: holdErasures.failed,
+        restricted_reports_requeued: typeof requeued === 'number' ? requeued : 0,
       },
     })
 
@@ -180,6 +196,7 @@ const handler = async (req: Request): Promise<Response> => {
         synthetic_accounts: synthetic,
         production_checks: productionChecks,
         fix_attention: fixAttention,
+        hold_erasures: holdErasures,
       },
     })
   } catch (err) {

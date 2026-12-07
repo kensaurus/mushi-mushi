@@ -55,6 +55,7 @@ import {
 import { evaluateQuestProgress } from '../../_shared/quest-tracker.ts'
 import { log } from '../../_shared/logger.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
+import { heldProjectsOfOrg, isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
 
 declare const Deno: { env: { get(name: string): string | undefined } }
 
@@ -695,11 +696,24 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     // Unknown (or out of this project's reach): nothing to erase. Idempotent.
     if (!access.endUserId) return c.json({ ok: true, data: { deleted: false } })
 
+    // A legal hold on any app of this organization keeps the person's data for
+    // now (legal review L1): say so plainly and keep the request. A failed read
+    // counts as a hold. erase_end_user checks again inside its transaction.
+    const heldProjects = await heldProjectsOfOrg(db, organizationId)
+    const holdAnswer = async (projectIds: string[]) => {
+      for (const pid of projectIds) {
+        await queueErasureForHold(db, { projectId: pid, subjectId: userId, source: 'person' }).catch(() => {})
+      }
+      return c.json({ ok: false, error: { code: 'LEGAL_HOLD', message: LEGAL_HOLD_PERSON_MESSAGE } }, 409)
+    }
+    if (heldProjects === null || heldProjects.length > 0) return holdAnswer(heldProjects ?? [projectId])
+
     // One transaction: the person's sessions, page views and analytics events
     // (by end_user_id and by their devices' reporter-token digests) go with
     // them; payout and dispute records stay for audit, unlinked.
     const { data: erased, error } = await db.rpc('erase_end_user', { p_end_user_id: access.endUserId })
 
+    if (isLegalHoldError(error)) return holdAnswer([projectId])
     if (error) return c.json({ ok: false, error: { code: 'DELETE_FAILED', message: error.message } }, 500)
     return c.json({ ok: true, data: { deleted: true, erased } })
   })

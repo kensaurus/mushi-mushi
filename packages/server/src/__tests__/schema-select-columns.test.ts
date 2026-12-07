@@ -39,7 +39,7 @@ const FUNCTIONS_DIR = join(SERVER_ROOT, 'supabase/functions')
  */
 const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> = {
   automation_switches: { migration: '20261207130000_load_freeze_switch', columns: ['load_frozen'] },
-  reports: { migration: '20261207140000_reports_reporter_kind', columns: ['reporter_kind'] },
+  reports: { migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure', columns: ['reporter_kind', 'restricted_at'] },
   work_hosts: {
     migration: '20261207150000_work_host_unsandboxed_optin',
     columns: ['unsandboxed_decision', 'unsandboxed_reason', 'unsandboxed_decided_by', 'unsandboxed_decided_at'],
@@ -48,6 +48,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   project_api_keys: { migration: '20261208120000_project_api_keys_revoked_seen_at', columns: ['revoked_seen_at'] },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: { migration: '20261209300100_local_model_shadow and 20261212400000_cursor_accounts_take_turns', columns: ['ai_task_policies', 'cursor_turn_key_ids'] },
+  project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
 }
 
 

@@ -416,8 +416,41 @@ describe('G-14 console DSAR buttons', () => {
     const right = ctx('d1', { confirm: 'user-42' })
     await handleDsarErase(right.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
     expect(right.res.status).toBe(200)
-    expect(erase).toHaveBeenCalledWith(d, PROJECT, 'user-42', false, expect.anything())
+    expect(erase).toHaveBeenCalledWith(d, PROJECT, 'user-42', false, expect.anything(), { source: 'console', requestId: 'd1' })
     expect(writes.findIndex((w) => w.startsWith('audit_logs:insert'))).toBeLessThan(writes.findIndex((w) => w.startsWith('data_subject_requests:update')))
     expect(writes.some((w) => w.includes('"status":"completed"'))).toBe(true)
+  })
+
+  it('a waiting request erases the identity too when that was asked, and keeps waiting while another hold keeps it', async () => {
+    const answer = (identity: unknown) => vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: { identity }, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))
+    for (const [identity, completed] of [['kept: legal hold on another app', false], [{ end_users: 1 }, true]] as const) {
+      const { db: d, writes } = db({ ...request, status: 'waiting_legal_hold', source: 'person' } as never)
+      const erase = answer(identity)
+      const x = ctx('d1', { confirm: 'user-42' })
+      await handleDsarErase(x.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
+      expect(x.res.status).toBe(200)
+      expect((erase.mock.calls as unknown[][])[0][3]).toBe(true)
+      expect(writes.some((w) => w.includes('"status":"completed"'))).toBe(completed)
+    }
+  })
+
+  it('erase anyway under a legal hold needs a reason of 10 characters, audits it first, and passes it on', async () => {
+    const { db: d, writes } = db(request)
+    const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))
+    const short = ctx('d1', { confirm: 'user-42', erase_despite_hold_reason: 'too short' })
+    await handleDsarErase(short.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
+    expect(short.res).toMatchObject({ status: 400, body: { error: { code: 'REASON_TOO_SHORT' } } })
+    expect(erase).not.toHaveBeenCalled()
+
+    const ok = ctx('d1', { confirm: 'user-42', erase_despite_hold_reason: '  The court released the hold for this person.  ' })
+    await handleDsarErase(ok.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
+    expect(erase).toHaveBeenCalledWith(d, PROJECT, 'user-42', false, expect.anything(), {
+      source: 'console',
+      requestId: 'd1',
+      despiteHold: { reason: 'The court released the hold for this person.' },
+    })
+    const audit = writes.find((w) => w.startsWith('audit_logs:insert')) ?? ''
+    expect(audit).toContain('compliance.dsar.erased_despite_hold')
+    expect(audit).toContain('The court released the hold')
   })
 })

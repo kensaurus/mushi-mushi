@@ -25,6 +25,7 @@ import { projectCapabilities } from '../../_shared/project-capabilities.ts';
 import { updateProjectNaming, type NamingChange } from '../../_shared/project-naming.ts';
 import { PROJECT_NAME_MAX, readStoreNames, storeNameSuggestions, storeTitles } from '../../_shared/store-name.ts';
 import { freshestHeartbeat, isSdkKey, loadProjectCounts } from '../../_shared/setup-signals.ts';
+import { PARKED_ATTEMPTS } from '../../_shared/restricted-reports.ts';
 
 /**
  * Exact report count per project, one `head: true` count query each. Never
@@ -222,7 +223,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           .select('project_id')
           .in('project_id', projectIds)
           .eq('status', 'new')
-          .lt('created_at', oneHourAgo),
+          .lt('created_at', oneHourAgo)
+          // A report held while its person's erasure waits is not stuck.
+          .lt('processing_attempts', PARKED_ATTEMPTS),
         switcher ? none : db
           .from('classification_evaluations')
           .select('report_id, project_id, classification_agreed, created_at')

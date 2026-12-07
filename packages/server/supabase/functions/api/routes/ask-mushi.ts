@@ -210,6 +210,7 @@ async function resolveMentions(
           .select('id, description, category, severity, status, created_at, project_id')
           .in('project_id', userProjectIds)
           .eq('id', id)
+          .is('restricted_at', null)
           .maybeSingle();
         if (data) {
           out.push({
@@ -224,6 +225,7 @@ async function resolveMentions(
           .select('id, status, branch_name, pr_url, project_id')
           .in('project_id', userProjectIds)
           .eq('id', id)
+          .is('restricted_at', null)
           .maybeSingle();
         if (data) {
           out.push({
@@ -389,6 +391,7 @@ async function loadAskMushiContextData(
       .from('reports')
       .select('id, description, category, severity, status, created_at')
       .eq('project_id', activeProject.id)
+      .is('restricted_at', null)
       .order('created_at', { ascending: false })
       .limit(5);
     if (recent && recent.length > 0) {
@@ -1354,6 +1357,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         .from('reports')
         .select('id, description, severity, status')
         .in('project_id', projectIds)
+        .is('restricted_at', null)
         .or(`id.ilike.${term}%,description.ilike.%${term}%`)
         .order('created_at', { ascending: false })
         .limit(6);

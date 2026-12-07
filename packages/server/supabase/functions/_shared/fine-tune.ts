@@ -96,6 +96,7 @@ export async function gatherTrainingSamples(
     .from('reports')
     .select('id, description, user_category, user_intent, category, severity, summary, component, confidence')
     .eq('project_id', job.project_id)
+    .is('restricted_at', null)
     .gte('created_at', cutoff)
     .gte('confidence', job.min_confidence)
     .not('category', 'is', null)

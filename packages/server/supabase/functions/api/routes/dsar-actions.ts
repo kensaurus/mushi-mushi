@@ -23,7 +23,8 @@ import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { deleteStoredObject, exportSubjectData } from '../../_shared/report-objects.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
-import { runSubjectErasure } from './erase-subject.ts';
+import { IDENTITY_KEPT } from '../../_shared/legal-hold.ts';
+import { runSubjectErasure } from '../../_shared/run-subject-erasure.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -33,6 +34,9 @@ interface DsarRow {
   request_type: string;
   subject_id: string | null;
   status: string | null;
+  /** Set on a request that waited for a legal hold: the organization-wide identity goes too. */
+  erase_identity?: boolean | null;
+  source?: string | null;
 }
 
 export interface DsarActionDeps {
@@ -54,7 +58,7 @@ async function loadRequest(
   const id = c.req.param('id') ?? '';
   const { data, error } = await deps.db
     .from('data_subject_requests')
-    .select('id, project_id, request_type, subject_id, status')
+    .select('*')
     .eq('id', id)
     .maybeSingle();
   if (error) return err(c, 500, 'DB_ERROR', 'Could not read the request. Try again.');
@@ -102,29 +106,49 @@ export async function handleDsarExport(c: Context, deps: DsarActionDeps): Promis
 
 /** @internal Exported for tests (src/__tests__/dsar-actions.test.ts). */
 export async function handleDsarErase(c: Context, deps: DsarActionDeps): Promise<Response> {
-  const body = (await c.req.json().catch(() => ({}))) as { confirm?: unknown };
+  const body = (await c.req.json().catch(() => ({}))) as { confirm?: unknown; erase_despite_hold_reason?: unknown };
   const loaded = await loadRequest(c, deps);
   if (loaded instanceof Response) return loaded;
   const { row, subject, userId } = loaded;
   if (body.confirm !== subject) {
     return err(c, 400, 'CONFIRM_REQUIRED', "Type the user's ID to confirm. Erasure cannot be undone.");
   }
+  // "Erase anyway" under a legal hold (legal review L1, rule 3): a person in a
+  // console session (this route takes no API key), with a typed reason, audited
+  // before anything is deleted.
+  const reasonRaw = body.erase_despite_hold_reason;
+  const despiteHold =
+    typeof reasonRaw === 'string' && reasonRaw.trim().length > 0 ? { reason: reasonRaw.trim().slice(0, 500) } : undefined;
+  if (despiteHold && despiteHold.reason.length < 10) {
+    return err(c, 400, 'REASON_TOO_SHORT', 'Say in at least 10 characters why this person is erased despite the hold.');
+  }
   const refused = await requireAudit(c, deps.db, {
     projectId: row.project_id,
     actorId: userId,
-    action: 'compliance.dsar.erased',
+    action: despiteHold ? 'compliance.dsar.erased_despite_hold' : 'compliance.dsar.erased',
     resourceType: 'data_subject_requests',
     resourceId: row.id,
+    ...(despiteHold ? { metadata: { reason: despiteHold.reason } } : {}),
   });
   if (refused) return refused;
 
-  const result = await deps.erase(deps.db, row.project_id, subject, false, { deleteObject: deleteStoredObject });
+  // What was asked for: the person's own delete, and some app requests, include the identity.
+  const eraseIdentity = row.erase_identity === true || row.source === 'person';
+  const result = await deps.erase(deps.db, row.project_id, subject, eraseIdentity, { deleteObject: deleteStoredObject }, {
+    source: 'console',
+    requestId: row.id,
+    ...(despiteHold ? { despiteHold } : {}),
+  });
   if (result.status !== 200) {
     await logAudit(deps.db, row.project_id, userId, 'compliance.dsar.erased', 'data_subject_requests', row.id, {
       outcome: 'failed',
       code: result.body.ok ? null : result.body.error.code,
     }).catch(() => {});
     return c.json(result.body, result.status);
+  }
+  // Another app's hold kept the identity: this same request goes on waiting for it.
+  if (result.body.ok && result.body.data.erased.identity === IDENTITY_KEPT && row.status === 'waiting_legal_hold') {
+    return c.json(result.body, 200);
   }
   await deps.db
     .from('data_subject_requests')

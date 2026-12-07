@@ -62,6 +62,7 @@ import {
   triggerClassification,
   type SdkConfigRow,
 } from '../helpers.ts';
+import { isRestricted, RESTRICTED_REASON } from '../../_shared/restricted-reports.ts';
 
 /** POST /v1/admin/fixes/dispatch body. */
 export interface FixDispatchBody {
@@ -246,7 +247,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // into a PR on the caller's repo and flip its status.
   const { data: ownReport, error: reportErr } = await db
     .from('reports')
-    .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
+    .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane, restricted_at')
     .eq('id', body.reportId)
     .eq('project_id', body.projectId)
     .maybeSingle();
@@ -256,6 +257,10 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       { ok: false, error: { code: 'REPORT_NOT_FOUND', message: 'Report not found in this project' } },
       404,
     );
+  }
+
+  if (isRestricted(ownReport)) {
+    return c.json({ ok: false, error: { code: 'RESTRICTED', message: RESTRICTED_REASON } }, 409);
   }
 
   // A drift finding's saved removals start a fix only once a person confirmed them on Security.
