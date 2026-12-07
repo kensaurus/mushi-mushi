@@ -5,17 +5,21 @@
  * OVERVIEW:
  * - The object table (name, kind, table, Keep or Remove) is the first thing
  *   in the block, so a person can decide without reading the migration.
- * - The SQL sits in a closed "View SQL". Each page is at most 20 lines,
- *   and Previous / Next lines reach the rest. Copy writes the full text.
+ * - The SQL sits in a closed disclosure. Each page is at most 20 lines,
+ *   and Previous / Next lines reach the rest. Copy writes the full text
+ *   passed in. On the editable drift list that text is the original draft:
+ *   the button says so, and a line says row choices apply through Fix it.
  *   A failed copy is said on the page; the pages stay readable.
  *
  * DEPENDENCIES: Details, Btn, driftTableRows, ADVICE_ONLY_SHORT.
  *
- * USAGE: SecurityPage, only for an open drift draft the person can decide.
- * Other findings keep the original proposed-migration disclosure.
+ * USAGE: SecurityPage. An open drift draft the person can decide uses
+ * summary "View SQL" and originalDraft. A finding with no editable objects
+ * uses the same pages under its own summary ("Proposed migration").
  *
  * NOTES: Copy does not open the disclosure. A removal starts unticked;
- * the word in the last column follows the tick.
+ * the word in the last column follows the tick. originalDraft does not
+ * rewrite the SQL: Fix it is what applies the ticks.
  */
 
 import { useEffect, useState } from 'react'
@@ -33,7 +37,20 @@ function migrationLines(sql: string): string[] {
 }
 
 /** Collapsed migration text, paged, plus Copy for the full string. */
-export function MigrationSql({ sql, summary, advice = false }: { sql: string; summary: string; advice?: boolean }) {
+export function MigrationSql({
+  sql,
+  summary,
+  advice = false,
+  originalDraft = false,
+  className = 'mt-1',
+}: {
+  sql: string
+  summary: string
+  advice?: boolean
+  /** The button copies this string as stored. Row ticks are not applied to it. */
+  originalDraft?: boolean
+  className?: string
+}) {
   const lines = migrationLines(sql)
   const pageCount = Math.max(1, Math.ceil(lines.length / SQL_PAGE_LINES))
   const [page, setPage] = useState(0)
@@ -62,36 +79,45 @@ export function MigrationSql({ sql, summary, advice = false }: { sql: string; su
     }
   }
   return (
-    <div className="mt-1 flex flex-wrap items-start gap-2">
-      <Details
-        testId="security-view-sql"
-        className="min-w-0 flex-1"
-        summary={(
-          <>
-            {summary}
-            {advice && <span data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</span>}
-          </>
-        )}
-      >
-        <pre className="overflow-x-auto rounded bg-surface-raised p-2 text-xs">{shown}</pre>
-        {pageCount > 1 && (
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-            <Btn type="button" size="sm" variant="ghost" disabled={safe === 0} onClick={() => setPage(safe - 1)}>Previous lines</Btn>
-            <span>Lines {start + 1}–{Math.min(start + SQL_PAGE_LINES, lines.length)} of {lines.length}</span>
-            <Btn type="button" size="sm" variant="ghost" disabled={safe === pageCount - 1} onClick={() => setPage(safe + 1)}>Next lines</Btn>
-          </div>
-        )}
-      </Details>
-      <div className="flex flex-col gap-1">
-        <Btn type="button" size="sm" variant="ghost" data-testid="security-migration-copy" onClick={onCopy}>
-          {copyNote === 'copied' ? 'Copied' : 'Copy'}
-        </Btn>
-        {copyNote === 'failed' && (
-          <p className="text-xs text-danger" role="alert" data-testid="security-migration-copy-error">
-            Copy failed. Read the migration in View SQL.
-          </p>
-        )}
+    <div className={className}>
+      <div className="flex flex-wrap items-start gap-2">
+        <Details
+          testId="security-view-sql"
+          className="min-w-0 flex-1"
+          summary={(
+            <>
+              {summary}
+              {advice && <span data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</span>}
+            </>
+          )}
+        >
+          <pre className="overflow-x-auto rounded bg-surface-raised p-2 text-xs">{shown}</pre>
+          {pageCount > 1 && (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+              <Btn type="button" size="sm" variant="ghost" disabled={safe === 0} onClick={() => setPage(safe - 1)}>Previous lines</Btn>
+              <span>Lines {start + 1}–{Math.min(start + SQL_PAGE_LINES, lines.length)} of {lines.length}</span>
+              <Btn type="button" size="sm" variant="ghost" disabled={safe === pageCount - 1} onClick={() => setPage(safe + 1)}>Next lines</Btn>
+            </div>
+          )}
+        </Details>
+        <div className="flex flex-col gap-1">
+          <Btn type="button" size="sm" variant="ghost" data-testid="security-migration-copy" onClick={onCopy}>
+            {copyNote === 'copied' ? 'Copied' : originalDraft ? 'Copy original draft' : 'Copy'}
+          </Btn>
+          {copyNote === 'failed' && (
+            <p className="text-xs text-danger" role="alert" data-testid="security-migration-copy-error">
+              {summary === 'View SQL'
+                ? 'Copy failed. Read the migration in View SQL.'
+                : `Copy failed. Open ${summary} and read the migration there.`}
+            </p>
+          )}
+        </div>
       </div>
+      {originalDraft && (
+        <p className="mt-1 text-xs text-fg-muted" data-testid="security-migration-original">
+          Row choices apply through Fix it.
+        </p>
+      )}
     </div>
   )
 }

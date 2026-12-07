@@ -58,7 +58,6 @@ import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
-  ADVICE_ONLY_SHORT,
   adviceOnly,
   canBulkPick,
   canDecide,
@@ -672,18 +671,18 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
       {/* G7 (2026-12-06): on a shared database scanned before Mushi could sort objects by app, the
           proposed migration listed other apps' objects as "keep" blocks; pasted or read by an agent,
           it would write their policies into this repo. It is not offered until a scan sorts them. */}
-      {/* Other findings keep the whole draft. A drift list with objects uses View SQL after the table. */}
+      {/* No editable objects: the same paged viewer, still labelled Proposed migration,
+          and still withheld on a shared database Mushi cannot sort. */}
       {f.migration && !driftReadOnly && objects.length === 0 && (
-        <details className="mt-2 text-sm">
-          <summary className="cursor-pointer text-fg-secondary">
-            Proposed migration
-            {f.state === 'open' && adviceOnly(f.migration) && <span data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</span>}
-          </summary>
-          <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
-        </details>
+        <MigrationSql
+          className="mt-2"
+          sql={f.migration}
+          summary="Proposed migration"
+          advice={f.state === 'open' && adviceOnly(f.migration)}
+        />
       )}
       {/* The objects come first (name, kind, table, Keep or Remove). The migration is behind
-          View SQL, at most 20 lines on the page; Copy has the full text. */}
+          View SQL, at most 20 lines on the page. Copy writes the original draft. */}
       {objects.length > 0 && driftReadOnly && (
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
@@ -710,6 +709,8 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
               : `${objectsWord(objects.length, true)} live but in none of your repo's SQL files.`}{' '}
             Fix it writes them into a migration as they are, so your repo matches. Tick any that should not exist to remove it instead.
           </p>
+          {/* "N to remove" used to ride on the object disclosure. The table is open, so the count stays beside it. */}
+          <p className="mt-1 text-fg-secondary" data-testid="security-drift-remove-count">{remove.size} to remove</p>
           <DriftObjectsTable
             objects={objects}
             saved={saved}
@@ -745,7 +746,7 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
           Mushi cannot sort). After the object section, so the table stays first, and not
           inside the table branch: a draft that is not the editable list still has its viewer. */}
       {f.migration && !driftReadOnly && objects.length > 0 && (
-        <MigrationSql sql={f.migration} summary="View SQL" advice={adviceOnly(f.migration)} />
+        <MigrationSql sql={f.migration} summary="View SQL" advice={adviceOnly(f.migration)} originalDraft />
       )}
       {action && (
         <div className="mt-2">

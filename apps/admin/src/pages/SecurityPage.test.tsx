@@ -853,7 +853,8 @@ describe('made outside your migrations', () => {
       const writeText = vi.fn().mockResolvedValue(undefined)
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
       const copy = row.querySelector('[data-testid="security-migration-copy"]') as HTMLButtonElement
-      expect(copy.textContent).toBe('Copy')
+      expect(copy.textContent).toBe('Copy original draft')
+      expect(row.querySelector('[data-testid="security-migration-original"]')!.textContent).toBe('Row choices apply through Fix it.')
       await act(async () => { copy.click() })
       expect(writeText).toHaveBeenCalledWith(sql)
       expect(view.open).toBe(true)
@@ -873,21 +874,95 @@ describe('made outside your migrations', () => {
     expect(comprehensionProblems(host)).toEqual([])
   })
 
-  it('a finding that is not the open drift list still shows its whole migration', () => {
+  it('copy after marking an object to remove still writes the original draft, and says the ticks apply through Fix it', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    await tick(row, 'public.execute_sql')
+    expect([...row.querySelectorAll('[data-testid="security-drift-choice"]')].map((el) => el.textContent)).toEqual(['Keep', 'Remove'])
+    const copy = row.querySelector('[data-testid="security-migration-copy"]') as HTMLButtonElement
+    expect(copy.textContent).toBe('Copy original draft')
+    const note = row.querySelector('[data-testid="security-migration-original"]')!
+    expect(note.textContent).toBe('Row choices apply through Fix it.')
+    expect(note.closest('details')).toBeNull()
+    const previousClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    try {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+      await act(async () => { copy.click() })
+      expect(writeText).toHaveBeenCalledWith(DRIFT)
+      expect(String(writeText.mock.calls[0]?.[0])).toContain('-- object: public.execute_sql | keep')
+    } finally {
+      if (previousClip) Object.defineProperty(navigator, 'clipboard', previousClip)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
+  it('shows how many objects are marked to remove beside the table, and the count follows the boxes', async () => {
+    state.data = response({ findings: [driftFinding()] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    const count = row.querySelector('[data-testid="security-drift-remove-count"]')!
+    const table = row.querySelector('table')!
+    expect(count.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(count.textContent).toBe('0 to remove')
+    await tick(row, 'public.execute_sql')
+    expect(count.textContent).toBe('1 to remove')
+    await tick(row, 'public.grant_admin')
+    expect(count.textContent).toBe('2 to remove')
+    await tick(row, 'public.execute_sql')
+    expect(count.textContent).toBe('1 to remove')
+  })
+
+  it('a finding that is not the open drift list pages a long migration, at most 20 lines, and a shared database still hides it', async () => {
     const sql = Array.from({ length: 30 }, (_, i) => `-- line ${i + 1}`).join('\n')
+    const lines = sql.split('\n')
     state.data = response({ findings: [finding({ migration: sql })] })
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
-    expect(row.querySelector('[data-testid="security-view-sql"]')).toBeNull()
-    expect(row.querySelector('summary')!.textContent).toContain('Proposed migration')
-    expect(row.querySelector('pre')!.textContent).toBe(sql)
+    const view = row.querySelector('[data-testid="security-view-sql"]') as HTMLDetailsElement
+    expect(view.querySelector('summary')!.textContent).toContain('Proposed migration')
+    expect(view.open).toBe(false)
+    for (const block of row.querySelectorAll('pre, code')) {
+      expect((block.textContent ?? '').split('\n').length).toBeLessThanOrEqual(20)
+    }
+    await act(async () => { view.querySelector('summary')!.click() })
+    expect(view.querySelector('pre')!.textContent).toBe(lines.slice(0, 20).join('\n'))
+    expect(view.querySelector('pre')!.textContent!.split('\n').length).toBeLessThanOrEqual(20)
+    expect((button(view, 'Previous lines') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => { button(view, 'Next lines')!.click() })
+    expect(view.querySelector('pre')!.textContent).toBe(lines.slice(20).join('\n'))
+    expect(view.querySelector('pre')!.textContent!.split('\n').length).toBeLessThanOrEqual(20)
     const driftSql = ['-- object: public.grant_admin | keep', 'create function public.grant_admin() returns void language sql as $$ select 1 $$;', ...Array.from({ length: 24 }, (_, i) => `-- kept ${i + 1}`)].join('\n')
+    const driftLines = driftSql.split('\n')
     state.data = response({ findings: [{ ...driftFinding(), state: 'fixing', migration: driftSql }] })
     render()
     const fixing = host.querySelector('[data-testid="security-finding"]')!
     expect(fixing.querySelector('table')).toBeNull()
-    expect(fixing.querySelector('[data-testid="security-view-sql"]')).toBeNull()
-    expect(fixing.querySelector('pre')!.textContent).toBe(driftSql)
+    const fixingView = fixing.querySelector('[data-testid="security-view-sql"]') as HTMLDetailsElement
+    expect(fixingView.querySelector('summary')!.textContent).toContain('Proposed migration')
+    for (const block of fixing.querySelectorAll('pre, code')) {
+      expect((block.textContent ?? '').split('\n').length).toBeLessThanOrEqual(20)
+    }
+    await act(async () => { fixingView.querySelector('summary')!.click() })
+    expect(fixingView.querySelector('pre')!.textContent).toBe(driftLines.slice(0, 20).join('\n'))
+    expect(fixingView.querySelector('pre')!.textContent!.split('\n').length).toBeLessThanOrEqual(20)
+    // A short draft is one page: the whole text, no Next lines.
+    state.data = response({ findings: [finding({ migration: 'alter table public.notes enable row level security;' })] })
+    render()
+    const short = host.querySelector('[data-testid="security-finding"]')!
+    const shortView = short.querySelector('[data-testid="security-view-sql"]') as HTMLDetailsElement
+    expect(shortView.querySelector('summary')!.textContent).toContain('Proposed migration')
+    await act(async () => { shortView.querySelector('summary')!.click() })
+    expect(shortView.querySelector('pre')!.textContent).toBe('alter table public.notes enable row level security;')
+    expect(button(shortView, 'Next lines')).toBeUndefined()
+    // Same guard as before: a shared database Mushi cannot sort offers no migration.
+    state.data = response({ findings: [{ ...driftFinding(), state: 'fixing', migration: sql }], sharedDatabase: { apps: ['hhtp'], elsewhere: 0 } })
+    render()
+    const shared = host.querySelector('[data-testid="security-finding"]')!
+    expect(shared.textContent).not.toContain('Proposed migration')
+    expect(shared.querySelector('[data-testid="security-view-sql"]')).toBeNull()
+    expect(shared.querySelector('pre')).toBeNull()
   })
 
   it('a database other apps share: its drift finding is never in a bulk action, even ticked before a reload (2026-12-05)', async () => {
