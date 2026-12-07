@@ -341,11 +341,13 @@ export async function finalizeFixMerge(
   // merge or a release ship; its newest scan still finds it until the re-scan runs. The report stays open
   // as "merged, still open" with the fix recorded, and the re-scan closes it as proven (yen-yen 57c9cffe).
   const source = (report as { source?: string | null } | null)?.source ?? null;
+  // Fixed, Verified and Dismissed are past this merge: never moved back. Verified joined in R11, when
+  // the close check began shipping named folds and could reach a bug a person had already verified.
+  const settled = !!report && (report.status === 'fixed' || report.status === 'verified' || report.status === 'dismissed');
   const leaveOpen =
     !!report &&
     shipLeavesOpen(source) &&
-    report.status !== 'fixed' &&
-    report.status !== 'dismissed' &&
+    !settled &&
     (await releaseFlagOn(db as never, attempt.project_id, BUG_GUARD_FLAGS.recurrence).catch(() => false));
 
   let resolveExternal = false;
@@ -366,7 +368,7 @@ export async function finalizeFixMerge(
       .eq('id', attempt.report_id)
       .eq('project_id', attempt.project_id)
       .eq('status', report!.status);
-  } else if (report && report.status !== 'fixed' && report.status !== 'dismissed') {
+  } else if (report && !settled) {
     // Every close this path makes says how and by which PR, so a wrong close can be traced
     // (2026-12-06: three closes had fixed_at and nothing else). A console merge is a person's.
     const { error } = await db

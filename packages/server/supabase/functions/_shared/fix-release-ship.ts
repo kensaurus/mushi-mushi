@@ -85,6 +85,8 @@ export async function findReleaseForClosedFix(
   fix: Pick<PullFacts, 'number' | 'headSha' | 'createdAt'> & { reportId?: string | null },
   now: Date,
   windowDays = SHIP_WINDOW_DAYS,
+  /** The PR the report records as its fold (reports.custom_metadata.folded_into, same repo). */
+  recordedFold: number | null = null,
 ): Promise<ShipMatch | null> {
   const base = await gh.defaultBranch(repo)
   if (!base) return null
@@ -97,7 +99,7 @@ export async function findReleaseForClosedFix(
   // "Folded into #N" on the fix PR, by someone with write access, names N as the PR that ships it.
   const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
   const refOf = (r: (typeof pool)[number]) => prReference(r.title, r.body, fix.number, fix.reportId)
-  const listed = pool.filter((r) => r.number === foldedInto || refOf(r) === 'listed')
+  const listed = pool.filter((r) => r.number === foldedInto || r.number === recordedFold || refOf(r) === 'listed')
   // "Closes #N": read it, but only its commit or 90% of the fix's lines ship the fix (findShippingRelease).
   const closing = pool.filter((r) => !listed.includes(r) && refOf(r) === 'closed')
   const releaseLike = pool.filter((r) => !listed.includes(r) && !closing.includes(r) && looksLikeRelease(r) && refOf(r) !== 'replaced')
@@ -118,7 +120,14 @@ export async function findReleaseForClosedFix(
       if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release: r, evidence: 'listed_content', overlap: ov.ratio }
     }
   }
-  return null
+  // Named on purpose, as the merged-PR webhook reads it (shipScanMergedPr): the report records the
+  // PR as its fold, or the PR body lists the report. It shipped even when the batch rewrote the fix.
+  // This check runs when the fix PR closes, so it catches a batch that merged first (R11: glot
+  // #1354, hhtp #421, yen-yen #683 merged 2 s to 8 min before their fix PRs closed).
+  const named = pool
+    .filter((r) => !isRevertTitle(r.title) && (r.number === recordedFold || listsMushiReport(r.body, fix.reportId)))
+    .sort((a, b) => Date.parse(a.mergedAt ?? '') - Date.parse(b.mergedAt ?? ''))[0]
+  return named ? { release: named, evidence: 'confirmed', overlap: null } : null
 }
 
 /** Files of a fix read at a merge commit, at most this many. */
@@ -286,7 +295,11 @@ export async function shipCheckClosedFix(
     if (!repo || !n || attempt.merged_at || attempt.shipped_at) return { match: null, promoted: false }
     const pull = opts.pull ?? (await gh.pull(repo, n))
     if (!pull || pull.merged || pull.state !== 'closed') return { match: null, promoted: false }
-    const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays)
+    // The fold the close recorded on the report (closeUnmergedBookkeeping), same repo only. A read error loses only it.
+    const { data: rep } = await db.from('reports').select('custom_metadata').eq('id', attempt.report_id).eq('project_id', attempt.project_id).maybeSingle()
+    const fold = foldedIntoOf((rep as { custom_metadata?: unknown } | null)?.custom_metadata)
+    const recordedFold = fold && repoOfPrUrl(fold.pr_url) === repo ? fold.pr_number : null
+    const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays, recordedFold)
     if (!match || opts.dryRun) return { match, promoted: false }
     const { promoted } = await promoteShippedFix(db, attempt, match, repo)
     return { match, promoted }

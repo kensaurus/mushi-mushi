@@ -37,7 +37,7 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({
   funnelStepMemo: { claim: () => false, release: () => {} },
 }))
 
-import { findReleaseForClosedFix, promoteShippedFix, reconcileReleaseShips, shipScanMergedPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
+import { findReleaseForClosedFix, promoteShippedFix, reconcileReleaseShips, shipCheckClosedFix, shipScanMergedPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
 import { ShipGithub, toPullFacts } from '../../supabase/functions/_shared/release-ship-github.ts'
 
 const REPO = 'kensaurus/mushi-mushi'
@@ -149,6 +149,15 @@ function scripted(opts: { siblingMerged?: number; report?: Record<string, unknow
 
 describe('promoteShippedFix', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  // R11: the close check now ships named folds, and one owner report it reaches is already Verified.
+  it('never moves a Verified or Dismissed bug back to Fixed', async () => {
+    for (const status of ['verified', 'dismissed']) {
+      const { db, queries } = scripted({ report: { id: 'rep-1', status, reporter_token_hash: null, custom_metadata: {} } })
+      await promoteShippedFix(db as never, ATTEMPT, MATCH, REPO)
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(false)
+    }
+  })
 
   it('records the fix as SHIPPED in the release (its own closed PR stays closed, never merged), metered once', async () => {
     const { db, queries } = scripted()
@@ -350,6 +359,58 @@ describe('shipScanMergedPr', () => {
       expect(await shipScanMergedPr(db as never, gh(LINES), { repo: REPO, release: toPullFacts(closing)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(1)
       const { db: db2 } = scripted({ closed: [{ ...ATTEMPT, commit_sha: 'c'.repeat(40) }] })
       expect(await shipScanMergedPr(db2 as never, gh(LINES.slice(0, 3)), { repo: REPO, release: toPullFacts(closing)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(0)
+    })
+  })
+
+  // R11 (2026-12-07): glot #1354, hhtp #421 and yen-yen #683 merged first and their fix PRs closed
+  // 2 s to 8 min later. The merged-PR webhook ran before the fold was recorded, so it skipped them,
+  // and the close's own check read neither the recorded fold nor the "Mushi report:" line.
+  describe('the batch merged before the fix PR closed: the close check ships a named fold as confirmed', () => {
+    const RID = '21d9411e-0000-4000-8000-000000000001'
+    const fold = (n: number) => ({ folded_into: { pr_number: n, pr_url: `https://github.com/${REPO}/pull/${n}`, from_pr_number: 1348, at: '2026-12-04T07:04:10Z' } })
+    const closedFix = { ...ATTEMPT, id: 'fa-1348', report_id: RID, commit_sha: 'c'.repeat(40), pr_url: `https://github.com/${REPO}/pull/1348`, pr_number: 1348, created_at: '2026-12-03T09:00:00Z' }
+    const batch = (over: Record<string, unknown> = {}) =>
+      rawPull(1354, { merged_at: '2026-12-04T07:04:00Z', closed_at: '2026-12-04T07:04:00Z', title: 'release: batch (#1354)', body: 'Batch of reviewed fixes.', head: { ref: 'release/b', sha: 'b'.repeat(40) }, ...over })
+    const gh = (b: unknown) =>
+      new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === base) return json({ default_branch: 'master' })
+        if (u.pathname === `${base}/pulls`) return json([b])
+        if (u.pathname === `${base}/pulls/1348`) return json(rawPull(1348, { created_at: '2026-12-03T09:00:00Z', closed_at: '2026-12-04T07:04:08Z' }))
+        if (u.pathname === `${base}/pulls/1354/commits`) return json([{ sha: 'b'.repeat(40) }])
+        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+        if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 40)
+    const fakeDb = (meta: Record<string, unknown>) =>
+      createFakeDb((q: FakeQuery) => {
+        if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+        if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: closedFix.id } }
+        if (q.table === 'reports' && q.op === 'select' && q.columns === 'custom_metadata') return { data: { custom_metadata: meta } }
+        if (q.table === 'reports' && q.op === 'select') return { data: { id: RID, status: 'fixing', reporter_token_hash: null, custom_metadata: meta } }
+        if (q.table === 'reports' && q.op === 'update') return { data: { id: RID } }
+        return { data: null }
+      })
+    const check = (db: unknown, b: unknown) => shipCheckClosedFix(db as never, gh(b), closedFix as never, { now: new Date('2026-12-04T07:05:00Z') })
+
+    it('the report records the merged batch as its fold', async () => {
+      const { db, queries } = fakeDb(fold(1354))
+      expect(await check(db, batch())).toMatchObject({ promoted: true, match: { evidence: 'confirmed', release: { number: 1354 } } })
+      expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ merged_via_pr_number: 1354, shipped_as_is: false })
+    })
+
+    it('the batch body lists the report on a "Mushi report:" line', async () => {
+      const { db } = fakeDb({})
+      expect(await check(db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).toMatchObject({ promoted: true, match: { evidence: 'confirmed' } })
+    })
+
+    it('a fold into another PR, a batch that names nothing, or one merged before the fix opened ships nothing', async () => {
+      expect((await check(fakeDb(fold(1499)).db, batch())).match).toBeNull()
+      expect((await check(fakeDb({}).db, batch())).match).toBeNull()
+      expect((await check(fakeDb(fold(1354)).db, batch({ merged_at: '2026-12-03T08:00:00Z' }))).match).toBeNull()
+      expect((await check(fakeDb(fold(1354)).db, batch({ title: 'Revert "release: batch (#1354)"' }))).match).toBeNull()
     })
   })
 

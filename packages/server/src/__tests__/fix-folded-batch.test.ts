@@ -161,9 +161,17 @@ describe('a fix folded into a big batch', () => {
     expect(fold).toEqual({ number: 1350, url: `https://github.com/${REPO}/pull/1350` })
   })
 
-  it('a reworked fix is not matched automatically', async () => {
+  // Until R11 (2026-12-07) a reworked fix waited for a person here, while the merged-PR webhook
+  // shipped the same case as confirmed (SBC #1423, 2026-12-05): which rule applied hung on whether
+  // the batch merged before or after the fix PR closed. The batch lists the report, so it ships it.
+  it('a reworked fix the batch lists on a "Mushi report:" line ships as confirmed, not by content', async () => {
     const { gh } = github()
-    expect(await findReleaseForClosedFix(gh, REPO, { ...fixPull(1308), reportId: R_REWORKED }, NOW)).toBeNull()
+    expect(await findReleaseForClosedFix(gh, REPO, { ...fixPull(1308), reportId: R_REWORKED }, NOW)).toMatchObject({ evidence: 'confirmed', overlap: null, release: { number: 1339 } })
+  })
+
+  it('a reworked fix the batch does not name is not matched', async () => {
+    const { gh } = github()
+    expect(await findReleaseForClosedFix(gh, REPO, { ...fixPull(1308), reportId: null }, NOW)).toBeNull()
   })
 })
 
