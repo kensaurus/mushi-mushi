@@ -56,6 +56,7 @@ import { homeViewRedirect } from '../lib/pageHubs'
 import { usePageCopy } from '../lib/copy'
 import { IconDashboard } from '../components/icons'
 import type { PageFlowLink } from '../lib/pageLinks'
+import { HOME_RELOAD_TABLES, HOME_RELOAD_TIMING } from '../lib/homeRealtime'
 
 /** No "Related:" row on a new app's Home: To-do, Bugs and Fixes are in the sidebar (ADR 0069). */
 const NO_RELATED_LINKS: PageFlowLink[] = []
@@ -94,14 +95,11 @@ function HomeToday() {
   const copy = usePageCopy('/dashboard')
   const { user } = useAuth()
 
-  // A report or fix on this app changes Home. One /home read is several
-  // seconds of queries: only this app's rows that carry a status (reports, fix attempts, dispatch
-  // jobs), at most one reload per 5-15 s. Not fix_events: a busy pipeline appends one every few
-  // seconds and none of them changes what Home shows until its attempt's status moves (MB-089).
+  // A report, fix attempt or dispatch job of this app changes Home; not fix_events (lib/homeRealtime.ts).
   const { channelState } = useRealtimeReload(
-    ['reports', 'fix_attempts', 'fix_dispatch_jobs'],
+    [...HOME_RELOAD_TABLES],
     reload,
-    { debounceMs: 5000, maxWaitMs: 15_000, projectId: activeProjectId, enabled: !loading && !error && !!data },
+    { ...HOME_RELOAD_TIMING, projectId: activeProjectId, enabled: !loading && !error && !!data },
   )
 
   // The first merged fix is the proof the loop closed. Only while the

@@ -607,3 +607,21 @@ describe('GET /home: the 10 s memo', () => {
     expect(from.mock.calls.length).toBeGreaterThan(afterFirst)
   })
 })
+
+// MB-089 budget: one Home load on this seed costs 62 PostgREST reads (every db.from and rpc;
+// reports 20, fix_attempts 8, projects 5, byok_keys 4, ...). The pipeline read and the access RPC
+// are mocked here, so a live load costs more. A repeat inside the 10 s memo costs 1 (the access
+// check's project row). apps/admin/src/lib/realtimeBudget.test.ts multiplies reloads by this:
+// keep HOME_READS_PER_LOAD there equal to this pin. A section that adds reads must update both.
+describe('GET /home: reads per load (budget)', () => {
+  it('one load costs 62 reads on the seed; a repeat inside 10 s costs 1', async () => {
+    const { app, db } = setup()
+    const from = vi.spyOn(db, 'from')
+    const rpc = vi.spyOn(db, 'rpc')
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    const cold = from.mock.calls.length + rpc.mock.calls.length
+    expect(cold).toBe(62)
+    await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(from.mock.calls.length + rpc.mock.calls.length - cold).toBe(1)
+  })
+})
