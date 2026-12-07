@@ -9,7 +9,7 @@
  *   - the heartbeat PATCH is sent once per key per 30 s per worker, the
  *     sticky browser_seen_at PATCH only while the row has it unset, and the
  *     SDK observation only when the heartbeat write landed;
- *   - an allowed project-access answer is reused for 30 s; a refusal is not,
+ *   - an allowed project-access answer is reused for 30 s by API keys only; a refusal is not,
  *     and an account key's project limit is checked on every call;
  *   - a resolved GitHub token and a project's repo rows are reused for 60 s;
  *     "no token" is not kept;
@@ -80,6 +80,7 @@ let auth: typeof import('../../supabase/functions/_shared/auth.ts')
 let shared: typeof import('../../supabase/functions/api/shared.ts')
 let keyScope: typeof import('../../supabase/functions/_shared/key-project-scope.ts')
 let writeScope: typeof import('../../supabase/functions/_shared/request-write-scope.ts')
+let accessScope: typeof import('../../supabase/functions/_shared/request-access-scope.ts')
 let github: typeof import('../../supabase/functions/_shared/github.ts')
 let settings: typeof import('../../supabase/functions/_shared/integration-settings.ts')
 
@@ -89,6 +90,7 @@ beforeAll(async () => {
   shared = await import('../../supabase/functions/api/shared.ts')
   keyScope = await import('../../supabase/functions/_shared/key-project-scope.ts')
   writeScope = await import('../../supabase/functions/_shared/request-write-scope.ts')
+  accessScope = await import('../../supabase/functions/_shared/request-access-scope.ts')
   github = await import('../../supabase/functions/_shared/github.ts')
   settings = await import('../../supabase/functions/_shared/integration-settings.ts')
 })
@@ -213,7 +215,10 @@ describe('SDK heartbeat writes', () => {
   })
 })
 
-describe('project access cache', () => {
+describe('project access cache: API keys only (lead 2026-12-07)', () => {
+  /** The check as an API key's request runs it. */
+  const asKey = <T,>(fn: () => Promise<T>) => accessScope.runAsKeyRequest(fn)
+  const keyCheck = (db: unknown, user: string, project: string) => asKey(() => shared.userCanAccessProject(db as never, user, project))
   function accessDb(role: string | null): FakeDb {
     return makeFakeDb({
       projects: [{ id: P, owner_id: 'someone-else', organization_id: ORG }],
@@ -228,21 +233,21 @@ describe('project access cache', () => {
     const from = vi.spyOn(db, 'from')
     // Table reads plus the project_access_role RPC (one call per check since 2026-11-29).
     const calls = () => from.mock.calls.length + db.rpcCalls.length
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: true, role: 'member' })
     const reads = calls()
     expect(reads).toBe(1)
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: true, role: 'member' })
     expect(calls()).toBe(reads)
     vi.setSystemTime(Date.now() + 30_001)
     db.table('organization_members').splice(0)
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: false, role: null })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: false, role: null })
   })
 
   it('never keeps a refusal, so a new member gets in at once', async () => {
     const db = accessDb(null)
-    expect((await shared.userCanAccessProject(db as never, 'u1', P)).allowed).toBe(false)
+    expect((await keyCheck(db, 'u1', P)).allowed).toBe(false)
     db.table('organization_members').push({ organization_id: ORG, user_id: 'u1', role: 'admin' })
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'admin' })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: true, role: 'admin' })
   })
 
   it('a changing request reads afresh: a removed member is refused at once, and the kept answer is dropped', async () => {
@@ -252,15 +257,15 @@ describe('project access cache', () => {
       project_members: [],
     })
     // A read keeps the allowed answer.
-    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
     db.table('organization_members').splice(0)
     // Within 30 s a read may still be served from the kept answer...
-    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
     // ...but a write never is.
-    const write = await writeScope.runForRequestMethod('PATCH', () => shared.userCanAccessProject(db as never, 'u-removed', P))
+    const write = await asKey(() => writeScope.runForRequestMethod('PATCH', () => shared.userCanAccessProject(db as never, 'u-removed', P)))
     expect(write).toEqual({ allowed: false, role: null })
     // The fresh refusal dropped the kept answer, so reads on this worker follow it too.
-    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: false, role: null })
+    expect(await keyCheck(db, 'u-removed', P)).toEqual({ allowed: false, role: null })
   })
 
   it('a lowered role takes effect on the next write, for the several-apps check too', async () => {
@@ -270,10 +275,10 @@ describe('project access cache', () => {
       project_members: [],
     })
     const ctx = { get: () => undefined }
-    expect((await shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])).get(P)).toEqual({ allowed: true, role: 'admin' })
+    expect((await asKey(() => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))).get(P)).toEqual({ allowed: true, role: 'admin' })
     db.table('organization_members')[0]!.role = 'viewer'
-    expect((await shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])).get(P)).toEqual({ allowed: true, role: 'admin' })
-    const write = await writeScope.runForRequestMethod('POST', () => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))
+    expect((await asKey(() => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))).get(P)).toEqual({ allowed: true, role: 'admin' })
+    const write = await asKey(() => writeScope.runForRequestMethod('POST', () => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])))
     expect(write.get(P)).toEqual({ allowed: true, role: 'viewer' })
   })
 
@@ -284,11 +289,39 @@ describe('project access cache', () => {
 
   it("still applies an account key's project limit on a cached answer", async () => {
     const db = accessDb('owner')
-    expect((await shared.userCanAccessProject(db as never, 'u1', P)).allowed).toBe(true)
+    expect((await keyCheck(db, 'u1', P)).allowed).toBe(true)
     const limited = await keyScope.runWithKeyProjectScope('u1', ['other-project'], () =>
-      shared.userCanAccessProject(db as never, 'u1', P),
+      keyCheck(db, 'u1', P),
     )
     expect(limited).toEqual({ allowed: false, role: null })
+  })
+
+  it('a console session never uses it: a removed member or a lowered role counts on the next request', async () => {
+    const db = accessDb('admin')
+    const console = () => accessScope.runAsConsoleRead('u1', () => shared.userCanAccessProject(db as never, 'u1', P))
+    await keyCheck(db, 'u1', P)
+    db.table('organization_members')[0]!.role = 'viewer'
+    expect(await console()).toEqual({ allowed: true, role: 'viewer' })
+    db.table('organization_members').splice(0)
+    expect(await console()).toEqual({ allowed: false, role: null })
+  })
+
+  it('one console read shares one lookup, for one app asked often or several at once; it ends with the handler', async () => {
+    const db = accessDb('member')
+    const Q = P.replace('1', '2')
+    db.table('projects').push({ id: Q, owner_id: 'u1', organization_id: ORG })
+    let later: () => Promise<unknown> = async () => null
+    await accessScope.runAsConsoleRead('u1', async () => {
+      const ask = (id: string) => shared.userCanAccessProject(db as never, 'u1', id)
+      await Promise.all([ask(P), ask(Q), ask(P)])
+      await ask(P)
+      expect(db.rpcCalls).toHaveLength(1)
+      // A stream that goes on after the answer started: bound to this request, asked later.
+      const { AsyncResource } = await import('node:async_hooks')
+      later = AsyncResource.bind(() => ask(P)) as never
+    })
+    db.table('organization_members').splice(0)
+    expect(await later()).toEqual({ allowed: false, role: null })
   })
 })
 
@@ -368,11 +401,11 @@ describe('project access for several apps (worker heartbeat)', () => {
   it('answers every app in one call, as the per-app check would, and reuses allowed answers', async () => {
     const db = accessDb()
     const from = vi.spyOn(db, 'from')
-    const got = await shared.callerCanAccessProjects(reqCtx() as never, db as never, 'u1', [P, P2, P3, P])
+    const got = await accessScope.runAsKeyRequest(() => shared.callerCanAccessProjects(reqCtx() as never, db as never, 'u1', [P, P2, P3, P]))
     expect(got).toEqual(want)
     expect(db.rpcCalls.map((c) => c.fn)).toEqual(['project_access_roles'])
     expect(from).not.toHaveBeenCalled()
-    for (const id of [P, P2, P3]) expect(await shared.userCanAccessProject(db as never, 'u1', id)).toEqual(want.get(id))
+    for (const id of [P, P2, P3]) expect(await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u1', id))).toEqual(want.get(id))
     // P and P2 came from the cache; only the refused P3 was read again.
     expect(db.rpcCalls.map((c) => c.fn)).toEqual(['project_access_roles', 'project_access_role'])
   })

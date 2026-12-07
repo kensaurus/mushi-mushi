@@ -5,25 +5,25 @@
     "GET /v1/admin/projects": 25,
     "GET /v1/admin/projects?view=switcher": 12,
     "GET /v1/admin/setup": 14,
-    "GET /v1/admin/entitlements": 4,
+    "GET /v1/admin/entitlements": 5,
     "GET /v1/org": 1,
     "GET /v1/admin/privacy-status": 5,
-    "GET /v1/admin/repo/activity": 3,
+    "GET /v1/admin/repo/activity": 4,
     "GET /v1/admin/workspace/nav-meta": 34,
     "GET /v1/admin/billing": 19,
     "GET /v1/admin/billing?view=plan": 15
   },
   "pages": {
-    "GET /v1/admin/projects/:id/home": 41
+    "GET /v1/admin/projects/:id/home": 42
   },
   "navigation": {
-    "batch": 45,
+    "batch": 46,
     "navMeta": 34,
-    "activity": 3,
-    "shell": 82,
-    "withHome": 123,
-    "coldFirstScreen": 123,
-    "coldTotal": 123,
-    "secondWithin60s": 44
+    "activity": 4,
+    "shell": 84,
+    "withHome": 126,
+    "coldFirstScreen": 126,
+    "coldTotal": 126,
+    "secondWithin60s": 46
   }
 }

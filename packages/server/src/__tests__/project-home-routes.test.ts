@@ -630,7 +630,7 @@ describe('GET /home: the 10 s memo', () => {
   })
 })
 
-// MB-089 budget: one Home load on this seed costs 41 PostgREST reads (every db.from and rpc;
+// MB-089 budget: one Home load on this seed costs 42 PostgREST reads (every db.from and rpc;
 // 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
 // are mocked here, so a live load costs more. A repeat inside the 10 s memo costs 1 (the access
 // check's project row). The number lives in scripts/console-read-budget.json (HOME_READS);
@@ -723,14 +723,15 @@ describe('GET /home: one read where two said the same (MB-089)', () => {
 })
 
 describe('GET /home: reads per load (budget)', () => {
-  it('one load costs HOME_READS (41) reads on the seed; a repeat inside 10 s costs 1', async () => {
+  it('one load costs HOME_READS (42) reads on the seed, its access lookup included; a repeat inside 10 s costs 1', async () => {
     const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')
     const { app, db } = setup()
     const from = vi.spyOn(db, 'from')
     const rpc = vi.spyOn(db, 'rpc')
     await app.call('GET', '/v1/admin/projects/:id/home')
     const cold = from.mock.calls.length + rpc.mock.calls.length
-    expect(cold).toBe(HOME_READS)
+    // The access check is mocked in this file: one lookup on every console request (lead 2026-12-07).
+    expect(cold + 1).toBe(HOME_READS)
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(from.mock.calls.length + rpc.mock.calls.length - cold).toBe(1)
   })

@@ -126,7 +126,7 @@ const MAX_CACHE_ENTRIES = 64
 // entitlements 1.1k), and every console call slowed with the load (/admin/projects p90 0.8 s at
 // 800 calls an hour, 3.5-4.5 s at 15-21k). They still clear on any write and on reload().
 // 2026-12-07 (MB-089, lead): 30 s -> 60 s, with the sidebar counts: a second navigation within a
-// minute re-reads only its page and the activity feed (44 reads instead of 125).
+// minute re-reads only its page and the activity feed (46 reads instead of 126).
 const SHELL_READ_TTL_MS = 60_000
 const SHELL_READ_PATHS = new Set([
   '/v1/admin/setup',

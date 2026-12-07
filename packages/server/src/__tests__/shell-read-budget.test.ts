@@ -35,7 +35,9 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
     c.set('userId', state.userId)
     c.set('userEmail', 'owner@example.com')
-    await next()
+    // As jwtAuth runs a console read: access is read afresh, once per request.
+    const { runAsConsoleRead } = await import('../../supabase/functions/_shared/request-access-scope.ts')
+    await runAsConsoleRead(state.userId, next)
   }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, requireAuth: pass }
 })

@@ -20,6 +20,7 @@ import { NEW_BUCKET_STATUSES } from '../_shared/report-list-filters.ts';
 import { boundKeyTargetsOtherProject } from '../_shared/bound-key.ts';
 import { keyAllowsProject } from '../_shared/key-project-scope.ts';
 import { inWriteRequest } from '../_shared/request-write-scope.ts';
+import { mayUseKeptAccess, sharedAccess } from '../_shared/request-access-scope.ts';
 import { createTtlCache } from '../_shared/ttl-cache.ts';
 import {
   type ApiErrorCode,
@@ -313,11 +314,12 @@ export async function enumerateAccessibleProjectIds(
  * A failed read throws `ProjectAccessReadError` (app.onError answers 500)
  * rather than reading as "no access", so a DB outage is not a 403.
  *
- * An allowed answer is kept per worker for PROJECT_ACCESS_CACHE_MS (see
- * projectAccessCache). A refusal and a failed read are never kept. A request
- * that changes something (request-write-scope.ts) never uses a kept answer:
- * it reads afresh, so a removed member or a lowered role takes effect on
- * writes at once.
+ * A console session reads afresh on every request, so a removed member or a
+ * lowered role takes effect on the next one; a read request shares one lookup
+ * (_shared/request-access-scope.ts). Only an API key's read may use an allowed
+ * answer kept per worker for PROJECT_ACCESS_CACHE_MS (projectAccessCache);
+ * its changing requests read afresh (request-write-scope.ts). A refusal and a
+ * failed read are never kept.
  */
 export async function userCanAccessProject(
   db: ReturnType<typeof getServiceClient>,
@@ -327,14 +329,25 @@ export async function userCanAccessProject(
   // An account key limited to some projects reaches only those (ADR 0026).
   // Checked on every call, before the cache: the limit belongs to the request.
   if (!keyAllowsProject(userId, projectId)) return { allowed: false, role: null };
-  const cacheKey = `${userId}:${projectId}`;
-  const hit = inWriteRequest() ? undefined : projectAccessCache.get(cacheKey);
-  if (hit) return { ...hit.value };
-  const answer = await readProjectAccess(db, userId, projectId);
-  // A fresh refusal also drops a kept "allowed", so reads on this worker follow it too.
-  if (answer.allowed) projectAccessCache.set(cacheKey, { ...answer });
-  else projectAccessCache.delete(cacheKey);
+  const hit = keptAccess(userId, projectId);
+  if (hit) return hit;
+  const shared = sharedAccess<ProjectAccess>(userId, projectId, (ids) => readProjectAccessMany(db, userId, ids), { allowed: false, role: null });
+  const answer = { ...(await (shared ?? readProjectAccess(db, userId, projectId))) };
+  keepAccess(userId, projectId, answer);
   return answer;
+}
+
+/** An "allowed" answer kept on this worker, for an API key's read only. */
+function keptAccess(userId: string, projectId: string): ProjectAccess | null {
+  if (!mayUseKeptAccess() || inWriteRequest()) return null;
+  const hit = projectAccessCache.get(`${userId}:${projectId}`);
+  return hit ? { ...hit.value } : null;
+}
+
+/** Keep an API key's "allowed"; a fresh refusal, whoever asked, drops a kept one. */
+function keepAccess(userId: string, projectId: string, answer: ProjectAccess): void {
+  if (!answer.allowed) projectAccessCache.delete(`${userId}:${projectId}`);
+  else if (mayUseKeptAccess()) projectAccessCache.set(`${userId}:${projectId}`, { ...answer });
 }
 
 type ProjectAccess = { allowed: boolean; role: 'owner' | 'admin' | 'member' | 'viewer' | null };
@@ -346,11 +359,11 @@ type ProjectAccess = { allowed: boolean; role: 'owner' | 'admin' | 'member' | 'v
  * project_members) on every console and worker request: about 12.6k of each
  * a day on 2026-11-28; since 2026-11-29 a miss is one `project_access_role`
  * RPC. The TTL stays 30 s: an in-memory invalidation on revoke would reach
- * only the worker that handled it. Reads only: removing a member or lowering
- * a role reaches a worker that already answered "allowed" within 30 s for
- * reads (a worker lives at most 400 s); a changing request never uses a kept
- * answer (request-write-scope.ts). A refusal is not kept, so a new
- * member gets in at once.
+ * only the worker that handled it. API keys' reads only (lead 2026-12-07):
+ * removing a key's owner, or lowering their role, reaches a worker that already
+ * answered "allowed" within 30 s; a changing request never uses a kept answer
+ * (request-write-scope.ts), and a console session never does. A refusal is not
+ * kept, so a new member gets in at once.
  */
 const PROJECT_ACCESS_CACHE_MS = 30_000;
 const projectAccessCache = createTtlCache<ProjectAccess>(PROJECT_ACCESS_CACHE_MS, 2_000);
@@ -472,16 +485,20 @@ export async function callerCanAccessProjects(
       out.set(projectId, { allowed: false, role: null });
       continue;
     }
-    const hit = inWriteRequest() ? undefined : projectAccessCache.get(`${userId}:${projectId}`);
-    if (hit) out.set(projectId, { ...hit.value });
+    const hit = keptAccess(userId, projectId);
+    if (hit) out.set(projectId, hit);
     else misses.push(projectId);
   }
   if (misses.length === 0) return out;
-  const read = await readProjectAccessMany(db, userId, misses);
-  for (const [projectId, answer] of read) {
+  const none: ProjectAccess = { allowed: false, role: null };
+  const readMany = (ids: string[]) => readProjectAccessMany(db, userId, ids);
+  // Inside a console read every app asked for in this tick goes out as one lookup.
+  const shared = misses.map((id) => sharedAccess<ProjectAccess>(userId, id, readMany, none));
+  const read = shared[0] ? null : await readMany(misses);
+  for (const [i, projectId] of misses.entries()) {
+    const answer = { ...(read ? read.get(projectId) ?? none : (await shared[i]) ?? none) };
     out.set(projectId, answer);
-    if (answer.allowed) projectAccessCache.set(`${userId}:${projectId}`, { ...answer });
-    else projectAccessCache.delete(`${userId}:${projectId}`);
+    keepAccess(userId, projectId, answer);
   }
   return out;
 }
