@@ -377,7 +377,10 @@ export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepRe
   const now = (deps.now ?? (() => new Date()))()
   const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, staleDrift: 0, dbMemory: 'skipped' }
   // Database host memory, every run (the 2026-12-05 outage gave ~13 minutes of warning).
-  out.dbMemory = await checkDbMemory(now, deps.readMetrics ?? (() => readProjectMetrics()), deps.notify ?? notifyOperator).catch(() => 'skipped' as const)
+  // Each reading is logged once, so memory can be followed over days; `level` in that line is the memory level.
+  out.dbMemory = await checkDbMemory(now, deps.readMetrics ?? (() => readProjectMetrics()), deps.notify ?? notifyOperator, (s) =>
+    log.info('db.memory.sample', s),
+  ).catch(() => 'skipped' as const)
   // Missed alerts (ADR 0120), once an hour: stuck crons go to the operator, stale drift to the digest.
   if (now.getUTCMinutes() < 5 || deps.everyRun) {
     out.stuckCrons = await alertStuckCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)

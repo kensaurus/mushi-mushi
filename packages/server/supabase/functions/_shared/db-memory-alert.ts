@@ -79,7 +79,20 @@ export function dbMemoryLevel(m: DbMemory): DbMemoryLevel {
   return 'ok'
 }
 
-const mb = (b: number) => `${Math.round(b / 1048576)} MB`
+const toMb = (b: number) => Math.round(b / 1048576)
+const mb = (b: number) => `${toMb(b)} MB`
+
+/** One reading as the sweep logs it (msg db.memory.sample): numbers and the level, nothing else. */
+function dbMemorySample(m: DbMemory) {
+  return {
+    total_mb: toMb(m.totalBytes),
+    available_mb: toMb(m.availableBytes),
+    swap_total_mb: toMb(m.swapTotalBytes),
+    swap_used_mb: toMb(m.swapTotalBytes - m.swapFreeBytes),
+    backends: m.backends,
+    level: dbMemoryLevel(m),
+  }
+}
 
 /** The notice for a level, or null when memory is fine. */
 export function dbMemoryNotice(m: DbMemory, now: Date): NotifyArgs | null {
@@ -125,15 +138,20 @@ export async function readProjectMetrics(fetchImpl: typeof fetch = fetch): Promi
   }
 }
 
-/** One check: returns the level it found (or 'skipped' when there is no reading). */
+/**
+ * One check: returns the level it found (or 'skipped' when there is no reading). `onSample` gets
+ * every successful reading, before any notice goes out.
+ */
 export async function checkDbMemory(
   now: Date,
   readMetrics: () => Promise<string | null>,
   notify: (args: NotifyArgs) => Promise<number>,
+  onSample?: (sample: ReturnType<typeof dbMemorySample>) => void,
 ): Promise<DbMemoryLevel | 'skipped'> {
   const text = await readMetrics()
   const m = text ? parseDbMemory(text) : null
   if (!m) return 'skipped'
+  onSample?.(dbMemorySample(m))
   const notice = dbMemoryNotice(m, now)
   if (notice) await notify(notice)
   return dbMemoryLevel(m)

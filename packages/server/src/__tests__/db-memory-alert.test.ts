@@ -8,8 +8,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+const logged = vi.hoisted(() => [] as Array<[string, unknown]>)
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
-  const l = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => l }
+  const l = { info: (msg: string, meta?: unknown) => { logged.push([msg, meta]) }, warn: () => {}, error: () => {}, debug: () => {}, child: () => l }
   return { log: l }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => null }))
@@ -130,6 +131,26 @@ describe('the 5-minute ops sweep runs the check every time', () => {
     expect(out.dbMemory).toBe('urgent')
     expect(notified).toHaveLength(1)
     expect(notified[0]).toMatchObject({ kind: 'db.memory.urgent', level: 'urgent' })
+  })
+  it('logs one db.memory.sample line per successful reading, ok or not', async () => {
+    const run = async (text: string) => {
+      logged.length = 0
+      await runOpsSweep(db as never, { now: () => at, readMetrics: async () => text, notify: async () => 1 })
+      return logged.filter(([msg]) => msg === 'db.memory.sample')
+    }
+    expect(await run(metrics(40, 50, 32))).toEqual([
+      ['db.memory.sample', { total_mb: 1966, available_mb: 786, swap_total_mb: 1024, swap_used_mb: 512, backends: 32, level: 'ok' }],
+    ])
+    expect(await run(metrics(6, 100, 45))).toEqual([
+      ['db.memory.sample', { total_mb: 1966, available_mb: 118, swap_total_mb: 1024, swap_used_mb: 1024, backends: 45, level: 'urgent' }],
+    ])
+  })
+  it('logs no sample when the reading is skipped or fails', async () => {
+    logged.length = 0
+    await runOpsSweep(db as never, { now: () => at, readMetrics: async () => null })
+    await runOpsSweep(db as never, { now: () => at, readMetrics: async () => '<html>not found</html>' })
+    await runOpsSweep(db as never, { now: () => at, readMetrics: async () => { throw new Error('boom') } })
+    expect(logged.filter(([msg]) => msg === 'db.memory.sample')).toEqual([])
   })
   it('a failing reader never breaks the sweep', async () => {
     const out = await runOpsSweep(db as never, { now: () => at, readMetrics: async () => { throw new Error('boom') } })
