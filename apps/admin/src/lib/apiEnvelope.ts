@@ -127,6 +127,7 @@ export function coerceApiResult<T>(raw: unknown): ApiResult<T> {
           message: describeErrorDetail(e.message) ?? String(e.code ?? 'Request failed'),
           ...(requestId ? { requestId } : {}),
           ...(Array.isArray(e.issues) ? { issues: e.issues as unknown[] } : {}),
+          ...(e.startOver === true ? { startOver: true } : {}),
         },
       }
     }
