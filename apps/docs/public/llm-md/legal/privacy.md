@@ -147,7 +147,9 @@ Mushi Mushi is operated from **Japan**, and production data is stored in **Tokyo
   same way.
 - **Switzerland → Japan:** Switzerland does not list Japan as adequate, so these
   transfers rely on the EU **Standard Contractual Clauses** with the Swiss changes.
-- **Japan → US sub-processors:** each US sub-processor is bound by a contract (its
+- **Japan → US sub-processors:** except where the
+  [sub-processor page](/legal/subprocessors#exceptions) states an exception, each US
+  sub-processor is bound by a contract (its
   data-processing terms, with Standard Contractual Clauses) that protects the data
   as Japanese law and the EU-Japan rules require. Sentry and GitHub are also
   certified under the **EU-US Data Privacy Framework**, and Resend's certification
@@ -237,7 +239,8 @@ business operator under the APPI (個人情報の保護に関する法律).
   Section 2 (施行規則第16条第1号). We re-check this every year (施行規則第18条第1項),
   and on request we tell you how (施行規則第18条第3項). Firecrawl is not yet under
   such a contract, so it receives only public pages and error messages with
-  identifiers removed. The US has no comprehensive federal privacy law; see the
+  identifiers removed. We have not yet confirmed it for the account our AI agents
+  run on (section 5), so they do not open the content of your users' reports. The US has no comprehensive federal privacy law; see the
   Personal Information Protection Commission's country information.
 - **Retained personal data (保有個人データ):** you may request disclosure,
   correction, addition, deletion, suspension of use, or suspension of
