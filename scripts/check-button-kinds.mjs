@@ -21,10 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { elements, lineAt, listTsx, read } from './ia-guards-lib.mjs'
 
 /** Path prefixes under apps/admin/src/ whose buttons get their kinds with the Screens rewrite (R4). */
-export const HELD = [
-  'components/screens/',
-  'pages/ScreensPage.tsx',
-]
+export const HELD = []
 
 export const KNOWN = new Map([
   ['components/Layout.tsx', 6],
@@ -127,5 +124,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   // A note, not a failure: a branch that removes a button must not go red for it.
   for (const l of r.lower) console.log(`note: ${l}. Lower its line.`)
-  console.log(`✅ check-button-kinds: ${r.files} files; ${r.left} rows and inline links on the burndown, ${r.waiting} waiting for the Screens rewrite.`)
+  console.log(`✅ check-button-kinds: ${r.files} files; ${r.left} rows and inline links on the burndown, ${r.waiting} held for a page rewrite.`)
 }

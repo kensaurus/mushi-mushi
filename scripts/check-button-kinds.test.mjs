@@ -52,6 +52,11 @@ test('a file over its count fails, one under it is only a note, and held screens
   const loose = checkButtonKinds(ROOT, new Map([...KNOWN, [file, count + 1]]))
   assert.deepEqual(loose.violations, [])
   assert.ok(loose.lower.some((l) => l.includes(file)))
-  assert.ok(checkButtonKinds(ROOT).waiting > 0)
-  assert.ok(checkButtonKinds(ROOT, KNOWN, HELD.slice(0, 0)).violations.length > 0)
+  // Nothing is held since Screens got its kinds (r16). A held path still turns its failures into "waiting".
+  assert.equal(checkButtonKinds(ROOT).waiting, 0)
+  const unlisted = new Map([...KNOWN].filter(([f]) => f !== file))
+  assert.ok(checkButtonKinds(ROOT, unlisted, HELD).violations.some((v) => v.includes(file)))
+  const held = checkButtonKinds(ROOT, unlisted, [file])
+  assert.ok(held.waiting > 0)
+  assert.ok(!held.violations.some((v) => v.includes(file)))
 })

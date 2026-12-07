@@ -55,10 +55,10 @@ export function FindingWhyDrawer({
           />
         </label>
         <div className="flex flex-wrap items-center gap-2">
-          <Btn size="sm" onClick={onSave} loading={busy} disabled={busy} data-testid="finding-save-not-a-problem">
+          <Btn kind="save" size="sm" onClick={onSave} loading={busy} disabled={busy} data-testid="finding-save-not-a-problem">
             Save
           </Btn>
-          <Btn size="sm" variant="ghost" onClick={onClose}>
+          <Btn kind="quiet" size="sm" variant="ghost" onClick={onClose}>
             Cancel
           </Btn>
           <span className="text-xs text-fg-muted">The same problem on later checks stays marked and is not counted.</span>

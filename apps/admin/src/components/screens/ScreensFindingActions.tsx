@@ -195,13 +195,13 @@ export function ScreensFindingActions({
             </div>
           ) : (
             <>
-              <Btn size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
+              <Btn kind="triage" glyph="check" size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
                 Confirm
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
+              <Btn kind="triage" size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
+              <Btn kind="triage" glyph="flag" size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
                 Make it a bug
               </Btn>
             </>

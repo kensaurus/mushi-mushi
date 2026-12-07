@@ -272,7 +272,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
           <h2 className="truncate text-lg font-semibold text-fg">{screen.label}</h2>
           <p className="truncate font-mono text-2xs text-fg-muted">{screen.key}</p>
         </div>
-        <Btn variant="ghost" size="sm" onClick={onClose} aria-label="Close this screen" className="shrink-0">
+        <Btn kind="quiet" variant="ghost" size="sm" onClick={onClose} aria-label="Close this screen" className="shrink-0">
           Close
         </Btn>
       </div>

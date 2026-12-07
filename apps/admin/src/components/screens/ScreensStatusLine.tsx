@@ -126,7 +126,7 @@ export function ScreensStatusLine({
           <span className="font-medium" title={early.detail}>
             {early.line}
           </span>
-          <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onCheckAgain} data-testid="screens-stopped-early-again">
+          <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onCheckAgain} data-testid="screens-stopped-early-again">
             Check again
           </Btn>
         </p>
@@ -145,7 +145,7 @@ export function ScreensStatusLine({
     <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stale">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
-        <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
+        <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
           {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
         </Btn>
       </p>

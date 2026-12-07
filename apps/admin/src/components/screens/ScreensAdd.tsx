@@ -182,8 +182,8 @@ export function ScreensAdd({
           <p className="text-sm font-semibold text-fg">Drop your app's screenshots here</p>
           <p className="max-w-md text-xs text-fg-muted">A folder of PNGs from your phone, an emulator or a capture script. The same picture twice is kept once.</p>
           <div className="mt-1 flex flex-wrap justify-center gap-2">
-            <Btn data-pick-folder variant="ghost" onClick={() => folderInput.current?.click()} loading={reading}>Choose a folder</Btn>
-            <Btn variant="ghost" onClick={() => fileInput.current?.click()}>Choose files</Btn>
+            <Btn kind="bring" data-pick-folder variant="ghost" onClick={() => folderInput.current?.click()} loading={reading}>Choose a folder</Btn>
+            <Btn kind="bring" variant="ghost" onClick={() => fileInput.current?.click()}>Choose files</Btn>
           </div>
           <input ref={folderInput} type="file" className="hidden" multiple {...{ webkitdirectory: '' }} onChange={(e) => void take([...(e.target.files ?? [])])} />
           <input ref={fileInput} type="file" className="hidden" multiple accept="image/png,application/json" onChange={(e) => void take([...(e.target.files ?? [])])} />
@@ -246,10 +246,10 @@ export function ScreensAdd({
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <Btn variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
+            <Btn kind="run" variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
               Review {count} {count === 1 ? 'screen' : 'screens'} with Claude
             </Btn>
-            <Btn variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setError(null); forgetAttempt() }} disabled={busy}>Start over</Btn>
+            <Btn kind="quiet" variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setError(null); forgetAttempt() }} disabled={busy}>Start over</Btn>
             <span className="text-2xs text-fg-muted">Costs at most ${(count * PER_SCREEN_USD + GROUP_USD).toFixed(2)} from your AI budget.</span>
           </div>
         </div>

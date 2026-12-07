@@ -81,7 +81,7 @@ export function ScreensScoreAnyway({
     <div className={line ? 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3' : 'flex flex-col items-start gap-1'} role="status" data-testid="screens-score-anyway">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         {line || working ? <span className="font-medium">{working ?? looksLikeHomeLine(keys.length)}</span> : null}
-        <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy}>
+        <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy}>
           {busy ? 'Scoring…' : scoreAnywayLabel(keys.length)}
         </Btn>
       </p>
@@ -107,7 +107,7 @@ export function ScreensScoreTheRest({
     <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-budget-left">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{working ?? budgetLeftLine(left, covered)}</span>
-        <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
+        <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}
         </Btn>
       </p>

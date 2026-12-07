@@ -21,7 +21,7 @@ export function ScreensDownload({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="screens-download">
-      <Btn size="sm" variant="ghost" onClick={onDownload} disabled={disabled || busy != null}>
+      <Btn kind="bring" glyph="download" size="sm" variant="ghost" onClick={onDownload} disabled={disabled || busy != null}>
         {busy ? `Zipping ${busy}` : 'Download'}
       </Btn>
       <p className="text-xs text-fg-muted">{label}</p>

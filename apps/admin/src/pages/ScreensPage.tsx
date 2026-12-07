@@ -292,7 +292,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     const setupOpen = view === 'add' || !setupDismissed
     return (
       <div className={PAGE_CONTENT_STACK}>
-        {header(setupOpen ? null : <Btn size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>)}
+        {header(setupOpen ? null : <Btn kind="open" size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>)}
         {run ? tabs : null}
         {failedLine}
         {!run || run.saved === 0 ? (
@@ -398,7 +398,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       <p className="flex flex-wrap items-center gap-x-2 text-sm text-fg" role="status" data-testid="screens-check-ready">
         <span className="inline-block h-1.5 w-1.5 rounded-full bg-ok" aria-hidden />
         <span className="font-medium">New check ready:</span>
-        <Btn size="sm" variant="primary" onClick={() => { openCheck(readyRun); setReadyRun(null); q.reload() }} data-testid="screens-check-ready-open">
+        <Btn kind="open" size="sm" variant="primary" onClick={() => { openCheck(readyRun); setReadyRun(null); q.reload() }} data-testid="screens-check-ready-open">
           Open
         </Btn>
       </p>
@@ -425,7 +425,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onDownload={() => void zip()}
           />
           {/* One dark button: the status line's action leads instead. */}
-          <Btn size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
+          <Btn kind="open" size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
         </>,
       )}
       {tabs}
@@ -479,7 +479,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="screens-newer-partial">
                 A newer check from {screensDate(newerPartial.started_at, { time: true })} took only {newerPartial.saved ?? 0}{' '}
                 {newerPartial.saved === 1 ? 'screen' : 'screens'}, so it is listed as partial and this fuller check stays the headline.
-                <Btn size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
                   Open it
                 </Btn>
               </p>
@@ -618,7 +618,7 @@ function PastChecks({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
+        <Btn kind="open" size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
           Compare
         </Btn>
         <span className="text-sm text-fg-secondary">{pair.length === 2 ? 'Compare the two ticked checks, screen by screen.' : `Tick two checks to compare (${pair.length} of 2 ticked).`}</span>
@@ -666,7 +666,7 @@ function PastChecks({
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
               ) : (
-                <Btn variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)}>
+                <Btn kind="open" variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)}>
                   Open
                 </Btn>
               )}

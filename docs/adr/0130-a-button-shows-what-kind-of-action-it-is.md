@@ -68,7 +68,7 @@ changes a customer's code, one can cost money and two change nothing.
 ## Consequences
 
 - A button that had no icon is about 22 px wider.
-- The Screens page keeps the old look until its rewrite sets kinds (`HELD` in the check).
+- The Screens page kept the old look until its rewrite (R4, #1421) landed; its buttons got their kinds right after, in the same release (r16). `HELD` in the check stays, empty, for the next rewrite.
 - In the dark theme brand amber and Triage orange are 0.07 apart, as before. The icon separates them.
 
 ## Rejected
