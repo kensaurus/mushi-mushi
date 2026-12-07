@@ -45,7 +45,10 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     columns: ['unsandboxed_decision', 'unsandboxed_reason', 'unsandboxed_decided_by', 'unsandboxed_decided_at'],
   },
   fix_reviews: { migration: '20261207150200_fix_reviews_members', columns: ['members'] },
-  project_api_keys: { migration: '20261208120000_project_api_keys_revoked_seen_at', columns: ['revoked_seen_at'] },
+  project_api_keys: {
+    migration: '20261208120000_project_api_keys_revoked_seen_at, 20261212600300_team_removal_takes_access',
+    columns: ['revoked_seen_at', 'created_by'],
+  },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: { migration: '20261209300100_local_model_shadow and 20261212400000_cursor_accounts_take_turns', columns: ['ai_task_policies', 'cursor_turn_key_ids'] },
 }

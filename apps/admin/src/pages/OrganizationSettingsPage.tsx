@@ -1341,7 +1341,7 @@ export function OrganizationSettingsPage() {
             title={`Leave ${data?.organization?.name ?? 'this team'}?`}
             body="You lose access to every project in this team within a minute. An owner or admin can invite you back."
             details={activeOrgId ? (
-              <AccessChangeList orgId={activeOrgId} userId={pendingRemove.user_id} change="remove" selfLeaving ticked={[]} onTickedChange={() => {}} />
+              <AccessChangeList orgId={activeOrgId} userId={pendingRemove.user_id} change="remove" selfLeaving />
             ) : undefined}
             confirmLabel="Leave team"
             cancelLabel="Stay"
