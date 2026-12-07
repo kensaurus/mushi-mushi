@@ -2,15 +2,27 @@
  * FILE: apps/admin/src/lib/consoleDialogLauncher.ts
  * PURPOSE: Hide the console bug launcher while a modal dialog is actually open.
  *
- * `aria-modal="true"` stays on a dialog that has closed without unmounting.
- * A hidden element, or one inside a hidden ancestor, is not an open dialog.
- * A native dialog is open only while its `open` attribute is set. The widget
- * panel lives in its shadow root, so opening the report never counts.
+ * OVERVIEW:
+ * - Finds visible ARIA and native modal dialogs in the document.
+ * - Mirrors modal state to an `<html>` marker used by the SDK widget.
+ * - Hides and restores the launcher as dialogs mount, mutate, or transition.
  *
- * USAGE: `initMushiSelf` passes `CONSOLE_MODAL_SELECTOR` as `hideOnSelector`
- * and calls `watchConsoleModals` once the SDK exists. The selector matches
- * `<html>` only while `consoleModalOpen()` is true, so a later widget render
- * uses the same open check as the watcher.
+ * DEPENDENCIES:
+ * - Browser DOM APIs, `MutationObserver`, and computed styles.
+ * - The Mushi web SDK supplies the launcher `hide()` and `show()` methods.
+ *
+ * USAGE:
+ * - `initMushiSelf` passes `CONSOLE_MODAL_SELECTOR` as `hideOnSelector`.
+ * - It calls `watchConsoleModals()` once the self-reporting SDK is ready.
+ *
+ * TECHNICAL DETAILS:
+ * - Hidden elements and elements inside hidden ancestors are not open dialogs.
+ * - Native dialogs count only while their `open` attribute is set.
+ * - Visibility transition completion is observed because it has no DOM mutation.
+ *
+ * NOTES:
+ * - The widget panel lives in a shadow root and never matches dialog candidates.
+ * - A later watch replaces and disconnects the previous global watch.
  */
 
 /** Present on `<html>` only while a console modal is actually open. */
@@ -29,7 +41,12 @@ function isShown(el: Element): boolean {
   for (let node: Element | null = el; node; node = node.parentElement) {
     if (!(node instanceof HTMLElement)) continue
     const style = getComputedStyle(node)
-    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse'
+    )
+      return false
   }
   return true
 }
@@ -60,7 +77,11 @@ export function watchConsoleModals(launcher: Launcher): void {
   const prev = win[WATCH_KEY]
   if (typeof prev === 'function') prev()
 
-  if (typeof document === 'undefined' || !document.body || typeof MutationObserver === 'undefined') {
+  if (
+    typeof document === 'undefined' ||
+    !document.body ||
+    typeof MutationObserver === 'undefined'
+  ) {
     delete win[WATCH_KEY]
     return
   }
@@ -83,8 +104,16 @@ export function watchConsoleModals(launcher: Launcher): void {
     attributes: true,
     attributeFilter: ['aria-modal', 'aria-hidden', 'hidden', 'open', 'style', 'class'],
   })
+  const onTransitionEnd = (event: TransitionEvent) => {
+    if (event.propertyName !== 'visibility' || !(event.target instanceof Element)) return
+    const target = event.target
+    if (!target.matches(CANDIDATES) && !target.querySelector(CANDIDATES)) return
+    apply()
+  }
+  document.body.addEventListener('transitionend', onTransitionEnd)
   const stop = () => {
     observer.disconnect()
+    document.body.removeEventListener('transitionend', onTransitionEnd)
     if (win[WATCH_KEY] === stop) delete win[WATCH_KEY]
   }
   win[WATCH_KEY] = stop

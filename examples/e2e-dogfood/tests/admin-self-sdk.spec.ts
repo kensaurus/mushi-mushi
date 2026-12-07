@@ -1,44 +1,72 @@
 /**
- * Admin console dogfoods @mushi-mushi/web via mushi-self.ts.
- * The bug launcher sits on the page you are on. Opening it records that
- * page's full URL and a screenshot of it. A modal hides the launcher until
- * the dialog is actually closed, even if the node stays mounted.
+ * FILE: examples/e2e-dogfood/tests/admin-self-sdk.spec.ts
+ * PURPOSE: Verify the live admin console's page-level self-reporting widget.
+ *
+ * OVERVIEW:
+ * - Checks the Help and support link independently of SDK configuration.
+ * - Requires the bug launcher to be visible and interactable on Projects.
+ * - Verifies mounted modal transitions hide and restore the launcher.
+ * - Confirms report context contains the Projects URL and visual marker.
+ *
+ * DEPENDENCIES:
+ * - Playwright drives the configured admin console in Chromium.
+ * - Admin helpers seed a signed-in console session.
+ * - The console's `mushi-self.ts` integration mounts the web SDK widget.
+ *
+ * USAGE:
+ * - Runs in the e2e-dogfood Playwright suite against `MUSHI_ADMIN_URL`.
+ * - The self-reporting test intentionally fails when the widget is absent.
+ *
+ * TECHNICAL DETAILS:
+ * - Playwright locators pierce the widget's open shadow root.
+ * - A unique magenta page marker is detected in the captured image pixels.
+ * - Report ingest is intercepted after capture to avoid writing test data.
+ *
+ * NOTES:
+ * - Launcher clicks are actionability-checked and never forced.
+ * - The Help link remains covered when self-reporting is not configured.
  */
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { ADMIN_URL, mushiSelfConfigured, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
+import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish.helpers'
 
 const PAGE_PATH = '/projects?tab=list'
+const CAPTURE_MARKER_ID = 'projects-capture-marker'
 
-function widgetHost(page: Page) {
-  return page.evaluate(() => {
-    const host = document.querySelector('#mushi-mushi-widget') as HTMLElement & { shadowRoot?: ShadowRoot }
-    return !!host
-  })
+function widgetPart(page: Page, selector: string) {
+  return page.locator('#mushi-mushi-widget').locator(selector)
 }
 
-async function shadowHas(page: Page, selector: string): Promise<boolean> {
-  return page.evaluate((sel) => {
-    const host = document.querySelector('#mushi-mushi-widget') as HTMLElement & { shadowRoot?: ShadowRoot }
-    return !!host?.shadowRoot?.querySelector(sel)
-  }, selector)
-}
-
-async function shadowClick(page: Page, selector: string): Promise<void> {
-  await page.evaluate((sel) => {
-    const host = document.querySelector('#mushi-mushi-widget') as HTMLElement & { shadowRoot?: ShadowRoot }
-    const el = host?.shadowRoot?.querySelector(sel) as HTMLElement | null
-    el?.click()
-  }, selector)
+async function screenshotContainsMarker(page: Page, dataUrl: string): Promise<boolean> {
+  return page.evaluate(
+    async ({ imageUrl }) => {
+      const image = new Image()
+      image.src = imageUrl
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) return false
+      context.drawImage(image, 0, 0)
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+      let markerPixels = 0
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] > 240 && pixels[index + 1] < 20 && pixels[index + 2] > 240) {
+          markerPixels += 1
+          if (markerPixels >= 100) return true
+        }
+      }
+      return false
+    },
+    { imageUrl: dataUrl },
+  )
 }
 
 test.describe('Admin self-dogfood SDK', () => {
-  test('the bug launcher is on the page, hides for an open dialog, and the report keeps that page @mushi-guard', async ({ page }, testInfo) => {
+  test('the Help and support link opens the feedback page', async ({ page }, testInfo) => {
     const reason = shouldSkipAdminUi()
     if (reason) testInfo.skip(true, reason)
-    if (!mushiSelfConfigured()) {
-      testInfo.skip(true, 'VITE_MUSHI_SELF_PROJECT_ID and VITE_MUSHI_SELF_API_KEY are not set')
-    }
 
     await seedConsoleSession(page)
     await page.goto(`${ADMIN_URL}${PAGE_PATH}`, { waitUntil: 'domcontentloaded' })
@@ -46,12 +74,28 @@ test.describe('Admin self-dogfood SDK', () => {
     const beta = page.getByRole('link', { name: 'Beta: send feedback' })
     await expect(beta).toBeVisible({ timeout: 20_000 })
     await expect(beta).toHaveAttribute('href', '/feedback')
+  })
 
-    await expect.poll(() => widgetHost(page), { timeout: 20_000 }).toBe(true)
-    await expect.poll(() => shadowHas(page, '.mushi-trigger')).toBe(true)
-    expect(await shadowHas(page, '.mushi-banner')).toBe(false)
+  test('the bug launcher is on the page, hides for an open dialog, and the report keeps that page @mushi-guard', async ({
+    page,
+  }, testInfo) => {
+    const reason = shouldSkipAdminUi()
+    if (reason) testInfo.skip(true, reason)
+
+    await seedConsoleSession(page)
+    await page.goto(`${ADMIN_URL}${PAGE_PATH}`, { waitUntil: 'domcontentloaded' })
+
+    const launcher = widgetPart(page, '.mushi-trigger')
+    await expect(launcher).toBeVisible({ timeout: 20_000 })
+    await expect(widgetPart(page, '.mushi-banner')).toHaveCount(0)
 
     await page.evaluate(() => {
+      const style = document.createElement('style')
+      style.id = 'mushi-guard-transition-style'
+      style.textContent =
+        '#mushi-guard-dialog { visibility: visible; transition: visibility 100ms linear; } ' +
+        '#mushi-guard-dialog.closing { visibility: hidden; }'
+      document.head.appendChild(style)
       const dialog = document.createElement('div')
       dialog.setAttribute('role', 'dialog')
       dialog.setAttribute('aria-modal', 'true')
@@ -59,15 +103,35 @@ test.describe('Admin self-dogfood SDK', () => {
       dialog.textContent = 'Open dialog'
       document.body.appendChild(dialog)
     })
-    await expect.poll(() => shadowHas(page, '.mushi-trigger')).toBe(false)
+    await expect(launcher).toBeHidden()
 
-    // Closed without unmounting, and aria-modal stays. The button comes back.
+    // The visibility transition finishes after the class mutation. The dialog
+    // remains mounted with aria-modal set, and the launcher comes back.
     await page.evaluate(() => {
       const dialog = document.getElementById('mushi-guard-dialog')
-      if (dialog) dialog.hidden = true
+      dialog?.classList.add('closing')
     })
-    await expect.poll(() => shadowHas(page, '.mushi-trigger')).toBe(true)
-    await page.evaluate(() => document.getElementById('mushi-guard-dialog')?.remove())
+    await expect(launcher).toBeVisible()
+    await expect(page.locator('#mushi-guard-dialog')).toHaveCount(1)
+    await page.evaluate((markerId) => {
+      document.getElementById('mushi-guard-dialog')?.remove()
+      document.getElementById('mushi-guard-transition-style')?.remove()
+      const marker = document.createElement('div')
+      marker.id = markerId
+      marker.textContent = 'Projects capture marker'
+      Object.assign(marker.style, {
+        position: 'fixed',
+        top: '80px',
+        left: '24px',
+        width: '48px',
+        height: '48px',
+        background: 'rgb(255, 0, 255)',
+        color: 'rgb(255, 0, 255)',
+        zIndex: '2147483000',
+      })
+      document.body.appendChild(marker)
+    }, CAPTURE_MARKER_ID)
+    await expect(page.locator(`#${CAPTURE_MARKER_ID}`)).toBeVisible()
 
     const pageUrl = page.url()
     expect(pageUrl).toContain(PAGE_PATH)
@@ -85,22 +149,21 @@ test.describe('Admin self-dogfood SDK', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ ok: true, data: { reportId: '00000000-0000-4000-8000-0000000000aa' } }),
+        body: JSON.stringify({
+          ok: true,
+          data: { reportId: '00000000-0000-4000-8000-0000000000aa' },
+        }),
       })
     })
 
-    await shadowClick(page, '.mushi-trigger')
-    await expect.poll(() => shadowHas(page, '.mushi-panel.open')).toBe(true)
-    await page.evaluate((text) => {
-      const host = document.querySelector('#mushi-mushi-widget') as HTMLElement & { shadowRoot?: ShadowRoot }
-      const field = host.shadowRoot?.querySelector('[data-role="description"]') as HTMLTextAreaElement | null
-      if (!field) return
-      field.value = text
-      field.dispatchEvent(new Event('input', { bubbles: true }))
-    }, 'The projects list is showing the wrong page.')
-    await shadowClick(page, '[data-action="submit"]')
-    await expect.poll(() => shadowHas(page, '[data-role="screenshot-review"]')).toBe(true)
-    await shadowClick(page, '[data-action="submit"]')
+    await launcher.click()
+    await expect(widgetPart(page, '.mushi-panel.open')).toBeVisible()
+    await widgetPart(page, '[data-role="description"]').fill(
+      'The projects list is showing the wrong page.',
+    )
+    await widgetPart(page, '[data-action="submit"]').click()
+    await expect(widgetPart(page, '[data-role="screenshot-review"]')).toBeVisible()
+    await widgetPart(page, '[data-action="submit"]').click()
 
     const request = await posted
     const report = request.postDataJSON() as {
@@ -112,6 +175,7 @@ test.describe('Admin self-dogfood SDK', () => {
     expect(report.environment?.route).toBe('/projects')
     expect(report.screenshotDataUrl).toMatch(/^data:image\//)
     expect((report.screenshotDataUrl ?? '').length).toBeGreaterThan(1000)
+    expect(await screenshotContainsMarker(page, report.screenshotDataUrl ?? '')).toBe(true)
     expect(page.url()).toBe(pageUrl)
   })
 })
