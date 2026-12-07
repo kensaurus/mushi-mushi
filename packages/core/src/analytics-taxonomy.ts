@@ -70,9 +70,7 @@ export const MUSHI_EVENTS = {
   upgrade_clicked: { surface: 'console', required: ['plan'] },
   test_report_sent: { surface: 'console', required: ['project_id'] },
   diagnosis_viewed: { surface: 'console', required: ['report_id', 'project_id', 'surface'] },
-  // ADR 0128: the starting point a person picked. goal is one of web, pr_check, mobile, agent,
-  // self_host, explore; from is first_run, home or settings; suggested says the prefill was kept.
-  starting_point_chosen: { surface: 'console', required: ['goal', 'from', 'suggested'] },
+  // starting_point_chosen lives in console-events.ts: console-only, kept out of the SDK entry.
   // ── Server-emitted (edge functions) ──────────────────────────────────────
   project_created: { surface: 'server', required: ['project_id'] },
   key_minted: { surface: 'server', required: ['project_id'] },

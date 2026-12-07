@@ -6,7 +6,10 @@
  *          every other docs page.
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { HABIT_EVENTS, MUSHI_EVENTS, isValidEventName } from './analytics-taxonomy';
+import { CONSOLE_EVENTS } from './console-events';
+import * as SDK from './index';
 
 describe('page-view events', () => {
   it('page_view is a taxonomy event for every surface that auto-tracks pages', () => {
@@ -53,7 +56,16 @@ describe('starting point (ADR 0128)', () => {
   // The console emits it from the first-run question and from Change; Growth's change rate reads it.
   it('starting_point_chosen is a console event that requires goal, from and suggested', () => {
     expect(isValidEventName('starting_point_chosen')).toBe(true);
-    expect(MUSHI_EVENTS.starting_point_chosen.surface).toBe('console');
-    expect(MUSHI_EVENTS.starting_point_chosen.required).toEqual(['goal', 'from', 'suggested']);
+    expect(CONSOLE_EVENTS.starting_point_chosen.surface).toBe('console');
+    expect(CONSOLE_EVENTS.starting_point_chosen.required).toEqual(['goal', 'from', 'suggested']);
+  });
+
+  // Console-only events stay out of the SDK entry: apps that install the SDK don't carry them.
+  it('is not in the SDK entry: not in MUSHI_EVENTS, and index.ts never loads console-events', () => {
+    expect(Object.prototype.hasOwnProperty.call(MUSHI_EVENTS, 'starting_point_chosen')).toBe(false);
+    const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+    expect(index).not.toMatch(/console-events/);
+    expect(Object.keys(SDK)).not.toContain('CONSOLE_EVENTS');
+    expect(Object.keys(SDK.MUSHI_EVENTS)).not.toContain('starting_point_chosen');
   });
 });
