@@ -10,16 +10,17 @@
     "GET /v1/admin/privacy-status": 5,
     "GET /v1/admin/repo/activity": 3,
     "GET /v1/admin/workspace/nav-meta": 34,
-    "GET /v1/admin/billing": 19
+    "GET /v1/admin/billing": 19,
+    "GET /v1/admin/billing?view=plan": 15
   },
   "pages": {
     "GET /v1/admin/projects/:id/home": 43
   },
   "navigation": {
-    "batch": 51,
+    "batch": 47,
     "navMeta": 34,
     "activity": 3,
-    "shell": 88,
-    "withHome": 131
+    "shell": 84,
+    "withHome": 127
   }
 }

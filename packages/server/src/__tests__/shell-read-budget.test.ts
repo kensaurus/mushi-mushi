@@ -157,7 +157,8 @@ const PARTS: Array<{ name: keyof typeof SHELL_READS; path: string; headers: Reco
   { name: 'setup', path: '/v1/admin/setup', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
   { name: 'entitlements', path: '/v1/admin/entitlements', headers: HEADERS },
   { name: 'privacy', path: `/v1/admin/privacy-status?project_id=${P1}`, headers: HEADERS },
-  { name: 'billing', path: '/v1/admin/billing', headers: HEADERS },
+  // The plan badge's view (useActivePlan); the Billing page reads the full answer.
+  { name: 'billing', path: '/v1/admin/billing?view=plan', headers: HEADERS },
 ]
 const shellUrl = (paths: string[]) => `/v1/admin/workspace/shell?${new URLSearchParams(paths.map((p) => ['get', p]))}`
 const SHELL_URL = shellUrl(PARTS.map((p) => p.path))
@@ -213,6 +214,25 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     expect(counts(lean.text)).toEqual(counts(full.text))
     expect(full.coalesced - lean.coalesced).toBeGreaterThanOrEqual(13)
   })
+})
+
+describe('the plan badge reads only the plan (MB-089)', () => {
+  /** What useActivePlan reads off each app (PlanBadge, the sidebar plan pill). */
+  const SHOWN = ['project_id', 'tier', 'usage', 'limit_reports', 'usage_pct', 'over_quota', 'limit_diagnoses', 'diagnoses_used', 'diagnoses_usage_pct', 'billing_mode']
+  const rowsOf = (text: string) => (JSON.parse(text) as { data: { projects: Array<Record<string, unknown>> } }).data.projects
+  const shown = (rows: Array<Record<string, unknown>>) =>
+    rows.map((r) => ({ ...Object.fromEntries(SHOWN.map((k) => [k, r[k]])), status: (r.subscription as { status?: string } | null)?.status ?? null, cancel: (r.subscription as { cancel_at_period_end?: boolean } | null)?.cancel_at_period_end ?? null }))
+
+  for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    it(`${role}: the plan view has the same plan, usage and quota as the full billing answer, for fewer reads`, async () => {
+      ;(db.tables.organization_members as Array<{ role: string }>)[0].role = role
+      const full = await warmReadsFor('/v1/admin/billing')
+      const slim = await warmReadsFor('/v1/admin/billing?view=plan')
+      expect([full.status, slim.status]).toEqual([200, 200])
+      expect(shown(rowsOf(slim.text))).toEqual(shown(rowsOf(full.text)))
+      expect(slim.raw).toBeLessThanOrEqual(full.raw - 4)
+    })
+  }
 })
 
 describe('the app switcher reads only what the shell shows (MB-089)', () => {
