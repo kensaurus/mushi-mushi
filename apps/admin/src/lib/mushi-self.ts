@@ -28,7 +28,7 @@
  */
 
 import type { MushiConfig, MushiSDKInstance } from '@mushi-mushi/core'
-import { CONSOLE_MODAL_SELECTOR, watchConsoleModals } from './consoleDialogLauncher'
+import { CONSOLE_MODAL_SELECTOR, LAUNCHER_CLEAR_SELECTORS, watchConsoleModals } from './consoleDialogLauncher'
 import { RESOLVED_API_URL } from './env'
 import { Sentry } from './sentry'
 import { SUPPORT_EMAIL } from './supportContact'
@@ -105,6 +105,8 @@ export async function initMushiSelf(options?: {
           trigger: 'auto',
           // Set on <html> only while a modal is actually open (see the watch).
           hideOnSelector: CONSOLE_MODAL_SELECTOR,
+          // Never over a toast's buttons or the settings Save bar.
+          avoidSelectors: LAUNCHER_CLEAR_SELECTORS,
           smartHide: false,
           zIndex: 99999,
           betaMode: {

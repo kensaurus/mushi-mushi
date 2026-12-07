@@ -1,27 +1,12 @@
 /**
- * FILE: examples/e2e-dogfood/tests/admin-polish.helpers.ts
- * PURPOSE: Provide authenticated admin-console setup and request helpers.
+ * Shared helpers for the console specs.
  *
- * OVERVIEW:
- * - Signs the QA account in through Supabase REST and seeds localStorage.
- * - Supplies CORS and preflight helpers for intercepted admin API requests.
- * - Reports missing authentication settings as one Playwright skip reason.
- *
- * DEPENDENCIES:
- * - Playwright request, page, and route APIs.
- * - `live-guard.ts` rate-limits live authentication requests.
- *
- * USAGE:
- * - Console specs call `seedConsoleSession()` before their first navigation.
- * - `loginToAdmin()` also navigates and waits for the main navigation.
- *
- * TECHNICAL DETAILS:
- * - A session is cached for ten minutes to avoid authentication rate limits.
- * - The active project is written before the application boots.
- *
- * NOTES:
- * - No spec types a password into the page, keeping it out of artifacts.
- * - Widget presence is asserted by its dedicated spec, not inferred here.
+ * Sign-in: `loginToAdmin()` / `seedConsoleSession()` sign the QA account in
+ * over Supabase's REST token endpoint and put the session in localStorage
+ * before the app boots, the same storage the console's own sign-in writes.
+ * No spec types the password into the page: a failure snapshot of the
+ * login form would otherwise carry the password into test artifacts.
+ * The login form itself is covered by `admin-oauth-signin.spec.ts`.
  *
  * Required env:
  *   - MUSHI_ADMIN_URL                        (default http://localhost:6464)
@@ -64,13 +49,14 @@ export async function handlePreflight(route: Route): Promise<boolean> {
   }
   return false
 }
-const ADMIN_EMAIL = process.env.MUSHI_ADMIN_EMAIL ?? process.env.TEST_USER_EMAIL ?? ''
-const ADMIN_PASSWORD = process.env.MUSHI_ADMIN_PASSWORD ?? process.env.TEST_USER_PASSWORD ?? ''
+const ADMIN_EMAIL =
+  process.env.MUSHI_ADMIN_EMAIL ?? process.env.TEST_USER_EMAIL ?? ''
+const ADMIN_PASSWORD =
+  process.env.MUSHI_ADMIN_PASSWORD ?? process.env.TEST_USER_PASSWORD ?? ''
 const SUPABASE_URL = (process.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '')
 const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? ''
 /** The project the specs open. Override with MUSHI_E2E_PROJECT_ID. */
-export const E2E_PROJECT_ID =
-  process.env.MUSHI_E2E_PROJECT_ID || '67a6453c-375d-41d7-833a-b33471159442'
+export const E2E_PROJECT_ID = process.env.MUSHI_E2E_PROJECT_ID || '67a6453c-375d-41d7-833a-b33471159442'
 
 /** Single reason string fed to `test.skip()` so operators know what to set. */
 export function shouldSkipAdminUi(): string | null {
@@ -131,8 +117,7 @@ export async function seedConsoleSession(
       key: `sb-${ref}-auth-token`,
       value: JSON.stringify({
         ...session,
-        expires_at:
-          session.expires_at ?? Math.floor(Date.now() / 1000) + (session.expires_in ?? 3600),
+        expires_at: session.expires_at ?? Math.floor(Date.now() / 1000) + (session.expires_in ?? 3600),
       }),
       projectId: options.projectId === undefined ? E2E_PROJECT_ID : options.projectId,
       extra: options.extra ?? {},
@@ -145,9 +130,7 @@ export async function seedConsoleSession(
 export async function loginToAdmin(page: Page): Promise<void> {
   await seedConsoleSession(page)
   await page.goto(`${ADMIN_URL}/dashboard`, { waitUntil: 'domcontentloaded' })
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .waitFor({ state: 'visible', timeout: 20_000 })
+  await page.getByRole('navigation', { name: 'Main navigation' }).waitFor({ state: 'visible', timeout: 20_000 })
 }
 
 /**

@@ -6,6 +6,8 @@
  * - Finds visible ARIA and native modal dialogs in the document.
  * - Mirrors modal state to an `<html>` marker used by the SDK widget.
  * - Hides and restores the launcher as dialogs mount, mutate, or transition.
+ * - Lifts it over a toast or the settings Save bar (LAUNCHER_CLEAR_SELECTORS): the SDK measures
+ *   those only when it renders, so a change in them asks it to render.
  *
  * DEPENDENCIES:
  * - Browser DOM APIs, `MutationObserver`, and computed styles.
@@ -19,6 +21,8 @@
  * - Hidden elements and elements inside hidden ancestors are not open dialogs.
  * - Native dialogs count only while their `open` attribute is set.
  * - Visibility transition completion is observed because it has no DOM mutation.
+ * - The check runs at most once a frame, however many class or style changes the page makes.
+ * - <html> is watched too: a class there can hide a dialog.
  *
  * NOTES:
  * - The widget panel lives in a shadow root and never matches dialog candidates.
@@ -27,6 +31,9 @@
 
 /** Present on `<html>` only while a console modal is actually open. */
 export const CONSOLE_MODAL_SELECTOR = 'html[data-mushi-console-modal]'
+
+/** Bottom bars with buttons the launcher must not cover, one selector each (the SDK reads the first match of each). */
+export const LAUNCHER_CLEAR_SELECTORS = ['[data-launcher-clear="toast"]', '[data-launcher-clear="bar"]']
 
 const MODAL_MARK = 'data-mushi-console-modal'
 const CANDIDATES = '[aria-modal="true"], dialog[open]'
@@ -63,6 +70,11 @@ function consoleModalOpen(root: ParentNode = document): boolean {
   }
 }
 
+/** The bars on screen now and their heights: a change means the launcher has to move. */
+function barsToClear(): string {
+  return LAUNCHER_CLEAR_SELECTORS.map((s) => document.querySelector<HTMLElement>(s)?.offsetHeight ?? '-').join()
+}
+
 function syncMark(open: boolean): void {
   if (open) document.documentElement.setAttribute(MODAL_MARK, '')
   else document.documentElement.removeAttribute(MODAL_MARK)
@@ -87,18 +99,26 @@ export function watchConsoleModals(launcher: Launcher): void {
   }
 
   let hiddenForModal = false
+  let bars = LAUNCHER_CLEAR_SELECTORS.map(() => '-').join()
+  let frame = 0
   const apply = () => {
+    frame = 0
     const open = consoleModalOpen()
     syncMark(open)
-    if (open === hiddenForModal) return
+    const nextBars = open ? bars : barsToClear()
+    if (open === hiddenForModal && nextBars === bars) return
     hiddenForModal = open
+    bars = nextBars
     if (open) launcher.hide()
     else launcher.show()
   }
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(apply)
+  }
 
   apply()
-  const observer = new MutationObserver(apply)
-  observer.observe(document.body, {
+  const observer = new MutationObserver(schedule)
+  observer.observe(document.documentElement, {
     childList: true,
     subtree: true,
     attributes: true,
@@ -108,12 +128,13 @@ export function watchConsoleModals(launcher: Launcher): void {
     if (event.propertyName !== 'visibility' || !(event.target instanceof Element)) return
     const target = event.target
     if (!target.matches(CANDIDATES) && !target.querySelector(CANDIDATES)) return
-    apply()
+    schedule()
   }
-  document.body.addEventListener('transitionend', onTransitionEnd)
+  document.documentElement.addEventListener('transitionend', onTransitionEnd)
   const stop = () => {
     observer.disconnect()
-    document.body.removeEventListener('transitionend', onTransitionEnd)
+    cancelAnimationFrame(frame)
+    document.documentElement.removeEventListener('transitionend', onTransitionEnd)
     if (win[WATCH_KEY] === stop) delete win[WATCH_KEY]
   }
   win[WATCH_KEY] = stop

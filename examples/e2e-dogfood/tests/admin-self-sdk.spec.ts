@@ -15,7 +15,9 @@
  *
  * USAGE:
  * - Runs in the e2e-dogfood Playwright suite against `MUSHI_ADMIN_URL`.
- * - The self-reporting test intentionally fails when the widget is absent.
+ * - The launcher test skips when the console under test has no self-reporting config. The hosted
+ *   console always has it; another build says so with the same VITE_MUSHI_SELF_* names. When it is
+ *   configured, a widget that does not mount fails the test.
  *
  * TECHNICAL DETAILS:
  * - Playwright locators pierce the widget's open shadow root.
@@ -32,6 +34,9 @@ import { ADMIN_URL, seedConsoleSession, shouldSkipAdminUi } from './admin-polish
 
 const PAGE_PATH = '/projects?tab=list'
 const CAPTURE_MARKER_ID = 'projects-capture-marker'
+const SELF_REPORTING =
+  new URL(ADMIN_URL).hostname === 'mushi.kensaur.us' ||
+  Boolean(process.env.VITE_MUSHI_SELF_PROJECT_ID && process.env.VITE_MUSHI_SELF_API_KEY)
 
 function widgetPart(page: Page, selector: string) {
   return page.locator('#mushi-mushi-widget').locator(selector)
@@ -81,6 +86,7 @@ test.describe('Admin self-dogfood SDK', () => {
   }, testInfo) => {
     const reason = shouldSkipAdminUi()
     if (reason) testInfo.skip(true, reason)
+    testInfo.skip(!SELF_REPORTING, 'VITE_MUSHI_SELF_* is not set for this console build')
 
     await seedConsoleSession(page)
     await page.goto(`${ADMIN_URL}${PAGE_PATH}`, { waitUntil: 'domcontentloaded' })

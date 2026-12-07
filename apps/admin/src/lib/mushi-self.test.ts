@@ -211,6 +211,71 @@ describe('mushi-self', () => {
     }
   })
 
+  describe('the launcher watch', () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+    const launcher = { hide: vi.fn(), show: vi.fn() }
+    const added: Element[] = []
+    const add = (attrs: Record<string, string>) => {
+      const el = document.createElement('div')
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+      document.body.appendChild(el)
+      added.push(el)
+      return el
+    }
+    beforeEach(async () => {
+      launcher.hide.mockClear()
+      launcher.show.mockClear()
+      const { watchConsoleModals } = await import('./consoleDialogLauncher')
+      watchConsoleModals(launcher)
+    })
+    afterEach(() => {
+      for (const el of added.splice(0)) el.remove()
+      document.documentElement.removeAttribute('aria-hidden')
+      document.documentElement.removeAttribute('data-mushi-console-modal')
+    })
+
+    it('follows a dialog hidden and shown again through <html>', async () => {
+      add({ 'aria-modal': 'true' })
+      await frame()
+      expect(launcher.hide).toHaveBeenCalledTimes(1)
+      document.documentElement.setAttribute('aria-hidden', 'true')
+      await frame()
+      expect(launcher.show).toHaveBeenCalledTimes(1)
+      document.documentElement.removeAttribute('aria-hidden')
+      await frame()
+      expect(launcher.hide).toHaveBeenCalledTimes(2)
+    })
+
+    it('looks for dialogs at most once a frame, however many changes the page makes', async () => {
+      await frame()
+      const look = vi.spyOn(document, 'querySelectorAll')
+      const el = add({})
+      for (let i = 0; i < 50; i++) {
+        el.className = `c${i}`
+        await Promise.resolve()
+      }
+      await frame()
+      expect(look.mock.calls.length).toBeGreaterThan(0)
+      expect(look.mock.calls.length).toBeLessThan(10)
+      look.mockRestore()
+    })
+
+    it('asks the widget to move when a toast or the Save bar comes or goes, and not while a dialog is open', async () => {
+      await frame()
+      const toast = add({ 'data-launcher-clear': 'toast' })
+      await frame()
+      expect(launcher.show).toHaveBeenCalledTimes(1)
+      toast.remove()
+      await frame()
+      expect(launcher.show).toHaveBeenCalledTimes(2)
+      add({ 'aria-modal': 'true' })
+      add({ 'data-launcher-clear': 'bar' })
+      await frame()
+      expect(launcher.hide).toHaveBeenCalledTimes(1)
+      expect(launcher.show).toHaveBeenCalledTimes(2)
+    })
+  })
+
   it('attributes a later sign-in to the SDK the pre-login call created', async () => {
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
     vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')
