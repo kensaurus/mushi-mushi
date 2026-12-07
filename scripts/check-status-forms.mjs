@@ -33,8 +33,7 @@ const OVERLAY_TAGS = ['Drawer', 'Modal', 'ConfirmDialog', 'AnchoredPopoverPanel'
  */
 export const KNOWN = new Map([
   // r13: the exemplar and the owner-named page.
-  ['/security', { count: 24, wave: 'r13', reason: 'probe endpoint and live-test logins move to Settings › Security; decisions move into the finding drawer' }],
-  ['/screens', { count: 16, wave: 'r13', reason: 'add-screens, site and signed-in checks move to a "Set up checks" drawer (Cursor run R4)' }],
+  ['/screens', { count: 2, wave: 'r13', reason: 'add-screens, site and signed-in checks move to a "Set up checks" drawer (Cursor run R4)' }],
   // r14: page by page, with the audit table.
   ['/releases', { count: 18, wave: 'r14', reason: 'auto-release, store upload and release-kit setup move to Settings or drawers' }],
   ['/inventory', { count: 17, wave: 'r14', reason: 'crawler settings move to Settings' }],
@@ -100,6 +99,8 @@ export function moduleGraph(root, entry) {
     const f = stack.pop()
     if (!f || seen.has(f) || SKIP.test(f) || /\.test\.tsx?$/.test(f)) continue
     seen.add(f)
+    // An overlay and everything it renders is overlay content (rule 5 sends setup there).
+    if (OVERLAY_FILES.test(f)) continue
     const src = read(root, f)
     for (const m of src.matchAll(/(?:^|\n)\s*import\s+(?!type\b)[^'"]*?from\s+'([^']+)'/g)) stack.push(resolveImport(root, f, m[1]))
   }

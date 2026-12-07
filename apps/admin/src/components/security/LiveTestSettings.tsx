@@ -1,0 +1,82 @@
+/**
+ * FILE: apps/admin/src/components/security/LiveTestSettings.tsx
+ * PURPOSE: Security's live-test setup: on or off, the publishable key when Mushi can't read it,
+ *          and the test logins (kept in Vault). Lives in Settings › Security since r13 (one job
+ *          per view: setup is not on the status page). Security's History view shows one line
+ *          about it and links here.
+ */
+
+import { useState } from 'react'
+import { Btn, Input, Section, Toggle } from '../ui'
+import { apiFetchMutate } from '../../lib/supabase'
+import { useToast } from '../../lib/toast'
+import { liveTestsLine, type SecurityCheckResponse } from '../../lib/securityCheckView'
+
+export function LiveTestSettings({ projectId, settings, summary, onSaved }: { projectId: string; settings: NonNullable<SecurityCheckResponse['settings']>; summary: NonNullable<SecurityCheckResponse['lastRun']>['summary']; onSaved: () => void }) {
+  const toast = useToast()
+  const [publicKey, setPublicKey] = useState('')
+  const [a, setA] = useState({ email: '', password: '' })
+  const [b, setB] = useState({ email: '', password: '' })
+  const [saving, setSaving] = useState(false)
+
+  const save = async (body: Record<string, unknown>, done: string) => {
+    setSaving(true)
+    const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/security-check/settings`, { method: 'PUT', body: JSON.stringify(body) })
+    setSaving(false)
+    if (res.ok) {
+      toast.success(done)
+      onSaved()
+    } else toast.error(res.error?.message ?? 'Could not save.')
+  }
+
+  return (
+    <Section title="Live tests" id="live-tests">
+      <div>
+        <p className="text-sm text-fg-secondary" data-testid="security-live-tests">
+          {liveTestsLine(settings, summary)}
+        </p>
+        <div className="mt-3 flex flex-col gap-4 text-sm">
+          {!settings.publicKeySet && summary?.liveTests?.problem && (
+            <p className="text-fg-secondary" data-testid="security-key-problem">{summary.liveTests.problem}</p>
+          )}
+          <Toggle
+            label="Run live tests on my connected project"
+            checked={settings.liveTests}
+            disabled={saving}
+            onChange={(v) => save({ liveTests: v }, v ? 'Live tests are on.' : 'Live tests are off. Findings can no longer be proven or closed by a live test.')}
+          />
+          <div className="flex flex-wrap items-end gap-2">
+            <Input label="Publishable (anon) key, if Mushi can't read it" value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="sb_publishable_…" />
+            <Btn size="sm" variant="ghost" disabled={saving || !publicKey.trim()} onClick={() => save({ publicKey: publicKey.trim() }, 'Public key saved.').then(() => setPublicKey(''))}>
+              Save key
+            </Btn>
+          </div>
+          <div>
+            <p className="text-fg-secondary">Account A is the login Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <Input label="Account A email" value={a.email} onChange={(e) => setA({ ...a, email: e.target.value })} autoComplete="off" />
+              <Input label="Account A password" type="password" value={a.password} onChange={(e) => setA({ ...a, password: e.target.value })} autoComplete="new-password" />
+              <Input label="Account B email (optional)" value={b.email} onChange={(e) => setB({ ...b, email: e.target.value })} autoComplete="off" />
+              <Input label="Account B password (optional)" type="password" value={b.password} onChange={(e) => setB({ ...b, password: e.target.value })} autoComplete="new-password" />
+            </div>
+            <div className="mt-2 flex gap-2">
+              <Btn size="sm" variant="ghost" disabled={saving || !a.email || !a.password || !b.email !== !b.password} onClick={() => save({ testLogins: b.email ? { a, b } : { a } }, b.email ? 'Test logins saved.' : 'Test login A saved. Add account B to check one user reading another.').then(() => { setA({ email: '', password: '' }); setB({ email: '', password: '' }) })}>
+                Save test logins
+              </Btn>
+              {(settings.testLoginsSet || settings.testLoginASet) && (
+                <Btn size="sm" variant="ghost" disabled={saving} onClick={() => save({ testLogins: null }, 'Test logins removed.')}>
+                  Remove test logins
+                </Btn>
+              )}
+            </div>
+          </div>
+          {settings.rulesOff.length > 0 && (
+            <p className="text-fg-secondary" data-testid="security-rules-off">
+              Turned off for this app: {settings.rulesOff.map((r) => `${r.ruleId}${r.reason ? ` (${r.reason})` : ''}`).join(', ')}. A rule turned off never closes a finding.
+            </p>
+          )}
+        </div>
+      </div>
+    </Section>
+  )
+}

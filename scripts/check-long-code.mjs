@@ -59,7 +59,6 @@ export const KNOWN = new Map([
   ['apps/admin/src/components/report-detail/SentryContextPanel.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/rewards/tabs/panels.tsx', { count: 2, wave: 'r14' }],
   ['apps/admin/src/components/sdk-install/SdkInstallSnippetColumn.tsx', { count: 1, wave: 'r14' }],
-  ['apps/admin/src/components/security/AiProbesSection.tsx', { count: 1, wave: 'r13' }],
   ['apps/admin/src/components/ux-runs/UxSurfaceDetail.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/CompliancePage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/ContentQualityDetailPage.tsx', { count: 1, wave: 'r14' }],
@@ -69,7 +68,6 @@ export const KNOWN = new Map([
   ['apps/admin/src/pages/QaCoveragePage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/QueryPage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/ReleasesPage.tsx', { count: 1, wave: 'r14' }],
-  ['apps/admin/src/pages/SecurityPage.tsx', { count: 1, wave: 'r13' }],
   ['apps/admin/src/pages/SetupGatePage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/SkillPipelinesPage.tsx', { count: 1, wave: 'r14' }],
 ])

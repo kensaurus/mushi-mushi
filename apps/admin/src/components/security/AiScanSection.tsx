@@ -20,7 +20,8 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Callout, Input, Section } from '../ui'
+import { Badge, Btn, Callout, Section } from '../ui'
+import { AcceptReasonButton } from './AcceptReasonDialog'
 import { Details } from '../ui/Details'
 import { usePageData } from '../../lib/usePageData'
 import { CommandText } from './CommandText'
@@ -375,7 +376,6 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
 }
 
 function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; quiet: boolean; partialModelCalls: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
-  const [reason, setReason] = useState('')
   const sev = f.severity ? AI_SEVERITY_LABEL[f.severity] ?? null : null
   const where = whereLine(f)
   return (
@@ -408,15 +408,9 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         )}
       </div>
       {(f.state === 'open' || f.state === 'reopened') && f.key && (
-        <details className="mt-2 text-sm" data-testid="ai-scan-accept">
-          <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
-          <div className="mt-2 flex flex-wrap items-end gap-2">
-            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder={acceptExample(f.scanner)} />
-            <Btn size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => onAccept(reason.trim())}>
-              Accept for this app
-            </Btn>
-          </div>
-        </details>
+        <div className="mt-2">
+          <AcceptReasonButton busy={busy} placeholder={acceptExample(f.scanner)} onAccept={onAccept} data-testid="ai-scan-accept" />
+        </div>
       )}
     </li>
   )
@@ -424,7 +418,6 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
 
 /** A "Worth a look" item: not filed; Fix it files it first, or accept it with a reason. */
 function WorthRow({ f, busy, onFix, onAccept }: { f: AiRunFinding; busy: boolean; onFix: () => void; onAccept: (reason: string) => void }) {
-  const [reason, setReason] = useState('')
   return (
     <li data-testid="ai-scan-worth-row">
       <span className="font-medium text-fg">{f.title}.</span> <span className="text-fg-secondary">{f.message}</span>
@@ -432,15 +425,7 @@ function WorthRow({ f, busy, onFix, onAccept }: { f: AiRunFinding; busy: boolean
         <Btn size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
           Fix it
         </Btn>
-        <details className="text-sm" data-testid="ai-scan-worth-accept">
-          <summary className="cursor-pointer text-fg-secondary">Meant to be this way?</summary>
-          <div className="mt-2 flex flex-wrap items-end gap-2">
-            <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="Read-only and scoped to one project" />
-            <Btn size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => onAccept(reason.trim())}>
-              Accept for this app
-            </Btn>
-          </div>
-        </details>
+        <AcceptReasonButton busy={busy} placeholder="Read-only and scoped to one project" onAccept={onAccept} data-testid="ai-scan-worth-accept" />
       </div>
     </li>
   )

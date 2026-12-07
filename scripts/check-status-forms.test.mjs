@@ -17,7 +17,10 @@ test('reads the real sidebar and maps its routes to page modules', () => {
   assert.ok(nav.length > 40, `read ${nav.length} entries`)
   const mods = routeModules(read(ROOT, 'apps/admin/src/App.tsx'))
   assert.equal(mods.get('/security'), 'apps/admin/src/pages/SecurityPage.tsx')
-  assert.ok(moduleGraph(ROOT, mods.get('/security')).includes('apps/admin/src/components/security/AiProbesSection.tsx'))
+  const graph = moduleGraph(ROOT, mods.get('/security'))
+  assert.ok(graph.includes('apps/admin/src/components/security/AiProbesStatus.tsx'))
+  // Setup lives in Settings › Security since r13: the page no longer renders the probe setup.
+  assert.ok(!graph.includes('apps/admin/src/components/security/AiProbesSection.tsx'))
 })
 
 test('every page names its kind', () => {
@@ -26,10 +29,10 @@ test('every page names its kind', () => {
 })
 
 test('a status page that renders a setup form fails; the same page as settings passes', () => {
-  const asStatus = checkStatusForms(ROOT, { kinds: new Map([['/security', 'status']]), known: new Map() })
-  assert.ok(asStatus.found.get('/security')?.some((h) => h.startsWith('components/security/AiProbesSection.tsx')))
-  const asSettings = checkStatusForms(ROOT, { kinds: new Map([['/security', 'settings']]), known: new Map() })
-  assert.equal(asSettings.found.has('/security'), false)
+  const asStatus = checkStatusForms(ROOT, { kinds: new Map([['/design', 'status']]), known: new Map() })
+  assert.ok(asStatus.found.get('/design')?.some((h) => h.startsWith('components/design/')))
+  const asSettings = checkStatusForms(ROOT, { kinds: new Map([['/design', 'settings']]), known: new Map() })
+  assert.equal(asSettings.found.has('/design'), false)
 })
 
 test('search, filters and overlays are allowed; a plain input is not', () => {
@@ -37,6 +40,7 @@ test('search, filters and overlays are allowed; a plain input is not', () => {
 export function P() {
   return (<>
     <input type="search" placeholder="Search bugs" />
+    <input type="checkbox" aria-label="Select: notes open to everyone" checked={p} />
     <FilterSelect label="Status" />
     <Drawer open={o}><Input label="Endpoint" /></Drawer>
     <Input label="Endpoint" />
@@ -44,4 +48,5 @@ export function P() {
 }`
   assert.deepEqual(controlsIn(src).map((c) => c.tag), ['Input'])
   assert.deepEqual(controlsIn('<form><input /></form>', 'apps/admin/src/components/security/ProbeSetupDrawer.tsx'), [])
+  assert.deepEqual(controlsIn('<input type="checkbox" aria-label="Remove public.notes" />').map((c) => c.tag), ['input'])
 })
