@@ -240,7 +240,7 @@ function FixRowReport({
       {/* MB-007: an agent is making the changes a person asked for, made them, or needs the person. */}
       {fix.changes && !superseded ? (
         <p
-          className={`text-2xs ${isExpanded ? 'wrap-break-word' : 'truncate'} ${fix.changes.state === 'needs_person' ? 'text-warn font-medium' : 'text-fg-muted'}`}
+          className={`text-2xs ${isExpanded ? 'wrap-break-word' : 'truncate'} ${fix.changes.state === 'needs_person' ? 'text-warn font-medium' : fix.changes.state === 'making' ? 'text-fg-muted' : 'text-fg'}`}
           title={fix.changes.line}
           data-testid="fix-row-changes"
           data-state={fix.changes.state}

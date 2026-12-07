@@ -15,8 +15,10 @@
  *          A refusal leaves the pull request open and the text in the box.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { SelectField } from '../ui'
 import { WhoPaysField } from './WhoPaysField'
 import { WordsCount } from './WordsCount'
 import { useToast } from '../../lib/toast'
@@ -96,7 +98,7 @@ function AskDialog(props: DialogProps) {
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
   // Only a server that says it continues gets the continue step: any other answer (an older server) starts over.
-  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} chosen={startOver} />
+  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} onBack={startOver ? () => setStartOver(false) : undefined} />
   if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (
     <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
@@ -139,12 +141,7 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
     onSent()
   }
 
-  const choice = (value: string, label: ReactNode, disabled = false) => (
-    <label key={value} className={`flex items-center gap-1.5 pointer-coarse:min-h-11 ${disabled ? 'text-fg-muted' : ''}`}>
-      <input type="radio" name={`ask-who-${fix.id}`} checked={who === value} disabled={disabled} onChange={() => setWho(value)} data-testid={`fix-ask-who-${value}`} />
-      <span>{label}</span>
-    </label>
-  )
+  const oldLanes = lanes.filter((l) => !l.ready)
 
   return (
     <ConfirmDialog
@@ -158,19 +155,32 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
     >
       <div className="mt-3 space-y-2">
         <WhatToChange id={fix.id} text={text} setText={setText} />
-        <fieldset className="space-y-1 text-xs text-fg-secondary">
-          <legend className="font-medium">Who makes the changes</legend>
-          {choice('cursor_cloud', 'Cursor')}
-          {lanes.map((l) => choice(l.id, l.ready ? `Your worker ${l.name}` : `Your worker ${l.name} (update its Mushi CLI first)`, !l.ready))}
-          {options.builtin ? choice('builtin', "Mushi's fixer") : null}
-        </fieldset>
+        <SelectField label="Who makes the changes" value={who} onChange={(e) => setWho(e.currentTarget.value)} data-testid="fix-ask-who">
+          {who === '' ? <option value="" disabled>Choose who makes the changes</option> : null}
+          <option value="cursor_cloud">Cursor</option>
+          {lanes.map((l) => (
+            <option key={l.id} value={l.id} disabled={!l.ready}>
+              {l.ready ? `Your worker ${l.name}` : `Your worker ${l.name} (update its Mushi CLI first)`}
+            </option>
+          ))}
+          {options.builtin ? <option value="builtin">Mushi&apos;s fixer</option> : null}
+        </SelectField>
+        {oldLanes.length ? (
+          <p className="text-xs text-fg-muted" data-testid="fix-ask-old-lanes">
+            {oldLanes.map((l) => l.name).join(', ')} {oldLanes.length === 1 ? 'needs' : 'need'} a newer Mushi CLI to continue a pull request.{' '}
+            <Link to="/pipeline" className="underline hover:text-fg">Update on Pipeline</Link>
+          </p>
+        ) : null}
         <WhoPaysField who={pays} />
         {refused ? (
-          <p className="text-xs text-danger" role="alert" data-testid="fix-ask-refused">{refused.message}</p>
+          <p className="text-xs text-danger" role="alert" data-testid="fix-ask-refused">
+            {refused.message}
+            {refused.startOver ? ' Start over, below, closes it and does the fix again.' : ''}
+          </p>
         ) : null}
         <p className="text-xs text-fg-muted">
           Wrong approach?{' '}
-          <button type="button" disabled={busy} onClick={onStartOver} className={`underline hover:text-fg ${refused?.startOver ? 'font-medium text-fg' : ''}`} data-testid="fix-ask-start-over">
+          <button type="button" disabled={busy} onClick={onStartOver} className="underline hover:text-fg" data-testid="fix-ask-start-over">
             Start over
           </button>{' '}
           closes {pr} and does the fix again.
@@ -180,8 +190,9 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
   )
 }
 
-/** Closes the pull request and does the fix again. `chosen`: the person picked this over continuing. */
-function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, chosen }: DialogProps & { chosen: boolean }) {
+/** Closes the pull request and does the fix again. `onBack`: the person picked this over continuing, and can go back. */
+function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBack }: DialogProps & { onBack?: () => void }) {
+  const chosen = !!onBack
   const toast = useToast()
   const [via, setVia] = useState<FixTogetherVia>('auto')
   const [busy, setBusy] = useState(false)
@@ -213,6 +224,8 @@ function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, chose
       tone={chosen ? 'danger' : 'default'}
       loading={busy}
       confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX}
+      backLabel={onBack ? 'Back' : undefined}
+      onBack={onBack}
       onCancel={onClose}
       onConfirm={() => submit()}
     >

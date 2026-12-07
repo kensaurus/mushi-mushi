@@ -184,8 +184,8 @@ export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixA
   if (!live?.headSha) return jsonError(c, 'GITHUB_READ_FAILED', 'Mushi could not read the pull request on GitHub. Try again in a minute.', 503)
   if (!live.open) return jsonError(c, 'NO_OPEN_PR', 'The pull request is already closed or merged on GitHub.', 409)
   const cannot = (code: string, message: string) => c.json({ ok: false, error: { code, message, startOver: true } }, 409)
-  if (!live.headRepoId || live.headRepoId !== live.baseRepoId) return cannot('BRANCH_GONE', "The pull request's branch is gone or in a fork, so nobody can add to it. Start over instead.")
-  if (live.mergeable === false) return cannot('CONFLICTS', `Pull request #${pr.number} conflicts with its base branch. Resolve that on GitHub first, or start over.`)
+  if (!live.headRepoId || live.headRepoId !== live.baseRepoId) return cannot('BRANCH_GONE', "The pull request's branch is gone or in a fork, so nobody can add to it.")
+  if (live.mergeable === false) return cannot('CONFLICTS', `Pull request #${pr.number} conflicts with its base branch. Resolve that on GitHub first.`)
 
   // The account a person chose pays, and only that one; checked before anything is stored.
   let key: { id: string | null; kind: 'pool' | 'legacy' | null } = { id: null, kind: null }

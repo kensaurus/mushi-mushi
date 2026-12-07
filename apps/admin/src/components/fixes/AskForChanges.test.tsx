@@ -7,6 +7,7 @@
  */
 
 import { act, createElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -70,7 +71,7 @@ afterEach(() => {
 
 async function render(fix: Parameters<typeof AskForChanges>[0]['fix'], onDone = vi.fn()) {
   await act(async () => {
-    root.render(createElement(AskForChanges, { fix, onDone }))
+    root.render(createElement(MemoryRouter, null, createElement(AskForChanges, { fix, onDone })))
   })
   return onDone
 }
@@ -85,6 +86,13 @@ async function type(el: HTMLTextAreaElement, value: string) {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
     set.call(el, value)
     el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+async function choose(value: string) {
+  const el = q('fix-ask-who') as HTMLSelectElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
   })
 }
 const confirmBtn = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLButtonElement
@@ -259,12 +267,12 @@ describe('AskForChanges that continues the pull request', () => {
   it('sends it to a worker lane or to the fixer, with no Cursor account', async () => {
     await open()
     await write('Keep it.')
-    await click(q('fix-ask-who-l1'))
+    await choose('l1')
     await click(confirmBtn())
     expect(state.calls[0]!.body).toEqual({ fixId: 'f1', answer: 'Keep it.', runner: 'worker', laneId: 'l1' })
     await click(q('fix-ask-for-changes'))
     await write('Again.')
-    await click(q('fix-ask-who-builtin'))
+    await choose('builtin')
     await click(confirmBtn())
     expect(state.calls[1]!.body).toEqual({ fixId: 'f1', answer: 'Again.', runner: 'builtin' })
   })
@@ -272,8 +280,11 @@ describe('AskForChanges that continues the pull request', () => {
   it('does not offer a worker whose CLI is too old, nor the fixer on a combined fix', async () => {
     await open({ runner: 'worker', laneId: 'l2', builtin: false })
     await write('Keep it.')
-    expect((q('fix-ask-who-l2') as HTMLInputElement).disabled).toBe(true)
-    expect(q('fix-ask-who-builtin')).toBeNull()
+    const option = (v: string) => (q('fix-ask-who') as HTMLSelectElement).querySelector(`option[value="${v}"]`) as HTMLOptionElement | null
+    expect(option('l2')!.disabled).toBe(true)
+    expect(option('builtin')).toBeNull()
+    expect(q('fix-ask-old-lanes')!.textContent).toContain('old needs a newer Mushi CLI')
+    expect(q('fix-ask-old-lanes')!.querySelector('a')!.getAttribute('href')).toBe('/pipeline')
     // The lane that made it can't take it: nobody is chosen for the person.
     expect(confirmBtn().disabled).toBe(true)
   })
@@ -283,11 +294,17 @@ describe('AskForChanges that continues the pull request', () => {
     state.mutate = { ok: false, error: { code: 'CONFLICTS', message: 'Pull request #1435 conflicts with its base branch.', startOver: true } }
     await write('Keep it.')
     await click(confirmBtn())
-    expect(q('fix-ask-refused')!.textContent).toContain('conflicts with its base branch')
+    expect(q('fix-ask-refused')!.textContent).toContain('conflicts with its base branch. Start over, below, closes it and does the fix again.')
     expect(done).not.toHaveBeenCalled()
     await click(q('fix-ask-start-over'))
     expect(state.calls).toHaveLength(1)
     expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
+    // Back returns to Ask for changes, text kept; nothing was sent.
+    await click(q('confirm-dialog-back'))
+    expect(document.body.textContent).toContain('The pull request stays open.')
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep it.')
+    expect(state.calls).toHaveLength(1)
+    await click(q('fix-ask-start-over'))
     expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep it.')
     await click(confirmBtn())
     expect(state.calls[1]!.path).toBe('/v1/admin/projects/p1/fixes/redo')
