@@ -139,6 +139,9 @@ describe('the screens map', () => {
     ])
     expect(g.map((x) => x.section)).toEqual(['pages', 'not-reached'])
     expect(g.at(-1)!.items.map((i) => i.key)).toEqual(['/changelog', '/open'])
+    const one = groupScreens([{ key: '/' }, { key: '/frame', group: 'not-reached' }])
+    expect(one.map((x) => x.section)).toEqual(['pages', 'not-reached'])
+    expect(one.at(-1)!.items.map((i) => i.key)).toEqual(['/frame'])
     expect(sectionLabel('not-reached')).toBe("Didn't reach")
   })
 

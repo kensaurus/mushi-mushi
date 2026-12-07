@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BUDGET_NOT_SCORED_NOTE, budgetNotScoredNote, changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, uploadCaptures, uploadParts } from './upload.js'
+import { BUDGET_NOT_SCORED_NOTE, budgetNotScoredNote, changedPairKeys, NOT_CHECKED_FILE, NOT_CHECKED_NOTE, notCheckedReason, readScreens, samePictureReason, uploadCaptures, uploadParts } from './upload.js'
 import type { SyncConfig } from './sync.js'
 
 function png(width = 1080, height = 2400): Buffer {
@@ -49,8 +49,8 @@ describe('readScreens', () => {
   })
 
   // 2026-12-05: blank yen-yen tab screens counted as distinct screens only because the clock moved.
-  // A screen with its own words is still that other screen when the picture is the same (Cheezu 2026-12-07).
-  it('counts phone screens that share a picture once, words or not', async () => {
+  // Without a home screen, a picture match does not say which route opened, so a worded screen stays.
+  it('counts two phone screens that differ only by the clock once, and keeps a worded screen', async () => {
     const { PNG } = await import('pngjs')
     const frame = (clockX: number) => {
       const p = new PNG({ width: 90, height: 200 })
@@ -72,10 +72,10 @@ describe('readScreens', () => {
         goals: { 'settled.png': frame(0), 'window.xml': worded, 'facts.json': '{"key":"/goals","path":"/goals","label":"Goals"}' },
       }),
     )
-    expect(s.map((x) => [x.facts.key, x.notReached ?? null])).toEqual([
-      ['/budgets', null],
-      ['/goals', '/goals'],
-      ['/plan', '/plan'],
+    expect(s.map((x) => [x.facts.key, x.notChecked ?? null, x.notReached ?? null])).toEqual([
+      ['/budgets', null, null],
+      ['/goals', null, null],
+      ['/plan', samePictureReason('Budgets'), null],
     ])
   })
 
@@ -128,6 +128,24 @@ describe('readScreens', () => {
     expect(by['/changelog']).toBe('/changelog')
     expect(by['/open']).toBe('/open')
     expect(s.filter((x) => x.notReached).every((x) => !x.notChecked)).toBe(true)
+  })
+
+  it('keeps a full app link that is not the screen key', async () => {
+    const { PNG } = await import('pngjs')
+    const home = new PNG({ width: 90, height: 200 })
+    for (let i = 0; i < home.data.length; i += 4) {
+      home.data[i] = home.data[i + 1] = home.data[i + 2] = 40
+      home.data[i + 3] = 255
+    }
+    const pngBytes = PNG.sync.write(home)
+    const s = readScreens(
+      captures({
+        launch: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen', text: 'What are you doing today? Pick one.' }) },
+        changelog: { 'settled.png': pngBytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog', text: 'Changelog of every release this year with notes.' }) },
+      }),
+      { phone: true },
+    )
+    expect(s.find((x) => x.facts.key === '/changelog')!.notReached).toBe('cheezu://changelog')
   })
 
   it('refuses a folder without pages, a file that is not a PNG, and two screens with one key', () => {
@@ -330,6 +348,42 @@ describe('a check sent in parts (the console sends the same parts, 2026-12-04)',
     const closed = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/ux-scorecard/20261204-130000-abcd'))!
     expect(closed.body).toMatchObject({ status: 'done', fromSaved: true, pages: [] })
     expect(r).toMatchObject({ runId: '20261204-130000-abcd', pages: 130, uploaded: 130, scored: 130, reservedUsd: 6.5, errors: [] })
+  })
+
+  it('a check sent in parts still names a screen that landed on home, and the link it tried', async () => {
+    const { PNG } = await import('pngjs')
+    const pic = new PNG({ width: 24, height: 40 })
+    for (let i = 0; i < pic.data.length; i += 4) {
+      pic.data[i] = pic.data[i + 1] = pic.data[i + 2] = 15
+      pic.data[i + 3] = 255
+    }
+    const bytes = PNG.sync.write(pic)
+    const screens: Record<string, Record<string, Buffer | string>> = {
+      launch: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/', path: '/', label: 'Launch screen' }) },
+      changelog: { 'settled.png': bytes, 'facts.json': JSON.stringify({ key: '/changelog', path: '/changelog', label: 'Changelog', link: 'cheezu://changelog' }) },
+    }
+    for (let i = 0; i < 59; i++) screens[`p${String(i).padStart(3, '0')}`] = { 'settled.png': png() }
+    const dir = captures(screens)
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = []
+    const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+      const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : null
+      calls.push({ url, method: init.method ?? 'GET', body })
+      const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ ok: true, data }), { status })
+      if (url === 'https://api.test/v1/ux/captures') {
+        const pages = (body as { pages: Array<{ facts: { key: string } }> }).pages
+        return ok({ runId: '20261207-010000-abcd', reservedUsd: null, uploads: pages.map((p) => ({ page: p.facts.key, name: `${p.facts.key.replace(/^\//, '') || 'root'}/settled.png`, signedUrl: `https://storage.test/${p.facts.key}` })) }, 201)
+      }
+      if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+      if (url.endsWith('/score')) return ok({ score: { overall: 7 } })
+      if (url.endsWith('/group')) return ok({ causes: [] })
+      return ok({ id: 'x' })
+    }) as unknown as typeof fetch
+    await uploadCaptures(cfg, { dir, platform: 'android', score: true, fetchImpl })
+    const closed = calls.find((c) => c.method === 'PUT' && c.url.includes('/ux-scorecard/'))!
+    expect(closed.body).toMatchObject({ fromSaved: true })
+    const pages = closed.body!.pages as Array<{ facts: { key: string }; error?: string }>
+    expect(pages).toEqual([{ facts: expect.objectContaining({ key: '/changelog', link: 'cheezu://changelog' }), score: null, shots: ['changelog/settled.png'], error: "Didn't reach this screen: cheezu://changelog" }])
+    expect(calls.filter((c) => c.url.endsWith('/score')).some((c) => (c.body!.facts as { key: string }).key === '/changelog')).toBe(false)
   })
 })
 

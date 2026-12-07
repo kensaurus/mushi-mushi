@@ -64,6 +64,8 @@ const Facts = z.object({
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
   // A phone screen whose words could not be read (the app never idles): judged from its picture alone.
   noText: z.literal('never_idle').optional(),
+  /** The link the capture opened (`cheezu://changelog`), when it is not the route. */
+  link: z.string().max(300).optional(),
 })
 
 const Dim = z.enum(UX_DIMENSIONS)
