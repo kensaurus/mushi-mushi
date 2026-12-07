@@ -13,6 +13,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES } from '../../_shared/ux-captures.ts'
+import { comparesPictures, missedScreens, shotPageFromRow } from '../../_shared/missed-screen.ts'
 import { UX_SCORECARD_RUN_ID_RE } from '../../_shared/ux-scorecard-io.ts'
 import { extendRunBudget, scorecardReserveUsd } from '../../_shared/llm-reservations.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
@@ -27,16 +28,19 @@ export function registerUxScorecardBudgetRoutes(app: Hono<{ Variables: Variables
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot run the UX scorecard.', 403)
-    const { data: run, error: runErr } = await db.from('ux_runs').select('id, kind, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
+    const { data: run, error: runErr } = await db.from('ux_runs').select('id, kind, current_progress, start_url, platform').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
     if (runErr) return dbError(c, runErr)
     if (!run || (run as { kind: string }).kind !== 'scorecard') return jsonError(c, 'NOT_FOUND', 'Sync the scorecard run (PUT) first.', 404)
-    const r = run as { id: string; current_progress?: unknown }
+    const r = run as { id: string; current_progress?: unknown; start_url?: string | null; platform?: string | null }
     if (((r.current_progress ?? null) as { kind?: unknown } | null)?.kind === 'branch_capture') {
       return jsonError(c, 'VALIDATION_ERROR', 'A fix branch capture is scored by its quality gate, not here.')
     }
-    const { data: rows, error } = await db.from('ux_surfaces').select('status, note, score').eq('run_id', r.id).limit(UX_CAPTURES_MAX_RUN_PAGES)
+    const { data: rows, error } = await db.from('ux_surfaces').select('path, label, status, note, score, thumbs, facts').eq('run_id', r.id).limit(UX_CAPTURES_MAX_RUN_PAGES)
     if (error) return dbError(c, error)
-    const left = ((rows ?? []) as Array<{ status: string; note: string | null; score: number | null }>).filter((s) => s.score == null && isBudgetLeftSurface(s)).length
+    const pages = (rows ?? []) as Array<{ path: string; label: string | null; status: string; note: string | null; score: number | null; thumbs: unknown; facts: unknown }>
+    // A screen whose picture is home was not left for scoring. It is "didn't reach".
+    const missed = comparesPictures(r) ? new Set(missedScreens(pages.map((p) => shotPageFromRow(p))).map((m) => m.key)) : new Set<string>()
+    const left = pages.filter((s) => s.score == null && isBudgetLeftSurface(s) && !missed.has(s.path)).length
     if (!left) return jsonError(c, 'NOTHING_LEFT', 'Every screen of this check that its budget left out is scored already.', 409)
     const held = await extendRunBudget(db, { projectId, uxRunId: r.id, usd: scorecardReserveUsd(left) })
     if (!held.ok) return jsonError(c, held.code, held.message, held.status)

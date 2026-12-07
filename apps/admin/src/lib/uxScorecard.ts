@@ -300,6 +300,8 @@ export interface UxScorecardData {
   /** Pages with no score; `notLoaded` = the page did not finish loading (batch 4). */
   /** budgetLeft: the check's AI budget ran out before this screen; "Score the rest" sends its facts and shots. */
   unscored?: Array<{ key: string; label: string; status: string; note: string | null; notLoaded?: boolean; notFound?: boolean; notChecked?: boolean; notReached?: boolean; deepLink?: string | null; budgetLeft?: boolean; facts?: unknown; shots?: string[] }>
+  /** Settled screenshots on a phone check that have no picture hash yet. Check again hashes a batch. */
+  picturesLeft?: number
   causes: UxScorecardCause[]
   reports: Array<{ id: string; title: string; status: string; severity: string | null; pattern_key: string | null; created_at: string }>
   viewport: string
@@ -339,6 +341,8 @@ interface UxScorecardSummary {
   other: number
   manyScreens: number
   contradictions: number
+  /** Screens whose picture was the home screen. Left out of `screens`. */
+  notReached?: number
 }
 
 interface UxScorecardComparison {
@@ -691,14 +695,19 @@ export function screensDate(iso: string | null | undefined, opts: { time?: boole
  * Screens count, which sets duplicates aside (scorecard 2026-12-02: "Screens 73" beside
  * "Download all 74"). The extra pictures are named, so both numbers read true.
  */
-export function downloadAllLabel(shots: ReadonlyArray<{ url: string | null; row: { sameAs?: string | null } | null }>): string {
+export function downloadAllLabel(
+  shots: ReadonlyArray<{ url: string | null; row: { sameAs?: string | null } | null; notReached?: string | null }>,
+  counts?: { notReached?: number },
+): string {
   const withUrl = shots.filter((s) => s.url)
   if (withUrl.length === 0) return 'Download all'
   const duplicates = withUrl.filter((s) => s.row?.sameAs).length
-  const unscored = withUrl.filter((s) => !s.row).length
+  const missed = counts?.notReached ?? withUrl.filter((s) => s.notReached != null).length
+  const unscored = withUrl.filter((s) => !s.row && s.notReached == null).length
   const extra = [
     duplicates ? `${duplicates} ${duplicates === 1 ? 'duplicate' : 'duplicates'}` : null,
     unscored ? `${unscored} not scored` : null,
+    missed ? `${missed} didn't reach` : null,
   ].filter(Boolean)
-  return extra.length ? `Download all ${withUrl.length} (with ${extra.join(' and ')})` : `Download all ${withUrl.length}`
+  return extra.length ? `Download all ${withUrl.length} (with ${extra.join(', ')})` : `Download all ${withUrl.length}`
 }

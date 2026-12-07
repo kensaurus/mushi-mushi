@@ -130,7 +130,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       {d.run.error && <p className="text-xs text-danger">{d.run.error}</p>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Typical score" value={typical == null ? '–' : `${typical}/10`} detail={`${d.summary?.screens ?? d.rows.length} page${(d.summary?.screens ?? d.rows.length) === 1 ? '' : 's'} scored${d.summary?.duplicates ? `, ${d.summary.duplicates} duplicates set aside` : ''}`} />
+        <StatCard label="Typical score" value={typical == null ? '–' : `${typical}/10`} detail={`${d.summary?.screens ?? d.rows.length} page${(d.summary?.screens ?? d.rows.length) === 1 ? '' : 's'} scored${d.summary?.duplicates ? `, ${d.summary.duplicates} duplicates set aside` : ''}${d.summary?.notReached ? `, ${d.summary.notReached} didn't reach` : ''}`} />
         <StatCard label="Pages at 4 or below" value={worst} detail="misleading or blocked" />
         <StatCard label="Root causes" value={cross.length} detail="each spans pages; fix once" />
         <StatCard label="Filed as bugs" value={d.reports.filter((r) => cross.some((c) => c.patternKey === r.pattern_key)).length} detail="one report per cause" />

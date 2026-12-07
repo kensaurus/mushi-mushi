@@ -176,7 +176,7 @@ export function readScreens(dir: string, opts: { scale?: number; phone?: boolean
   const isPhone = (folder: string) => opts.phone ?? (existsSync(join(folder, 'window.xml')) || existsSync(join(folder, 'hierarchy.json')))
   const shots = out
     .filter((s) => !s.notChecked && isPhone(s.folder))
-    .map((s) => ({ key: s.facts.key, label: s.facts.label, shotHash: settledShotHash(s.folder, true), deepLink: attemptedLink(s.facts, s.facts.key) }))
+    .map((s) => ({ key: s.facts.key, label: s.facts.label, shotHash: settledShotHash(s.folder, true), deepLink: attemptedLink(s.facts, s.facts.key), text: s.facts.text, controls: s.facts.controls }))
   for (const m of missedScreens(shots)) {
     const s = out.find((x) => x.facts.key === m.key)
     if (s) s.notReached = m.deepLink

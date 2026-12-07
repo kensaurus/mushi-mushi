@@ -38,7 +38,7 @@
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
@@ -57,6 +57,7 @@ import { ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
+import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
 import { afterDeployOf, checkAgain, LAUNCH_ONLY_DOCS, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
@@ -134,6 +135,17 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [pickNonce, setPickNonce] = useState(0)
   const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
+  // An older phone check has screenshots and no picture hash. One call fills a batch. The page read does not.
+  const hashedRuns = useRef(new Set<string>())
+  useEffect(() => {
+    const id = q.data?.run?.local_run_id
+    const left = q.data?.picturesLeft ?? 0
+    if (!id || left <= 0 || hashedRuns.current.has(id)) return
+    hashedRuns.current.add(id)
+    void apiFetchMutate<{ hashed: number }>(`/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(id)}/pictures`, { method: 'POST', body: '{}' }).then((r) => {
+      if (r.ok && (r.data?.hashed ?? 0) > 0) q.reload()
+    })
+  }, [projectId, q.data?.run?.local_run_id, q.data?.picturesLeft, q.reload])
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -295,6 +307,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     other: counted.reduce((n, r) => n + screenProblems(r).other, 0),
     manyScreens: manyScreenCauses(data!.causes, data!.rows).length,
     contradictions: data!.causes.filter((c) => c.kind === 'contradiction').length,
+    notReached: screens.filter((s) => s.notReached != null).length,
   }
   const compare = data!.compare ?? null
   const compared = compare ? compareSummary(compare) : null
@@ -384,7 +397,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {header(
         <>
           <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
-            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens)}
+            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens, { notReached: summary.notReached })}
           </Btn>
           {/* One dark button: an out-of-date check's own "Check again" leads instead. */}
           <Btn size="sm" variant={failedLine || readyLine || again || moved || early ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
@@ -513,7 +526,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   key: 'screens',
                   label: 'Screens',
                   value: summary.screens,
-                  detail: summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates',
+                  detail: [summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null].filter(Boolean).join(' · '),
                 },
                 {
                   key: 'typical',

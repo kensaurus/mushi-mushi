@@ -28,6 +28,9 @@ export interface ShotPage {
   captureHash?: string | null
   /** The link or route the capture opened. */
   deepLink?: string | null
+  /** Visible words the capture read. Empty means none were captured. */
+  text?: string | null
+  controls?: readonly string[] | null
 }
 
 export interface MissedScreen {
@@ -79,12 +82,31 @@ function isHomeScreen(key: string, label: string): boolean {
   return HOME_KEY.test(path) || HOME_LABEL.test(label.trim())
 }
 
-/** Pure: the same picture. Only the 16-hex picture hash counts. */
+function flatWords(s: string): string {
+  return s.trim().replace(/\s+/g, ' ')
+}
+
+/** Pure: the words a capture read, or null when none were. */
+function capturedWords(page: ShotPage): string | null {
+  const text = typeof page.text === 'string' ? flatWords(page.text) : ''
+  const controls = (page.controls ?? []).map((c) => (typeof c === 'string' ? flatWords(c) : '')).filter(Boolean)
+  if (!text && controls.length === 0) return null
+  return `${text}\0${controls.join('\x01')}`
+}
+
+/**
+ * Pure: the same picture, and the same words when both captures read some.
+ * Different words keep the screen: a near picture can be a real tab.
+ * No words: the picture decides.
+ */
 function sameCapture(a: ShotPage, b: ShotPage): boolean {
   const x = normalizeShot(a.shotHash)
   const y = normalizeShot(b.shotHash)
-  if (!x || !y) return false
-  return x === y || hammingHex(x, y) <= NEAR_PICTURE_BITS
+  if (!x || !y || (x !== y && hammingHex(x, y) > NEAR_PICTURE_BITS)) return false
+  const wa = capturedWords(a)
+  const wb = capturedWords(b)
+  if (wa && wb) return wa === wb
+  return true
 }
 
 function mark(out: Map<string, MissedScreen>, page: ShotPage, shown: string): void {
