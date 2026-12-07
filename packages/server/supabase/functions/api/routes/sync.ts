@@ -38,6 +38,7 @@ import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts'
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { REQUIRED_SETUP_STEPS, requiredSetupProgress, requiredStepsDone } from '../../_shared/setup-steps.ts'
+import { signStoredObject } from '../../_shared/report-objects.ts'
 
 // ─── Zod schemas ──────────────────────────────────────────────────────────────
 
@@ -257,7 +258,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       ok: true,
       data: {
         // A list carries no screenshot link: open the report for one (signed for an hour).
-        reports: ((data ?? []) as Array<Record<string, unknown>>).map(({ screenshot_path, ...row }) => ({ ...row, screenshot_url: null, has_screenshot: Boolean(screenshot_path) })),
+        reports: ((data ?? []) as unknown as Array<Record<string, unknown>>).map(({ screenshot_path, ...row }) => ({ ...row, screenshot_url: null, has_screenshot: Boolean(screenshot_path) })),
         total: count ?? 0,
         limit,
         offset,
