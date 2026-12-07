@@ -25,9 +25,13 @@
 --      this app's data goes, the identity stays, and the result says so.
 --   7. While an erasure waits, the person's reports are marked restricted
 --      (reports.restricted_at; GDPR Art. 18): no AI runs, no notifications.
---      Triggers on the requests set and clear the mark, and a report the
---      person sends meanwhile is marked as it arrives. The code that runs AI
---      or sends notifications skips marked reports.
+--      Triggers on the requests set the mark, and clear it only when a person
+--      rejects the request or sets it back to pending; a report the person
+--      sends meanwhile is marked as it arrives. The code that runs AI or sends
+--      notifications skips marked reports. A marked report not yet classified
+--      is parked (processing_attempts = 1000), so pipeline recovery leaves it
+--      alone; once the mark is gone, the daily sweep puts back at most 20 a
+--      run and recovery classifies them.
 --
 -- Known limit 1: the row lock in erase_subject holds back a change to an existing
 -- policy row. An app with no policy row yet has nothing to lock, so a first
@@ -47,7 +51,9 @@
 --   drop trigger project_retention_policies_hold_rules on public.project_retention_policies;
 --   drop trigger data_subject_requests_restrict on public.data_subject_requests;
 --   drop trigger reports_restrict_on_arrival on public.reports;
---   update public.reports set restricted_at = null where restricted_at is not null;
+--   drop function public.requeue_parked_reports(integer);
+--   update public.reports set restricted_at = null, processing_attempts = 0
+--     where restricted_at is not null or processing_attempts = 1000;
 --   (the added columns, the two private helpers and the wider status check can stay)
 set lock_timeout = '3s';
 
@@ -283,7 +289,9 @@ declare
   v_n integer;
 begin
   update public.reports r
-     set restricted_at = case when p_on then coalesce(r.restricted_at, now()) else null end
+     set restricted_at = case when p_on then coalesce(r.restricted_at, now()) else null end,
+         -- Parked: pipeline recovery skips it until the daily sweep puts it back.
+         processing_attempts = case when p_on and r.status in ('new', 'queued') then 1000 else r.processing_attempts end
     from public.erase_subject_scope(p_project_id, p_external_user_id) s
    where r.project_id = p_project_id
      and (r.restricted_at is null) = p_on
@@ -321,7 +329,9 @@ as $$
 declare
   v_project uuid;
   v_waits   boolean := new.status = 'waiting_legal_hold' and new.request_type = 'deletion' and new.subject_id is not null;
-  v_waited  boolean := tg_op = 'UPDATE' and old.status = 'waiting_legal_hold' and old.subject_id is not null;
+  -- Only a person withdrawing the request clears the mark: in_progress or a failed erasure keep it.
+  v_waited  boolean := tg_op = 'UPDATE' and old.status = 'waiting_legal_hold' and old.subject_id is not null
+                       and new.status in ('rejected', 'pending');
 begin
   if v_waits then
     for v_project in select private.restriction_scope(new) loop
@@ -356,14 +366,19 @@ security definer
 set search_path to 'public'
 as $$
 begin
+  -- Nobody waiting (almost always): one probe of the empty partial index, nothing else.
+  if not exists (select 1 from public.data_subject_requests where status = 'waiting_legal_hold') then
+    return new;
+  end if;
   if exists (
     select 1 from public.data_subject_requests d
      where d.status = 'waiting_legal_hold' and d.request_type = 'deletion' and d.subject_id is not null
-       and new.project_id in (select private.restriction_scope(d))
        and (d.subject_id = new.reporter_user_id
             or d.subject_id = (select e.external_user_id from public.end_users e where e.id = new.end_user_id))
+       and new.project_id in (select private.restriction_scope(d))
   ) then
     new.restricted_at := now();
+    new.processing_attempts := 1000;
   end if;
   return new;
 end;
@@ -375,5 +390,33 @@ create trigger reports_restrict_on_arrival
   for each row execute function private.reports_restrict_on_arrival();
 
 create index if not exists data_subject_requests_waiting_idx on public.data_subject_requests (subject_id) where status = 'waiting_legal_hold';
+-- Parked reports whose mark is gone, for the daily sweep to put back.
+create index if not exists reports_parked_idx on public.reports (created_at) where processing_attempts = 1000;
+
+-- Put back at most p_limit parked reports whose mark is gone; pipeline recovery then classifies them.
+create or replace function public.requeue_parked_reports(p_limit integer default 20)
+returns integer
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_n integer;
+begin
+  update public.reports r
+     set processing_attempts = 0
+   where r.id in (
+           select x.id from public.reports x
+            where x.processing_attempts = 1000 and x.restricted_at is null and x.status in ('new', 'queued')
+            order by x.created_at
+            limit least(greatest(coalesce(p_limit, 20), 0), 20))
+     and r.processing_attempts = 1000
+     and r.restricted_at is null;
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+revoke all on function public.requeue_parked_reports(integer) from public, anon, authenticated;
+grant execute on function public.requeue_parked_reports(integer) to service_role;
 
 reset lock_timeout;

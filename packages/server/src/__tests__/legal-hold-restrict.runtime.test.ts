@@ -33,7 +33,8 @@ beforeEach(async () => {
     create table public.project_retention_policies (project_id uuid primary key, legal_hold boolean not null default false, legal_hold_reason text);
     create table public.end_users (id uuid primary key, organization_id uuid not null, external_user_id text);
     create table public.end_user_sessions (project_id uuid, end_user_id uuid, reporter_token_hash text);
-    create table public.reports (id uuid primary key default gen_random_uuid(), project_id uuid, end_user_id uuid, reporter_user_id text, reporter_token_hash text);
+    create table public.reports (id uuid primary key default gen_random_uuid(), project_id uuid, end_user_id uuid, reporter_user_id text, reporter_token_hash text,
+      status text not null default 'new', processing_attempts int default 0, created_at timestamptz not null default now());
     create table public.data_subject_requests (id uuid primary key default gen_random_uuid(), project_id uuid not null, request_type text not null,
       subject_email text not null, subject_id text, status text not null default 'pending',
       constraint data_subject_requests_status_check check (status = any (array['pending','in_progress','completed','rejected'])));
@@ -67,6 +68,39 @@ describe('restricted while an erasure waits', () => {
     await pg.exec(`insert into public.reports (project_id, end_user_id) values ('${A}', '${ANNA}'), ('${A}', '${BEN}')`)
     expect((await pg.query(`select count(*)::int as n from public.reports where restricted_at is not null and end_user_id = '${ANNA}' and reporter_user_id is null`)).rows).toEqual([{ n: 1 }])
     expect((await pg.query(`select count(*)::int as n from public.reports where restricted_at is not null and end_user_id = '${BEN}'`)).rows).toEqual([{ n: 0 }])
+  })
+
+  it('work on the request, or a failed erasure, keeps the mark; only rejecting or resetting it clears it', async () => {
+    await wait(A, 'anna')
+    await pg.exec(`update public.data_subject_requests set status = 'in_progress'`)
+    expect(await marked()).toEqual(['A:anna', 'A:anon'])
+    // The erasure failed: the request goes back to waiting, still marked.
+    await pg.exec(`update public.data_subject_requests set status = 'waiting_legal_hold'`)
+    expect(await marked()).toEqual(['A:anna', 'A:anon'])
+    await pg.exec(`update public.data_subject_requests set status = 'pending'`)
+    expect(await marked()).toEqual([])
+  })
+
+  it('an unclassified report is parked while marked, and at most 20 go back a run once the mark is gone', async () => {
+    await pg.exec(`update public.reports set status = 'classified' where reporter_token_hash = 'tok-anna'`)
+    await wait(A, 'anna')
+    for (let i = 0; i < 25; i++) await pg.exec(`insert into public.reports (project_id, end_user_id) values ('${A}', '${ANNA}')`)
+    const parked = async () => (await pg.query<{ n: number }>('select count(*)::int as n from public.reports where processing_attempts = 1000')).rows[0].n
+    // The old unclassified one and the 25 new ones; the classified one is not parked.
+    expect(await parked()).toBe(26)
+    expect((await pg.query<{ n: number }>('select public.requeue_parked_reports(20) as n')).rows[0].n).toBe(0)
+    await pg.exec(`update public.data_subject_requests set status = 'rejected'`)
+    expect((await pg.query<{ n: number }>('select public.requeue_parked_reports(500) as n')).rows[0].n).toBe(20)
+    expect(await parked()).toBe(6)
+    expect((await pg.query<{ n: number }>('select public.requeue_parked_reports() as n')).rows[0].n).toBe(6)
+    expect(await parked()).toBe(0)
+  })
+
+  it('a report arriving while nobody waits costs one probe of the empty index', async () => {
+    await pg.exec('set enable_seqscan = off')
+    const plan = (await pg.query<{ 'QUERY PLAN': string }>(`explain select 1 from public.data_subject_requests where status = 'waiting_legal_hold'`)).rows
+    await pg.exec('reset enable_seqscan')
+    expect(plan.map((r) => r['QUERY PLAN']).join(' ')).toMatch(/data_subject_requests_waiting_idx/)
   })
 
   it('a rejected request clears the mark, unless another waiting request still covers the app', async () => {

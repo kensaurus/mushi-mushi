@@ -145,6 +145,9 @@ const handler = async (req: Request): Promise<Response> => {
       rlog.error('hold_erasures_failed', { err: err instanceof Error ? err.message : String(err) })
       return { waiting: 0, notices: 0, finished: 0, failed: 1 }
     })
+    // Reports parked while restricted whose mark is gone: at most 20 go back to classification a run.
+    const { data: requeued, error: requeueErr } = await db.rpc('requeue_parked_reports', { p_limit: 20 })
+    if (requeueErr) rlog.warn('requeue_parked_failed', { err: requeueErr.message })
 
     await cron.finish({
       rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
@@ -173,6 +176,7 @@ const handler = async (req: Request): Promise<Response> => {
         hold_erasure_notices: holdErasures.notices,
         hold_erasures_finished: holdErasures.finished,
         hold_erasures_failed: holdErasures.failed,
+        restricted_reports_requeued: typeof requeued === 'number' ? requeued : 0,
       },
     })
 
