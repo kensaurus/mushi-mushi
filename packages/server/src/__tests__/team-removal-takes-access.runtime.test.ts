@@ -41,6 +41,7 @@ const SCHEMA = `
     scopes text[] not null, is_active boolean not null default true, revoked_at timestamptz, is_org_scoped boolean not null default false,
     allowed_project_ids uuid[], last_seen_at timestamptz);
   create table public.mcp_oauth_refresh_tokens (token_hash text primary key, api_key_id uuid not null, user_id uuid not null);
+  create table public.mcp_oauth_requests (id serial primary key, api_key_id uuid, user_id uuid);
   create table public.audit_logs (id bigserial primary key, project_id uuid not null, actor_id uuid not null, actor_type text not null,
     action text not null, resource_type text not null, resource_id text, metadata jsonb, organization_id uuid, created_at timestamptz not null default now());
 
@@ -221,7 +222,20 @@ describe('migration 20261212600300_team_removal_takes_access', () => {
     expect(await rows(`select 1 from public.audit_logs where action = 'app_member.access_removed'`)).toEqual([])
   })
 
-  it('a key made from now on names its maker: an account key by itself, an app key from the mint path', async () => {
+  it('an editor sign-in key with no recorded maker is still theirs when they approved the sign-in', async () => {
+    await db.exec(`
+      insert into public.project_api_keys (id, project_id, scopes, label) values ('${k(30)}', '${APP_BY_OWNER}', '{mcp:read,mcp:write}', 'oauth: an editor');
+      insert into public.mcp_oauth_requests (api_key_id, user_id) values ('${k(30)}', '${LEAVER}');
+    `)
+    const plan = (await one<{ p: { keys_revoked: Array<{ id: string }>; keys_maker_unknown: Array<{ id: string }> } }>(
+      `select public.team_access_plan($1, $2, 'remove') as p`, [TEAM, LEAVER])).p
+    expect(plan.keys_revoked.map((x) => x.id)).toContain(k(30))
+    expect(plan.keys_maker_unknown.map((x) => x.id)).not.toContain(k(30))
+    await db.query(`select public.team_remove_member($1, $2, $3)`, [TEAM, LEAVER, OWNER])
+    expect(await active()).not.toContain(k(30))
+  })
+
+    it('a key made from now on names its maker: an account key by itself, an app key from the mint path', async () => {
     await db.exec(`
       insert into public.project_api_keys (id, project_id, owner_user_id, scopes, is_org_scoped, label) values ('${k(20)}', null, '${OWNER}', '{mcp:read}', true, 'new account key');
       insert into public.project_api_keys (id, project_id, scopes, created_by, label) values ('${k(21)}', '${APP_BY_OWNER}', '{mcp:read}', '${LEAVER}', 'new app key');

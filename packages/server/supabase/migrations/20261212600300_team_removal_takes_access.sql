@@ -151,7 +151,13 @@ BEGIN
                        'also_sends_reports', 'report:write' = ANY(k.scopes)) ORDER BY k.label), '[]')
                        FROM project_api_keys k
                       WHERE k.is_active AND k.scopes <> '{report:write}'
-                        AND ((k.project_id = ANY(v_apps) AND k.created_by = p_user)
+                        AND ((k.project_id = ANY(v_apps)
+                              AND (k.created_by = p_user
+                                -- An editor sign-in they approved names them even where created_by
+                                -- was never set (a key made before the mint paths set it).
+                                OR (k.created_by IS NULL
+                                    AND (EXISTS (SELECT 1 FROM mcp_oauth_refresh_tokens t WHERE t.api_key_id = k.id AND t.user_id = p_user)
+                                      OR EXISTS (SELECT 1 FROM mcp_oauth_requests q WHERE q.api_key_id = k.id AND q.user_id = p_user)))))
                           OR (k.is_org_scoped AND k.owner_user_id = p_user
                               AND k.allowed_project_ids IS NOT NULL AND cardinality(k.allowed_project_ids) > 0
                               AND k.allowed_project_ids <@ v_apps))),
@@ -160,7 +166,9 @@ BEGIN
                        'also_sends_reports', 'report:write' = ANY(k.scopes)) ORDER BY k.label), '[]')
                        FROM project_api_keys k
                       WHERE k.is_active AND k.scopes <> '{report:write}' AND k.project_id = ANY(v_apps)
-                        AND k.created_by IS NULL),
+                        AND k.created_by IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM mcp_oauth_refresh_tokens t WHERE t.api_key_id = k.id)
+                        AND NOT EXISTS (SELECT 1 FROM mcp_oauth_requests q WHERE q.api_key_id = k.id AND q.user_id IS NOT NULL)),
     'keys_moving', (SELECT count(*) FROM project_api_keys k
                      WHERE k.is_active AND k.project_id = ANY(v_apps) AND k.owner_user_id = p_user),
     'app_rows_deleted', CASE WHEN p_change = 'demote' THEN '[]'::jsonb ELSE
