@@ -7,21 +7,25 @@
 --            rounds (counted against two per PR) and only model Cursor runs.
 --
 --   fix_change_requests                   the asks
+--   fix_change_request_reports            every report of the fix an ask is about
 --   project_settings.cursor_fallback_model  the model for the one retry after a
 --                                         Cursor run failed with no message
 --   work_hosts.takes + 'continue_pr'      the daemon can continue a pull request
 --                                         and passes on up to 8,000 characters
 --
 -- People's text: the service role only, and the console reads it through the
--- API. It goes with its project, fix or report (so erase_subject and report
--- retention take it), is in the subject export (exportSubjectData), and is
--- deleted after 400 days (retention-sweep, as fix_events; a legal hold keeps it).
+-- API. Deleting the project or the fix deletes the ask. Deleting any linked
+-- report (erase_subject, report retention) erases its words; an active ask keeps
+-- a row without them, so its pull request stays held. A legal hold on the app
+-- keeps the words until it ends. They are in the subject export
+-- (exportSubjectData) and deleted after 400 days (retention-sweep).
 --
 -- DEPLOY ORDER: apply this first, then the code. Code that runs without the
 -- table merges as before and answers "Ask for changes" with this migration's
 -- number. Any other failed read of the table makes merges wait.
 --
--- ADDITIVE: one table, one nullable column, one more allowed value. Code that
+-- ADDITIVE: two tables, one nullable column, one more allowed value, and a
+-- BEFORE DELETE trigger on reports (one index lookup per deleted report). Code that
 -- reads the table treats "missing" as no asks.
 --
 -- Verify:
@@ -34,7 +38,10 @@
 --   to its pull request, where the AI review sees the new commit as usual. Asks
 --   left active are closed as "needs you" when the new code returns, and stop
 --   holding a pull request 14 hours after they were made in any case.
---   Then, only if it has to go: drop table if exists public.fix_change_requests;
+--   Then, only if it has to go:
+--   drop trigger if exists fix_change_requests_on_report_delete on public.reports;
+--   drop function if exists public.fix_change_requests_on_report_delete();
+--   drop table if exists public.fix_change_request_reports, public.fix_change_requests;
 --   alter table public.project_settings drop column if exists cursor_fallback_model;
 --   and the previous work_hosts_takes_check (20261205951700) once no host sends continue_pr.
 -- =============================================================================
@@ -42,10 +49,23 @@
 create table if not exists public.fix_change_requests (
   id               uuid primary key default gen_random_uuid(),
   project_id       uuid not null references public.projects(id) on delete cascade,
-  fix_attempt_id   uuid not null references public.fix_attempts(id) on delete cascade,
-  report_id        uuid references public.reports(id) on delete cascade,
-  pr_url           text not null check (char_length(pr_url) <= 500),
-  body             text not null check (char_length(body) between 1 and 8000),
+  -- Null once the fix went because its report was deleted while the ask was
+  -- active (or on a legal hold): the row stays, so the pull request stays held.
+  fix_attempt_id   uuid references public.fix_attempts(id) on delete cascade,
+  -- The fix's id, kept after the fix is gone.
+  fix_id           uuid not null,
+  -- The fix's lead report, cleared by the trigger below. No foreign key on purpose: one transaction
+  -- that deletes two linked reports updates this row twice, and Postgres would then check it against
+  -- a report that is already gone. fix_change_request_reports has the real links.
+  report_id        uuid,
+  report_count     integer not null default 1 check (report_count > 0),
+  -- Lower case: a merge finds the ask by it when the fix is gone.
+  pr_url           text not null check (char_length(pr_url) <= 500 and pr_url = lower(pr_url)),
+  -- The person's words; null once erased.
+  body             text check (body is null or char_length(body) between 1 and 8000),
+  text_erased_at   timestamptz,
+  -- A linked report went while the app was on a legal hold: retention-sweep erases the text once the hold ends.
+  erase_due        boolean not null default false,
   asked_by         uuid references auth.users(id) on delete set null,
   runner           text not null check (runner in ('cursor_cloud', 'worker', 'builtin')),
   lane_id          uuid references public.work_lanes(id) on delete set null,
@@ -74,26 +94,93 @@ create table if not exists public.fix_change_requests (
 comment on table public.fix_change_requests is
   'Ask for changes (MB-007): what a person asked to change in a fix''s open pull request, continued on its own branch. While one is active, at most 14 hours, Mushi neither closes nor merges that pull request. Service role only.';
 
+create table if not exists public.fix_change_request_reports (
+  request_id  uuid not null references public.fix_change_requests(id) on delete cascade,
+  report_id   uuid not null references public.reports(id) on delete cascade,
+  primary key (request_id, report_id)
+);
+create index if not exists idx_fix_change_request_reports_report
+  on public.fix_change_request_reports (report_id);
+comment on table public.fix_change_request_reports is
+  'Every report of the fix an ask for changes is about. Deleting any of them erases the ask''s text (fix_change_requests_on_report_delete). Service role only.';
+
 -- One ask at a time per pull request.
 create unique index if not exists uq_fix_change_requests_active
   on public.fix_change_requests (fix_attempt_id)
   where status in ('queued', 'dispatched', 'running');
 create index if not exists idx_fix_change_requests_attempt
   on public.fix_change_requests (fix_attempt_id, created_at desc);
+create index if not exists idx_fix_change_requests_pr
+  on public.fix_change_requests (pr_url)
+  where status in ('queued', 'dispatched', 'running');
 create index if not exists idx_fix_change_requests_project
   on public.fix_change_requests (project_id, dispatched_at);
 
 alter table public.fix_change_requests enable row level security;
+alter table public.fix_change_request_reports enable row level security;
 
 do $$
 begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'fix_change_requests' and policyname = 'fix_change_requests_service') then
     create policy fix_change_requests_service on public.fix_change_requests for all to service_role using (true) with check (true);
   end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'fix_change_request_reports' and policyname = 'fix_change_request_reports_service') then
+    create policy fix_change_request_reports_service on public.fix_change_request_reports for all to service_role using (true) with check (true);
+  end if;
 end $$;
 
 revoke all on table public.fix_change_requests from anon, authenticated;
-grant all on table public.fix_change_requests to service_role;
+revoke all on table public.fix_change_request_reports from anon, authenticated;
+grant all on table public.fix_change_requests, public.fix_change_request_reports to service_role;
+
+-- A report is about to go (subject erasure, report retention, a person). Its
+-- fix goes with it (fix_attempts.report_id cascades), and that would take the
+-- ask, and the hold on the pull request, while an agent may still be pushing.
+--   1. Erase the words of every ask linked to this report. On a legal hold keep
+--      them and mark them due.
+--   2. Detach an active ask (any ask, on a legal hold) from a fix that is about
+--      to go, so its row stays. A finished ask goes with its fix.
+-- Deleting the fix itself, or the project, still removes everything.
+create or replace function public.fix_change_requests_on_report_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+  v_hold boolean;
+begin
+  if not exists (select 1 from public.fix_change_request_reports l where l.report_id = old.id)
+     -- The whole project is going: its own cascade removes the asks.
+     or not exists (select 1 from public.projects p where p.id = old.project_id) then
+    return old;
+  end if;
+  select coalesce(bool_or(p.legal_hold), false) into v_hold
+    from public.project_retention_policies p
+   where p.project_id = old.project_id;
+  update public.fix_change_requests a
+     set body = case when v_hold then a.body end,
+         reason = case when v_hold then a.reason end,
+         text_erased_at = case when v_hold then a.text_erased_at else coalesce(a.text_erased_at, now()) end,
+         erase_due = a.erase_due or v_hold,
+         report_id = nullif(a.report_id, old.id),
+         fix_attempt_id = case
+           when (v_hold or a.status in ('queued', 'dispatched', 'running'))
+                and exists (select 1 from public.fix_attempts f where f.id = a.fix_attempt_id and f.report_id = old.id)
+             then null
+           else a.fix_attempt_id end,
+         updated_at = now()
+    from public.fix_change_request_reports l
+   where l.request_id = a.id and l.report_id = old.id;
+  return old;
+end;
+$fn$;
+revoke all on function public.fix_change_requests_on_report_delete() from public, anon, authenticated;
+
+drop trigger if exists fix_change_requests_on_report_delete on public.reports;
+create trigger fix_change_requests_on_report_delete
+  before delete on public.reports
+  for each row execute function public.fix_change_requests_on_report_delete();
 
 alter table public.project_settings add column if not exists cursor_fallback_model text;
 comment on column public.project_settings.cursor_fallback_model is

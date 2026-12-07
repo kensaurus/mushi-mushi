@@ -47,10 +47,12 @@ const COLUMNS =
 export interface AskRow {
   id: string
   project_id: string
-  fix_attempt_id: string
+  /** Null once the fix went with its deleted report; the row only holds the pull request then. */
+  fix_attempt_id: string | null
   report_id: string | null
   pr_url: string
-  body: string
+  /** Null once erased with a linked report. */
+  body: string | null
   runner: 'cursor_cloud' | 'worker' | 'builtin'
   status: 'queued' | 'dispatched' | 'running'
   head_sha_before: string
@@ -80,6 +82,7 @@ export interface AskHelpers<A extends Attempt = Attempt> {
 
 export type AskOutcome = 'dispatched' | 'waiting' | 'running' | 'pushed' | 'retry' | 'needs_person' | 'not_claimed'
 
+const ERASED = 'what you asked for was erased with a deleted report. Ask again.'
 const text = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 300)
 const model = (spec: string | null) => (spec ? spec.split('?')[0] : 'its default model')
 
@@ -109,6 +112,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     return !error && !!data?.length
   }
   const event = async (status: 'ok' | 'fail' | 'pending', label: string, detail: string, step: string) => {
+    if (!row.fix_attempt_id) return
     const { error } = await db.from('fix_events').insert({
       fix_attempt_id: row.fix_attempt_id, project_id: row.project_id, kind: 'followup', status, label,
       detail: detail.slice(0, 500), at: nowIso, dedupe_key: `ask-${step}:${row.id}`, payload: { askId: row.id },
@@ -127,23 +131,34 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   }
 
   const ctx = await h.projectContext(db, row.project_id)
-  const cancelRun = async () => {
-    if (!row.cursor_agent_id || !row.cursor_run_id || !ctx.organizationId) return
+  /** True when no agent can push any more: none was started, or Cursor accepted the cancel. */
+  const cancelRun = async (): Promise<boolean> => {
+    if (!row.cursor_agent_id) return true
+    if (!row.cursor_run_id || !ctx.organizationId) return false
     try {
       const key = await d.keyForRun(db, row as never, ctx.organizationId)
-      if (key.ok) await d.cancelRun(key.apiKey, row.cursor_agent_id, row.cursor_run_id)
+      if (!key.ok) return false
+      await d.cancelRun(key.apiKey, row.cursor_agent_id, row.cursor_run_id)
+      return true
     } catch (err) {
       log.warn('ask run not cancelled', { askId: row.id, err: text(err) })
+      return false
     }
   }
   if (!askIsActive(row, now)) {
     await cancelRun()
     return needsPerson('The changes were not finished in time.')
   }
+  const fixId = row.fix_attempt_id
+  if (!fixId) {
+    // Its report and fix were deleted. Stop the agent; the row holds the pull request until it has stopped.
+    if (row.runner !== 'cursor_cloud' || !(await cancelRun())) return wait('The fix was deleted; waiting for its agent to stop.')
+    return (await save({ status: 'needs_person', reason: 'The fix was deleted.', finished_at: nowIso })) ? 'needs_person' : 'not_claimed'
+  }
   if (row.runner !== 'cursor_cloud') return (await save({})) ? 'running' : 'not_claimed'
   if (ctx.error || !ctx.organizationId) return wait('The app could not be read.')
   const organizationId = ctx.organizationId
-  const attempt = await h.readAttempt(db, row.fix_attempt_id)
+  const attempt = await h.readAttempt(db, fixId)
   if (!attempt) return wait('The fix could not be read.')
 
   // ── A run is out: how did it end? ──────────────────────────────────────────
@@ -174,7 +189,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     if (next === 'done') {
       if (!(await save({ status: 'completed', head_sha_after: head, reason: null, finished_at: nowIso }))) return 'not_claimed'
       await event('ok', 'Changes pushed', `${model(row.model)} pushed ${head.slice(0, 7)} to the pull request; AI reviews it again.`, 'pushed')
-      const res = await d.enqueueReview(db, { fixAttemptId: row.fix_attempt_id, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now })
+      const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now })
       if (!res.queued) log.warn('re-review not queued after an ask', { askId: row.id, err: res.error ?? null })
       return 'pushed'
     }
@@ -194,6 +209,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       const result = typeof run?.result === 'string' ? sanitizeForLLM(run.result).text : null
       const ends = (fallback: string | null) =>
         afterRun({ runStatus: ended ? status : 'TIMED_OUT', pushed: headNow !== row.head_sha_before, result, model: row.model, fallback, retried: row.retried })
+      if (!row.body && ends('any-other-model').next === 'retry') return { next: 'needs_person', why: `${model(row.model)} failed with no message, and ${ERASED}` }
       // The fallback is read only when it can matter; unreadable (before the migration) is none.
       if (ends('any-other-model').next !== 'retry') return ends(null)
       const { data: own } = await db.from('project_settings').select('cursor_fallback_model').eq('project_id', row.project_id).maybeSingle()
@@ -220,13 +236,15 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   }
 
   // ── Start the agent ────────────────────────────────────────────────────────
+  const words = row.body
+  if (!words) return needsPerson(`The changes were not started: ${ERASED}`)
   const live = await h.livePr(db, attempt)
   if (!live?.headSha) return wait('GitHub could not be read.')
   if (!live.open) return needsClosed()
   if (!live.headRepoId || live.headRepoId !== live.baseRepoId || !attempt.branch_name || live.headRef !== attempt.branch_name) {
     return needsPerson("The pull request is not on the fix's own branch any more, so Mushi does not push to it.")
   }
-  const { data: rounds, error: roundsErr } = await db.from('fix_review_followups').select('id').eq('fix_attempt_id', row.fix_attempt_id).in('status', ['dispatched', 'running'])
+  const { data: rounds, error: roundsErr } = await db.from('fix_review_followups').select('id').eq('fix_attempt_id', fixId).in('status', ['dispatched', 'running'])
   if (roundsErr || rounds?.length) return wait('An agent is already working on this pull request.')
   const safety = await d.safety(db, row.project_id)
   if (!safety.allowed) return wait(safety.reason)
@@ -250,7 +268,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   if (!repoUrl) return needsPerson('The pull request address could not be read.')
   const [{ data: report }, { data: review }, files] = await Promise.all([
     row.report_id ? db.from('reports').select('summary, component, stage2_analysis').eq('id', row.report_id).maybeSingle() : Promise.resolve({ data: null }),
-    db.from('fix_reviews').select('findings').eq('fix_attempt_id', row.fix_attempt_id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    db.from('fix_reviews').select('findings').eq('fix_attempt_id', fixId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
     h.changedFiles(db, attempt),
   ])
   const r = report as { summary?: string | null; component?: string | null; stage2_analysis?: { rootCause?: unknown } | null } | null
@@ -258,7 +276,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     prUrl: row.pr_url,
     branch: live.headRef ?? null,
     headSha: live.headSha,
-    text: row.body,
+    text: words,
     report: { summary: r?.summary ?? null, component: r?.component ?? null, rootCause: typeof r?.stage2_analysis?.rootCause === 'string' ? r.stage2_analysis.rootCause : null, suggestedFix: null },
     // Model output about agent-written code: the same screen as a review follow-up, and none when the files are unreadable.
     findings: files ? screenFindings(h.asFindings((review as { findings?: unknown } | null)?.findings), files, { ciInfra: false }).kept : [],

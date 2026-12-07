@@ -416,7 +416,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     if (unreviewed) failures.push(unreviewed)
   }
   // A person's ask for changes is being worked on (MB-007): the old commit does not merge meanwhile.
-  const changes = await activeAskRefusal(db, [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds])
+  const changes = await activeAskRefusal(db, [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds], `https://github.com/${owner}/${repo}/pull/${input.number}`)
   if (changes) failures.push(changes)
   if (currentHead) {
     const ci = await ciRefusal(db, input.token, ref, input.projectId, currentHead, pull.baseRef)
@@ -558,7 +558,7 @@ export async function gatedTrainMerge(
       refused.push({ prNumber: m.prNumber, reason: 'The AI review of this exact commit does not say merge.' })
       continue
     }
-    const changes = await activeAskRefusal(db, [m.fixAttemptId])
+    const changes = await activeAskRefusal(db, [m.fixAttemptId], `https://github.com/${input.ref.owner}/${input.ref.repo}/pull/${m.prNumber}`)
     if (changes) {
       refused.push({ prNumber: m.prNumber, reason: changes.message, blocked: true })
       continue

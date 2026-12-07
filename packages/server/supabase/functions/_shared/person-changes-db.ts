@@ -37,10 +37,17 @@ export async function askRetriesToday(db: SupabaseClient, projectIds: readonly s
   return (data ?? []).length
 }
 
-/** Why a merge waits for an ask on these fixes, or null. A console owner or admin may merge past it with a reason. */
-export async function activeAskRefusal(db: SupabaseClient, attemptIds: readonly string[], now = new Date()): Promise<{ code: string; message: string; overridable: boolean } | null> {
+/** An active ask on this pull request, found by its address: the fix may be gone (its report was deleted). */
+async function prHasActiveAsk(db: SupabaseClient, prUrl: string, now: Date): Promise<boolean> {
+  const { data, error } = await db.from('fix_change_requests').select('status, created_at').eq('pr_url', prUrl.toLowerCase()).in('status', ['queued', 'dispatched', 'running'])
+  if (error && !asksTableMissing(error)) throw new Error(`asks for changes read failed: ${error.message}`)
+  return ((data ?? []) as Array<{ status: string; created_at: string }>).some((a) => askIsActive(a, now))
+}
+
+/** Why a merge waits for an ask on these fixes or this pull request, or null. A console owner or admin may merge past it with a reason. */
+export async function activeAskRefusal(db: SupabaseClient, attemptIds: readonly string[], prUrl: string | null, now = new Date()): Promise<{ code: string; message: string; overridable: boolean } | null> {
   try {
-    if ((await fixesWithActiveAsk(db, attemptIds, now)).size === 0) return null
+    if ((await fixesWithActiveAsk(db, attemptIds, now)).size === 0 && !(prUrl && (await prHasActiveAsk(db, prUrl, now)))) return null
     return { code: 'CHANGES_IN_PROGRESS', message: 'A person asked for changes to this pull request, and an agent is making them. It can merge once they are in and reviewed.', overridable: true }
   } catch {
     return { code: 'CHANGES_UNREADABLE', message: 'Mushi could not check whether changes are being made to this pull request. Try again.', overridable: true }

@@ -228,3 +228,32 @@ describe('beside the other agents', () => {
     expect(await orgFollowupsToday(retried.db as never, ['p1'], NOW)).toBe(1)
   })
 })
+
+describe('after a linked report was deleted', () => {
+  it('erased words are never sent: not started, and not retried', async () => {
+    const queued = setup(ask({ body: null }))
+    await queued.tick()
+    const failed = setup(out({ body: null }), ended('ERROR'))
+    await failed.tick()
+    for (const t of [queued, failed]) {
+      expect(t.row()).toMatchObject({ status: 'needs_person', reason: expect.stringContaining('erased') })
+      expect(t.calls.create).toEqual([])
+    }
+  })
+
+  it('a run already out still counts when it pushes', async () => {
+    const t = setup(out({ body: null }), ended('FINISHED'), { head: 'head2' })
+    await t.tick()
+    expect(t.row().status).toBe('completed')
+  })
+
+  it('with the fix gone too, the agent is stopped, and the pull request is held until it has stopped', async () => {
+    const t = setup(out({ body: null, fix_attempt_id: null }))
+    await t.tick()
+    expect(t.calls.cancelled).toBe(1)
+    expect(t.row().status).toBe('needs_person')
+    const stuck = setup(out({ body: null, fix_attempt_id: null }), { cancelRun: async () => { throw new Error('down') } })
+    await stuck.tick()
+    expect(stuck.row().status).toBe('running')
+  })
+})

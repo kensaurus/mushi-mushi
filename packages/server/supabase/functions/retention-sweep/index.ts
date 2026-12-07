@@ -642,6 +642,17 @@ export async function sweepOperationalLogs(
       tally(id).errors.push(`fix_events: ${f.error}`)
       rlog.error('fix_events_sweep_failed', { project_id: id, err: f.error })
     }
+    // Words a legal hold kept after their report was deleted: the hold is over, erase them now.
+    const { error: dueErr } = await db
+      .from('fix_change_requests')
+      .update({ body: null, reason: null, text_erased_at: now.toISOString(), erase_due: false })
+      .eq('project_id', id)
+      .eq('erase_due', true)
+    if (dueErr && !asksTableMissing(dueErr)) {
+      out.errors++
+      tally(id).errors.push(`fix_change_requests erase: ${dueErr.message}`)
+      rlog.error('fix_change_requests_erase_failed', { project_id: id, err: dueErr.message })
+    }
     const a = await deleteOlderThan(db, 'fix_change_requests', id, cutoff)
     out.fix_change_requests += a.deleted
     if (a.deleted) tally(id).fix_change_requests += a.deleted
