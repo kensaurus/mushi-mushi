@@ -4,6 +4,7 @@
  *
  * Serves, on the kensaur.us ORIGIN (path-inserted well-known URIs):
  *   /.well-known/oauth-protected-resource/mushi-mushi/hosted-mcp   RFC 9728 PRM
+ *   /.well-known/oauth-protected-resource/mushi-mushi/hosted-mcp/read-only  PRM of the read-only server
  *   /.well-known/oauth-authorization-server/mushi-mushi/hosted-mcp RFC 8414 AS
  *
  * Why the AS document lives here: the official MCP SDK's
@@ -30,6 +31,7 @@
 var RESOURCE = 'https://kensaur.us/mushi-mushi/hosted-mcp'
 var FN_BASE = 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp'
 var PRM_PREFIX = '/.well-known/oauth-protected-resource/mushi-mushi/hosted-mcp'
+var READ_ONLY_PATH = '/read-only'
 var AS_PREFIX = '/.well-known/oauth-authorization-server/mushi-mushi/hosted-mcp'
 
 var AS_METADATA = JSON.stringify({
@@ -50,12 +52,13 @@ var AS_METADATA = JSON.stringify({
   client_id_metadata_document_supported: true,
 })
 
-function prmFor(uri) {
+function prmFor(uri, readOnly) {
+  var resource = readOnly ? RESOURCE + READ_ONLY_PATH : RESOURCE
   return JSON.stringify({
-    resource: uri.charAt(uri.length - 1) === '/' ? RESOURCE + '/' : RESOURCE,
+    resource: uri.charAt(uri.length - 1) === '/' ? resource + '/' : resource,
     authorization_servers: [RESOURCE],
     bearer_methods_supported: ['header'],
-    scopes_supported: ['mcp:read', 'mcp:write'],
+    scopes_supported: readOnly ? ['mcp:read'] : ['mcp:read', 'mcp:write'],
     resource_documentation: 'https://kensaur.us/mushi-mushi/docs/quickstart/mcp',
   })
 }
@@ -80,7 +83,8 @@ function isUnder(uri, prefix) {
 
 function handler(event) {
   var uri = event.request.uri
-  if (isUnder(uri, PRM_PREFIX)) return json(200, 'OK', prmFor(uri))
+  if (isUnder(uri, PRM_PREFIX)) return json(200, 'OK', prmFor(uri, false))
+  if (isUnder(uri, PRM_PREFIX + READ_ONLY_PATH)) return json(200, 'OK', prmFor(uri, true))
   if (isUnder(uri, AS_PREFIX)) return json(200, 'OK', AS_METADATA)
   // The behavior patterns end in `*`, so a longer path can land here. A 404
   // lets discovery clients move on instead of parsing the wrong document.

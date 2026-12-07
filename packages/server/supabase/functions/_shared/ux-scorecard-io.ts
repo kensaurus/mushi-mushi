@@ -14,6 +14,7 @@ import { boundedArray, boundedRecord } from './bounded-array.ts'
 import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxDimension, type UxIssue, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
+import { shotHashOf } from './missed-screen.ts'
 import { findDuplicates, summarizeRun } from './ux-scorecard-stats.ts'
 
 export const UX_SCORECARD_RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
@@ -63,6 +64,8 @@ const Facts = z.object({
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
   // A phone screen whose words could not be read (the app never idles): judged from its picture alone.
   noText: z.literal('never_idle').optional(),
+  /** The link the capture opened (`cheezu://changelog`), when it is not the route. */
+  link: z.string().max(300).optional(),
 })
 
 const Dim = z.enum(UX_DIMENSIONS)
@@ -142,6 +145,11 @@ export const UxScorecardSnapshot = z.object({
    * reviewed.". `pages` is then empty (re-score 2026-12-04).
    */
   fromSaved: z.boolean().optional(),
+  /**
+   * Closing in parts: the screens the capture did not reach, with the link it recorded. Kept
+   * apart from `pages`, so `fromSaved` still means "no pages sent". Optional: older CLIs omit it.
+   */
+  notReached: boundedArray(z.object({ key: z.string().min(1).max(500), deepLink: z.string().max(300).nullable().optional() }), UX_SCORECARD_MAX_PAGES).optional(),
   /** Which build the pages show (ux-provenance.ts); a field left out keeps what the run has. */
   ...UxProvenanceFields,
   /** Any number; the run keeps the top UX_SCORECARD_LIMITS.causes (parseCauses), never refuses a long list. */
@@ -179,7 +187,13 @@ export function parseCauses(raw: unknown): UxCause[] {
  */
 export function keepThumbs(rows: ReadonlyArray<Record<string, unknown>>, have: ReadonlyArray<{ surface_key: string; thumbs: unknown }>): Array<Record<string, unknown>> {
   const by = new Map(have.filter((h) => h.thumbs != null).map((h) => [h.surface_key, h.thumbs]))
-  return rows.map((r) => (r.thumbs == null && by.has(String(r.surface_key)) ? { ...r, thumbs: by.get(String(r.surface_key)) } : r))
+  return rows.map((r) => {
+    const prev = by.get(String(r.surface_key))
+    if (r.thumbs == null && prev != null) return { ...r, thumbs: prev }
+    const shot = shotHashOf(prev)
+    if (shot && r.thumbs && typeof r.thumbs === 'object' && !shotHashOf(r.thumbs)) return { ...r, thumbs: { ...(r.thumbs as Record<string, unknown>), shot } }
+    return r
+  })
 }
 
 /**

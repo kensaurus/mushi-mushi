@@ -47,6 +47,10 @@ import {
   lookupBountyPoints,
   requireSubmissionProjectAccess,
   awardPointsChecked,
+  BOUNTY_REPORT_MAX_POINTS,
+  REDEMPTIONS_CLOSED_MESSAGE,
+  redemptionsOpen,
+  reviewerSharesTeamWithTester,
   validateRedeemRequestBody,
   resolveBudgetProjectId,
   checkGiftCardKycAndCap,
@@ -672,7 +676,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       }
     }
 
-    const catalog = buildWalletCatalogItems(kycStatus, nextRedemptionEtaHours)
+    const catalog = buildWalletCatalogItems(kycStatus, nextRedemptionEtaHours, await redemptionsOpen(supabase))
 
     const walletCurrentPts = balance?.current_points ?? 0
     const walletTotalEarned = balance?.total_points_lifetime ?? 0
@@ -1230,6 +1234,10 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       }, validated.status as ContentfulStatusCode)
     }
 
+    if (!(await redemptionsOpen(supabase))) {
+      return c.json({ ok: false, error: { code: 'redemptions_closed', message: REDEMPTIONS_CLOSED_MESSAGE } }, 409)
+    }
+
     const { catalogItemId, clientEventId, entry } = validated
     const { kind, points_spent: effectivePointsSpent, face_value_usd: faceValueUsd, sku } = entry
     const premiumMultiplier = entry.premiumMultiplier ?? (kind === 'mushi_pro_credit' ? 1.3 : 1.0)
@@ -1496,6 +1504,12 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   })
 
   // deno-lint-ignore no-explicit-any
+  const AWARD_LIMIT_MESSAGE: Record<string, string> = {
+    report_limit: 'One report can earn at most 2,500 points.',
+    app_month_limit: 'This app has given out its 10,000 points for this month. Accept it next month.',
+    tester_month_limit: 'This tester has earned 10,000 points this month, the most allowed. Accept it next month.',
+  }
+
   async function handleReview(
     c: Context<any>,
     action: 'accepted' | 'informative' | 'duplicate' | 'spam',
@@ -1513,15 +1527,25 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
 
     const { data: sub } = await supabase
       .from('tester_submissions')
-      .select('id, tester_id, app_id, points_awarded, severity, submission_type, status')
+      .select('id, tester_id, app_id, severity, submission_type, status')
       .eq('id', id)
       .single()
 
     if (!sub) return c.json({ error: 'submission_not_found' }, 404)
+    if (sub.status === 'accepted' || sub.status === 'informative') {
+      return c.json({ ok: false, error: { code: 'already_reviewed', message: 'This submission is already reviewed and paid.' } }, 409)
+    }
+    if (action !== 'spam' && (await reviewerSharesTeamWithTester(supabase, userId, sub.tester_id, sub.app_id))) {
+      return c.json({
+        ok: false,
+        error: { code: 'own_submission', message: 'This submission is from you or someone on this app\u2019s team, so it cannot earn points.' },
+      }, 403)
+    }
 
     const bountyAction = severityToBountyAction(sub.severity, sub.submission_type)
     const bounty = await lookupBountyPoints(supabase, sub.app_id, bountyAction)
-    const basePoints = sub.points_awarded > 0 ? sub.points_awarded : bounty.points
+    // The schedule decides, never a number stored on the submission.
+    const basePoints = Math.min(bounty.points, BOUNTY_REPORT_MAX_POINTS)
 
     const pointsMap: Record<typeof action, number> = {
       accepted: basePoints,
@@ -1549,6 +1573,23 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       }
     }
 
+    // Pay first: a refused award leaves the submission as it was, and a retry never pays twice.
+    if (points > 0) {
+      const awarded = await awardPointsChecked(supabase, {
+        testerId: sub.tester_id,
+        deltaPoints: points,
+        reason: 'submission_accepted',
+        idempotencyKey: `review:${id}`,
+        submissionId: sub.id,
+        appId: sub.app_id,
+      })
+      if (!awarded.ok && !awarded.idempotentSkip) {
+        const limit = AWARD_LIMIT_MESSAGE[awarded.error ?? '']
+        if (limit) return c.json({ ok: false, error: { code: awarded.error!, message: limit } }, 409)
+        return c.json({ ok: false, error: { code: 'award_failed', message: awarded.error ?? 'Could not award points' } }, 500)
+      }
+    }
+
     const reviewerNote = parsed.success ? (parsed.data.notes ?? parsed.data.note) : undefined
     await supabase
       .from('tester_submissions')
@@ -1563,20 +1604,6 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
         points_awarded: points,
       })
       .eq('id', id)
-
-    if (points > 0) {
-      const awarded = await awardPointsChecked(supabase, {
-        testerId: sub.tester_id,
-        deltaPoints: points,
-        reason: 'submission_accepted',
-        idempotencyKey: `review:${id}:${action}`,
-        submissionId: sub.id,
-        appId: sub.app_id,
-      })
-      if (!awarded.ok && !awarded.idempotentSkip) {
-        return c.json({ ok: false, error: { code: 'award_failed', message: awarded.error ?? 'Could not award points' } }, 500)
-      }
-    }
 
     await supabase.from('tester_reputation_events').insert({
       tester_id: sub.tester_id,
@@ -1620,6 +1647,9 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   app.post('/v1/admin/tester-redemptions/:id/approve', jwtAuth, requireSuperAdmin, async (c) => {
     const id = c.req.param('id')!
     const supabase = getServiceClient()
+    if (!(await redemptionsOpen(supabase))) {
+      return c.json({ ok: false, error: { code: 'redemptions_closed', message: 'Redemptions are switched off, so nothing is paid out.' } }, 409)
+    }
 
     const { data: redemption } = await supabase
       .from('tester_redemptions')

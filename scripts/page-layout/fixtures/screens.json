@@ -22,15 +22,15 @@
      "start_url": null,
      "detail": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
      "counts": {
-      "mean": 5.7,
+      "mean": 5.5,
       "pages": 25,
-      "causes": 167,
+      "causes": 3,
       "failed": 0,
       "prompt": "lorem ipsum dolor sit amet",
       "scored": 2,
       "typical": 6,
       "duplicates": 0,
-      "causes_found": 167
+      "causes_found": 3
      },
      "started_at": "2026-11-30T16:09:00.000Z",
      "finished_at": "2026-11-30T16:10:00.000Z",
@@ -46,7 +46,7 @@
      "captured_at": "2026-11-30T16:11:00.000Z",
      "os_version": null,
      "device_model": "lorem ipsum dolor sit amet",
-     "saved": 60,
+     "saved": 25,
      "siteCheck": null,
      "appCapture": null,
      "partial": false,
@@ -290,7 +290,7 @@
      {
       "key": "/camera",
       "label": "Camera",
-      "overall": 4,
+      "overall": 7,
       "scores": {
        "clarity": 6,
        "hierarchy": 6,
@@ -313,7 +313,7 @@
         "confidence": 0.99,
         "evidenceSeen": true,
         "causeKey": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
-        "serious": true
+        "serious": false
        },
        {
         "dimension": "clarity",
@@ -368,8 +368,8 @@
        "accessibility": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna"
       },
       "margin": 2,
-      "serious": 1,
-      "other": 3,
+      "serious": 0,
+      "other": 4,
       "sameAs": null,
       "notCounted": []
      }
@@ -380,133 +380,88 @@
       "label": "Changelog",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/changelog",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/circle/new",
       "label": "Circle New",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/circle/new",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/direct",
       "label": "Direct",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/direct",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/frame",
       "label": "Frame",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/frame",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/mushi-reports",
       "label": "Mushi Reports",
       "status": "blocked",
       "note": null,
-      "budgetLeft": true,
-      "facts": {
-       "key": "/mushi-reports",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
-      },
-      "shots": [
-       "launch/settled.png"
-      ]
+      "budgetLeft": false,
+      "notReached": true,
+      "looksLikeHome": false,
+      "deepLink": null
      },
      {
       "key": "/onboarding",
       "label": "Onboarding",
       "status": "blocked",
-      "note": null,
-      "budgetLeft": true,
+      "note": "Looks like the launch screen.",
+      "budgetLeft": false,
       "facts": {
        "key": "/onboarding",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
+       "text": "",
+       "controls": []
       },
       "shots": [
        "launch/settled.png"
-      ]
+      ],
+      "notReached": false,
+      "looksLikeHome": true,
+      "deepLink": null,
+      "shotHash": "aaaaaaaaaaaaaaaa"
      },
      {
       "key": "/open",
       "label": "Open",
       "status": "blocked",
-      "note": null,
-      "budgetLeft": true,
+      "note": "Looks like the launch screen.",
+      "budgetLeft": false,
       "facts": {
        "key": "/open",
-       "text": "What are you doing today? Take a photo Pair with your partner Settings",
-       "controls": [
-        "Take a photo",
-        "Pair",
-        "Settings"
-       ]
+       "text": "",
+       "controls": []
       },
       "shots": [
        "launch/settled.png"
-      ]
+      ],
+      "notReached": false,
+      "looksLikeHome": true,
+      "deepLink": null,
+      "shotHash": "aaaaaaaaaaaaaaaa"
      },
      {
       "key": "/pair",
@@ -760,49 +715,29 @@
       "fix": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
       "pages": [
        {
-        "key": "/journeys",
-        "label": "Example 531",
+        "key": "/",
+        "label": "Launch screen",
         "issueTitle": "Example 532",
         "evidence": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor"
        },
        {
-        "key": "/ops",
-        "label": "Example 533",
+        "key": "/camera",
+        "label": "Camera",
         "issueTitle": "Example 534",
         "evidence": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod"
-       },
-       {
-        "key": "/pipeline",
-        "label": "Example 535",
-        "issueTitle": "Example 536",
-        "evidence": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt"
-       },
-       {
-        "key": "/page-95",
-        "label": "Example 537",
-        "issueTitle": "Example 538",
-        "evidence": "lorem ipsum dolor sit amet consectetur adipiscing"
        }
       ],
       "confidence": 1,
       "evidenceSeen": true,
-      "screens": 4,
+      "screens": 2,
       "screenList": [
        {
-        "key": "/journeys",
-        "label": "Example 539"
+        "key": "/",
+        "label": "Launch screen"
        },
        {
-        "key": "/ops",
-        "label": "Example 540"
-       },
-       {
-        "key": "/pipeline",
-        "label": "Example 541"
-       },
-       {
-        "key": "/page-96",
-        "label": "Example 542"
+        "key": "/camera",
+        "label": "Camera"
        }
       ],
       "serious": true,
@@ -818,14 +753,14 @@
       "fix": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna",
       "pages": [
        {
-        "key": "/design",
-        "label": "Example 544",
+        "key": "/",
+        "label": "Launch screen",
         "issueTitle": "Example 545",
         "evidence": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing"
        },
        {
-        "key": "/fullstack-audit",
-        "label": "Example 546",
+        "key": "/camera",
+        "label": "Camera",
         "issueTitle": "Example 547",
         "evidence": "lorem ipsum dolor sit amet consectetur"
        }
@@ -835,12 +770,12 @@
       "screens": 2,
       "screenList": [
        {
-        "key": "/design",
-        "label": "Example 548"
+        "key": "/",
+        "label": "Launch screen"
        },
        {
-        "key": "/fullstack-audit",
-        "label": "Example 549"
+        "key": "/camera",
+        "label": "Camera"
        }
       ],
       "serious": true,
@@ -856,39 +791,29 @@
       "fix": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua",
       "pages": [
        {
-        "key": "/integrations/config",
-        "label": "Example 551",
+        "key": "/",
+        "label": "Launch screen",
         "issueTitle": "Example 552",
         "evidence": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod"
        },
        {
-        "key": "/team",
-        "label": "Example 553",
+        "key": "/camera",
+        "label": "Camera",
         "issueTitle": "Example 554",
         "evidence": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod"
-       },
-       {
-        "key": "/journeys",
-        "label": "Example 555",
-        "issueTitle": "Example 556",
-        "evidence": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor"
        }
       ],
       "confidence": 1,
       "evidenceSeen": true,
-      "screens": 3,
+      "screens": 2,
       "screenList": [
        {
-        "key": "/integrations/config",
-        "label": "Example 557"
+        "key": "/",
+        "label": "Launch screen"
        },
        {
-        "key": "/team",
-        "label": "Example 558"
-       },
-       {
-        "key": "/journeys",
-        "label": "Example 559"
+        "key": "/camera",
+        "label": "Camera"
        }
       ],
       "serious": true,
@@ -896,18 +821,20 @@
      }
     ],
     "summary": {
-     "screens": 25,
+     "screens": 2,
      "duplicates": 0,
      "typical": 6,
      "bands": {
-      "needsWork": 9,
-      "ok": 35,
-      "good": 16
+      "needsWork": 1,
+      "ok": 0,
+      "good": 1
      },
-     "serious": 18,
-     "other": 40,
-     "manyScreens": 11,
-     "contradictions": 9
+     "serious": 3,
+     "other": 0,
+     "manyScreens": 3,
+     "contradictions": 1,
+     "notReached": 5,
+     "looksLikeHome": 2
     },
     "compare": null,
     "oldRule": false,

@@ -19,6 +19,10 @@
  *   - membership reads are shared across the fan-out (`withFanoutMemo`);
  *   - the answer is cached per user + team + project for NAV_META_TTL_MS;
  *     `?fresh=1` (sent after a realtime change) bypasses the cached copy.
+ * `?include=sidebar` is `counts` at the sidebar's price (MB-089): the inbox
+ * and judge counters are read alone (`?counts=1` on their routes) instead of
+ * through those pages' full stats, and the `judge` slice is left out.
+ *
  * `timingsMs` names each slice's cost so a slow one is findable.
  *
  * The slices are dispatched IN-PROCESS through `app.fetch`, never over HTTP.
@@ -41,6 +45,22 @@ const nlog = log.child('workspace-nav-meta')
 type JsonRecord = Record<string, unknown>
 
 const NAV_META_PATH = '/v1/admin/workspace/nav-meta'
+const SHELL_PATH = '/v1/admin/workspace/shell'
+
+/**
+ * The reads GET /v1/admin/workspace/shell may answer, and the tenant headers each one takes. The
+ * same table is in the console (apps/admin/src/lib/shellBatch.ts): a read is batched only with the
+ * scope it has here. Anything else is refused, so this is never a general dispatcher.
+ */
+const SHELL_READS: Readonly<Record<string, 'none' | 'enumeration' | 'project'>> = {
+  '/v1/org': 'none',
+  '/v1/admin/projects': 'enumeration',
+  '/v1/admin/setup': 'enumeration',
+  '/v1/admin/entitlements': 'project',
+  '/v1/admin/privacy-status': 'project',
+  '/v1/admin/billing': 'project',
+}
+const SHELL_MAX_READS = 8
 
 /** Runs one stats route and returns the Response — no network hop. */
 export type SliceDispatcher = (path: string, headers: Headers) => Promise<Response>
@@ -84,10 +104,11 @@ export function inProcessDispatcher(
   app: { fetch: (req: Request) => Response | Promise<Response> },
   requestUrl: string,
   verifiedUser: TrustedUser | null = null,
+  ownPath: string = NAV_META_PATH,
 ): SliceDispatcher {
   const url = new URL(requestUrl)
-  const prefix = url.pathname.endsWith(NAV_META_PATH)
-    ? url.pathname.slice(0, -NAV_META_PATH.length)
+  const prefix = url.pathname.endsWith(ownPath)
+    ? url.pathname.slice(0, -ownPath.length)
     : ''
   return (path, headers) => {
     const req = new Request(`${url.origin}${prefix}${path}`, { headers })
@@ -134,7 +155,7 @@ export function clearNavMetaCache(): void {
   navMetaCache.clear()
 }
 
-type NavMetaInclude = 'counts' | 'inventory' | 'superadmin'
+type NavMetaInclude = 'counts' | 'sidebar' | 'inventory' | 'superadmin'
 
 const NAV_META_SLICE_KEYS = [
   'contentQuality',
@@ -198,7 +219,7 @@ export function parseNavMetaInclude(raw: string | undefined): Set<NavMetaInclude
   const out = new Set<NavMetaInclude>()
   for (const part of (raw ?? '').split(',')) {
     const v = part.trim().toLowerCase()
-    if (v === 'counts' || v === 'inventory' || v === 'superadmin') out.add(v)
+    if (v === 'counts' || v === 'sidebar' || v === 'inventory' || v === 'superadmin') out.add(v)
   }
   return out
 }
@@ -307,6 +328,57 @@ export function registerWorkspaceNavMetaRoutes(
     })
   })
 
+  // GET /v1/admin/workspace/shell?get=<path>&get=<path>: the reads the console shell sends together
+  // on a page load, in one request (MB-089). Each read runs its own route in this worker with the
+  // caller's headers, so its auth, role checks and answer are exactly the separate call's; they share
+  // one membership check and one read of identical rows (withFanoutMemo). One JSON line per read,
+  // sent as it is ready, so a slow one never holds the others back. A failed read fails alone.
+  app.get(SHELL_PATH, auth, (c) => {
+    const userId = (c.get('userId') as string | undefined) ?? null
+    const wanted = [...new Set(c.req.queries('get') ?? [])]
+    const allowed = wanted.every((p) => Object.hasOwn(SHELL_READS, p.split('?')[0] ?? ''))
+    if (!userId || wanted.length === 0 || wanted.length > SHELL_MAX_READS || !allowed) {
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'Name 1 to 8 console shell reads in get=' } }, 400)
+    }
+    const user: TrustedUser = { id: userId, email: (c.get('userEmail') as string | undefined) ?? null }
+    const dispatch = inProcessDispatcher(app, c.req.url, user, SHELL_PATH)
+    const headersFor = (path: string): Headers => {
+      const scope = SHELL_READS[path.split('?')[0] ?? '']
+      const h = new Headers({ Authorization: c.req.header('Authorization') ?? '', 'Content-Type': 'application/json' })
+      const orgId = c.req.header('X-Mushi-Org-Id')
+      const projectId = c.req.header('X-Mushi-Project-Id')
+      if (orgId && scope !== 'none') h.set('X-Mushi-Org-Id', orgId)
+      if (projectId && scope === 'project') h.set('X-Mushi-Project-Id', projectId)
+      return h
+    }
+    const enc = new TextEncoder()
+    const stream = new ReadableStream<Uint8Array>({
+      async start(out) {
+        const one = async (path: string) => {
+          let status = 500
+          let body: unknown = null
+          try {
+            const res = await dispatch(path, headersFor(path))
+            status = res.status
+            body = await res.json()
+          } catch (err) {
+            nlog.warn('shell_read_failed', { path: path.split('?')[0], status, err: String(err) })
+            if (status < 400) status = 500
+          }
+          // The console may have closed the connection: nothing left to tell it.
+          try {
+            out.enqueue(enc.encode(`${JSON.stringify({ path, status, body })}\n`))
+          } catch { /* closed */ }
+        }
+        await withFanoutMemo(userId, () => Promise.all(wanted.map(one)))
+        try {
+          out.close()
+        } catch { /* closed */ }
+      },
+    })
+    return c.body(stream, 200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' })
+  })
+
   app.get(NAV_META_PATH, auth, async (c) => {
     const startedAt = Date.now()
     const userId = (c.get('userId') as string | undefined) ?? null
@@ -401,6 +473,8 @@ export function registerWorkspaceNavMetaRoutes(
 
     // Sidebar per-item counters, answered by the same routes the console
     // used to call one by one.
+    const lean = include.has('sidebar')
+    const withCounts = lean || include.has('counts')
     const countPaths = {
       fixesSummary: '/v1/admin/fixes/summary',
       // The one "needs you" number (ADR 0075 batch 2, _shared/fix-queue.ts): the Fixes badge.
@@ -412,12 +486,12 @@ export function registerWorkspaceNavMetaRoutes(
       queue: '/v1/admin/queue/summary',
       flaggedDevices: '/v1/admin/anti-gaming/devices?flagged=true&count_only=1',
       feedback: '/v1/admin/support/tickets/summary',
-      judge: '/v1/admin/judge/stats',
-      inbox: '/v1/admin/inbox/stats',
+      judge: lean ? '/v1/admin/judge/stats?counts=1' : '/v1/admin/judge/stats',
+      inbox: lean ? '/v1/admin/inbox/stats?counts=1' : '/v1/admin/inbox/stats',
       inventory: projectId ? `/v1/admin/inventory/${encodeURIComponent(projectId)}` : null,
       superAdmin: '/v1/super-admin/metrics',
     }
-    if (include.has('counts')) {
+    if (withCounts) {
       paths.push(
         countPaths.fixesSummary,
         countPaths.fixesQueue,
@@ -711,7 +785,7 @@ export function registerWorkspaceNavMetaRoutes(
     // null = that counter's route failed or was not asked for; the console
     // shows no badge instead of a made-up zero.
     let counts: JsonRecord | null = null
-    if (include.has('counts')) {
+    if (withCounts) {
       const at = (path: string | null) => (path ? byPath[path] ?? null : null)
       const fixes = at(countPaths.fixesSummary)
       const queueCounts = (at(countPaths.fixesQueue)?.counts ?? null) as JsonRecord | null

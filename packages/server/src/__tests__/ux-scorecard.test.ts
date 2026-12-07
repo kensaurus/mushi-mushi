@@ -699,13 +699,16 @@ describe('a run keeps its top causes and its screenshots', () => {
       { surface_key: 'queue', thumbs: null },
       { surface_key: 'checks', thumbs: { scorecard: ['checks/settled.png'] } },
       { surface_key: 'new', thumbs: null },
+      { surface_key: 'shot', thumbs: { scorecard: ['shot/settled.png'] } },
     ]
     const kept = io.keepThumbs(rows, [
       { surface_key: 'queue', thumbs: { scorecard: ['queue/early.png', 'queue/settled.png'] } },
       { surface_key: 'checks', thumbs: { scorecard: ['old.png'] } },
+      { surface_key: 'shot', thumbs: { scorecard: ['old.png'], shot: '0123456789abcdef' } },
     ])
     expect(kept[0].thumbs).toEqual({ scorecard: ['queue/early.png', 'queue/settled.png'] })
     expect(kept[1].thumbs).toEqual({ scorecard: ['checks/settled.png'] })
     expect(kept[2].thumbs).toBeNull()
+    expect(kept[3].thumbs).toEqual({ scorecard: ['shot/settled.png'], shot: '0123456789abcdef' })
   })
 })

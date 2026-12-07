@@ -8,6 +8,13 @@
     "scopes_supported": ["mcp:read", "mcp:write"],
     "resource_documentation": "https://kensaur.us/mushi-mushi/docs/quickstart/mcp"
   },
+  "readOnlyProtectedResourceMetadata": {
+    "resource": "https://kensaur.us/mushi-mushi/hosted-mcp/read-only",
+    "authorization_servers": ["https://kensaur.us/mushi-mushi/hosted-mcp"],
+    "bearer_methods_supported": ["header"],
+    "scopes_supported": ["mcp:read"],
+    "resource_documentation": "https://kensaur.us/mushi-mushi/docs/quickstart/mcp"
+  },
   "authorizationServerMetadata": {
     "issuer": "https://kensaur.us/mushi-mushi/hosted-mcp",
     "authorization_endpoint": "https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp/oauth/authorize",

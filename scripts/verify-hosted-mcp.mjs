@@ -114,6 +114,31 @@ if (!unauthOk) {
   console.log(`  WWW-Authenticate: ${wwwAuth.slice(0, 160)}`)
 }
 
+// The read-only address (ADR 0097) has its own metadata: read scope only.
+const roPrm = await fetch(`${ORIGIN_PRM}/read-only`).then((r) => r.json()).catch(() => null)
+const roPrmOk =
+  roPrm?.resource === `${HOSTED}/read-only` && JSON.stringify(roPrm?.scopes_supported) === '["mcp:read"]'
+console.log(`${roPrmOk ? '✓' : '✗'} read-only address → its own PRM, mcp:read only`)
+if (!roPrmOk) failed++
+
+// --read-only also checks the mcp function's answer there. Run it by hand after
+// Deploy Edge Functions: the workflows that run this script on a push do not
+// wait for that deploy, and a rollback brings back a function without the path.
+if (process.argv.includes('--read-only')) {
+  const ro = await fetch(`${HOSTED}/read-only`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} }),
+  })
+  const challenge = ro.headers.get('www-authenticate') ?? ''
+  const roOk =
+    ro.status === 401 &&
+    challenge.includes('/hosted-mcp/read-only/.well-known/oauth-protected-resource"') &&
+    challenge.includes('scope="mcp:read"')
+  console.log(`${roOk ? '✓' : '✗'} read-only address → 401 asks for mcp:read (${ro.status})`)
+  if (!roOk) failed++
+}
+
 // Smithery may HEAD before GET; status-only check (CF may omit HEAD body).
 let headStatus = '000'
 try {

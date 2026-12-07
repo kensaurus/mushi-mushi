@@ -4,7 +4,11 @@
  * order swapped, stored on the head page row; an app in ring 1 gets none; a
  * missing screenshot or a judge error is stored as failed and not asked again.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// The flag is ownerOnly: the app in these tests is the owner's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
+
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { comparePage, pairwiseSweep, type PairJudge } from '../../supabase/functions/_shared/screen-pairwise-db.ts'
 import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'

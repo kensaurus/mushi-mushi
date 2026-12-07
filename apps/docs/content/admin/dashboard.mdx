@@ -117,9 +117,10 @@ a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
 ## Pages
 
 A small map of your busiest pages: visits in the last 7 days (from the SDK's session
-tracker), bug reports in the last 14 days, and pages the live-site watch found broken.
+tracker), open bugs (the same ones the open-bug bar counts), and pages the live-site watch found broken.
 Page ids (`/lessons/42`) are grouped as `/lessons/:id`. It is hidden until a page has
-a visit, a bug report or a broken check.
+a visit, an open bug or a broken check. In an app with a hash router, a bug filed on
+`/#/accounts` is listed under that page.
 
 ## Access and details
 

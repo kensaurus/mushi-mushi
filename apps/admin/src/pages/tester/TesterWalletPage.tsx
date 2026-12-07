@@ -235,7 +235,7 @@ export function TesterWalletPage() {
 
         <TesterHelpBanner title="Redemption tips">
           Pro credit skips the $599/yr gift-card KYC gate and pays a 1.3× bonus.
-          Gift cards may take a few minutes — check your email spam folder if nothing arrives.
+          Each reward below says whether it is open now.
         </TesterHelpBanner>
 
         {loading && <TableSkeleton rows={6} />}
@@ -253,7 +253,7 @@ export function TesterWalletPage() {
             {/* Balance strip */}
             <TesterStatGrid
               items={[
-                { label: 'Balance', value: `${wallet.balance.toLocaleString()} pts`, hint: 'redeemable now' },
+                { label: 'Balance', value: `${wallet.balance.toLocaleString()} pts` },
                 { label: 'Total earned', value: `${wallet.totalEarned.toLocaleString()} pts`, hint: 'all time' },
                 { label: 'Total redeemed', value: `${Math.max(0, wallet.totalRedeemed).toLocaleString()} pts`, hint: 'all time' },
                 { label: 'YTD gift cards', value: `$${wallet.ytdGiftCardUsd.toFixed(2)}`, hint: `of $${wallet.kycCapUsd} cap` },

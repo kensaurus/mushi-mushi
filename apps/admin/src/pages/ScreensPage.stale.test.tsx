@@ -95,6 +95,17 @@ const mount = () => act(() => root.render(createElement(MemoryRouter, { initialE
 const byTest = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 const buttons = () => [...host.querySelectorAll('button')]
 
+describe('the score chart', () => {
+  it('its legend counts the scores the chart draws, not the stored summary', () => {
+    state.data = scorecard({ summary: { screens: 2, duplicates: 0, typical: 4, bands: { needsWork: 9, ok: 35, good: 16 }, serious: 0, other: 0, manyScreens: 0, contradictions: 0 } })
+    mount()
+    const text = byTest('screens-score-spread')!.textContent!
+    expect(text).toContain('need work 2')
+    expect(text).toContain('OK with problems 0')
+    expect(text).toContain('good 0')
+  })
+})
+
 describe('Screens with an out-of-date check', () => {
   it('leads with the age and the fixes since, and "Check again" is the one main button', () => {
     state.data = scorecard()

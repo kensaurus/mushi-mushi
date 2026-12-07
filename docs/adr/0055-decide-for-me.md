@@ -95,3 +95,13 @@ A PR whose head no CI tested is still queued, but the queue holds it with the re
   the address masked), and the panel shows "Turned on by ... on ...: why" or
   "Paused by ... on ...: why". The switch opens a one-line "Why?" step before saving.
   No migration.
+
+## Amendment (2026-12-07): a person's own pull request is theirs
+
+A pull request a person opened can become a bug's fix (`outside_fix_pr_adopt`, agent `outside`).
+"Decide for me" treated it like an agent's: it could queue it to merge, or close it and start a new fix.
+
+- It never merges, closes or redoes such a pull request. It still asks for a review of a new commit,
+  and its decision says what Mushi thinks.
+- A newer Mushi fix of the same bug does not push to it or close it either (`fix-supersede.ts`).
+- A person can still merge it, queue it or close it from the console.

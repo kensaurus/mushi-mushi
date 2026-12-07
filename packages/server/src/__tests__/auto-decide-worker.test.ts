@@ -26,6 +26,7 @@ interface Pr {
   n: number
   verdict: 'merge' | 'fix_first' | 'hold'
   fixesReport?: boolean
+  agent?: string
 }
 
 function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string; state: string }>; earlierPrs?: Record<string, number> } = {}) {
@@ -33,7 +34,7 @@ function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string;
     id: p.id,
     project_id: 'p1',
     report_id: p.report,
-    agent: 'mcp',
+    agent: p.agent ?? 'mcp',
     branch: `b-${p.id}`,
     commit_sha: 'h1',
     pr_url: `https://github.com/acme/app/pull/${p.n}`,
@@ -84,6 +85,33 @@ function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string;
   }
   return { db, queries, deps, closed }
 }
+
+// 2026-12-07: a person's own pull request that Mushi adopted as a fix is theirs to merge or close.
+describe("a person's own pull request", () => {
+  it('is never queued, closed or redone; the decision says what Mushi thinks', async () => {
+    for (const [verdict, thinks] of [['merge', /says merge/], ['hold', /would not merge it as it is/]] as const) {
+      for (const earlier of [0, 5]) {
+        const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict, agent: 'outside' }], { earlierPrs: { r1: earlier } })
+        const out = await runAutoDecide(s.db, s.deps)
+        expect(out.tally, `${verdict} ${earlier}`).toEqual({ wait: 1 })
+        expect(out.decisions[0]!.reason).toMatch(/^A person opened this pull request, so it is theirs to merge or close./)
+        expect(out.decisions[0]!.reason).toMatch(thinks)
+        expect(s.closed).toEqual([])
+        expect(findQueries(s.queries, 'fix_merge_queue', 'upsert')).toEqual([])
+        expect(findQueries(s.queries, 'reports', 'update')).toEqual([])
+      }
+    }
+  })
+  it("is not closed when Mushi's own pull request is further along, and a new commit is still reviewed", async () => {
+    const two = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'fix_first', agent: 'outside' }, { id: 'f2', report: 'r1', n: 12, verdict: 'merge' }])
+    await runAutoDecide(two.db, two.deps)
+    expect(two.closed.map((c) => c.n)).not.toContain(11)
+    const moved = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge', agent: 'outside' }])
+    const pull = moved.deps.pull
+    moved.deps.pull = async (...a) => ({ ...(await pull(...a))!, headSha: 'h2' })
+    expect((await runAutoDecide(moved.db, moved.deps)).tally).toEqual({ rereview: 1 })
+  })
+})
 
 describe('runAutoDecide', () => {
   it('queues an approved PR without overwriting a row a person took out', async () => {

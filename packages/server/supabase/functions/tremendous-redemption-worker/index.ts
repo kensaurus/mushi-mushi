@@ -21,6 +21,7 @@
 // Auth: requireServiceRoleAuth (only pg_cron may call this)
 // ============================================================
 
+import { redemptionsOpen } from '../_shared/tester-marketplace-helpers.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -112,6 +113,14 @@ Deno.serve(
     if (authError) return authError
 
     const db = getServiceClient()
+
+    // Points are not spendable yet: send no order, pending ones wait.
+    if (!(await redemptionsOpen(db))) {
+      return new Response(JSON.stringify({ ok: true, skipped: 'redemptions_closed' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
 
     // Pull the configured funding source.
     const { data: runtimeCfg } = await db

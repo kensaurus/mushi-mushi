@@ -38,7 +38,7 @@
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Badge, Btn, Card, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
@@ -53,10 +53,11 @@ import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCa
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
-import { ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
+import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { usePageData } from '../lib/usePageData'
+import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
 import { afterDeployOf, checkAgain, LAUNCH_ONLY_DOCS, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
@@ -71,6 +72,7 @@ import {
   manyScreenCauses,
   PAGES_KNOWN_HINT,
   notCheckedReason,
+  notReachedLink,
   pagesKnownLine,
   runInProgress,
   runPlatformLabel,
@@ -133,6 +135,37 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [pickNonce, setPickNonce] = useState(0)
   const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
+  // An older phone check has screenshots and no picture hash. The page read never hashes; this
+  // calls the small hashing route until none is left, then reads once (Mushi's review of #1415:
+  // one batch left the rest unchecked). One retry for a failed call; a viewer is refused and stops.
+  const hashedRuns = useRef(new Set<string>())
+  useEffect(() => {
+    const id = q.data?.run?.local_run_id
+    const left = q.data?.picturesLeft ?? 0
+    if (!id || left <= 0 || hashedRuns.current.has(id)) return
+    hashedRuns.current.add(id)
+    let cancelled = false
+    void (async () => {
+      const path = `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(id)}/pictures`
+      let hashed = 0
+      let retried = false
+      // At most 200 screens a check, a batch of 1 or more each call: 200 calls is the ceiling.
+      for (let i = 0; i < 200 && !cancelled; i++) {
+        const r = await apiFetchMutate<{ hashed: number; remaining: number }>(path, { method: 'POST', body: '{}' })
+        if (!r.ok) {
+          if (retried || r.error?.code === 'FORBIDDEN') break
+          retried = true
+          continue
+        }
+        hashed += r.data?.hashed ?? 0
+        if ((r.data?.remaining ?? 0) <= 0) break
+      }
+      if (!cancelled && hashed > 0) q.reload()
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, q.data?.run?.local_run_id, q.data?.picturesLeft, q.reload])
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -161,9 +194,22 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       const row = rows.get(key) ?? null
       const unscored = data.unscored?.find((u) => u.key === key)
       const label = row?.label ?? unscored?.label ?? key
+      // A capture that landed on another screen is shown, never scored as the page it was asked for.
+      const missed = notReachedLink(unscored)
       // A page that did not finish loading is shown, never scored or counted (batch 4).
       // An address that showed the site's not-found page is shown the same way (live re-score 2026-12-04).
-      return { key, label, url: data.shots?.[key] ?? null, row, notLoaded: !row && isNotLoaded(unscored), notFound: !row && unscored?.notFound === true, notChecked: !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null, budgetLeft: !row && unscored?.budgetLeft === true }
+      return {
+        key,
+        label,
+        url: data.shots?.[key] ?? null,
+        row: missed != null ? null : row,
+        notReached: missed,
+        looksLikeHome: missed == null && !row && unscored?.looksLikeHome === true,
+        notLoaded: missed == null && !row && isNotLoaded(unscored),
+        notFound: missed == null && !row && unscored?.notFound === true,
+        notChecked: missed == null && !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null,
+        budgetLeft: missed == null && !row && unscored?.budgetLeft === true,
+      }
     })
   }, [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
@@ -273,15 +319,18 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const typical = runTypical(data!)
   const duplicates = data!.rows.filter((r) => r.sameAs).length
   const counted = data!.rows.filter((r) => !r.sameAs)
+  // The legend counts the same scores the chart draws, never a second source.
+  const bands = { needsWork: counted.filter((r) => r.overall <= 4).length, ok: counted.filter((r) => r.overall >= 5 && r.overall <= 6).length, good: counted.filter((r) => r.overall >= 7).length }
   const summary = data!.summary ?? {
     screens: counted.length,
     duplicates,
     typical,
-    bands: { needsWork: counted.filter((r) => r.overall <= 4).length, ok: counted.filter((r) => r.overall >= 5 && r.overall <= 6).length, good: counted.filter((r) => r.overall >= 7).length },
+    bands,
     serious: counted.reduce((n, r) => n + screenProblems(r).serious, 0),
     other: counted.reduce((n, r) => n + screenProblems(r).other, 0),
     manyScreens: manyScreenCauses(data!.causes, data!.rows).length,
     contradictions: data!.causes.filter((c) => c.kind === 'contradiction').length,
+    notReached: screens.filter((s) => s.notReached != null).length,
   }
   const compare = data!.compare ?? null
   const compared = compare ? compareSummary(compare) : null
@@ -330,6 +379,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const early = stoppedEarly(run, screens.filter((s) => s.url && !s.row).length)
   // Screens the check's AI budget ran out before (g17): one line and "Score the rest", never automatic.
   const budgetLeft = screens.filter((s) => s.budgetLeft).length
+  // Home's picture with no words to compare: a person can score them anyway.
+  const alike = screens.filter((s) => s.looksLikeHome).map((s) => s.key)
+  const scoreProps = { projectId, runId: run.local_run_id, appName, onDone: () => (runId ? q.reload() : set({ check: run.local_run_id })) }
   // A phone capture with only its launch screen says why, and what to do (live re-score 2026-12-04).
   const launch = launchOnly(run)
   // Not grouped, nothing to count: the problem tiles say so instead of 0 (hhtp 2026-12-05: "Serious
@@ -371,7 +423,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {header(
         <>
           <Btn variant="ghost" size="sm" onClick={() => void zip()} loading={zipping != null} disabled={!shotsWithUrl.length}>
-            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens)}
+            {zipping ? `Zipping ${zipping}` : downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
           </Btn>
           {/* One dark button: an out-of-date check's own "Check again" leads instead. */}
           <Btn size="sm" variant={failedLine || readyLine || again || moved || early ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
@@ -394,15 +446,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <>
           {/* A check that stopped early says what it left out and why, with one "Check again". */}
           {budgetLeft ? (
-            <ScreensScoreTheRest
-              projectId={projectId}
-              runId={run.local_run_id}
-              appName={appName}
-              left={budgetLeft}
-              covered={screens.filter((s) => s.row).length}
-              onDone={() => (runId ? q.reload() : set({ check: run.local_run_id }))}
-            />
+            <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} />
           ) : null}
+          {alike.length ? <ScreensScoreAnyway {...scoreProps} keys={alike} line /> : null}
           {early && !budgetLeft ? (
             <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stopped-early">
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
@@ -500,13 +546,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   key: 'screens',
                   label: 'Screens',
                   value: summary.screens,
-                  detail: summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates',
+                  detail: [summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null].filter(Boolean).join(' · '),
                 },
                 {
                   key: 'typical',
                   label: 'Typical score',
                   value: summary.typical != null ? `${summary.typical}/10` : '—',
-                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${summary.bands.needsWork} need work · ${summary.bands.ok} OK with problems · ${summary.bands.good} good`,
+                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${bands.needsWork} need work · ${bands.ok} OK with problems · ${bands.good} good`,
                 },
                 // R6: how often the review was right, from your marks on every check.
                 { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
@@ -538,13 +584,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 <figcaption className="text-2xs leading-relaxed text-fg-muted">
                   <span className="block font-medium text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</span>
                   <span className="block">
-                    <span className="text-danger-foreground">■</span> 1–4 need work {summary.bands.needsWork}
+                    <span className="text-danger-foreground">■</span> 1–4 need work {bands.needsWork}
                   </span>
                   <span className="block">
-                    <span className="text-warn-foreground">■</span> 5–6 OK with problems {summary.bands.ok}
+                    <span className="text-warn-foreground">■</span> 5–6 OK with problems {bands.ok}
                   </span>
                   <span className="block">
-                    <span className="text-ok-foreground">■</span> 7–10 good {summary.bands.good}
+                    <span className="text-ok-foreground">■</span> 7–10 good {bands.good}
                   </span>
                 </figcaption>
               </figure>
@@ -567,6 +613,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'}
             verdicts={{ ...verdicts, causes: data!.causes }}
             focusFinding={focusFinding}
+            scoreAnyway={(key) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />}
           />
         </>
       )}

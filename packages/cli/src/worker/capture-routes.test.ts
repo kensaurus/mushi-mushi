@@ -202,7 +202,7 @@ describe('walking an app by its links', () => {
     expect(res).toEqual({ taken: 3, notChecked: 1, skipped: 2, blocked: 0, blank: 0, dialog: null })
     expect(f.opened).toEqual(['yenyen://budgets', 'yenyen://settings/data', 'yenyen://broken'])
     expect(f.shots).toEqual(['pages/0', 'pages/1', 'pages/2'])
-    expect(JSON.parse(f.files.get('pages/1/facts.json')!)).toEqual({ key: '/(tabs)/budgets', path: '/(tabs)/budgets', label: 'Budgets' })
+    expect(JSON.parse(f.files.get('pages/1/facts.json')!)).toEqual({ key: '/(tabs)/budgets', path: '/(tabs)/budgets', label: 'Budgets', link: 'yenyen://budgets' })
     expect(f.files.get(`pages/2/${NOT_CHECKED_FILE}`)).toBe('The app showed Launch screen instead. It may need sign-in or onboarding first.')
     expect(f.files.has(`pages/1/${NOT_CHECKED_FILE}`)).toBe(false)
     expect(f.logs.join('\n')).toContain('/transaction/[id]: no link opens it')

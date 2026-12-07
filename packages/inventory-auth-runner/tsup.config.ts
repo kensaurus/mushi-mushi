@@ -2,7 +2,7 @@ import { defineConfig } from 'tsup'
 
 // Two-pass build (mirrors @mushi-mushi/cli):
 //   Pass 1: `dist/run.js`   — the npm bin. Needs a Node shebang so
-//                              `npx mushi-mushi-auth refresh` works on
+//                              `npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh` works on
 //                              the installer's $PATH. ESM-only because
 //                              the bin is invoked as a script, never
 //                              `require()`'d.

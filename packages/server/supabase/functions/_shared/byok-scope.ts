@@ -340,24 +340,22 @@ export function isMissingOwnerUserColumn(error: { code?: string; message?: strin
   return error.code === '42703' || /owner_user_id/.test(error.message ?? '');
 }
 
-/** A test or seed account (owner, 2026-12-01): its user-level keys are really the creator's. */
-export const SEED_ACCOUNT_EMAIL_SUFFIX = '@mushimushi.dev';
+/** The seed account of the hosted service (owner, 2026-12-01): its user-level keys are really the creator's. */
+const SEED_ACCOUNT_IDS: ReadonlySet<string> = new Set(['eb0c15cc-4139-490b-a335-35b3d87428df']);
 
 /**
  * May this console user move a user-level ("All my apps") key into their own
  * workspace (ADR 0031 amendment, owner 2026-12-01)? Its owner may. The person
- * who added it may too, but only when the key's owner is a test or seed
- * account (an email ending in @mushimushi.dev): otherwise moving it would take
- * it away from a real person's other apps.
+ * who added it may too, but only when the key's owner is the seed account,
+ * named by id: otherwise moving it would take it away from a real person's
+ * other apps.
  */
 export function mayMoveUniversalKey(input: {
   viewerId: string | null | undefined;
   ownerUserId: string | null | undefined;
   createdBy: string | null | undefined;
-  ownerEmail: string | null | undefined;
 }): boolean {
   if (!input.viewerId || !input.ownerUserId) return false;
   if (input.ownerUserId === input.viewerId) return true;
-  if (input.createdBy !== input.viewerId) return false;
-  return (input.ownerEmail ?? '').trim().toLowerCase().endsWith(SEED_ACCOUNT_EMAIL_SUFFIX);
+  return input.createdBy === input.viewerId && SEED_ACCOUNT_IDS.has(input.ownerUserId);
 }

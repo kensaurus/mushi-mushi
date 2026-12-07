@@ -1,9 +1,79 @@
 # Screenshots — full admin tour
 
-This is the long-form companion to the README. The README now leads with one
-animated tour and one static report screenshot; the grid below shows every
-admin surface, kept here so the README stays readable in 90 seconds and the
-detail is still one click away for anyone evaluating the project.
+The README stays short; the pictures live here. First the ten pages people open most, then every
+console page.
+
+## Page by page
+
+Ten pages of the console, recorded on the maker's own apps (glot.it, tsumagoi, Cheezu, yen-yen and more). Real data, nothing staged; other people's emails and keys are masked. Each page has a longer write-up in the [console guide](https://kensaur.us/mushi-mushi/docs/admin).
+
+### Find out what broke
+
+**Home: the coffee-length check**  
+*Open it when* you just woke up and want to know whether your app survived the night.  
+Is the site up, what broke, which pull requests wait for you and what ships next, on one screen per app.
+
+<img src="./media/tour/dashboard.gif" alt="Home for one app: site status, what needs you, the release train, pages with bugs and who can reach the repo" width="800" />
+
+**Bugs: every report, already sorted**  
+*Open it when* a user wrote “it's broken” and you need to know how bad, how many and where.  
+Reports from your users, Sentry and your own checks land in one list. “Fix first” ranks open bugs by severity and by how many people they reached.
+
+<img src="./media/tour/reports.gif" alt="The Bugs list across all apps: severity tiles with week sparklines, Fix first, and reports from users and Sentry with their status" width="800" />
+
+**Bug detail: the cause in plain English**  
+*Open it when* you don't fully understand the code your AI wrote, and now you need to.  
+Each report gets a diagnosis: what the person saw, why it broke, the file at fault, and a fix prompt to paste into Claude Code, Cursor or any MCP client.
+
+<img src="./media/tour/report-detail.gif" alt="One bug report: its plain-English classification, the fix prompt for your coding agent, and the evidence behind it" width="800" />
+
+**Apps: every app on one table**  
+*Open it when* you run several apps and want the worst one first.  
+One row per app, one column per signal (open bugs, risks, SDK, release age, CI failures, last check-in), darker where it is worse. Problems open in several apps become one "Fix once" item.
+
+<img src="./media/tour/portfolio.gif" alt="Apps: alert cards for the apps that need you, the apps-by-signal heat table, and Fix once items shared across apps" width="800" />
+
+### Get it fixed
+
+**Fixes: what your agent tried**  
+*Open it when* you sent a few bugs to an agent and want to know which fixes are safe to merge.  
+Every attempt with its pull request, review verdict and CI. A train of counts shows where fixes are, ready ones sit at the top, and the ones that stopped say why.
+
+<img src="./media/tour/fixes.gif" alt="Fixes: ready, stopped and fixed counts, the release train, pull requests ready to merge with their review and CI state, then every attempt with its outcome" width="800" />
+
+**Pipeline: where fixes get stuck**  
+*Open it when* bugs go in, but nothing seems to come out the other end.  
+Every stage from report to deploy, with the bottleneck in red, a bar of how long stuck work has waited, and the one action for each stuck group (re-run CI, re-run the review, close the PR) right beside it.
+
+<img src="./media/tour/pipeline.gif" alt="Pipeline: stage cards from reported to deployed with the bottleneck marked, age bars for stuck work, then the stuck groups with one action button each" width="800" />
+
+**CI runners: why the merge is still waiting**  
+*Open it when* a fix is done but its tests haven't run, or your Actions bill jumped.  
+Which jobs wait for which machine and for how long, what every machine is running, and how long each job usually takes. On a big screen it uses the whole width.
+
+<img src="./media/tour/ci.gif" alt="CI runners: alert cards for what needs a look, the machines running now, the week as a heatmap, and every check with its result" width="800" />
+
+### Keep it from coming back
+
+**Lessons: never the same bug a fourth time**  
+*Open it when* you have fixed the same kind of bug twice and you're tired of it.  
+Bugs that keep coming back become rules, and your editor reads them over MCP before it writes the next fix.
+
+<img src="./media/tour/lessons.gif" alt="Lessons: rules learned from repeated bugs, each with how often it was seen and where it came from" width="800" />
+
+**Checks: is my app OK?**  
+*Open it when* you want one answer before you ship.  
+Every automatic check in one grid (the full-stack audit, scheduled browser tests, triage grading and more), failing ones first.
+
+<img src="./media/tour/checks.gif" alt="Checks: alert cards for failing checks, then every automatic check for one app in a grid with its state" width="800" />
+
+**Connect: Mushi Mushi inside your editor**  
+*Open it when* you'd rather ask your editor than open another dashboard.  
+Pick your AI client and run one command; your editor can then ask what broke and pull the fix context. The SDK, GitHub and upgrade PRs live here too.
+
+<img src="./media/tour/connect.gif" alt="Connect: pick an AI client, the one-command MCP setup, GitHub, SDK keys and the install snippet" width="800" />
+
+## Every page
 
 Click any image to open the same page in the live admin demo.
 

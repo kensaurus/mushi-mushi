@@ -651,8 +651,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     return updates;
   }
 
+  /** The poll's latest list read; the next-visit toast, which runs once at first idle, reuses it. */
+  let latestInboxRead: Promise<void> | null = null;
   function syncReporterInboxQuiet(): void {
-    void widget.refreshReporterInboxQuiet();
+    latestInboxRead = widget.refreshReporterInboxQuiet();
     if (reporterUpdateListeners.size) void emitReporterUpdates();
   }
 
@@ -727,7 +729,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       const updates = feed && typeof feed.unread_total === 'number' && Array.isArray(feed.latest) ? feed : null;
       if (updates && !updates.unread_total) return;
       // Titles and statuses come from the list; it also lights the header badge.
-      await widget.refreshReporterInboxQuiet();
+      // The poll read that list moments ago: wait for it instead of asking twice.
+      await (latestInboxRead ?? widget.refreshReporterInboxQuiet());
       const shown = updates
         ? widget.showUpdatesFeedToast(updates, lastReporterReports)
         : await widget.showUpdatesToast(lastReporterReports);

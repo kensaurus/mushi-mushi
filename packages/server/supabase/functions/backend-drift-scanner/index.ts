@@ -39,6 +39,23 @@ declare const Deno: {
 
 const dlog = log.child('backend-drift-scanner')
 
+/**
+ * Why one project's scan failed. `timeout` and `remote` are the linked Supabase
+ * project not answering; `internal` is Mushi's own database or code.
+ */
+type ScanFailure = 'timeout' | 'remote' | 'internal'
+
+class RemoteReadError extends Error {
+  readonly kind: 'timeout' | 'remote'
+  constructor(message: string, kind: 'timeout' | 'remote') {
+    super(message)
+    this.name = 'RemoteReadError'
+    this.kind = kind
+  }
+}
+
+const isTimeout = (err: unknown): boolean => ['TimeoutError', 'AbortError'].includes((err as { name?: string } | null)?.name ?? '')
+
 interface ProjectWithSettings {
   id: string
   name: string
@@ -64,7 +81,7 @@ async function scanProject(
   try {
     currTables = await listTables(opts)
   } catch (err) {
-    throw new Error(`listTables failed for ${project.id}: ${String(err).slice(0, 300)}`)
+    throw new RemoteReadError(`listTables failed for ${project.id}: ${String(err).slice(0, 300)}`, isTimeout(err) ? 'timeout' : 'remote')
   }
 
   // Hash the schema shape only: row counts change daily without a schema change.
@@ -249,6 +266,7 @@ async function handler(req: Request): Promise<Response> {
 
   const results = await Promise.allSettled(toScan.map((p) => scanProject(db, p)))
 
+  const failed: Array<{ projectId: string; kind: ScanFailure }> = []
   const summary = results.reduce(
     (acc, r, i) => {
       if (r.status === 'fulfilled') {
@@ -257,7 +275,9 @@ async function handler(req: Request): Promise<Response> {
         acc.drifted += r.value.drifted ? 1 : 0
         acc.totalFindings += r.value.findings
       } else {
-        dlog.error('scanProject rejected', { project: toScan[i]?.id, err: String(r.reason) })
+        const kind: ScanFailure = r.reason instanceof RemoteReadError ? r.reason.kind : 'internal'
+        dlog.error('scanProject rejected', { project: toScan[i]?.id, kind, err: String(r.reason) })
+        failed.push({ projectId: toScan[i].id, kind })
         acc.errors++
       }
       return acc
@@ -273,14 +293,19 @@ async function handler(req: Request): Promise<Response> {
       tags: { function: 'backend-drift-scanner' },
       extra: summary,
     })
-    return new Response(
-      JSON.stringify({ ok: false, error: { code: 'SCAN_FAILED', message: `${summary.errors} project(s) failed` }, data: { total: toScan.length, ...summary } }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } },
-    )
+    // Some linked projects not answering is not a failed run: the others were
+    // scanned, and `failed` says which were not. It is a 500 when no project
+    // could be read, or when Mushi could not save what it read.
+    if (summary.scanned === 0 || failed.some((f) => f.kind === 'internal')) {
+      return new Response(
+        JSON.stringify({ ok: false, error: { code: 'SCAN_FAILED', message: `${summary.errors} project(s) failed` }, data: { total: toScan.length, ...summary, failed } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
   }
 
   return new Response(
-    JSON.stringify({ ok: true, data: { total: toScan.length, ...summary } }),
+    JSON.stringify({ ok: true, data: { total: toScan.length, ...summary, failed } }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
   )
 }

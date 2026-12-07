@@ -233,6 +233,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         className="pointer-events-none fixed bottom-4 right-4 z-(--z-toast) flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))]"
         role="region"
         aria-label="Notifications"
+        data-launcher-clear="toast"
       >
         {toasts.map((t) => (
           <div

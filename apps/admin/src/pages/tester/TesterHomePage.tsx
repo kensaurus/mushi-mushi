@@ -195,7 +195,6 @@ export function TesterHomePage() {
             {
               label: 'Balance',
               value: `${(status?.balance ?? 0).toLocaleString()} pts`,
-              hint: 'redeemable now',
               accent: 'text-brand',
               to: '/tester/wallet',
             },

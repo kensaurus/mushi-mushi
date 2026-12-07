@@ -162,6 +162,23 @@ export interface CreateCheckoutSessionArgs {
   promotionCode?: string
 }
 
+/**
+ * Shown above the Pay button. Japan's Act on Specified Commercial Transactions (Art. 12-6) wants the
+ * renewal, charge date, cancellation and refund rules on the page where the order is placed, so they
+ * are here in both languages. Keep them the same as apps/docs/content/legal/tokushoho.mdx; the test
+ * in checkout-terms.test.ts compares the prices. Stripe allows 1,200 characters; we stay under 1,000.
+ */
+export const checkoutTerms = (supportEmail: string): string => {
+  const legal = 'https://kensaur.us/mushi-mushi/docs/legal'
+  return [
+    '**自動更新:** 解約するまで、同じ条件で自動更新されます。料金は本日と各更新日に前払いです。月額プランで、含まれる診断数を超えた分は1件0.03ドル（上限は管理画面で設定）。決済後すぐ使えます。',
+    '**解約・返金:** 管理画面の Billing → Manage でいつでも解約でき、現在の期間の終わりに終了します。途中解約の返金はありません（法令で必要な場合を除く）。' + `[特定商取引法に基づく表記](${legal}/tokushoho)`,
+    `**Renewal:** renews automatically until you cancel. You pay today and on each renewal date, in advance. On monthly plans, extra diagnoses cost $0.03 each, up to the cap you set. Starts right after payment.`,
+    `**Cancel any time** in Billing → Manage. It ends with the current period. No refund for a part period, unless the law requires one. [Terms](${legal}/terms)`,
+    `Questions / お問い合わせ: ${supportEmail}`,
+  ].join('\n\n')
+}
+
 export const createCheckoutSession = (
   cfg: StripeConfig,
   args: CreateCheckoutSessionArgs,
@@ -197,10 +214,9 @@ export const createCheckoutSession = (
     allow_promotion_codes: 'true',
     billing_address_collection: 'auto',
     // Surface the support address on the Checkout page so prospects know
-    // where to ask questions BEFORE they hand over their card. Stripe caps
-    // each entry at 1000 chars; a short tagline is plenty.
-    'custom_text[submit][message]':
-      `Need a hand? Email ${supportEmail} — we reply within one business day.`,
+    // where to ask questions BEFORE they hand over their card, with the
+    // renewal, cancellation and refund terms.
+    'custom_text[submit][message]': checkoutTerms(supportEmail),
     'custom_text[after_submit][message]':
       `Receipt + login link will arrive at the email you entered. Questions? ${supportEmail}`,
   })

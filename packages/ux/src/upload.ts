@@ -23,6 +23,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, screenPath, type NativeNode } from './native-facts.js'
+import { attemptedLink, LOOKS_LIKE_HOME_NOTE, missedScreens, notReachedNote } from './missed-screen.js'
 import { fileScorecard, settledShotHash, type ScorecardFileOutcome } from './scorecard.js'
 import { scorecardPageKey, typicalScore, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 import { consoleBaseUrl, type SyncConfig } from './sync.js'
@@ -58,10 +59,12 @@ export const UPLOAD_MAX_PNG_BYTES = 8 * 1024 * 1024
 
 export interface CapturedScreen {
   folder: string
-  facts: UxPageFacts
+  facts: UxPageFacts & { link?: string }
   shots: Array<'early' | 'settled'>
   /** Why this screen was not checked (its folder's not-checked.txt): its picture is kept, it is never scored. */
   notChecked?: string
+  /** The capture did not reach this screen: the link it recorded, or null. Never scored. */
+  missed?: { deepLink: string | null }
 }
 
 /** Next to a screen's settled.png: why the capture did not check it (a phone capture's link showed another screen, ADR 0113). @internal Exported for tests only. */
@@ -147,6 +150,8 @@ export function readScreens(dir: string, opts: { scale?: number; phone?: boolean
     if (existsSync(join(folder, 'window.xml'))) nodes = parseUiautomator(readFileSync(join(folder, 'window.xml'), 'utf8'))
     else if (existsSync(join(folder, 'hierarchy.json'))) nodes = parseMaestroHierarchy(readFileSync(join(folder, 'hierarchy.json'), 'utf8'))
     const facts = nativeFacts({ folder: name, given, nodes, png: settledSize, scale: opts.scale })
+    const givenLink = given && typeof (given as { link?: unknown }).link === 'string' ? (given as { link: string }).link.trim() : ''
+    if (givenLink) (facts as { link?: string }).link = givenLink.slice(0, 300)
     // The page's identity as the server keys it (as readCaptures does), so the upload URLs match.
     const notChecked = existsSync(join(folder, NOT_CHECKED_FILE)) ? notCheckedReason(readFileSync(join(folder, NOT_CHECKED_FILE), 'utf8')) : null
     out.push({ folder, facts: { ...facts, key: scorecardPageKey(facts.key) }, shots: [...shots], ...(notChecked ? { notChecked } : {}) })
@@ -165,13 +170,26 @@ export function readScreens(dir: string, opts: { scale?: number; phone?: boolean
     if (keys.has(s.facts.key)) throw new Error(`Two screens have the key "${s.facts.key}". Give each its own name or facts.json key.`)
     keys.add(s.facts.key)
   }
-  // A phone screen with too few words to tell it apart, whose picture (system bars left out) is an
-  // earlier screen's, is that screen again: kept with its picture, never scored (2026-12-05).
-  // `phone` from the upload's platform; else a folder with the screen's dump. An app that never goes idle leaves no dump.
+  // A phone screen whose picture is the home screen did not open the page it was asked for, even
+  // when the home screen has words (Cheezu 2026-12-07). `phone` from the upload's platform; else a
+  // folder with the screen's dump. An app that never goes idle leaves no dump.
   const isPhone = (folder: string) => opts.phone ?? (existsSync(join(folder, 'window.xml')) || existsSync(join(folder, 'hierarchy.json')))
+  const shots = out
+    .filter((s) => !s.notChecked && isPhone(s.folder))
+    .map((s) => ({ key: s.facts.key, label: s.facts.label, shotHash: settledShotHash(s.folder, true), deepLink: attemptedLink(s.facts, s.facts.key), text: s.facts.text, controls: s.facts.controls }))
+  // Only a confirmed miss is decided here. A picture with no words to compare goes to the server,
+  // which holds it without a model call until a person presses Score it anyway.
+  const looksLikeHome = new Set<string>()
+  for (const m of missedScreens(shots)) {
+    const s = out.find((x) => x.facts.key === m.key)
+    if (s && m.confirmed) s.missed = { deepLink: m.deepLink }
+    else looksLikeHome.add(m.key)
+  }
+  // A low-text screen that is another screen's picture, and is not the home screen, stays the old
+  // "same picture" note. It is not "didn't reach": nothing says which route opened.
   const same = samePictureAs(
     out
-      .filter((s) => !s.notChecked && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
+      .filter((s) => !s.notChecked && !s.missed && !looksLikeHome.has(s.facts.key) && isPhone(s.folder) && wordChars(s.facts) < MIN_WORD_CHARS)
       .map((s) => ({ key: s.facts.key, label: s.facts.label, hash: settledShotHash(s.folder, true) })),
   )
   for (const s of out) {
@@ -181,24 +199,18 @@ export function readScreens(dir: string, opts: { scale?: number; phone?: boolean
   return out
 }
 
-/** Fewer characters than this of words and controls cannot tell two screens apart (the server's MIN_FINGERPRINT_CHARS). */
+/** Fewer characters than this of words and controls cannot tell two screens apart. */
 const MIN_WORD_CHARS = 24
 
-/** Pure: the characters of a screen's words and controls, spaces folded. */
-function wordChars(f: Pick<UxPageFacts, 'text' | 'controls'>): number {
+function wordChars(f: { text?: string; controls?: readonly string[] }): number {
   return (f.text ?? '').replace(/\s+/g, ' ').trim().length + (f.controls ?? []).join('').length
 }
 
-/** Pure: why a screen was counted once with another (written as its not-checked reason). @internal Exported for tests only. */
+/** Pure: why a low-text screen was counted once with another. @internal Exported for tests only. */
 export function samePictureReason(firstLabel: string): string {
   return `Same picture as ${firstLabel}: only the clock or system bars differ.`
 }
 
-/**
- * Pure: screens whose picture hash is an earlier screen's, as key → that screen's label. Keys are walked in
- * plain string order (as the server's findDuplicates), so the kept screen never depends on the run's order.
- * @internal Exported for tests only.
- */
 function samePictureAs(screens: ReadonlyArray<{ key: string; label: string; hash: string | null }>): Map<string, string> {
   const firstByHash = new Map<string, string>()
   const out = new Map<string, string>()
@@ -366,8 +378,10 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
 
   // Score on the server: one model call a screen, on the run's reservation.
   const scores = new Map<string, UxPageScore>()
+  const reached = new Map<string, string | null>()
+  const lookalikes = new Set<string>()
   // A screen the capture did not check (its link showed another screen) keeps its picture and is never scored.
-  const toScore = screens.filter((s) => !s.notChecked)
+  const toScore = screens.filter((s) => !s.notChecked && !s.missed)
   if (toScore.length < screens.length) progress(`${screens.length - toScore.length} screen(s) not checked: kept with their picture, not scored`)
   const labels = toScore.map((s) => s.facts.label)
   // The run's budget ran out (402 RUN_BUDGET_SPENT): the screens after it are not sent, and close
@@ -394,7 +408,18 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     let r = await ask()
     // One retry, except when the run's budget is spent (a retry cannot help).
     if (!r.ok && r.status !== 402) r = await ask()
-    const score = (r.body as { data?: { score?: UxPageScore } } | null)?.data?.score
+    const data = (r.body as { data?: { score?: UxPageScore; notReached?: boolean; looksLikeHome?: boolean; deepLink?: string } } | null)?.data
+    if (r.ok && data?.notReached) {
+      reached.set(s.facts.key, typeof data.deepLink === 'string' && data.deepLink ? data.deepLink : null)
+      progress(`${s.facts.key}: didn't reach this screen`)
+      return
+    }
+    if (r.ok && data?.looksLikeHome) {
+      lookalikes.add(s.facts.key)
+      progress(`${s.facts.key}: looks like the launch screen, not scored. If it is a real screen, press Score it anyway on the Screens page`)
+      return
+    }
+    const score = data?.score
     if (r.ok && score) {
       scores.set(s.facts.key, score)
       progress(`scored ${s.facts.key}: ${score.overall}/10`)
@@ -424,6 +449,11 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
       else result.errors.push(`${s.facts.key} (second look): ${apiError(r)}`)
     })
   }
+  const closePage = (s: CapturedScreen) => {
+    const miss = s.missed ?? (reached.has(s.facts.key) ? { deepLink: reached.get(s.facts.key) ?? null } : undefined)
+    const error = scores.has(s.facts.key) ? undefined : miss ? notReachedNote(miss.deepLink) : lookalikes.has(s.facts.key) ? LOOKS_LIKE_HOME_NOTE : s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : budgetLeft.has(s.facts.key) ? budgetNotScoredNote(scores.size) : 'Not scored.'
+    return { facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(error ? { error } : {}) }
+  }
   result.scored = scores.size
   result.mean = scores.size ? Math.round(([...scores.values()].reduce((n, x) => n + x.overall, 0) / scores.size) * 10) / 10 : null
   result.typical = typicalScore([...scores.values()].map((x) => x.overall))
@@ -445,10 +475,11 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
         started_at: startedAt,
         finished_at: new Date().toISOString(),
         error: null,
-        // A check sent in parts closes from the pages the server holds; one part sends them, as before.
+        // A check sent in parts closes from the pages the server holds, and names the screens the
+        // capture did not reach apart, so their note is stored before the pending pages are closed.
         ...(parts.length > 1
-          ? { pages: [], fromSaved: true }
-          : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.facts.key) ?? null, shots: shotNames.get(s.facts.key) ?? [], ...(scores.has(s.facts.key) ? {} : { error: s.notChecked ? `${NOT_CHECKED_NOTE}${s.notChecked}` : budgetLeft.has(s.facts.key) ? budgetNotScoredNote(scores.size) : 'Not scored.' }) })) }),
+          ? { pages: [], fromSaved: true, notReached: screens.filter((s) => s.missed || reached.has(s.facts.key)).map((s) => ({ key: s.facts.key, deepLink: (s.missed ?? { deepLink: reached.get(s.facts.key) ?? null }).deepLink })) }
+          : { pages: screens.map((s) => closePage(s)) }),
         causes: result.causes,
       }),
     },

@@ -466,6 +466,11 @@
   box-shadow: none;
   padding-top: 0.625rem;
 }
+/* The tab strip draws its own rule: a section right under it needs no second one. */
+[data-tabbed-sub-nav] + .layout-section {
+  border-top: 0;
+  padding-top: 0;
+}
 
 /* A section nested in a section: no frame, no rule. Siblings in a list or a
    grid are told apart by a hairline between them, not by a box each. */

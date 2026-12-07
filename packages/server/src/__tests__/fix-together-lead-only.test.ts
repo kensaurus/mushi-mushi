@@ -85,6 +85,13 @@ describe("one report's own fix and a combined PR", () => {
     expect((await loadReportFixPrs(db as never, 'p', 'r2'))!.map((r) => r.id)).toEqual(['own2'])
   })
 
+  // 2026-12-07: the rows here are pushed to or closed by a newer fix.
+  it("never reuses nor closes a person's own pull request that was adopted as a fix", async () => {
+    const pr = (id: string, agent: string) => ({ id, project_id: 'p', report_id: 'r1', agent, pr_url: `https://github.com/o/r/pull/${id}`, pr_state: 'open', combined_into: null, created_at: '2026-12-07T00:00:00Z' })
+    const db = makeFakeDb({ fix_attempts: [pr('1', 'outside'), pr('2', 'cursor_cloud')] })
+    expect((await loadReportFixPrs(db as never, 'p', 'r1'))!.map((r) => r.id)).toEqual(['2'])
+  })
+
   it('refuses a single fix of a report inside an open combined PR', () => {
     const src = read('api/routes/fix-dispatch.ts')
     expect(src).toContain("code: 'IN_COMBINED_FIX'")

@@ -21,14 +21,14 @@
  * console then dogfoods nothing while `vite dev` (which does resolve bare
  * names) looks fine. `mushi-self.test.ts` pins this.
  *
- * Launcher policy: "Report a bug" on Help & support (`reportMushiBug`) is the
- * sole visible entry point; the beta strip that used to host it was removed on
- * 2026-10-20 (console audit). The SDK widget uses `trigger: 'hidden'` +
- * `runtimeConfig: false` so a remote dashboard default cannot resurrect the
- * FAB or a second banner.
+ * Launcher: the widget button (`trigger: 'auto'`) is on every console page, so
+ * a report screenshots the page you are on. It hides while a modal is open
+ * (`watchConsoleModals`). `runtimeConfig: false` keeps a remote default from
+ * hiding the button again. Help & support still calls `reportMushiBug`.
  */
 
 import type { MushiConfig, MushiSDKInstance } from '@mushi-mushi/core'
+import { CONSOLE_MODAL_SELECTOR, LAUNCHER_CLEAR_SELECTORS, watchConsoleModals } from './consoleDialogLauncher'
 import { RESOLVED_API_URL } from './env'
 import { Sentry } from './sentry'
 import { SUPPORT_EMAIL } from './supportContact'
@@ -44,7 +44,7 @@ function isEnabled(): boolean {
   );
 }
 
-/** True when the admin console dogfoods the Mushi web SDK (capture only; no FAB). */
+/** True when the admin console dogfoods the Mushi web SDK, launcher included. */
 export function isMushiSelfEnabled(): boolean {
   return isEnabled();
 }
@@ -86,8 +86,7 @@ export async function initMushiSelf(options?: {
         projectId: import.meta.env.VITE_MUSHI_SELF_PROJECT_ID!,
         apiKey: import.meta.env.VITE_MUSHI_SELF_API_KEY!,
         apiEndpoint: endpoint,
-        // Pin launcher locally — remote runtime config can overwrite trigger to
-        // `auto` and resurrect the FAB (a host app hit this in a Capacitor WebView).
+        // A remote default must not hide the launcher again.
         runtimeConfig: false,
 
         // Console events carry `$surface: 'console'` (the SDK default is
@@ -103,7 +102,13 @@ export async function initMushiSelf(options?: {
           theme: 'auto',
           mode: 'simple',
           locale: 'auto',
-          trigger: 'hidden',
+          trigger: 'auto',
+          // The console ships the SDK it was built with: no "is there a newer one?" read per page load.
+          outdatedBanner: 'off',
+          // Set on <html> only while a modal is actually open (see the watch).
+          hideOnSelector: CONSOLE_MODAL_SELECTOR,
+          // Never over a toast's buttons or the settings Save bar.
+          avoidSelectors: LAUNCHER_CLEAR_SELECTORS,
           smartHide: false,
           zIndex: 99999,
           betaMode: {
@@ -148,9 +153,7 @@ export async function initMushiSelf(options?: {
         enabled: true,
       };
       _sdk = Mushi.init(config);
-
-      _sdk.setTrigger('hidden');
-      _sdk.hide();
+      watchConsoleModals(_sdk);
 
       // Attach the logged-in user so reports are attributable.
       if (options?.userId) {

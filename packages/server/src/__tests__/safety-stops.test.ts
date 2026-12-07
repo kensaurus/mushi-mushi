@@ -450,6 +450,15 @@ describe('console routes', () => {
     expect(down.db.table('project_settings')).toEqual([{ project_id: P, safety_regressions_max: 5 }])
   })
 
+  it("does not list an ownerOnly flag on another account's app, until it is for everyone", async () => {
+    const a = app('owner', 'jwt')
+    const names = async () => ((await a.call('GET /v1/admin/projects/:pid/safety', { params: { pid: P } })).body.data.ring.flags as Array<{ name: string }>).map((f) => f.name)
+    expect(await names()).toContain('public_reports_wait')
+    expect(await names()).not.toContain('pairwise_screen_hold')
+    a.db.table('release_flags').push({ name: 'pairwise_screen_hold', stage: 'everyone', reason: 'r', updated_at: 'd' })
+    expect(await names()).toContain('pairwise_screen_hold')
+  })
+
   it('a release flag override needs the operator, a known flag and a stage', async () => {
     expect((await app('owner', 'jwt').call('PUT /v1/admin/safety/flags/:name', { params: { name: 'pairwise_screen_hold' }, body: { stage: 'off', reason: 'judge outage' } })).status).toBe(403)
     const op = app(null, 'jwt', true)

@@ -320,6 +320,28 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
     if ('response' in resolvedProject) return resolvedProject.response;
     const activeProject = resolvedProject.project;
 
+    // Critical/high reports still waiting on a decision, any age — the
+    // "next best action" strip needs current, unfixed work.
+    const countUrgentOpen = () =>
+      exactCount(
+        'urgent open reports',
+        db
+          .from('reports')
+          .select('id', { count: 'exact', head: true })
+          .or(SAMPLE_REPORT_OR_FILTER)
+          .eq('project_id', activeProject.id)
+          .in('severity', ['critical', 'high'])
+          .in('status', [...OPEN_REPORT_STATUSES]),
+      );
+    // ?counts=1: the sidebar's one number (nav-meta include=sidebar), without the inbox's other 19 reads (MB-089).
+    if (c.req.query('counts') === '1') {
+      try {
+        return c.json({ ok: true, data: { urgentOpenReports: await countUrgentOpen() } });
+      } catch (err) {
+        return dashboardReadFailed(c, err);
+      }
+    }
+
     const sinceIso = reportWindowStartIso(14);
     const now = Date.now();
 
@@ -383,18 +405,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
             .in('status', [...TRIAGE_BACKLOG_STATUSES]),
         ),
         triageBacklogCount(db, projectIds),
-        // Critical/high reports still waiting on a decision, any age — the
-        // "next best action" strip needs current, unfixed work.
-        exactCount(
-          'urgent open reports',
-          db
-            .from('reports')
-            .select('id', { count: 'exact', head: true })
-            .or(SAMPLE_REPORT_OR_FILTER)
-            .eq('project_id', activeProject.id)
-            .in('severity', ['critical', 'high'])
-            .in('status', [...OPEN_REPORT_STATUSES]),
-        ),
+        countUrgentOpen(),
         // What judge-batch would grade right now, scoped like the last-eval read.
         ungradedReportCount(db, projectIds),
         newestCreatedAt(

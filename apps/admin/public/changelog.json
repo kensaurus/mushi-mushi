@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-07-decide-for-me-own-pull-requests",
+      "date": "2026-12-07",
+      "title": "\"Decide for me\" leaves people's own pull requests alone",
+      "summary": "When a person opened a pull request and Mushi adopted it as a fix, \"Decide for me\" no longer merges, closes or redoes it, and a newer Mushi fix doesn't push to it or close it. Mushi still asks for a review of a new commit there.",
+      "upgrade": {
+        "change": "Applies to every app with \"Decide for me\" on. Pull requests Mushi opened itself are handled as before. Two early-access features (adopting outside pull requests as fixes, and comparing screens pairwise) now reach only apps run by Mushi's own operators until they are ready for everyone.",
+        "default": "safer",
+        "turnOff": "Nothing to turn off. To have such a pull request merged, merge it yourself on GitHub."
+      },
+      "highlights": [
+        {
+          "tone": "fix",
+          "text": "A pull request you opened stays yours, even when Mushi links it to a bug."
+        }
+      ]
+    },
+    {
       "id": "2026-12-07-retry-keeps-pr-work",
       "date": "2026-12-07",
       "title": "A retry keeps what the bug's open pull request already holds",

@@ -3627,15 +3627,6 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     // universal ones (ADR 0031). Who owns a universal key is not returned:
     // only whether it is the caller's and whether it serves this app.
     const viewerId = c.get('authMethod') === 'jwt' ? (c.get('userId') as string | undefined) : undefined;
-    // Owner emails only for the user-level keys this viewer added but does not own (rare: a seed account's).
-    const seedOwnerEmails = new Map<string, string>();
-    const foreignOwners = [...new Set(((poolResult.data ?? []) as unknown as Array<{ owner_user_id?: string | null; created_by?: string | null }>)
-      .filter((k) => viewerId && k.owner_user_id && k.owner_user_id !== viewerId && k.created_by === viewerId)
-      .map((k) => k.owner_user_id as string))].slice(0, 5);
-    for (const id of foreignOwners) {
-      const email = (await db.auth.admin.getUserById(id).catch(() => ({ data: null }))).data?.user?.email;
-      if (email) seedOwnerEmails.set(id, email);
-    }
     const scopeRank: Record<KeyScope, number> = { project: 0, organization: 1, universal: 2 };
     const poolKeys = ((poolResult.data ?? []) as unknown as Array<Record<string, unknown>>)
       .map(({ owner_user_id: keyOwnerId, project_id: keyProjectId, created_by: keyCreatedBy, ...key }) => {
@@ -3654,12 +3645,11 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
                 ownedByMe: Boolean(viewerId) && keyOwnerId === viewerId,
                 servesThisApp: appOwners.has(String(keyOwnerId)),
                 // "Move to this workspace" (mayMoveUniversalKey): its owner, or the person who added it
-                // when the owner is a test or seed account.
+                // when the owner is the seed account.
                 movableByMe: mayMoveUniversalKey({
                   viewerId,
                   ownerUserId: keyOwnerId as string | null,
                   createdBy: keyCreatedBy as string | null,
-                  ownerEmail: seedOwnerEmails.get(String(keyOwnerId)) ?? null,
                 }),
               }
             : {}),
@@ -4605,13 +4595,10 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     if (from === 'project' && current.project_id !== project.id) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
     if (from === 'organization' && current.organization_id !== orgId) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
     // Its owner moves a universal key; so may the person who added it when the owner is a
-    // test or seed account (owner, 2026-12-01: "Move to this workspace"), never into "All my apps".
+    // seed account (owner, 2026-12-01: "Move to this workspace"), never into "All my apps".
     if (from === 'universal' && current.owner_user_id !== userId) {
-      const ownerEmail = current.created_by === userId && current.owner_user_id
-        ? ((await db.auth.admin.getUserById(current.owner_user_id).catch(() => ({ data: null }))).data?.user?.email ?? null)
-        : null;
       const creatorMove = target !== 'universal' &&
-        mayMoveUniversalKey({ viewerId: userId, ownerUserId: current.owner_user_id, createdBy: current.created_by, ownerEmail });
+        mayMoveUniversalKey({ viewerId: userId, ownerUserId: current.owner_user_id, createdBy: current.created_by });
       if (!creatorMove) return universalOwnerOnly(c);
     }
     if (from === target) {

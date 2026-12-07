@@ -233,6 +233,25 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(await ids('cursor_cloud')).toContain('pipeline_autofix_no_agent')
   })
 
+  // UW-P5: Pages said "Home (/) 5 bugs" beside "0 open bugs". All five were fixed, on four hash routes.
+  it('Pages counts the open bugs the severity bar counts, each on its own page', async () => {
+    const read = async (over: Record<string, unknown>) => {
+      const { app, db } = setup()
+      // The fake returns whole rows, so `url` is the select's alias (environment->>url).
+      const bug = (i: number, hash: string) => ({ id: `h${i}`, project_id: P, severity: 'medium', created_at: ago(30), lane: 'bug', custom_metadata: null, url: `https://glot.it/${hash}`, ...over })
+      db.tables.reports = ['#/', '#/', '#/accounts', '#/posting', '#/footage'].map((h, i) => bug(i, h))
+      const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+      const pages = (d.sitemap.data.pages as Array<{ path: string; bugs: number }>).filter((p) => p.bugs > 0)
+      return { open: d.release.data.waiting.total as number, pages: Object.fromEntries(pages.map((p) => [p.path, p.bugs])) }
+    }
+    expect(await read({ status: 'fixed' })).toEqual({ open: 0, pages: {} })
+    const open = { open: 5, pages: { '/': 2, '/#/accounts': 1, '/#/posting': 1, '/#/footage': 1 } }
+    expect(await read({ status: 'classified' })).toEqual(open)
+    // Any age, as the bar counts them; a machine guess (lane 'signal') is in neither.
+    expect(await read({ status: 'classified', created_at: ago(24 * 60) })).toEqual(open)
+    expect(await read({ status: 'classified', lane: 'signal' })).toEqual({ open: 0, pages: {} })
+  })
+
   it('returns every section with exact counts and plain links', async () => {
     const { app } = setup()
     const res = await app.call('GET', '/v1/admin/projects/:id/home')
@@ -642,7 +661,7 @@ describe('GET /home: window counts from the series rows', () => {
 })
 
 describe('GET /home: reads per load (budget)', () => {
-  it('one load costs HOME_READS (44) reads on the seed; a repeat inside 10 s costs 1', async () => {
+  it('one load costs HOME_READS (43) reads on the seed; a repeat inside 10 s costs 1', async () => {
     const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')
     const { app, db } = setup()
     const from = vi.spyOn(db, 'from')

@@ -166,6 +166,7 @@ The hosted server speaks Streamable HTTP at
 `https://kensaur.us/mushi-mushi/hosted-mcp/`. The server card at
 `https://kensaur.us/mushi-mushi/hosted-mcp/.well-known/mcp/server-card.json`
 lists every tool for directory scanners.
+It is also listed in Glama's directory: [Mushi Mushi on Glama](https://glama.ai/mcp/connectors/io.github.kensaurus/mushi-mushi).
 
   Run `npx mushi-mushi project create` on a brand-new machine to sign up,
   mint a project, and write `.env.local` + `.cursor/mcp.json` in one flow.

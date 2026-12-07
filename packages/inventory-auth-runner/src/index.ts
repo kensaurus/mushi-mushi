@@ -36,7 +36,7 @@
  * ──────────────────
  *   $ MUSHI_API_KEY=… MUSHI_PROJECT=… \
  *     TEST_USER_EMAIL=qa@example.com TEST_USER_PASSWORD=… \
- *     npx mushi-mushi-auth refresh
+ *     npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh
  */
 
 import { dirname, resolve } from 'node:path'

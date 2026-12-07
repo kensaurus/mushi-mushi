@@ -29,7 +29,7 @@ import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { resetHealthSignalsCache } from '../../_shared/health-signals.ts'
-import { isOperatorUser } from '../../_shared/operator-gate.ts'
+import { isOperatorProject, isOperatorUser } from '../../_shared/operator-gate.ts'
 import { callerCanAccessProject } from '../shared.ts'
 import { parseWidgetSwitch } from '../../_shared/sdk-config.ts'
 import { RELEASE_FLAGS, type ReleaseStage } from '../../_shared/rollout-flags.ts'
@@ -151,11 +151,12 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
       db.from('automation_switches').select('load_frozen').is('project_id', null).maybeSingle(),
     ])
     // ADR 0122: the app's release ring and the flags in flight, read on their own like the widget.
-    const [ringRow, flagRows, changeFailure] = await Promise.all([
+    const [ringRow, flagRows, changeFailure, ownApp] = await Promise.all([
       db.from('project_settings').select('release_ring').eq('project_id', projectId).maybeSingle(),
       db.from('release_flags').select('name, stage, reason, updated_at'),
       // ADR 0122: change failure rate per model and source; null when a read failed.
       changeFailureFor(db, projectId, now).catch(() => null),
+      isOperatorProject(db as never, projectId).catch(() => false),
     ])
     const failed = [stops, switches, settings, events, daily].find((r) => r.error)
     if (failed?.error) return fail(c, 'DB_ERROR', 'Could not read the safety stops. Try again in a minute.', 500)
@@ -181,7 +182,8 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
               flags: RELEASE_FLAGS.map((f) => {
                 const o = flagRows.error ? undefined : (flagRows.data ?? []).find((r: { name: string }) => r.name === f.name) as { stage: ReleaseStage; reason: string; updated_at: string } | undefined
                 return { name: f.name, description: f.description, stage: o?.stage ?? f.stage, codeStage: f.stage, removeBy: f.removeBy, override: o ? { reason: o.reason, updatedAt: o.updated_at } : null }
-              }),
+                // In ring 0 an ownerOnly flag never reaches another account's app, so it is not listed there.
+              }).filter((f) => ownApp || f.stage === 'everyone' || !RELEASE_FLAGS.find((r) => r.name === f.name)?.ownerOnly),
             },
         // null: the load freeze could not be read (or its migration has not landed).
         loadFreeze: freeze.error ? null : Boolean((freeze.data as { load_frozen?: boolean } | null)?.load_frozen),

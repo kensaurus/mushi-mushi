@@ -94,7 +94,7 @@ import {
   readOAuthParams,
   verifyPkceS256,
 } from '../../_shared/mcp-oauth-helpers.ts'
-import { isOwnMcpResource, mcpOAuthIssuerForResource, normalizeResource } from '../../_shared/mcp-oauth-metadata.ts'
+import { isOwnMcpResource, isReadOnlyResource, mcpOAuthIssuerForResource, normalizeResource } from '../../_shared/mcp-oauth-metadata.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
 import { oauthKeyProjectIds } from '../../_shared/mcp-oauth-key-reach.ts'
 
@@ -430,12 +430,13 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         client_name: clientName ?? 'Unnamed MCP client',
         client_id_host: clientIdHost,
         scope: row.scope,
-        granted_key_scopes: mapOAuthScopeToKeyScopes(row.scope),
+        granted_key_scopes: mapOAuthScopeToKeyScopes(isReadOnlyResource(row.resource as string | null) ? null : row.scope),
         // ADR 0097: write is an opt-in the consent page offers only when asked
         // for, unticked for a read-only (chat) URL, which also starts on one
         // project.
-        write_requested: mapOAuthScopeToKeyScopes(row.scope).includes('mcp:write'),
-        read_only_url: resourceAsksReadOnly(row.resource as string | null),
+        // The /read-only address never offers it.
+        write_requested: !isReadOnlyResource(row.resource as string | null) && mapOAuthScopeToKeyScopes(row.scope).includes('mcp:write'),
+        read_only_url: isReadOnlyResource(row.resource as string | null) || resourceAsksReadOnly(row.resource as string | null),
         redirect_host: (() => {
           try { return new URL(row.redirect_uri).host || row.redirect_uri } catch { return row.redirect_uri }
         })(),
@@ -515,7 +516,8 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     }
 
-    const oauthKeyScopes = approvedKeyScopes(row.scope, parsed.allowWrite)
+    // A key signed in for /read-only is read only everywhere, whatever was asked or ticked.
+    const oauthKeyScopes = approvedKeyScopes(row.scope, isReadOnlyResource(row.resource) ? false : parsed.allowWrite)
     const keyScopes = projectId ? oauthKeyScopes : accountKeyScopes(oauthKeyScopes)
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)

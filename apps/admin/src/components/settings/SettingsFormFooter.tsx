@@ -36,6 +36,7 @@ export function SettingsFormFooter({
       className="sticky bottom-0 z-10 -mx-1 mt-4 rounded-md border border-edge-subtle bg-surface/95 px-3 py-2.5 shadow-raised backdrop-blur-sm"
       role="region"
       aria-label="Unsaved settings actions"
+      data-launcher-clear="bar"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-fg-muted">

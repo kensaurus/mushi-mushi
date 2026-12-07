@@ -5,7 +5,8 @@
  *          took 25, and 23 came back as raw 402s). This line says how many
  *          screens the budget covered and offers "Score the rest", which holds
  *          more budget only when the person presses it, at most the cost it
- *          names.
+ *          names. "Score it anyway" is the same press for screens that look
+ *          like the launch screen: a real screen is never stranded there.
  */
 
 import { useState } from 'react'
@@ -22,21 +23,27 @@ export function scoreTheRestLabel(left: number): string {
   return `Score the rest (${left} ${left === 1 ? 'screen' : 'screens'}, up to $${scoreTheRestUsd(left).toFixed(2)})`
 }
 
-export function ScreensScoreTheRest({
-  projectId,
-  runId,
-  appName,
-  left,
-  covered,
-  onDone,
-}: {
+/** @internal Exported for tests only. Pure: the line for screens that look like the launch screen. */
+export function looksLikeHomeLine(n: number): string {
+  return n === 1
+    ? '1 screen looks like the launch screen, with no words to compare, so it is not scored yet.'
+    : `${n} screens look like the launch screen, with no words to compare, so they are not scored yet.`
+}
+
+/** @internal Exported for tests only. Pure: the button, with the most it can spend. */
+export function scoreAnywayLabel(n: number): string {
+  const most = `up to $${scoreTheRestUsd(n).toFixed(2)}`
+  return n === 1 ? `Score it anyway (${most})` : `Score them anyway (${n} screens, ${most})`
+}
+
+interface ScoreScreensProps {
   projectId: string
   runId: string
   appName: string
-  left: number
-  covered: number
   onDone: () => void
-}) {
+}
+
+function useScoreScreens({ projectId, runId, appName, onDone }: ScoreScreensProps, anyway?: readonly string[]) {
   const [progress, setProgress] = useState<UploadProgress | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +52,7 @@ export function ScreensScoreTheRest({
     setBusy(true)
     setError(null)
     try {
-      const r = await scoreTheRest(projectId, runId, appName, setProgress)
+      const r = await scoreTheRest(projectId, runId, appName, setProgress, anyway)
       const closing = r.errors.find((e) => e.startsWith('closing'))
       if (closing) setError(`The screens were scored, but the check did not close (${closing.replace(/^closing: /, '')}). Try again.`)
       else if (r.errors.length) setError(r.errors.slice(0, 3).join(' '))
@@ -57,12 +64,37 @@ export function ScreensScoreTheRest({
       setProgress(null)
     }
   }
+  const working = progress ? (progress.step === 'grouping' || progress.step === 'done' ? 'Writing the summary… keep this page open.' : `Scoring ${progress.done} of ${progress.total} · keep this page open.`) : null
+  return { run, busy, error, working }
+}
 
+/** "Score it anyway" for screens that look like the launch screen: the group above the map (`line`), or one screen in its review. */
+export function ScreensScoreAnyway({ keys, line = false, ...props }: ScoreScreensProps & { keys: readonly string[]; line?: boolean }) {
+  const { run, busy, error, working } = useScoreScreens(props, keys)
+  return (
+    <div className={line ? 'flex flex-col gap-1 border-l-2 border-rule py-0.5 pl-3' : 'flex flex-col items-start gap-1'} role="status" data-testid="screens-score-anyway">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+        {line || working ? <span className="font-medium">{working ?? looksLikeHomeLine(keys.length)}</span> : null}
+        <Btn size="sm" variant="ghost" onClick={() => void run()} disabled={busy}>
+          {busy ? 'Scoring…' : scoreAnywayLabel(keys.length)}
+        </Btn>
+      </p>
+      {error ? (
+        <p className="text-sm text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+export function ScreensScoreTheRest({ left, covered, ...props }: ScoreScreensProps & { left: number; covered: number }) {
+  const { run, busy, error, working } = useScoreScreens(props)
   return (
     <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-budget-left">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">
-          {progress ? (progress.step === 'grouping' || progress.step === 'done' ? 'Writing the summary… keep this page open.' : `Scoring ${progress.done} of ${progress.total} · keep this page open.`) : budgetLeftLine(left, covered)}
+          {working ?? budgetLeftLine(left, covered)}
         </span>
         <Btn size="sm" variant="primary" onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}

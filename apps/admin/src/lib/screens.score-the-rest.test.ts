@@ -21,6 +21,9 @@ const check = vi.hoisted(() => ({
     { key: '/tokushoho', label: 'Tokushoho', status: 'blocked', budgetLeft: true, facts: { key: '/tokushoho' }, shots: ['tokushoho/settled.png'] },
     // A screen its link did not reach: never sent.
     { key: '/pairing', label: 'Pairing', status: 'blocked', notChecked: true },
+    // Looks like the launch screen: sent only by Score it anyway.
+    { key: '/frame', label: 'Frame', status: 'blocked', looksLikeHome: true, facts: { key: '/frame' }, shots: ['frame/settled.png'], shotHash: 'aaaaaaaaaaaaaaaa' },
+    { key: '/open', label: 'Open', status: 'blocked', looksLikeHome: true, facts: { key: '/open' }, shots: ['open/settled.png'], shotHash: 'aaaaaaaaaaaaaaab' },
   ],
 }))
 vi.mock('./supabase', () => ({
@@ -39,7 +42,7 @@ vi.mock('./supabase', () => ({
 }))
 
 import { scoreTheRest, scoreTheRestUsd } from './screens'
-import { budgetLeftLine, scoreTheRestLabel } from '../components/screens/ScreensScoreTheRest'
+import { budgetLeftLine, looksLikeHomeLine, scoreAnywayLabel, scoreTheRestLabel } from '../components/screens/ScreensScoreTheRest'
 import { tileStatus } from '../components/screens/ScreensMap'
 
 const RUN = '20261205-101037-33q5'
@@ -59,6 +62,18 @@ describe('Score the rest', () => {
     expect(calls.some((c) => c.path.endsWith('/group'))).toBe(true)
     expect(calls.find((c) => c.path === `/v1/admin/projects/p1/ux-scorecard/${RUN}`)!.body).toMatchObject({ status: 'done', fromSaved: true, pages: [], causes: [{ title: 'y' }] })
     expect(r).toEqual({ reviewed: 3, errors: [] })
+  })
+
+  it('Score it anyway holds budget for, and scores, only the screens named, with their stored picture hash', async () => {
+    const r = await scoreTheRest('p1', RUN, 'cheezu', () => {}, ['/frame'])
+    expect(calls[0]!.body).toEqual({ keys: ['/frame'] })
+    const sent = calls.filter((c) => c.path.endsWith('/score')).map((c) => c.body)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ facts: { key: '/frame' }, shot_hash: 'aaaaaaaaaaaaaaaa', anyway: true })
+    expect(r).toEqual({ reviewed: 1, errors: [] })
+    expect(scoreAnywayLabel(1)).toBe('Score it anyway (up to $0.13)')
+    expect(scoreAnywayLabel(7)).toBe('Score them anyway (7 screens, up to $0.43)')
+    expect(looksLikeHomeLine(1)).toMatch(/^1 screen looks like the launch screen/)
   })
 
   it('spends nothing when the hold is refused, and says why', async () => {

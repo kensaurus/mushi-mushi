@@ -639,3 +639,82 @@ export const LOVABLE_FAQ: readonly FaqEntry[] = [
     a: 'Write the cause down where the agent will read it next time: a comment at the site, a rule file, or a lessons file your editor loads. Then add the failing case to a test before you ask the agent for the fix.',
   },
 ]
+
+// ── README table ───────────────────────────────────────────────────────────
+
+/** A fact already on this page. Throws when the claim is gone or unverified, so the README cannot outlive it. */
+function basisOf(vendor: Vendor, claim: string): string {
+  const fact = vendor.facts.find((f) => f.claim === claim)
+  if (!fact || fact.unverified) throw new Error(`README comparison: no verified "${claim}" fact for ${vendor.name}`)
+  return fact.value
+}
+
+function foilOf(rows: readonly LandingComparisonRow[], label: string): string {
+  const row = rows.find((r) => r.label === label)
+  if (!row) throw new Error(`README comparison: no "${label}" row`)
+  return row.foil
+}
+
+/**
+ * The short comparison on the GitHub and npm READMEs. `text` is what the table shows; `basis` is the
+ * checked fact above it must agree with (every number in `text` has to be in `basis`).
+ *
+ * @public Read by scripts/gen-readme-comparison.mjs (through jiti, which knip cannot follow); it writes both
+ * READMEs and fails CI on drift.
+ */
+export const README_COMPARISON = {
+  columns: ['Mushi Mushi', 'Sentry', 'Jam', 'Marker.io, BugHerd, Userback'],
+  rows: [
+    {
+      label: 'Who presses the button',
+      cells: [
+        { text: 'Your users, in your live app', basis: MUSHI.whatItIs },
+        { text: 'Nobody has to: it catches the errors your code throws', basis: SENTRY.whatItIs },
+        { text: 'A teammate or tester with the extension, or anyone you send a Recording Link', basis: foilOf(JAM_ROWS, 'Who presses record') },
+        { text: 'Mostly your client and your team, reviewing a site', basis: foilOf(AGENCY_ROWS, 'Who presses the button') },
+      ],
+    },
+    {
+      label: 'What you get',
+      cells: [
+        { text: 'The likely cause in plain English, and a fix prompt', basis: basisOf(MUSHI_FOR_AGENCIES, 'A written cause and a fix prompt') },
+        { text: 'Errors, performance traces and releases', basis: SENTRY.whatItIs },
+        { text: 'A video with console and network logs', basis: foilOf(JAM_ROWS, 'What arrives') },
+        { text: 'A comment pinned to the page, with a screenshot', basis: foilOf(AGENCY_ROWS, 'What you read first') },
+      ],
+    },
+    {
+      label: 'Help with the fix',
+      cells: [
+        { text: 'Your AI editor reads the diagnosis; an agent can draft the pull request', basis: MUSHI.whatItIs },
+        { text: 'Seer, a paid add-on: $40 per active contributor a month', basis: basisOf(SENTRY, 'Seer (AI debugging agent)') },
+        { text: 'Your agent can read the recording\'s logs over MCP', basis: basisOf(JAM, 'Agent access') },
+        { text: 'Your agent can read the feedback over MCP (Userback: from its Team plan)', basis: [MARKER, BUGHERD, USERBACK].map((v) => basisOf(v, 'AI')).join(' ') },
+      ],
+    },
+    {
+      label: 'Free plan',
+      cells: [
+        { text: '3 apps, 300 diagnoses a month, no card', basis: basisOf(MUSHI, 'Free tier') },
+        { text: '5k errors, one user', basis: basisOf(SENTRY, 'Free tier') },
+        { text: '30 Jams a month, 5 creator seats', basis: basisOf(JAM, 'Free tier') },
+        { text: 'Userback only: 2 sites, feedback viewable for 7 days', basis: `${basisOf(USERBACK, 'Free plan')} ${basisOf(MARKER, 'Price')} ${basisOf(BUGHERD, 'Price')}` },
+      ],
+    },
+    {
+      label: 'Run it yourself',
+      cells: [
+        { text: 'Yes, free', basis: basisOf(MUSHI_FOR_AGENCIES, 'Self-host') },
+        { text: 'Yes, without Seer', basis: basisOf(SENTRY, 'Self-host') },
+        { text: 'Not on its pricing page', basis: basisOf(JAM, 'Self-host') },
+        { text: 'Not on their pricing pages', basis: foilOf(AGENCY_ROWS, 'Run it yourself') },
+      ],
+    },
+  ],
+  /** When the other tool is the better pick. `path` is its comparison page. */
+  pickInstead: [
+    { name: 'Sentry', when: 'you want performance traces and release health, and you read stack traces. It also works alongside Mushi Mushi', path: '/compare/sentry-vs-mushi' },
+    { name: 'Jam', when: 'your own testers record bugs on video', path: '/compare/jam-vs-mushi' },
+    { name: 'Marker.io, BugHerd or Userback', when: 'clients review a site you are building for them', path: '/compare/agency-feedback-tools' },
+  ],
+} as const

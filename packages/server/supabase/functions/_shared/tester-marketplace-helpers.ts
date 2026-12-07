@@ -18,6 +18,9 @@ export const DEFAULT_BOUNTY_POINTS: Record<string, number> = {
   enhancement: 50,
 }
 
+/** The most one report pays. award_tester_points refuses more, and 10,000 a month per app and per tester. */
+export const BOUNTY_REPORT_MAX_POINTS = 2500
+
 export const BOUNTY_ACTION_KEYS = Object.keys(DEFAULT_BOUNTY_POINTS)
 
 export type RedemptionCatalogEntry = {
@@ -200,6 +203,40 @@ export async function requireSubmissionProjectAccess(
   return { ok: true, projectId: app.project_id, appId: sub.app_id }
 }
 
+/**
+ * True when the reviewer is the tester, or the tester is on the app's team
+ * (its owner, or a member of its project or organization). Points are for
+ * people outside the team. A read that fails or finds nothing counts as true.
+ */
+export async function reviewerSharesTeamWithTester(
+  supabase: ReturnType<typeof getServiceClient>,
+  reviewerId: string,
+  testerId: string,
+  appId: string,
+): Promise<boolean> {
+  const [{ data: tester }, { data: app }] = await Promise.all([
+    supabase.from('mushi_testers').select('auth_user_id').eq('id', testerId).maybeSingle(),
+    supabase.from('published_apps').select('organization_id, project_id, owner_user_id').eq('id', appId).maybeSingle(),
+  ])
+  const testerUser = tester?.auth_user_id as string | undefined
+  if (!testerUser || !app || testerUser === reviewerId || testerUser === app.owner_user_id) return true
+  const [project, orgMember, projectMember] = await Promise.all([
+    supabase.from('projects').select('owner_id').eq('id', app.project_id).maybeSingle(),
+    supabase.from('organization_members').select('user_id').eq('organization_id', app.organization_id).eq('user_id', testerUser).maybeSingle(),
+    supabase.from('project_members').select('user_id').eq('project_id', app.project_id).eq('user_id', testerUser).maybeSingle(),
+  ])
+  if (project.error || orgMember.error || projectMember.error || !project.data) return true
+  return project.data.owner_id === testerUser || Boolean(orgMember.data) || Boolean(projectMember.data)
+}
+
+/** Whether points can be spent now. award_tester_points reads the same row and refuses otherwise. */
+export async function redemptionsOpen(supabase: ReturnType<typeof getServiceClient>): Promise<boolean> {
+  const { data } = await supabase.from('mushi_runtime_config').select('value').eq('key', 'bounty_redemptions').maybeSingle()
+  return data?.value === 'on'
+}
+
+export const REDEMPTIONS_CLOSED_MESSAGE = 'Redeeming points is not open yet. Your points stay in your wallet.'
+
 export type AwardPointsResult = {
   ok: boolean
   idempotentSkip?: boolean
@@ -372,6 +409,7 @@ export async function checkDailyBountyCap(
 export function buildWalletCatalogItems(
   kycStatus: string,
   etaHours: number | null,
+  open: boolean,
 ): Array<{
   id: string
   name: string
@@ -404,8 +442,8 @@ export function buildWalletCatalogItems(
       valueUsd: proValue,
       category: entry.category,
       icon: entry.icon,
-      isAvailable: isGift ? kycStatus !== 'rejected' : true,
-      unavailableReason: isGift && kycStatus === 'rejected' ? 'KYC rejected' : undefined,
+      isAvailable: open && !(isGift && kycStatus === 'rejected'),
+      unavailableReason: !open ? REDEMPTIONS_CLOSED_MESSAGE : isGift && kycStatus === 'rejected' ? 'KYC rejected' : undefined,
       etaHours: isGift ? etaHours : null,
       conversionPreview: preview,
     }

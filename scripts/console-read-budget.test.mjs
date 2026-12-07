@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { READ_BUDGET_GOAL, READS_PER_PATH, dbReadsFor, pathKey } from './console-read-budget.mjs'
+import { READ_BUDGET_GOAL, READS_PER_PATH, batchedReads, dbReadsFor, pathKey } from './console-read-budget.mjs'
 
 test('call keys normalise ids and drop the query, as check-page-layout records them', () => {
   assert.equal(pathKey('GET /v1/admin/projects/:project/home?range=7d'), 'GET /v1/admin/projects/:id/home')
@@ -19,11 +19,17 @@ test('a Home hard navigation: the shell plus Home, with unknown paths listed, no
     'GET /v1/org',
     'GET /v1/admin/repo/activity?project_id=:project&limit=50',
     'GET /v1/admin/projects/:project/home',
-    'GET /v1/admin/billing?project=:project',
+    'GET /v1/admin/work/stats?project=:project',
   ]
   const { reads, unknown } = dbReadsFor(calls)
-  assert.equal(reads, 30 + 23 + 15 + 6 + 1 + 4 + 44)
-  assert.deepEqual(unknown, ['GET /v1/admin/billing'])
+  assert.equal(reads, 46 + 25 + 16 + 4 + 1 + 3 + 43)
+  assert.deepEqual(unknown, ['GET /v1/admin/work/stats'])
   assert.equal(READ_BUDGET_GOAL, 60)
   assert.ok(Object.isFrozen(READS_PER_PATH))
+})
+
+test('the shell batch counts as the reads it names', () => {
+  const batch = 'GET /v1/admin/workspace/shell?get=%2Fv1%2Forg&get=%2Fv1%2Fadmin%2Fsetup&get=%2Fv1%2Fadmin%2Fprivacy-status%3Fproject_id%3D:project'
+  assert.deepEqual(batchedReads(batch), ['GET /v1/org', 'GET /v1/admin/setup', 'GET /v1/admin/privacy-status?project_id=:project'])
+  assert.deepEqual(dbReadsFor([batch]), { reads: 1 + 16 + 5, unknown: [] })
 })

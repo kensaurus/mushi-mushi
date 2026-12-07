@@ -52,7 +52,7 @@ export function TesterWelcomeEnroll() {
         </h1>
         <p className="max-w-xl text-sm text-fg-muted text-pretty">
           You&apos;re signed in — activate your free tester profile to browse apps, submit reports,
-          and redeem points for gift cards or Mushi Mushi Pro credit.
+          and earn points. Redeeming them is not open yet.
         </p>
       </div>
 

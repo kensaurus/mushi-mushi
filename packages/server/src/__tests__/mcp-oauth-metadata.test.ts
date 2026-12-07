@@ -288,6 +288,22 @@ describe('read-only URLs ask for read access only (ADR 0097)', () => {
     expect(ro.resource).toBe(full.resource)
   })
 
+  it('/read-only is its own resource on both URLs: read scope only, same authorization server', () => {
+    productionEnv()
+    for (const [headers, base] of [[DIRECT, FN_BASE], [VIA_CLOUDFRONT, PUBLIC_BASE]] as const) {
+      const url = meta.mcpProtectedResourceMetadataUrl(runtimeUrl('/read-only'), headers, { readOnly: true })
+      expect(url).toBe(`${base}/read-only/.well-known/oauth-protected-resource`)
+      const doc = parse(meta.mcpOAuthDiscoveryDocument(runtimeUrl('/read-only/.well-known/oauth-protected-resource'), headers))
+      expect(doc).toMatchObject({ resource: `${base}/read-only`, authorization_servers: [base], scopes_supported: ['mcp:read'] })
+      expect(meta.isOwnMcpResource(`${base}/read-only`, SUPABASE_URL)).toBe(true)
+      expect(meta.isOwnMcpResource(`${base}/read-only/`, SUPABASE_URL)).toBe(true)
+      expect(meta.mcpOAuthIssuerForResource(`${base}/read-only`, SUPABASE_URL)).toBe(base)
+    }
+    for (const other of ['/Read-Only', '/read-only/x', '/read-onlyx', '/x/read-only']) {
+      expect(meta.isOwnMcpResource(`${PUBLIC_BASE}${other}`, SUPABASE_URL), other).toBe(false)
+    }
+  })
+
   it('the WWW-Authenticate header names scope="mcp:read" when asked', () => {
     expect(meta.bearerWwwAuthenticateResourceMetadata('https://x/.well-known/oauth-protected-resource', { scope: 'mcp:read' })).toBe(
       'Bearer resource_metadata="https://x/.well-known/oauth-protected-resource", scope="mcp:read"',

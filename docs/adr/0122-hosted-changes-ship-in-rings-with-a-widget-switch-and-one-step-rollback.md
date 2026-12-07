@@ -181,3 +181,15 @@ gzipped (size-limit, same build), 470 B less, by removing code nothing runs:
 That is 90 B short of the 560 B planned above. The rest of the bundle that nothing reads inside the
 SDK is public API (`Mushi.diagnose`, `MushiWidget.clearAssistantTranscript`, the theme tokens the
 console preview uses) and stays. The 96 kB budget holds with 340 B to spare.
+
+## Amendment (2026-12-07): some flags are for the owner's apps only
+
+Any app's owner or admin can choose "Get Mushi changes first", so ring 0 is early access, not the
+Mushi owner's own apps. On 2026-12-07 one of 10 ring-0 apps belonged to another account.
+
+- A flag with `ownerOnly: true` reaches, in ring 0, only apps a Mushi operator owns
+  (`isOperatorProject`, which fails closed). `releaseFlagOn` enforces it for every reader.
+- Use it for a change that can spend Mushi's money, send data somewhere new, or merge, close or push
+  by itself. Today: `outside_fix_pr_adopt` and `pairwise_screen_hold`.
+- Safety stops does not list such a flag on another account's app until it is for everyone.
+- Next: every flag states its audience, and a test requires it.

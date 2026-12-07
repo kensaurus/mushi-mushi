@@ -28,7 +28,7 @@ export type InstallMethod = PackageManager | 'npx' | 'unknown'
  *
  * Heuristics, in priority order:
  *   1. `npm_config_user_agent` (set when invoked through a package manager) —
- *      most reliable for `npx mushi` / `pnpm dlx` transient runs.
+ *      most reliable for `npx @mushi-mushi/cli` / `pnpm dlx` transient runs.
  *   2. The absolute path of the running module — global installs live under a
  *      pm-specific prefix (`/pnpm/`, `/.bun/`, `node_modules/.bin`).
  *   3. Fall back to `npm` (the overwhelmingly common global install path).
@@ -140,7 +140,7 @@ export async function runSelfUpgrade(opts: RunSelfUpgradeOptions = {}): Promise<
   if (!command) {
     const via =
       method === 'npx'
-        ? 'You are running via npx — the next `npx mushi` will fetch the latest automatically.'
+        ? `You are running via npx. To get it, run: npx ${CLI_PACKAGE}@latest`
         : `Could not detect how the CLI was installed. Upgrade manually:\n  npm install -g ${CLI_PACKAGE}@${safeLatest}`
     return { current, latest, method, command: null, upgraded: false, message: `A newer CLI is available (v${current} → v${safeLatest}).\n${via}` }
   }

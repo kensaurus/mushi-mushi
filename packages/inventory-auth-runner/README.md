@@ -71,8 +71,9 @@ npx --yes -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh
 pnpm add -D @mushi-mushi/inventory-auth-runner
 ```
 
-The `mushi-mushi-auth` bin is exposed by the package; `npx mushi-mushi-auth refresh`
-works once it's installed.
+The package installs the `mushi-mushi-auth` command. Run it as
+`npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh`,
+installed or not.
 
 ## Use
 
@@ -200,4 +201,4 @@ MIT. See [LICENSE](https://github.com/kensaurus/mushi-mushi/blob/master/packages
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 83 edge functions · 707 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 83 edge functions · 710 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

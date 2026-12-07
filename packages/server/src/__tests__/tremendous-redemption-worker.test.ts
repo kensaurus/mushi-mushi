@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   updates: [] as Array<{ table: string; row: Record<string, unknown> }>,
   order: {} as Record<string, unknown>,
   email: 'tester@example.com' as string | null,
+  redemptions: 'on' as string | null,
 }))
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -47,20 +48,26 @@ const ORDER = {
 
 function fakeDb() {
   const table = (name: string) => {
+    let key = ''
     const result = () => {
-      if (name === 'mushi_runtime_config') return { data: { value: 'FUND_123' }, error: null }
+      if (name === 'mushi_runtime_config') return { data: { value: key === 'bounty_redemptions' ? h.redemptions : 'FUND_123' }, error: null }
       if (name === 'tremendous_orders') return { data: [{ ...ORDER, ...h.order }], error: null }
       return { data: null, error: null }
     }
     const b: Record<string, unknown> = {
       single: async () => result(),
+      maybeSingle: async () => result(),
       then: (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res),
       update: (row: Record<string, unknown>) => {
         h.updates.push({ table: name, row })
         return b
       },
     }
-    for (const m of ['select', 'eq', 'is', 'limit', 'order']) b[m] = () => b
+    for (const m of ['select', 'is', 'limit', 'order']) b[m] = () => b
+    b.eq = (column: string, value: string) => {
+      if (column === 'key') key = value
+      return b
+    }
     return b
   }
   return {
@@ -95,6 +102,7 @@ beforeEach(async () => {
   h.updates.length = 0
   h.order = {}
   h.email = 'tester@example.com'
+  h.redemptions = 'on'
   h.env = { TREMENDOUS_API_KEY: 'key', TREMENDOUS_API_URL: 'https://testflight.tremendous.com/api/v2' }
   fetchMock.mockReset()
   vi.resetModules()
@@ -112,6 +120,14 @@ afterEach(() => vi.unstubAllGlobals())
 const run = () => h.served!(new Request('https://edge.local/tremendous-redemption-worker', { method: 'POST' }))
 
 describe('tremendous-redemption-worker', () => {
+  it('sends no order while redemptions are off', async () => {
+    h.redemptions = null
+    const res = await run()
+    expect(await res.json()).toEqual({ ok: true, skipped: 'redemptions_closed' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(h.updates).toHaveLength(0)
+  })
+
   it('refuses to run without an explicit TREMENDOUS_API_URL', async () => {
     delete h.env.TREMENDOUS_API_URL
     const res = await run()

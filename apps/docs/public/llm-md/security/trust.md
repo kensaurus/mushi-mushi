@@ -29,12 +29,13 @@ where you can check it.
 | Recorded restore test | Not done yet |
 | EU / UK representative (GDPR Art. 27) | Not appointed |
 | Zero-data-retention terms with AI providers | Not in place. OpenAI and Anthropic keep API data up to 30 days for abuse monitoring |
-| Being built now | Required two-step sign-in for console organisations, a tamper-evident audit log, a sandbox for local coding agents, approval gates for every merge path, and stricter control of AI prompt changes. Each moves to "in place" when it is released and announced in the [changelog](/changelog) |
+| Being built now | Approval gates for every merge path, and stricter control of AI prompt changes. Each moves to "in place" when it is released and announced in the [changelog](/changelog) |
 
 ## Legal documents
 
 | Document | What it is |
 | --- | --- |
+| [Data Processing Addendum](/legal/dpa) | How we process your users' data for you. Part of the Terms, no signature needed |
 | [Sub-processors](/legal/subprocessors) | Who processes your data, where, on what safeguard, and each one's own certifications |
 | [Privacy Policy](/legal/privacy) | What we collect for our own account, billing and support data |
 | [Terms of Service](/legal/terms) | The agreement for Mushi Mushi Cloud |
@@ -50,8 +51,9 @@ result.
 | Tenant isolation | Postgres row-level security on the public tables, with a nightly coverage check | [No client data leakage](/security/no-leakage-claim) |
 | Data minimisation | The SDK never reads network bodies or headers, removes secrets and contact details from text, and blanks password, card and marked fields in screenshots | [What leaves the browser](/security/what-leaves-the-browser) |
 | Your own keys and storage | Run AI calls on your own provider account; keep screenshots in your own bucket. Keys sit in Supabase Vault | [BYOK](/security/byok) · [BYO storage](/security/byo-storage) |
-| AI safety | Two-stage diagnosis so the main model never reads raw report text; sanitised text for fix agents; fixes only as draft pull requests after automated checks | [Prompt-injection defence](/security/prompt-injection) |
+| AI safety | Two-stage diagnosis, so the second model gets structured findings instead of raw logs; report text fenced off as data in every prompt; automatic merging off by default | [Prompt-injection defence](/security/prompt-injection) |
 | Retention | Reports hard-deleted daily after your plan or project window; legal hold supported; signed erasure API for one person's data | [SOC 2 readiness → retention](/security/soc2#data-retention-policies) |
+| Sign-in and audit trail | Two-step sign-in that an owner or admin can require; an append-only audit log; local coding agents run in a sandbox | [Identity](/security/identity) · [Local agents](/security/local-agents) |
 | Evidence | A nightly job records control snapshots; the console's Compliance view shows them | [SOC 2 readiness](/security/soc2) |
 | Encryption | TLS in transit; encryption at rest by Supabase on AWS; private file storage with short-lived signed links | [Security overview](/security) |
 | Secure development | CodeQL, secret scanning, Dependabot, OpenSSF Scorecard, SHA-pinned GitHub Actions with runner hardening, and a 7-day minimum age for new dependency releases | [Workflows](https://github.com/kensaurus/mushi-mushi/tree/master/.github/workflows) · [dependabot.yml](https://github.com/kensaurus/mushi-mushi/blob/master/.github/dependabot.yml) |
@@ -93,4 +95,4 @@ We keep answers ready for the **CSA CAIQ-Lite (v4.1)**. Email
 `[mushi-security]` and we will fill in your questionnaire, or send ours under
 NDA. The answers say "no" where the honest answer is no.
 
-**Last reviewed:** 2026-12-02.
+**Last reviewed:** 2026-12-07.
