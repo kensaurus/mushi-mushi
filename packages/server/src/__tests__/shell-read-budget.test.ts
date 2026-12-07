@@ -152,7 +152,8 @@ async function warmReadsFor(path: string, headers: Record<string, string> = HEAD
 /** Each shell read with the headers its scope takes (SHELL_READS in workspace-nav-meta.ts). */
 const PARTS: Array<{ name: keyof typeof SHELL_READS; path: string; headers: Record<string, string> }> = [
   { name: 'org', path: '/v1/org', headers: { Authorization: 'Bearer t' } },
-  { name: 'projects', path: '/v1/admin/projects', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
+  // The shell asks for the switcher's view (useProjectSnapshots); the Projects page reads the full list.
+  { name: 'projects', path: '/v1/admin/projects?view=switcher', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
   { name: 'setup', path: '/v1/admin/setup', headers: { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O } },
   { name: 'entitlements', path: '/v1/admin/entitlements', headers: HEADERS },
   { name: 'privacy', path: `/v1/admin/privacy-status?project_id=${P1}`, headers: HEADERS },
@@ -182,9 +183,9 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     rpcMode = 'none'
     const [projects, setup] = [await warmReadsFor(PARTS[1].path, PARTS[1].headers), await warmReadsFor(PARTS[2].path, PARTS[2].headers)]
     expect([projects.status, setup.status]).toEqual([200, 200])
-    // Per-project head counts and latest-report reads (2 apps here): 12 more on /projects, at least
-    // 7 more on /setup.
-    expect(projects.raw).toBe(SHELL_READS.projects + 12)
+    // Per-project latest-report reads (2 apps here): 4 more on the switcher view (it counts nothing),
+    // at least 7 more on /setup.
+    expect(projects.raw).toBe(SHELL_READS.projects + 4)
     expect(setup.raw).toBeGreaterThanOrEqual(SHELL_READS.setup + 7)
   })
 
@@ -211,6 +212,33 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     const counts = (t: string) => (JSON.parse(t) as { data: { counts: unknown } }).data.counts
     expect(counts(lean.text)).toEqual(counts(full.text))
     expect(full.coalesced - lean.coalesced).toBeGreaterThanOrEqual(13)
+  })
+})
+
+describe('the app switcher reads only what the shell shows (MB-089)', () => {
+  /** What the shell reads off a project row (useProjectSnapshots: Layout, ProjectSwitcher, projectSdkFromSnapshot, faviconSourceFromProject). */
+  const SHOWN = ['id', 'name', 'slug', 'icon_url', 'last_report_at', 'open_critical', 'sdk_package', 'sdk_version', 'sdk_latest_version', 'sdk_deprecation_message', 'sdk_status', 'primary_repo', 'api_keys']
+  const rowsOf = (text: string) => (JSON.parse(text) as { data: { projects: Array<Record<string, unknown>> } }).data.projects
+  const shown = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(SHOWN.map((k) => [k, r[k]])))
+  const ORG_HEADERS = { Authorization: 'Bearer t', 'X-Mushi-Org-Id': O }
+
+  for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    it(`${role}: the switcher view has the same shown fields as the full list, for fewer reads`, async () => {
+      ;(db.tables.organization_members as Array<{ role: string }>)[0].role = role
+      const full = await warmReadsFor('/v1/admin/projects', ORG_HEADERS)
+      const slim = await warmReadsFor('/v1/admin/projects?view=switcher', ORG_HEADERS)
+      expect([full.status, slim.status]).toEqual([200, 200])
+      expect(shown(rowsOf(slim.text))).toEqual(shown(rowsOf(full.text)))
+      expect(slim.raw).toBeLessThanOrEqual(full.raw - 10)
+    })
+  }
+
+  it('a person with no access gets no apps', async () => {
+    access = []
+    db.tables.organization_members = []
+    db.tables.project_members = []
+    for (const p of db.tables.projects as Array<{ owner_id: string }>) p.owner_id = 'someone-else'
+    expect(rowsOf((await warmReadsFor('/v1/admin/projects?view=switcher', ORG_HEADERS)).text)).toEqual([])
   })
 })
 
@@ -268,7 +296,7 @@ describe('GET /v1/admin/workspace/shell', () => {
   it('checks access once, on every call: a removed member gets no project on the next one', async () => {
     const rpc = vi.spyOn(db, 'rpc')
     const projectsOf = (text: string) =>
-      (linesOf(text).find((l) => l.path === '/v1/admin/projects')!.body!.data as { projects: unknown[] }).projects
+      (linesOf(text).find((l) => l.path === PARTS[1].path)!.body!.data as { projects: unknown[] }).projects
     expect(projectsOf((await readsFor(SHELL_URL)).text)).toHaveLength(2)
     expect(rpc.mock.calls.filter(([fn]) => fn === 'mushi_accessible_project_ids').length).toBeLessThanOrEqual(2)
     access = []

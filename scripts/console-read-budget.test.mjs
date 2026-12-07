@@ -8,12 +8,14 @@ test('call keys normalise ids and drop the query, as check-page-layout records t
   assert.equal(pathKey('GET /v1/admin/projects/:project/home?range=7d'), 'GET /v1/admin/projects/:id/home')
   assert.equal(pathKey('get /v1/admin/projects/1000000a-0000-4000-8000-000000000000/home'), 'GET /v1/admin/projects/:id/home')
   assert.equal(pathKey('GET /v1/admin/setup?project=:project'), 'GET /v1/admin/setup')
+  // The shell's lighter project list keeps its view (MB-089).
+  assert.equal(pathKey('GET /v1/admin/projects?view=switcher&x=1'), 'GET /v1/admin/projects?view=switcher')
 })
 
 test('a Home hard navigation: the shell plus Home, with unknown paths listed, not counted', () => {
   const calls = [
     'GET /v1/admin/workspace/nav-meta?slices=fixes,health',
-    'GET /v1/admin/projects',
+    'GET /v1/admin/projects?view=switcher',
     'GET /v1/admin/setup?project=:project',
     'GET /v1/admin/entitlements?project=:project',
     'GET /v1/org',
@@ -22,7 +24,7 @@ test('a Home hard navigation: the shell plus Home, with unknown paths listed, no
     'GET /v1/admin/work/stats?project=:project',
   ]
   const { reads, unknown } = dbReadsFor(calls)
-  assert.equal(reads, 46 + 25 + 16 + 4 + 1 + 3 + 43)
+  assert.equal(reads, 34 + 12 + 16 + 4 + 1 + 3 + 43)
   assert.deepEqual(unknown, ['GET /v1/admin/work/stats'])
   assert.equal(READ_BUDGET_GOAL, 60)
   assert.ok(Object.isFrozen(READS_PER_PATH))

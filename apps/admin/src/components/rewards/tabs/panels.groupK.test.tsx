@@ -47,7 +47,7 @@ let root: Root
 beforeEach(() => {
   mocks.pages = {
     '/v1/admin/rewards/identity-providers': [],
-    '/v1/admin/projects': { projects: [{ id: 'p-1', name: 'Shop app' }], admin_host: 'x', latest_sdk_versions: {} },
+    '/v1/admin/projects?view=switcher': { projects: [{ id: 'p-1', name: 'Shop app' }], admin_host: 'x', latest_sdk_versions: {} },
     '/v1/admin/rewards/webhooks': [],
     '/v1/admin/rewards/payouts': [],
     '/v1/admin/rewards/disputes': [],

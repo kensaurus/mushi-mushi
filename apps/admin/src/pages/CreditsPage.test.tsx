@@ -123,7 +123,7 @@ vi.mock('../lib/usePageData', () => ({
           ? { projectId: 'p1', keys: [KEY] }
           : path === '/v1/admin/byok/review-followups'
             ? { available: true, canManage: true, settings: { enabled: true, keyId: null, model: 'grok-4.7?reasoning_effort=xhigh', escalationModel: 'claude-opus-5-5', dailyLimit: 200 } }
-            : path === '/v1/admin/projects'
+            : path.split('?')[0] === '/v1/admin/projects'
               ? { projects: [{ id: 'p1', name: 'mushi-mushi' }, { id: 'p2', name: 'tsumagoi' }, { id: 'p3', name: 'lets-talk' }] }
               : path === '/v1/admin/who-fixes'
                 ? state.whoFixes

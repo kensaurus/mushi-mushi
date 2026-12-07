@@ -3,6 +3,7 @@
   "goal": 60,
   "shell": {
     "GET /v1/admin/projects": 25,
+    "GET /v1/admin/projects?view=switcher": 12,
     "GET /v1/admin/setup": 16,
     "GET /v1/admin/entitlements": 4,
     "GET /v1/org": 1,
@@ -15,10 +16,10 @@
     "GET /v1/admin/projects/:id/home": 43
   },
   "navigation": {
-    "batch": 60,
+    "batch": 51,
     "navMeta": 34,
     "activity": 3,
-    "shell": 97,
-    "withHome": 140
+    "shell": 88,
+    "withHome": 131
   }
 }

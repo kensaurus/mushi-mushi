@@ -191,7 +191,7 @@ function coalesceKey(
   // The team's project list ignores X-Mushi-Project-Id server-side
   // (enumerateAccessibleProjectIds), so a `project`-scoped and an
   // `enumeration`-scoped read of it are the same answer: share one key.
-  const effective = scope === 'project' && PROJECT_BLIND_PATHS.has(path) ? 'enumeration' : scope
+  const effective = scope === 'project' && PROJECT_BLIND_PATHS.has(path.split('?')[0] ?? path) ? 'enumeration' : scope
   const org = effective === 'none' ? 'no-org' : getActiveOrgIdSnapshot() ?? 'no-org'
   const project = effective === 'project' ? getActiveProjectIdForApi() ?? 'no-project' : 'no-project'
   return `${method}:${effective}:${org}:${project}:${path}`

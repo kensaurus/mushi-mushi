@@ -168,6 +168,10 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // inline so the FE help-copy ("last 30 days") and the SQL filter
     // can never drift.
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    // ?view=switcher: what the console shell shows (switcher, header, SDK chip), not the Projects
+    // page's counts, members, trends and fix rollups (MB-089). Access is enumerated the same way.
+    const switcher = c.req.query('view') === 'switcher';
+    const none = Promise.resolve({ data: [] as never[], error: null });
 
     const [
       projectCounts,
@@ -191,7 +195,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // project with an attached repo but zero indexed files is one where
         // codebase-aware features (RAG-augmented triage, fix suggestions,
         // ontology mapping) silently degrade.
-        timed('counts', loadProjectCounts(db, projectIds, { strict: true })),
+        switcher ? new Map() as Awaited<ReturnType<typeof loadProjectCounts>> : timed('counts', loadProjectCounts(db, projectIds, { strict: true })),
         // Pull `last_seen_*` per-key alongside the existing identity columns so
         // ProjectsPage's SdkHealthSummary can render per-key connectivity
         // status without a second round-trip. The same heartbeat columns power
@@ -208,18 +212,18 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           )
           .in('project_id', projectIds)
           .order('created_at', { ascending: false }),
-        db.from('project_members').select('project_id, user_id, role').in('project_id', projectIds),
+        switcher ? none : db.from('project_members').select('project_id, user_id, role').in('project_id', projectIds),
         // The newest report and the newest SDK-stamped report per project, in
         // one call (project_latest_reports) instead of two queries per project.
         timed('latest', fetchLatestReportsBatch(db, projectIds)),
         timed('sdk', fetchProjectSdkObservations(db, projectIds)),
-        db
+        switcher ? none : db
           .from('reports')
           .select('project_id')
           .in('project_id', projectIds)
           .eq('status', 'new')
           .lt('created_at', oneHourAgo),
-        db
+        switcher ? none : db
           .from('classification_evaluations')
           .select('report_id, project_id, classification_agreed, created_at')
           .in('project_id', projectIds)
@@ -247,7 +251,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // report in 30d carries a Sentry trace id). All bucketed in
         // JS — Postgres-side `group by` would need a fresh RPC and
         // these series are tiny (≤ project_count × 30d × few KB).
-        db
+        switcher ? none : db
           .from('reports')
           .select('project_id, severity, created_at, sentry_trace_id')
           .in('project_id', projectIds)
@@ -266,7 +270,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // Per REPORT from its current state (fix-report-truth.ts): a report a
         // merged PR fixed never counts as failed, however many earlier attempts
         // failed. Same 30-day report window as the dashboard and /fixes.
-        timed('fixes', loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds)),
+        switcher
+          ? ({ truths: new Map() } as unknown as Awaited<ReturnType<typeof loadRecentFixTruths>>)
+          : timed('fixes', loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds)),
         // Open critical bugs, any age (_shared/open-bugs.ts): the sidebar badge and the
         // app switcher's "N critical" chip. They read severity_breakdown_30d.critical,
         // which counted fixed bugs too ("2 critical" with none open, 2026-12-01).
@@ -704,6 +710,11 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // catalog instead of the SDK's own bundled metadata).
     c.header('Server-Timing', [...timing, `total;dur=${Math.round(performance.now() - t0)}`].join(', '));
     c.header('Timing-Allow-Origin', '*');
+    if (switcher) {
+      const SHOWN = ['id', 'name', 'slug', 'icon_url', 'organization_id', 'organization_role', 'last_report_at', 'open_critical', 'sdk_package', 'sdk_version', 'sdk_latest_version', 'sdk_deprecation_message', 'sdk_status', 'primary_repo', 'api_keys'] as const;
+      const projects = enriched.map((p) => Object.fromEntries(SHOWN.map((k) => [k, p[k]])));
+      return c.json({ ok: true, data: { projects, view: 'switcher' } });
+    }
     return c.json({
       ok: true,
       data: { projects: enriched, admin_host: adminHost, latest_sdk_versions: latestSdkVersions },

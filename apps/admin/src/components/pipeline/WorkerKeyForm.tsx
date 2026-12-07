@@ -35,7 +35,7 @@ function workerKeyApps(
 }
 
 export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
-  const { data: allPayload } = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects')
+  const { data: allPayload } = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects?view=switcher')
   const projects = useMemo(() => workerKeyApps(pageProjects, allPayload?.projects), [pageProjects, allPayload])
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(pageProjects.length === 1 ? [pageProjects[0]!.id] : []))
   const [label, setLabel] = useState('')
