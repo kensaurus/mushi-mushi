@@ -190,14 +190,29 @@ describe('closing', () => {
     expect(mails.map((m) => [m.to, m.subject])).toEqual([['Me@Example.com', 'Your Mushi Mushi account is closed']])
   })
 
-  it('leaves a shared team working: the app’s report keys move to another owner, agent keys are revoked', async () => {
+  // MB-106: leaving a team is one membership delete; trg_team_member_removed hands the team's apps and
+  // the keys acting as them to the team's owner in that delete's transaction, which this fake does not
+  // run. Proved on Postgres, in this file's order: team-removal-takes-access.runtime.test.ts ("account
+  // close as account-close.ts does it"). Here: what the trigger reads is in place when the row goes.
+  it('leaves a shared team through its membership row, with the new owner set first and the keys left to the database', async () => {
+    const atDelete: Array<{ owner: unknown; keys: Array<[unknown, unknown, unknown]>; appOwner: unknown }> = []
+    ;(db as unknown as { options: { onDelete?: (t: string, rows: Array<Record<string, unknown>>) => void } }).options.onDelete = (table, rows) => {
+      if (table !== 'organization_members' || !rows.some((m) => m.organization_id === TEAM && m.user_id === ME)) return
+      atDelete.push({
+        owner: db.table('organizations').find((o) => o.id === TEAM)!.owner_id,
+        appOwner: db.table('projects').find((p) => p.id === SHARED)!.owner_id,
+        keys: ['sdk', 'mixed', 'agent'].map((id) => [id, key(id).owner_user_id, key(id).is_active]),
+      })
+    }
     await close()
-    expect(key('sdk')).toMatchObject({ owner_user_id: MATE, is_active: true, scopes: ['report:write'] })
-    expect(key('mixed')).toMatchObject({ owner_user_id: MATE, is_active: true, scopes: ['report:write'] })
-    expect(key('agent')).toMatchObject({ owner_user_id: ME, is_active: false })
+    expect(atDelete).toEqual([{
+      owner: MATE,
+      // Untouched until the trigger runs: it moves what acts as them and revokes what they made.
+      appOwner: ME,
+      keys: [['sdk', ME, true], ['mixed', ME, true], ['agent', ME, true]],
+    }])
     expect(key('mates')).toMatchObject({ owner_user_id: MATE, is_active: true, scopes: ['mcp:read'] })
     expect(db.table('organizations')[0].owner_id).toBe(MATE)
-    expect(db.table('projects')[0].owner_id).toBe(MATE)
     expect(db.table('organization_members').filter((m) => m.organization_id === TEAM).map((m) => m.user_id)).toEqual([MATE])
   })
 
@@ -242,7 +257,7 @@ describe('closing', () => {
     expect((await call('GET', '/v1/admin/me/close')).json.data!.blockers).toEqual([])
     expect((await close()).json.data).toEqual({ closed: true })
     expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
-    expect(key('boss-sdk')).toMatchObject({ owner_user_id: BOSS, is_active: true })
+    // The report key goes to BOSS through the membership delete's trigger (MB-106, proved on Postgres).
     expect(db.table('organization_members').filter((m) => m.organization_id === OTHER).map((m) => m.user_id)).toEqual([BOSS])
   })
 

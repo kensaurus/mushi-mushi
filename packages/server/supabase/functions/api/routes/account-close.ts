@@ -6,9 +6,12 @@
  *            POST /v1/admin/me/close   { confirm_email }
  *
  * Teams only they belong to are deleted, every app through deleteProjectCompletely. They leave teams
- * with other members, and those keep working: a key that sends an app's reports is handed to another
- * owner with report:write only (keys cascade with their owner, so the app's report button would stop);
- * every other key of theirs is revoked. What belongs to a team that stays, stays, with the link to
+ * with other members, and those keep working. Leaving a team is one membership delete, and the
+ * database does the rest in that delete's transaction (20261212600300, MB-106): apps they created and
+ * keys acting as them go to the team's owner (keys cascade with their owner, so the app's report
+ * button would otherwise stop), keys they made that do more are revoked. A team they are not in but
+ * still own a published app or a report key in has no membership row, so that handover is done here.
+ * Every key of theirs still active at the end is revoked. What belongs to a team that stays, stays, with the link to
  * the person set to null (20261212500000); only their own things go (lead, 2026-12-07). Their
  * workers and their own AI keys go, so the dialog names each team that loses one, and its owners
  * get one email.
@@ -191,13 +194,17 @@ async function leaveTeam(db: Db, userId: string, team: ClosePlan['leaveTeams'][n
   if (team.heir) {
     await done(db.from('organizations').update({ owner_id: team.heir }).eq('id', team.id).eq('owner_id', userId));
     await done(db.from('published_apps').update({ owner_user_id: team.heir }).eq('organization_id', team.id).eq('owner_user_id', userId));
-    await done(db.from('projects').update({ owner_id: team.heir }).eq('organization_id', team.id).eq('owner_id', userId));
-    const apps = (await rows<{ id: string }>(db.from('projects').select('id').eq('organization_id', team.id))).map((p) => p.id);
-    const keys = apps.length
-      ? await rows<{ id: string; scopes: string[] | null }>(db.from('project_api_keys').select('id, scopes').eq('owner_user_id', userId).eq('is_active', true).in('project_id', apps))
-      : [];
-    const sdk = keys.filter((k) => k.scopes?.includes('report:write')).map((k) => k.id);
-    if (sdk.length) await done(db.from('project_api_keys').update({ owner_user_id: team.heir, scopes: ['report:write'] }).in('id', sdk));
+    // A team they are in: the membership delete below runs trg_team_member_removed, which hands apps
+    // and keys to the owner_id set above. A team they are not in has no row to delete, so here.
+    if (!team.member) {
+      await done(db.from('projects').update({ owner_id: team.heir }).eq('organization_id', team.id).eq('owner_id', userId));
+      const apps = (await rows<{ id: string }>(db.from('projects').select('id').eq('organization_id', team.id))).map((p) => p.id);
+      const keys = apps.length
+        ? await rows<{ id: string; scopes: string[] | null }>(db.from('project_api_keys').select('id, scopes').eq('owner_user_id', userId).eq('is_active', true).in('project_id', apps))
+        : [];
+      const sdk = keys.filter((k) => k.scopes?.includes('report:write')).map((k) => k.id);
+      if (sdk.length) await done(db.from('project_api_keys').update({ owner_user_id: team.heir, scopes: ['report:write'] }).in('id', sdk));
+    }
   }
   // Invitations they sent stay valid, sent in the owner's name (20261212500000 keeps the rest with no sender).
   if (team.heir) await done(db.from('invitations').update({ invited_by: team.heir }).eq('organization_id', team.id).eq('invited_by', userId).is('accepted_at', null).is('revoked_at', null));

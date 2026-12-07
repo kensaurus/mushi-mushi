@@ -57,6 +57,12 @@ interface FakeDbOptions {
    * prove independent reads overlap (total ≈ the slowest, not the sum).
    */
   readDelayMs?: (table: string) => number
+  /**
+   * Called with a delete's rows just before they go, as a BEFORE DELETE trigger sees them. Suites
+   * use it to check the state a database trigger will read (for example that a team's new owner is
+   * set before its membership row goes); the trigger's own effect is proved on Postgres.
+   */
+  onDelete?: (table: string, rows: Row[]) => void
 }
 
 type Op = 'select' | 'insert' | 'update' | 'upsert' | 'delete'
@@ -400,6 +406,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
       }
       case 'delete': {
         const targets = this.matches()
+        if (targets.length) this.db.options.onDelete?.(this.table, targets.map((t) => ({ ...t })))
         for (const t of targets) rows.splice(rows.indexOf(t), 1)
         return this.returning ? this.finish(targets) : { data: null, error: null }
       }
