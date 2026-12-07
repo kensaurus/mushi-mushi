@@ -11,7 +11,6 @@
 
 import { SlackBotCard } from '../ops/SlackBotCard'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
-import { CloseAccountCard } from './CloseAccountCard'
 import { LifecycleEmailsToggle } from './LifecycleEmailsToggle'
 import { TwoStepSignInCard } from '../security/TwoStepSignInCard'
 import { SlackLinksCard } from '../security/SlackLinksCard'
@@ -42,8 +41,6 @@ export function AccountWideSettings() {
       <LifecycleEmailsToggle />
       {/* The team's own Slack bot for Ops; one per team, not per app. */}
       <SlackBotCard id={SETTINGS_SECTION_IDS.opsSlackBot} />
-      {/* Last on the page: it cannot be undone. */}
-      <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} />
     </section>
   )
 }

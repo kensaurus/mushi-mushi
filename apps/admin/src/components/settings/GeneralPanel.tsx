@@ -26,6 +26,8 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Btn, Input, SecretInput, SelectField, ErrorAlert, Checkbox, ResultChip } from '../ui'
 import { ClaudeModelSelect } from './ClaudeModelSelect'
+import { CloseAccountCard } from './CloseAccountCard'
+import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { SettingDefaultActions } from './SettingDefaultActions'
 import { effectiveModelId } from '../../lib/claudeModels'
 import { BrandIcon } from '../ui/BrandIcon'
@@ -119,6 +121,7 @@ const eff = effectiveModelId
 /** Ids inside the Advanced group: a link to any of them opens it. */
 const GENERAL_ADVANCED_ANCHORS: readonly string[] = [
   'settings-advanced',
+  'close-account',
   'slack-webhook',
   'error-tracking',
   'supabase',
@@ -353,7 +356,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         className="flex scroll-mt-6 flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3"
       >
         <p className="min-w-0 text-sm text-fg-secondary">
-          Advanced: Sentry, the older Slack webhook, your Supabase link, bug sorting, daily limits and the widget line.
+          Advanced: Sentry, the older Slack webhook, your Supabase link, bug sorting, daily limits, the widget line and account closing.
         </p>
         <Btn
           size="sm"
@@ -740,6 +743,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           />
         </SettingsRow>
       </SettingsList>
+      {/* Rare and cannot be undone, so it is only here, in the closed group (ADR 0069 budget). */}
+      <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} />
       </div>
       )}
 

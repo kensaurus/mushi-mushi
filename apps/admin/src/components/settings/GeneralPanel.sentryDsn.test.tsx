@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   platform: null as unknown,
 }))
 
+// The Close account card (in Advanced) reads who is signed in.
+vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { email: 'me@example.com' }, signOut: async () => {} }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })), apiFetchMutate: vi.fn() }))
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }) }))
 vi.mock('../../lib/usePageData', () => ({
