@@ -36,7 +36,7 @@ import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
-import type { AskStatus } from './person-changes.ts'
+import type { AskStatus } from './person-changes-status.ts'
 
 type BugStateName =
   | 'new'

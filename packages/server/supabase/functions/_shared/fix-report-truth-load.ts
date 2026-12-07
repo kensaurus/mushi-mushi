@@ -18,7 +18,7 @@ import {
 } from './fix-report-truth.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 import { bugTitle, plainTitle } from './plain-title.ts'
-import type { AskStatus } from './person-changes.ts'
+import type { AskStatus } from './person-changes-status.ts'
 import { loadAskStatuses } from './person-changes-db.ts'
 
 /** Columns every truth derivation needs from fix_attempts. */

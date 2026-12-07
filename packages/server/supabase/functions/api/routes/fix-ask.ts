@@ -14,12 +14,15 @@
  *     { fixId, answer, runner: 'cursor_cloud' | 'worker' | 'builtin', laneId?, cursorKeyId? }
  *   → { askId, runner, lane, pr: { number, url } }
  *
+ * Served by api-loop (api forwards both paths): api-more is at its upload budget.
+ *
  * Nothing here closes the pull request. A branch that is gone, in a fork or
  * in conflict with its base is refused with `startOver: true`, so the dialog
  * can offer that instead. Console session only.
  */
 
-import type { Context } from 'npm:hono@4'
+import type { Context, Hono } from 'npm:hono@4'
+import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { parsePersonAnswer } from '../../_shared/person-answer.ts'
@@ -32,7 +35,7 @@ import { readPullLive, type ReadPull } from '../../_shared/work-asks.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
-import { fixHeld, myFixLanes, type FixTogetherDeps } from './fix-together.ts'
+import { defaultFixTogetherDeps, fixHeld, myFixLanes, type FixTogetherDeps } from './fix-together.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('fix-ask')
@@ -229,4 +232,9 @@ export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixA
     await deps.logAudit(db, projectId, userId, 'fix.changes_requested', 'report', reportId, { via: runner, continues: fix.pr_url, askId })
   }
   return c.json({ ok: true, data: { askId, runner, lane: lane ? { id: lane.id, name: lane.name } : null, pr: { number: pr.number, url: fix.pr_url } } })
+}
+
+export function registerFixAskRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps, ask: FixAskDeps = defaultFixAskDeps): void {
+  app.get('/v1/admin/projects/:id/fixes/:fixId/ask-options', deps.jwtAuth, (c) => askOptions(c, deps, ask))
+  app.post('/v1/admin/projects/:id/fixes/ask', deps.jwtAuth, (c) => askForChanges(c, deps, ask))
 }

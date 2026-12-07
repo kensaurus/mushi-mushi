@@ -171,7 +171,9 @@ describe('Start a fix instructions', () => {
     const field = document.body.querySelector('[data-testid="dispatch-instructions"]') as HTMLTextAreaElement
     expect(field).not.toBeNull()
     expect(field.value).toBe('')
-    expect(field.maxLength).toBe(1000)
+    // MB-007: up to 8,000 characters, refused when longer and never cut, so the box has no maxLength.
+    expect(field.hasAttribute('maxlength')).toBe(false)
+    expect(document.body.querySelector('[data-testid="words-count"]')!.textContent).toMatch(/^0\/8000\./)
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
       set.call(field, '  Keep the public API.  ')

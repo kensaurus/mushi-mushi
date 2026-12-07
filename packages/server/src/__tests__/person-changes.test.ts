@@ -7,7 +7,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { decideFix, type DecideInput } from '../../supabase/functions/_shared/auto-decide.ts'
-import { afterRun, askIsActive, ASK_MAX_AGE_MS, askStatus, pushedAfterAsk, buildPersonChangesPrompt, fallbackModelFor } from '../../supabase/functions/_shared/person-changes.ts'
+import { afterRun, buildPersonChangesPrompt, fallbackModelFor } from '../../supabase/functions/_shared/person-changes.ts'
+import { askIsActive, ASK_MAX_AGE_MS, askStatus, pushedAfterAsk } from '../../supabase/functions/_shared/person-changes-status.ts'
 import { FOLLOWUP_PROMPT_MAX_CHARS } from '../../supabase/functions/_shared/review-followup.ts'
 
 const now = new Date('2026-12-07T12:00:00Z')

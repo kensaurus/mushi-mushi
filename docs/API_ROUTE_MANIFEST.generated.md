@@ -511,8 +511,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
 | GET | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
 | PUT | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
-| GET | `/v1/admin/projects/:id/fixes/:fixId/ask-options` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-together.ts` |
-| POST | `/v1/admin/projects/:id/fixes/ask` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-together.ts` |
+| GET | `/v1/admin/projects/:id/fixes/:fixId/ask-options` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-ask.ts` |
+| POST | `/v1/admin/projects/:id/fixes/ask` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-ask.ts` |
 | POST | `/v1/admin/projects/:id/fixes/dry-run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | POST | `/v1/admin/projects/:id/fixes/redo` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-together.ts` |
 | POST | `/v1/admin/projects/:id/fixes/together` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-together.ts` |

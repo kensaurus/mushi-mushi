@@ -96,7 +96,8 @@ function AskDialog(props: DialogProps) {
   const { fix, projectId, onClose } = props
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
-  if (startOver || options.data?.continues === false) return <StartOverDialog {...props} chosen={startOver} />
+  // Only a server that says it continues gets the continue step: any other answer (an older server) starts over.
+  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} chosen={startOver} />
   if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (
     <ConfirmDialog title="Ask for changes" confirmLabel="Send the changes" confirmDisabled onCancel={onClose} onConfirm={() => {}}>

@@ -23,7 +23,8 @@ import { CursorApiError, deterministicCursorAgentId, type CursorRun } from '../_
 import { markCursorKeyExhausted } from '../_shared/agent-adapters.ts'
 import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { asksTableMissing } from '../_shared/person-changes-db.ts'
-import { afterRun, askIsActive, buildPersonChangesPrompt, fallbackModelFor } from '../_shared/person-changes.ts'
+import { afterRun, buildPersonChangesPrompt, fallbackModelFor } from '../_shared/person-changes.ts'
+import { askIsActive } from '../_shared/person-changes-status.ts'
 import {
   FOLLOWUP_CLAIM_STALE_MS,
   FOLLOWUP_REASONS,

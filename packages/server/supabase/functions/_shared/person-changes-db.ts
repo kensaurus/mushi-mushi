@@ -5,7 +5,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { askIsActive, askStatus, pushedAfterAsk, type AskStatus, type AskStatusRow } from './person-changes.ts'
+import { askIsActive, askStatus, pushedAfterAsk, type AskStatus, type AskStatusRow } from './person-changes-status.ts'
 
 /** The table does not exist yet (before migration 20261212200000). */
 const TABLE_MISSING = new Set(['42P01', 'PGRST205'])

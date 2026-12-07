@@ -19,8 +19,8 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
   callerCanAccessProject: async () => ({ allowed: true, role: 'owner' }),
   jsonError: (c: { json: (b: unknown, s: number) => Response }, code: string, message: string, status: number) => c.json({ ok: false, error: { code, message } }, status),
 }))
-import { registerFixTogetherRoutes, type FixTogetherDeps } from '../../supabase/functions/api/routes/fix-together.ts'
-import type { FixAskDeps } from '../../supabase/functions/api/routes/fix-ask.ts'
+import type { FixTogetherDeps } from '../../supabase/functions/api/routes/fix-together.ts'
+import { registerFixAskRoutes, type FixAskDeps } from '../../supabase/functions/api/routes/fix-ask.ts'
 
 const id = (n: number) => `10000000-0000-4000-8000-00000000000${n}`
 const [P, R1, R2, F1, F2, KEY, ASK] = [id(1), id(2), id(3), id(4), id(5), id(6), id(7)]
@@ -52,7 +52,7 @@ function setup(o: { fixes?: unknown[]; takes?: string[]; pull?: Record<string, u
     chosenKey: async (_d, _p, k) => ({ ok: true, key: { key: 's', keyId: k, source: 'pool', label: 'x' } }) as never, ...o.ask,
   }
   const app = new Hono()
-  registerFixTogetherRoutes(app as never, deps, ask)
+  registerFixAskRoutes(app as never, deps, ask)
   const send = async (path: string, body?: unknown) => { const r = await app.request(`/v1/admin/projects/${P}/fixes/${path}`, body ? { method: 'POST', body: JSON.stringify(body) } : {}); return { status: r.status, ...((await r.json()) as { data?: any; error?: { code: string; message: string; startOver?: boolean } }) } }
   return { db, rpcs, github, audits, kicks: () => kicks, post: (b: Record<string, unknown> = {}) => send('ask', { fixId: F1, answer: 'Keep it.', runner: 'cursor_cloud', ...b }), options: () => send(`${F1}/ask-options`) }
 }

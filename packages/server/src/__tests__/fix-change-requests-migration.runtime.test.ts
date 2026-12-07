@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { ASK_MAX_AGE_MS } from '../../supabase/functions/_shared/person-changes.ts'
+import { ASK_MAX_AGE_MS } from '../../supabase/functions/_shared/person-changes-status.ts'
 
 const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261212200000_fix_change_requests.sql', import.meta.url), 'utf8')
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`

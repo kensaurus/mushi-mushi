@@ -45,7 +45,6 @@ import { CONTINUE_PR_TAKE, OLD_WORKER_ANSWER_MAX, parsePersonAnswer, PERSON_ANSW
 import type { GithubRepoRef } from '../../_shared/github.ts'
 import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
 import { releaseAskWork } from '../../_shared/work-asks.ts'
-import { askForChanges, askOptions, defaultFixAskDeps, type FixAskDeps } from './fix-ask.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -94,7 +93,7 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
     try {
       const [{ cancelCursorRun }, { cursorKeyById }, { resolveCursorApiKeyWithSource }, { projectOrgRow }] = await Promise.all([
         import('../../_shared/cursor-cloud.ts'),
-        import('../../_shared/review-followup-db.ts'),
+        import('../../_shared/cursor-key-by-id.ts'),
         import('../../_shared/cursor-keys.ts'),
         import('../../_shared/project-org.ts'),
       ])
@@ -118,10 +117,8 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
   comment: async (token, ref, n, body) => (await import('../../_shared/github-pr.ts')).commentOnPullRequest(token, ref, n, body),
 }
 
-export function registerFixTogetherRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps, ask: FixAskDeps = defaultFixAskDeps): void {
-  // Ask for changes that continues the pull request (fix-ask.ts, MB-007); /redo starts over.
-  app.get('/v1/admin/projects/:id/fixes/:fixId/ask-options', deps.jwtAuth, (c) => askOptions(c, deps, ask))
-  app.post('/v1/admin/projects/:id/fixes/ask', deps.jwtAuth, (c) => askForChanges(c, deps, ask))
+export function registerFixTogetherRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps): void {
+  // /redo starts over. Ask for changes that continues the pull request is fix-ask.ts, served by api-loop.
   app.post('/v1/admin/projects/:id/fixes/together', deps.jwtAuth, (c) => fixTogether(c, deps))
   app.post('/v1/admin/projects/:id/fixes/redo', deps.jwtAuth, (c) => fixRedo(c, deps))
 }
