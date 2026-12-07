@@ -37,7 +37,7 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({
   funnelStepMemo: { claim: () => false, release: () => {} },
 }))
 
-import { findReleaseForClosedFix, promoteShippedFix, reconcileReleaseShips, shipCheckClosedFix, shipScanMergedPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
+import { findFoldingPr, findReleaseForClosedFix, promoteShippedFix, reconcileReleaseShips, shipCheckClosedFix, shipScanMergedPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
 import { ShipGithub, toPullFacts } from '../../supabase/functions/_shared/release-ship-github.ts'
 
 const REPO = 'kensaurus/mushi-mushi'
@@ -442,6 +442,53 @@ describe('shipScanMergedPr', () => {
       expect((await check(fakeDb({}).db, batch())).match).toBeNull()
       expect((await check(fakeDb(fold(1354)).db, batch({ merged_at: '2026-12-03T08:00:00Z' }))).match).toBeNull()
       expect((await check(fakeDb(fold(1354)).db, batch({ title: 'Revert "release: batch (#1354)"' }))).match).toBeNull()
+    })
+  })
+
+  // R11 (lead, 2026-12-07): only a PR whose head is the same repo can ship a fix or hold its bug in
+  // Fixing. A fork PR that carries someone's "Mushi report:" line, or even the fix's own commit, never does.
+  describe('a fork PR never ships a fix', () => {
+    const RID = '44444444-4444-4444-8444-444444444444'
+    const FORK_HEAD = { ref: 'patch-1', sha: 'e'.repeat(40), repo: { full_name: 'someone/mushi-mushi' } }
+    const SAME_BASE = { ref: 'master', repo: { full_name: REPO } }
+    const forkRelease = rawPull(1217, { ...RELEASE, body: `Mushi report: ${RID}`, head: FORK_HEAD, base: SAME_BASE })
+    const sameRelease = rawPull(1217, { ...RELEASE, body: `Mushi report: ${RID}`, head: { ...FORK_HEAD, repo: { full_name: REPO } }, base: SAME_BASE })
+    const gh = (pulls: unknown[]) =>
+      new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === base) return json({ default_branch: 'master' })
+        if (u.pathname === `${base}/pulls` && u.searchParams.get('state') === 'open') return json(pulls.map((p) => ({ ...(p as object), state: 'open', merged_at: null })))
+        if (u.pathname === `${base}/pulls`) return json(pulls)
+        if (u.pathname === `${base}/pulls/1214`) return json(rawPull(1214))
+        if (u.pathname === `${base}/pulls/1217/commits`) return json([{ sha: FIX_SHA }])
+        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+        if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 40)
+
+    it('the close check: carrying the fix commit and its report line from a fork ships nothing', async () => {
+      expect(await findReleaseForClosedFix(gh([forkRelease]), REPO, { ...toPullFacts(rawPull(1214))!, reportId: RID }, NOW)).toBeNull()
+      expect(await findReleaseForClosedFix(gh([sameRelease]), REPO, { ...toPullFacts(rawPull(1214))!, reportId: RID }, NOW)).toMatchObject({ evidence: 'commit' })
+    })
+
+    it('the merged-PR webhook: a merged fork PR promotes nothing', async () => {
+      expect(await shipScanMergedPr(scripted().db as never, gh([]), { repo: REPO, release: toPullFacts(forkRelease)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(0)
+      expect(await shipScanMergedPr(scripted().db as never, gh([]), { repo: REPO, release: toPullFacts(sameRelease)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(1)
+    })
+
+    it('the fold finder: an open fork PR listing the report holds nothing in Fixing', async () => {
+      const attempt = { report_id: RID, pr_url: `https://github.com/${REPO}/pull/1214`, pr_number: 1214, created_at: '2026-11-20T09:00:00Z' }
+      expect(await findFoldingPr(gh([{ ...forkRelease, number: 1300 }]), attempt, NOW)).toBeNull()
+      expect(await findFoldingPr(gh([{ ...sameRelease, number: 1300 }]), attempt, NOW)).toMatchObject({ number: 1300 })
+    })
+
+    it('a pull with no head repo (a deleted fork) counts as a fork; one with no repo facts at all does not', () => {
+      expect(toPullFacts({ ...forkRelease, head: { ...FORK_HEAD, repo: null } })!.fromFork).toBe(true)
+      expect(toPullFacts(forkRelease)!.fromFork).toBe(true)
+      expect(toPullFacts(sameRelease)!.fromFork).toBe(false)
+      expect(toPullFacts(RELEASE)!.fromFork).toBeFalsy()
     })
   })
 

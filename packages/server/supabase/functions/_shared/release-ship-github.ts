@@ -38,6 +38,8 @@ export interface PullFacts {
   headRef: string | null
   /** The merge commit on the base branch, once merged. */
   mergeSha?: string | null
+  /** Its head is another repo (a fork), or a fork that was deleted. Undefined when GitHub sent no repo facts. */
+  fromFork?: boolean
 }
 
 export class ShipGithub {
@@ -208,9 +210,20 @@ export function toPullFacts(p: any): PullFacts | null {
     baseRef: typeof p.base?.ref === 'string' ? p.base.ref : '',
     headRef: typeof p.head?.ref === 'string' ? p.head.ref : null,
     mergeSha: typeof p.merge_commit_sha === 'string' ? p.merge_commit_sha : null,
+    ...forkOf(p),
   }
 }
 
+/** GitHub sends head.repo (null once a fork is deleted) and base.repo on every pull; fixtures may send neither. */
+function forkOf(p: any): { fromFork?: boolean } {
+  if (!p.head || !('repo' in p.head)) return {}
+  if (!p.head.repo) return { fromFork: true }
+  const head = typeof p.head.repo.full_name === 'string' ? p.head.repo.full_name.toLowerCase() : null
+  const base = typeof p.base?.repo?.full_name === 'string' ? p.base.repo.full_name.toLowerCase() : null
+  // A head repo we cannot compare is not proof of the same repo.
+  return { fromFork: !head || !base || head !== base }
+}
+
 export function toMerged(p: PullFacts): MergedPrFacts {
-  return { number: p.number, title: p.title, body: p.body, url: p.url, mergedAt: p.mergedAt, baseRef: p.baseRef, headRef: p.headRef, mergeSha: p.mergeSha ?? null }
+  return { number: p.number, title: p.title, body: p.body, url: p.url, mergedAt: p.mergedAt, baseRef: p.baseRef, headRef: p.headRef, mergeSha: p.mergeSha ?? null, ...(p.fromFork === undefined ? {} : { fromFork: p.fromFork }) }
 }

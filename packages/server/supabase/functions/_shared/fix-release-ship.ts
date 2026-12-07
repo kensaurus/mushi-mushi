@@ -95,7 +95,8 @@ export async function findReleaseForClosedFix(
   const since = Math.max(windowStart, Number.isFinite(created) ? created : 0)
   const merged = await gh.mergedInto(repo, base, new Date(windowStart).toISOString())
   if (!merged) return null
-  const pool = merged.filter((r) => r.number !== fix.number && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
+  // Fork PRs never ship a fix (R11, lead 2026-12-07); findShippingRelease refuses them too.
+  const pool = merged.filter((r) => r.number !== fix.number && !r.fromFork && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
   // "Folded into #N" on the fix PR, by someone with write access, names N as the PR that ships it.
   const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
   const refOf = (r: (typeof pool)[number]) => prReference(r.title, r.body, fix.number, fix.reportId)
@@ -200,7 +201,8 @@ export async function findFoldingPr(
     const n = prNumberOfAttempt(attempt)
     if (!repo || !attempt.report_id) return null
     const foldedInto = n ? foldedIntoFromComments((await gh.comments(repo, n)) ?? []) : null
-    const lists = (p: { number: number; body: string | null }) => p.number !== n && (p.number === foldedInto || listsMushiReport(p.body, attempt.report_id))
+    // A fork PR never holds a bug in Fixing as its fold (R11, lead 2026-12-07).
+    const lists = (p: { number: number; body: string | null; fromFork?: boolean }) => p.number !== n && !p.fromFork && (p.number === foldedInto || listsMushiReport(p.body, attempt.report_id))
     const open = (await gh.openPulls(repo)) ?? []
     const hit = open.find(lists)
     if (hit) return { number: hit.number, url: hit.url }
@@ -421,7 +423,7 @@ export async function shipScanMergedPr(
 ): Promise<number> {
   try {
     const { repo, release } = input
-    if (!release.merged || !release.mergedAt || isRevertTitle(release.title) || input.projectIds.length === 0) return 0
+    if (!release.merged || !release.mergedAt || release.fromFork || isRevertTitle(release.title) || input.projectIds.length === 0) return 0
     const base = input.defaultBranch ?? (await gh.defaultBranch(repo))
     if (!base || release.baseRef !== base) return 0
     const { data, error } = await db

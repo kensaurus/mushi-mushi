@@ -67,6 +67,8 @@ export interface MergedPrFacts {
   addedLines?: AddedLines | null
   /** The commit the merge made on the base branch (merge_commit_sha); null or absent when unknown. */
   mergeSha?: string | null
+  /** Its head is another repo (a fork): it never ships a fix (R11, lead 2026-12-07). */
+  fromFork?: boolean
 }
 
 /**
@@ -257,6 +259,8 @@ export function findShippingRelease(
   const ordered = [...releases].sort((a, b) => Date.parse(a.mergedAt ?? '') - Date.parse(b.mergedAt ?? ''))
   for (const release of ordered) {
     if (release.number === fix.number || !release.mergedAt) continue
+    // A fork PR never ships a fix, whatever it carries or names (R11, lead 2026-12-07).
+    if (release.fromFork) continue
     if (opts.defaultBranch && release.baseRef !== opts.defaultBranch) continue
     if (isRevertTitle(release.title)) continue
     if (Number.isFinite(created) && Date.parse(release.mergedAt) < created) continue
