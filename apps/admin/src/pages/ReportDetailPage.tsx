@@ -49,6 +49,7 @@ import { EditorialErrorState } from '../components/EditorialErrorState'
 import { statusLabel, severityLabel, categoryLabel } from '../lib/tokens'
 import { CATEGORY_NEUTRAL } from '../components/report-detail/categoryTone'
 import { useDispatchFix } from '../lib/dispatchFix'
+import { useCursorPayers } from '../lib/useCursorPayers'
 import { useDispatchTargetRepo } from '../lib/useDispatchTargetRepo'
 import { usePublishPageContext } from '../lib/pageContext'
 import { FixProgressStream } from '../components/FixProgressStream'
@@ -543,10 +544,11 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const repoChoice = useDispatchTargetRepo(report.project_id, report.sentry_release)
   const { dispatchTargetRepoId } = repoChoice
   const dispatch = useCallback(
-    (instructions?: string) =>
+    (input?: { instructions?: string; cursorKeyId?: string }) =>
       dispatchFix({
         ...(dispatchTargetRepoId ? { targetRepoId: dispatchTargetRepoId } : {}),
-        ...(instructions ? { instructions } : {}),
+        ...(input?.instructions ? { instructions: input.instructions } : {}),
+        ...(input?.cursorKeyId ? { cursorKeyId: input.cursorKeyId } : {}),
       }),
     [dispatchFix, dispatchTargetRepoId],
   )
@@ -569,6 +571,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const nowMs = useNow(1000, isInFlight)
 
   const preflight = useDispatchPreflight(report.project_id)
+  const payers = useCursorPayers(report.project_id)
   // Links such as "copy the fix prompt" (#fix-prompt) land on their card.
   useScrollToHash(true)
   const isDispatchBusy = dispatchState.status === 'queueing' || dispatchState.status === 'queued' || dispatchState.status === 'running'
@@ -582,6 +585,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
     repoChoice,
     busy: isDispatchBusy,
     openPr: openFixPr,
+    payers,
     dispatch,
   })
   const { request: requestDispatch, block: dispatchBlockState } = confirmed

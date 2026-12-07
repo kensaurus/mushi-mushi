@@ -70,13 +70,15 @@ afterEach(() => {
 /** The bar as the page mounts it: gate + confirm from useConfirmedDispatch. */
 function Harness(props: {
   repoChoice: DispatchTargetRepo
-  onDispatch: () => void
+  onDispatch: (input?: { instructions?: string; cursorKeyId?: string }) => void
   report?: ReportDetail
   preflight?: PreflightState
   hasCodeLocation?: boolean
   offerFix?: boolean
   showDispatch?: boolean
   dispatchState?: DispatchState
+  /** Saved Cursor accounts for the Who pays choice. The dialog must list the healthy ones. */
+  payers?: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
 }) {
   const report = props.report ?? REPORT
   const confirmed = useConfirmedDispatch({
@@ -85,6 +87,7 @@ function Harness(props: {
     repoChoice: props.repoChoice,
     busy: false,
     dispatch: props.onDispatch,
+    payers: props.payers,
   })
   return createElement(
     'div',
@@ -110,7 +113,15 @@ function Harness(props: {
 async function render(
   repoChoice: DispatchTargetRepo,
   onDispatch = vi.fn(),
-  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; offerFix?: boolean; showDispatch?: boolean; dispatchState?: DispatchState } = {},
+  extra: {
+    report?: ReportDetail
+    preflight?: PreflightState
+    hasCodeLocation?: boolean
+    offerFix?: boolean
+    showDispatch?: boolean
+    dispatchState?: DispatchState
+    payers?: Array<{ id: string; label: string; remaining: number | null; error: string | null }>
+  } = {},
 ): Promise<void> {
   await act(async () => {
     root.render(createElement(Harness, { repoChoice, onDispatch, ...extra }))
@@ -162,6 +173,37 @@ describe('ReportTriageBar Repo select', () => {
   })
 })
 
+// mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+describe('Start a fix Who pays', () => {
+  const payers = [
+    { id: 'k-ken', label: 'kensaurus', remaining: 12, error: null },
+    { id: 'k-sak', label: 'kenji.sakuramoto', remaining: 80, error: null },
+    { id: 'k-bad', label: 'broken-account', remaining: 99, error: 'the key check failed' },
+  ]
+
+  it('lists only healthy Cursor accounts, defaults to Mushi picks, and sends the account the person chose', async () => {
+    const onDispatch = vi.fn()
+    await render(choice([FRONTEND], 'repo-front'), onDispatch, { payers })
+    await act(async () => buttonByText('Start a fix')?.click())
+    const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
+    const select = dialog?.querySelector('[data-testid="who-pays"]') as HTMLSelectElement | null
+    expect(select).not.toBeNull()
+    expect(select!.value).toBe('auto')
+    const labels = Array.from(select!.options).map((o) => o.textContent ?? '')
+    expect(labels.some((t) => t.includes('Mushi picks'))).toBe(true)
+    expect(labels.some((t) => t.includes('kenji.sakuramoto') && t.includes('80%'))).toBe(true)
+    expect(labels.some((t) => t.includes('kensaurus') && t.includes('12%'))).toBe(true)
+    expect(labels.some((t) => t.includes('broken-account'))).toBe(false)
+    expect(dialog?.textContent).not.toMatch(/crsr_|sk-/)
+    await act(async () => {
+      select!.value = 'k-sak'
+      select!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
+    expect(onDispatch).toHaveBeenCalledWith(expect.objectContaining({ cursorKeyId: 'k-sak' }))
+  })
+})
+
 // User-walk 2026-12-06: "Start a fix" had nowhere to say what the person wanted.
 describe('Start a fix instructions', () => {
   it('sends what the person typed with the fix, and nothing when it is left empty', async () => {
@@ -179,7 +221,7 @@ describe('Start a fix instructions', () => {
     })
     const dialog = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
     await act(async () => Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
-    expect(onDispatch).toHaveBeenCalledWith('Keep the public API.')
+    expect(onDispatch).toHaveBeenCalledWith({ instructions: 'Keep the public API.' })
 
     // Opened again: the field starts empty and an empty field sends no note.
     await act(async () => buttonByText('Start a fix')?.click())
@@ -187,7 +229,7 @@ describe('Start a fix instructions', () => {
     expect(again.value).toBe('')
     const dialog2 = document.body.querySelector('[role="dialog"], [role="alertdialog"]')
     await act(async () => Array.from(dialog2!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')?.click())
-    expect(onDispatch).toHaveBeenLastCalledWith(undefined)
+    expect(onDispatch).toHaveBeenLastCalledWith({})
   })
 })
 

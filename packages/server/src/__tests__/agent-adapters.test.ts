@@ -164,6 +164,16 @@ describe('prompt + branch conventions', () => {
     expect(prompt).toContain('`develop`')
     expect(prompt).toContain(`MUSHI-${REPORT}`)
     expect(prompt).toContain('Never merge')
+    const named = buildCloudAgentPrompt('## Bug Report\nx', {
+      reportId: REPORT,
+      repoOwner: 'o',
+      repoName: 'r',
+      baseRef: 'develop',
+      branchName: `bugfix/MUSHI-${REPORT}-cursor-cloud`,
+      kind: 'cursor_cloud',
+      paidBy: 'kensaurus',
+    })
+    expect(named).toContain('Paid by: kensaurus')
     // A run with no PR states its verdict on the first line (cloud-agent-no-pr.ts reads it).
     expect(prompt).toContain('`Mushi verdict: <verdict>`')
     for (const v of ['already_fixed', 'wrong_repo', 'not_actionable', 'needs_human']) expect(prompt).toContain(`\`${v}\``)
@@ -991,7 +1001,7 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     ))
     const err = await getCloudAgentAdapter('cursor_cloud').dispatch(input(db)).then(() => null, (e: unknown) => e)
     expect(err).toBeInstanceOf(Error)
-    expect(cursorPayerOfError(err)).toEqual({ key_id: 'shared-1', key_source: 'pool', legacy_key_refused: true })
+    expect(cursorPayerOfError(err)).toEqual({ key_id: 'shared-1', key_source: 'pool', key_label: 'Team key', legacy_key_refused: true })
 
     // Integrations key refused and no pool key: the refused key is named.
     mocks.resolveLlmKey.mockResolvedValue(null)
@@ -1285,6 +1295,17 @@ describe('cursorKeyForNewWork: a used-up key hands new agents to the next (2026-
     const used = createFakeDb((q) => (q.table === 'byok_keys' ? { data: [{ id: 'ayako' }] } : { data: null }))
     expect(await cursorKeyForNewWork(used.db, PROJECT)).toMatchObject({ keyId: 'spare', key: 'crsr_s' })
   })
+
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('a named account pays even when another key would be first', async () => {
+    mocks.resolveLlmKey.mockResolvedValue({ source: 'byok', key: 'crsr_a', keyId: 'ayako', shared: false, label: 'kensaurus' })
+    mocks.resolveLlmKeys.mockResolvedValue([
+      { source: 'byok', key: 'crsr_a', keyId: 'ayako', label: 'kensaurus' },
+      { source: 'byok', key: 'crsr_s', keyId: 'spare', label: 'kenji.sakuramoto' },
+    ])
+    const { db } = createFakeDb(() => ({ data: [] }))
+    expect(await cursorKeyForNewWork(db, PROJECT, { preferKeyId: 'spare' })).toMatchObject({ keyId: 'spare', key: 'crsr_s', label: 'kenji.sakuramoto' })
+  })
 })
 
 describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
@@ -1323,6 +1344,33 @@ describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
     const mark = findQueries(queries, 'byok_keys', 'update')[0]
     expect(eqValue(mark, 'id')).toBe('ayako')
     expect((mark.payload as { exhausted_until?: string }).exhausted_until).toBeTruthy()
+  })
+
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('a chosen Cursor account is the one that pays, and the attempt records its label', async () => {
+    const spare = {
+      id: 'spare', provider_slug: 'cursor', project_id: null, organization_id: 'org-1', status: 'active',
+      vault_secret_id: 'vault-spare', exhausted_until: null, label: 'kenji.sakuramoto',
+    }
+    const { db } = createFakeDb((q) => {
+      if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_spare' }
+      if (q.table === 'projects') return { data: { organization_id: 'org-1' } }
+      if (q.table === 'organization_members') return { data: [] }
+      if (q.table === 'byok_keys' && q.op === 'select' && eqValue(q, 'id') === 'spare') return { data: spare }
+      return { data: null }
+    })
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers.Authorization)
+      return new Response(JSON.stringify({ agent: { id: 'bc-spare', url: 'https://cursor.com/agents/bc-spare' }, run: { id: 'run-spare', status: 'CREATING' } }), { status: 201 })
+    }))
+    const result = await getCloudAgentAdapter('cursor_cloud')!.dispatch({
+      db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
+      repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it', chosenCursorKeyId: 'spare',
+    })
+    expect(seen).toEqual(['Bearer crsr_spare'])
+    expect(result.ref).toMatchObject({ key_id: 'spare', key_label: 'kenji.sakuramoto' })
+    expect(mocks.resolveLlmKey).not.toHaveBeenCalled()
   })
 
   it('spend-down metadata names its key, and only a non-empty string pins the dispatch', () => {

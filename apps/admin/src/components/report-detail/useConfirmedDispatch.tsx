@@ -13,14 +13,19 @@
  *          FIX_INSTRUCTIONS_MAX characters). The server keeps them on the job as
  *          a person's note, "What a person asked for" in the agent's prompt
  *          (user-walk 2026-12-06: there was nowhere to say what you wanted).
+ *
+ *          Who pays (report e25e66ef): with Cursor accounts saved, the dialog
+ *          lists the healthy ones by label. Mushi picks is the default.
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { WhoPaysSelect } from '../fixes/WhoPaysSelect'
 import { Textarea } from '../ui'
 import { useToast } from '../../lib/toast'
 import { dispatchBlock, dispatchConfirmBody } from '../../lib/dispatchConfirm'
 import { dispatchSetupSteps, type DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
+import type { WhoPaysAccount } from '../../lib/whoPaysChoice'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import type { DispatchTargetRepo } from '../../lib/useDispatchTargetRepo'
 import type { ReportDetail } from './types'
@@ -55,13 +60,16 @@ export function useConfirmedDispatch(input: {
   busy: boolean
   /** The report's fix PR that is still open (dispatchBlock blocks a second fix). */
   openPr?: { number: number | null } | null
-  /** Starts the fix; `instructions` is the person's note, or undefined. */
-  dispatch: (instructions?: string) => void | Promise<void>
+  /** Saved Cursor accounts. The dialog lists the healthy ones under Who pays. */
+  payers?: readonly WhoPaysAccount[]
+  /** Starts the fix. `cursorKeyId` is the account the person chose. */
+  dispatch: (input?: { instructions?: string; cursorKeyId?: string }) => void | Promise<void>
 }): ConfirmedDispatch {
-  const { report, preflight, repoChoice, busy, openPr, dispatch } = input
+  const { report, preflight, repoChoice, busy, openPr, payers, dispatch } = input
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const [instructions, setInstructions] = useState('')
+  const [payerId, setPayerId] = useState('auto')
   const { blocked, reason } = dispatchBlock({ report, preflight, busy, openPr })
   // Setup only: the same gate without the preflight would let the fix go.
   const setupOnly = blocked && Boolean(preflight) && !dispatchBlock({ report, preflight: null, busy, openPr }).blocked
@@ -77,6 +85,7 @@ export function useConfirmedDispatch(input: {
       return
     }
     setInstructions('')
+    setPayerId('auto')
     setOpen(true)
   }, [blocked, reason, toast])
 
@@ -93,9 +102,15 @@ export function useConfirmedDispatch(input: {
       onCancel={() => setOpen(false)}
       onConfirm={() => {
         setOpen(false)
-        void dispatch(instructions.trim() || undefined)
+        const note = instructions.trim()
+        const cursorKeyId = payers?.length && payerId !== 'auto' ? payerId : undefined
+        void dispatch({
+          ...(note ? { instructions: note } : {}),
+          ...(cursorKeyId ? { cursorKeyId } : {}),
+        })
       }}
     >
+      <WhoPaysSelect accounts={payers ?? []} value={payerId} onChange={setPayerId} />
       <Textarea
         label="Anything the agent should know? (optional)"
         value={instructions}

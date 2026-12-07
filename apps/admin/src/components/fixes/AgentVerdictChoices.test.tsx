@@ -50,9 +50,15 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render(verdict: string, onDone = vi.fn(), checkCommit = false, question: string | null = null) {
+async function render(
+  verdict: string,
+  onDone = vi.fn(),
+  checkCommit = false,
+  question: string | null = null,
+  payers?: Array<{ id: string; label: string; remaining: number | null; error: string | null }>,
+) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question })))
+    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question, payers })))
   })
   return onDone
 }
@@ -163,9 +169,34 @@ describe('AgentVerdictChoices', () => {
     await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, '  Pin @playwright/mcp@0.0.86.  ')
     expect(confirmBtn().disabled).toBe(false)
     await click(confirmBtn())
-    expect(state.calls).toEqual([{ path: '/v1/admin/fixes/dispatch', method: 'POST', body: { reportId: 'r1', projectId: 'p1', answer: 'Pin @playwright/mcp@0.0.86.' } }])
+    expect(state.calls.filter((c) => c.path === '/v1/admin/fixes/dispatch')).toEqual([
+      { path: '/v1/admin/fixes/dispatch', method: 'POST', body: { reportId: 'r1', projectId: 'p1', answer: 'Pin @playwright/mcp@0.0.86.' } },
+    ])
     expect(done).toHaveBeenCalledTimes(1)
     expect(q('fixes-queue-answer-text')).toBeNull()
+  })
+
+  // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
+  it('Answer and try again lists only healthy Cursor accounts and sends the one chosen', async () => {
+    await render('needs_human', vi.fn(), false, 'Which file?', [
+      { id: 'k-ken', label: 'kensaurus', remaining: 12, error: null },
+      { id: 'k-sak', label: 'kenji.sakuramoto', remaining: 80, error: null },
+      { id: 'k-bad', label: 'broken-account', remaining: 99, error: 'the key check failed' },
+    ])
+    await click(q('fixes-queue-answer'))
+    const select = q('who-pays') as HTMLSelectElement
+    expect(select.value).toBe('auto')
+    const labels = [...select.options].map((o) => o.textContent ?? '')
+    expect(labels.some((t) => t.includes('kenji.sakuramoto') && t.includes('80%'))).toBe(true)
+    expect(labels.some((t) => t.includes('broken-account'))).toBe(false)
+    await act(async () => {
+      select.value = 'k-sak'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, 'Use the spare account.')
+    await click(confirmBtn())
+    const sent = state.calls.find((c) => c.path === '/v1/admin/fixes/dispatch')
+    expect(sent?.body).toMatchObject({ answer: 'Use the spare account.', cursorKeyId: 'k-sak' })
   })
 
   it('a refused retry keeps the dialog and the answer, and moves nothing', async () => {

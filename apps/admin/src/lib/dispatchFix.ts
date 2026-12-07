@@ -214,7 +214,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
     }
   }, [poll])
 
-  const dispatch = useCallback(async (options?: { agentOverride?: string; targetRepoId?: string; instructions?: string }) => {
+  const dispatch = useCallback(async (options?: { agentOverride?: string; targetRepoId?: string; instructions?: string; cursorKeyId?: string }) => {
     cancelled.current = false
     reachedTerminal.current = false
     setState({ status: 'queueing' })
@@ -231,6 +231,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
           ...(options?.targetRepoId ? { targetRepoId: options.targetRepoId } : {}),
           // "Start a fix" instructions: the agent reads them as what a person asked for.
           ...(options?.instructions ? { instructions: options.instructions } : {}),
+          ...(options?.cursorKeyId ? { cursorKeyId: options.cursorKeyId } : {}),
         }),
       },
     )

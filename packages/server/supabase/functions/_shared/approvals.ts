@@ -50,6 +50,8 @@ export interface FixDispatchTarget {
   cursorModel?: string | null
   /** false = branch only, no pull request (`mushi fix --no-auto-pr`). */
   cursorAutoCreatePR?: boolean | null
+  /** A saved Cursor account the person chose under Who pays. */
+  cursorKeyId?: string | null
   inventoryActionNodeId?: string | null
 }
 

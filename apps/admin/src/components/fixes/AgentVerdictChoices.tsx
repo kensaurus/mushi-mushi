@@ -28,12 +28,15 @@
 import { useState } from 'react'
 import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { WhoPaysSelect } from './WhoPaysSelect'
 import { useSendToWorker } from '../pipeline/SendToWorkerButton'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FixedHowField } from '../reports/FixedHowField'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
+import { useCursorPayers } from '../../lib/useCursorPayers'
+import type { WhoPaysAccount } from '../../lib/whoPaysChoice'
 
 type Close = 'fixed' | 'dismissed'
 
@@ -85,6 +88,7 @@ export function AgentVerdictChoices({
   lead = true,
   checkCommit = false,
   question = null,
+  payers,
 }: {
   reportId: string
   projectId: string | null
@@ -96,6 +100,8 @@ export function AgentVerdictChoices({
   checkCommit?: boolean
   /** The agent's question in its own words, shown above the answer box. */
   question?: string | null
+  /** Saved Cursor accounts. When omitted, the open dialog loads them. */
+  payers?: readonly WhoPaysAccount[]
 }) {
   const toast = useToast()
   const [asking, setAsking] = useState<Close | null>(null)
@@ -105,13 +111,20 @@ export function AgentVerdictChoices({
   const [check, setCheck] = useState<CommitCheck | null>(null)
   const [answering, setAnswering] = useState(false)
   const [answer, setAnswer] = useState('')
+  const [payerId, setPayerId] = useState('auto')
+  const loadedPayers = useCursorPayers(payers || !answering ? null : projectId)
+  const accounts = payers ?? loadedPayers
   const answerable = ANSWERABLE.has(verdict) && projectId !== null
   // The row's one recommended action, from its state: the agent asked a question, so answer it;
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
   const recommended: RowAction = answerable ? 'answer' : verdict === 'already_fixed' ? 'fixed' : 'dismissed'
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   const runAction = (action: RowAction) => {
-    if (action === 'answer') return setAnswering(true)
+    if (action === 'answer') {
+      setPayerId('auto')
+      setAnswering(true)
+      return
+    }
     if (action === 'fixed' && check?.state !== 'on_default') setFixedHow('')
     setAsking(action)
   }
@@ -132,7 +145,11 @@ export function AgentVerdictChoices({
     const text = answer.trim()
     if (!text || !projectId) return
     setBusy(true)
-    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, answer: text }) })
+    const cursorKeyId = accounts.length && payerId !== 'auto' ? payerId : undefined
+    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', {
+      method: 'POST',
+      body: JSON.stringify({ reportId, projectId, answer: text, ...(cursorKeyId ? { cursorKeyId } : {}) }),
+    })
     setBusy(false)
     if (!res.ok) {
       toast.error('Not started', res.error?.message ?? 'The fix could not start. Your answer is still in the box.')
@@ -223,6 +240,7 @@ export function AgentVerdictChoices({
                 The coding agent: “{question}”
               </blockquote>
             ) : null}
+            <WhoPaysSelect accounts={accounts} value={payerId} onChange={setPayerId} />
             <label className="block text-xs font-medium text-fg-secondary" htmlFor={`answer-${reportId}`}>
               Your answer
             </label>

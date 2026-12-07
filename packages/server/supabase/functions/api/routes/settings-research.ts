@@ -3565,7 +3565,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         .from('byok_keys')
         .select(
           withOwnerUserColumn(
-            'id, provider_slug, label, priority, status, cooldown_until, exhausted_until, key_hint, base_url, last_tested_at, last_used_at, test_status, created_at, rotated_at, project_id, organization_id, created_by',
+            'id, provider_slug, label, priority, status, cooldown_until, exhausted_until, key_hint, base_url, last_tested_at, last_used_at, test_status, last_error, created_at, rotated_at, project_id, organization_id, created_by',
             await ownerUserColumnReady(db),
           ),
         )

@@ -51,6 +51,7 @@ import { runInBackground } from '../../_shared/background.ts';
 import { consolePageUrl } from '../../_shared/console-page-url.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { parsePersonAnswer, PERSON_NOTE_MAX } from '../../_shared/person-answer.ts';
+import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts';
 import { consoleSignalsOf, deciderFromConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   canManageProjectSdkConfig,
@@ -103,6 +104,8 @@ export interface FixDispatchBody {
   answer?: string | null;
   // "Start a fix" instructions: a person's note for the agent (person-answer.ts kind 'note').
   instructions?: string | null;
+  /** Who pays: a saved Cursor account id, or omitted / "auto" so Mushi picks. */
+  cursorKeyId?: string | null;
 }
 
 export interface FixDispatchRequest {
@@ -210,6 +213,10 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
     );
   }
   const autoCreatePr = typeof body.cursorAutoCreatePR === 'boolean' ? body.cursorAutoCreatePR : null;
+  const cursorKeyChoice = parseCursorKeyChoice(body.cursorKeyId);
+  if (!cursorKeyChoice.ok) {
+    return c.json({ ok: false, error: { code: 'INVALID_CURSOR_KEY', message: cursorKeyChoice.message } }, 400);
+  }
 
   const db = getServiceClient();
 
@@ -435,6 +442,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
           targetRepoId: targetRepo?.id ?? null,
           cursorModel,
           ...(autoCreatePr !== null ? { cursorAutoCreatePR: autoCreatePr } : {}),
+          ...(cursorKeyChoice.id ? { cursorKeyId: cursorKeyChoice.id } : {}),
           inventoryActionNodeId: body.inventoryActionNodeId ?? null,
         },
         summary: `Start a fix agent on report ${body.reportId.slice(0, 8)}${agentOverride ? ` (${agentOverride})` : ''}`,
@@ -490,6 +498,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         ...(agentOverride ? { agent_override: agentOverride } : {}),
         ...(cursorModel ? { model_override: cursorModel } : {}),
         ...(autoCreatePr !== null ? { auto_create_pr: autoCreatePr } : {}),
+        ...(cursorKeyChoice.id ? { cursor_key_id: cursorKeyChoice.id } : {}),
         ...(targetRepo
           ? { target_repo_id: targetRepo.id, target_repo_url: targetRepo.repo_url }
           : {}),
