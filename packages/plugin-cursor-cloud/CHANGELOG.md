@@ -1,5 +1,11 @@
 # @mushi-mushi/plugin-cursor-cloud
 
+## 0.7.0
+
+### Minor Changes
+
+- 0aa4edc: `model` is now required: the plugin refuses to start without one instead of running `composer-2.5`, so a Cursor agent never runs a model nobody chose.
+
 ## 0.6.6
 
 ### Patch Changes

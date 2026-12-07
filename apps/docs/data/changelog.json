@@ -1,11 +1,26 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
+    "majorMinor": "1.42",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "1.42.0"
+    ],
     "highlights": [],
-    "packages": []
+    "packages": [
+      {
+        "name": "@mushi-mushi/core",
+        "version": "1.42.0"
+      },
+      {
+        "name": "@mushi-mushi/web",
+        "version": "1.42.0"
+      },
+      {
+        "name": "mushi-mushi",
+        "version": "1.42.0"
+      }
+    ]
   },
   {
     "majorMinor": "1.41",
@@ -1534,6 +1549,21 @@
     ]
   },
   {
+    "majorMinor": "0.47",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.47.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.47.0"
+      }
+    ]
+  },
+  {
     "majorMinor": "0.46",
     "headline": null,
     "pending": false,
@@ -1820,7 +1850,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.35.0"
+        "version": "0.35.1"
       }
     ]
   },
@@ -3259,6 +3289,10 @@
         "version": "0.7.1"
       },
       {
+        "name": "@mushi-mushi/plugin-cursor-cloud",
+        "version": "0.7.0"
+      },
+      {
         "name": "@mushi-mushi/plugin-sdk",
         "version": "0.7.0"
       },
@@ -3276,7 +3310,7 @@
       },
       {
         "name": "@mushi-mushi/ux",
-        "version": "0.7.0"
+        "version": "0.7.1"
       },
       {
         "name": "@mushi-mushi/vue",
@@ -3297,6 +3331,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.6.24",
       "0.6.23",
       "0.6.22",
       "0.6.21",
@@ -3387,7 +3422,7 @@
       },
       {
         "name": "@mushi-mushi/mcp-ci",
-        "version": "0.6.10"
+        "version": "0.6.11"
       },
       {
         "name": "@mushi-mushi/node",
@@ -3407,7 +3442,7 @@
       },
       {
         "name": "create-mushi-mushi",
-        "version": "0.6.23"
+        "version": "0.6.24"
       },
       {
         "name": "mushi-mushi",
