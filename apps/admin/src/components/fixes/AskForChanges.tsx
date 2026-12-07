@@ -98,7 +98,7 @@ function AskDialog(props: DialogProps) {
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
   // Only a server that says it continues gets the continue step: any other answer (an older server) starts over.
-  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} onBack={startOver ? () => setStartOver(false) : undefined} />
+  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} options={options.data ?? null} onBack={startOver ? () => setStartOver(false) : undefined} />
   if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (
     <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
@@ -191,19 +191,23 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
 }
 
 /** Closes the pull request and does the fix again. `onBack`: the person picked this over continuing, and can go back. */
-function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBack }: DialogProps & { onBack?: () => void }) {
+function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBack, options }: DialogProps & { onBack?: () => void; options: AskOptions | null }) {
   const chosen = !!onBack
   const toast = useToast()
   const [via, setVia] = useState<FixTogetherVia>('auto')
   const [busy, setBusy] = useState(false)
   const agent = usePageData<{ agent?: string | null }>(fixAgentPath(projectId), { scope: 'project' }).data?.agent
+  // The redo runs in the cloud when the person picks it, or when no worker of theirs made the fix (known only
+  // from ask-options). There it spends on Cursor too, so the person chooses who pays (lead, 2026-12-07).
+  const cloud = via === 'cloud' || (options?.continues === true && !options.laneId)
+  const pays = useWhoPays({ open: true, projectId, agent: cloud ? 'project' : 'other', targetRepoId: options?.repoId, startWith: options?.startWith })
   const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
   const trimmed = text.trim()
 
   const submit = async () => {
     if (!trimmed) return
     setBusy(true)
-    const res = await startFixRedo(projectId, fix.id, trimmed, { via })
+    const res = await startFixRedo(projectId, fix.id, trimmed, { via, ...(cloud && pays.cursorKeyId ? { cursorKeyId: pays.cursorKeyId } : {}) })
     setBusy(false)
     if (!res.ok) {
       // The server checks everything before it closes the PR: a refusal leaves it open.
@@ -223,7 +227,7 @@ function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBac
       confirmLabel="Close it and redo the fix"
       tone={chosen ? 'danger' : 'default'}
       loading={busy}
-      confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX}
+      confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX || !pays.ready}
       backLabel={onBack ? 'Back' : undefined}
       onBack={onBack}
       onCancel={onClose}
@@ -242,6 +246,7 @@ function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBac
             <span data-testid="fix-ask-cloud-label">{cloudChoiceLabel(agent)}</span>
           </label>
         </fieldset>
+        <WhoPaysField who={pays} />
       </div>
     </ConfirmDialog>
   )

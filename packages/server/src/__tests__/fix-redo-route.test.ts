@@ -58,7 +58,7 @@ function combined(over: Record<string, unknown> = {}) {
 const lane = { id: 'l1', name: 'solo-boss', project_id: P, host_id: 'h1', mode: 'fix' }
 const host = (takes: string[]) => ({ id: 'h1', owner_user_id: U, takes, revoked_at: null })
 
-function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { closes?: boolean; safety?: FixTogetherDeps['safety']; token?: string | null } = {}) {
+function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { closes?: boolean; safety?: FixTogetherDeps['safety']; token?: string | null; chosenKey?: FixTogetherDeps['chosenKey'] } = {}) {
   const db = makeFakeDb(
     {
       project_settings: [{ project_id: P, autofix_enabled: true, github_repo_url: 'https://github.com/o/r' }],
@@ -104,6 +104,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { clo
       github.push(`comment ${ref.owner}/${ref.repo}#${n}: ${body}`)
       return true
     },
+    chosenKey: opts.chosenKey ?? (async (_d, _p, keyId) => ({ ok: true, key: { key: 's', keyId, source: 'pool', label: 'Main' } }) as never),
   }
   const app = new Hono()
   registerFixTogetherRoutes(app as never, deps)
@@ -293,4 +294,37 @@ it('starting over while a worker makes the changes frees its claim, so the new f
   const res = await s.post({ fixId: F(1), answer: ASK })
   expect(res.body.data.groups).toEqual([{ leadReportId: R(1), reportIds: [R(1), R(2), R(3)] }])
   expect(s.db.table('work_claims')[0]).toMatchObject({ status: 'done', outcome: 'stopped' })
+})
+
+// Start over on Cursor spends too (lead, 2026-12-07): the account the person chose pays, checked
+// while the pull request is still open, and never another one.
+describe('Start over: who pays', () => {
+  const KEY = '40000000-0000-4000-8000-000000000001'
+  const jobKey = (s: ReturnType<typeof setup>) => (s.db.table('fix_dispatch_jobs')[0]?.dispatch_metadata as { cursor_key_id?: string } | undefined)?.cursor_key_id
+
+  it('puts the chosen account on the new fix, which is the one billed', async () => {
+    const s = setup({})
+    const res = await s.post({ fixId: F(1), answer: ASK, via: 'cloud', cursorKeyId: KEY })
+    expect(res.status).toBe(200)
+    expect(jobKey(s)).toBe(KEY)
+    const auto = setup({})
+    await auto.post({ fixId: F(1), answer: ASK, via: 'cloud' })
+    expect(jobKey(auto)).toBeUndefined()
+  })
+
+  it('refuses before closing anything when that account cannot pay', async () => {
+    const s = setup({}, { chosenKey: async () => ({ ok: false, message: "Main can't pay: it is out of usage." }) })
+    const res = await s.post({ fixId: F(1), answer: ASK, via: 'cloud', cursorKeyId: KEY })
+    expect(res.status).toBe(409)
+    expect(res.body.error).toMatchObject({ code: 'ACCOUNT_CANNOT_PAY', message: expect.stringContaining('still open') })
+    expect(s.github).toEqual([])
+    expect(s.db.table('fix_dispatch_jobs')).toEqual([])
+  })
+
+  it('a bad id is refused, and a worker lane is never given an account', async () => {
+    expect((await setup({}).post({ fixId: F(1), answer: ASK, via: 'cloud', cursorKeyId: 'not-an-id' })).body.error?.code).toBe('INVALID_CURSOR_KEY')
+    const lane = setup({})
+    expect((await lane.post({ fixId: F(1), answer: ASK, cursorKeyId: KEY })).body.data.via).toBe('worker')
+    expect(lane.db.table('fix_dispatch_jobs')).toEqual([])
+  })
 })

@@ -42,6 +42,8 @@ import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts'
 import { takesCapturesOnly } from '../../_shared/work-lanes.ts'
 import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAttempt, type TogetherReport } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, OLD_WORKER_ANSWER_MAX, parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
+import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
+import { resolveChosenCursorKey } from '../../_shared/cursor-payer-db.ts'
 import type { GithubRepoRef } from '../../_shared/github.ts'
 import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
 import { releaseAskWork } from '../../_shared/work-asks.ts'
@@ -73,6 +75,8 @@ export interface FixTogetherDeps {
   /** Stop the Cursor agent of an ask the person ended by starting over. Never throws. */
   stopAgent: (db: Db, ask: EndedAsk) => Promise<void>
   comment: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>
+  /** Start over on Cursor: the account the person chose, checked before the pull request closes. */
+  chosenKey: typeof resolveChosenCursorKey
 }
 
 export const defaultFixTogetherDeps: FixTogetherDeps = {
@@ -115,6 +119,7 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
   },
   closePull: async (token, ref, n) => (await import('../../_shared/fix-close.ts')).closePullRequest(token, ref, n),
   comment: async (token, ref, n, body) => (await import('../../_shared/github-pr.ts')).commentOnPullRequest(token, ref, n, body),
+  chosenKey: resolveChosenCursorKey,
 }
 
 export function registerFixTogetherRoutes(app: Hono<{ Variables: Variables }>, deps: FixTogetherDeps = defaultFixTogetherDeps): void {
@@ -234,7 +239,7 @@ async function startFixes(
   c: Context,
   deps: FixTogetherDeps,
   db: Db,
-  input: { projectId: string; userId: string; ids: string[]; way: Way; answer?: PersonAnswer; replaced?: { number: number; url: string } },
+  input: { projectId: string; userId: string; ids: string[]; way: Way; answer?: PersonAnswer; replaced?: { number: number; url: string }; cursorKeyId?: string | null },
 ): Promise<Response> {
   const { projectId, userId, ids, answer } = input
   const { via, lane } = input.way
@@ -312,6 +317,8 @@ async function startFixes(
             source: answer ? 'fix_redo' : 'fix_together',
             ...(rest.length ? { together: { report_ids: group } } : {}),
             ...(answer ? { person_answer: { ...answer } } : {}),
+            // The account the person chose pays (who pays); without it Mushi picks.
+            ...(input.cursorKeyId ? { cursor_key_id: input.cursorKeyId } : {}),
           },
         })
         .select('id')
@@ -388,11 +395,13 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   const viewer = denyViewerWrite(c, (a.role as string | null | undefined) ?? null, 'ask for changes')
   if (viewer) return viewer
 
-  const body = (await c.req.json().catch(() => ({}))) as { fixId?: unknown; answer?: unknown; via?: unknown; laneId?: unknown }
+  const body = (await c.req.json().catch(() => ({}))) as { fixId?: unknown; answer?: unknown; via?: unknown; laneId?: unknown; cursorKeyId?: unknown }
   const fixId = typeof body.fixId === 'string' && UUID_RE.test(body.fixId) ? body.fixId : null
   if (!fixId) return jsonError(c, 'VALIDATION_ERROR', 'fixId must be a uuid', 400)
   const parsed = parsePersonAnswer(body.answer)
   if (!parsed.ok) return jsonError(c, 'INVALID_ANSWER', parsed.message, 400)
+  const keyChoice = parseCursorKeyChoice(body.cursorKeyId)
+  if (!keyChoice.ok) return jsonError(c, 'INVALID_CURSOR_KEY', keyChoice.message, 400)
   if (!parsed.text) return jsonError(c, 'INVALID_ANSWER', 'Write what to change.', 400)
 
   // The fix, or the combined fix it belongs to: the lead attempt owns the pull request.
@@ -421,10 +430,17 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   if (way instanceof Response) return way
 
   // Every stop that would refuse the new fix is checked while the PR is still open.
-  const { data: settings, error: settingsErr } = await db.from('project_settings').select('autofix_enabled').eq('project_id', projectId).maybeSingle()
+  const { data: settings, error: settingsErr } = await db.from('project_settings').select('autofix_enabled, cursor_default_model').eq('project_id', projectId).maybeSingle()
   if (settingsErr) return jsonError(c, 'DB_ERROR', 'Could not read the app settings. Try again.', 500)
-  const held = await fixHeld(c, deps, db, projectId, way.via, (settings as { autofix_enabled?: boolean | null } | null)?.autofix_enabled === true)
+  const s = settings as { autofix_enabled?: boolean | null; cursor_default_model?: string | null } | null
+  const held = await fixHeld(c, deps, db, projectId, way.via, s?.autofix_enabled === true)
   if (held) return held
+  // A worker lane never bills a Cursor account here: the choice applies to the cloud only.
+  const cursorKeyId = way.via === 'cloud' ? keyChoice.id : null
+  if (cursorKeyId) {
+    const paid = await deps.chosenKey(db as never, projectId, cursorKeyId, { repoUrl: `https://github.com/${pr.owner}/${pr.repo}`, model: s?.cursor_default_model ?? null, viewerId: userId })
+    if (!paid.ok) return jsonError(c, 'ACCOUNT_CANNOT_PAY', `${paid.message} The pull request is still open.`, 409)
+  }
 
   // Close the PR first: the reports are free again only once it is closed.
   const token = await deps.token(db, lead)
@@ -462,5 +478,5 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   // A queue row left from before would keep its place and drop the text (the upsert ignores duplicates).
   if (way.via === 'worker' && way.lane) await db.from('work_queue').delete().eq('lane_id', way.lane.id).in('report_id', ids)
   const answer: PersonAnswer = { text: parsed.text, at: deps.now().toISOString(), by: userId, kind: 'changes', replaces: lead.pr_url! }
-  return startFixes(c, deps, db, { projectId, userId, ids, way, answer, replaced: { number: pr.number, url: lead.pr_url! } })
+  return startFixes(c, deps, db, { projectId, userId, ids, way, answer, replaced: { number: pr.number, url: lead.pr_url! }, cursorKeyId })
 }

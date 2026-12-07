@@ -196,11 +196,11 @@ export async function startFixRedo(
   projectId: string,
   fixId: string,
   answer: string,
-  opts: { via?: FixTogetherVia } = {},
+  opts: { via?: FixTogetherVia; cursorKeyId?: string } = {},
 ): Promise<{ ok: true; data: FixRedoResult } | { ok: false; message: string }> {
   const res = await apiFetchMutate<FixRedoResult>(`/v1/admin/projects/${encodeURIComponent(projectId)}/fixes/redo`, {
     method: 'POST',
-    body: JSON.stringify({ fixId, answer, via: opts.via ?? 'auto' }),
+    body: JSON.stringify({ fixId, answer, via: opts.via ?? 'auto', ...(opts.cursorKeyId ? { cursorKeyId: opts.cursorKeyId } : {}) }),
   })
   if (!res.ok || !res.data) return { ok: false, message: res.error?.message ?? 'The fix could not start again. Your text is still in the box.' }
   const d = res.data as Partial<FixRedoResult>

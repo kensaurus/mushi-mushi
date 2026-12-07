@@ -50,7 +50,7 @@ Mushi says so, and you can start over.
 **Ask for changes** does this for now. Press **Close it and redo the fix**. Mushi closes the pull request
 and does the fix again with your words, for the same findings: a fix of several
 findings stays one pull request. It goes back to the worker that made it, or to
-Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. The
+Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. When it runs on Cursor, you choose who pays, starting with the account that paid for the fix. The
 comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.

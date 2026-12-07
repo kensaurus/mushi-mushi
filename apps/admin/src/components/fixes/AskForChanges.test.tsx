@@ -306,8 +306,11 @@ describe('AskForChanges that continues the pull request', () => {
     expect(state.calls).toHaveLength(1)
     await click(q('fix-ask-start-over'))
     expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep it.')
+    // Start over runs in the cloud here (no worker made it): Who pays starts on the account that paid.
+    expect((q('who-pays') as HTMLSelectElement).value).toBe('k1')
     await click(confirmBtn())
     expect(state.calls[1]!.path).toBe('/v1/admin/projects/p1/fixes/redo')
+    expect(state.calls[1]!.body).toMatchObject({ via: 'auto', cursorKeyId: 'k1' })
   })
 
   it('refuses a long text instead of cutting it', async () => {
