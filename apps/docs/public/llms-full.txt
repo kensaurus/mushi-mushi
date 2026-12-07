@@ -26600,7 +26600,7 @@ robots:
 
 **Route:** `/experiments` now redirects to Settings, keeping the app you had open.
 
-This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its console code was removed in the following release. If you self-host Mushi Mushi and miss it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues).
 
 The Experiments page in Mushi Mushi lets you define A/B tests, launch them, collect results, and run
 statistical analysis (CUPED variance reduction + mSPRT sequential testing) to determine
@@ -27083,7 +27083,7 @@ description: The Feature requests board in Mushi Mushi collects requests from su
 
 **Route:** `/feature-board` now redirects to Help & support (`/feedback`), keeping the app you had open.
 
-This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its console code was removed in the following release. If you self-host Mushi Mushi and miss it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues).
 
 > **Scenario:** Users keep asking for the same product capability, and you want a
 > board to upvote requests and mark them shipped.
@@ -29315,7 +29315,7 @@ description: The Plugins page in the Mushi Mushi console installs outbound plugi
 
 **Route:** `/marketplace` now redirects to Settings, keeping the app you had open.
 
-This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. No app has ever installed a plugin. Its code is removed in the next release. Until then a plugin can still be installed with `POST /v1/admin/plugins`; what happens to plugins after that is decided with the code removal. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its console code was removed in the following release. Plugins themselves stay: install one with `POST /v1/admin/plugins`, and the plugin SDK and plugin packages are unchanged. If you self-host Mushi Mushi and miss the page, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues).
 
 The Plugins page lets you install outbound plugins that receive signed webhook events
 from Mushi Mushi, for example when a report is classified or a fix is requested. The

@@ -14,7 +14,7 @@ robots:
 
 **Route:** `/experiments` now redirects to Settings, keeping the app you had open.
 
-This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its console code was removed in the following release. If you self-host Mushi Mushi and miss it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues).
 
 The Experiments page in Mushi Mushi lets you define A/B tests, launch them, collect results, and run
 statistical analysis (CUPED variance reduction + mSPRT sequential testing) to determine

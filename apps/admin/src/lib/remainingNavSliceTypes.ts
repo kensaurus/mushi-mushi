@@ -11,14 +11,6 @@ export interface McpNavSlice {
   topPriority: string
 }
 
-export interface MarketplaceNavSlice {
-  failingPlugins: number
-  neverDeliveredPlugins: number
-  installedActive: number
-  deliveriesFailed: number
-  topPriority: string
-}
-
 export interface SettingsNavSlice {
   byokKeysFailing: number
   /** Keys the Settings page asks you to act on (servers before 2026-11-19 omit it). */
@@ -74,13 +66,6 @@ export interface IntegrationsNavSlice {
   routingPaused: number
   /** Same count the Integrations banner titles as "need attention". */
   platformAttention?: number
-}
-
-export interface FeatureBoardNavSlice {
-  openCount: number
-  shippedCount: number
-  totalVotes: number
-  trendingCount: number
 }
 
 /** Local worker flags (GET /v1/admin/work/stats, ADR 0048 amendment 2026-10-28). */
