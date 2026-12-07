@@ -117,12 +117,12 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
           {waiting && <p className="text-xs font-medium text-fg">{waiting}</p>}
         </div>
         {fix?.kind === 'one_click' && (
-          <Btn size="sm" variant={quiet ? 'link' : 'primary'} to={fix.to} onClick={stayOnThisApp}>
+          <Btn kind="open" size="sm" variant={quiet ? 'link' : 'primary'} to={fix.to} onClick={stayOnThisApp}>
             {fix.label}
           </Btn>
         )}
         {fix?.kind === 'guided' && fix.to && (
-          <Btn size="sm" variant="link" to={fix.to} onClick={stayOnThisApp}>
+          <Btn kind="open" size="sm" variant="link" to={fix.to} onClick={stayOnThisApp}>
             {fix.label}
           </Btn>
         )}
@@ -223,7 +223,7 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
                         ) : null}
                       </div>
                       {/* One primary action: the first row on the card; the rest are text links (ADR 0099). */}
-                      <Btn size="sm" variant={i === 0 && primary === 'needs_you' ? 'primary' : 'link'} to={item.action.to} onClick={stayOnThisApp}>
+                      <Btn kind="open" size="sm" variant={i === 0 && primary === 'needs_you' ? 'primary' : 'link'} to={item.action.to} onClick={stayOnThisApp}>
                         {item.action.label}
                       </Btn>
                     </li>

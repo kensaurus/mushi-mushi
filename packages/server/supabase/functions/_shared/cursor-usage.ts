@@ -78,7 +78,8 @@ export function freshUsage(u: CursorUsage | null, now: Date): CursorUsage | null
 
 /** The pool a model bills on this account: its own first-party list when read, else Cursor's model families. */
 export function poolForModel(model: string | null | undefined, u: CursorUsage | null): CursorPool {
-  const m = (model ?? '').trim().toLowerCase()
+  // A saved model may carry params ("grok-4.7?reasoning_effort=xhigh", parseCursorModelSpec): the id bills.
+  const m = (model ?? '').split('?')[0]!.trim().toLowerCase()
   if (!m || m === 'auto' || m === 'default') return 'first'
   const list = u?.firstModels?.map((x) => x.toLowerCase())
   if (list) return list.some((x) => x === m || m.startsWith(`${x}-`) || x.startsWith(`${m}-`)) ? 'first' : 'other'

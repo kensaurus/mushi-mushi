@@ -63,8 +63,8 @@ const SITES: Site[] = [
   // One report deleted from the console.
   { file: 'report-delete.ts', handler: 'async function deleteReport', change: 'deleteStoredObject(' },
   // Members and roles.
-  { file: 'organizations.ts', handler: "app.patch('/v1/org/:id/members/:userId'", change: '.update({ role: body.role })' },
-  { file: 'organizations.ts', handler: "app.delete('/v1/org/:id/members/:userId'", change: ".from('organization_members')\n      .delete()" },
+  { file: 'organizations.ts', handler: "app.patch('/v1/org/:id/members/:userId'", change: "fn: 'team_set_member_role'" },
+  { file: 'organizations.ts', handler: "app.delete('/v1/org/:id/members/:userId'", change: "fn: 'team_remove_member'" },
   { file: 'organizations.ts', handler: "app.post('/v1/org/:id/invitations'", change: ".insert({ id: inviteId" },
   { file: 'organizations.ts', handler: "app.delete('/v1/org/:id/invitations/:invitationId'", change: '.update({ revoked_at: nowIso' },
   // SSO.

@@ -28,6 +28,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { minimalTremendousPayload, scrubEmails } from '../_shared/tremendous-payload.ts'
 import { attemptsSoFar, isRetryDue, onTremendousFailure } from '../_shared/tremendous-retry.ts'
+import { accountState } from '../_shared/account-ban.ts'
 
 declare const Deno: {
   serve: (handler: (req: Request) => Promise<Response>) => void
@@ -98,14 +99,6 @@ async function callTremendous(
   return { ok: true, data, status: res.status }
 }
 
-async function resolveTesterEmail(
-  db: ReturnType<typeof getServiceClient>,
-  authUserId: string,
-): Promise<string | null> {
-  // Fetch user email from auth admin API via service role.
-  const { data } = await db.auth.admin.getUserById(authUserId)
-  return data?.user?.email ?? null
-}
 
 Deno.serve(
   withSentry(async (req: Request) => {
@@ -197,7 +190,22 @@ Deno.serve(
         continue
       }
 
-      const email = await resolveTesterEmail(db, tester.auth_user_id)
+      // A banned sign-in is never paid (its token can outlive the ban by an hour). Read fresh.
+      const account = await accountState(db, tester.auth_user_id)
+      if (account.state === 'banned') {
+        wlog.warn('Order for a banned account withheld', { orderId: order.id, testerId: order.tester_id })
+        await db
+          .from('tremendous_orders')
+          .update({ status: 'failed', raw_payload: { error: 'account_banned' }, last_synced_at: new Date().toISOString() })
+          .eq('id', order.id)
+        await db
+          .from('tester_redemptions')
+          .update({ status: 'withheld', failure_reason: 'account_banned', withheld_reason: 'account_banned' })
+          .eq('id', order.redemption_id)
+        failed++
+        continue
+      }
+      const email = account.state === 'ok' ? account.email : null
       if (!email) {
         wlog.warn('Cannot resolve tester email', { orderId: order.id, testerId: order.tester_id })
         await db

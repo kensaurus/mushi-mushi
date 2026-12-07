@@ -13,12 +13,12 @@ import table from '../../../../../scripts/console-read-budget.json'
 
 /** The shell batch's reads (GET /v1/admin/workspace/shell), each sent alone, measured. */
 export const SHELL_READS = {
-  projects: table.shell['GET /v1/admin/projects'],
+  projects: table.shell['GET /v1/admin/projects?view=switcher'],
   setup: table.shell['GET /v1/admin/setup'],
   entitlements: table.shell['GET /v1/admin/entitlements'],
   org: table.shell['GET /v1/org'],
   privacy: table.shell['GET /v1/admin/privacy-status'],
-  billing: table.shell['GET /v1/admin/billing'],
+  billing: table.shell['GET /v1/admin/billing?view=plan'],
 }
 
 /** GET /v1/admin/projects/:id/home, measured in project-home-routes.test.ts (pipeline read mocked). */

@@ -61,9 +61,6 @@ import { TesterSubmissionsPage } from './tester/TesterSubmissionsPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-/** The class only the solid primary button carries (components/ui/forms.tsx BTN_VARIANTS.primary). */
-const SOLID = 'bg-(image:--gradient-brand)'
-
 const SCREENS: ReadonlyArray<[string, string, ComponentType]> = [
   ['sign in', '/login', LoginPage],
   ['sign up', '/signup', LoginPage],
@@ -111,7 +108,7 @@ describe('first screens a new user sees', () => {
     expect(comprehensionProblems(host)).toEqual([])
     const bySection = new Map<Element, string[]>()
     for (const b of host.querySelectorAll('button, a')) {
-      if (!(b.getAttribute('class') ?? '').includes(SOLID)) continue
+      if (b.getAttribute('data-button-strength') !== 'main') continue
       const section = b.closest('section') ?? host
       bySection.set(section, [...(bySection.get(section) ?? []), b.textContent?.trim() ?? ''])
     }

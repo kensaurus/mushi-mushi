@@ -211,7 +211,7 @@ export function SdkInstallKeyPanel({
             <div className="flex items-center gap-1.5">
               {staleKeys.length > 0 && (
                 <Tooltip content="SDK keys no app has used for over 7 days. The key your app used last stays. You confirm first." side="top">
-                  <Btn size="sm" variant="ghost" onClick={() => setConfirmStale(true)} data-testid="revoke-stale-keys">
+                  <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setConfirmStale(true)} data-testid="revoke-stale-keys">
                     Revoke {staleKeys.length} stale key{staleKeys.length === 1 ? '' : 's'}
                   </Btn>
                 </Tooltip>
@@ -220,7 +220,7 @@ export function SdkInstallKeyPanel({
                 content="Makes a new key that can only send bug reports and fills it into the snippet below. Your other keys keep working."
                 side="top"
               >
-                <Btn size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
+                <Btn kind="save" glyph="key" size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
                   {minting ? 'Making a key…' : 'Make a key and fill it in'}
                 </Btn>
               </Tooltip>
@@ -281,7 +281,7 @@ export function SdkInstallKeyPanel({
                         content="Replace this one key. You confirm first; your other keys keep working."
                         side="top"
                       >
-                        <Btn
+                        <Btn kind="destructive" glyph="key"
                           size="sm"
                           variant="ghost"
                           onClick={() => setPendingRotate(k)}
@@ -299,12 +299,12 @@ export function SdkInstallKeyPanel({
             })}
           </ul>
           {hiddenCount > 0 && (
-            <Btn size="sm" variant="ghost" onClick={() => setShowAll(true)}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowAll(true)}>
               Show all {activeKeys.length} keys
             </Btn>
           )}
           {showAll && activeKeys.length > VISIBLE_KEY_LIMIT && (
-            <Btn size="sm" variant="ghost" onClick={() => setShowAll(false)}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowAll(false)}>
               Show fewer
             </Btn>
           )}
@@ -321,14 +321,14 @@ export function SdkInstallKeyPanel({
           <span className="text-2xs text-fg-secondary">
             No key yet. Make one and it fills into the snippet below.
           </span>
-          <Btn size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
+          <Btn kind="save" glyph="key" size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
             {minting ? 'Making a key…' : 'Make a key and fill it in'}
           </Btn>
         </Box>
       )}
 
       {confirmStale && staleKeys.length > 0 && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Revoke ${staleKeys.length} stale key${staleKeys.length === 1 ? '' : 's'}?`}
           body="No app has used these SDK keys for over 7 days, or they were made more than 7 days ago and never used. Revoking is permanent: a build that still carries one stops sending bug reports. The key your app used last is not on the list."
           details={

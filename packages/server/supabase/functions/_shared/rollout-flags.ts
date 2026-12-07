@@ -35,6 +35,15 @@ export interface ReleaseFlag {
 
 export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
+    name: 'scan_closes_advisory',
+    description: 'When the dependency scan reads every lockfile and finds each package of a known-hole report upgraded past the hole, Mushi closes the report and says which version it found. A report reopens when the hole comes back.',
+    // vuln-watch-db.ts (R11, lead 2026-12-07). It closes report status by itself, hence owner only.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-07',
+    removeBy: '2027-01-06',
+  },
+  {
     name: 'rls_blast_radius',
     description: "When a pull request changes database permissions, Mushi's check names the other tables whose access rules read what changed, and holds it until a person checks them.",
     stage: 'ring0',

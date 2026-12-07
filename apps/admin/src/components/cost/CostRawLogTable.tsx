@@ -245,7 +245,7 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
                 <Badge tone="danger">Failed calls only</Badge>
               )}
               {since && <Badge tone="neutral">Last {since}</Badge>}
-              <Btn
+              <Btn kind="open" glyph="none"
                 size="sm"
                 variant="ghost"
                 onClick={() => updateParams({ log_status: null, log_since: null, log_page: '1' })}
@@ -331,7 +331,7 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
               Page {page} of {totalPages}
             </span>
             <div className="flex items-center gap-1">
-              <Btn
+              <Btn kind="open" glyph="none"
                 size="sm"
                 variant="ghost"
                 disabled={page <= 1}
@@ -339,7 +339,7 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
               >
                 Previous
               </Btn>
-              <Btn
+              <Btn kind="open" glyph="none"
                 size="sm"
                 variant="ghost"
                 disabled={page >= totalPages}

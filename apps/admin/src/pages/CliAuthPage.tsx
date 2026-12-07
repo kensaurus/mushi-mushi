@@ -370,7 +370,7 @@ export function CliAuthPage() {
 
         {/* Actions */}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-          <Btn
+          <Btn kind="destructive" glyph="stop"
             variant="ghost"
             onClick={handleDeny}
             disabled={approveState === 'approving'}
@@ -378,7 +378,7 @@ export function CliAuthPage() {
             Deny
           </Btn>
           {!confirmEnded && (
-          <Btn
+          <Btn kind="save"
             onClick={handleApprove}
             disabled={!userCode || approveState === 'approving'}
             loading={approveState === 'approving'}

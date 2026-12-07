@@ -69,7 +69,7 @@ export function DryRunPanel({ projectId }: { projectId: string }) {
             Walks a fix through every step without calling the AI or opening a pull request.
           </p>
         </div>
-        <Btn
+        <Btn kind="run"
           variant="ghost"
           size="sm"
           onClick={() => void run()}

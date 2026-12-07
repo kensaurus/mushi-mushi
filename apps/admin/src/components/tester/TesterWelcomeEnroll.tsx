@@ -4,9 +4,10 @@
  *          replaces dead-end error text with enroll CTA + visual journey.
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn } from '../ui'
+import { Btn, SelectField } from '../ui'
+import { countryOptions } from '../../lib/countries'
 import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 import { useToast } from '../../lib/toast'
 import { useTesterStatus } from '../../lib/useTesterStatus'
@@ -23,6 +24,9 @@ export function TesterWelcomeEnroll() {
   const { enroll } = useTesterStatus()
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [marketing, setMarketing] = useState(false)
+  const [country, setCountry] = useState('')
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const countries = useMemo(countryOptions, [])
   const [busy, setBusy] = useState(false)
 
   const handleEnroll = async () => {
@@ -32,11 +36,11 @@ export function TesterWelcomeEnroll() {
     }
     setBusy(true)
     try {
-      const ok = await enroll({ marketingOptIn: marketing, acceptedTerms: true })
-      if (ok) {
+      const res = await enroll({ marketingOptIn: marketing, acceptedTerms: true, country })
+      if (res.ok) {
         toast.success('Welcome to Mushi Mushi Bounties — pick an app and start testing.')
       } else {
-        toast.error('Could not activate your tester account. Try again in a moment.')
+        setRefusal(res.message ?? 'Could not activate your tester account. Try again in a moment.')
       }
     } finally {
       setBusy(false)
@@ -62,6 +66,21 @@ export function TesterWelcomeEnroll() {
 
       <div className={`${TESTER_PANEL} space-y-4 p-5`}>
         <p className="text-sm font-medium text-fg">Activate in one step</p>
+        <SelectField
+          label="Country you live in"
+          value={country}
+          onChange={(e) => {
+            setCountry(e.target.value)
+            setRefusal(null)
+          }}
+        >
+          <option value="">Choose a country</option>
+          {countries.map((o) => (
+            <option key={o.code} value={o.code}>
+              {o.name}
+            </option>
+          ))}
+        </SelectField>
         <label className="flex cursor-pointer items-start gap-2 text-xs text-fg-secondary">
           <input
             type="checkbox"
@@ -86,11 +105,16 @@ export function TesterWelcomeEnroll() {
           <span>Send me occasional tips on writing reports that get accepted (optional)</span>
         </label>
         <div className="flex flex-wrap gap-2">
-          <Btn variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted}>
+          <Btn kind="save" variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted || !country}>
             Activate my tester profile
           </Btn>
           <TesterPrimaryCta to="/tester/learn">See how it works first</TesterPrimaryCta>
         </div>
+        {refusal && (
+          <p role="alert" className="text-sm text-danger">
+            {refusal}
+          </p>
+        )}
         <p className="text-2xs text-fg-faint">
           Free to join · No credit card · You can delete your data anytime in Settings
         </p>

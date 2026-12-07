@@ -98,7 +98,7 @@ async function click(el: Element | null) {
 }
 const confirmButton = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLElement
 
-const solidActions = () => [...document.querySelectorAll('[data-testid$="-action"]')].filter((b) => /(^|\s)bg-brand(\s|$)/.test(b.className)).map((b) => b.getAttribute('data-testid'))
+const solidActions = () => [...document.querySelectorAll('[data-testid$="-action"]')].filter((b) => b.getAttribute('data-button-strength') === 'main').map((b) => b.getAttribute('data-testid'))
 
 describe('StuckCausesPanel', () => {
   it('the row marked Start here holds the one solid button, even when it opens its list (2026-12-05)', async () => {

@@ -75,7 +75,7 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
               {blocker}
             </span>
           )}
-          <Btn
+          <Btn kind="bring" glyph="tray"
             size="sm"
             variant="ghost"
             onClick={pull}

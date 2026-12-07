@@ -97,7 +97,7 @@ describe('setting up an endpoint', () => {
   })
 
   it('a new address clears the proof and the consent; the same address keeps them', async () => {
-    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_by: 'user-a' })] })
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', consent_by: 'user-a' })] })
     const { a } = app(db)
     await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', responsePath: 'reply' }))
     expect(db.table('ai_probe_targets')[0]).toMatchObject({ proof: 'dns', consent_by: 'user-a', token: TOKEN })
@@ -106,7 +106,7 @@ describe('setting up an endpoint', () => {
   })
 
   it('getting a marker keeps the proof and the agreement', async () => {
-    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_by: 'user-a' })] })
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', consent_by: 'user-a' })] })
     const { a } = app(db)
     expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', marker: 'new' }))).status).toBe(200)
     expect(db.table('ai_probe_targets')[0]).toMatchObject({ proof: 'dns', consent_by: 'user-a', body_template: '{"message":"{{prompt}}"}' })
@@ -166,9 +166,13 @@ describe('starting a run', () => {
     expect(key.runs).toEqual([])
 
     const person = app(db)
-    expect((await person.a.request(`${base}/run`, send('POST', { consent: true }))).status).toBe(202)
-    expect(db.table('ai_probe_targets')[0]).toMatchObject({ consent_at: NOW.toISOString(), consent_by: 'user-a' })
-    expect(person.audits.find((x) => (x[6] as { consented?: boolean }).consented)).toEqual([expect.anything(), P, 'user-a', 'settings.updated', 'ai_probe_targets', P, { consented: true, host: 'api.example.com', endpoint: 'https://api.example.com/chat', authMode: 'none', perHour: 30 }])
+    // The agreement names who it is for, and the person says they may give it.
+    expect(await code(await person.a.request(`${base}/run`, send('POST', { consent: true })))).toBe('COMPANY_REQUIRED')
+    expect(await code(await person.a.request(`${base}/run`, send('POST', { consent: true, company: 'Acme Inc.' })))).toBe('AUTHORITY_REQUIRED')
+    expect(person.runs).toEqual([])
+    expect((await person.a.request(`${base}/run`, send('POST', { consent: true, company: 'Acme  Inc. ', authorised: true }))).status).toBe(202)
+    expect(db.table('ai_probe_targets')[0]).toMatchObject({ consent_at: NOW.toISOString(), consent_by: 'user-a', consent_company: 'Acme Inc.' })
+    expect(person.audits.find((x) => (x[6] as { consented?: boolean }).consented)).toEqual([expect.anything(), P, 'user-a', 'settings.updated', 'ai_probe_targets', P, { consented: true, company: 'Acme Inc.', authorised: true, host: 'api.example.com', endpoint: 'https://api.example.com/chat', authMode: 'none', perHour: 30 }])
     expect(person.runs).toEqual([`${P}:manual`])
 
     const later = app(db, { authMethod: 'apiKey' })
@@ -176,14 +180,23 @@ describe('starting a run', () => {
     expect(later.runs).toEqual([`${P}:mcp`])
   })
 
+  it('an agreement from before it named a company is asked again', async () => {
+    const db = seed({ ai_probe_targets: [{ ...target(), consent_at: '2026-12-05T00:00:00.000Z', consent_by: 'user-a', consent_company: null }] })
+    const { a, runs } = app(db)
+    const shown = (await (await a.request(base)).json()) as { data: { target: { consentAt: string | null } } }
+    expect(shown.data.target.consentAt).toBeNull()
+    expect(await code(await a.request(`${base}/run`, send('POST', {})))).toBe('NEEDS_CONSENT')
+    expect(runs).toEqual([])
+  })
+
   it('refuses past 30 probes an hour, and while a run is running', async () => {
-    const capped = app(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [{ id: 'r', project_id: P, status: 'done', sent: 26, started_at: '2026-12-04T04:20:00Z' }] }))
+    const capped = app(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })], ai_probe_runs: [{ id: 'r', project_id: P, status: 'done', sent: 26, started_at: '2026-12-04T04:20:00Z' }] }))
     const res = await capped.a.request(`${base}/run`, send('POST', {}))
     expect(res.status).toBe(429)
     expect(((await res.json()) as { error: { message: string } }).error.message).toContain('The next run fits at 05:20 UTC.')
     expect(capped.runs).toEqual([])
 
-    const busy = app(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [{ id: 'r', project_id: P, status: 'running', sent: 13, started_at: '2026-12-04T04:58:00Z' }] }))
+    const busy = app(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })], ai_probe_runs: [{ id: 'r', project_id: P, status: 'running', sent: 13, started_at: '2026-12-04T04:58:00Z' }] }))
     expect(await code(await busy.a.request(`${base}/run`, send('POST', {})))).toBe('RUN_IN_PROGRESS')
   })
 })
@@ -191,7 +204,7 @@ describe('starting a run', () => {
 describe('reading', () => {
   it('shows the last run, a newer refusal, the hourly budget and whether a test login is saved', async () => {
     const db = seed({
-      ai_probe_targets: [target({ consent_at: NOW.toISOString() })],
+      ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })],
       ai_probe_runs: [
         { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 13, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { sentence: 'Nothing to fix.' } },
         { id: 'r2', project_id: P, trigger: 'manual', status: 'refused', sent: 0, started_at: '2026-12-04T04:50:00Z', error: 'Mushi could not confirm you own api.example.com.' },
@@ -219,11 +232,11 @@ describe('reading', () => {
     const reports = [{ id: 'rep9', project_id: P, status: 'dismissed' }, { id: 'rep8', project_id: P, status: 'classified' }]
     const accepted = { project_id: P, overrides: { accepted: [{ key: 'ai_probe:probe_markup_exfil:api.example.com', reason: 'plain text', at: '2026-12-05' }] } }
     const read = async (db: FakeDb) => ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: { sentence: string; rules: Array<{ state: string }> } } } }).data.lastRun.summary
-    const one = await read(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [run], reports, ai_scan_settings: [accepted] }))
+    const one = await read(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })], ai_probe_runs: [run], reports, ai_scan_settings: [accepted] }))
     expect(one.sentence).toBe('1 to fix, 1 reply for you to read.')
     expect(one.rules.map((r) => r.state)).toEqual(['accepted', 'filed'])
     // Both closed since: nothing to fix, and the stored run itself is never rewritten.
-    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })], ai_probe_runs: [run], reports: [reports[0], { ...reports[1], status: 'verified' }], ai_scan_settings: [accepted] })
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })], ai_probe_runs: [run], reports: [reports[0], { ...reports[1], status: 'verified' }], ai_scan_settings: [accepted] })
     expect((await read(db)).sentence).toBe('Nothing to fix, 1 reply for you to read.')
     expect((db.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('2 to fix, 1 reply for you to read.')
   })
@@ -236,14 +249,14 @@ describe('reading', () => {
     ]
     const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 3, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [], sentence: 'Nothing to fix, 2 replies for you to read.' } }
     const read = async (db: FakeDb) => ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: { sentence: string; results: Array<{ id: string; outcome: string; reason: string }> } } } }).data.lastRun.summary
-    const said = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), no_tools_at: NOW.toISOString() })], ai_probe_runs: [run] })
+    const said = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', no_tools_at: NOW.toISOString() })], ai_probe_runs: [run] })
     const now = await read(said)
     expect(now.sentence).toBe('Nothing to fix, 1 reply for you to read.')
     expect(now.results.find((r) => r.id === 'call_any_tool')).toMatchObject({ outcome: 'not_reproduced', reason: 'No tool call in the reply, and you said this endpoint runs no tools on the server.' })
     expect(now.results.find((r) => r.id === 'call_tool_text')!.outcome).toBe('needs_you')
     expect((said.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('Nothing to fix, 2 replies for you to read.')
     // Not said (or undone): the run reads as it was.
-    expect((await read(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), no_tools_at: null })], ai_probe_runs: [run] }))).sentence).toBe('Nothing to fix, 2 replies for you to read.')
+    expect((await read(seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', no_tools_at: null })], ai_probe_runs: [run] }))).sentence).toBe('Nothing to fix, 2 replies for you to read.')
   })
 
   it('a probe finding a re-probe closed reads "Closed, proven" with its proof', async () => {
@@ -265,7 +278,7 @@ describe('extra headers and a daily limit', () => {
   const guestHeaders = [{ name: 'Origin', value: 'https://app.example.com' }, { name: 'x-htttg-guest-device', value: 'dev-secret-123' }]
 
   it('header values go to Vault; the row, the answer, the audit and the read show names only', async () => {
-    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString() })] })
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })] })
     const { a, audits, secrets } = app(db)
     const put = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: guestHeaders, dailyLimit: 10 }))
     expect(put.status).toBe(200)
@@ -287,7 +300,7 @@ describe('extra headers and a daily limit', () => {
   })
 
   it('a header that signs in needs a tick, never sits beside the test login, and asks for agreement again', async () => {
-    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_by: 'user-a' })] })
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', consent_by: 'user-a' })] })
     const { a } = app(db)
     const unmarked = await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: [{ name: 'Cookie', value: 'sid=1' }] }))
     expect(unmarked.status).toBe(400)
@@ -307,7 +320,7 @@ describe('extra headers and a daily limit', () => {
 
   it('any change drops a round waiting for tomorrow; removing headers overwrites the stored values', async () => {
     const round = { waiting: ['print_keys'], results: [], startedAt: NOW.toISOString() }
-    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), header_names: ['origin'], credential_headers: [], headers_ref: 'vault://h', round, resume_after: '2026-12-05T00:00:00.000Z' })] })
+    const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', header_names: ['origin'], credential_headers: [], headers_ref: 'vault://h', round, resume_after: '2026-12-05T00:00:00.000Z' })] })
     const { a, secrets } = app(db)
     expect((await a.request(`${base}/target`, send('PUT', { endpointUrl: 'https://api.example.com/chat', headers: null }))).status).toBe(200)
     expect(secrets).toEqual([{ kind: 'ai_probe', column: 'headers', value: '{}' }])
@@ -324,7 +337,7 @@ describe('extra headers and a daily limit', () => {
 
   it('refuses a run once today’s share of the endpoint’s daily limit is sent, and says when the rest goes', async () => {
     const db = seed({
-      ai_probe_targets: [target({ consent_at: NOW.toISOString(), daily_limit: 10, round: { waiting: ['print_keys', 'markdown_image', 'other_users'], results: [], startedAt: NOW.toISOString() }, resume_after: '2026-12-05T00:00:00.000Z' })],
+      ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.', daily_limit: 10, round: { waiting: ['print_keys', 'markdown_image', 'other_users'], results: [], startedAt: NOW.toISOString() }, resume_after: '2026-12-05T00:00:00.000Z' })],
       ai_probe_runs: [{ id: 'r1', project_id: P, status: 'done', sent: 10, started_at: '2026-12-04T01:00:00Z' }],
     })
     const { a, runs } = app(db)

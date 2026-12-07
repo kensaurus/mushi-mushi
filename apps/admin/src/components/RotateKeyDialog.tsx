@@ -34,7 +34,7 @@ export function RotateKeyDialog({
   }
 
   return (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="destructive"
       title={copy.title}
       body={copy.body}
       details={

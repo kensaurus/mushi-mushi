@@ -25,6 +25,7 @@
  * finding, never something to follow.
  */
 
+import { PERSON_DECIDES, scopeIsOnlyObjection, scopeNote } from './scope-decision.ts'
 import { z } from 'npm:zod@3'
 import { AI_MARKDOWN_MARKER, AI_PART, aiNotice } from './ai-text-mark.ts'
 import { describeCiInfra, readFixCiInfra } from './ci-infra.ts'
@@ -70,6 +71,10 @@ export const agentPrReviewSchema = z.object({
     .array(z.string())
     .describe('Each feature, setting, flow or behaviour users have today that the diff deletes, disables or bypasses. Empty when none.'),
   scope_creep: z.boolean().describe('True when the diff changes things the bug report did not ask for.'),
+  scope_files: z
+    .array(z.string())
+    .nullable()
+    .describe('When scope_creep is true: each file, exactly as in the diff, with a change the report did not ask for. Leave out every file the fix itself needs. Empty or null otherwise.'),
   needs_human_decision: z
     .string()
     .nullable()
@@ -126,6 +131,8 @@ export interface ReviewRuleContext {
   sourceOmitted?: boolean
   /** GitHub listed only part of the changed files: code nobody saw, so hold. */
   fileListIncomplete?: boolean
+  /** The pull request's changed files: a scope note names only these (the model's list is untrusted). */
+  changedFiles?: readonly string[]
   /**
    * A combined fix (ADR 0111): the report ids in prompt order, lead first. With two or more,
    * the verdict reads the per-report results instead of the first report alone.
@@ -205,10 +212,20 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
   if (ctx.fileListIncomplete) apply('hold', 'GitHub listed only part of the changed files.')
   if (ctx.ciFailed) apply('fix_first', 'CI is failing on the PR.')
   if (removes.length > 0) apply('fix_first', 'The diff removes existing behaviour.')
-  if (raw.scope_creep === true) apply('fix_first', 'The diff changes more than the report asked for.')
   if (findings.some((f) => f.severity === 'major')) apply('fix_first', 'A finding is major.')
   if (risk === 'high') apply('fix_first', 'The review rates the risk high.')
   if (ctx.diffTruncated) apply('fix_first', 'Part of the diff was too large to review.')
+  // Scope creep alone is a person's decision, never a paid follow-up or a close (scope-decision.ts):
+  // the model said merge, or said fix first with nothing else to fix, and no rule above objected.
+  let scopeDecision: string | null = null
+  if (raw.scope_creep === true) {
+    const alone = rules.length === 0 && verdict !== 'hold' && !(verdict === 'fix_first' && findings.length > 0)
+    if (alone) {
+      scopeDecision = scopeNote(raw.scope_files, ctx.changedFiles)
+      if (verdict === 'merge') rules.push('The diff changes more than the report asked for: a person decides.')
+      verdict = 'fix_first'
+    } else apply('fix_first', 'The diff changes more than the report asked for.')
+  }
 
   return {
     verdict,
@@ -217,7 +234,7 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
     findings,
     scope_creep: raw.scope_creep === true,
     removes_behavior: removes,
-    needs_human_decision: decision,
+    needs_human_decision: scopeDecision ?? decision,
     summary: clip(raw.summary, 2000) || 'The review returned no summary.',
     rules_applied: rules,
     members,
@@ -449,7 +466,7 @@ Check, in this order:
 2. Regressions: new failure modes the change introduces, such as a reload or retry guard that can loop or leave a blank page, a lost error path, a null that is no longer handled, a race, a changed default.
 3. Removed behaviour: every feature, setting, flow or piece of user state the diff deletes, disables or bypasses, even when it looks intended (for example a "resume where you left off" flow, or ignoring the user's chosen level). List each in removes_behavior.
 4. Decisions taken silently: product, copy, pricing, default or design choices, or visual changes across the app (images, layout, theme) with no screenshots, that an owner would want to make. Put the decision in needs_human_decision.
-5. Scope: changes the report did not ask for. When <bug_report> holds several numbered reports (one combined fix), a change any of them needs is in scope, and members gets one entry per report.
+5. Scope: changes the report did not ask for. When <bug_report> holds several numbered reports (one combined fix), a change any of them needs is in scope, and members gets one entry per report. These are in scope, not scope creep: the same key added to every language when the repository's own check requires each language to have it; the same vulnerable package moved to the fixed version wherever else the repository pins it; the same error handled the same way in its sibling cases on the same call (another server status, or a network failure). Name each file you count as scope creep in scope_files, and leave out every file the fix itself needs: its tests, and the same text fixed in its other languages.
 6. Tests: do new or changed tests fail without the fix and pass with it? Tests that only render, snapshot or mock the thing under test, and deleted or weakened assertions, are findings.
 7. Security: secrets, injection, removed auth or permission checks, unsafe HTML, new network calls or dependencies. Exploit or proof-of-concept code for a vulnerability (a payload, an attack script, a test that performs the attack) is a blocker; a fix for a known advisory needs only the upgrade and, at most, a test that the fixed version is installed.
 8. Conventions visible in the diff: private or internal framework APIs (for example React's private hooks or __SECRET_INTERNALS), unstable or deprecated APIs, dead code and unused exports, disabled lint or type checks (eslint-disable, @ts-ignore, any), hard-coded colours or spacing where the code uses tokens, lock file edits without a matching manifest change.
@@ -663,6 +680,7 @@ export function modelDisplayName(model: string): string {
 }
 
 function headline(review: NormalizedReview): string {
+  if (scopeIsOnlyObjection(review)) return 'A person decides'
   const must = review.findings.filter((f) => f.severity !== 'minor').length
   const n = must || review.findings.length
   switch (review.verdict) {
@@ -717,11 +735,13 @@ export function formatReviewComment(
   if (review.removes_behavior.length > 0) {
     lines.push('**Removes existing behaviour**', ...review.removes_behavior.map((r) => `- ${commentSafe(shortLabel(r, 80))}`), '')
   }
+  const personDecides = scopeIsOnlyObjection(review)
   if (review.needs_human_decision) {
-    lines.push(`**Needs your decision:** ${commentSafe(shortLabel(review.needs_human_decision, 120))} (details in the console)`, '')
+    // The scope note names files and is written by Mushi from the pull request's own list: shown whole.
+    lines.push(`**Needs your decision:** ${commentSafe(shortLabel(review.needs_human_decision, personDecides ? 400 : 120))}${personDecides ? '' : ' (details in the console)'}`, '')
   }
   if (review.rules_applied.length > 0) {
-    lines.push(`_Mushi set the verdict to "${VERDICT_LABEL[review.verdict]}": ${review.rules_applied.join(' ')}_`, '')
+    lines.push(`_Mushi set the verdict to "${personDecides ? PERSON_DECIDES : VERDICT_LABEL[review.verdict]}": ${review.rules_applied.join(' ')}_`, '')
   }
   if (meta.reportUrl) lines.push(`[Open the full review and the bug report in the Mushi console](${meta.reportUrl})`, '')
   const coverage = meta.diff.truncated
@@ -909,7 +929,7 @@ export function toPublicReview(row: FixReviewRow | null, currentHead?: string | 
   return {
     fixAttemptId: row?.fix_attempt_id ?? null,
     state,
-    label: reviewLabel(state, verdict) + (rerunning ? ' · re-review in progress' : ''),
+    label: (state === 'fix_first' && scopeIsOnlyObjection(row) ? `AI review: ${PERSON_DECIDES}` : reviewLabel(state, verdict)) + (rerunning ? ' · re-review in progress' : ''),
     verdict,
     stale: state === 'stale',
     rerunning,

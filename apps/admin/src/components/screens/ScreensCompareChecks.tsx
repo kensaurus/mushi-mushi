@@ -51,7 +51,7 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
             First: {checkName(first)}. Second: {checkName(second)}.
           </p>
         </div>
-        <Btn variant="ghost" size="sm" onClick={onClose}>Close</Btn>
+        <Btn kind="quiet" variant="ghost" size="sm" onClick={onClose}>Close</Btn>
       </div>
       {note ? (
         <p className="text-xs text-fg-secondary" data-testid="screens-compare-same-version">

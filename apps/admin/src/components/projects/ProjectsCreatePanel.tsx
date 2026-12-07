@@ -81,7 +81,7 @@ export function ProjectsCreatePanel({
                       : 'You need to be part of a team to add apps. Create a personal workspace first.'}
                   </p>
                 </div>
-                <Btn size="sm" variant="ghost" onClick={onNavigateTeam}>
+                <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={onNavigateTeam}>
                   {activeOrgRole ? 'Team settings' : 'Create team'}
                 </Btn>
               </div>
@@ -110,7 +110,7 @@ export function ProjectsCreatePanel({
                   aria-describedby={createError ? 'projects-create-error' : undefined}
                 />
               </div>
-              <Btn
+              <Btn kind="save" glyph="plus"
                 onClick={onCreate}
                 disabled={creating || !newName.trim() || (orgDataLoaded && !canManageProjects)}
                 loading={!orgDataLoaded && !creating}

@@ -691,6 +691,10 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
     const activeProject = resolvedProject.project;
 
     const sinceIso = reportWindowStartIso(14);
+    // ?counts=1: what the sidebar reads (nav-meta include=sidebar): the backlog, integration
+    // issues and whether setup is done. topPriority is 'setup', 'backlog' or null; past those
+    // the full stats decide (MB-089). The same access checks ran above.
+    const countsOnly = c.req.query('counts') === '1';
 
     // Count-only reads: this route runs on every page through the sidebar
     // counters (nav-meta), so it must not pull rows it only counts.
@@ -721,7 +725,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         health,
         fixTruths,
       ] = await Promise.all([
-        exactCount(
+        countsOnly ? 0 : exactCount(
           'reports 14d',
           db
             .from('reports')
@@ -731,7 +735,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
             .gte('created_at', sinceIso),
         ),
         triageBacklogCount(db, projectIds),
-        exactCount(
+        countsOnly ? 0 : exactCount(
           'llm calls 14d',
           db
             .from('llm_invocations')
@@ -739,7 +743,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
             .in('project_id', projectIds)
             .gte('created_at', sinceIso),
         ),
-        exactCount(
+        countsOnly ? 0 : exactCount(
           'llm successes 14d',
           db
             .from('llm_invocations')
@@ -766,7 +770,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           'report count',
           db.from('reports').select('id', { count: 'exact', head: true }).or(SAMPLE_REPORT_OR_FILTER).eq('project_id', activeProject.id),
         ),
-        newestCreatedAt(
+        countsOnly ? null : newestCreatedAt(
           'latest report',
           db
             .from('reports')
@@ -777,7 +781,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
             .order('created_at', { ascending: false })
             .limit(1),
         ),
-        newestCreatedAt(
+        countsOnly ? null : newestCreatedAt(
           'latest fix attempt',
           db
             .from('fix_attempts')
@@ -791,7 +795,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         // Per REPORT from its current state (fix-report-truth.ts): glot.it read
         // "8 auto-fixes failed / 7 open PRs" over 4 reports already fixed by
         // merged PRs and 0 open PRs (2026-10-04).
-        loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds),
+        countsOnly ? null : loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds),
       ]);
       reads = {
         reports14d,
@@ -805,10 +809,15 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         lastReport,
         lastFix,
         integrationIssues: countHealthIssues(summarizeHealthByKind(health.rows)).issues,
-        fixTruths,
+        fixTruths: fixTruths ?? ({ truths: new Map() } as unknown as Awaited<ReturnType<typeof loadRecentFixTruths>>),
       };
     } catch (err) {
       return dashboardReadFailed(c, err);
+    }
+    if (countsOnly) {
+      const { setupDone } = requiredSetupProgress(reads);
+      const topPriority = !setupDone ? 'setup' : reads.openBacklog > 0 ? 'backlog' : null;
+      return c.json({ ok: true, data: { openBacklog: reads.openBacklog, integrationIssues: reads.integrationIssues, setupDone, topPriority } });
     }
     const { reports14d, openBacklog, llmCalls14d, integrationIssues, hasSdk, reportCount } = reads;
     const llmFailures14d = Math.max(0, llmCalls14d - reads.llmOk14d);

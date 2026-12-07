@@ -12,8 +12,14 @@
  * menu are not on screen; hidden and aria-hidden nodes do not count.
  */
 
-/** The class only the filled primary button carries (components/ui/forms.tsx BTN_VARIANTS.primary). */
-const PRIMARY = 'bg-(image:--gradient-brand)'
+/**
+ * A filled button: the main strength of a kind that does something (ADR 0130; `open` and `quiet` are
+ * outlines at any strength), or a button with no kind in the primary variant.
+ */
+function filled(el: Element): boolean {
+  const kind = el.getAttribute('data-button-kind')
+  return el.getAttribute('data-button-strength') === 'main' && kind !== 'open' && kind !== 'quiet'
+}
 
 function visible(el: Element): boolean {
   for (let n: Element | null = el; n; n = n.parentElement) {
@@ -39,7 +45,7 @@ export function actionBudgetProblems(root: Element): string[] {
   })
   const scopes = root.querySelectorAll('[data-action-row], tr, [role="row"], section, [data-layout="section"], [role="dialog"], [role="alertdialog"]')
   scopes.forEach((scope) => {
-    const primaries = actions(scope).filter((a) => (a.getAttribute('class') ?? '').includes(PRIMARY))
+    const primaries = actions(scope).filter(filled)
     const own = primaries.filter((a) => a.closest('[data-action-row], tr, [role="row"], section, [data-layout="section"], [role="dialog"], [role="alertdialog"]') === scope)
     if (own.length > 1) out.push(`${scope.tagName.toLowerCase()}: ${own.length} primary buttons (${own.map((a) => (a.textContent ?? '').trim()).join(' | ')})`)
   })

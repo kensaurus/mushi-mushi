@@ -52,9 +52,9 @@ export function NotificationsStatusBanner({
         action={
           // The switch is on the Setup tab; Settings has no such control.
           onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('setup')}>Turn on reporter updates</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('setup')}>Turn on reporter updates</Btn>
           ) : (
-            <Btn to="/notifications?tab=setup" size="sm" variant="primary">Turn on reporter updates</Btn>
+            <Btn kind="open" to="/notifications?tab=setup" size="sm" variant="primary">Turn on reporter updates</Btn>
           )
         }
       />
@@ -71,9 +71,9 @@ export function NotificationsStatusBanner({
         subtitle="Reporters see them the next time they open the widget."
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('inbox')}>{actions.inbox ?? 'Review inbox'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('inbox')}>{actions.inbox ?? 'Review inbox'}</Btn>
           ) : actionTab ? (
-            <Btn to={stats.topPriorityTo ?? '/notifications?tab=inbox'} size="sm" variant="ghost">{actions.inbox ?? 'Review inbox'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo ?? '/notifications?tab=inbox'} size="sm" variant="ghost">{actions.inbox ?? 'Review inbox'}</Btn>
           ) : null
         }
       />
@@ -88,9 +88,9 @@ export function NotificationsStatusBanner({
         subtitle={label}
         action={
           onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('setup')}>{actions.setup ?? 'Open Setup'}</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('setup')}>{actions.setup ?? 'Open Setup'}</Btn>
           ) : (
-            <Btn to="/notifications?tab=setup" size="sm" variant="primary">{actions.setup ?? 'Open Setup'}</Btn>
+            <Btn kind="open" to="/notifications?tab=setup" size="sm" variant="primary">{actions.setup ?? 'Open Setup'}</Btn>
           )
         }
       />
@@ -104,7 +104,7 @@ export function NotificationsStatusBanner({
       subtitle={label}
       action={
         onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('inbox')}>{actions.viewInbox ?? 'View inbox'}</Btn>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('inbox')}>{actions.viewInbox ?? 'View inbox'}</Btn>
         ) : null
       }
     />

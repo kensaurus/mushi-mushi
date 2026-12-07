@@ -112,6 +112,8 @@ async function loadFailures(
       reports!inner(description, category, severity, component)
     `)
     .eq('project_id', projectId)
+    // Restricted reports stay out of AI work while an erasure waits for a legal hold.
+    .is('reports.restricted_at', null)
     .eq('prompt_version', promptVersion)
     .or(`classification_agreed.eq.false,judge_score.lt.${LOW_SCORE_THRESHOLD}`)
     .gte('created_at', since)
@@ -199,6 +201,8 @@ async function loadMergeOutcomeFailures(
       reports!inner(description, category, severity, component)
     `)
     .eq('project_id', projectId)
+    // Restricted reports stay out of AI work while an erasure waits for a legal hold.
+    .is('reports.restricted_at', null)
     .eq('pr_state', 'closed')
     .is('merged_at', null)
     // Its change shipped inside another PR: used, not rejected (2026-12-05).

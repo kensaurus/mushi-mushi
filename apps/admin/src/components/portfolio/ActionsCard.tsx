@@ -128,12 +128,12 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium text-fg">{a.action} <Badge tone={st.tone} className="ml-1">{st.label}</Badge></span>
                   <div className="flex gap-2">
-                    {a.status === 'pending_approval' && <Btn size="sm" disabled={busy} onClick={() => run(`${path}/${a.id}/approve`, { payloadSha256: a.payload_sha256 }, 'Approved for one hour. Run it when ready.')}>Approve</Btn>}
-                    {a.status === 'approved' && !STORE_MEDIA_ACTIONS.has(a.action) && <Btn size="sm" disabled={busy} onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
+                    {a.status === 'pending_approval' && <Btn kind="save" variant="ghost" size="sm" disabled={busy} onClick={() => run(`${path}/${a.id}/approve`, { payloadSha256: a.payload_sha256 }, 'Approved for one hour. Run it when ready.')}>Approve</Btn>}
+                    {a.status === 'approved' && !STORE_MEDIA_ACTIONS.has(a.action) && <Btn kind="send" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
                     {a.status === 'approved' && STORE_MEDIA_ACTIONS.has(a.action) && (
-                      <Btn size="sm" to={storeMediaRunPath(a.payload)} title="Store uploads run from the release's kit, where each file is checked again before it is sent">Run it from the release</Btn>
+                      <Btn kind="open" size="sm" to={storeMediaRunPath(a.payload)} title="Store uploads run from the release's kit, where each file is checked again before it is sent">Run it from the release</Btn>
                     )}
-                    {(a.status === 'pending_approval' || a.status === 'approved') && <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
+                    {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
                   </div>
                 </div>
                 <p className="text-2xs text-fg-faint">Asked by {a.requested_by} · {consoleDate(a.requested_at, { time: true })}{a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}</p>
@@ -162,12 +162,12 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
               </SelectField>
             </div>
             <Textarea label="Payload (JSON)" value={payload} onChange={(e) => setPayload(e.target.value)} rows={6} spellCheck={false} />
-            <div><Btn size="sm" onClick={ask} disabled={busy || !connectorId || !action}>Ask</Btn></div>
+            <div><Btn kind="send" size="sm" onClick={ask} disabled={busy || !connectorId || !action}>Ask</Btn></div>
           </div>
         </DisclosurePanel>
       )}
       {confirm && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind={confirm.kind === 'execute' ? 'send' : 'destructive'}
           title={confirm.kind === 'execute' ? `Run "${confirm.row.action}" now?` : `Reject "${confirm.row.action}"?`}
           body={
             confirm.kind === 'execute'

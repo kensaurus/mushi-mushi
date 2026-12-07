@@ -256,6 +256,7 @@ const NO_AI_TEXT: Record<string, string> = {
   // Templates: no model-written text.
   '_shared/fix-close.ts': 'Close PR (opt-in) posts "Closed from Mushi Mushi without merging. Reason: ..." with the reason a person typed (closeCommentBody)',
   '_shared/fix-supersede.ts': 'a fixed "superseded by #n" comment',
+  '_shared/legal-hold-finish.ts': 'a fixed notice that a legal hold ended: a count, a date and a link (holdEndedText)',
   '_shared/operator-digest-delivery.ts': 'the operator digest is counts and links, no model text',
   '_shared/ops-events.ts': 'ops events (payments, releases, alerts) are templates',
   '_shared/reporter-optin.ts': 'the double opt-in mail is a template',

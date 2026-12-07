@@ -185,7 +185,7 @@ export function AnalyticsPage() {
         }
       >
         <FreshnessPill at={summary.lastFetchedAt} isValidating={summary.isValidating} />
-        <Btn size="sm" variant="ghost" onClick={summary.reload} loading={summary.isValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={summary.reload} loading={summary.isValidating}>
           Refresh
         </Btn>
       </PageHeaderBar>
@@ -542,7 +542,7 @@ function PeopleTab() {
           )}
           {people.data.next_before && (
             <div className="mt-3">
-              <Btn size="sm" variant="ghost" onClick={() => setBefore(people.data!.next_before)} loading={people.isValidating}>
+              <Btn kind="bring" glyph="tray" size="sm" variant="ghost" onClick={() => setBefore(people.data!.next_before)} loading={people.isValidating}>
                 Load more
               </Btn>
             </div>

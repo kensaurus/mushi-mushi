@@ -58,16 +58,16 @@ export function TwoStepSignInCard({ id }: { id?: string }) {
         {status && mode === 'idle' && (
           status.enrolled ? (
             status.sessionIsTwoStep ? (
-              <Btn size="sm" variant="ghost" onClick={() => setMode('confirm-off')}>
+              <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => setMode('confirm-off')}>
                 Turn off
               </Btn>
             ) : (
-              <Btn size="sm" onClick={() => setMode('upgrade')}>
+              <Btn kind="save" glyph="key" size="sm" onClick={() => setMode('upgrade')}>
                 Enter code
               </Btn>
             )
           ) : (
-            <Btn size="sm" onClick={() => setMode('enrol')}>
+            <Btn kind="save" size="sm" onClick={() => setMode('enrol')}>
               Turn on
             </Btn>
           )
@@ -95,10 +95,10 @@ export function TwoStepSignInCard({ id }: { id?: string }) {
         status.sessionIsTwoStep ? (
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-2xs text-fg-secondary">Turn off two-step sign-in? A team that requires it will ask you to set it up again.</p>
-            <Btn size="sm" variant="danger" loading={busy} onClick={() => void turnOff()}>
+            <Btn kind="destructive" glyph="stop" size="sm" variant="danger" loading={busy} onClick={() => void turnOff()}>
               Turn off
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setMode('idle')}>
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setMode('idle')}>
               Keep it on
             </Btn>
           </div>

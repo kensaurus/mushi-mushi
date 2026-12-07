@@ -107,11 +107,11 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
           )}
           {mode === 'mushi' && <p className="text-2xs text-fg-muted">Only for an app that signs in on this Mushi itself. Visitors get accounts in Mushi’s own sign-in, deleted after a day.</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => void put(false)} loading={busy === 'save'} disabled={!dirty || !urlOk || needsUrl || busy != null}>
+            <Btn kind="save" size="sm" onClick={() => void put(false)} loading={busy === 'save'} disabled={!dirty || !urlOk || needsUrl || busy != null}>
               Save
             </Btn>
             {setting.mode === 'hook' && setting.hasSecret && mode === 'hook' && (
-              <Btn size="sm" variant="ghost" onClick={() => void put(true)} loading={busy === 'rotate'} disabled={busy != null || !urlOk || needsUrl}>
+              <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={() => void put(true)} loading={busy === 'rotate'} disabled={busy != null || !urlOk || needsUrl}>
                 Make a new signing secret
               </Btn>
             )}
@@ -136,7 +136,7 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
           <div className="flex flex-col gap-2">
             <p className="text-xs text-fg-secondary">Copy it into your hook now. You won’t see it again; if it is lost, make a new one.</p>
             <CodeValue value={secret} tone="hash" />
-            <Btn size="sm" variant="ghost" className="self-start" onClick={() => setSecret(null)}>
+            <Btn kind="quiet" size="sm" variant="ghost" className="self-start" onClick={() => setSecret(null)}>
               I copied it
             </Btn>
           </div>

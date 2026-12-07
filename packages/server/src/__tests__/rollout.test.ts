@@ -49,7 +49,8 @@ describe('flagOn', () => {
 
 describe('releaseFlagOn', () => {
   beforeEach(() => resetRolloutCache())
-  const ring0Flag = RELEASE_FLAGS.find((f) => f.stage === 'ring0')!.name
+  // A plain ring 0 flag: an ownerOnly one also needs an operator-owned app (rollout-owner-only.test.ts).
+  const ring0Flag = RELEASE_FLAGS.find((f) => f.stage === 'ring0' && !f.ownerOnly)!.name
 
   it('is on for a ring 0 app and off for everyone else', async () => {
     expect(await releaseFlagOn(db({ ring: 0 }), P, ring0Flag)).toBe(true)

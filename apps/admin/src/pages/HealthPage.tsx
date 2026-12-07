@@ -486,7 +486,7 @@ function HealthPageContent() {
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </SelectField>
-        <Btn
+        <Btn kind="bring" glyph="refresh"
           variant="ghost"
           size="sm"
           onClick={reloadAll}
@@ -705,7 +705,7 @@ function HealthPageContent() {
                       </p>
                     </div>
                     {runnable && (
-                      <Btn
+                      <Btn kind="run"
                         size="sm"
                         variant="ghost"
                         onClick={() => triggerJob(j.key as 'judge-batch' | 'intelligence-report')}
@@ -741,7 +741,7 @@ function HealthPageContent() {
                     </p>
                   </div>
                   {isManual && (
-                    <Btn
+                    <Btn kind="run"
                       size="sm"
                       variant="ghost"
                       onClick={() => triggerJob(job as 'judge-batch' | 'intelligence-report')}
@@ -786,7 +786,7 @@ function HealthPageContent() {
                         </p>
                       )}
                     </div>
-                    <Btn size="sm" variant="ghost" onClick={() => probeProvider(kind)} loading={probing === kind}>
+                    <Btn kind="run" size="sm" variant="ghost" onClick={() => probeProvider(kind)} loading={probing === kind}>
                       Probe now
                     </Btn>
                   </li>

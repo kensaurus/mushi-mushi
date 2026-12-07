@@ -105,17 +105,19 @@ export function useTesterStatus() {
   const raw = result.data
   const data = normalizeTesterStatus(raw)
 
-  const enroll = useCallback(async (opts?: { marketingOptIn?: boolean; acceptedTerms?: boolean }) => {
+  const enroll = useCallback(async (opts: { marketingOptIn?: boolean; acceptedTerms?: boolean; country: string }): Promise<{ ok: true } | { ok: false; message: string | null }> => {
     const res = await apiFetch<{ enrolled: boolean; created: boolean }>('/v1/tester/enroll', {
       method: 'POST',
       scope: 'none',
       body: JSON.stringify({
-        marketingOptIn: opts?.marketingOptIn === true,
-        acceptedTerms: opts?.acceptedTerms === true,
+        marketingOptIn: opts.marketingOptIn === true,
+        acceptedTerms: opts.acceptedTerms === true,
+        country: opts.country,
       }),
     })
-    if (res.ok) refreshTesterStatus()
-    return res.ok
+    if (!res.ok) return { ok: false, message: res.error?.message ?? null }
+    refreshTesterStatus()
+    return { ok: true }
   }, [])
 
   return { ...result, reload: refreshTesterStatus, data, enroll }

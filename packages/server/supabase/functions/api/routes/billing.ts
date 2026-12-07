@@ -300,6 +300,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     thirtyAgo.setUTCDate(thirtyAgo.getUTCDate() - 29);
 
     const projectIds = projects.map((p) => p.id);
+    // ?view=plan: the plan badge's answer (useActivePlan): plan, usage and quota, without the
+    // Billing page's Stripe customer, 30-day series, LLM cost and alert email (MB-089).
+    const planView = c.req.query('view') === 'plan';
+    const none = Promise.resolve({ data: [] as never[], error: null });
     const orgIds = Array.from(
       new Set(projects.map((p) => p.organization_id).filter((x): x is string => Boolean(x))),
     );
@@ -320,7 +324,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         // A plan belongs to the team: read it by organization, so every app
         // in the team shows the plan, whichever app it was bought from.
         .in('organization_id', orgIds),
-      db
+      planView ? none : db
         .from('billing_customers')
         .select('project_id, organization_id, stripe_customer_id, default_payment_ok, email, updated_at')
         .in('organization_id', orgIds)
@@ -336,7 +340,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       // 20260508000100) so chatty projects don't ship tens of thousands of
       // raw rows just to produce 30 daily totals. Returns at most
       // `projectIds.length × 30` rows regardless of underlying volume.
-      db.rpc('billing_reports_ingested_daily_rollup', {
+      planView ? none : db.rpc('billing_reports_ingested_daily_rollup', {
         p_project_ids: projectIds,
         p_since: thirtyAgo.toISOString(),
       }) as unknown as Promise<{
@@ -348,7 +352,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       // §2: real LLM cost (COGS) for the current billing month so the
       // Billing page can show "$ spent on LLM this month" alongside report
       // quota. Reads the persisted cost_usd column written by telemetry.ts.
-      llmCostByProjectSince(db, projectIds, periodStart.toISOString()),
+      planView ? none : llmCostByProjectSince(db, projectIds, periodStart.toISOString()),
       // Org-level billing posture and plan: the plan resolves per team
       // (_shared/org-billing.ts planIdForOrganization: complimentary → its
       // plan; else the live subscription; else organizations.plan_id; else
@@ -359,7 +363,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
             .select('id, plan_id, billing_mode')
             .in('id', orgIds)
         : Promise.resolve({ data: [] as { id: string; plan_id: string; billing_mode: string }[] }),
-      db
+      planView ? none : db
         .from('project_settings')
         .select('project_id, alert_email')
         .in('project_id', projectIds),

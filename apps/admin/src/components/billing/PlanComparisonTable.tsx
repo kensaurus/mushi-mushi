@@ -166,6 +166,24 @@ const HIGHLIGHT: Record<string, string> = {
 /** The tier the table and the public pricing page recommend (Builder). */
 const POPULAR_PLAN_ID = 'indie'
 
+/**
+ * The one filled plan button (ADR 0130): the recommended plan, when choosing it is a first plan or an
+ * upgrade. A team on it, on a higher plan or on one the catalog does not list gets none: a filled
+ * button would push a downgrade.
+ */
+export function isPlanToFill(
+  planId: string,
+  currentPlanId: string | null | undefined,
+  plans: ReadonlyArray<{ id: string; position: number }>,
+): boolean {
+  if (planId !== POPULAR_PLAN_ID) return false
+  if (!currentPlanId || currentPlanId === 'hobby' || currentPlanId === 'free_cloud') return true
+  const at = (id: string) => plans.find((p) => p.id === id)?.position
+  const current = at(currentPlanId)
+  const recommended = at(POPULAR_PLAN_ID)
+  return current != null && recommended != null && current < recommended
+}
+
 /** @internal Exported for tests only. Header price: Enterprise is sales-led but still shows where it starts. */
 export function planPriceLabel(p: Pick<PlanCatalogEntry, 'id' | 'monthly_price_usd' | 'is_self_serve'>): string {
   if (isSalesLedPlan(p)) return p.monthly_price_usd > 0 ? `From $${p.monthly_price_usd}/mo` : 'Contact us'
@@ -360,7 +378,7 @@ export function PlanComparisonTable({
                 )
               })()}
               {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
-                <Btn
+                <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
                   size="sm"
                   className="mt-2 w-full"
                   onClick={() => onSelectPlan(p.id)}

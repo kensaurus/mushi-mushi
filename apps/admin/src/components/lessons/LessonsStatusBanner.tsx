@@ -42,7 +42,7 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canAp
           'Mistake memory is per app — choose one in the header.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -55,7 +55,7 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canAp
         title={'No lesson memory yet'}
         subtitle={stats.topPriorityLabel}
         action={
-          <Btn to="/reports" size="sm" variant="ghost">{actions.reports ?? 'Open Reports'}</Btn>
+          <Btn kind="open" to="/reports" size="sm" variant="ghost">{actions.reports ?? 'Open Reports'}</Btn>
         }
       />
     )
@@ -84,9 +84,9 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canAp
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.clusters ?? 'Review clusters'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.clusters ?? 'Review clusters'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('clusters')}>{actions.clusters ?? 'Review clusters'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('clusters')}>{actions.clusters ?? 'Review clusters'}</Btn>
           ) : null
         }
       />
@@ -102,9 +102,9 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canAp
         subtitle="Agents, the MCP tools and the lessons file see a lesson only after an owner or admin approves it. A model wrote it from bug reports."
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('lessons')}>Review lessons</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('lessons')}>Review lessons</Btn>
           ) : (
-            <Btn to="/lessons?tab=lessons" size="sm" variant="ghost">Review lessons</Btn>
+            <Btn kind="open" to="/lessons?tab=lessons" size="sm" variant="ghost">Review lessons</Btn>
           )
         }
       />
@@ -119,9 +119,9 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canAp
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('lessons')}>{actions.lessons ?? 'Review lessons'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('lessons')}>{actions.lessons ?? 'Review lessons'}</Btn>
           ) : (
-            <Btn to="/lessons?tab=lessons" size="sm" variant="ghost">{actions.lessons ?? 'Review lessons'}</Btn>
+            <Btn kind="open" to="/lessons?tab=lessons" size="sm" variant="ghost">{actions.lessons ?? 'Review lessons'}</Btn>
           )
         }
       />
@@ -135,11 +135,11 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canAp
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.query ?? 'Try query sim'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.query ?? 'Try query sim'}</Btn>
         ) : null
       }
     />

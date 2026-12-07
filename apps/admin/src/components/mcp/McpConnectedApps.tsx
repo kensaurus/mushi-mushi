@@ -121,7 +121,7 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
                 {connectionReach(row)} · {row.can_write ? 'can read and make changes' : 'read only'} · {lastUsed(row)}
               </p>
             </div>
-            <Btn variant="ghost" size="sm" onClick={() => setConfirming(row)} aria-label={`Remove ${row.name}`}>
+            <Btn kind="destructive" variant="ghost" size="sm" onClick={() => setConfirming(row)} aria-label={`Remove ${row.name}`}>
               Remove
             </Btn>
           </li>
@@ -129,7 +129,7 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
       </ul>
 
       {confirming && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove ${confirming.name}?`}
           body="It stops working at once in every project it reaches. To use it again, sign in from the app."
           details={

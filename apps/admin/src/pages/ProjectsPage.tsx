@@ -649,7 +649,7 @@ export function ProjectsPage() {
           </Badge>
         )}
         <FreshnessPill at={fetchedAt} isValidating={validating} />
-        <Btn variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
+        <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
           Refresh
         </Btn>
       </PageHeaderBar>
@@ -742,7 +742,7 @@ export function ProjectsPage() {
               title={`${stuck.apps} ${stuck.apps === 1 ? 'app has' : 'apps have'} stuck reports`}
               subtitle={`${stuck.worst.project.name} has the most (${stuck.worst.stuck}).`}
               action={
-                <Btn to="/inbox" size="sm" variant="primary" data-testid="projects-stuck-open-inbox">
+                <Btn kind="open" to="/inbox" size="sm" variant="primary" data-testid="projects-stuck-open-inbox">
                   Open inbox
                 </Btn>
               }
@@ -851,7 +851,7 @@ export function ProjectsPage() {
           dialog matches the rest of the app and is reachable from
           Playwright (the native dialog isn't part of the page DOM). */}
       {pendingRevoke && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Revoke this API key?"
           body={`The key starting with ${pendingRevoke.keyPrefix}… will stop working after a short undo window. Any client still using it will start getting 401s. You can mint a replacement from the Generate key button after revoking.`}
           confirmLabel="Revoke key"

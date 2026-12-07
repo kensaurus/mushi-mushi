@@ -9,6 +9,7 @@ import { getStorageAdapter, getStorageAdapterForHealthCheck, invalidateStorageCa
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
+import { holdReviewDateOk } from '../../_shared/legal-hold.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import {
@@ -827,8 +828,42 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       'byok_audit_retention_days',
       'legal_hold',
       'legal_hold_reason',
+      'legal_hold_review_at',
     ]) {
       if (k in body) updates[k] = body[k];
+    }
+    // A legal hold needs a reason and a review date at most 6 months away
+    // (legal review L1, rule 7). The database enforces the same rule.
+    if (updates.legal_hold === true) {
+      const reason = typeof updates.legal_hold_reason === 'string' ? updates.legal_hold_reason.trim() : '';
+      const review = typeof updates.legal_hold_review_at === 'string' ? updates.legal_hold_review_at : '';
+      if (!reason) {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Say why this app is on legal hold.' } }, 400);
+      }
+      if (!holdReviewDateOk(review)) {
+        return c.json(
+          { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Pick a review date for the hold, at most 6 months from today.' } },
+          400,
+        );
+      }
+      updates.legal_hold_reason = reason.slice(0, 1000);
+    } else if ('legal_hold_review_at' in updates) {
+      // Extending a hold: the date changes, the hold stays on.
+      if (!holdReviewDateOk(updates.legal_hold_review_at)) {
+        return c.json(
+          { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Pick a review date for the hold, at most 6 months from today.' } },
+          400,
+        );
+      }
+      const { data: current, error: holdErr } = await db
+        .from('project_retention_policies')
+        .select('legal_hold')
+        .eq('project_id', projectId)
+        .maybeSingle();
+      if (holdErr) return dbError(c, holdErr);
+      if (!current?.legal_hold || updates.legal_hold === false) {
+        return c.json({ ok: false, error: { code: 'NOT_ON_HOLD', message: 'This app is not on legal hold, so there is no review date to change.' } }, 409);
+      }
     }
     // Audit records are kept at least 365 days (ADR 0090); the retention
     // cron never prunes them sooner, so a shorter value is refused here.

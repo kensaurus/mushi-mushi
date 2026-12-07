@@ -57,7 +57,7 @@ export function askStatus(a: AskStatusRow, now: Date, pushedAfter = false): AskS
   const name = ASK_RUNNER[a.runner] ?? 'An agent'
   const who = a.runner === 'cursor_cloud' && a.model ? `${name} (${modelName(a.model)})` : name
   const why = a.reason?.trim()
-  if (a.status === 'completed') return { state: 'made', line: `${who} made the changes a person asked for.` }
+  if (a.status === 'completed') return { state: 'made', line: why ? `The changes a person asked for are on the pull request. ${why}` : `${who} made the changes a person asked for.` }
   if (a.status === 'needs_person') return { state: 'needs_person', line: `The changes a person asked for were not made. ${why ?? ''}`.trim() }
   if (!askIsActive(a, now)) return { state: 'needs_person', line: 'The changes a person asked for were not finished in time. The pull request is still open.' }
   if (a.status === 'queued') return { state: 'making', line: `${name} makes the changes a person asked for next.${why ? ` ${why}` : ''}` }

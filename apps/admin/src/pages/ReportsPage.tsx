@@ -947,7 +947,7 @@ export function ReportsPage() {
         title="No open bugs."
         description="Every bug is fixed or dismissed."
         action={
-          <Btn size="sm" variant="ghost" onClick={() => setFilter('status', '')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('status', '')}>
             Show all bugs
           </Btn>
         }
@@ -959,11 +959,11 @@ export function ReportsPage() {
         action={
           otherTabs ? (
             // The matches sit under another status (live walk 2026-12-05: a component's 2 reports were under Fixing).
-            <Btn size="sm" onClick={() => setFilter('status', '')} data-testid="reports-empty-show-all">
+            <Btn kind="open" size="sm" onClick={() => setFilter('status', '')} data-testid="reports-empty-show-all">
               Show all {otherTabs.total}
             </Btn>
           ) : hasFilters ? (
-            <Btn
+            <Btn kind="open" glyph="none"
               size="sm"
               variant="ghost"
               onClick={() => {
@@ -1082,7 +1082,7 @@ export function ReportsPage() {
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
         {!allApps && activeProjectId && (
-          <Btn
+          <Btn kind="open" glyph="down"
             type="button"
             // "Open the worst" (Fix first) is the page's one dark button (live walk 2026-12-01: two).
             variant="ghost"
@@ -1094,7 +1094,7 @@ export function ReportsPage() {
             Report an issue
           </Btn>
         )}
-        <Btn
+        <Btn kind="open" glyph="down"
           type="button"
           variant="ghost"
           size="sm"
@@ -1209,7 +1209,7 @@ export function ReportsPage() {
       />
 
       {pendingBulk && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           {...bulkConfirmCopy(pendingBulk, selected.size)}
           tone="danger"
           loading={bulkBusy}

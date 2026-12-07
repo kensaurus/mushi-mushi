@@ -166,7 +166,7 @@ function Explanation({ state, dispatch }: { state: CiPanelState; dispatch: (e: C
   if (!d.actions.explain) return null
   return (
     <section className="flex flex-col gap-1.5" data-testid="ci-debug-explain">
-      <Btn size="sm" variant="primary" onClick={run} loading={state.explain.state === 'busy'} leadingIcon={<IconIntelligence size={13} />}>
+      <Btn kind="run" size="sm" variant="primary" onClick={run} loading={state.explain.state === 'busy'} leadingIcon={<IconIntelligence size={13} />}>
         Explain this failure
       </Btn>
       {state.explain.error && <ErrorLine text={state.explain.error.text} fix={state.explain.error.fix} />}
@@ -273,27 +273,27 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
     <div className="flex flex-col gap-1.5" data-testid="ci-debug-actions">
       <div className="flex flex-wrap items-center gap-1.5">
         {d.actions.rerun && (
-          <Btn size="sm" variant="ghost" onClick={() => void act('rerun')} loading={a.rerun.state === 'busy'} disabled={busyOrDone('rerun')} leadingIcon={<IconRerun size={13} />} data-testid="ci-debug-rerun">
+          <Btn kind="run" glyph="refresh" size="sm" variant="ghost" onClick={() => void act('rerun')} loading={a.rerun.state === 'busy'} disabled={busyOrDone('rerun')} leadingIcon={<IconRerun size={13} />} data-testid="ci-debug-rerun">
             {a.rerun.state === 'done' ? '✓ Re-run queued' : 'Re-run failed jobs'}
           </Btn>
         )}
         {d.actions.cancel &&
           (a.cancel.state === 'confirm' ? (
-            <Btn size="sm" variant="danger" onClick={() => void act('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel-confirm">
+            <Btn kind="destructive" glyph="stop" size="sm" variant={a.repair.state === 'confirm' ? 'link' : 'danger'} onClick={() => void act('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel-confirm">
               Confirm: cancel the whole run
             </Btn>
           ) : (
-            <Btn size="sm" variant="ghost" onClick={() => dispatch({ type: 'actionConfirm', action: 'cancel' })} loading={a.cancel.state === 'busy'} disabled={busyOrDone('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel">
+            <Btn kind="destructive" glyph="stop" size="sm" variant={a.repair.state === 'confirm' ? 'link' : 'ghost'} onClick={() => dispatch({ type: 'actionConfirm', action: 'cancel' })} loading={a.cancel.state === 'busy'} disabled={busyOrDone('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel">
               {a.cancel.state === 'done' ? '✓ Cancelling' : 'Cancel run'}
             </Btn>
           ))}
         {d.actions.ciRepair &&
           (a.repair.state === 'confirm' ? (
-            <Btn size="sm" variant="primary" onClick={() => void act('repair')} leadingIcon={<IconSend size={13} />} data-testid="ci-debug-repair-confirm">
+            <Btn kind="fix" size="sm" variant="primary" onClick={() => void act('repair')} leadingIcon={<IconSend size={13} />} data-testid="ci-debug-repair-confirm">
               Confirm: an agent makes CI green
             </Btn>
           ) : (
-            <Btn size="sm" variant="ghost" onClick={() => dispatch({ type: 'actionConfirm', action: 'repair' })} loading={a.repair.state === 'busy'} disabled={busyOrDone('repair')} leadingIcon={<IconSend size={13} />} data-testid="ci-debug-repair">
+            <Btn kind="fix" size="sm" variant="ghost" onClick={() => dispatch({ type: 'actionConfirm', action: 'repair' })} loading={a.repair.state === 'busy'} disabled={busyOrDone('repair')} leadingIcon={<IconSend size={13} />} data-testid="ci-debug-repair">
               {a.repair.state === 'done' ? '✓ Sent to CI repair' : 'Send to CI repair'}
             </Btn>
           ))}
@@ -323,7 +323,7 @@ function DebugBody({ state, dispatch, onChanged }: { state: CiPanelState; dispat
       <div className="flex flex-col gap-2">
         {state.loadError && <ErrorLine text={state.loadError.text} fix={state.loadError.fix} />}
         {state.jobId && (
-          <Btn size="sm" variant="ghost" onClick={() => dispatch({ type: 'open', jobId: state.jobId! })}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => dispatch({ type: 'open', jobId: state.jobId! })}>
             Try again
           </Btn>
         )}

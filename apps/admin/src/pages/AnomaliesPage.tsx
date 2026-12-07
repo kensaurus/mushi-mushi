@@ -423,9 +423,9 @@ function AnomaliesTab({
                   {a.status === 'open' && (
                     <>
                       <Tooltip content="Confirm anomaly">
-                        <Btn
+                        <Btn kind="save" glyph="none"
                           size="sm"
-                          variant="primary"
+                          variant="ghost"
                           className="px-2"
                           aria-label={`Confirm anomaly on ${a.metric_name}`}
                           onClick={() => onConfirm(a.id)}
@@ -434,9 +434,9 @@ function AnomaliesTab({
                         </Btn>
                       </Tooltip>
                       <Tooltip content="Dismiss anomaly">
-                        <Btn
+                        <Btn kind="save" glyph="none"
                           size="sm"
-                          variant="cancel"
+                          variant="ghost"
                           className="px-2"
                           aria-label={`Dismiss anomaly on ${a.metric_name}`}
                           onClick={() => onDismiss(a.id)}
@@ -528,7 +528,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                 <Input type="datetime-local" value={form.ts} onChange={(e) => setForm((f) => ({ ...f, ts: e.target.value }))} />
               </label>
             </div>
-            <Btn variant="primary" size="sm" onClick={ingest} loading={saving}>Ingest</Btn>
+            <Btn kind="save" glyph="plus" variant="primary" size="sm" onClick={ingest} loading={saving}>Ingest</Btn>
           </Card>
 
           {loading ? <TableSkeleton rows={5} /> : error ? (
@@ -636,7 +636,7 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
       {/* Blocked: the button stays visible, disabled, with its reason beside it; no form to fill. */}
       {blocker ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="anomalies-check-blocked">
-          <Btn variant="primary" disabled aria-describedby="anomalies-check-reason">Check now</Btn>
+          <Btn kind="run" variant="primary" disabled aria-describedby="anomalies-check-reason">Check now</Btn>
           <p id="anomalies-check-reason" className="text-xs text-fg-secondary">{blocker}</p>
         </div>
       ) : (
@@ -652,7 +652,7 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
         </label>
       </div>
       {lookbackHours == null && <p className="text-xs text-danger">Enter a whole number of hours from 1 to 720.</p>}
-      <Btn variant="primary" onClick={run} loading={loading}>Check now</Btn>
+      <Btn kind="run" variant="primary" onClick={run} loading={loading}>Check now</Btn>
       </>
       )}
       {result && (

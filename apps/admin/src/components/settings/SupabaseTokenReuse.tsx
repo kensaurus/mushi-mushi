@@ -146,7 +146,7 @@ export function SupabaseTokenReuse({
         </SelectField>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" type="button" onClick={() => void reuse()} loading={saving} disabled={!data.refSet}>
+        <Btn kind="save" size="sm" type="button" onClick={() => void reuse()} loading={saving} disabled={!data.refSet}>
           {choiceButton(chosen)}
         </Btn>
         {error && <ResultChip tone="error">{error}</ResultChip>}

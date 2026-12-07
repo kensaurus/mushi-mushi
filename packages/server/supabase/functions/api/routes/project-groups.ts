@@ -20,7 +20,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { dbError, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 

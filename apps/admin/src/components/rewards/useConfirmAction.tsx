@@ -29,7 +29,7 @@ export function useConfirmAction(): { ask: (req: ConfirmActionRequest) => void; 
   const ask = useCallback((req: ConfirmActionRequest) => setPending(req), [])
 
   const dialog = pending ? (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="destructive"
       title={pending.title}
       body={pending.body}
       confirmLabel={pending.confirmLabel}

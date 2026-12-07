@@ -172,8 +172,8 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
                     </div>
                     {data.canEdit && (
                       <div className="flex shrink-0 gap-2">
-                        <Btn size="sm" variant="ghost" disabled={busy} onClick={() => startEdit(a)}>Edit</Btn>
-                        <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmRemove({ id: a.id, name: a.name })}>Remove</Btn>
+                        <Btn kind="save" glyph="edit" size="sm" variant="ghost" disabled={busy} onClick={() => startEdit(a)}>Edit</Btn>
+                        <Btn kind="destructive" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmRemove({ id: a.id, name: a.name })}>Remove</Btn>
                       </div>
                     )}
                   </li>
@@ -213,7 +213,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            <Btn size="sm" variant="ghost" onClick={exportMarkdown} disabled={busy}>Download as Markdown</Btn>
+            <Btn kind="bring" glyph="download" size="sm" variant="ghost" onClick={exportMarkdown} disabled={busy}>Download as Markdown</Btn>
             <span className="text-2xs text-fg-faint">Keep a copy offline, or hand it to someone you trust.</span>
           </div>
 
@@ -253,7 +253,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
                 </div>
                 <p className="text-2xs text-fg-faint">Never paste a password, key or recovery code here; anything shaped like one is refused.</p>
                 <div className="flex gap-2">
-                  <Btn size="sm" onClick={save} loading={busy} disabled={busy}>{editing ? 'Save changes' : 'Add account'}</Btn>
+                  <Btn kind="save" glyph="plus" size="sm" onClick={save} loading={busy} disabled={busy}>{editing ? 'Save changes' : 'Add account'}</Btn>
                 </div>
               </div>
             </DisclosurePanel>
@@ -263,7 +263,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
         </div>
       )}
       {confirmRemove && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove ${confirmRemove.name} from the register?`}
           body="Its owner, 2FA, recovery and admin notes are deleted from Mushi Mushi. The account itself is not touched. To undo, add it again."
           confirmLabel="Remove"

@@ -559,7 +559,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
               {intentOverride && intentOverride !== 'default' && (
                 <span className="shrink-0 text-2xs text-brand">intent: {intentOverride}</span>
               )}
-              <Btn
+              <Btn kind="run" glyph="plane"
                 type="submit"
                 size="sm"
                 variant="primary"
@@ -890,7 +890,7 @@ function HistoryPopover({
                   )}
                 </div>
               </button>
-              <Btn
+              <Btn kind="destructive"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -912,7 +912,7 @@ function HistoryPopover({
         </p>
       )}
       {confirmId && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Delete this thread?"
           body="Your messages in it and Mushi's answers go for good."
           confirmLabel="Delete thread"

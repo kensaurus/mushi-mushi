@@ -355,7 +355,7 @@ export function IntelligencePage() {
       <p className="flex flex-wrap items-center gap-2 text-xs text-fg-muted" data-testid="insights-not-checked">
         <span aria-hidden className="ci-nodata inline-block h-3 w-6 shrink-0 rounded-sm border border-edge-subtle" />
         Weekly insights not checked: the read took too long.
-        <Btn size="sm" variant="ghost" onClick={reloadStats}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadStats}>
           Try again
         </Btn>
       </p>
@@ -481,7 +481,7 @@ export function IntelligencePage() {
                     'Benchmark comparison requires opt-in on Overview',
                   ]}
                   action={
-                    <Btn
+                    <Btn kind="run"
                       size="sm"
                       variant="primary"
                       onClick={() => void generateNow()}

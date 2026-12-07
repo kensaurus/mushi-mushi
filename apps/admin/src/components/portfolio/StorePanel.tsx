@@ -62,7 +62,7 @@ export function StorePanel({ projectId }: { projectId: string }) {
   }
 
   return (
-    <Section title="Store review" action={<Btn size="sm" variant="ghost" onClick={run} loading={running} disabled={running}>Run store review</Btn>}>
+    <Section title="Store review" action={<Btn kind="run" size="sm" variant="ghost" onClick={run} loading={running} disabled={running}>Run store review</Btn>}>
       <p className="mb-3 text-xs text-fg-muted">Checks your store listing against your code and against what is live, before a reviewer does. A check against the code, not legal advice.</p>
       {notice && (
         <Callout tone={notice.tone}>

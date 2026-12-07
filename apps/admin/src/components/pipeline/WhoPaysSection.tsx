@@ -124,10 +124,10 @@ function AccountLimitsRow({
       <div className="flex flex-wrap items-end gap-2">
         {manual && (
           <>
-            <Btn size="sm" variant="ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${account.id} up`} data-testid={`${rowId}-up`}>
+            <Btn kind="save" glyph="none" size="sm" variant="ghost" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${account.id} up`} data-testid={`${rowId}-up`}>
               Up
             </Btn>
-            <Btn size="sm" variant="ghost" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${account.id} down`} data-testid={`${rowId}-down`}>
+            <Btn kind="save" glyph="none" size="sm" variant="ghost" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${account.id} down`} data-testid={`${rowId}-down`}>
               Down
             </Btn>
           </>
@@ -140,7 +140,7 @@ function AccountLimitsRow({
           <Input id={`${rowId}-cap-other-input`} label="Other models: stop at %" type="number" min={50} max={100} value={entry.capOther} onChange={(e) => onChange({ ...entry, capOther: Number(e.target.value) })} data-testid={`${rowId}-cap-other`} />
         </div>
         {/* A draft change like the fields: Save is the one primary. */}
-        <Btn size="sm" variant="ghost" onClick={() => onChange({ ...entry, enabled: !entry.enabled })} data-testid={`${rowId}-toggle`}>
+        <Btn kind={entry.enabled ? 'destructive' : 'save'} size="sm" variant="ghost" onClick={() => onChange({ ...entry, enabled: !entry.enabled })} data-testid={`${rowId}-toggle`}>
           {entry.enabled ? 'Stop this account' : 'Use this account again'}
         </Btn>
       </div>
@@ -225,17 +225,17 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
                 <Checkbox label="Spend the account that resets first (recommended)" checked={auto} onChange={(v) => setDraft(setAutoOrder(current, accounts, v))} />
               </span>
               <Checkbox label="If no meter can be read, still use the first account (last resort)" checked={current.allowUnmetered} onChange={(v) => setDraft({ ...current, allowUnmetered: v })} />
-              <Btn size="sm" variant="primary" disabled={!changed} loading={busy && !confirmStopAll} onClick={() => void save(current)} data-testid={`${testId}-save`}>
+              <Btn kind="save" size="sm" variant="primary" disabled={!changed} loading={busy && !confirmStopAll} onClick={() => void save(current)} data-testid={`${testId}-save`}>
                 Save order and limits
               </Btn>
             </div>
           </Details>
           {saved.paused ? (
-            <Btn size="sm" variant="ghost" loading={busy} onClick={() => void save({ ...current, paused: false })} data-testid={`${testId}-resume`}>
+            <Btn kind="save" glyph="undo" size="sm" variant="ghost" loading={busy} onClick={() => void save({ ...current, paused: false })} data-testid={`${testId}-resume`}>
               Use the accounts again
             </Btn>
           ) : (
-            <Btn size="sm" variant="danger" onClick={() => setConfirmStopAll(true)} data-testid={`${testId}-stop-all`}>
+            <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setConfirmStopAll(true)} data-testid={`${testId}-stop-all`}>
               Stop all accounts
             </Btn>
           )}
@@ -244,7 +244,7 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
         <p className="text-fg-faint">Only the machine&apos;s owner changes the order and limits.</p>
       )}
       {confirmStopAll && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Stop every Cursor account on ${host.hostname}`}
           body="No new Cursor run starts on this machine until you use the accounts again. Runs already going finish. This is recorded in the audit log."
           confirmLabel="Stop all accounts"

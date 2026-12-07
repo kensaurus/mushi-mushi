@@ -384,7 +384,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
     // Setting up mints a key: owners and admins only. Everyone else is told who can.
     if (action === 'setup' && !canManage) return <span className="text-sm text-fg-muted">An owner or admin of this app can set it up.</span>
     return (
-      <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => run(action)} loading={busy === (action === 'capture' ? 'android' : action)} disabled={!!busy}>
+      <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => run(action)} loading={busy === (action === 'capture' ? 'android' : action)} disabled={!!busy}>
         {label}
       </Btn>
     )
@@ -427,7 +427,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
             <span className="font-medium">Mushi could not check your repo.</span>{' '}
             <span className="text-fg-secondary">{q.errorMessage ?? 'The server did not answer.'}</span>
           </p>
-          <Btn size="sm" variant="ghost" onClick={() => q.reload()} data-testid="screens-auto-capture-retry">
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => q.reload()} data-testid="screens-auto-capture-retry">
             Try again
           </Btn>
         </div>
@@ -435,7 +435,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
       {a && !a.connected ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 text-sm text-fg-secondary">{automationLine(a)}</p>
-          <Btn size="sm" variant="ghost" to={`/integrations?project=${encodeURIComponent(projectId)}#platform-card-github`}>
+          <Btn kind="open" size="sm" variant="ghost" to={`/integrations?project=${encodeURIComponent(projectId)}#platform-card-github`}>
             Connect GitHub
           </Btn>
         </div>
@@ -448,7 +448,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
               {view.state === 'working' ? view.line.replace(/^Working\. /, '') : view.line}
             </p>
             {view.failedRun ? (
-              <Btn size="sm" variant="ghost" href={view.failedRun.url} data-testid="screens-auto-capture-failed-run">
+              <Btn kind="open" size="sm" variant="ghost" href={view.failedRun.url} data-testid="screens-auto-capture-failed-run">
                 Open on GitHub
               </Btn>
             ) : null}
@@ -483,7 +483,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
                 </label>
               ))}
               <div>
-                <Btn size="sm" variant="primary" onClick={() => void setup(appId)} loading={busy === 'setup'} disabled={!appId || !!busy}>
+                <Btn kind="save" size="sm" variant="primary" onClick={() => void setup(appId)} loading={busy === 'setup'} disabled={!appId || !!busy}>
                   Use this id
                 </Btn>
               </div>
@@ -494,7 +494,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
                 Mushi did not find your app's id in the repo. Enter it once:
                 <input value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="com.example.app" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
               </span>
-              <Btn size="sm" variant="primary" onClick={() => void setup(appId.trim())} loading={busy === 'setup'} disabled={!appId.trim() || !!busy}>
+              <Btn kind="save" size="sm" variant="primary" onClick={() => void setup(appId.trim())} loading={busy === 'setup'} disabled={!appId.trim() || !!busy}>
                 Use this id
               </Btn>
             </label>
@@ -515,7 +515,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
                     ? actionButton(t.fix, t.fix === 'merge' ? 'Merge it' : t.fix === 'open_pr' ? 'Open on GitHub' : t.fix === 'capture' ? 'Capture now' : 'Fix it', false)
                     : null}
                   {t.id === 'capture' && t.fix === 'capture' ? (
-                    <Btn size="sm" variant="ghost" onClick={() => void capture('ios')} loading={busy === 'ios'} disabled={!!busy}>
+                    <Btn kind="run" size="sm" variant="ghost" onClick={() => void capture('ios')} loading={busy === 'ios'} disabled={!!busy}>
                       iPhone
                     </Btn>
                   ) : null}

@@ -244,7 +244,7 @@ export function TeamsIntegrationCard({ projectId, teamsConfigured, latestProbe, 
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {connected && connectionAction?.label !== 'Send test' && (
-            <Btn
+            <Btn kind="send"
               type="button"
               variant="ghost"
               size="sm"
@@ -271,7 +271,7 @@ export function TeamsIntegrationCard({ projectId, teamsConfigured, latestProbe, 
       {connected && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-edge-subtle px-3 py-2">
           <p className="text-xs text-fg-secondary min-w-0">An incoming webhook URL is saved.</p>
-          <Btn
+          <Btn kind="destructive"
             type="button"
             variant="danger"
             size="sm"
@@ -301,7 +301,7 @@ export function TeamsIntegrationCard({ projectId, teamsConfigured, latestProbe, 
               aria-describedby="teams-url-hint"
             />
           </div>
-          <Btn
+          <Btn kind="save"
             type="button"
             variant="accent"
             onClick={() => void handleSave()}
@@ -350,7 +350,7 @@ export function TeamsIntegrationCard({ projectId, teamsConfigured, latestProbe, 
       </details>
 
       {confirmRemove && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Remove the Teams webhook?"
           body="Mushi Mushi stops posting to this Teams channel. The URL can't be shown again, so you'll need to copy it from Teams to reconnect."
           confirmLabel="Remove webhook"

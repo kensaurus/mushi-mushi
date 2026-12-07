@@ -8,6 +8,7 @@
  *          a passer-by. A fix reworked while folding is linked by a person in
  *          the console ("It shipped in PR #N"), only to a merged PR that names it.
  */
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
@@ -83,6 +84,11 @@ const BATCH2 = pr(1346, {
   merge_commit_sha: MERGE_B,
 })
 const UNRELATED = pr(1341, { merged_at: '2026-12-03T07:00:00Z', title: 'docs: readme', merge_commit_sha: 'c'.repeat(40) })
+// A contributor's PR from a fork that carried the fix (R11, lead 2026-12-07: a person may vouch for it).
+const FORK_HEAD = { ref: 'patch-1', sha: '9'.repeat(40), repo: { full_name: 'someone/app' } }
+const FORK = pr(1360, { merged_at: '2026-12-03T08:00:00Z', title: 'fix: contributor upload fix', body: `Mushi report: ${R_REWORKED}`, head: FORK_HEAD, base: { ref: 'main', repo: { full_name: REPO } }, merge_commit_sha: '8'.repeat(40) })
+const FORK_OTHER_BASE = pr(1361, { merged_at: '2026-12-03T08:00:00Z', title: 'fix: contributor', body: `Mushi report: ${R_REWORKED}`, head: FORK_HEAD, base: { ref: 'develop', repo: { full_name: REPO } } })
+const FORK_OPEN = pr(1362, { state: 'open', title: 'fix: contributor', body: `Mushi report: ${R_REWORKED}`, head: FORK_HEAD, base: { ref: 'main', repo: { full_name: REPO } } })
 const OPEN = pr(1350, { state: 'open', title: 'release: next' })
 
 const patch = (lines: string[]) => `@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join('\n')}`
@@ -114,7 +120,7 @@ function github(comments: Record<number, Array<{ body: string; author_associatio
     const one = /^\/repos\/acme\/app\/pulls\/(\d+)$/.exec(u.pathname)
     if (one) {
       const n = Number(one[1])
-      const known = [BATCH, BATCH2, UNRELATED, OPEN].find((p) => p.number === n)
+      const known = [BATCH, BATCH2, UNRELATED, OPEN, FORK, FORK_OTHER_BASE, FORK_OPEN].find((p) => p.number === n)
       return json(known ?? pr(n))
     }
     if (/\/pulls\/\d+\/commits$/.test(u.pathname)) return json([{ sha: 'f'.repeat(40) }])
@@ -161,8 +167,12 @@ describe('a fix folded into a big batch', () => {
     expect(fold).toEqual({ number: 1350, url: `https://github.com/${REPO}/pull/1350` })
   })
 
-  it('a reworked fix is not matched automatically', async () => {
+  // R11 (lead, 2026-12-07): one rule on both paths. A batch that lists the report ships the fix only
+  // with its content; being listed is not enough. #1307 (listed, all its lines at the merge commit)
+  // ships; #1308 (listed, one line of five survived) waits for a person ("It shipped in PR #N").
+  it('a listed fix ships with its content; a listed but reworked fix is not matched automatically', async () => {
     const { gh } = github()
+    expect(await findReleaseForClosedFix(gh, REPO, { ...fixPull(1307), reportId: R_LISTED }, NOW)).toMatchObject({ evidence: 'listed_content', release: { number: 1339 } })
     expect(await findReleaseForClosedFix(gh, REPO, { ...fixPull(1308), reportId: R_REWORKED }, NOW)).toBeNull()
   })
 })
@@ -223,6 +233,37 @@ describe('linkShippedIn (a person says where it shipped)', () => {
     const sib = db({ siblingMerged: 1 })
     expect(await linkShippedIn(sib.db as never, gh, ATTEMPT, 1339)).toEqual({ linked: false, reason: 'sibling_merged' })
     expect(findQueries(sib.queries, 'fix_attempts', 'update')).toHaveLength(0)
+  })
+
+  // R11 (lead, 2026-12-07): the automatic paths never ship from a fork, but a person may vouch for a
+  // contributor's fork PR: only an owner or admin (allowFork, from the route), only once it is merged
+  // into the app's own repo's default branch; the route audits who linked it and that it was a fork.
+  it('a fork PR links only for an owner or admin, and only merged into the default branch', async () => {
+    const { gh } = github()
+    expect(await linkShippedIn(db().db as never, gh, ATTEMPT, 1360)).toEqual({ linked: false, reason: 'fork_needs_owner' })
+    expect(await linkShippedIn(db().db as never, gh, ATTEMPT, 1360, { allowFork: false })).toEqual({ linked: false, reason: 'fork_needs_owner' })
+    expect(await linkShippedIn(db().db as never, gh, ATTEMPT, 1360, { allowFork: true })).toEqual({ linked: true, fromFork: true, release: { number: 1360, url: `https://github.com/${REPO}/pull/1360` } })
+    expect(await linkShippedIn(db().db as never, gh, ATTEMPT, 1361, { allowFork: true })).toEqual({ linked: false, reason: 'not_default_branch' })
+    expect(await linkShippedIn(db().db as never, gh, ATTEMPT, 1362, { allowFork: true })).toEqual({ linked: false, reason: 'not_merged' })
+  })
+
+  it('the route lets only an owner or admin vouch for a fork, passes it to ci-sync, and audits who and that it was a fork', () => {
+    const route = readFileSync(new URL('../../supabase/functions/api/routes/query-fixes-repo.ts', import.meta.url), 'utf8')
+    expect(route).toContain("const allowFork = access.role === 'owner' || access.role === 'admin';")
+    expect(route).toContain('...(shippedIn !== null ? { shipped_in: shippedIn, allow_fork: allowFork } : {})')
+    expect(route).toContain("await logAudit(db, attempt.project_id, userId, 'fix.merge', 'fix_attempt', fixId, { shippedIn: shippedIn, evidence: 'confirmed', fromFork: shipped.fromFork === true, role: access.role });")
+    const ci = readFileSync(new URL('../../supabase/functions/ci-sync/index.ts', import.meta.url), 'utf8')
+    expect(ci).toContain('linkShippedIn(db, new ShipGithub((u, i) => fetch(u, i), token, 12), row, shippedIn, { allowFork: body.allow_fork === true })')
+  })
+
+  // R11 (lead, 2026-12-07): after r16's deploy the dry run must come before any tick promotes.
+  it('MUSHI_RELEASE_SHIP_SWEEP=off holds only the cron sweep; the dry run still runs', () => {
+    const ci = readFileSync(new URL('../../supabase/functions/ci-sync/index.ts', import.meta.url), 'utf8')
+    const held = "if (Deno.env.get('MUSHI_RELEASE_SHIP_SWEEP') === 'off') log.info('release-ship phase held (MUSHI_RELEASE_SHIP_SWEEP=off)')"
+    expect(ci).toContain(held)
+    expect(ci.indexOf(held)).toBeLessThan(ci.indexOf('else releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })'))
+    // The operator's release_ships call (dry run or apply) is a separate branch and is not held.
+    expect(ci).toContain('const ships = await reconcileReleaseShips(db, {')
   })
 
   it('accepts a batch named only by the fix PR\'s fold comment', async () => {

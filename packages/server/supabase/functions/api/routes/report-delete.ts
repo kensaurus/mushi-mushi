@@ -6,13 +6,13 @@
  *          rows are the only record of it; any failure stops before a row is touched. Then the voice
  *          note (its link would only be nulled), then the report; comments, fixes and history cascade.
  *          Pull requests and issues in other services stay. An app on legal hold keeps every report
- *          (409 LEGAL_HOLD); a hold that cannot be read counts as held. Swap the read for sec-fix's
- *          legalHoldFor (_shared/legal-hold.ts) once both are on master.
+ *          (409 LEGAL_HOLD); a hold that cannot be read counts as held (legalHoldFor).
  */
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
+import { legalHoldFor } from '../../_shared/legal-hold.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts';
 import { deleteLangfuseTraces } from '../../_shared/langfuse-delete.ts';
@@ -20,6 +20,7 @@ import { log } from '../../_shared/logger.ts';
 import { deleteStoredObject, REPORT_OBJECT_COLUMNS, reportObjectPaths } from '../../_shared/report-objects.ts';
 import { VOICE_INTAKE_BUCKET } from '../../_shared/voice-intake.ts';
 import { callerCanAccessProject, dbError, parseUuidParam } from '../shared.ts';
+import { removeStoredFiles } from '../../_shared/storage-remove.ts';
 
 async function deleteReport(c: Context): Promise<Response> {
   const parsed = parseUuidParam(c as never);
@@ -38,8 +39,7 @@ async function deleteReport(c: Context): Promise<Response> {
 
   const body = (await c.req.json().catch(() => ({}))) as { confirm?: unknown };
   if (body.confirm !== true) return fail(400, 'CONFIRM_REQUIRED', 'Send confirm: true. Deleting a report cannot be undone.');
-  const { data: hold, error: holdErr } = await db.from('project_retention_policies').select('legal_hold').eq('project_id', report.project_id).maybeSingle();
-  if (holdErr || (hold as { legal_hold?: boolean } | null)?.legal_hold === true) {
+  if ((await legalHoldFor(db, report.project_id)).held) {
     return fail(409, 'LEGAL_HOLD', 'This app is on legal hold, so its reports must be kept. Lift the hold in Compliance › Retention first. Nothing was deleted.');
   }
   if ((await reportsBeingFixed(db, report.project_id, [reportId])).has(reportId)) {
@@ -67,7 +67,7 @@ async function deleteReport(c: Context): Promise<Response> {
   try {
     for (const path of reportObjectPaths(report)) await deleteStoredObject(db, report.project_id, path);
     if (audio.length > 0) {
-      const { error: audioErr } = await db.storage.from(VOICE_INTAKE_BUCKET).remove(audio);
+      const { error: audioErr } = await removeStoredFiles(db, VOICE_INTAKE_BUCKET, audio);
       if (audioErr) throw new Error(`voice audio: ${audioErr.message}`);
     }
     await deleteLangfuseTraces(((calls.data ?? []) as Array<{ langfuse_trace_id: string | null }>).map((l) => l.langfuse_trace_id).filter(present));

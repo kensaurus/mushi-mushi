@@ -145,7 +145,8 @@ Deno.test('Supabase adapter — present bucket is probed once, then upload signs
   const first = await adapter.upload(png)
   const second = await adapter.upload(png)
   assertEquals(first.storagePath, 'storage://supabase/bucket-present/p/a.png')
-  assertEquals(second.signed, true)
+  // An upload makes no link: links are signed for at most an hour when the report is read.
+  assertEquals(second.url, null)
   assertEquals(calls, 1)
   assertEquals(seen.upload, 2)
   assertEquals(seen.sign, 2)

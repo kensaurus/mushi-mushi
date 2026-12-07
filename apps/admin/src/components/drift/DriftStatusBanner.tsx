@@ -187,7 +187,7 @@ export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing }: Props
       subtitle={stats.topPriorityLabel ?? driftHealthyHint()}
       action={
         onRefresh ? (
-          <StatusBannerAction
+          <StatusBannerAction kind="bring"
             label={actions.refresh ?? 'Refresh'}
             onClick={onRefresh}
             loading={refreshing}

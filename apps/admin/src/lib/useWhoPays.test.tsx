@@ -63,6 +63,13 @@ describe('useWhoPays', () => {
     expect(select()!.value).toBe('auto')
   })
 
+  // user-walk 2026-12-07: "Mushi picks" never said who.
+  it('names the account Mushi picks now, and what happens when it is out of usage', async () => {
+    apiFetch.mockResolvedValue(answer({ pick: { id: 'k1', label: 'First', remaining: 80 }, model: 'grok-4.7?reasoning_effort=xhigh' }))
+    await show(OPEN)
+    expect(document.body.textContent).toContain('Mushi picks First now (80% left). If it is out of usage when the fix starts, the next account takes over.')
+  })
+
   it('starts on "Mushi picks" and sends the account a person chooses', async () => {
     await show(OPEN)
     expect(labels()).toEqual(['Mushi picks', '80% left · First', 'Second'])

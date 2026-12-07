@@ -105,7 +105,7 @@ export function LessonsSnapshotStrip({ stats, statsFetchedAt, statsValidating, s
       sentence={lead.sentence}
       action={
         lead.action && onTab ? (
-          <Btn size="sm" variant={lead.action.tab === 'query' ? 'ghost' : 'primary'} onClick={() => onTab(lead.action!.tab)} data-testid="lessons-lead-action">
+          <Btn kind="open" size="sm" variant={lead.action.tab === 'query' ? 'ghost' : 'primary'} onClick={() => onTab(lead.action!.tab)} data-testid="lessons-lead-action">
             {lead.action.label}
           </Btn>
         ) : undefined

@@ -28,7 +28,7 @@ export function FeedbackStatusBanner({
         title="Create a project before submitting feedback"
         subtitle="Tickets attach to a project so we know which app your bug or feature idea belongs to."
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
         }
       />
     )
@@ -55,10 +55,10 @@ export function FeedbackStatusBanner({
         action={
           stats.topTicketId ? (
             <Link to={`/feedback?ticket=${stats.topTicketId}`}>
-              <Btn size="sm" variant="ghost">Read reply</Btn>
+              <Btn kind="open" size="sm" variant="ghost">Read reply</Btn>
             </Link>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('active')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('active')}>
               View active
             </Btn>
           ) : null
@@ -75,7 +75,7 @@ export function FeedbackStatusBanner({
         subtitle={`${stats.topPriorityLabel} — status updates appear here and in email when we respond.`}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('active')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('active')}>
               View active
             </Btn>
           ) : null
@@ -105,12 +105,12 @@ export function FeedbackStatusBanner({
       action={
         <div className="flex flex-wrap gap-2">
           {stats.shippedTickets > 0 && onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('shipped')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('shipped')}>
               View shipped
             </Btn>
           ) : null}
           {onRefresh ? (
-            <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
               Refresh
             </Btn>
           ) : null}

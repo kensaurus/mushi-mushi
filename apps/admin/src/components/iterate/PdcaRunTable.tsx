@@ -73,16 +73,16 @@ export function PdcaRunTable({ runs, projectName, onOpen, onAbort, onTrigger, bu
               <td className="px-3 py-2">
                 <div className="flex items-center justify-end gap-1">
                   {run.status === 'queued' && (
-                    <Btn size="sm" variant="ghost" onClick={() => onTrigger(run.id)} disabled={busyIds?.has(run.id)}>
+                    <Btn kind="run" size="sm" variant="ghost" onClick={() => onTrigger(run.id)} disabled={busyIds?.has(run.id)}>
                       Trigger
                     </Btn>
                   )}
                   {(run.status === 'queued' || run.status === 'running') && (
-                    <Btn size="sm" variant="danger" onClick={() => onAbort(run.id)} disabled={busyIds?.has(run.id)}>
+                    <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => onAbort(run.id)} disabled={busyIds?.has(run.id)}>
                       Abort
                     </Btn>
                   )}
-                  <Btn size="sm" variant="ghost" onClick={() => onOpen(run)} aria-label="Open run detail">
+                  <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => onOpen(run)} aria-label="Open run detail">
                     <IconChevronRight className="h-3 w-3" />
                   </Btn>
                 </div>

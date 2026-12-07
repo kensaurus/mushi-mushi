@@ -21,9 +21,6 @@ import { deriveUpdateCenterView, type UpdateCenterView } from '../../lib/updateC
 import type { SdkStatus } from '../SdkVersionBadge'
 import {
   IconGit,
-  IconExternalLink,
-  IconRefresh,
-  IconBolt,
   IconAlertTriangle,
   IconArrowRight,
 } from '../icons'
@@ -225,32 +222,31 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
         {hasGithubReady ? (
           <>
             {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.prUrl && !oldPrIsHistory ? (
-              <Btn
+              <Btn kind="open" glyph="none"
                 size="sm"
                 variant={view.mode === 'pr_open' ? 'primary' : 'ghost'}
                 className="gap-2"
                 href={state.prUrl}
               >
-                <IconExternalLink className="h-3.5 w-3.5" aria-hidden />
+                
                 View PR {prNumberFrom(state.prUrl) ?? ''}
               </Btn>
             ) : null}
             {view.mode === 'pr_open' && view.newerThanPr ? (
               <Tooltip content="Move the open PR to the newest release." side="top">
-                <Btn
+                <Btn kind="send"
                   size="sm"
                   variant="ghost"
                   disabled={isInFlight}
                   onClick={() => void refreshUpgradePr()}
                   className="gap-2"
                 >
-                  <IconRefresh className="h-3.5 w-3.5" aria-hidden />
                   Update PR to {view.packages[0]?.latest}
                 </Btn>
               </Tooltip>
             ) : null}
             {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.jobId && !oldPrIsHistory ? (
-              <Btn
+              <Btn kind="bring" glyph="refresh"
                 size="sm"
                 variant="ghost"
                 disabled={isInFlight || state.syncing}
@@ -263,7 +259,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
               </Btn>
             ) : null}
             {view.upgradeLabel ? (
-              <Btn
+              <Btn kind="send"
                 size="sm"
                 variant="primary"
                 loading={isInFlight}
@@ -271,24 +267,22 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 onClick={() => void createUpgradePr()}
                 className="gap-2"
               >
-                <IconBolt className="h-3.5 w-3.5" aria-hidden />
                 {view.upgradeLabel}
               </Btn>
             ) : null}
             {view.mode === 'failed' ? (
-              <Btn
+              <Btn kind="send" glyph="refresh"
                 size="sm"
-                variant="primary"
+                variant={view.upgradeLabel ? 'ghost' : 'primary'}
                 onClick={() => void refreshUpgradePr()}
                 className="gap-2"
               >
-                <IconRefresh className="h-3.5 w-3.5" aria-hidden />
                 Try the upgrade again
               </Btn>
             ) : null}
             {view.mode === 'not_checked' || view.mode === 'repo_current' || view.mode === 'up_to_date' ? (
               <Tooltip content="Scan your repo's package.json files for older @mushi-mushi/* versions." side="top">
-                <Btn
+                <Btn kind="send"
                   size="sm"
                   variant="ghost"
                   loading={isInFlight}
@@ -296,14 +290,13 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                   onClick={() => void createUpgradePr()}
                   className="gap-2"
                 >
-                  <IconRefresh className="h-3.5 w-3.5" aria-hidden />
                   {view.mode === 'not_checked' ? 'Check my repo' : 'Check again'}
                 </Btn>
               </Tooltip>
             ) : null}
           </>
         ) : (
-          <Btn to="/connect#connect-github" size="sm" variant="ghost" className="gap-2">
+          <Btn kind="open" glyph="none" to="/connect#connect-github" size="sm" variant="ghost" className="gap-2">
             <IconGit className="h-3.5 w-3.5" aria-hidden />
             Connect GitHub
             <IconArrowRight className="h-3.5 w-3.5" aria-hidden />

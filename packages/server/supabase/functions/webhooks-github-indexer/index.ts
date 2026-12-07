@@ -121,7 +121,7 @@ import { dbDiagnosticMessage, isTransientDbConnectionError, logDbFailure } from 
 import { projectIdsForRepo, RepoLookupError } from './repo-projects.ts';
 import { invokeVulnWatchWithTrigger, listPrFileNames, rescanAfterDependencyMerge } from '../_shared/dep-pr-rescan.ts';
 import { cachedLoadFreeze } from '../_shared/health-signals.ts';
-import { RADAR_VULN_GATE } from '../_shared/radar/run.ts';
+import { RADAR_VULN_GATE } from '../_shared/radar/gates.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
 
 ensureSentry('webhooks-github-indexer');

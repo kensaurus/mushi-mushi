@@ -1029,10 +1029,10 @@ export function FixesPage() {
               {mergeFailures.length} {pluralize(mergeFailures.length, 'pull request', 'pull requests')} did not merge
             </h3>
             <div className="flex gap-1.5">
-              <Btn size="sm" loading={bulkBusy} onClick={() => void queueFixes(mergeFailures.map((m) => m.fix))}>
+              <Btn kind="send" glyph="merge" size="sm" loading={bulkBusy} onClick={() => void queueFixes(mergeFailures.map((m) => m.fix))}>
                 Merge {mergeFailures.length === 1 ? 'it' : 'them'} when ready
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setMergeFailures([])}>Dismiss</Btn>
+              <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setMergeFailures([])}>Dismiss</Btn>
             </div>
           </div>
           <ul className="space-y-1">
@@ -1234,7 +1234,7 @@ export function FixesPage() {
                   <span>
                     Showing the latest {fixes.length} of {pluralizeWithCount(fixesTotal, 'attempt')}. Filter counts cover the loaded ones.
                   </span>
-                  <Btn size="sm" variant="ghost" onClick={() => void loadOlderFixes()} loading={loadingOlder}>
+                  <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => void loadOlderFixes()} loading={loadingOlder}>
                     Load {Math.min(FIXES_PAGE_SIZE, fixesTotal - fixes.length)} older
                   </Btn>
                 </div>
@@ -1264,7 +1264,7 @@ export function FixesPage() {
                 ? `Retry ${pluralizeWithCount(count, 'report')} stopped by "${retryRequest.label}"?`
                 : `Retry ${count} ${pluralize(count, 'fix', 'fixes')}?`
         return (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="fix"
             title={title}
             body="Each retry runs a coding agent again and spends LLM tokens. Failed attempts stay in history on this page."
             confirmLabel={count === 1 ? 'Retry' : `Retry ${count}`}
@@ -1302,7 +1302,7 @@ export function FixesPage() {
       })() : null}
 
       {bulkMergeConfirm && selectedMergeable.length > 0 ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title={`Merge ${selectedMergeable.length} ${pluralize(selectedMergeable.length, 'PR', 'PRs')}`}
           body={`Merge when ready: Mushi Mushi updates each branch with your default branch, waits for CI and for an AI review "merge" on the final commit, then squash-merges, one PR per repo at a time, so a merge never leaves the next PR behind. A merge conflict goes to a Cursor agent when agents may make review changes. Each merged fix marks its report Fixed and tells the reporter. You can leave this page.${selectedFixes.length > selectedMergeable.length ? ` ${selectedFixes.length - selectedMergeable.length} selected ${pluralize(selectedFixes.length - selectedMergeable.length, 'fix has', 'fixes have')} no open PR and ${pluralize(selectedFixes.length - selectedMergeable.length, 'is', 'are')} skipped.` : ''}`}
           details={

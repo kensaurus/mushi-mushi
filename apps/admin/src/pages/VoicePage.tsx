@@ -206,7 +206,7 @@ export function VoicePage() {
       title="Voice intake is off"
       subtitle="Recordings are refused until the project turns it on."
       action={
-        <Btn variant="primary" size="sm" to="/settings?tab=voice">
+        <Btn kind="open" variant="primary" size="sm" to="/settings?tab=voice">
           Turn on voice intake
         </Btn>
       }
@@ -229,7 +229,7 @@ export function VoicePage() {
         {!(settingsKnown && !intakeEnabled) && (
           <>
             <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-            <Btn size="sm" variant="ghost" onClick={reload} title="Reload voice requests">
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} title="Reload voice requests">
               Refresh
             </Btn>
           </>
@@ -317,10 +317,10 @@ function VoiceSessionResult({ session, pending, onConfirm, onCancel }: { session
         )}
         {awaiting && (
           <div className="flex flex-wrap items-center gap-2">
-            <Btn variant="success" onClick={onConfirm} loading={pending} disabled={pending} title="Start exactly what the transcript says">
+            <Btn kind="run" variant="success" onClick={onConfirm} loading={pending} disabled={pending} title="Start exactly what the transcript says">
               Confirm and start
             </Btn>
-            <Btn variant="cancel" onClick={onCancel} disabled={pending} title="Discard this request">
+            <Btn kind="quiet" variant="cancel" onClick={onCancel} disabled={pending} title="Discard this request">
               Cancel
             </Btn>
             <span className="text-2xs text-fg-muted">The token expires in 10 minutes.</span>

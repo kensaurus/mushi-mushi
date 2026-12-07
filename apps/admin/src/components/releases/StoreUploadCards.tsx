@@ -107,9 +107,9 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
                     {STORE_ACTION_LABEL[a.action] ?? a.action} <Badge tone={st.tone}>{st.label}</Badge>
                   </span>
                   <div className="flex gap-2">
-                    {a.status === 'pending_approval' && <Btn size="sm" variant="success" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
-                    {a.status === 'approved' && <Btn size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
-                    {(a.status === 'pending_approval' || a.status === 'approved') && <Btn size="sm" variant="ghost" disabled={busy || !orgPath} title="Close this request" onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
+                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="success" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
+                    {a.status === 'approved' && <Btn kind="send" variant="ghost" size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
+                    {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy || !orgPath} title="Close this request" onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
                   </div>
                 </div>
                 <p className="text-3xs text-fg-faint">
@@ -130,7 +130,7 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
       )}
 
       {confirm && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind={confirm.kind === 'execute' ? 'send' : 'destructive'}
           title={confirm.kind === 'execute' ? `Run "${STORE_ACTION_LABEL[confirm.row.action] ?? confirm.row.action}" now?` : 'Reject this request?'}
           body={confirm.kind === 'execute'
             ? 'This sends the approved files to the store once. It changes the live listing media and cannot be undone from Mushi Mushi.'
@@ -241,7 +241,7 @@ function StoreTargetCard({ projectId, releaseId, target, data, canEdit, onAsked 
           <span role="status">{problem}</span>
         </Callout>
       )}
-      <Btn size="sm" loading={busy} disabled={!canAsk} title={canEdit ? 'Ask for approval; nothing uploads before a person approves it' : 'Viewers cannot ask for store uploads.'} onClick={() => void ask()}>
+      <Btn kind="send" size="sm" loading={busy} disabled={!canAsk} title={canEdit ? 'Ask for approval; nothing uploads before a person approves it' : 'Viewers cannot ask for store uploads.'} onClick={() => void ask()}>
         Ask for approval
       </Btn>
     </div>

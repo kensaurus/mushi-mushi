@@ -130,7 +130,7 @@ function StoryActionsMenu({
   )
   return (
     <div className="relative" onBlur={() => setTimeout(() => setOpen(false), 150)}>
-      <Btn
+      <Btn kind="open" glyph="none"
         variant="ghost"
         size="sm"
         aria-label={`Actions for ${storyTitle}`}
@@ -293,7 +293,7 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
                   <span className="text-ok">No open findings</span>
                 )}
                 {allVerified && (
-                  <Btn
+                  <Btn kind="open" glyph="down"
                     variant="ghost"
                     size="sm"
                     className="ml-auto px-1.5 py-0.5 text-2xs"

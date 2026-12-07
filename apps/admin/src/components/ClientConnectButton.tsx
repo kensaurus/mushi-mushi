@@ -189,7 +189,7 @@ export function ClientConnectButton({
   return (
     <div>
       {!showBlock && (
-        <Btn
+        <Btn kind="save" glyph="link"
           size={size}
           variant={variant}
           loading={loading}
@@ -220,7 +220,7 @@ export function ClientConnectButton({
                 label={`Paste into ${result.filePath}`}
                 text={result.json}
               />
-              <Btn
+              <Btn kind="quiet"
                 type="button"
                 size="sm"
                 variant="link"
@@ -244,7 +244,7 @@ export function ClientConnectButton({
                   {mints && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-2xs text-fg-muted">For CI or headless use (no browser to sign in with):</span>
-                      <Btn
+                      <Btn kind="save" glyph="key"
                         type="button"
                         size="sm"
                         variant="ghost"
@@ -264,7 +264,7 @@ export function ClientConnectButton({
                   Projects, Keys.
                 </p>
               )}
-              <Btn
+              <Btn kind="quiet"
                 type="button"
                 size="sm"
                 variant="link"
@@ -286,7 +286,7 @@ export function ClientConnectButton({
                   ))}
                 </ol>
               ) : null}
-              <Btn
+              <Btn kind="quiet"
                 type="button"
                 size="sm"
                 variant="link"
@@ -301,7 +301,7 @@ export function ClientConnectButton({
             // After deeplink was opened, offer a re-open
             <div className="mt-2 flex items-center gap-2">
               <span className="text-xs text-fg-muted">{client.label} install dialog should have opened.</span>
-              <Btn
+              <Btn kind="open"
                 type="button"
                 size="sm"
                 variant="link"

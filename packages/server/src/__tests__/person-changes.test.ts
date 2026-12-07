@@ -114,6 +114,7 @@ describe('what the console says about an ask', () => {
   it('names who makes the changes and the model that ran', () => {
     expect(askStatus(row(), at)).toEqual({ state: 'making', line: 'Cursor (grok-4.7) is making the changes a person asked for.' })
     expect(askStatus(row({ status: 'completed' }), at)).toEqual({ state: 'made', line: 'Cursor (grok-4.7) made the changes a person asked for.' })
+    expect(askStatus(row({ status: 'completed', reason: 'One may be from grok-4.7.' }), at).line).toBe('The changes a person asked for are on the pull request. One may be from grok-4.7.')
     expect(askStatus(row({ runner: 'worker', model: null }), at).line).toBe('Your worker is making the changes a person asked for.')
     expect(askStatus(row({ status: 'queued', reason: 'grok-4.7 failed with no message. Trying opus.' }), at)).toEqual({ state: 'making', line: 'Cursor makes the changes a person asked for next. grok-4.7 failed with no message. Trying opus.' })
   })

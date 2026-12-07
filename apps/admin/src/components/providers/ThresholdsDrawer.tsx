@@ -78,7 +78,7 @@ export function ThresholdsDrawer({
       footer={
         <div className="flex items-center justify-end gap-2">
           <span className="mr-auto text-2xs text-fg-muted">{changed > 0 ? `${changed} change${changed === 1 ? '' : 's'}` : 'No changes'}</span>
-          <Btn
+          <Btn kind="save"
             size="sm"
             variant="primary"
             loading={busy}

@@ -115,7 +115,7 @@ export function JudgeReviewRows({
               ) : (
                 <>
                   {accept ? (
-                    <Btn
+                    <Btn kind="save"
                       size="sm"
                       variant="ghost"
                       loading={busy === `${r.id}:accept`}
@@ -127,7 +127,7 @@ export function JudgeReviewRows({
                     </Btn>
                   ) : null}
                   {keep ? (
-                    <Btn
+                    <Btn kind="save"
                       size="sm"
                       variant="ghost"
                       loading={busy === `${r.id}:keep`}
@@ -139,7 +139,7 @@ export function JudgeReviewRows({
                     </Btn>
                   ) : null}
                   {!accept && !keep ? (
-                    <Btn size="sm" variant="ghost" to={`/reports/${r.report_id}`}>
+                    <Btn kind="open" size="sm" variant="ghost" to={`/reports/${r.report_id}`}>
                       Open report
                     </Btn>
                   ) : null}

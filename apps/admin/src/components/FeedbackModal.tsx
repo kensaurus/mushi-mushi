@@ -227,7 +227,7 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
             )}
             <p className="text-2xs text-fg-muted">Closing in a moment…</p>
             <div className="pt-2 flex justify-center gap-2">
-              <Btn
+              <Btn kind="open"
                 to={submittedTicketId ? `/feedback?ticket=${submittedTicketId}` : '/feedback'}
                 onClick={onClose}
                 size="sm"
@@ -235,7 +235,7 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
               >
                 View my submissions
               </Btn>
-              <Btn size="sm" variant="cancel" onClick={onClose}>Close now</Btn>
+              <Btn kind="quiet" size="sm" variant="cancel" onClick={onClose}>Close now</Btn>
             </div>
           </div>
         ) : (
@@ -325,10 +325,10 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
                   or email us directly
                 </a>
                 <div className="flex gap-1.5">
-                  <Btn type="button" variant="cancel" size="sm" onClick={onClose} disabled={submitting}>
+                  <Btn kind="quiet" type="button" variant="cancel" size="sm" onClick={onClose} disabled={submitting}>
                     Cancel
                   </Btn>
-                  <Btn type="submit" size="sm" loading={submitting}>
+                  <Btn kind="send" type="submit" size="sm" loading={submitting}>
                     {config.ctaLabel}
                   </Btn>
                 </div>

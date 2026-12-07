@@ -139,7 +139,7 @@ export function SiteAuditControl({ projectId, name, audit, openFindings, url, fi
           )}
         </div>
         {on && audit && !audit.batch_id && !startingSoon(audit) && (
-          <Btn size="sm" variant="ghost" type="button" loading={busy} onClick={() => void send(() => apiFetch(`/v1/admin/projects/${projectId}/site-audit/run`, { method: 'POST' }), `${name}: site audit started.`)}>
+          <Btn kind="run" size="sm" variant="ghost" type="button" loading={busy} onClick={() => void send(() => apiFetch(`/v1/admin/projects/${projectId}/site-audit/run`, { method: 'POST' }), `${name}: site audit started.`)}>
             Run now
           </Btn>
         )}

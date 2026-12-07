@@ -33,6 +33,8 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
+
 /** Pull requests one report may get before Mushi stops trying on its own. */
 export const MAX_PR_ATTEMPTS_PER_REPORT = 3
 /** A hold is acted on this long after its review, so a person who is looking can still step in. */
@@ -62,6 +64,8 @@ export interface DecideInput {
     fixesReport: boolean | null
     skipReason: string | null
     completedAt: string | null
+    /** Read with the verdict (scope-decision.ts). */
+    needs_human_decision?: string | null
   } | null
   /** CI on the PR's own head. */
   ci: OwnCi
@@ -118,6 +122,10 @@ export function decideFix(input: DecideInput): Decision {
   if (pr.merged) return { do: 'synced', reason: 'Merged on GitHub.' }
   if (!pr.open) return { do: 'synced', reason: 'Closed on GitHub.' }
   if (input.askActive) return { do: 'wait', reason: 'A person asked for changes, and an agent is making them.' }
+  // Scope creep alone is a person's decision: no close, no redo, also when another PR exists or the report closed.
+  if (scopeIsOnlyObjection(review) && review!.status === 'completed' && (!review!.headSha || !pr.headSha || review!.headSha === pr.headSha)) {
+    return { do: 'wait', reason: PERSON_DECIDES_WHY }
+  }
   if (input.report.closed) return { do: 'close_superseded', reason: 'The report is already closed, so this pull request is no longer needed.' }
   if (input.superseded) return { do: 'close_superseded', reason: 'Another open pull request for the same report is further along.' }
 

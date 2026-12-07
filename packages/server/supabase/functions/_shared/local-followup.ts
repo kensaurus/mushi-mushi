@@ -14,6 +14,7 @@
  * Pure: the route reads the rows and GitHub, this decides.
  */
 
+import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
 import { FOLLOWUP_MAX_PER_PR } from './review-followup.ts'
 
 /** fix_attempts.agent for a fix made outside Mushi's cloud agents (`mushi work`, `submit_fix_result`). */
@@ -54,7 +55,7 @@ export function localFollowupSkipDedupe(fixAttemptId: string, headSha: string): 
 
 export interface LocalFollowupInput {
   attempt: { agent: string | null; pr_url: string | null; merged_at: string | null; pr_state: string | null } | null
-  review: { status: string; verdict: string | null; head_sha: string | null } | null
+  review: { status: string; verdict: string | null; head_sha: string | null; needs_human_decision?: string | null } | null
   livePr: { open: boolean; headSha: string | null; headRef: string | null; headRepoId: number | null; baseRepoId: number | null } | null
   /** Heads a follow-up round (local, or a cloud agent that started) already ran for on this fix. */
   roundHeads: readonly string[]
@@ -114,6 +115,7 @@ export function localFollowupGate(input: LocalFollowupInput): LocalFollowupGate 
         : `The latest AI review did not finish (${review.status}): nothing to follow up.`,
     }
   }
+  if (!ciRepair && scopeIsOnlyObjection(review)) return { ok: false, status: 409, code: 'PERSON_DECIDES', message: PERSON_DECIDES_WHY }
   if (!livePr) return { ok: false, status: 503, code: 'PR_UNREADABLE', message: 'GitHub could not be read for this pull request; try again in a minute.' }
   if (!livePr.open) return { ok: false, status: 409, code: 'PR_NOT_OPEN', message: 'The pull request is already merged or closed.' }
   if (!livePr.headSha || !livePr.headRef) return { ok: false, status: 503, code: 'PR_UNREADABLE', message: "GitHub did not return the pull request's head." }
@@ -145,7 +147,7 @@ export function localFollowupGate(input: LocalFollowupInput): LocalFollowupGate 
 export interface LocalHandoffInput {
   kind: LocalFollowupKind
   attempt: { agent: string | null; pr_url: string | null; merged_at: string | null; pr_state: string | null; commit_sha: string | null }
-  review: { status: string; verdict: string | null; head_sha: string | null; findings: number } | null
+  review: { status: string; verdict: string | null; head_sha: string | null; findings: number; needs_human_decision?: string | null } | null
   roundHeads: readonly string[]
   cloudFollowupsOn: boolean
   /** For ci_repair: CI on the head fails on the code. */
@@ -171,6 +173,7 @@ export function localHandoff(input: LocalHandoffInput): { ok: true; headSha: str
   }
   if (input.kind === 'findings') {
     if (review.verdict !== 'fix_first') return { ok: false, message: `The latest AI review says "${review.verdict ?? 'no verdict'}", not "fix first".` }
+    if (scopeIsOnlyObjection(review)) return { ok: false, message: PERSON_DECIDES_WHY }
     if (review.findings === 0) return { ok: false, message: 'The "fix first" review lists no findings to fix.' }
   } else {
     if (review.verdict !== 'merge') return { ok: false, message: `CI repair follows a "merge" review; this one says "${review.verdict ?? 'no verdict'}".` }

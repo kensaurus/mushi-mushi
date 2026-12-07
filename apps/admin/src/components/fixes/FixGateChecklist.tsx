@@ -90,7 +90,7 @@ export function FixGateChecklist({ fixId }: Props) {
             </p>
           )}
         </div>
-        <Btn
+        <Btn kind="run"
           type="button"
           variant="ghost"
           size="sm"

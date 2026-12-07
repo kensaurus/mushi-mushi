@@ -188,8 +188,7 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
   // Adoption research P1.2 (2026-12-06): after the sample, the screen asked for three tasks at once
   // (report button, GitHub, Cursor) and 0 outside teams ever went live. One next step now; GitHub
   // and Cursor wait for the first real report. ADR 0099: one solid button.
-  const SOLID = 'bg-(image:--gradient-brand)'
-  const solids = () => [...container.querySelectorAll('button, a')].filter((b) => (b.getAttribute('class') ?? '').includes(SOLID)).map((b) => b.textContent?.trim())
+  const solids = () => [...container.querySelectorAll('button, a')].filter((b) => b.getAttribute('data-button-strength') === 'main').map((b) => b.textContent?.trim())
 
   it('asks for one thing at a time: Send test report, then only the report button', async () => {
     serveDiagnosis()

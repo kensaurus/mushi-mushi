@@ -24,7 +24,7 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
         title="No projects yet: AI prompts are idle"
         subtitle="Create a project before authoring prompt candidates."
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
         }
       />
     )
@@ -38,9 +38,9 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Run the judge</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Run the judge</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('dataset')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('dataset')}>
               Run the judge
             </Btn>
           ) : null
@@ -60,9 +60,9 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Open prompts</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Open prompts</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('prompts')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('prompts')}>
               Open prompts
             </Btn>
           ) : null
@@ -79,9 +79,9 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Review & promote</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Review & promote</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('prompts')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('prompts')}>
               Review & promote
             </Btn>
           ) : null
@@ -98,9 +98,9 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Set traffic %</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Set traffic %</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('prompts')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('prompts')}>
               Set traffic %
             </Btn>
           ) : null
@@ -118,9 +118,9 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">Monitor scores</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">Monitor scores</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('prompts')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('prompts')}>
               Monitor scores
             </Btn>
           ) : null
@@ -136,11 +136,11 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             Refresh
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">View overview</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">View overview</Btn>
         ) : null
       }
     />

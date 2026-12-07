@@ -57,6 +57,12 @@ interface FakeDbOptions {
    * prove independent reads overlap (total ≈ the slowest, not the sum).
    */
   readDelayMs?: (table: string) => number
+  /**
+   * Called with a delete's rows just before they go, as a BEFORE DELETE trigger sees them. Suites
+   * use it to check the state a database trigger will read (for example that a team's new owner is
+   * set before its membership row goes); the trigger's own effect is proved on Postgres.
+   */
+  onDelete?: (table: string, rows: Row[]) => void
 }
 
 type Op = 'select' | 'insert' | 'update' | 'upsert' | 'delete'
@@ -400,6 +406,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
       }
       case 'delete': {
         const targets = this.matches()
+        if (targets.length) this.db.options.onDelete?.(this.table, targets.map((t) => ({ ...t })))
         for (const t of targets) rows.splice(rows.indexOf(t), 1)
         return this.returning ? this.finish(targets) : { data: null, error: null }
       }
@@ -441,6 +448,23 @@ export class FakeDb {
     if (error) return { data: null, error }
     if (fn === 'mushi_accessible_project_ids') return this.accessibleProjectIdsFn(args)
     if (fn === 'project_access_role') return this.projectAccessRole(args)
+    // migration 20261212600300 (MB-106): the membership change itself. The keys, apps and audit
+    // rows its trigger moves are proved on Postgres in team-removal-takes-access.runtime.test.ts.
+    // migration 20261212600300: the team's owner while still one of its owners, else its oldest other owner.
+    if (fn === 'team_heir') {
+      const owners = this.table('organization_members').filter((m) => m.organization_id === args.p_org && m.role === 'owner' && m.user_id !== args.p_user)
+      const ownerId = this.table('organizations').find((o) => o.id === args.p_org)?.owner_id
+      if (ownerId && ownerId !== args.p_user && owners.some((m) => m.user_id === ownerId)) return { data: ownerId, error: null }
+      const oldest = [...owners].sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')) || String(a.user_id).localeCompare(String(b.user_id)))[0]
+      return { data: oldest?.user_id ?? null, error: null }
+    }
+    if (fn === 'team_set_member_role' || fn === 'team_remove_member') {
+      const rows = this.table('organization_members')
+      const i = rows.findIndex((m) => m.organization_id === args.p_org && m.user_id === args.p_user)
+      if (i >= 0 && fn === 'team_set_member_role') rows[i]!.role = args.p_role
+      if (i >= 0 && fn === 'team_remove_member') rows.splice(i, 1)
+      return { data: { [fn === 'team_set_member_role' ? 'changed' : 'removed']: i >= 0 }, error: null }
+    }
     if (fn === 'project_access_roles') {
       // migration 20261130120000: project_access_role per id, one row each.
       const rows = []

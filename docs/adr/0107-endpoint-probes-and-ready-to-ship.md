@@ -80,6 +80,11 @@ what blocks a release.
    credits; an API key gets 403 `CONSENT_IN_CONSOLE`. After that, MCP `run_ai_probes`
    (and CI through it) may start runs. A new address or sign-in mode clears the proof
    and the consent; every change is audited.
+   Amended 2026-12-07 (legal review L8): the person enters the company or person that runs
+   the app and confirms they may agree for it (`consent_company`). An agreement without a
+   name no longer counts and is asked again. Platform addresses (sign-in, database and
+   admin paths of the hosting platform, also on a custom domain) are refused when saved
+   and at every run, because the platform has its own administrator.
 6. **Bounded.** At most 30 probes an app an hour (`ai_probe_runs.sent`), one running run
    per app (a unique index), 3 at a time, 15 s each, 256 KB read per reply, through
    `publicFetch` (SSRF checks; a POST never follows a redirect). An endpoint behind

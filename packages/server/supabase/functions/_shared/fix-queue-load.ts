@@ -99,6 +99,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       loaded.reviewVerdicts ??= new Map()
       for (const [k, v] of more.reviewVerdicts) loaded.reviewVerdicts.set(k, v)
     }
+    if (more.scopeNotes) loaded.scopeNotes = new Map([...(loaded.scopeNotes ?? []), ...more.scopeNotes])
     loaded.asks = new Map([...(loaded.asks ?? []), ...(more.asks ?? [])])
   }
 
@@ -148,6 +149,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       truth: loaded.truths.get(rid) ?? null,
       attempts: loaded.attemptsByReport.get(rid) ?? [],
       reviewVerdicts: loaded.reviewVerdicts ?? null,
+      scopeNotes: loaded.scopeNotes ?? null,
       asks: loaded.asks ?? null,
     })
     const row: FixQueueRow = {

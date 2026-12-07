@@ -204,7 +204,7 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
       {error && <ErrorAlert title="Not saved" message={error} />}
       {canManage && (
         <div className="flex items-center gap-2">
-          <Btn onClick={() => void save()} disabled={saving} loading={saving}>
+          <Btn kind="save" onClick={() => void save()} disabled={saving} loading={saving}>
             Save Sentry intake
           </Btn>
           {saved && <span className="text-2xs text-fg-muted">Saved.</span>}

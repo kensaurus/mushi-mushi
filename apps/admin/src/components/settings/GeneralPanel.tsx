@@ -311,12 +311,12 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           status={slackStatus}
           action={
             canTestSlack ? (
-              <Btn size="sm" variant="ghost" loading={testingSlack} onClick={() => void testSlack()}>
+              <Btn kind="send" size="sm" variant="ghost" loading={testingSlack} onClick={() => void testSlack()}>
                 Send test message
               </Btn>
             ) : !(slackInput.botSet || slackCanPost) ? (
               // A direct way to connect it (Screens check 2026-12-05: "Disconnected Slack setup has no direct route").
-              <Btn size="sm" variant="ghost" to="/integrations/config#slack">
+              <Btn kind="open" size="sm" variant="ghost" to="/integrations/config#slack">
                 Connect Slack
               </Btn>
             ) : null
@@ -358,7 +358,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <p className="min-w-0 text-sm text-fg-secondary">
           Advanced: Sentry, the older Slack webhook, your Supabase link, bug sorting, daily limits{entitlements.canCloseAccount ? ', the widget line and account closing' : ' and the widget line'}.
         </p>
-        <Btn
+        <Btn kind="open" glyph="down"
           size="sm"
           variant="ghost"
           aria-expanded={showAdvanced}
@@ -382,7 +382,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
               : { state: 'not_connected' }
           }
           action={
-            <Btn
+            <Btn kind="open" glyph="down"
               size="sm"
               variant="ghost"
               aria-expanded={showLegacyWebhook}
@@ -483,7 +483,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           purpose="Diagnoses can read its schema, advisors, edge functions and logs. Mushi Mushi never writes to it."
           status={supabaseStatus}
           action={
-            <Btn size="sm" variant="ghost" to="/settings?tab=byok#key-supabase">
+            <Btn kind="open" size="sm" variant="ghost" to="/settings?tab=byok#key-supabase">
               {supabaseKeyView.state === 'not_connected' ? 'Add token' : 'Manage token'}
             </Btn>
           }
@@ -517,7 +517,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           title="AI models"
           purpose="Mushi Mushi picks a model for each job. Change one only to trade cost for quality."
           action={
-            <Btn size="sm" variant="ghost" aria-expanded={showModels} onClick={() => setShowModels(!showModels)}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={showModels} onClick={() => setShowModels(!showModels)}>
               {showModels ? 'Hide models' : 'Change models'}
             </Btn>
           }

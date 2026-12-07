@@ -45,7 +45,7 @@ export function ActiveJobCard({ job, onCancel }: ActiveJobProps) {
             <div className="h-full w-1/3 animate-pulse rounded-full bg-brand motion-safe:transition-[transform,opacity]" />
           </div>
         </div>
-        <Btn variant="danger" size="sm" onClick={onCancel} className="shrink-0">
+        <Btn kind="destructive" glyph="stop" variant="danger" size="sm" onClick={onCancel} className="shrink-0">
           Cancel job
         </Btn>
       </div>
@@ -85,7 +85,7 @@ export function LastFailureNote({ jobs, sentence, onRetry, retrying }: FailureNo
           ) : null}
         </div>
         {onRetry && (
-          <Btn size="sm" variant="primary" onClick={onRetry} loading={retrying} className="shrink-0">
+          <Btn kind="run" glyph="refresh" size="sm" variant="primary" onClick={onRetry} loading={retrying} className="shrink-0">
             Retry generation
           </Btn>
         )}

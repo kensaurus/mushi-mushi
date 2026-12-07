@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { App } from './App'
 import { initSentry } from './lib/sentry'
+import { installButtonPress } from './lib/buttonKind'
 import { hydrateDensity } from './lib/useDensity'
 import { hydrateTheme } from './lib/useTheme'
 import { sanitizeTenantUrlParams } from './lib/tenantUrlSanitize'
@@ -14,6 +15,7 @@ import './index.css'
 initSentry()
 hydrateDensity()
 hydrateTheme()
+installButtonPress()
 sanitizeTenantUrlParams()
 // After the sanitiser, so only a valid `?project=` can leave All apps.
 adoptLinkedAppScope(window.location.search)

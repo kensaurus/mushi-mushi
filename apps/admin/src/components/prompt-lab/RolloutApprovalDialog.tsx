@@ -68,7 +68,7 @@ export function RolloutApprovalDialog({
         <div className="rounded-sm border border-edge-subtle bg-surface-overlay px-2 py-1.5 space-y-1">
           <p className="text-2xs font-medium text-fg">Golden-set check</p>
           <p className="text-2xs text-fg-secondary leading-snug" data-testid="prompt-rollout-check-line">{state.line}</p>
-          <Btn type="button" variant="ghost" onClick={onRunCheck} loading={checking} disabled={approving}>
+          <Btn kind="run" type="button" variant="ghost" onClick={onRunCheck} loading={checking} disabled={approving}>
             {state.status === 'none' ? 'Run the check' : 'Run it again'}
           </Btn>
         </div>
@@ -104,10 +104,10 @@ export function RolloutApprovalDialog({
         )}
 
         <div className="flex justify-end gap-1.5 pt-1">
-          <Btn type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+          <Btn kind="quiet" type="button" variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </Btn>
-          <Btn
+          <Btn kind="save"
             type="button"
             data-primary
             loading={approving}

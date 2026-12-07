@@ -195,7 +195,7 @@ export function LaneAgentPicker({ lane, host, testId, busy, save, onChanged }: P
                 data-testid={`${testId}-model`}
               />
             </div>
-            <Btn size="sm" variant="ghost" disabled={!!otherError || other === current} loading={busy === 'model'} onClick={() => void save('model', { model: other || null })} data-testid={`${testId}-model-save`}>
+            <Btn kind="save" size="sm" variant="ghost" disabled={!!otherError || other === current} loading={busy === 'model'} onClick={() => void save('model', { model: other || null })} data-testid={`${testId}-model-save`}>
               Save
             </Btn>
           </div>
@@ -216,7 +216,7 @@ export function LaneAgentPicker({ lane, host, testId, busy, save, onChanged }: P
                 </a>
               )}
               {s.kind === 'sign_in' && view.chosen === 'cursor' && host?.mine && (
-                <Btn size="sm" variant="ghost" onClick={() => setSignIn(true)} data-testid={`${testId}-agent-sign-in`}>
+                <Btn kind="save" size="sm" variant="ghost" onClick={() => setSignIn(true)} data-testid={`${testId}-agent-sign-in`}>
                   Sign in to Cursor on {host.hostname}
                 </Btn>
               )}

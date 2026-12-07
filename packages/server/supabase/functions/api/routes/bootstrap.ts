@@ -171,6 +171,7 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
           key_prefix: keyPrefix,
           label: 'bootstrap-reporter-key',
           scopes: ['report:write'],
+          created_by: ownerId,
           is_active: true,
         })
         if (error) {

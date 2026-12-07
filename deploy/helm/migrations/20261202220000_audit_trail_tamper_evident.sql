@@ -27,6 +27,9 @@
 -- triggers and rebuild a chain. Export the chain head (every NDJSON export
 -- ends with it) into a system Mushi does not control to detect that too.
 
+-- Explicit transaction: Supabase CLI 3.x adds none, and this file needs one (LOCK TABLE).
+begin;
+
 set lock_timeout = '10s';
 
 lock table public.audit_logs in share row exclusive mode;
@@ -748,3 +751,5 @@ comment on table public.audit_logs is
   'ADR 0090: append-only, per-project hash chain (chain_seq, prev_hash, row_hash; audit_log_verify). Kept for the life of the account, after project deletion too; only audit_log_prune removes rows.';
 comment on table public.mcp_tool_invocations is
   'ADR 0090: append-only MCP tool call log; kept organizations.mcp_log_retention_days (default 400); only prune_mcp_tool_invocations removes rows.';
+
+commit;

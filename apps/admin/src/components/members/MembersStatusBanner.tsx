@@ -23,7 +23,7 @@ export function MembersStatusBanner({ stats, teamsEnabled, onInvitesTab }: Props
         title="Teams need Studio or Enterprise"
         subtitle={`You can preview the roster on ${stats.planDisplayName ?? stats.planId ?? 'Free'}, but inviting teammates needs the teams entitlement.`}
         action={
-          <Btn to="/billing" size="sm" variant="ghost">View plans</Btn>
+          <Btn kind="open" to="/billing" size="sm" variant="ghost">View plans</Btn>
         }
       />
     )
@@ -36,7 +36,7 @@ export function MembersStatusBanner({ stats, teamsEnabled, onInvitesTab }: Props
         title="Seat cap reached"
         subtitle={`${stats.seatsUsed} of ${stats.seatLimit} seats used for ${orgLabel} (${stats.memberCount} members · ${stats.pendingInvites} pending). Upgrade or remove a member before inviting more.`}
         action={
-          <Btn to="/billing" size="sm" variant="ghost">Upgrade</Btn>
+          <Btn kind="open" to="/billing" size="sm" variant="ghost">Upgrade</Btn>
         }
       />
     )
@@ -50,7 +50,7 @@ export function MembersStatusBanner({ stats, teamsEnabled, onInvitesTab }: Props
         subtitle="Resend or copy the invite link before it lapses — expired invites stop working and need a fresh send."
         action={
           onInvitesTab ? (
-            <Btn size="sm" variant="ghost" onClick={onInvitesTab}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={onInvitesTab}>
               Open invites
             </Btn>
           ) : null
@@ -67,7 +67,7 @@ export function MembersStatusBanner({ stats, teamsEnabled, onInvitesTab }: Props
         subtitle="Pending teammates haven't accepted yet — resend email or copy the invite link if deliverability is flaky."
         action={
           onInvitesTab ? (
-            <Btn size="sm" variant="ghost" onClick={onInvitesTab}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={onInvitesTab}>
               Manage invites
             </Btn>
           ) : null
@@ -103,7 +103,7 @@ export function MembersStatusBanner({ stats, teamsEnabled, onInvitesTab }: Props
       subtitle={`${stats.memberCount} member${stats.memberCount === 1 ? '' : 's'}${stats.pendingInvites > 0 ? ` · ${stats.pendingInvites} pending invite${stats.pendingInvites === 1 ? '' : 's'}` : ''}${stats.seatLimit !== null ? ` · ${stats.seatsUsed}/${stats.seatLimit} seats` : ''}${stats.activeLast7d > 0 ? ` · ${stats.activeLast7d} active this week` : ''}`}
       action={
         onInvitesTab && stats.canManage ? (
-          <Btn size="sm" variant="ghost" onClick={onInvitesTab}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={onInvitesTab}>
             Invite teammate
           </Btn>
         ) : null

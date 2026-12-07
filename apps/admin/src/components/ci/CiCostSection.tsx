@@ -154,7 +154,7 @@ function Machines({ data, live }: { data: CiCompare; live: readonly MachineNow[]
         )}
       </ul>
       {(hidden > 0 || all) && (
-        <Btn size="sm" variant="ghost" onClick={() => setAll((v) => !v)} aria-expanded={all} data-testid="ci-cost-machines-more">
+        <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setAll((v) => !v)} aria-expanded={all} data-testid="ci-cost-machines-more">
           {all ? 'Show the busiest only' : `Show all ${busiest.length} machines`}
         </Btn>
       )}

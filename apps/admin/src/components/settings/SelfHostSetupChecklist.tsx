@@ -82,7 +82,7 @@ export function SelfHostSetupChecklist() {
           <span className="tabular-nums">
             {progress.done}/{progress.total}
           </span>
-          <Btn size="sm" variant="ghost" onClick={() => doctor.reload()}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => doctor.reload()}>
             Re-check
           </Btn>
         </span>
@@ -113,7 +113,7 @@ function ChecklistRow({ item }: { item: ChecklistItem }) {
         {item.hint ? <p className="mt-0.5 text-2xs text-fg-muted break-words">→ {item.hint}</p> : null}
       </div>
       {item.action?.kind === 'link' ? (
-        <Btn to={item.action.to} size="sm" variant="ghost" className="shrink-0">
+        <Btn kind="open" to={item.action.to} size="sm" variant="ghost" className="shrink-0">
           {item.action.label}
         </Btn>
       ) : null}

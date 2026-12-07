@@ -101,7 +101,7 @@ function AskDialog(props: DialogProps) {
   if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} options={options.data ?? null} onBack={startOver ? () => setStartOver(false) : undefined} />
   if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (
-    <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
+    <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
       {options.error ? (
         <p className="mt-3 text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi could not check this pull request. It is still open.</p>
       ) : (
@@ -148,6 +148,7 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
       title="Ask for changes"
       body={`An agent adds your changes to ${pr}, on the same branch. The pull request stays open. Mushi does not quote you on GitHub.`}
       confirmLabel="Send the changes"
+      confirmKind="fix"
       loading={busy}
       confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX || !who || !pays.ready}
       onCancel={onClose}
@@ -225,6 +226,7 @@ function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBac
       title={chosen ? 'Start over' : 'Ask for changes'}
       body={`This closes ${pr} and starts again from the base branch. Write what to change: the new fix covers the same findings, with your words. The comment Mushi leaves on GitHub does not quote you.`}
       confirmLabel="Close it and redo the fix"
+      confirmKind="fix"
       tone={chosen ? 'danger' : 'default'}
       loading={busy}
       confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX || !pays.ready}

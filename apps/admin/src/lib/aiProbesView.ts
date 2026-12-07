@@ -74,6 +74,8 @@ interface ProbeTargetView {
   lastCheckedAt: string | null
   lastCheckError: string | null
   consentAt: string | null
+  /** Who the person agreed for. */
+  consentCompany?: string | null
   challenge: { recordName: string; recordValue: string; fileUrl: string; fileBody: string }
   /** Extra header names (values are never sent to the console). */
   headerNames?: string[]

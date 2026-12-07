@@ -1,3 +1,4 @@
+import { cursorModelLabel } from './cursorModelLabel'
 import { humanizeApiError, type HumanizedApiError } from './humanizeApiError'
 
 /**
@@ -48,9 +49,21 @@ export function featureRequestDispatchBlock(report: {
   return 'Feature request: set its Category in triage to start a fix.'
 }
 
-export function dispatchConfirmBody(input: { repoUrl: string | null | undefined; baseBranch: string | null | undefined }): string {
+export function dispatchConfirmBody(input: {
+  repoUrl: string | null | undefined
+  baseBranch: string | null | undefined
+  /** The fix runs on Cursor: Cursor credit pays, not the LLM budget (user-walk 2026-12-07). */
+  cursor?: { model: string | null | undefined } | null
+}): string {
   const repo = input.repoUrl ? shortRepoName(input.repoUrl) : 'the connected repo'
   const base = input.baseBranch ? `the ${input.baseBranch} branch` : 'its default branch'
+  if (input.cursor) {
+    const model = cursorModelLabel(input.cursor.model)
+    return (
+      `Cursor reads the code, drafts a change with the credit of the account below, and opens a draft PR on ${repo} against ${base}. ` +
+      `Nothing merges until you review it.${model ? ` It runs ${model}.` : ''}`
+    )
+  }
   return (
     `The fix agent reads the code, drafts a change with your LLM budget, and opens a draft PR on ${repo} ` +
     `against ${base}. Nothing merges until you review it.`

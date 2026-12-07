@@ -14,7 +14,7 @@ import { apiFetch } from '../../lib/supabase';
 import { Input, SecretInput, Btn, ErrorAlert, ResultChip, SegmentedControl, Tooltip, InfoHint } from '../ui';
 import { ConfigHelp } from '../ConfigHelp';
 import { BrandIcon } from '../ui/BrandIcon';
-import { IconPlay, IconTrash } from '../icons';
+import { IconTrash } from '../icons';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { isByokLocked, useEntitlements } from '../../lib/useEntitlements';
@@ -713,10 +713,10 @@ export function ByokPanel() {
                 value={expiryEdit.value}
                 onChange={(e) => setExpiryEdit({ id: poolKey.id, value: e.target.value })}
               />
-              <Btn type="submit" size="sm" loading={expirySaving}>
+              <Btn kind="save" type="submit" size="sm" loading={expirySaving}>
                 Save date
               </Btn>
-              <Btn type="button" size="sm" variant="ghost" onClick={() => setExpiryEdit(null)}>
+              <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={() => setExpiryEdit(null)}>
                 Cancel
               </Btn>
             </form>
@@ -733,14 +733,14 @@ export function ByokPanel() {
           {/* Lead 2026-12-05: an owner or admin removes another owner's key once it stops working,
               on the organization's AI keys page (Mushi tests it there first). */}
           {readOnly && keyScope === 'universal' && !poolKey?.movableByMe && sharing?.canManage && sharing.organizationId && (
-            <Btn size="sm" variant="link" to={orgAiKeysPath(sharing.organizationId)} data-testid="byok-org-keys-link">
+            <Btn kind="open" size="sm" variant="link" to={orgAiKeysPath(sharing.organizationId)} data-testid="byok-org-keys-link">
               It no longer works? Remove it in {sharing.organizationName}&apos;s AI keys
             </Btn>
           )}
           {/* "Move to this workspace" (owner, 2026-12-01): a user-level key becomes this organization's. */}
           {poolKey && keyScope === 'universal' && poolKey.movableByMe && sharing?.canManage && (
             <div>
-              <Btn
+              <Btn kind="save"
                 size="sm"
                 variant={readOnly ? 'primary' : 'ghost'}
                 type="button"
@@ -776,16 +776,16 @@ export function ByokPanel() {
         {!readOnly && (
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {view.action === 'remove' ? (
-            <Btn size="sm" variant="primary" type="button" onClick={() => setRemoveTarget(k)}>
+            <Btn kind="destructive" size="sm" variant="ghost" type="button" onClick={() => setRemoveTarget(k)}>
               {legacy ? 'Remove old key' : 'Remove key'}
             </Btn>
           ) : view.action === 'replace' ? (
-            <Btn size="sm" variant="primary" type="button" onClick={() => openAddForm(k.provider_slug)}>
+            <Btn kind="save" glyph="key" size="sm" variant="ghost" type="button" onClick={() => openAddForm(k.provider_slug)}>
               Replace key
             </Btn>
           ) : null}
           <Tooltip content="Check this key with the provider now">
-            <Btn
+            <Btn kind="run"
               size="sm"
               variant="ghost"
               type="button"
@@ -793,16 +793,15 @@ export function ByokPanel() {
               loading={testPending === k.id}
               onClick={() => void testKey(k)}
             >
-              {testPending === k.id ? null : <IconPlay />}
               Test
             </Btn>
           </Tooltip>
           {/* A key that can't be turned on yet shows no disabled "Test first"
               button (a disabled button gave no reason): Test sits beside it. */}
           {poolKey && (poolKey.status === 'active' || canEnable) && (
-            <Btn
+            <Btn kind={poolKey.status === 'active' ? 'destructive' : 'save'} glyph={poolKey.status === 'active' ? 'stop' : undefined}
               size="sm"
-              variant="ghost"
+              variant="link"
               type="button"
               loading={togglePending === poolKey.id}
               onClick={() =>
@@ -815,9 +814,9 @@ export function ByokPanel() {
             </Btn>
           )}
           {poolKey && !editingExpiry && (
-            <Btn
+            <Btn kind="save" glyph="edit"
               size="sm"
-              variant="ghost"
+              variant="link"
               type="button"
               onClick={() =>
                 setExpiryEdit({ id: poolKey.id, value: poolKey.expires_at?.slice(0, 10) ?? '' })
@@ -828,7 +827,7 @@ export function ByokPanel() {
           )}
           {view.action !== 'remove' && (
             <Tooltip content="Remove this key">
-              <Btn
+              <Btn kind="destructive" glyph="none"
                 size="sm"
                 variant="ghost"
                 type="button"
@@ -924,9 +923,10 @@ export function ByokPanel() {
                   >
                     Get a key ↗
                   </a>
-                  <Btn
+                  <Btn kind={isOpen ? 'quiet' : 'save'} glyph={isOpen ? undefined : 'key'}
                     size="sm"
-                    variant={keyCount === 0 || view.state === 'attention' || view.action === 'add_backup' ? 'primary' : 'ghost'}
+                    // A list is one area (ADR 0130): its rows are tinted, never filled.
+                    variant="ghost"
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => openAddForm(provider)}
@@ -1048,7 +1048,7 @@ export function ByokPanel() {
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-2">
-                    <Btn type="submit" size="sm" loading={adding}>
+                    <Btn kind="save" type="submit" size="sm" loading={adding}>
                       Save &amp; validate
                     </Btn>
                     {formError && <ResultChip tone="error">{formError}</ResultChip>}
@@ -1067,7 +1067,7 @@ export function ByokPanel() {
       <AiPrivacySection />
 
       {moveTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={
             moveTarget.scope === 'universal'
               ? 'Use this key in all your apps?'
@@ -1103,7 +1103,7 @@ export function ByokPanel() {
       )}
 
       {disableTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Turn off this ${PROVIDER_META[disableTarget.provider_slug]?.name ?? disableTarget.provider_slug} key?`}
           body={`${isUniversalKey(disableTarget) ? 'This key is used by all your apps: every one stops using it. ' : isSharedKey(disableTarget) ? 'This key is shared: every app in your organization stops using it. ' : ''}Mushi Mushi stops using the key ending in ${disableTarget.key_hint ?? '****'} and switches to your next key for this service, or Mushi Mushi's own key where there is one. To turn it back on later, press Test and then Turn on.`}
           confirmLabel="Turn off key"
@@ -1121,7 +1121,7 @@ export function ByokPanel() {
       )}
 
       {removeTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove this ${PROVIDER_META[removeTarget.provider_slug]?.name ?? removeTarget.provider_slug} key?`}
           body={`${!isLegacyKey(removeTarget) && isUniversalKey(removeTarget as PoolKey) ? 'This key is used by all your apps: every one loses it. ' : !isLegacyKey(removeTarget) && isSharedKey(removeTarget as PoolKey) ? 'This key is shared: every app in your organization loses it. ' : ''}The ${isLegacyKey(removeTarget) ? 'old key' : 'key'} ending in ${removeTarget.key_hint ?? '****'} is deleted for good. Mushi Mushi then uses your other keys for this service, or Mushi Mushi's own key where there is one.`}
           confirmLabel="Remove key"

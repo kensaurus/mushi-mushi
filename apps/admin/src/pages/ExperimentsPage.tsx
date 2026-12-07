@@ -390,7 +390,7 @@ function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpe
       <EmptyState
         title="No experiments"
         description="Create an A/B experiment to compare two versions of a screen with your users."
-        action={<Btn size="sm" variant="primary" onClick={onCreate}>Create experiment</Btn>}
+        action={<Btn kind="save" glyph="plus" size="sm" variant="primary" onClick={onCreate}>Create experiment</Btn>}
       />
     )
   }
@@ -398,7 +398,7 @@ function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpe
   return (
     <div className="space-y-2">
     <div className="flex justify-end">
-      <Btn size="sm" variant="primary" onClick={onCreate}>+ New experiment</Btn>
+      <Btn kind="save" glyph="edit" size="sm" variant="primary" onClick={onCreate}>+ New experiment</Btn>
     </div>
     <Card className="min-w-0 overflow-hidden">
       {/* Six columns overflow a 390px card and clip Launch down to "L", plus
@@ -446,11 +446,11 @@ function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpe
                 <div className="flex w-full gap-1 justify-end sm:w-auto">
                   {e.status === 'draft' && (e.experiment_variants?.length ?? 0) >= 2 && (
                     // A row action, not the page's main action: one primary per view (Carbon), green for "start".
-                    <Btn size="sm" variant="success" className="shrink-0 whitespace-nowrap" onClick={() => onLaunch(e.id)}>Launch</Btn>
+                    <Btn kind="send" size="sm" variant="success" className="shrink-0 whitespace-nowrap" onClick={() => onLaunch(e.id)}>Launch</Btn>
                   )}
                   {e.status === 'running' && (
                     <Tooltip content="Stop experiment">
-                      <Btn
+                      <Btn kind="destructive" glyph="none"
                         size="sm"
                         variant="ghost"
                         className="shrink-0 px-2"
@@ -462,7 +462,7 @@ function ExperimentsTab({ experiments, loading, error, errorCode, onRetry, onOpe
                     </Tooltip>
                   )}
                   <Tooltip content="View experiment">
-                    <Btn
+                    <Btn kind="open" glyph="none"
                       size="sm"
                       variant="ghost"
                       className="shrink-0 px-2"
@@ -607,18 +607,18 @@ function NewExperimentForm({ projectId, onCreated, onCancel, firstStep = false }
               onChange={(e) => setVariants((vs) => vs.map((x, j) => j === i ? { ...x, traffic_weight: e.target.value } : x))}
             />
             {i >= 2 && (
-              <Btn size="sm" variant="ghost" onClick={() => setVariants((vs) => vs.filter((_, j) => j !== i))}>✕</Btn>
+              <Btn kind="destructive" glyph="none" size="sm" variant="ghost" onClick={() => setVariants((vs) => vs.filter((_, j) => j !== i))}>✕</Btn>
             )}
           </div>
         ))}
-        <Btn size="sm" variant="ghost" onClick={() => setVariants((vs) => [...vs, { name: '', description: '', traffic_weight: '0.33' }])}>
+        <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={() => setVariants((vs) => [...vs, { name: '', description: '', traffic_weight: '0.33' }])}>
           + Add variant
         </Btn>
       </div>
 
       <div className="flex gap-2">
-        <Btn variant="primary" onClick={submit} loading={loading} disabled={!projectId}>Create experiment</Btn>
-        {onCancel && <Btn variant="ghost" onClick={onCancel} disabled={loading}>Back to experiments</Btn>}
+        <Btn kind="save" glyph="plus" variant="primary" onClick={submit} loading={loading} disabled={!projectId}>Create experiment</Btn>
+        {onCancel && <Btn kind="quiet" variant="ghost" onClick={onCancel} disabled={loading}>Back to experiments</Btn>}
       </div>
     </Card>
   )
@@ -719,14 +719,14 @@ function ExperimentDrawer({ experiment, open, onClose, onLaunch, onStop, onRefre
           )}
           <div className="ml-auto flex gap-2">
             {experiment.status === 'draft' && variants.length >= 2 && (
-              <Btn size="sm" variant="primary" loading={transition === 'launch'} disabled={transition != null} onClick={() => void runTransition('launch')}>Launch</Btn>
+              <Btn kind="send" size="sm" variant="primary" loading={transition === 'launch'} disabled={transition != null} onClick={() => void runTransition('launch')}>Launch</Btn>
             )}
             {experiment.status === 'running' && (
-              <Btn size="sm" variant="ghost" loading={transition === 'stop'} disabled={transition != null} onClick={() => void runTransition('stop')}>Stop</Btn>
+              <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" loading={transition === 'stop'} disabled={transition != null} onClick={() => void runTransition('stop')}>Stop</Btn>
             )}
-            <Btn size="sm" variant="ghost" onClick={analyze} loading={analyzing}>Analyze</Btn>
+            <Btn kind="run" size="sm" variant="ghost" onClick={analyze} loading={analyzing}>Analyze</Btn>
             {experiment.status === 'draft' && (
-              <Btn size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>Delete draft</Btn>
+              <Btn kind="destructive" size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>Delete draft</Btn>
             )}
           </div>
         </div>
@@ -755,7 +755,7 @@ function ExperimentDrawer({ experiment, open, onClose, onLaunch, onStop, onRefre
                 value={variantDraft.weight}
                 onChange={(e) => setVariantDraft((d) => ({ ...d, weight: e.target.value }))}
               />
-              <Btn size="sm" variant="ghost" onClick={addVariant} loading={addingVariant}>Add variant</Btn>
+              <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={addVariant} loading={addingVariant}>Add variant</Btn>
             </div>
           </ContainedBlock>
         )}
@@ -830,7 +830,7 @@ function ExperimentDrawer({ experiment, open, onClose, onLaunch, onStop, onRefre
         )}
 
         {confirmDelete && (
-          <ConfirmDialog
+          <ConfirmDialog confirmKind="destructive"
             title={`Delete the draft "${experiment.name}"?`}
             body="The draft and its variants are removed. It never ran, so no assignments or results are lost."
             confirmLabel="Delete draft"

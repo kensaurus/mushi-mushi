@@ -212,6 +212,8 @@ export interface FollowupDeps {
   getRun?: (apiKey: string, agentId: string, runId: string) => Promise<CursorRun>
   resolveGithubToken?: (db: SupabaseClient, attempt: AttemptRow) => Promise<string | null>
   fetchPr?: (token: string, ref: GithubRepoRef, n: number) => Promise<PullRequestDetails | null>
+  /** Commits on `head` that `base` does not have; null when GitHub cannot say. */
+  countCommits?: (token: string, ref: GithubRepoRef, base: string, head: string) => Promise<number | null>
   /** A comment on the PR; true when GitHub took it. */
   commentPr?: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>
   /** The PR's changed files: a finding about any other file is not sent. */
@@ -325,6 +327,7 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     getRun: deps.getRun ?? ((apiKey, agentId, runId) => getCursorRun({ apiKey }, agentId, runId)),
     resolveGithubToken: deps.resolveGithubToken ?? defaultGithubToken,
     fetchPr: deps.fetchPr ?? fetchPullRequestDetails,
+    countCommits: deps.countCommits ?? (async (token, ref, base, head) => (await (await import('../_shared/fix-verify-github.ts')).compareCommits(token, ref, base, head))?.totalCommits ?? null),
     commentPr: deps.commentPr ?? (async (token, ref, n, body) => (await import('../_shared/fix-close.ts')).commentOnPull(token, ref, n, body)),
     fetchFiles: deps.fetchFiles ?? fetchPullRequestFiles,
     cancelRun: deps.cancelRun ?? ((apiKey, agentId, runId) => cancelCursorRun({ apiKey }, agentId, runId)),
@@ -531,12 +534,12 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     finish(expireIfStale(row, { action: 'wait', reason, detail }, now) as Exclude<DispatchGate, { action: 'dispatch' }>, extra)
 
   const [{ data: reviewData }, attempt, { data: priorData }, ctx] = await Promise.all([
-    db.from('fix_reviews').select('id, status, verdict, head_sha, findings').eq('id', row.fix_review_id).maybeSingle(),
+    db.from('fix_reviews').select('id, status, verdict, head_sha, findings, needs_human_decision').eq('id', row.fix_review_id).maybeSingle(),
     readAttempt(db, row.fix_attempt_id),
     db.from('fix_review_followups').select(PRIOR_COLUMNS).eq('fix_attempt_id', row.fix_attempt_id),
     projectContext(db, row.project_id),
   ])
-  const review = reviewData as { id: string; status: string; verdict: string | null; head_sha: string | null; findings: unknown } | null
+  const review = reviewData as { id: string; status: string; verdict: string | null; head_sha: string | null; findings: unknown; needs_human_decision: string | null } | null
   // A failed read is not "no organization": wait rather than skip for good.
   if (ctx.error) return wait('budget_unavailable', `app read failed: ${ctx.error}`)
   if (!ctx.organizationId) return finish({ action: 'skip', reason: 'attempt_missing' })
@@ -1084,7 +1087,7 @@ export async function discover(db: SupabaseClient, now: Date): Promise<number> {
       for (const verdict of ['fix_first', 'merge'] as const) {
         const { data, error } = await db
           .from('fix_reviews')
-          .select('id, fix_attempt_id, project_id, report_id, status, verdict, head_sha')
+          .select('id, fix_attempt_id, project_id, report_id, status, verdict, head_sha, needs_human_decision')
           .in('project_id', ids.slice(i, i + 100))
           .eq('status', 'completed')
           .eq('verdict', verdict)

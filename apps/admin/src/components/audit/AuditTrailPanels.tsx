@@ -98,7 +98,7 @@ export function AuditExportButton() {
     }
   }
   return (
-    <Btn variant="ghost" size="sm" onClick={download} disabled={busy} data-testid="audit-export-ndjson">
+    <Btn kind="bring" glyph="download" variant="ghost" size="sm" onClick={download} disabled={busy} data-testid="audit-export-ndjson">
       {busy ? 'Downloading…' : 'Download full log'}
     </Btn>
   )
@@ -203,13 +203,13 @@ export function AuditMcpCalls({ scope }: { scope: 'project' | 'mine' }) {
       )}
       {pages > 1 ? (
         <div className="flex items-center gap-2">
-          <Btn variant="ghost" size="sm" onClick={() => setPage((p) => Math.max(p - 1, 0))} disabled={page === 0}>
+          <Btn kind="open" glyph="none" variant="ghost" size="sm" onClick={() => setPage((p) => Math.max(p - 1, 0))} disabled={page === 0}>
             ← Newer
           </Btn>
           <span className="text-xs text-fg-muted tabular-nums">
             Page {page + 1} of {pages}
           </span>
-          <Btn variant="ghost" size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages - 1))} disabled={page >= pages - 1}>
+          <Btn kind="open" glyph="none" variant="ghost" size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages - 1))} disabled={page >= pages - 1}>
             Older →
           </Btn>
         </div>
@@ -291,13 +291,13 @@ function AuditOwnActions() {
       )}
       {pages > 1 ? (
         <div className="flex items-center gap-2">
-          <Btn variant="ghost" size="sm" onClick={() => setPage((p) => Math.max(p - 1, 0))} disabled={page === 0}>
+          <Btn kind="open" glyph="none" variant="ghost" size="sm" onClick={() => setPage((p) => Math.max(p - 1, 0))} disabled={page === 0}>
             ← Newer
           </Btn>
           <span className="text-xs text-fg-muted tabular-nums">
             Page {page + 1} of {pages}
           </span>
-          <Btn variant="ghost" size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages - 1))} disabled={page >= pages - 1}>
+          <Btn kind="open" glyph="none" variant="ghost" size="sm" onClick={() => setPage((p) => Math.min(p + 1, pages - 1))} disabled={page >= pages - 1}>
             Older →
           </Btn>
         </div>

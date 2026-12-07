@@ -30,7 +30,7 @@ export function IntelligenceReportCard({ report, onDownload }: Props) {
             Generated <RelativeTime value={report.created_at} />
           </span>
         </div>
-        <Btn size="sm" variant="ghost" onClick={onDownload}>
+        <Btn kind="bring" glyph="download" size="sm" variant="ghost" onClick={onDownload}>
           Open / Print PDF
         </Btn>
       </div>

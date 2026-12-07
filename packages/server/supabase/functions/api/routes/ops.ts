@@ -794,7 +794,7 @@ async function mintOpsKey(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
     actorType: 'user',
   })
   if (refused) return refused
-  const mint = await deps.mintKey(db, { projectId, label, scopes: OPS_KEY_SCOPES, prepared })
+  const mint = await deps.mintKey(db, { projectId, label, scopes: OPS_KEY_SCOPES, prepared, createdBy: userId })
   if (!mint.ok) {
     olog.error('ops key mint failed', { projectId, err: mint.error.message })
     return jsonError(c, 'DB_ERROR', 'The ops key could not be created.', 500)

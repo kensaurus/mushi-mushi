@@ -152,7 +152,7 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
       title="Known holes in your dependencies"
       action={
         data?.available !== false ? (
-          <Btn size="sm" variant="ghost" onClick={scan} loading={busy === 'scan'} disabled={busy != null} title="Check the lockfiles and runtime pins against OSV.dev now">
+          <Btn kind="run" size="sm" variant="ghost" onClick={scan} loading={busy === 'scan'} disabled={busy != null} title="Check the lockfiles and runtime pins against OSV.dev now">
             Check now
           </Btn>
         ) : undefined
@@ -302,10 +302,10 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
         </ul>
       </details>
       <div className="flex flex-wrap items-center gap-2">
-        {g.reportId && <Btn to={`/reports/${g.reportId}`} size="sm" variant="ghost">Open the report</Btn>}
-        {g.target && <Btn size="sm" variant="ghost" onClick={copy}>{copied ? 'Copied' : 'Copy fix prompt'}</Btn>}
-        {onDismiss && <Btn size="sm" variant="ghost" onClick={onDismiss} loading={busy} disabled={busy} title="Hide it here and stop filing it. It stays on the list of dismissed holes.">Dismiss</Btn>}
-        {onReopen && <Btn size="sm" variant="ghost" onClick={onReopen} loading={busy} disabled={busy}>Undo dismiss</Btn>}
+        {g.reportId && <Btn kind="open" to={`/reports/${g.reportId}`} size="sm" variant="ghost">Open the report</Btn>}
+        {g.target && <Btn kind="bring" glyph="copy" size="sm" variant="ghost" onClick={copy}>{copied ? 'Copied' : 'Copy fix prompt'}</Btn>}
+        {onDismiss && <Btn kind="quiet" size="sm" variant="ghost" onClick={onDismiss} loading={busy} disabled={busy} title="Hide it here and stop filing it. It stays on the list of dismissed holes.">Dismiss</Btn>}
+        {onReopen && <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={onReopen} loading={busy} disabled={busy}>Undo dismiss</Btn>}
         {g.dismissedReason && <span className="text-2xs text-fg-faint">Dismissed: {g.dismissedReason}</span>}
       </div>
       {g.status === 'open' && !g.reportId && g.target && !g.dev && (

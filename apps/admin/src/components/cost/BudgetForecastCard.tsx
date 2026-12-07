@@ -193,11 +193,11 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
                   onKeyDown={(e) => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') setEditing(false) }}
                   autoFocus
                 />
-                <Btn size="sm" variant="primary" onClick={handleSave} loading={saving}>Save</Btn>
-                <Btn size="sm" variant="cancel" onClick={() => { setEditing(false); setInputError(null) }}>Cancel</Btn>
+                <Btn kind="save" size="sm" variant="primary" onClick={handleSave} loading={saving}>Save</Btn>
+                <Btn kind="quiet" size="sm" variant="cancel" onClick={() => { setEditing(false); setInputError(null) }}>Cancel</Btn>
               </>
             ) : (
-              <Btn size="sm" variant="ghost" onClick={() => { setEditing(true); setTimeout(() => inputRef.current?.focus(), 50) }}>
+              <Btn kind="save" size="sm" variant="ghost" onClick={() => { setEditing(true); setTimeout(() => inputRef.current?.focus(), 50) }}>
                 {budget !== null ? `Budget: ${fmtSpend(budget)} / mo` : 'Set budget'}
               </Btn>
             )}
@@ -214,7 +214,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
       )}
 
       {confirmClear && budget !== null && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Remove the monthly budget?"
           body={`Mushi Mushi stops AI calls when this month's spend reaches the budget. Without one (now ${fmtSpend(budget)} / month), AI spend is not capped until you set a budget again.`}
           confirmLabel="Remove budget"

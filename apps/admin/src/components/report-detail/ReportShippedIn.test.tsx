@@ -62,9 +62,9 @@ function att(over: Partial<ReportFixAttempt> = {}): ReportFixAttempt {
   }
 }
 
-function render(attempts: ReportFixAttempt[], onLinked = vi.fn()) {
+function render(attempts: ReportFixAttempt[], onLinked = vi.fn(), extra: { reportId?: string; foldMerged?: number | null } = {}) {
   act(() => {
-    root.render(createElement(ToastProvider, null, createElement(ReportShippedIn, { attempts, onLinked })))
+    root.render(createElement(ToastProvider, null, createElement(ReportShippedIn, { attempts, onLinked, ...extra })))
   })
   return onLinked
 }
@@ -105,6 +105,27 @@ describe('ReportShippedIn (F1)', () => {
     expect(onLinked).not.toHaveBeenCalled()
   })
 
+  // R11 (2026-12-07): the batch merged without this fix's lines. The person answers here, once:
+  // "It shipped" (the form) or "It didn't ship" (the bug leaves Fixing, so it is never asked again).
+  it("a merged batch without the fix offers both answers; It didn't ship moves the bug out of Fixing", async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: {} })
+    const onLinked = render([att()], vi.fn(), { reportId: 'r1', foldMerged: 1698 })
+    const box = host.querySelector('[data-testid="report-fold-merged"]') as HTMLElement
+    expect(box.textContent).toContain("Did #1698 ship this fix? If it did, give its number below. If it didn't, the bug goes back to Diagnosed.")
+    expect(host.querySelector('[data-testid="report-shipped-in"]')).not.toBeNull()
+    const no = host.querySelector('[data-testid="report-fold-not-shipped"]') as HTMLButtonElement
+    expect(no.textContent).toBe("It didn't ship")
+    act(() => no.click())
+    await flush()
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', { method: 'PATCH', body: JSON.stringify({ status: 'classified' }) })
+    expect(onLinked).toHaveBeenCalledTimes(1)
+  })
+
+  it('no question without a merged batch', () => {
+    render([att()], vi.fn(), { reportId: 'r1', foldMerged: null })
+    expect(host.querySelector('[data-testid="report-fold-merged"]')).toBeNull()
+  })
+
   it('once linked the page says "Shipped in PR #N" with the link', () => {
     render([att({ pr_state: 'merged', merged_at: '2026-12-03T05:40:09Z', merged_via_pr_number: 1339, merged_via_pr_url: 'https://github.com/o/r/pull/1339' })])
     const link = host.querySelector('[data-testid="report-shipped-in-pr"]') as HTMLAnchorElement
@@ -134,5 +155,5 @@ describe('ReportShippedIn (F1)', () => {
 
 it('the bug page renders it for every report, not only an open PR', () => {
   const page = readFileSync(resolve(__dirname, '../../pages/ReportDetailPage.tsx'), 'utf8')
-  expect(page).toMatch(/<ReportShippedIn attempts=\{report\.fix_attempts\} onLinked=\{onReload\} \/>/)
+  expect(page).toMatch(/<ReportShippedIn attempts=\{report\.fix_attempts\} onLinked=\{onReload\} reportId=\{report\.id\} foldMerged=\{foldMergedOf\(report\)\} \/>/)
 })

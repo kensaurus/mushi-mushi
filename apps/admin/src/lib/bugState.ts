@@ -20,7 +20,7 @@ type BugStateName =
   | 'live'
   | 'closed'
 
-type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'promote' | 'none'
+type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'promote' | 'link_shipped' | 'none'
 
 interface BugAction {
   kind: BugActionKind

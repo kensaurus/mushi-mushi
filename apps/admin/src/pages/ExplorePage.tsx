@@ -1237,18 +1237,18 @@ export function ExplorePage() {
           </Card>
           <div className="flex flex-wrap gap-2">
             {stats.lastIndexError && (
-              <Btn size="sm" onClick={() => void retryIndexing()} loading={retryingIndex}>
+              <Btn kind="run" glyph="refresh" size="sm" onClick={() => void retryIndexing()} loading={retryingIndex}>
                 Retry indexing now
               </Btn>
             )}
-            <Btn to="/settings" size="sm" variant={stats.lastIndexError ? 'ghost' : undefined}>
+            <Btn kind="open" to="/settings" size="sm" variant={stats.lastIndexError ? 'ghost' : undefined}>
               Open indexing settings
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating}>
               Re-fetch stats
             </Btn>
             {stats.indexedFiles > 0 && (
-              <Btn size="sm" variant="ghost" onClick={() => setActiveTab('graph')}>
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => setActiveTab('graph')}>
                 Open Graph
               </Btn>
             )}

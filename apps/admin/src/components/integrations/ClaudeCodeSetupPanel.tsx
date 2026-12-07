@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { Btn, DisclosurePanel, ErrorAlert } from '../ui'
-import { IconCopy, IconExternalLink } from '../icons'
+import { IconExternalLink } from '../icons'
 
 interface SetupPayload {
   workflowYaml: string
@@ -95,13 +95,12 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-2xs font-mono text-fg-secondary">{data.workflowPath}</span>
-              <Btn
+              <Btn kind="bring" glyph="copy"
                 size="sm"
                 variant="ghost"
                 onClick={() => void copyText(data.workflowYaml, 'yaml')}
                 className="shrink-0"
               >
-                <IconCopy size={12} />
                 {copied === 'yaml' ? 'Copied' : 'Copy workflow'}
               </Btn>
             </div>
@@ -127,8 +126,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
             <div className="flex flex-wrap items-center gap-2 text-2xs">
               <span className="text-fg-muted">Where finished fixes report back (filled in for you):</span>
               <code className="font-mono text-fg-secondary truncate max-w-full">{data.mushiSupabaseUrl}</code>
-              <Btn size="sm" variant="ghost" onClick={() => void copyText(data.mushiSupabaseUrl, 'url')}>
-                <IconCopy size={12} />
+              <Btn kind="bring" glyph="copy" size="sm" variant="ghost" onClick={() => void copyText(data.mushiSupabaseUrl, 'url')}>
                 {copied === 'url' ? 'Copied' : 'Copy'}
               </Btn>
             </div>

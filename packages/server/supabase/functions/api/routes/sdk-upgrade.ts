@@ -31,7 +31,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.ts'
-import { dbError, callerCanAccessProject } from '../shared.ts'
+import { dbError, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts'
 import { runSdkUpgradeJob } from '../../_shared/sdk-upgrade-runner.ts'
 import { log } from '../../_shared/logger.ts'
 import { findOpenPrByHeadPrefix, ghFetchOptional } from '../../_shared/github-pr.ts'
@@ -411,6 +411,14 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
         let lastStatus = ''
 
         while (elapsed < MAX_MS && !stream.aborted) {
+          // MB-106: someone removed from the team, or a revoked key, stops watching within a minute.
+          if (elapsed > 0 && elapsed % STREAM_ACCESS_RECHECK_MS < POLL_MS) {
+            const still = await stillHasAccess(c, db, userId, projectId).catch(() => null)
+            if (still !== true) {
+              await stream.write(toSseEvent({ code: still === null ? 'ACCESS_CHECK_FAILED' : 'ACCESS_ENDED' }, { event: 'error' }))
+              break
+            }
+          }
           const { data: latest } = await db
             .from('sdk_upgrade_jobs')
             .select('status, pr_url, plan, error, started_at, finished_at')

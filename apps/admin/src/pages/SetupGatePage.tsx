@@ -81,7 +81,7 @@ export function SetupGatePage({ env }: { env: EnvStatus }) {
               <code className="font-mono">SUPABASE_ANON_KEY</code> in <code className="font-mono">deploy/.env</code>. The anon key is public; the
               service-role key never goes here.
             </p>
-            <Btn variant="primary" onClick={connect}>
+            <Btn kind="save" glyph="link" variant="primary" onClick={connect}>
               Connect this browser
             </Btn>
           </div>
@@ -110,7 +110,7 @@ export function SetupGatePage({ env }: { env: EnvStatus }) {
                   {block.code}
                 </pre>
                 <div className="absolute right-1.5 top-1.5">
-                  <CopyButton value={block.code} label="Copy commands" />
+                  <CopyButton onCode value={block.code} label="Copy commands" />
                 </div>
               </div>
             </div>
@@ -122,7 +122,7 @@ export function SetupGatePage({ env }: { env: EnvStatus }) {
             </a>
             {/* Escape hatch: switch to Cloud via localStorage, so recovering from an
                 accidental self-hosted pick needs no devtools. */}
-            <Btn variant="ghost" size="sm" onClick={() => saveAndApplyInstanceConfig({ mode: 'cloud' })}>
+            <Btn kind="save" variant="ghost" size="sm" onClick={() => saveAndApplyInstanceConfig({ mode: 'cloud' })}>
               Use Mushi Mushi Cloud instead
             </Btn>
           </div>

@@ -107,7 +107,7 @@ export function KnownIssuesSection({
       Turn on web search in Settings
     </Link>
   ) : (
-    <Btn size="sm" variant="ghost" type="button" loading={searching} onClick={() => void searchAgain()}>
+    <Btn kind="run" size="sm" variant="ghost" type="button" loading={searching} onClick={() => void searchAgain()}>
       {issues.length > 0 ? 'Search again' : 'Search now'}
     </Btn>
   )

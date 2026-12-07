@@ -248,7 +248,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
             </p>
           )}
         </div>
-        <Btn size="sm" className="shrink-0 whitespace-nowrap" onClick={() => { setAskingStage(true); setStageError(null) }} disabled={creating} loading={creating}>
+        <Btn kind="save" glyph="plus" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => { setAskingStage(true); setStageError(null) }} disabled={creating} loading={creating}>
           New job
         </Btn>
       </div>
@@ -317,7 +317,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                           glyphs (✕ vs trash) keep them distinguishable
                           without re-reading the column. */}
                       {actions.canExport && (
-                        <Btn
+                        <Btn kind="bring" glyph="none"
                           size="sm"
                           variant="ghost"
                           className={ICON_BTN}
@@ -330,9 +330,9 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                         </Btn>
                       )}
                       {actions.canSubmit && (
-                        <Btn
+                        <Btn kind="run"
                           size="sm"
-                          variant="primary"
+                          variant="ghost"
                           disabled={busy === job.id}
                           loading={busy === job.id}
                           onClick={() => submitJob(job)}
@@ -342,7 +342,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                         </Btn>
                       )}
                       {actions.canPoll && (
-                        <Btn
+                        <Btn kind="bring" glyph="refresh"
                           size="sm"
                           variant="ghost"
                           leadingIcon={<IconRefresh />}
@@ -354,7 +354,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                         </Btn>
                       )}
                       {actions.canValidate && (
-                        <Btn
+                        <Btn kind="run" glyph="none"
                           size="sm"
                           variant="ghost"
                           className={ICON_BTN}
@@ -367,7 +367,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                         </Btn>
                       )}
                       {actions.canPromote && (
-                        <Btn
+                        <Btn kind="save"
                           size="sm"
                           variant="success"
                           leadingIcon={<IconBolt />}
@@ -379,7 +379,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                         </Btn>
                       )}
                       {actions.canReject && (
-                        <Btn
+                        <Btn kind="destructive" glyph="none"
                           size="sm"
                           variant="danger"
                           className={ICON_BTN}
@@ -391,7 +391,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                           <IconClose />
                         </Btn>
                       )}
-                      <Btn
+                      <Btn kind="destructive" glyph="none"
                         size="sm"
                         variant="danger"
                         className={ICON_BTN}
@@ -419,8 +419,8 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
         dismissible={!creating}
         footer={
           <div className="flex gap-2 justify-end">
-            <Btn size="sm" variant="cancel" onClick={() => setAskingStage(false)} disabled={creating}>Cancel</Btn>
-            <Btn
+            <Btn kind="quiet" size="sm" variant="cancel" onClick={() => setAskingStage(false)} disabled={creating}>Cancel</Btn>
+            <Btn kind="save" glyph="plus"
               size="sm"
               loading={creating}
               data-primary
@@ -480,7 +480,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
       </Modal>
 
       {promoteTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={`Promote ${promoteTarget.id.slice(0, 8)}…?`}
           body={`This swaps the live ${promoteTarget.promote_to_stage ?? 'configured'} model for the fine-tuned variant. Real classifications start using it within seconds. You can roll back by promoting another job.`}
           confirmLabel="Promote to live"
@@ -492,7 +492,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
       )}
 
       {rejectTarget && (
-        <PromptDialog
+        <PromptDialog confirmKind="destructive"
           title={`Reject ${rejectTarget.id.slice(0, 8)}…`}
           body="Captured in the audit trail so future operators understand why this candidate didn't ship. Be specific."
           label="Reject reason"
@@ -506,7 +506,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
       )}
 
       {deleteTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Delete fine-tuning job ${deleteTarget.id.slice(0, 8)}…?`}
           body="Removes the row from the registry only — any uploaded export file stays in storage. The live model is unaffected."
           confirmLabel="Delete job"

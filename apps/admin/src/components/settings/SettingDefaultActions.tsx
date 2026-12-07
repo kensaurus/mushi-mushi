@@ -37,7 +37,7 @@ export function SettingDefaultActions<T extends string | number>({
           Default ({format(defaultValue)})
         </span>
       ) : (
-        <Btn size="sm" variant="ghost" className={RESET_LINK} onClick={() => onApply(defaultValue)} data-testid={`reset-${id}`}>
+        <Btn kind="quiet" size="sm" variant="ghost" className={RESET_LINK} onClick={() => onApply(defaultValue)} data-testid={`reset-${id}`}>
           Reset to {format(defaultValue)}
         </Btn>
       )}
@@ -47,7 +47,7 @@ export function SettingDefaultActions<T extends string | number>({
             Using recommended ({format(recommended)})
           </span>
         ) : (
-          <Btn size="sm" variant="ghost" className={RESET_LINK} onClick={() => onApply(recommended)} data-testid={`recommend-${id}`}>
+          <Btn kind="quiet" size="sm" variant="ghost" className={RESET_LINK} onClick={() => onApply(recommended)} data-testid={`recommend-${id}`}>
             Use recommended ({format(recommended)})
           </Btn>
         ))}

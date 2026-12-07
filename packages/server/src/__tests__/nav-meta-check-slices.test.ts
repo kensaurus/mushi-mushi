@@ -18,11 +18,9 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.f
 const PROJECT = 'proj-1'
 
 let app: Hono
-let clearNavMetaCache: () => void
 
 beforeAll(async () => {
   const nav = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
-  clearNavMetaCache = nav.clearNavMetaCache
   app = new Hono()
   app.get('/v1/admin/fullstack-audit/stats', (c) => c.json({
     ok: true,
@@ -86,7 +84,6 @@ beforeAll(async () => {
 
 describe('nav-meta check slices', () => {
   it('forwards last-run fields and the judge run, and does not forward platform cron time', async () => {
-    clearNavMetaCache()
     const res = await app.request(
       `/v1/admin/workspace/nav-meta?slices=fullstackAudit,qaCoverage,inventory,health&include=counts&fresh=1`,
       { headers: { Authorization: 'Bearer user-jwt', 'X-Mushi-Project-Id': PROJECT } },

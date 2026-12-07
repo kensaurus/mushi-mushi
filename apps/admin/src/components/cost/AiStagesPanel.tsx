@@ -164,7 +164,7 @@ function ShadowPolicies({ data, projectId, onSaved }: { data: AiStagesData; proj
         </table>
       </ResponsiveTable>
       <div className="mt-3 flex items-center gap-3">
-        <Btn size="sm" onClick={save} disabled={!data.canEdit || saving || !!bad}>
+        <Btn kind="save" size="sm" onClick={save} disabled={!data.canEdit || saving || !!bad}>
           {saving ? 'Saving…' : 'Save'}
         </Btn>
         {!data.canEdit ? <span className="text-2xs text-fg-muted">Only owners and admins can change this.</span> : null}

@@ -91,7 +91,7 @@ export function ClaudeModelSelect({
           (read {rec.sources[0]?.checked})
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <Btn
+          <Btn kind="save"
             size="sm"
             variant="ghost"
             onClick={() => onChange(rec.id)}
@@ -105,7 +105,7 @@ export function ClaudeModelSelect({
               Default ({modelLabel(fallback)})
             </span>
           ) : (
-            <Btn size="sm" variant="ghost" className={RESET_LINK} onClick={() => onChange(fallback)} data-testid={`model-reset-${role}`}>
+            <Btn kind="save" glyph="undo" size="sm" variant="ghost" className={RESET_LINK} onClick={() => onChange(fallback)} data-testid={`model-reset-${role}`}>
               Reset to {modelLabel(fallback)}
             </Btn>
           )}

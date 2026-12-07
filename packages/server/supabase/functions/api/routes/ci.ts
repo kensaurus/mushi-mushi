@@ -179,7 +179,7 @@ async function mintRunnerKey(c: Context, deps: CiRouteDeps): Promise<Response> {
     metadata: { source: 'runner_key', scopes: [...RUNNER_KEY_SCOPES], key_prefix: prepared.prefix, label: `runner:${label}` },
   })
   if (refused) return refused
-  const mint = await deps.mintKey(db, { projectId, label: `runner:${label}`, scopes: RUNNER_KEY_SCOPES, prepared })
+  const mint = await deps.mintKey(db, { projectId, label: `runner:${label}`, scopes: RUNNER_KEY_SCOPES, prepared, createdBy: userId })
   if (!mint.ok) {
     clog.error('runner key mint failed', { projectId, err: mint.error.message })
     return jsonError(c, 'DB_ERROR', 'The runner key could not be created.', 500)

@@ -226,14 +226,14 @@ describe('NeedsYouCard', () => {
   // row were all primary, so the card showed up to four; the primary is the first row on the card.
   it('gives the one primary button to the first row on the card, cause or Needs you row', async () => {
     const oneClick = (id: string): FixFirstItem => ({ id, key: id, part: 'ai_keys', severity: 'critical', title: id, detail: '', affects: null, fix: { kind: 'one_click', label: `Fix ${id}`, to: `/fix/${id}` } })
-    const primaries = () => Array.from(container.querySelectorAll('a')).filter((a) => a.className.includes('bg-brand'))
+    const primaries = () => Array.from(container.querySelectorAll('a')).filter((a) => a.dataset.buttonStrength === 'main')
     await render(createElement(NeedsYouCard, { section: ok([need('a', 90), need('b', 80)]), fixFirst: ok([oneClick('k1'), oneClick('k2')]) }))
     expect(primaries().map((a) => a.getAttribute('href'))).toEqual(['/fix/k1'])
     // A first cause with only a guided fix has no button: the first Needs you row keeps the primary.
     const guided: FixFirstItem = { ...oneClick('g'), fix: { kind: 'guided', label: 'How to fix', steps: ['Do it.'] } }
     await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), fixFirst: ok([guided, oneClick('k2')]) }))
     expect(primaries()).toHaveLength(1)
-    expect(byTestId('home-needs-you-a')!.querySelector('a')!.className).toContain('bg-brand')
+    expect(byTestId('home-needs-you-a')!.querySelector('a')!.dataset.buttonStrength).toBe('main')
     await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), fixFirst: ok([oneClick('k1')]), primaryElsewhere: true }))
     expect(primaries()).toHaveLength(0)
   })

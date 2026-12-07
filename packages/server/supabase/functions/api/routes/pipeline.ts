@@ -317,7 +317,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   );
   const reviewsP = started(
     inChunks<ReviewRow>(attemptIds, (ids) =>
-      db.from('fix_reviews').select('fix_attempt_id, status, verdict, summary, findings, error, completed_at, created_at, queued_at, head_sha, skip_reason').in('fix_attempt_id', ids) as never,
+      db.from('fix_reviews').select('fix_attempt_id, status, verdict, summary, findings, error, completed_at, created_at, queued_at, head_sha, skip_reason, needs_human_decision').in('fix_attempt_id', ids) as never,
     ),
   );
   // Every follow-up row: the active ones move a PR, all of them are the cloud trigger's history.
@@ -871,14 +871,14 @@ async function cloudReady(db: Db, projectId: string, cache: CloudReadyCache): Pr
 async function sendFollowup(db: Db, a: AttemptForAction, kind: LocalFollowupKind, cache: CloudReadyCache, by: string, now: Date): Promise<ActionResult> {
   const { data: rv, error } = await db
     .from('fix_reviews')
-    .select('id, fix_attempt_id, project_id, report_id, status, verdict, head_sha, findings, created_at')
+    .select('id, fix_attempt_id, project_id, report_id, status, verdict, head_sha, findings, created_at, needs_human_decision')
     .eq('fix_attempt_id', a.id)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) return { id: a.id, ok: false, message: 'Could not read the review.' };
   if (!rv) return { id: a.id, ok: false, message: 'This PR has no review yet; re-run the review first.' };
-  const review = rv as { id: string; fix_attempt_id: string; project_id: string; report_id: string | null; status: string; verdict: string | null; head_sha: string | null; findings: unknown };
+  const review = rv as { id: string; fix_attempt_id: string; project_id: string; report_id: string | null; status: string; verdict: string | null; head_sha: string | null; findings: unknown; needs_human_decision: string | null };
   let ci = null;
   if (kind === 'ci_repair' && review.head_sha) {
     try {
@@ -906,7 +906,7 @@ async function sendFollowup(db: Db, a: AttemptForAction, kind: LocalFollowupKind
   const handoff = localHandoff({
     kind,
     attempt: a,
-    review: { status: review.status, verdict: review.verdict, head_sha: review.head_sha, findings: Array.isArray(review.findings) ? review.findings.length : 0 },
+    review: { status: review.status, verdict: review.verdict, head_sha: review.head_sha, findings: Array.isArray(review.findings) ? review.findings.length : 0, needs_human_decision: review.needs_human_decision },
     roundHeads: heads.get(a.id) ?? [],
     cloudFollowupsOn: cloud.enabled,
     ciCodeRed: kind === 'ci_repair' ? ci?.state === 'code_failure' : undefined,

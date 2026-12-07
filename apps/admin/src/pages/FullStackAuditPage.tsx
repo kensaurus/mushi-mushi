@@ -280,7 +280,7 @@ export function FullStackAuditPage() {
         ]}
         helpHowToUse="Set the Supabase project ref in Settings → General, then add a scoped, read-only Supabase access token under Settings → AI keys → Supabase. Then click Run audit."
       >
-        <Btn
+        <Btn kind="run"
           variant={topFinding ? 'ghost' : 'primary'}
           size="sm"
           onClick={runAudit}

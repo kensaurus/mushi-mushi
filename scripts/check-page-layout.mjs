@@ -57,8 +57,6 @@ export const DUE = 'r14'
  * measured (a ratchet); in their release they must meet LIMITS.
  */
 export const LAYOUT = new Map([
-  // Moved to r15 (2026-12-07): the restructure builds on r14's "Didn't reach" groups, so it starts once r14 is out.
-  ['/screens', { vp1440: 3, vp390: 8.3, wave: 'r15', reason: 'one grid of 25 tiles; R4 groups, sorts and collapses it' }],
 ])
 
 /**

@@ -172,12 +172,12 @@ function AppCard({ app, onJoin, onLeave, acting }: {
               >
                 Report bug
               </Link>
-              <Btn variant="ghost" size="sm" loading={acting === app.slug} onClick={() => onLeave(app.slug)}>
+              <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" loading={acting === app.slug} onClick={() => onLeave(app.slug)}>
                 Leave
               </Btn>
             </>
           ) : (
-            <Btn
+            <Btn kind="save"
               variant="primary" size="sm"
               loading={acting === app.slug}
               disabled={!app.meetsReputationGate}
@@ -440,7 +440,7 @@ export function TesterAppsPage() {
                 : 'Check back soon — developers are publishing their apps.'}
             </p>
             {chip !== 'all' && (
-              <Btn
+              <Btn kind="open"
                 type="button"
                 variant="linkAccent"
                 size="sm"

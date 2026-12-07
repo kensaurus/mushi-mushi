@@ -14,11 +14,11 @@ export function AcceptReasonButton({ busy, placeholder, onAccept, 'data-testid':
   const why = reason.trim()
   return (
     <span className="inline-flex" data-testid={testId}>
-      <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(true)}>
+      <Btn kind="save" size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(true)}>
         Meant to be this way?
       </Btn>
       {open && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title="Meant to be this way?"
           body="Accepted for this app, it is never filed again. Reopen it under Closed to undo."
           confirmLabel="Accept for this app"

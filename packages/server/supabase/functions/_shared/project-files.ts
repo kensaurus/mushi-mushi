@@ -11,6 +11,7 @@
  */
 import type { getServiceClient } from './db.ts'
 import { deleteProjectScreenshots } from './report-objects.ts'
+import { removeStoredFiles } from './storage-remove.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -56,7 +57,7 @@ async function emptyFolder(db: Db, bucket: string, folder: string, run: { delete
     const before = run.deleted
     const files = data.filter((e) => e.id !== null).map((e) => `${folder}/${e.name}`)
     for (let i = 0; i < files.length; i += REMOVE_BATCH) {
-      const { data: gone, error: rmErr } = await db.storage.from(bucket).remove(files.slice(i, i + REMOVE_BATCH))
+      const { data: gone, error: rmErr } = await removeStoredFiles(db, bucket, files.slice(i, i + REMOVE_BATCH))
       if (rmErr) throw new Error(`${bucket}: ${rmErr.message}`)
       run.deleted += gone?.length ?? 0
     }
@@ -93,7 +94,7 @@ export async function deleteFineTuneExport(db: Db, job: { id: string; project_id
   const { data: policy, error: holdErr } = await db.from('project_retention_policies').select('legal_hold').eq('project_id', job.project_id).maybeSingle()
   if (holdErr) throw new Error(`The legal hold could not be checked: ${holdErr.message}`)
   if ((policy as { legal_hold?: boolean } | null)?.legal_hold === true) return 'held'
-  const { error } = await db.storage.from(FINE_TUNE_BUCKET).remove([path])
+  const { error } = await removeStoredFiles(db, FINE_TUNE_BUCKET, [path])
   if (error && !bucketMissing(error.message)) throw new Error(`The fine-tune export file could not be deleted: ${error.message}`)
   const { error: upErr } = await db.from('fine_tuning_jobs').update({ export_storage_path: null }).eq('id', job.id)
   if (upErr) throw new Error(`The fine-tune job could not be updated: ${upErr.message}`)

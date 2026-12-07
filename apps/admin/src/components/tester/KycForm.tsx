@@ -160,7 +160,7 @@ export function KycForm({ countryCode, onSubmitted }: KycFormProps) {
             </span>
           </label>
 
-          <Btn
+          <Btn kind="send"
             type="submit"
             variant="primary"
             disabled={submitting || !agreed}

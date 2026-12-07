@@ -174,7 +174,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
                 ])}
                 action={
                   data.canEdit && n > 0 ? (
-                    <Btn size="sm" onClick={() => setEditing({ kind: 'new' })} disabled={atLimit || editing?.kind === 'new'}>
+                    <Btn kind="save" glyph="plus" size="sm" onClick={() => setEditing({ kind: 'new' })} disabled={atLimit || editing?.kind === 'new'}>
                       New persona
                     </Btn>
                   ) : undefined
@@ -237,7 +237,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
               Start from a preset
             </h2>
             {data.canEdit && (
-              <Btn size="sm" variant="ghost" onClick={() => setEditing({ kind: 'new' })} disabled={editing?.kind === 'new'}>
+              <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={() => setEditing({ kind: 'new' })} disabled={editing?.kind === 'new'}>
                 Or make your own
               </Btn>
             )}
@@ -285,7 +285,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
       <TestAccountsCard projectId={projectId} setting={data.testAccounts} onSaved={q.reload} />
 
       {deleting && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Delete ${deleting.name}?`}
           body="Past tests keep it and still show who they played. It leaves this page and the persona picker of the first-time user test."
           confirmLabel="Delete"

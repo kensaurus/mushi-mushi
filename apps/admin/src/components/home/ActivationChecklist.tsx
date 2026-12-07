@@ -39,7 +39,7 @@ export function ActivationChecklist({ view, quiet = false, startingPoint }: Prop
             {view.doneCount} of {total} done
           </span>
           {startingPoint && !changing ? (
-            <Btn size="sm" variant="link" onClick={() => setChanging(true)} data-testid="home-first-steps-change">
+            <Btn kind="open" size="sm" variant="link" onClick={() => setChanging(true)} data-testid="home-first-steps-change">
               {startingPoint.goal ? 'Change' : 'Pick a starting point'}
             </Btn>
           ) : null}
@@ -88,7 +88,7 @@ export function ActivationChecklist({ view, quiet = false, startingPoint }: Prop
               </a>
             ) : null}
           </div>
-          <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} to={view.next.to} data-testid="home-first-steps-next">
+          <Btn kind="open" size="sm" variant={quiet ? 'ghost' : 'primary'} to={view.next.to} data-testid="home-first-steps-next">
             {view.next.label}
           </Btn>
         </div>

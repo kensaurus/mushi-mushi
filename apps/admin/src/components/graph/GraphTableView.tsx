@@ -95,14 +95,14 @@ export function GraphTableView({ nodes, edges, selectedNodeId, blastRadiusIds, o
               {nodeOverflow.toLocaleString()} more hidden
             </span>
             <div className="flex gap-1">
-              <Btn
+              <Btn kind="open" glyph="down"
                 size="sm"
                 variant="ghost"
                 onClick={() => setNodeLimit((l) => l + PAGE_SIZE)}
               >
                 Show {Math.min(PAGE_SIZE, nodeOverflow)} more
               </Btn>
-              <Btn
+              <Btn kind="open" glyph="down"
                 size="sm"
                 variant="ghost"
                 onClick={() => setNodeLimit(nodes.length)}
@@ -151,14 +151,14 @@ export function GraphTableView({ nodes, edges, selectedNodeId, blastRadiusIds, o
               {edgeOverflow.toLocaleString()} more hidden
             </span>
             <div className="flex gap-1">
-              <Btn
+              <Btn kind="open" glyph="down"
                 size="sm"
                 variant="ghost"
                 onClick={() => setEdgeLimit((l) => l + PAGE_SIZE)}
               >
                 Show {Math.min(PAGE_SIZE, edgeOverflow)} more
               </Btn>
-              <Btn
+              <Btn kind="open" glyph="down"
                 size="sm"
                 variant="ghost"
                 onClick={() => setEdgeLimit(edges.length)}

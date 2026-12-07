@@ -50,9 +50,30 @@ let rateError: { message: string; code?: string } | null;
 let eraseResult: Record<string, unknown>;
 let extras: { voice_audio_paths?: string[]; replay_paths?: string[]; langfuse_trace_ids?: string[] };
 let audioRemoveError: { message: string } | null;
+let held: boolean | 'unreadable';
+let queued: Array<Record<string, unknown>>;
 
 function fakeDb() {
+  // The legal-hold read and the waiting-request queue (_shared/legal-hold.ts).
+  const chain = (table: string) => {
+    const q: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'neq', 'limit', 'in']) q[m] = () => q;
+    q.maybeSingle = async () => {
+      calls.push(`read:${table}`);
+      if (held === 'unreadable') return { data: null, error: { message: 'down' } };
+      return { data: held ? { legal_hold: true, legal_hold_reason: 'claim' } : null, error: null };
+    };
+    q.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res);
+    q.insert = async (row: Record<string, unknown>) => {
+      calls.push(`insert:${table}`);
+      queued.push(row);
+      return { error: null };
+    };
+    q.update = () => q;
+    return q;
+  };
   return {
+    from: (table: string) => chain(table),
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.push(`rpc:${name}`);
       if (name === 'scoped_rate_limit_claim') {
@@ -108,6 +129,8 @@ beforeEach(() => {
   eraseResult = { reports: 0, identity: null, subject_known: false };
   extras = {};
   audioRemoveError = null;
+  held = false;
+  queued = [];
 });
 
 describe('eraseSubject auth', () => {
@@ -249,5 +272,43 @@ describe('eraseSubject behaviour', () => {
   it('keeps the org-level identity unless erase_identity is set', async () => {
     await eraseSubject(tokenFor(eraseClaims), deps());
     expect(calls).toContain('erase_identity=false');
+  });
+});
+
+describe('legal hold (legal review L1)', () => {
+  it('stops an erasure before any file, trace or row is touched, and keeps the request waiting', async () => {
+    held = true;
+    targets = [{ screenshot_path: 'p/shot.png' }];
+    extras = { voice_audio_paths: ['a.webm'], langfuse_trace_ids: ['t1'] };
+    const r = await eraseSubject(tokenFor(eraseClaims), deps());
+    expect(r).toMatchObject({ status: 409, body: { ok: false, error: { code: 'LEGAL_HOLD' } } });
+    expect(calls.filter((c) => /^(delete:|remove:|traces:|rpc:erase_subject)/.test(c))).toEqual([]);
+    expect(queued).toEqual([
+      expect.objectContaining({ project_id: PROJECT, subject_id: 'user-42', status: 'waiting_legal_hold', source: 'app_backend', request_type: 'deletion' }),
+    ]);
+  });
+
+  it('treats a hold it cannot read as a hold', async () => {
+    held = 'unreadable';
+    const r = await eraseSubject(tokenFor(eraseClaims), deps());
+    expect(r.status).toBe(409);
+    expect(calls).not.toContain('rpc:erase_subject');
+  });
+
+  it('a hold set during the erasure: the database refusal becomes the same 409', async () => {
+    const d = deps();
+    const db = d.db as unknown as { rpc: (n: string, a: Record<string, unknown>) => Promise<unknown> };
+    const rpc = db.rpc;
+    db.rpc = async (n, a) => (n === 'erase_subject' ? { data: null, error: { message: 'LEGAL_HOLD: this app is on legal hold; nothing was erased' } } : rpc(n, a));
+    const r = await eraseSubject(tokenFor(eraseClaims), d);
+    expect(r).toMatchObject({ status: 409, body: { error: { code: 'LEGAL_HOLD' } } });
+    expect(queued).toHaveLength(1);
+  });
+
+  it('without a hold, the hold is read first and the erasure runs as before', async () => {
+    const r = await eraseSubject(tokenFor(eraseClaims), deps());
+    expect(r.status).toBe(200);
+    expect(calls.indexOf('read:project_retention_policies')).toBeLessThan(calls.indexOf('rpc:erase_subject_targets'));
+    expect(queued).toEqual([]);
   });
 });

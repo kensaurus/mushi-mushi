@@ -360,6 +360,7 @@ async function handler(req: Request): Promise<Response> {
       )
       .eq('id', reportId)
       .eq('project_id', projectId)
+      .is('restricted_at', null)
       .maybeSingle(),
     db
       .from('project_settings')

@@ -125,7 +125,7 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
             {cursor.signedInAs ? (
               <StatusPill status="passed" label={`Cursor signed in as ${cursor.signedInAs}`} />
             ) : (
-              <Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-use-cursor`}>
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-use-cursor`}>
                 {login?.state === 'link_ready' ? 'Open the Cursor sign-in' : 'Use Cursor credits on this worker'}
               </Btn>
             )}
@@ -142,7 +142,7 @@ function CursorAccountRow({ host, onChanged }: { host: WorkerHost; onChanged: ()
       <span className="text-fg">{host.cursorAccount ? maskEmail(host.cursorAccount) : 'the account the machine is signed in as'}</span>
       {login && <StatusPill status={signInRunStatus(login.state)} label={SWITCH_STATE[login.state] ?? login.state} />}
       {host.mine && !host.revoked && (
-        <Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-switch-account`}>
+        <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-switch-account`}>
           {login?.state === 'link_ready' ? 'Open the sign-in' : 'Switch account'}
         </Btn>
       )}
@@ -367,7 +367,7 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
           {host.unsandboxed?.decision === 'allowed' ? 'You allowed code work without a sandbox' : 'You kept this machine on captures only'}
           {host.unsandboxed?.reason ? `: "${host.unsandboxed.reason}"` : ''}.
         </span>
-        <Btn size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-change`}>Change</Btn>
+        <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid={`${testId}-change`}>Change</Btn>
       </p>
     )
   }
@@ -379,10 +379,10 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
       </p>
       <Input id={`${testId}-reason`} label="Reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} data-testid={`${testId}-reason`} />
       <div className="flex flex-wrap gap-2">
-        <Btn size="sm" variant="danger" disabled={!reason.trim()} loading={busy} onClick={() => void decide(true)} data-testid={`${testId}-allow`}>
+        <Btn kind="save" size="sm" variant="danger" disabled={!reason.trim()} loading={busy} onClick={() => void decide(true)} data-testid={`${testId}-allow`}>
           Allow code work without a sandbox
         </Btn>
-        <Btn size="sm" variant="ghost" disabled={!reason.trim() || busy} onClick={() => void decide(false)} data-testid={`${testId}-refuse`}>
+        <Btn kind="save" size="sm" variant="ghost" disabled={!reason.trim() || busy} onClick={() => void decide(false)} data-testid={`${testId}-refuse`}>
           Keep captures only
         </Btn>
       </div>
@@ -451,11 +451,11 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           <div className="w-32">
             <Input id={`${testId}-gh-input`} label="GitHub calls floor" type="number" min={0} max={5000} value={guards.gh_floor} onChange={(e) => setGuards({ ...guards, gh_floor: Number(e.target.value) })} />
           </div>
-          <Btn size="sm" variant="ghost" disabled={changed.length === 0} loading={busy && !asking} onClick={() => void saveGuards()} data-testid={`${testId}-guards-save`}>
+          <Btn kind="save" size="sm" variant="ghost" disabled={changed.length === 0} loading={busy && !asking} onClick={() => void saveGuards()} data-testid={`${testId}-guards-save`}>
             Save limits
           </Btn>
           {/* Named for the machine: several cards each had a bare "Revoke" (P4, 2026-12-04). */}
-          <Btn size="sm" variant="danger" onClick={() => setAsking(true)} aria-label={`Revoke ${host.hostname}`} data-testid={`${testId}-revoke`}>
+          <Btn kind="destructive" size="sm" variant="danger" onClick={() => setAsking(true)} aria-label={`Revoke ${host.hostname}`} data-testid={`${testId}-revoke`}>
             Revoke
           </Btn>
         </div>
@@ -467,7 +467,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
       )}
       </Details>
       {asking && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Revoke ${host.hostname}`}
           body="Its worker key stops working and the machine stops at its next heartbeat, within a minute. Runs in progress are stopped. To use the machine again, run mushi worker install there."
           confirmLabel="Revoke"
@@ -527,11 +527,11 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
         </span>
         {live && (
           <span className="ml-auto flex items-center gap-1.5">
-            <Btn size="sm" variant={resume ? 'primary' : 'ghost'} loading={busy} disabled={busy} onClick={() => setAsking(!resume)} data-testid={`${testId}-${resume ? 'resume' : 'pause'}-all`}>
+            <Btn kind="save" size="sm" variant={resume ? 'primary' : 'ghost'} loading={busy} disabled={busy} onClick={() => setAsking(!resume)} data-testid={`${testId}-${resume ? 'resume' : 'pause'}-all`}>
               {resume ? `Resume all ${paused} paused lane${paused === 1 ? '' : 's'}` : 'Pause all lanes'}
             </Btn>
             {resume && paused < lanes.length && (
-              <Btn size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(true)} data-testid={`${testId}-pause-all`}>
+              <Btn kind="save" size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(true)} data-testid={`${testId}-pause-all`}>
                 Pause all
               </Btn>
             )}
@@ -557,7 +557,7 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
         {children}
       </ul>
       {asking !== null && host && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={asking ? `Pause every lane on ${label}` : `Resume every paused lane on ${label}`}
           body={
             asking
@@ -603,14 +603,14 @@ function IdleWorkerKeys({ keys, now, onChanged }: { keys: WorkerIdleKey[]; now: 
               made {sinceLabel(k.createdAt, now)} · {k.lastSeenAt ? `last used ${sinceLabel(k.lastSeenAt, now)}` : 'never used'}
               {k.expiresAt ? '' : ' · no expiry'}
             </span>
-            <Btn size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} aria-label={`Revoke ${k.label ?? 'worker key'}${k.prefix ? ` ${k.prefix}` : ''}`} data-testid={`workers-idle-key-${k.id}-revoke`}>
+            <Btn kind="destructive" size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} aria-label={`Revoke ${k.label ?? 'worker key'}${k.prefix ? ` ${k.prefix}` : ''}`} data-testid={`workers-idle-key-${k.id}-revoke`}>
               Revoke
             </Btn>
           </li>
         ))}
       </ul>
       {asking && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Revoke ${asking.label ?? 'this worker key'}`}
           body="No machine uses this key now. Once revoked, nothing can use it: a machine you set up with it later needs a new key."
           confirmLabel="Revoke"
@@ -716,7 +716,7 @@ export function WorkersPanel({ projectId, now }: Props) {
               <span className="font-medium text-fg">No worker on your computer yet.</span>
               <span>It fixes reports on your machine with your Cursor account.</span>
               {!showKeyForm && (
-                <Btn size="sm" onClick={() => setShowKeyForm(true)} data-testid="workers-create-key">
+                <Btn kind="save" glyph="plus" size="sm" onClick={() => setShowKeyForm(true)} data-testid="workers-create-key">
                   Create a worker key
                 </Btn>
               )}
@@ -758,7 +758,7 @@ export function WorkersPanel({ projectId, now }: Props) {
         action={
           <span className="flex flex-wrap items-center gap-2">
             {help}
-            <Btn size="sm" variant="ghost" onClick={() => setShowKeyForm((v) => !v)} data-testid="workers-new-key">
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowKeyForm((v) => !v)} data-testid="workers-new-key">
               {showKeyForm ? 'Close' : 'New worker key'}
             </Btn>
           </span>
@@ -818,7 +818,7 @@ export function WorkersPanel({ projectId, now }: Props) {
               ))}
             </ul>
             {lanesView.oldLanes > 0 && (
-              <Btn size="sm" variant="ghost" className="mt-2" onClick={() => setShowOld((v) => !v)} data-testid="workers-old-lanes-toggle">
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" className="mt-2" onClick={() => setShowOld((v) => !v)} data-testid="workers-old-lanes-toggle">
                 {showOld
                   ? `Hide ${lanesView.oldLanes} old lane${lanesView.oldLanes === 1 ? '' : 's'}`
                   : `Show ${lanesView.oldLanes} old lane${lanesView.oldLanes === 1 ? '' : 's'} (${lanesView.oldMachines} revoked machine${lanesView.oldMachines === 1 ? '' : 's'})`}

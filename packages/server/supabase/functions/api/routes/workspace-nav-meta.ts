@@ -17,8 +17,10 @@
  *   - the JWT is verified once here; sub-requests are marked trusted so the
  *     fanned-out routes skip their own GoTrue `getUser` call;
  *   - membership reads are shared across the fan-out (`withFanoutMemo`);
- *   - the answer is cached per user + team + project for NAV_META_TTL_MS;
- *     `?fresh=1` (sent after a realtime change) bypasses the cached copy.
+ *   - the console keeps the answer for 60 s in the browser. Nothing is kept
+ *     here: a 15 s copy per worker answered before any access check, so a
+ *     removed member still got the team's counts (lead 2026-12-07). `?fresh=1`
+ *     from the console is accepted and changes nothing.
  * `?include=sidebar` is `counts` at the sidebar's price (MB-089): the inbox
  * and judge counters are read alone (`?counts=1` on their routes) instead of
  * through those pages' full stats, and the `judge` slice is left out.
@@ -117,42 +119,6 @@ export function inProcessDispatcher(
     if (verifiedUser) trustSubRequest(req, verifiedUser)
     return Promise.resolve(app.fetch(req))
   }
-}
-
-/** How long one user's nav-meta answer is reused before recomputing. */
-export const NAV_META_TTL_MS = 15_000
-const NAV_META_CACHE_MAX = 500
-
-interface CachedNavMeta {
-  expiresAt: number
-  data: JsonRecord
-}
-
-const navMetaCache = new Map<string, CachedNavMeta>()
-
-function readCache(key: string, now: number): JsonRecord | null {
-  const hit = navMetaCache.get(key)
-  if (!hit) return null
-  if (hit.expiresAt <= now) {
-    navMetaCache.delete(key)
-    return null
-  }
-  return hit.data
-}
-
-function writeCache(key: string, data: JsonRecord, now: number): void {
-  navMetaCache.delete(key)
-  navMetaCache.set(key, { expiresAt: now + NAV_META_TTL_MS, data })
-  while (navMetaCache.size > NAV_META_CACHE_MAX) {
-    const oldest = navMetaCache.keys().next().value
-    if (oldest === undefined) break
-    navMetaCache.delete(oldest)
-  }
-}
-
-/** Test hook: forget every cached answer. */
-export function clearNavMetaCache(): void {
-  navMetaCache.clear()
 }
 
 type NavMetaInclude = 'counts' | 'sidebar' | 'inventory' | 'superadmin'
@@ -391,29 +357,6 @@ export function registerWorkspaceNavMetaRoutes(
     const orgId = c.req.header('X-Mushi-Org-Id') ?? c.req.header('x-mushi-org-id')
     const include = parseNavMetaInclude(c.req.query('include'))
     const wanted = parseNavMetaSlices(c.req.query('slices'))
-    const fresh = c.req.query('fresh') === '1'
-
-    // Cache only for a verified user: the key must name whose data this is.
-    // `include` is part of the key so a counts-less answer never satisfies a
-    // request that asked for counts.
-    const cacheKey = userId
-      ? [
-          userId,
-          orgId ?? '',
-          projectId ?? '',
-          [...include].sort().join('+'),
-          wanted ? [...wanted].sort().join('+') : '*',
-        ].join('|')
-      : null
-    if (cacheKey && !fresh) {
-      const cached = readCache(cacheKey, startedAt)
-      if (cached) {
-        return c.json({
-          ok: true,
-          data: { ...cached, servedFromCache: true, totalMs: Date.now() - startedAt },
-        })
-      }
-    }
 
     const headerInit: Record<string, string> = {
       Authorization: authHeader,
@@ -426,6 +369,12 @@ export function registerWorkspaceNavMetaRoutes(
     // fan-out to what the caller renders (the Quick and Beginner sidebars
     // show ~10 badges, not 45); no `slices` param means every slice, which
     // keeps older console builds working.
+    const lean = include.has('sidebar')
+    // At the sidebar's price, these three read only the numbers their badges show (MB-089).
+    const statsPath = (path: string) => (lean ? `${path}?counts=1` : path)
+    const DASHBOARD = statsPath('/v1/admin/dashboard/stats')
+    const FIXES = statsPath('/v1/admin/fixes/stats')
+    const SETTINGS = statsPath('/v1/admin/settings/stats')
     const sliceRoutes: Array<[NavMetaSliceKey, string | null]> = [
       ['contentQuality', '/v1/admin/content-quality/stats'],
       ['codeHealth', '/v1/admin/code-health/stats'],
@@ -441,18 +390,18 @@ export function registerWorkspaceNavMetaRoutes(
       ['intelligence', '/v1/admin/intelligence/stats'],
       ['releases', '/v1/admin/releases/stats'],
       ['fullstackAudit', '/v1/admin/fullstack-audit/stats'],
-      ['dashboard', '/v1/admin/dashboard/stats'],
+      ['dashboard', DASHBOARD],
       ['explore', '/v1/admin/explore/stats'],
       ['promptLab', '/v1/admin/prompt-lab/stats'],
       ['research', '/v1/admin/research/stats'],
       ['graph', '/v1/admin/graph/stats'],
       ['inventory', '/v1/admin/inventory/stats'],
       ['health', '/v1/admin/health/stats'],
-      ['fixes', '/v1/admin/fixes/stats'],
+      ['fixes', FIXES],
       ['repo', '/v1/admin/repo/stats'],
       ['mcp', '/v1/admin/mcp/stats'],
       ['marketplace', '/v1/admin/marketplace/stats'],
-      ['settings', '/v1/admin/settings/stats'],
+      ['settings', SETTINGS],
       ['sso', '/v1/admin/sso/stats'],
       ['compliance', '/v1/admin/compliance/stats'],
       ['storage', '/v1/admin/storage/stats'],
@@ -473,7 +422,6 @@ export function registerWorkspaceNavMetaRoutes(
 
     // Sidebar per-item counters, answered by the same routes the console
     // used to call one by one.
-    const lean = include.has('sidebar')
     const withCounts = lean || include.has('counts')
     const countPaths = {
       fixesSummary: '/v1/admin/fixes/summary',
@@ -637,7 +585,7 @@ export function registerWorkspaceNavMetaRoutes(
         'lastRunAt',
         'topPriority',
       ]),
-      dashboard: pick(byPath['/v1/admin/dashboard/stats'], [
+      dashboard: pick(byPath[DASHBOARD], [
         'openBacklog',
         'fixesFailed',
         'fixesInProgress',
@@ -694,7 +642,7 @@ export function registerWorkspaceNavMetaRoutes(
         'staleHours',
         'topPriority',
       ]),
-      fixes: pick(byPath['/v1/admin/fixes/stats'], [
+      fixes: pick(byPath[FIXES], [
         'failed',
         'inProgress',
         'specWarnings',
@@ -716,7 +664,7 @@ export function registerWorkspaceNavMetaRoutes(
         'deliveriesFailed',
         'topPriority',
       ]),
-      settings: pick(byPath['/v1/admin/settings/stats'], [
+      settings: pick(byPath[SETTINGS], [
         'byokKeysFailing',
         'byokKeysNeedingAction',
         'byokKeysUntested',
@@ -852,10 +800,9 @@ export function registerWorkspaceNavMetaRoutes(
           }
         : null,
     }
-    if (cacheKey) writeCache(cacheKey, data, Date.now())
     return c.json({
       ok: true,
-      data: { ...data, servedFromCache: false, totalMs: Date.now() - startedAt },
+      data: { ...data, totalMs: Date.now() - startedAt },
     })
   })
 }

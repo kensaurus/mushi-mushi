@@ -68,7 +68,7 @@ export function OntologyPanel() {
             Project-specific tags the LLM can apply to reports during Stage 2 classification.
           </p>
         </div>
-        <Btn size="sm" variant={adding ? 'ghost' : 'primary'} onClick={() => setAdding((v) => !v)} className="shrink-0 whitespace-nowrap">
+        <Btn kind="open" glyph="down" size="sm" variant={adding ? 'ghost' : 'primary'} onClick={() => setAdding((v) => !v)} className="shrink-0 whitespace-nowrap">
           {adding ? 'Cancel' : 'Add tag'}
         </Btn>
       </div>
@@ -94,7 +94,7 @@ export function OntologyPanel() {
             onChange={(e) => setDescription(e.target.value)}
           />
           <div className="flex justify-end">
-            <Btn size="sm" onClick={submit} disabled={saving} loading={saving}>
+            <Btn kind="save" glyph="plus" size="sm" onClick={submit} disabled={saving} loading={saving}>
               Add to ontology
             </Btn>
           </div>

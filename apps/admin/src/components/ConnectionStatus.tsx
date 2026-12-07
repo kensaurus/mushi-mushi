@@ -139,7 +139,7 @@ export function ConnectionStatus({ compact, className = '' }: ConnectionStatusPr
         <h3 className="text-xs font-semibold text-fg-secondary">
           {cloud ? 'Mushi Mushi Cloud' : 'Connection Health'}
         </h3>
-        <Btn variant="ghost" size="sm" onClick={runChecks} disabled={running} loading={running}>
+        <Btn kind="run" variant="ghost" size="sm" onClick={runChecks} disabled={running} loading={running}>
           {anyPending ? 'Run the checks' : 'Check again'}
         </Btn>
       </div>

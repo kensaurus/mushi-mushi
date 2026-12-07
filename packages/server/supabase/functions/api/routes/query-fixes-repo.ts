@@ -397,12 +397,16 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
 
-    const { data } = await db
+    // Two foreign keys join these tables (reports.report_group_id and
+    // report_groups.canonical_report_id), so the embed must name one: without it
+    // PostgREST refuses the query and every group list read as empty.
+    const { data, error } = await db
       .from('report_groups')
-      .select('*, reports:reports(id, summary, category, severity, status, created_at)')
+      .select('*, reports:reports!reports_report_group_id_fkey(id, summary, category, severity, status, created_at)')
       .in('project_id', projectIds)
       .order('created_at', { ascending: false })
       .limit(50);
+    if (error) return dbError(c, error);
 
     return c.json({ ok: true, data: { groups: data ?? [] } });
   });
@@ -532,6 +536,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     since.setUTCDate(since.getUTCDate() - 29)
     since.setUTCHours(0, 0, 0, 0)
 
+    // ?counts=1: the sidebar's three numbers (nav-meta include=sidebar), without the GitHub,
+    // index and dispatch reads the banner needs (MB-089). The same access checks ran above.
+    const countsOnly = c.req.query('counts') === '1'
+    const skipped = Promise.resolve({ data: null, count: 0, error: null })
     const [attemptsRes, integrationRes, codebaseRes, inflightRes] = await Promise.all([
       db.from('fix_attempts')
         .select('id, report_id, check_run_conclusion, ci_infra, spec_validation_warnings')
@@ -541,14 +549,14 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       // Check project_settings for GitHub connectivity — the fix-worker uses
       // github_installation_token_ref + github_repo_url (not project_integrations).
       // project_integrations uses integration_type/is_active columns (not provider/enabled).
-      db.from('project_settings')
+      countsOnly ? skipped : db.from('project_settings')
         .select('github_repo_url, github_installation_token_ref')
         .eq('project_id', pid)
         .maybeSingle(),
-      db.from('project_codebase_files')
+      countsOnly ? skipped : db.from('project_codebase_files')
         .select('id', { count: 'exact', head: true })
         .eq('project_id', pid),
-      db.from('fix_dispatch_jobs')
+      countsOnly ? skipped : db.from('fix_dispatch_jobs')
         .select('report_id')
         .eq('project_id', pid)
         .in('status', ['queued', 'running'])
@@ -571,6 +579,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       const w = a.spec_validation_warnings as unknown
       return Array.isArray(w) && w.length > 0
     }).length
+
+    if (countsOnly) return c.json({ ok: true, data: { failed, inProgress, specWarnings } })
 
     const topEntry = truth.failureBreakdown[0]
 
@@ -996,6 +1006,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       if (!Number.isSafeInteger(shippedIn) || shippedIn <= 0) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'shippedIn must be a PR number' } }, 400);
       if (c.get('authMethod') !== 'jwt' || access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
     }
+    // A contributor's fork PR: only an owner or admin may vouch that it shipped the fix (R11, lead 2026-12-07).
+    const allowFork = access.role === 'owner' || access.role === 'admin';
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const internalSecret =
@@ -1011,7 +1023,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           Authorization: `Bearer ${internalSecret}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ fix_attempt_id: fixId, ...(shippedIn !== null ? { shipped_in: shippedIn } : {}) }),
+        body: JSON.stringify({ fix_attempt_id: fixId, ...(shippedIn !== null ? { shipped_in: shippedIn, allow_fork: allowFork } : {}) }),
         signal: AbortSignal.timeout(shippedIn !== null ? 25_000 : 15_000),
       });
       const body = await res.json().catch(() => ({}));
@@ -1036,7 +1048,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
 
       const shipped = body?.data?.shipped ?? null;
       if (shipped?.linked) {
-        await logAudit(db, attempt.project_id, userId, 'fix.merge', 'fix_attempt', fixId, { shippedIn: shippedIn, evidence: 'confirmed' });
+        await logAudit(db, attempt.project_id, userId, 'fix.merge', 'fix_attempt', fixId, { shippedIn: shippedIn, evidence: 'confirmed', fromFork: shipped.fromFork === true, role: access.role });
       }
       return c.json({ ok: true, data: { ...(refreshed ?? body?.data ?? {}), ...(shippedIn !== null ? { shipped } : {}) } });
     } catch (err) {

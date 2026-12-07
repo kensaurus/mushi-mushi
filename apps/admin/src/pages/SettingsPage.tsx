@@ -348,7 +348,7 @@ function SettingsPageBody({
                   <p className="min-w-0 text-sm text-fg-secondary">
                     Fixes and CI: pull request review, verified merge, CI cost and CI policy.
                   </p>
-                  <Btn
+                  <Btn kind="open" glyph="down"
                     size="sm"
                     variant="ghost"
                     aria-expanded={showFixesAndCi}

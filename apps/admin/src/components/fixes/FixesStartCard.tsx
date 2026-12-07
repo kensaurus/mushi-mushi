@@ -50,11 +50,11 @@ export function FixesStartCard({
         {autofixGuide ? <div className="mt-2">{autofixGuide}</div> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" variant="primary" to={WORST_BUG_HREF}>
+        <Btn kind="open" size="sm" variant="primary" to={WORST_BUG_HREF}>
           Open the worst open bug
         </Btn>
         {offerAutofix && (
-          <Btn size="sm" variant="ghost" onClick={() => void autofix.turnOn()} loading={autofix.saving} data-testid="fixes-turn-on-autofix">
+          <Btn kind="fix" size="sm" variant="ghost" onClick={() => void autofix.turnOn()} loading={autofix.saving} data-testid="fixes-turn-on-autofix">
             Turn on Autofix
           </Btn>
         )}
@@ -66,7 +66,7 @@ export function FixesStartCard({
             Connect the GitHub repository your app&apos;s code lives in. Mushi Mushi then writes the change and opens it as a
             pull request for you to review. Nothing goes live without you.
           </p>
-          <Btn size="sm" variant="ghost" to="/connect#connect-github" className="mt-2">
+          <Btn kind="open" size="sm" variant="ghost" to="/connect#connect-github" className="mt-2">
             Connect GitHub
           </Btn>
         </div>

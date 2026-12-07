@@ -195,10 +195,10 @@ export function ProposalReviewModal({
 
   const headerActions = isDraft ? (
     <div className="flex flex-wrap items-center gap-2">
-      <Btn type="button" size="sm" variant="danger" onClick={() => setConfirmDiscard(true)} disabled={busy != null}>
+      <Btn kind="destructive" type="button" size="sm" variant="danger" onClick={() => setConfirmDiscard(true)} disabled={busy != null}>
         Discard
       </Btn>
-      <Btn
+      <Btn kind="save" glyph="edit"
         type="button"
         size="sm"
         variant="ghost"
@@ -207,7 +207,7 @@ export function ProposalReviewModal({
       >
         {busy === 'save' ? 'Saving…' : 'Save edits'}
       </Btn>
-      <Btn
+      <Btn kind="save"
         type="button"
         size="sm"
         onClick={accept}
@@ -307,7 +307,7 @@ export function ProposalReviewModal({
         )}
       </div>
       {confirmDiscard ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Discard this draft inventory?"
           body={
             editedYaml

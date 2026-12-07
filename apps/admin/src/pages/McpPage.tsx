@@ -323,11 +323,11 @@ export function McpPage() {
         }
       >
 
-        <Btn size="sm" variant="ghost" onClick={reloadAll} loading={isValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={isValidating}>
           Refresh
         </Btn>
         {/* /connect mints a key and installs it in the editor in one click. */}
-        <Btn size="sm" variant="primary" to="/connect" data-testid="mcp-connect-editor-link">
+        <Btn kind="open" size="sm" variant="primary" to="/connect" data-testid="mcp-connect-editor-link">
           Connect an editor
         </Btn>
       </PageHeaderBar>

@@ -238,7 +238,7 @@ export function DiscordIntegrationCard({
           )}
 
           {connected && connectionAction?.label !== 'Send test' && (
-            <Btn
+            <Btn kind="send"
               type="button"
               variant="ghost"
               size="sm"
@@ -265,7 +265,7 @@ export function DiscordIntegrationCard({
       {connected && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-edge-subtle px-3 py-2">
           <p className="text-xs text-fg-secondary min-w-0">An incoming webhook URL is saved.</p>
-          <Btn
+          <Btn kind="destructive"
             type="button"
             variant="danger"
             size="sm"
@@ -295,7 +295,7 @@ export function DiscordIntegrationCard({
               aria-describedby="discord-url-hint"
             />
           </div>
-          <Btn
+          <Btn kind="save"
             type="button"
             variant="accent"
             onClick={() => void handleSave()}
@@ -312,7 +312,7 @@ export function DiscordIntegrationCard({
       </div>
 
       {confirmRemove && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Remove the Discord webhook?"
           body="Mushi Mushi stops posting to this Discord channel. The URL can't be shown again, so you'll need to copy it from Discord to reconnect."
           confirmLabel="Remove webhook"

@@ -194,10 +194,10 @@ export function DocsBridgePage() {
               the Mushi Mushi docs.
             </p>
             <div className="flex justify-center gap-2">
-              <Btn variant="ghost" size="sm" onClick={cancel}>
+              <Btn kind="quiet" variant="ghost" size="sm" onClick={cancel}>
                 Cancel
               </Btn>
-              <Btn variant="primary" size="sm" onClick={() => void allow()}>
+              <Btn kind="save" variant="primary" size="sm" onClick={() => void allow()}>
                 Allow
               </Btn>
             </div>
@@ -253,7 +253,7 @@ function BridgeDeadEnd({ children, backHref }: { children: ReactNode; backHref: 
   return (
     <div className="space-y-3" data-testid="docs-bridge-dead-end">
       <p className="text-sm text-fg">{children}</p>
-      <Btn href={backHref} variant="primary" size="sm" className="whitespace-nowrap">
+      <Btn kind="open" href={backHref} variant="primary" size="sm" className="whitespace-nowrap">
         Back to docs
       </Btn>
     </div>

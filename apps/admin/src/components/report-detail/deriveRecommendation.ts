@@ -26,6 +26,8 @@ interface RecommendationAction {
   to?: string
   href?: string
   onClick?: () => void
+  /** What `onClick` does, for the button's look (ADR 0130). Default: it starts a fix. */
+  kind?: 'fix' | 'send'
   tone?: 'primary' | 'ghost' | 'danger'
   /** Set on "Retry dispatch" while the dispatch gate blocks it. */
   disabled?: boolean
@@ -220,7 +222,7 @@ function verdictRecommendation(
       tone: 'info',
       meta,
       actions: [
-        ...(onClose ? [{ label: 'It is fixed: close it', onClick: () => onClose({ status: 'fixed' }), tone: 'primary' as const }] : []),
+        ...(onClose ? [{ label: 'It is fixed: close it', onClick: () => onClose({ status: 'fixed' }), kind: 'send' as const, tone: 'primary' as const }] : []),
         sendAgain,
       ],
     }
@@ -236,7 +238,7 @@ function verdictRecommendation(
       meta,
       actions: [
         // Not for wrong_repo: closing as "working as intended" would tell the reporter a real bug is expected behaviour.
-        ...(onClose && verdict === 'not_actionable' ? [{ label: 'Not a code bug: close it', onClick: () => onClose({ status: 'dismissed', closed_reason: 'working_as_intended' }), tone: 'primary' as const }] : []),
+        ...(onClose && verdict === 'not_actionable' ? [{ label: 'Not a code bug: close it', onClick: () => onClose({ status: 'dismissed', closed_reason: 'working_as_intended' }), kind: 'send' as const, tone: 'primary' as const }] : []),
         ...(verdict === 'wrong_repo' ? [{ label: 'Connect the repo →', to: '/settings?tab=repos', tone: 'ghost' as const }] : []),
         sendAgain,
       ],

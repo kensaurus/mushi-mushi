@@ -81,7 +81,7 @@ export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?:
           tone={idle.severity}
           label="Credits idle"
           action={
-            <Btn size="sm" variant={idle.severity === 'danger' ? 'danger' : 'ghost'} to="/pipeline?tab=workers" data-testid="credits-idle-open">
+            <Btn kind="open" size="sm" variant={idle.severity === 'danger' ? 'danger' : 'ghost'} to="/pipeline?tab=workers" data-testid="credits-idle-open">
               Open Workers
             </Btn>
           }

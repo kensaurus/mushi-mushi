@@ -413,7 +413,6 @@ export async function ingestReport(
     });
   }
 
-  let screenshotUrl: string | null = null;
   let screenshotPath: string | null = null;
   let replayPath: string | null = null;
 
@@ -442,7 +441,6 @@ export async function ingestReport(
         const adapter = await getStorageAdapter(projectId);
         const result = await adapter.upload({ key, body: bytes, contentType });
         screenshotPath = result.storagePath;
-        screenshotUrl = result.url;
       }
     } catch (err) {
       log.error('Screenshot upload failed', { err: String(err) });
@@ -555,11 +553,6 @@ export async function ingestReport(
   const reportTraceparent = childTraceparent(inboundTraceparent)
   enrichedMetadata.traceparent = reportTraceparent
 
-  // SEC (Wave 5 Gap-G): validate screenshot_url at ingest so hostile URLs never
-  // reach the DB. The allowlist mirrors the same logic in classify-report
-  // (isAllowedScreenshotUrl) — both gates must agree; the ingest gate is the
-  // primary defence, classify-report is defence-in-depth.
-  const safeScreenshotUrl = screenshotUrl ? validateScreenshotUrlIngest(screenshotUrl) : null;
 
   // SEC (Wave 5 Gap-A): scrub PII from text fields before writing to Postgres.
   // This ensures the at-rest copy is already redacted — not just the pre-LLM copy.
@@ -635,7 +628,6 @@ export async function ingestReport(
     description: safeDescription,
     user_category: report.userCategory ?? report.category,
     user_intent: safeUserIntent,
-    screenshot_url: safeScreenshotUrl,
     screenshot_path: screenshotPath,
     environment: report.environment ?? {},
     console_logs: safeConsoleLogs,
@@ -1134,66 +1126,4 @@ export async function invokeFixWorker(dispatchId: string, requestId?: string): P
   }).catch(() => {
     /* worker is fire-and-forget */
   });
-}
-
-/**
- * SEC (Wave 5 Gap-G): validate a screenshot URL at ingest time so hostile URLs
- * never reach Postgres. Returns null when the URL is invalid or blocked.
- *
- * This mirrors the isAllowedScreenshotUrl() check in classify-report (which
- * guards the Anthropic vision call). Both gates must agree; this one is the
- * primary defence — classify-report is defence-in-depth.
- *
- * Allowlist defaults to *.supabase.co / *.supabase.in / *.supabase.red.
- * Extendable via MUSHI_SCREENSHOT_HOST_ALLOWLIST (comma-separated suffixes).
- */
-function validateScreenshotUrlIngest(raw: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    log.warn('screenshot_url rejected at ingest: invalid URL', { raw: raw.slice(0, 80) });
-    return null;
-  }
-
-  if (url.protocol !== 'https:') {
-    log.warn('screenshot_url rejected at ingest: non-https scheme', { protocol: url.protocol });
-    return null;
-  }
-
-  const host = url.hostname.toLowerCase();
-  // Block SSRF targets / private ranges (IPv4 + IPv6).
-  if (
-    host === 'localhost' ||
-    /^127\./.test(host) ||          // 127.0.0.0/8 loopback
-    host === '::1' ||               // IPv6 loopback
-    host.startsWith('::ffff:') ||   // IPv4-mapped IPv6
-    host === '0.0.0.0' ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    host.startsWith('169.254.') ||  // link-local IPv4
-    /^fe80:/i.test(host) ||         // link-local IPv6
-    /^f[cd]/i.test(host) ||         // ULA fc00::/7 (fd00::, fc00::)
-    host.startsWith('10.') ||
-    host.startsWith('192.168.') ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-  ) {
-    log.warn('screenshot_url rejected at ingest: private/metadata host', { host });
-    return null;
-  }
-
-  const defaultAllow = ['.supabase.co', '.supabase.in', '.supabase.red'];
-  const envExtras = (Deno.env.get('MUSHI_SCREENSHOT_HOST_ALLOWLIST') ?? '')
-    .split(',')
-    .map((s: string) => s.trim())
-    .filter(Boolean);
-  const allowlist = [...defaultAllow, ...envExtras];
-
-  const allowed = allowlist.some((suffix: string) => host === suffix.replace(/^\./, '') || host.endsWith(suffix));
-  if (!allowed) {
-    log.warn('screenshot_url rejected at ingest: host not in allowlist', { host });
-    return null;
-  }
-
-  return raw;
 }

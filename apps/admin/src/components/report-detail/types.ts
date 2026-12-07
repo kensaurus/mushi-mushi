@@ -203,6 +203,8 @@ export interface ReportDetail {
   user_category: string
   user_intent: string | null
   screenshot_url: string | null
+  /** Set while this person's erasure waits for a legal hold: no AI runs and no notifications (legal review L1, rule 4). */
+  restricted_at?: string | null
   environment: ReportEnvironment
   console_logs: Array<{ level: string; message: string; timestamp: number; stack?: string; correlationId?: string }> | null
   network_logs: Array<{ method: string; url: string; status: number; duration: number; timestamp: number; traceId?: string; captureMethod?: 'fetch' | 'xhr'; correlationId?: string; error?: string }> | null

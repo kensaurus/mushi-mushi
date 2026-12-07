@@ -322,7 +322,7 @@ export function DirectionCard({
           {!mine && (
             <div className="flex flex-wrap gap-2">
               {!direction.active && (
-                <Btn
+                <Btn kind="save"
                   size="sm"
                   variant="primary"
                   disabled={busyElsewhere}
@@ -335,7 +335,7 @@ export function DirectionCard({
                   Set active direction
                 </Btn>
               )}
-              <Btn
+              <Btn kind="save" glyph="edit"
                 size="sm"
                 variant="ghost"
                 disabled={busyElsewhere}

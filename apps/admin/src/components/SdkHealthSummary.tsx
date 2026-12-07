@@ -860,7 +860,7 @@ export function SdkHealthSummary({
 
       <div className="flex flex-wrap items-center gap-2 border-t border-edge-subtle/40 px-3 py-2.5">
         {playbook.cta && !hideTestCta && (
-          <Btn
+          <Btn kind="run" glyph="plane"
             size="sm"
             variant="primary"
             loading={sending}
@@ -871,7 +871,7 @@ export function SdkHealthSummary({
           </Btn>
         )}
         {compact && (
-          <Btn
+          <Btn kind="open" glyph="down"
             size="sm"
             variant="ghost"
             onClick={() => setShowTechnical((v) => !v)}
@@ -881,7 +881,7 @@ export function SdkHealthSummary({
             <span aria-hidden="true" className="ml-1.5">{showTechnical ? '▴' : '▾'}</span>
           </Btn>
         )}
-        <Btn
+        <Btn kind="open" glyph="down"
           size="sm"
           variant="ghost"
           onClick={() => setOpen((v) => !v)}

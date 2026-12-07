@@ -110,7 +110,7 @@ export function CloseAccountCard({ id }: { id?: string }) {
         <h3 className="text-xs font-semibold text-fg">Close your account</h3>
         <p className="text-2xs text-fg-muted">Deletes your sign-in and the apps only you can open.</p>
       </div>
-      <Btn size="sm" variant="ghost" loading={busy === 'reading'} onClick={() => void open()}>
+      <Btn kind="destructive" size="sm" variant="ghost" loading={busy === 'reading'} onClick={() => void open()}>
         Close account…
       </Btn>
       {preview && blocked && (
@@ -148,12 +148,13 @@ export function CloseAccountCard({ id }: { id?: string }) {
           }
           confirmLabel="Close account"
           tone="danger"
+          confirmKind="destructive"
           loading={busy === 'closing'}
           confirmDisabled={busy !== null || !email || typed.trim().toLowerCase() !== email.toLowerCase()}
           onConfirm={close}
           onCancel={() => setPreview(null)}
         >
-          <Btn size="sm" variant="ghost" loading={busy === 'downloading'} disabled={busy === 'closing'} onClick={() => void download()}>
+          <Btn kind="bring" glyph="download" size="sm" variant="ghost" loading={busy === 'downloading'} disabled={busy === 'closing'} onClick={() => void download()}>
             Download my data first
           </Btn>
           <Input id="close-account-email" label={`Type ${email} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" disabled={busy === 'closing'} />

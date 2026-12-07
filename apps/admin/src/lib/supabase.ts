@@ -16,7 +16,7 @@ import {
   getActiveProjectIdFromUrl,
   isValidProjectId,
 } from './activeProject'
-import { getActiveOrgIdSnapshot, isValidOrgId } from './activeOrg'
+import { ACTIVE_ORG_EVENT, getActiveOrgIdSnapshot, isValidOrgId } from './activeOrg'
 import { coerceApiResult, errorFromBody, type ApiResult } from './apiEnvelope'
 import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGoodCache'
 import { batchShellRead, isShellRead } from './shellBatch'
@@ -125,7 +125,9 @@ const MAX_CACHE_ENTRIES = 64
 // re-read all of them: 21k api calls an hour on 2026-12-04 09Z (privacy-status 1.8k, billing 1.1k,
 // entitlements 1.1k), and every console call slowed with the load (/admin/projects p90 0.8 s at
 // 800 calls an hour, 3.5-4.5 s at 15-21k). They still clear on any write and on reload().
-const SHELL_READ_TTL_MS = 30_000
+// 2026-12-07 (MB-089, lead): 30 s -> 60 s, with the sidebar counts: a second navigation within a
+// minute re-reads only its page and the activity feed (46 reads instead of 126).
+const SHELL_READ_TTL_MS = 60_000
 const SHELL_READ_PATHS = new Set([
   '/v1/admin/setup',
   '/v1/admin/projects',
@@ -145,9 +147,42 @@ const recent = new Map<string, { value: ApiResult<unknown>; expiresAt: number }>
  */
 const PERSISTED_SHELL_MAX_AGE_MS: ReadonlyMap<string, number> = new Map<string, number>([
   ...[...SHELL_READ_PATHS].map((p): [string, number] => [p, SHELL_READ_TTL_MS]),
+  // The sidebar counts are the same on every page (MB-089, lead 2026-12-07): reused for 60 s. A write
+  // clears them, and realtime changes ask for a fresh read (useNavCounts `fresh`).
   ['/v1/admin/workspace/nav-meta', SHELL_READ_TTL_MS],
   ['/v1/sdk/latest-version', 5 * 60_000],
 ])
+
+/** Goes up with every drop: a read that was out when one happened is answered but not kept. */
+let keptGeneration = 0
+
+/**
+ * Forget every kept answer, in this tab and across loads: after a write, a 401/403, an app this
+ * person no longer reaches, sign-out, another user or another team (lead 2026-12-07). The reuse is
+ * in the browser only; the server checks access on every request that goes out.
+ */
+function dropKeptReads(): void {
+  keptGeneration += 1
+  recent.clear()
+  clearShellReads()
+}
+
+/** A reload of a shell read replaces that answer, so the path's other views (`?view=plan`) go too. */
+function dropKeptViews(path: string): void {
+  const base = path.split('?')[0] ?? path
+  for (const key of recent.keys()) if (key.split('?')[0]?.endsWith(`:${base}`)) recent.delete(key)
+  clearShellReads(base)
+}
+
+if (typeof window !== 'undefined') {
+  let team = getActiveOrgIdSnapshot()
+  window.addEventListener(ACTIVE_ORG_EVENT, () => {
+    const next = getActiveOrgIdSnapshot()
+    // The first team of a visit is not a switch.
+    if (team && next !== team) dropKeptReads()
+    team = next
+  })
+}
 
 function persistedMaxAge(path: string): number | null {
   return PERSISTED_SHELL_MAX_AGE_MS.get(path.split('?')[0] ?? path) ?? null
@@ -191,7 +226,7 @@ function coalesceKey(
   // The team's project list ignores X-Mushi-Project-Id server-side
   // (enumerateAccessibleProjectIds), so a `project`-scoped and an
   // `enumeration`-scoped read of it are the same answer: share one key.
-  const effective = scope === 'project' && PROJECT_BLIND_PATHS.has(path) ? 'enumeration' : scope
+  const effective = scope === 'project' && PROJECT_BLIND_PATHS.has(path.split('?')[0] ?? path) ? 'enumeration' : scope
   const org = effective === 'none' ? 'no-org' : getActiveOrgIdSnapshot() ?? 'no-org'
   const project = effective === 'project' ? getActiveProjectIdForApi() ?? 'no-project' : 'no-project'
   return `${method}:${effective}:${org}:${project}:${path}`
@@ -309,11 +344,11 @@ export async function apiFetch<T>(
   const persistMaxAge = method === 'GET' && options?.body == null ? persistedMaxAge(path) : null
   const requestUser = persistMaxAge == null ? null : await shellReadUserId()
   // A write may change any cached read (a new project, a saved setting), so
-  // drop the held answers before it goes out.
-  if (method !== 'GET' && method !== 'HEAD') {
-    recent.clear()
-    clearShellReads()
-  }
+  // drop the held answers before it goes out, and again once it has landed (below).
+  const isWrite = method !== 'GET' && method !== 'HEAD'
+  if (isWrite) dropKeptReads()
+  else if (persistMaxAge != null && options?.cache === 'no-store') dropKeptViews(path)
+  const generation = keptGeneration
 
   if (cacheKey) {
     const cached = recent.get(cacheKey)
@@ -344,6 +379,14 @@ export async function apiFetch<T>(
   // The shell's reads of a page load share one request (shellBatch.ts); a reload or a person's Retry goes out alone.
   const batch = cacheKey != null && !userRetry && !options?.signal && isShellRead(path, scope)
   const promise = doFetch<T>(path, options, method, userRetry, batch)
+  if (isWrite) {
+    // Reads still out may have been answered before the change: the next caller asks again.
+    const landed = () => {
+      inFlight.clear()
+      dropKeptReads()
+    }
+    promise.then(landed, landed)
+  }
   if (scope === 'project') {
     // The gate checks a project's team once per project. If the team changed since (another
     // tab, or this one), the API answers PROJECT_NOT_FOUND: forget that check, so the next
@@ -358,11 +401,11 @@ export async function apiFetch<T>(
     inFlight.set(cacheKey, promise as Promise<ApiResult<unknown>>)
     promise
       .then((value) => {
-        rememberRecent(cacheKey, path, value as ApiResult<unknown>)
+        if (generation === keptGeneration) rememberRecent(cacheKey, path, value as ApiResult<unknown>)
       })
       .catch(() => {})
       .finally(() => {
-        inFlight.delete(cacheKey)
+        if (inFlight.get(cacheKey) === promise) inFlight.delete(cacheKey)
       })
   }
   // `no-store` reloads skip the micro-cache but still refresh the last good
@@ -373,7 +416,7 @@ export async function apiFetch<T>(
       .then((value) => {
         if (!value.ok) return
         rememberLastGood(lastGoodKey, value.data)
-        if (persistMaxAge != null && requestUser && requestUser === _cachedUserId) {
+        if (persistMaxAge != null && generation === keptGeneration && requestUser && requestUser === _cachedUserId) {
           // A `no-store` refresh replaces the held and kept answers too, so the next read is not older.
           if (!cacheKey) rememberRecent(lastGoodKey, path, value as ApiResult<unknown>)
           writeShellRead(requestUser, lastGoodKey, value)
@@ -393,7 +436,8 @@ supabase.auth.onAuthStateChange((event, session) => {
   const userId = session?.user?.id ?? null
   if (event === 'SIGNED_OUT' || (lastGoodUserId && userId && userId !== lastGoodUserId)) {
     clearLastGood()
-    clearShellReads()
+    inFlight.clear()
+    dropKeptReads()
     forgetHasAnyProject()
     forgetProjectNames()
   }
@@ -608,6 +652,8 @@ async function doFetchOnce<T>(
     if (!res.ok) {
       const body = await res.text()
       debugWarn('api', `${method} ${path} → ${res.status} (${ms}ms)`, { body: body.slice(0, 200) })
+      // Refused, or the app is out of reach: access may have changed, so nothing kept is trusted.
+      if (res.status === 401 || res.status === 403 || body.includes('"PROJECT_NOT_FOUND"')) dropKeptReads()
       // Entitlement gate (Phase 1d, 2026-04-27): the server's
       // `requireFeature` middleware returns 402 + `code: 'feature_not_in_plan'`
       // when a Free user tries to hit a paid endpoint (SSO, BYOK, plugins,

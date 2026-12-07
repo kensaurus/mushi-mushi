@@ -247,7 +247,8 @@ async function startFixes(
   const [settingsRes, reposRes, reportsRes] = await Promise.all([
     db.from('project_settings').select('autofix_enabled, github_repo_url, autofix_agent').eq('project_id', projectId).maybeSingle(),
     db.from('project_repos').select('id, repo_url, is_primary').eq('project_id', projectId),
-    db.from('reports').select(REPORT_COLUMNS).in('id', ids),
+    // A restricted report is left out, so it reads as not found.
+    db.from('reports').select(REPORT_COLUMNS).in('id', ids).is('restricted_at', null),
   ])
   if (settingsRes.error || reportsRes.error) return jsonError(c, 'DB_ERROR', 'Could not read the findings. Try again.', 500)
   const settings = settingsRes.data as { autofix_enabled?: boolean | null; github_repo_url?: string | null; autofix_agent?: string | null } | null

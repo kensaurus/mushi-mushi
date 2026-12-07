@@ -50,7 +50,7 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun }:
       <div className="flex items-center justify-between gap-2">
         <StatusPill status={reviewStatus(review)} label={review.label} />
         {canRerunReview(review) && (
-          <Btn type="button" variant="ghost" size="sm" onClick={onRerun} disabled={rerunning} loading={rerunning}>
+          <Btn kind="run" type="button" variant="ghost" size="sm" onClick={onRerun} disabled={rerunning} loading={rerunning}>
             {review.state === 'not_reviewed' ? 'Run the AI review' : 'Re-run review'}
           </Btn>
         )}

@@ -30,7 +30,7 @@ import { SECRET_LABELS, type SecretLabel } from '../../_shared/secret-patterns.t
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 const rlog = log.child('radar')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

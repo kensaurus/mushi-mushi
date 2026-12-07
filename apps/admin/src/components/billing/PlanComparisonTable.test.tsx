@@ -13,7 +13,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PlanComparisonTable, planFit, planPriceLabel } from './PlanComparisonTable'
+import { isPlanToFill, PlanComparisonTable, planFit, planPriceLabel } from './PlanComparisonTable'
 import { PAID_PLAN_IDS } from '../../lib/useActivePlan'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -56,6 +56,20 @@ describe('PlanComparisonTable', () => {
     expect(text).not.toContain('Reports / month')
     expect(text).not.toContain('/ report')
     expect(text.indexOf('Apps')).toBeLessThan(text.indexOf('Diagnoses / month'))
+  })
+
+  it('fills only the recommended plan, and only as a first plan or an upgrade (ADR 0130)', () => {
+    const filled = () => [...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
+    render({ onSelectPlan: vi.fn() })
+    expect(filled()).toEqual(['Start Builder'])
+    // On Builder or above, a filled "Switch to Builder" would push a downgrade.
+    for (const currentPlanId of ['indie', 'pro', 'enterprise']) {
+      render({ onSelectPlan: vi.fn(), currentPlanId })
+      expect(filled(), currentPlanId).toEqual([])
+    }
+    // A cheaper paid plan is an upgrade; a plan the catalog does not list fills nothing.
+    expect(isPlanToFill('indie', 'starter', [...PLANS, { id: 'starter', position: 10.5 }])).toBe(true)
+    expect(isPlanToFill('indie', 'starter', PLANS)).toBe(false)
   })
 
   it('marks Builder as most popular and shows where Enterprise starts', () => {

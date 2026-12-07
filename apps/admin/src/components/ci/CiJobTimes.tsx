@@ -239,7 +239,7 @@ export function CiJobTimes({ byJob, days }: { byJob: CiJobType[] | undefined; da
         </tbody>
       </table>
       {!all && byJob.length > SHOWN && (
-        <Btn type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setAll(true)}>
+        <Btn kind="open" glyph="down" type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setAll(true)}>
           Show {byJob.length - SHOWN} more
         </Btn>
       )}

@@ -11,6 +11,7 @@
  * so tests drive it with fake GitHub calls.
  */
 
+import { scopeIsOnlyObjection } from '../_shared/scope-decision.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
@@ -442,7 +443,7 @@ export async function runTrainTick(
   let baseRef: string | null = null
   const ids = args.rows.map((r) => r.fix_attempt_id)
   const [{ data: reviews }, { data: attempts }, { data: past }] = await Promise.all([
-    db.from('fix_reviews').select('fix_attempt_id, verdict, head_sha, status, completed_at, created_at').in('fix_attempt_id', ids),
+    db.from('fix_reviews').select('fix_attempt_id, verdict, head_sha, status, completed_at, created_at, needs_human_decision').in('fix_attempt_id', ids),
     db.from('fix_attempts').select('id, report_id').in('id', ids),
     db.from('release_trains').select('pr_number, detail, members, created_at').eq('repo', args.repo).eq('state', 'failed').order('created_at', { ascending: false }).limit(200),
   ])
@@ -504,6 +505,7 @@ export async function runTrainTick(
       verdict: rev?.verdict ?? null,
       verdictHead: rev?.head_sha ?? null,
       held: rev?.verdict === 'hold',
+      personDecides: scopeIsOnlyObjection(rev as never),
       prOpen: !pull.merged && (pull.state ?? 'open') === 'open',
       severity: rep?.severity ?? null,
       source: rep?.source ?? null,
@@ -634,6 +636,7 @@ export async function runTrainTick(
 
 function w0(c: TrainCandidate): string {
   if (c.held) return 'The AI review says do not merge this commit. Open the fix to read why; only you can override it.'
+  if (c.personDecides) return 'A person decides: the AI review only says it changes more than the report asked for. Merge it yourself, or ask for changes.'
   if (c.verdict === 'fix_first') return 'The AI review asked for changes; a follow-up agent works on its findings, then it can ride a release train.'
   if (c.verdict === 'merge' && c.verdictHead !== c.headSha) return 'The AI review is checking the latest commit; it rides a release train once the verdict is merge.'
   if (!c.verdict) return 'Waiting for its AI review before it can ride a release train.'

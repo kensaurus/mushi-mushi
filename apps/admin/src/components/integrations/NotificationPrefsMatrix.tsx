@@ -197,7 +197,7 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
           The toggles aren&apos;t shown because we can&apos;t tell which events are currently
           enabled — showing defaults would misrepresent your settings.
         </p>
-        <Btn size="sm" variant="ghost" onClick={() => setReloadNonce((n) => n + 1)}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => setReloadNonce((n) => n + 1)}>
           Retry
         </Btn>
       </Card>
@@ -263,7 +263,7 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
       </div>
 
       <div className="flex items-center justify-end gap-2 border-t border-edge-subtle/80 pt-3">
-        <Btn type="button" variant="primary" size="md" loading={saving} disabled={!channelConnected} onClick={() => void handleSave()}>
+        <Btn kind="save" type="button" variant="primary" size="md" loading={saving} disabled={!channelConnected} onClick={() => void handleSave()}>
           Save preferences
         </Btn>
       </div>

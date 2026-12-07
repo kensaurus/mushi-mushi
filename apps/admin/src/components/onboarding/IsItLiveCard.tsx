@@ -114,7 +114,7 @@ export function IsItLiveCard({ projectId, quietUntilSeen = false }: {
         {copy.text}
       </p>
       {phase.kind === 'ready' && phase.verdict.state === 'live' ? null : (
-        <Btn size="sm" variant="ghost" onClick={() => void load()} loading={checking} disabled={checking}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void load()} loading={checking} disabled={checking}>
           Check again
         </Btn>
       )}

@@ -445,7 +445,7 @@ function useSdkFix(step: SetupStep, projectId: string) {
   const neverSeen = !step.diagnostic?.last_sdk_seen_at
   return {
     button: (
-      <Btn size="sm" variant={open ? 'ghost' : 'primary'} className="shrink-0" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <Btn kind="open" glyph="down" size="sm" variant={open ? 'ghost' : 'primary'} className="shrink-0" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         {open ? 'Hide' : neverSeen ? 'Show me how' : 'Fix it'}
       </Btn>
     ),

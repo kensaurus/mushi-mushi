@@ -25,7 +25,7 @@ import { mapBounded } from '../../_shared/portfolio.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { FUNNEL_WINDOWS, type FunnelWindow } from './events-admin.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 
 const flog = log.child('portfolio-funnel')
 const MAX_APPS = 50

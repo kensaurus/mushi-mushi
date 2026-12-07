@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 import { Drawer } from '../Drawer'
 import { Badge, CodeValue, RelativeTime, ProseBlock, Loading } from '../ui'
 import { SentryContextPanel } from '../report-detail/SentryContextPanel'
@@ -77,6 +78,8 @@ export function ReportPreviewDrawer({ previewId, onClose, onSeen }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const latestIdRef = useRef<string | null>(null)
+  // The link lasts an hour: a failed load asks for a fresh one, once.
+  const shot = useFreshScreenshot(previewId, report?.screenshot_url)
   // Read through a ref so a new callback identity never refetches the report.
   const onSeenRef = useRef(onSeen)
   useEffect(() => {
@@ -186,10 +189,11 @@ export function ReportPreviewDrawer({ previewId, onClose, onSeen }: Props) {
               </ContainedBlock>
             )}
 
-            {report.screenshot_url ? (
+            {shot.src ? (
               <ContainedBlock label="Screenshot" tone="muted">
                 <img
-                  src={report.screenshot_url}
+                  src={shot.src}
+                  onError={shot.onError}
                   alt="Report screenshot"
                   className="max-h-80 w-auto rounded-sm border border-edge/60"
                 />

@@ -70,7 +70,7 @@ export function JudgeSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       action={
         onSeeDisagreements && lead.toReview > 0 ? (
-          <Btn size="sm" variant="primary" onClick={onSeeDisagreements} data-testid="judge-review-action">
+          <Btn kind="open" size="sm" variant="primary" onClick={onSeeDisagreements} data-testid="judge-review-action">
             Review {lead.toReview}
           </Btn>
         ) : undefined

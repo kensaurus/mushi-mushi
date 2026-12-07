@@ -536,7 +536,7 @@ export function AuditPage() {
 
   const filterPanel = (
     <div className="space-y-2">
-    <Btn
+    <Btn kind="open" glyph="down"
       variant="ghost"
       size="sm"
       className="md:hidden"
@@ -757,7 +757,7 @@ export function AuditPage() {
       {overviewOnly ? (
         groups.length > AUDIT_OVERVIEW_ROWS || total > logs.length ? (
           <div>
-            <Btn variant="ghost" size="sm" onClick={() => setActiveTab('log')}>
+            <Btn kind="open" variant="ghost" size="sm" onClick={() => setActiveTab('log')}>
               Open the full log
             </Btn>
           </div>
@@ -866,7 +866,7 @@ export function AuditPage() {
       >
         <AuditIntegrityBadge />
         <AuditExportButton />
-        <Btn variant="primary" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
+        <Btn kind="bring" glyph="download" variant="ghost" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
           Export CSV
         </Btn>
       </PageHeaderBar>

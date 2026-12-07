@@ -67,17 +67,17 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
             </span>
           )}
           {run.status === 'queued' && (
-            <Btn size="sm" variant="primary" onClick={() => onTrigger(run.id)} disabled={busy} loading={busy}>
+            <Btn kind="run" size="sm" variant="primary" onClick={() => onTrigger(run.id)} disabled={busy} loading={busy}>
               Trigger now
             </Btn>
           )}
           {(run.status === 'queued' || run.status === 'running') && (
-            <Btn size="sm" variant="danger" onClick={() => onAbort(run.id)} disabled={busy}>
+            <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => onAbort(run.id)} disabled={busy}>
               Abort
             </Btn>
           )}
           {(run.status === 'running' || run.status === 'queued') && (
-            <Btn size="sm" variant="ghost" onClick={onRefresh}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh}>
               Refresh
             </Btn>
           )}
@@ -232,7 +232,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
             <p className="mt-1 text-2xs text-fg-muted">
               Copy the full critique chain to paste into a GitHub PR description or Linear issue.
             </p>
-            <Btn
+            <Btn kind="bring" glyph="copy"
               size="sm"
               variant="ghost"
               className="mt-2"

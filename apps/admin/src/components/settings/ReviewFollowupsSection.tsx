@@ -131,7 +131,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
         <p className="text-xs text-fg-muted">An organization owner or admin can change these settings.</p>
       )}
       {data.canManage && !draft && (
-        <Btn
+        <Btn kind="open"
           size="sm"
           variant="ghost"
           type="button"
@@ -200,10 +200,10 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
             onChange={(v) => setDraft({ ...draft, enabled: v })}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Btn type="submit" size="sm" loading={saving}>
+            <Btn kind="save" type="submit" size="sm" loading={saving}>
               Save
             </Btn>
-            <Btn type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>
+            <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>
               Cancel
             </Btn>
           </div>

@@ -43,6 +43,7 @@ import {
 import { dispatchFixForReport } from './dispatch.ts'
 import { AI_PART, withAiInteractionLine, withPlainAiNotice } from './ai-text-mark.ts'
 import { log as rootLog } from './logger.ts'
+import { removeStoredFiles } from './storage-remove.ts'
 
 const log = rootLog.child('voice-intake')
 
@@ -259,7 +260,7 @@ function mimeFromPath(path: string): string {
 }
 
 async function removeFromBucket(db: SupabaseClient, path: string): Promise<void> {
-  const { error } = await db.storage.from(VOICE_INTAKE_BUCKET).remove([path])
+  const { error } = await removeStoredFiles(db as never, VOICE_INTAKE_BUCKET, [path])
   if (error) log.warn('voice audio delete failed', { path, err: error.message })
 }
 

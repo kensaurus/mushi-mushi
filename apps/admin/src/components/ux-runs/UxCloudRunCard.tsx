@@ -132,7 +132,7 @@ export function UxCloudRunCard({ projectId, embedded = false }: { projectId: str
         ) : (
           <span />
         )}
-        <Btn size="sm" onClick={start} loading={busy} disabled={busy || (modelId === OTHER && !customModel.trim())} leadingIcon={<IconPlay />}>
+        <Btn kind="run" size="sm" onClick={start} loading={busy} disabled={busy || (modelId === OTHER && !customModel.trim())} leadingIcon={<IconPlay />}>
           Start a cloud run
         </Btn>
       </div>

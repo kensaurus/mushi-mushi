@@ -235,7 +235,7 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
 
       {(phase.kind === 'idle' || phase.kind === 'starting' || phase.kind === 'done') && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Btn
+          <Btn external kind="send" glyph="link"
             variant={connectedName && !accessMissing ? 'ghost' : 'primary'}
             size="sm"
             loading={phase.kind === 'starting'}
@@ -272,7 +272,7 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
                 {phase.list.manageUrl && (
                   <a className="text-xs underline underline-offset-2" href={phase.list.manageUrl} target="_blank" rel="noreferrer">Choose repositories on GitHub</a>
                 )}
-                {grant && <Btn variant="ghost" size="sm" onClick={() => void loadRepos(grant)}>Refresh the list</Btn>}
+                {grant && <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={() => void loadRepos(grant)}>Refresh the list</Btn>}
               </div>
             </div>
           ) : (
@@ -293,7 +293,7 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
                         {current ? ' · connected now' : ''}
                       </p>
                     </div>
-                    <Btn
+                    <Btn kind="save"
                       size="sm"
                       variant={suggested ? 'primary' : 'ghost'}
                       loading={saving}

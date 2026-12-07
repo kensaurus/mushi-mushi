@@ -34,7 +34,7 @@ export function GraphStatusBanner({
           'The map fills in automatically once bugs start arriving.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -52,7 +52,7 @@ export function GraphStatusBanner({
           ('Send a test bug — the map links it to screens and components.')
         }
         action={
-          <Btn to={stats.topPriorityTo ?? '/onboarding?tab=verify'} size="sm" variant="ghost">{actions.verify ?? 'Send test report'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo ?? '/onboarding?tab=verify'} size="sm" variant="ghost">{actions.verify ?? 'Send test report'}</Btn>
         }
       />
     )
@@ -68,7 +68,7 @@ export function GraphStatusBanner({
         subtitle="Mushi Mushi links each bug to the screens and parts of your app as it explains it. The map fills in after a few explained bugs."
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.reports ?? 'Open Reports'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.reports ?? 'Open Reports'}</Btn>
           ) : null
         }
       />
@@ -85,9 +85,9 @@ export function GraphStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.explore ?? 'Open map'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.explore ?? 'Open map'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('explore')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('explore')}>
               {actions.explore ?? 'Open map'}
             </Btn>
           ) : null
@@ -106,9 +106,9 @@ export function GraphStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.regressions ?? 'View regressions'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.regressions ?? 'View regressions'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('explore')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('explore')}>
               {actions.regressions ?? 'View regressions'}
             </Btn>
           ) : null
@@ -133,13 +133,13 @@ export function GraphStatusBanner({
       }
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.explore ?? 'Explore map'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.explore ?? 'Explore map'}</Btn>
         ) : onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('explore')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('explore')}>
             {actions.explore ?? 'Explore map'}
           </Btn>
         ) : null

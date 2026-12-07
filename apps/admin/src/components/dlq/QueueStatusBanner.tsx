@@ -108,7 +108,7 @@ export function QueueStatusBanner({
         }
         action={
           onFlush ? (
-            <StatusBannerAction
+            <StatusBannerAction kind="run"
               label="Flush queued reports"
               onClick={onFlush}
               loading={flushing}
@@ -136,7 +136,7 @@ export function QueueStatusBanner({
         }
         action={
           onRecover ? (
-            <StatusBannerAction
+            <StatusBannerAction kind="run"
               label="Recover stranded jobs"
               onClick={onRecover}
               loading={recovering}
@@ -144,7 +144,7 @@ export function QueueStatusBanner({
               tone="warn"
             />
           ) : onRefresh ? (
-            <StatusBannerAction
+            <StatusBannerAction kind="bring"
               label="Refresh"
               onClick={onRefresh}
               loading={refreshing}

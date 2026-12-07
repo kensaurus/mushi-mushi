@@ -46,9 +46,9 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
           // A first-time user test (2026-10-29) clicked this twice on the
           // create tab, where it only re-opened the tab it was on.
           roleHint || activeTab === 'create' ? undefined : onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('create')}>Add an app</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('create')}>Add an app</Btn>
           ) : (
-            <Btn to="/projects?tab=create" size="sm" variant="primary">Add an app</Btn>
+            <Btn kind="open" to="/projects?tab=create" size="sm" variant="primary">Add an app</Btn>
           )
         }
       />
@@ -74,7 +74,7 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
         }
         subtitle="Install the SDK and open the app once; it checks in on its own."
         action={
-          <Btn to={`/connect?project=${encodeURIComponent(first.id)}#connect-sdk-health`} size="sm" variant="primary" data-testid="projects-sdk-fix">
+          <Btn kind="open" to={`/connect?project=${encodeURIComponent(first.id)}#connect-sdk-health`} size="sm" variant="primary" data-testid="projects-sdk-fix">
             Finish setting up {first.name}
           </Btn>
         }
@@ -90,9 +90,9 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
         subtitle={label}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('list')}>Open your apps</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('list')}>Open your apps</Btn>
           ) : actionTab ? (
-            <Btn to={stats.topPriorityTo ?? '/projects?tab=list'} size="sm" variant="ghost">Open project list</Btn>
+            <Btn kind="open" to={stats.topPriorityTo ?? '/projects?tab=list'} size="sm" variant="ghost">Open project list</Btn>
           ) : null
         }
       />
@@ -107,7 +107,7 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
         subtitle={label}
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('list')}>Debug keys</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('list')}>Debug keys</Btn>
           ) : null
         }
       />
@@ -128,7 +128,7 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
         subtitle={label}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="primary" data-testid="projects-sdk-fix">
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="primary" data-testid="projects-sdk-fix">
               {missing.length > 0 ? `Fix ${missing[0]!.name}` : 'Fix it'}
             </Btn>
           ) : null
@@ -150,7 +150,7 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
         }
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('list')}>View your apps</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('list')}>View your apps</Btn>
           ) : null
         }
       />
@@ -173,11 +173,11 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
       }
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             Refresh
           </Btn>
         ) : (
-          <Btn to="/reports" size="sm" variant="ghost">Open Reports</Btn>
+          <Btn kind="open" to="/reports" size="sm" variant="ghost">Open Reports</Btn>
         )
       }
     />

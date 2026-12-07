@@ -169,7 +169,7 @@ function FreshEyesStatus({ data, latest, runCount }: { data: FreshEyesListData; 
       ]
     : [{ label: 'Tests', value: runCount }]
   const workers = (
-    <Btn size="sm" variant={fix || machine.canRun ? 'ghost' : 'primary'} to="/pipeline?tab=workers">
+    <Btn kind="open" size="sm" variant={fix || machine.canRun ? 'ghost' : 'primary'} to="/pipeline?tab=workers">
       Open Workers
     </Btn>
   )
@@ -198,7 +198,7 @@ function FreshEyesStatus({ data, latest, runCount }: { data: FreshEyesListData; 
         action={
           fix ? (
             <>
-              <Btn size="sm" variant="primary" onClick={() => void copy()} data-testid="fresh-eyes-fix-copy">
+              <Btn kind="bring" glyph="copy" size="sm" variant="primary" onClick={() => void copy()} data-testid="fresh-eyes-fix-copy">
                 {copied ? 'Copied' : fix.label}
               </Btn>
               {workers}
@@ -206,7 +206,7 @@ function FreshEyesStatus({ data, latest, runCount }: { data: FreshEyesListData; 
           ) : !machine.canRun ? (
             workers
           ) : (
-            <Btn size="sm" variant="primary" onClick={() => document.getElementById('fresh-eyes-run-now')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => document.getElementById('fresh-eyes-run-now')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
               Start a test
             </Btn>
           )
@@ -426,7 +426,7 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
       {goalMismatch && status.canRun ? (
         <p className="flex flex-wrap items-center gap-2 text-sm text-fg" role="status" data-testid="fresh-eyes-goal-mismatch">
           <span className="min-w-0 flex-1">This goal needs an account, and this mode stops at the sign-up page, so the test could not reach it.</span>
-          <Btn
+          <Btn kind="save"
             size="sm"
             variant="ghost"
             onClick={() => {
@@ -439,7 +439,7 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Btn onClick={runNow} disabled={!canRun} loading={busy} data-testid="fresh-eyes-run-button">
+        <Btn kind="run" onClick={runNow} disabled={!canRun} loading={busy} data-testid="fresh-eyes-run-button">
           Run now
         </Btn>
         {status.canRun && !blocker && !busy && !queued && <span className="text-2xs text-fg-muted">{status.text}</span>}
@@ -513,7 +513,7 @@ function FreshEyesRunView({
           <p className="text-fg-secondary" data-testid="fresh-eyes-run-state">
             Waiting for {runner?.hostname ?? 'your computer'} to start it. {runner?.state === 'busy' ? 'It is busy with another job right now.' : 'This usually takes about a minute.'}
           </p>
-          <Btn variant="ghost" size="sm" className="mt-2" onClick={cancel} loading={cancelling}>
+          <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" className="mt-2" onClick={cancel} loading={cancelling}>
             Cancel
           </Btn>
           {cancelError && <p className="mt-1 text-2xs text-danger">{cancelError}</p>}

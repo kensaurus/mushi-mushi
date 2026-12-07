@@ -47,7 +47,7 @@ export function PageLoadError({
 
   if (!humanized) return null
 
-  const actions: Array<{ label: string; onClick: () => void }> = []
+  const actions: Array<{ label: string; onClick: () => void; external?: boolean }> = []
   if (humanized.action) {
     const { target, label } = humanized.action
     if (target.kind === 'route') {
@@ -61,6 +61,7 @@ export function PageLoadError({
     } else if (target.kind === 'external') {
       actions.push({
         label,
+        external: true,
         onClick: () => window.open(target.url, '_blank', 'noopener,noreferrer'),
       })
     }

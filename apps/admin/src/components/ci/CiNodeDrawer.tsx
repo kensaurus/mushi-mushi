@@ -384,7 +384,7 @@ function content(o: CiOverview, nodeId: string, onSelect: Select, onDebug?: (job
             />
           </DrawerSection>
           {onDebug && (j.status !== 'completed' || ['code_failure', 'runner_lost', 'queue_expired', 'cancelled'].includes(j.ciKind)) && (
-            <Btn size="sm" variant="primary" className="mt-3" onClick={() => onDebug(j.id)} data-testid="ci-node-debug">
+            <Btn kind="open" size="sm" variant="primary" className="mt-3" onClick={() => onDebug(j.id)} data-testid="ci-node-debug">
               {j.status === 'completed' ? 'Why it failed: log and cause' : 'Inspect: live steps and Cancel'}
             </Btn>
           )}

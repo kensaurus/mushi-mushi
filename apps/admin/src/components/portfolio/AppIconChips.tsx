@@ -62,7 +62,7 @@ export function CopyFixButton({ label, prompt, apps }: { label: string; prompt: 
     return () => clearTimeout(t)
   }, [copied])
   return (
-    <Btn
+    <Btn kind="bring" glyph="copy"
       size="sm"
       variant="ghost"
       className="whitespace-nowrap"

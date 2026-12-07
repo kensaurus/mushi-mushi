@@ -884,7 +884,7 @@ export function IntegrationsPage() {
       {/* Related links: the page-help row (lib/pageLinks.ts) is the one row. */}
 
       {pendingDeleteRouting && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Disconnect ${pendingDeleteRouting.label}?`}
           body={`Stored credentials for ${pendingDeleteRouting.label} will be wiped. New bugs will stop going here until you reconnect; reports already routed remain in the destination tool.`}
           confirmLabel="Disconnect"
@@ -899,7 +899,7 @@ export function IntegrationsPage() {
       )}
 
       {pendingApplyKind && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={`Apply ${PLATFORM_DEFS.find((d) => d.kind === pendingApplyKind)?.label ?? pendingApplyKind} to all projects?`}
           body={`This will copy the current project-level credentials for ${PLATFORM_DEFS.find((d) => d.kind === pendingApplyKind)?.label ?? pendingApplyKind} to every other project in your organization. Projects that already have credentials configured will not be overwritten. Secrets are re-vaulted — no plain-text values are shared.`}
           confirmLabel="Apply to all projects"
@@ -912,7 +912,7 @@ export function IntegrationsPage() {
       )}
 
       {pendingRemoveKeyKind && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Remove the ${kindLabel(pendingRemoveKeyKind)} key?`}
           body={`The keys, tokens and webhook secrets this project stores for ${kindLabel(pendingRemoveKeyKind)} are deleted. Other settings on the card stay. If your team or the server also has a ${kindLabel(pendingRemoveKeyKind)} key, the card keeps using that one; otherwise it stops working until you add a key again.`}
           confirmLabel="Remove key"

@@ -235,10 +235,10 @@ export function TesterSubmissionsReviewPage() {
             Showing {(page - 1) * REVIEW_PAGE_SIZE + 1}–{Math.min(page * REVIEW_PAGE_SIZE, total)} of {total}
           </span>
           <div className="flex gap-1.5">
-            <Btn variant="ghost" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
               ← Previous
             </Btn>
-            <Btn variant="ghost" size="sm" disabled={page >= pageCount} onClick={() => setPage((p) => p + 1)}>
+            <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page >= pageCount} onClick={() => setPage((p) => p + 1)}>
               Next →
             </Btn>
           </div>

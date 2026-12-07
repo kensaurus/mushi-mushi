@@ -9,6 +9,9 @@
 -- The result is identical to the old function: whole UTC days come from the
 -- daily table, the part of the first day after p_since from the raw rows.
 
+-- Explicit transaction: Supabase CLI 3.x adds none, and this file needs one (LOCK TABLE).
+begin;
+
 create table if not exists public.integration_health_daily (
   project_id uuid not null,
   kind text not null,
@@ -126,3 +129,5 @@ as $function$
        limit 1
     ) l;
 $function$;
+
+commit;

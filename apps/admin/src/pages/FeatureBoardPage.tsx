@@ -173,7 +173,7 @@ function CommentThread({
             }
           }}
         />
-        <Btn
+        <Btn kind="send"
           size="sm"
           variant="ghost"
           onClick={submit}
@@ -305,17 +305,16 @@ function FeatureRow({
         )}
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Btn size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)}>
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)}>
             {expanded ? 'Hide comments' : 'Comments'}
             {ticket.comment_count > 0 ? ` (${ticket.comment_count})` : ''}
           </Btn>
           {!isClosed && canShip && (
-            <Btn
+            <Btn kind="send"
               size="sm"
               variant="ghost"
               onClick={() => onShip(ticket.id)}
               disabled={shipPending}
-              className="text-ok"
             >
               {shipPending ? 'Marking…' : 'Mark shipped'}
             </Btn>
@@ -492,12 +491,12 @@ export function FeatureBoardPage() {
         ]}
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-        <Btn size="sm" variant="ghost" onClick={reload} loading={isValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
           Refresh
         </Btn>
         {/* With no requests the empty state carries the one link to My feedback. */}
         {!boardEmpty && (
-          <Btn to="/feedback" size="sm" variant="ghost">
+          <Btn kind="open" to="/feedback" size="sm" variant="ghost">
             My feedback
           </Btn>
         )}
@@ -544,7 +543,7 @@ export function FeatureBoardPage() {
                 <li>One vote per person; click again to take yours back.</li>
                 <li>Mark a request shipped when it lands in a release.</li>
               </ul>
-              <Btn to="/feedback" size="sm">Open My feedback</Btn>
+              <Btn kind="open" to="/feedback" size="sm">Open My feedback</Btn>
             </div>
           }
         />
@@ -637,10 +636,10 @@ export function FeatureBoardPage() {
         dismissible={!shipBusy}
         footer={
           <div className="flex justify-end gap-2">
-            <Btn variant="ghost" size="sm" onClick={cancelShip} disabled={shipBusy}>
+            <Btn kind="quiet" variant="ghost" size="sm" onClick={cancelShip} disabled={shipBusy}>
               Cancel
             </Btn>
-            <Btn
+            <Btn kind="send"
               variant="success"
               size="sm"
               onClick={() => void confirmShip()}

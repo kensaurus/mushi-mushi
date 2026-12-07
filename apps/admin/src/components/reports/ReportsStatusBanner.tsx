@@ -173,7 +173,7 @@ export function ReportsStatusBanner({
       }
       action={
         onRefresh ? (
-          <StatusBannerAction
+          <StatusBannerAction kind="bring"
             label={actions.refresh ?? 'Refresh'}
             onClick={onRefresh}
             loading={refreshing}

@@ -504,7 +504,7 @@ export function PromptLabPage() {
       )}
 
       {trafficTarget && (
-        <PromptDialog
+        <PromptDialog confirmKind="save"
           title={`How many reports should ${trafficTarget.version} test on?`}
           body="The share of new reports this version diagnoses. The version in use keeps the rest. 0 stops the test."
           label="Share of reports, % (0–100)"
@@ -524,7 +524,7 @@ export function PromptLabPage() {
       )}
 
       {activateTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="save"
           title={`Switch ${STAGE_LABELS[activateTarget.stage] ?? activateTarget.stage} to ${activateTarget.version}?`}
           body={`Every new ${STAGE_LABELS[activateTarget.stage] ?? activateTarget.stage} report uses this version from now on, and the tests in this step stop. Next you check it against the golden set and approve. To undo, switch back to the previous version in this table.`}
           confirmLabel="Continue"
@@ -548,7 +548,7 @@ export function PromptLabPage() {
       )}
 
       {deleteTarget && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Archive prompt ${deleteTarget.version}?`}
           body={`"${deleteTarget.version}" leaves this list and stops getting reports. The version, its grades and its audit history are kept.`}
           confirmLabel="Archive prompt"

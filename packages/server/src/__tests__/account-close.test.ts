@@ -89,8 +89,11 @@ beforeEach(() => {
     byok_audit_log: [{ id: 'b', actor_user_id: ME }],
     end_users: [{ id: 'person', external_user_id: ME }],
   })
+  const realRpc = db.rpc.bind(db)
   Object.assign(db as unknown as Record<string, unknown>, {
     rpc: async (fn: string, args: Record<string, unknown>) => {
+      // The heir comes from the database's team_heir (MB-106); the fake answers it the same way.
+      if (fn === 'team_heir') return realRpc(fn, args)
       log.push(`${fn} ${String(args.p_end_user_id)}`)
       return { data: {}, error: null }
     },
@@ -190,14 +193,29 @@ describe('closing', () => {
     expect(mails.map((m) => [m.to, m.subject])).toEqual([['Me@Example.com', 'Your Mushi Mushi account is closed']])
   })
 
-  it('leaves a shared team working: the app’s report keys move to another owner, agent keys are revoked', async () => {
+  // MB-106: leaving a team is one membership delete; trg_team_member_removed hands the team's apps and
+  // the keys acting as them to the team's owner in that delete's transaction, which this fake does not
+  // run. Proved on Postgres, in this file's order: team-removal-takes-access.runtime.test.ts ("account
+  // close as account-close.ts does it"). Here: what the trigger reads is in place when the row goes.
+  it('leaves a shared team through its membership row, with the new owner set first and the keys left to the database', async () => {
+    const atDelete: Array<{ owner: unknown; keys: Array<[unknown, unknown, unknown]>; appOwner: unknown }> = []
+    ;(db as unknown as { options: { onDelete?: (t: string, rows: Array<Record<string, unknown>>) => void } }).options.onDelete = (table, rows) => {
+      if (table !== 'organization_members' || !rows.some((m) => m.organization_id === TEAM && m.user_id === ME)) return
+      atDelete.push({
+        owner: db.table('organizations').find((o) => o.id === TEAM)!.owner_id,
+        appOwner: db.table('projects').find((p) => p.id === SHARED)!.owner_id,
+        keys: ['sdk', 'mixed', 'agent'].map((id) => [id, key(id).owner_user_id, key(id).is_active]),
+      })
+    }
     await close()
-    expect(key('sdk')).toMatchObject({ owner_user_id: MATE, is_active: true, scopes: ['report:write'] })
-    expect(key('mixed')).toMatchObject({ owner_user_id: MATE, is_active: true, scopes: ['report:write'] })
-    expect(key('agent')).toMatchObject({ owner_user_id: ME, is_active: false })
+    expect(atDelete).toEqual([{
+      owner: MATE,
+      // Untouched until the trigger runs: it moves what acts as them and revokes what they made.
+      appOwner: ME,
+      keys: [['sdk', ME, true], ['mixed', ME, true], ['agent', ME, true]],
+    }])
     expect(key('mates')).toMatchObject({ owner_user_id: MATE, is_active: true, scopes: ['mcp:read'] })
     expect(db.table('organizations')[0].owner_id).toBe(MATE)
-    expect(db.table('projects')[0].owner_id).toBe(MATE)
     expect(db.table('organization_members').filter((m) => m.organization_id === TEAM).map((m) => m.user_id)).toEqual([MATE])
   })
 
@@ -242,8 +260,38 @@ describe('closing', () => {
     expect((await call('GET', '/v1/admin/me/close')).json.data!.blockers).toEqual([])
     expect((await close()).json.data).toEqual({ closed: true })
     expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
-    expect(key('boss-sdk')).toMatchObject({ owner_user_id: BOSS, is_active: true })
+    // The report key goes to BOSS through the membership delete's trigger (MB-106, proved on Postgres).
     expect(db.table('organization_members').filter((m) => m.organization_id === OTHER).map((m) => m.user_id)).toEqual([BOSS])
+  })
+
+  it("hands the team to the same owner the database's trigger uses: the team's owner first, else the oldest other owner", async () => {
+    const LATE = 'a000000c-0000-4000-8000-000000000000'
+    db.table('organizations').push({ id: OTHER, name: 'Two owners', owner_id: BOSS })
+    // The later owner comes first in the table; the team's owner_id names BOSS.
+    db.table('organization_members').push(
+      { organization_id: OTHER, user_id: LATE, role: 'owner', created_at: '2026-06-01' },
+      { organization_id: OTHER, user_id: BOSS, role: 'owner', created_at: '2026-01-01' },
+      { organization_id: OTHER, user_id: ME, role: 'admin', created_at: '2026-02-01' },
+    )
+    db.table('projects').push({ id: THEIRS, name: 'Boss app', slug: 'boss', organization_id: OTHER, owner_id: BOSS })
+    db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
+    expect((await close()).json.data).toEqual({ closed: true })
+    expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
+    expect(db.rpcCalls.filter((c) => c.fn === 'team_heir').map((c) => c.args.p_org)).toContain(OTHER)
+  })
+
+  it('when they are the team owner_id, the oldest other owner takes the team and its published apps', async () => {
+    const LATE = 'a000000c-0000-4000-8000-000000000000'
+    db.table('organizations').push({ id: OTHER, name: 'Mine with owners', owner_id: ME })
+    db.table('organization_members').push(
+      { organization_id: OTHER, user_id: LATE, role: 'owner', created_at: '2026-06-01' },
+      { organization_id: OTHER, user_id: BOSS, role: 'owner', created_at: '2026-01-01' },
+      { organization_id: OTHER, user_id: ME, role: 'owner', created_at: '2025-12-01' },
+    )
+    db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
+    expect((await close()).json.data).toEqual({ closed: true })
+    expect(db.table('organizations').find((o) => o.id === OTHER)!.owner_id).toBe(BOSS)
+    expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
   })
 
   it('a published app or report key in a team they are not in goes to that team owner, and is not listed as a team they leave', async () => {

@@ -58,7 +58,7 @@ export function clearActiveOrg(): void {
   window.dispatchEvent(new CustomEvent(ACTIVE_ORG_EVENT, { detail: { orgId: null } }))
 }
 
-const ACTIVE_ORG_EVENT = 'mushi:active-org-change'
+export const ACTIVE_ORG_EVENT = 'mushi:active-org-change'
 const SERVER_SNAPSHOT = '__server__'
 
 function readStorage(): string | null {

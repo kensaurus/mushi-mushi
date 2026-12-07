@@ -71,7 +71,7 @@ export function FunnelCard({ orgId }: { orgId: string }) {
   }
 
   return (
-    <Section title="Funnel across apps" action={data && !editing && canManage !== false ? <Btn size="sm" variant="ghost" onClick={startEdit}>{data.definition ? 'Change steps' : 'Set up'}</Btn> : undefined}>
+    <Section title="Funnel across apps" action={data && !editing && canManage !== false ? <Btn kind="save" size="sm" variant="ghost" onClick={startEdit}>{data.definition ? 'Change steps' : 'Set up'}</Btn> : undefined}>
       {error && <PageLoadError error={error} resource="the funnel across apps" endpoint={path} onRetry={reload} />}
       <TimedLoading waiting={loading && !data && !error} text="Reading the funnel…" what="Funnel" onRetry={reload} testId="portfolio-funnel-not-checked" />
       {editing && (
@@ -88,8 +88,8 @@ export function FunnelCard({ orgId }: { orgId: string }) {
             </Callout>
           )}
           <div className="flex gap-2">
-            <Btn size="sm" onClick={save} loading={saving} disabled={saving}>Save</Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>Cancel</Btn>
+            <Btn kind="save" size="sm" onClick={save} loading={saving} disabled={saving}>Save</Btn>
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>Cancel</Btn>
           </div>
         </div>
       )}

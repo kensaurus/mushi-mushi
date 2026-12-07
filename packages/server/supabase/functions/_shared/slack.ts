@@ -63,7 +63,8 @@ export interface SlackReportPayload {
    *  the per-project vaulted bot token. */
   projectId?: string | null
   /** Optional fields for richer messages (added in production-hardening pass) */
-  screenshotUrl?: string | null
+  /** The report has a screenshot. The card names it and links to the report; it never carries the image or a link to it. */
+  hasScreenshot?: boolean
   /** Human-readable display name from end_users.display_name */
   reporterDisplayName?: string | null
   /** True when identity is JWT-verified */
@@ -256,7 +257,7 @@ function buildEvidenceContextLine(payload: SlackReportPayload): string | null {
   if (payload.reproStepsCount && payload.reproStepsCount > 0) {
     parts.push(`:footprints: ${payload.reproStepsCount}-step repro`)
   }
-  if (payload.screenshotUrl) {
+  if (payload.hasScreenshot) {
     parts.push(':camera_with_flash: screenshot')
   }
   if (payload.sdkPackage) {
@@ -319,13 +320,6 @@ export function buildReportBlocks(payload: SlackReportPayload): unknown[] {
   const summaryBlock: Record<string, unknown> = {
     type: 'section',
     text: { type: 'mrkdwn', text: lines.join('\n') },
-  }
-  if (payload.screenshotUrl) {
-    summaryBlock.accessory = {
-      type: 'image',
-      image_url: payload.screenshotUrl,
-      alt_text: 'Screenshot',
-    }
   }
   blocks.push(summaryBlock)
 

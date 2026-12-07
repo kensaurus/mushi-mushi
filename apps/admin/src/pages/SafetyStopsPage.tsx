@@ -76,7 +76,7 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
       {canEdit && changed && (
         <div className="space-y-2">
           <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
-          <Btn
+          <Btn kind="save"
             size="sm"
             disabled={reason.trim().length < 5}
             loading={busy}
@@ -120,7 +120,7 @@ function FlagRow({ flag, onSave }: { flag: ReleaseFlagView; onSave: (stage: Rele
         {stage !== flag.stage && (
           <>
             <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
-            <Btn
+            <Btn kind="save"
               size="sm"
               disabled={reason.trim().length < 5}
               loading={busy}
@@ -174,7 +174,7 @@ function StopRow({ stop, canManage, onReset }: { stop: SafetyStop; canManage: bo
             onChange={(e) => setReason(e.target.value)}
             placeholder="For example: the CI runner was broken, it is fixed now."
           />
-          <Btn
+          <Btn kind="save" glyph="undo"
             size="sm"
             variant="success"
             disabled={short}
@@ -239,7 +239,7 @@ function SwitchEditor({
       {canEdit && changed && (
         <div className="space-y-2">
           <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
-          <Btn
+          <Btn kind="save"
             size="sm"
             disabled={reason.trim().length < 5}
             loading={busy}
@@ -282,7 +282,7 @@ function LoadFreezeEditor({ frozen, canEdit, onSave }: { frozen: boolean; canEdi
       {canEdit && draft !== frozen && (
         <div className="space-y-2">
           <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
-          <Btn
+          <Btn kind={draft ? 'destructive' : 'save'}
             size="sm"
             variant={draft ? 'danger' : 'primary'}
             disabled={reason.trim().length < 5}
@@ -353,7 +353,7 @@ function WidgetSwitchEditor({
       {canEdit && changed && (
         <div className="space-y-2">
           <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
-          <Btn
+          <Btn kind={paused ? 'destructive' : 'save'}
             size="sm"
             variant={paused ? 'danger' : 'primary'}
             disabled={reason.trim().length < 5 || !parsed.ok}
@@ -404,7 +404,7 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
         Leave the monthly alert empty to turn it off. It only sends an alert; to stop AI calls at a set amount, set a monthly AI budget in Settings.
       </p>
       {view.canManage && changed.length > 0 && (
-        <Btn
+        <Btn kind="save"
           size="sm"
           disabled={invalid}
           loading={busy}

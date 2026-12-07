@@ -70,13 +70,14 @@ import { streamSSE } from 'npm:hono@4/streaming';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { invokeFixWorker } from '../helpers.ts';
-import { callerCanAccessProject } from '../shared.ts';
+import { callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
 import { sanitizeSseString, toSseEvent, sseHeartbeat } from '../../_shared/sse.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { childTraceparent, extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
 import { parsePushNotificationConfig } from '../../_shared/a2a-push-config.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
+import { isRestricted, RESTRICTED_REASON } from '../../_shared/restricted-reports.ts';
 
 interface FixDispatchRow {
   id: string;
@@ -252,7 +253,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
         // DB failure and must not be reported to the A2A caller as a 404.
         const { data: report, error: reportErr } = await db
           .from('reports')
-          .select('id')
+          .select('id, restricted_at')
           .eq('id', reportId)
           .eq('project_id', projectId)
           .maybeSingle();
@@ -265,6 +266,10 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
             { error: { code: 'NOT_FOUND', message: 'Report not found in this project' } },
             404,
           );
+        }
+
+        if (isRestricted(report)) {
+          return c.json({ error: { code: 'RESTRICTED', message: RESTRICTED_REASON } }, 409);
         }
 
         // For judge_fix, a fix attempt must exist to judge against.
@@ -601,6 +606,14 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       }
 
       while (elapsed < MAX_DURATION_MS && !stream.aborted) {
+        // MB-106: someone removed from the team, or a revoked key, stops watching within a minute.
+        if (elapsed > 0 && elapsed % STREAM_ACCESS_RECHECK_MS < POLL_EVERY_MS) {
+          const still = await stillHasAccess(c, db, userId, row.project_id).catch(() => null);
+          if (still !== true) {
+            await stream.write(toSseEvent({ code: still === null ? 'ACCESS_CHECK_FAILED' : 'ACCESS_ENDED' }, { event: 'task.error' }));
+            break;
+          }
+        }
         const { data: latest } = await db
           .from('fix_dispatch_jobs')
           .select('*')

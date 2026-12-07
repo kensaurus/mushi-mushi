@@ -202,7 +202,7 @@ export function HealthSnapshotStrip({
   const action = lead.action
   const button =
     action?.kind === 'run' && onRunJob ? (
-      <Btn
+      <Btn kind="run"
         size="sm"
         variant="primary"
         loading={runningJob === action.job}
@@ -214,7 +214,7 @@ export function HealthSnapshotStrip({
         {action.label}
       </Btn>
     ) : action?.kind === 'tab' && onTab ? (
-      <Btn size="sm" variant={tone === 'danger' ? 'primary' : 'ghost'} onClick={() => onTab(action.tab)} data-testid="health-lead-action">
+      <Btn kind="open" size="sm" variant={tone === 'danger' ? 'primary' : 'ghost'} onClick={() => onTab(action.tab)} data-testid="health-lead-action">
         {action.label}
       </Btn>
     ) : undefined

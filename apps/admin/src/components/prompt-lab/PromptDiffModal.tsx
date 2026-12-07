@@ -21,7 +21,7 @@ export function PromptDiffModal({ prompt, parent, onClose }: PromptDiffModalProp
       size="xl"
       onClose={onClose}
       title={`Diff · ${prompt.stage} / ${prompt.version} vs ${parent?.version ?? 'parent'}`}
-      footer={<Btn variant="cancel" onClick={onClose}>Close</Btn>}
+      footer={<Btn kind="quiet" variant="cancel" onClick={onClose}>Close</Btn>}
       bodyClassName="space-y-2"
     >
       {meta && (

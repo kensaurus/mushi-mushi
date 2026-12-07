@@ -217,11 +217,11 @@ export function FixesTable({
             Showing {drawn} of {pluralizeWithCount(fixes.length, 'attempt')}.
           </span>
           <span className="flex items-center gap-1">
-            <Btn size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setRequested(drawn + FIXES_FIRST_ROWS)}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setRequested(drawn + FIXES_FIRST_ROWS)}>
               Show {Math.min(FIXES_FIRST_ROWS, notShown)} more
             </Btn>
             {notShown > FIXES_FIRST_ROWS ? (
-              <Btn size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setRequested(fixes.length)}>
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setRequested(fixes.length)}>
                 Show all {fixes.length}
               </Btn>
             ) : null}

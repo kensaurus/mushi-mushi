@@ -139,7 +139,7 @@ export function OverviewPage() {
         }
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-        <Btn size="sm" variant="ghost" onClick={reload} loading={isValidating}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
           Refresh
         </Btn>
       </PageHeaderBar>

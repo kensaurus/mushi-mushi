@@ -92,7 +92,7 @@ export function RadarPanel({
     <Section
       title="Risk checks"
       action={
-        <Btn size="sm" variant="ghost" onClick={run} loading={running} disabled={running} title="Run every risk check for this app now">
+        <Btn kind="run" size="sm" variant="ghost" onClick={run} loading={running} disabled={running} title="Run every risk check for this app now">
           Run checks
         </Btn>
       }
@@ -165,7 +165,7 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
         </span>
         <span className="flex shrink-0 flex-wrap items-center gap-1.5">
           {d.state === 'error' ? (
-            <Btn size="sm" variant="ghost" onClick={onRerun} loading={running} disabled={running}>
+            <Btn kind="run" size="sm" variant="ghost" onClick={onRerun} loading={running} disabled={running}>
               Run again
             </Btn>
           ) : dependency ? (

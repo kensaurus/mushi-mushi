@@ -729,9 +729,10 @@ registerCliAuthRoutes(app);
 // endpoints delegate here.
 registerMcpOauthRoutes(app);
 
-// Closed-loop evolution + experiment routes. Lessons and clusters (lessons.ts) run in api-more
-// (api upload budget, 2026-12-04 r2); exact paths, so sync.ts's /v1/sync/lessons/:id stays here.
-forwardToApiMore([
+// Closed-loop evolution + experiment routes. Lessons and clusters (lessons.ts) run in api-loop
+// (api upload budget 2026-12-04 r2 -> api-more; api-more's 2026-12-07 -> api-loop); exact paths,
+// so sync.ts's /v1/sync/lessons/:id stays here.
+forwardToApiLoop([
   '/v1/admin/clusters', '/v1/admin/clusters/:id', '/v1/admin/clusters/:id/promote',
   '/v1/admin/lessons', '/v1/admin/lessons/:id', '/v1/admin/lessons/:id/approve', '/v1/admin/lessons/:id/reports',
   '/v1/admin/lessons/approve-many', '/v1/admin/lessons/reject-many', '/v1/admin/lessons/query', '/v1/admin/lessons/stats',
@@ -1070,8 +1071,10 @@ registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
 // needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9), served by api-more.
 forwardToApiMore(['/v1/admin/needs-you/counts']);
-// fix-agent.ts: who writes an app's fixes (user-walk, r9), served by api-more.
-forwardToApiMore(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers', '/v1/admin/projects/:id/cursor-turns']);
+// fix-agent.ts (who writes an app's fixes, r9) and Who pays: api-loop since release 16 (api-more upload budget).
+forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
+// cursor-turns.ts (which accounts take turns) stays on api-more beside settings-research's key guards.
+forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);

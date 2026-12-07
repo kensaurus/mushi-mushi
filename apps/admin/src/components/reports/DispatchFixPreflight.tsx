@@ -298,7 +298,7 @@ export function DispatchFixPreflight({
 
           <div className="mt-3 flex items-center justify-between gap-2">
             {onOpenDetail ? (
-              <Btn
+              <Btn kind="open"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -315,7 +315,7 @@ export function DispatchFixPreflight({
               <span />
             )}
             <div className="flex items-center gap-1.5">
-              <Btn
+              <Btn kind="quiet"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -326,7 +326,7 @@ export function DispatchFixPreflight({
               >
                 Cancel
               </Btn>
-              <Btn
+              <Btn kind="fix"
                 type="button"
                 size="sm"
                 variant="primary"

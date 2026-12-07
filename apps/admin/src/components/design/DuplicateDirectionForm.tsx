@@ -136,7 +136,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
         )}
         {queued.length > 0 && (
           <div className="mt-2">
-            <Btn
+            <Btn kind="open" glyph="none"
               size="sm"
               variant="ghost"
               type="button"
@@ -150,7 +150,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
         )}
       </DisclosurePanel>
       <div className="flex flex-wrap gap-2">
-        <Btn
+        <Btn kind="open"
           size="sm"
           variant="primary"
           type="submit"
@@ -165,7 +165,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
         >
           Preview duplicate
         </Btn>
-        <Btn size="sm" variant="ghost" type="button" onClick={onCancel}>
+        <Btn kind="quiet" size="sm" variant="ghost" type="button" onClick={onCancel}>
           Cancel
         </Btn>
       </div>

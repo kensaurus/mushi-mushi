@@ -75,7 +75,7 @@ export function McpAccountKeyCard({ accountLabel = 'account', compact = false }:
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <Tooltip content="Creates one read-only account key (no MUSHI_PROJECT_ID) that reaches every project you can open" side="top">
-          <Btn
+          <Btn kind="save" glyph="edit"
             size={size}
             variant="primary"
             loading={minting === 'cursor'}
@@ -87,7 +87,7 @@ export function McpAccountKeyCard({ accountLabel = 'account', compact = false }:
           </Btn>
         </Tooltip>
         <Tooltip content="Same account key as the Cursor button, installed in VS Code" side="top">
-          <Btn
+          <Btn kind="save" glyph="edit"
             size={size}
             variant="ghost"
             loading={minting === 'vscode'}

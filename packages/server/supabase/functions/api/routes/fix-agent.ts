@@ -8,7 +8,7 @@
  * even with a working Cursor key. Every dispatch reads it (fix-agent-choice.ts
  * resolveRequestedAgent), unless the dispatch names its own agent (a Retry's picker). GET also says
  * whether a Cursor key serves the app, so the console can say a Cursor choice has nothing to run on.
- * Served by api-more (api's upload budget); api forwards the path.
+ * Served by api-loop since release 16 (api-more's upload budget); api forwards the path.
  */
 
 import type { Hono, MiddlewareHandler } from 'npm:hono@4'

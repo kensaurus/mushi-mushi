@@ -668,6 +668,8 @@ interface ErrorAlertProps {
   actions?: Array<{
     label: string
     onClick: () => void
+    /** It opens another site: the button shows the external-link icon (ADR 0130). */
+    external?: boolean
   }>
   children?: React.ReactNode
 }
@@ -712,11 +714,13 @@ export function ErrorAlert({
           {(onRetry || (actions && actions.length > 0)) && (
             <div className="mt-2 flex flex-wrap gap-2">
               {onRetry && (
-                <Btn variant="ghost" size="sm" onClick={() => asUserRetry(onRetry)}>Retry</Btn>
+                <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={() => asUserRetry(onRetry)}>Retry</Btn>
               )}
               {actions?.map((a, i) => (
                 <Btn
                   key={`${a.label}-${i}`}
+                  kind="open"
+                  external={a.external}
                   variant="ghost"
                   size="sm"
                   onClick={a.onClick}

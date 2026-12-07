@@ -492,10 +492,10 @@ export function McpAuthPage() {
 
         {/* Actions */}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-          <Btn variant="ghost" onClick={handleDeny} disabled={state === 'approving'}>
+          <Btn kind="destructive" glyph="stop" variant="ghost" onClick={handleDeny} disabled={state === 'approving'}>
             Deny
           </Btn>
-          <Btn
+          <Btn kind="save" glyph="link"
             onClick={handleApprove}
             disabled={!approveBody || state === 'approving'}
             loading={state === 'approving'}

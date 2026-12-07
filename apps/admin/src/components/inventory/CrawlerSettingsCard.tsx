@@ -152,7 +152,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
           </p>
         </div>
         {!editing && (
-          <Btn type="button" size="sm" variant="ghost" onClick={startEdit}>
+          <Btn kind="save" glyph="edit" type="button" size="sm" variant="ghost" onClick={startEdit}>
             {data?.crawler_base_url ? 'Edit' : 'Configure'}
           </Btn>
         )}
@@ -347,10 +347,10 @@ export function CrawlerSettingsCard({ projectId }: Props) {
           {err && <ErrorAlert message={err} />}
 
           <div className="flex gap-2">
-            <Btn type="button" size="sm" onClick={save} disabled={saving}>
+            <Btn kind="save" type="button" size="sm" onClick={save} disabled={saving}>
               {saving ? 'Saving…' : 'Save'}
             </Btn>
-            <Btn type="button" size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>
+            <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>
               Cancel
             </Btn>
           </div>

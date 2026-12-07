@@ -10,7 +10,7 @@
  *   constraint; callers can retry freely.
  *
  * USAGE:
- *   import { emitFunnelEvent } from '../../_shared/setup-funnel.ts'
+ *   emitFunnelEvent comes from _shared/setup-funnel.ts (no import line here: the CLI resolves those in comments too)
  *   await emitFunnelEvent(db, {
  *     userId: null,           // null OK for cli_auth_started
  *     eventName: 'cli_auth_started',

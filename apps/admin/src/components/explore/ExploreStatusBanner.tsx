@@ -53,7 +53,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
             : 'Create a project on Setup before indexing a codebase.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -67,9 +67,9 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.index ?? 'Open Index tab'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.index ?? 'Open Index tab'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('index')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('index')}>
               {actions.index ?? 'Open Index tab'}
             </Btn>
           ) : null
@@ -86,9 +86,9 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.debug ?? 'Debug index'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.debug ?? 'Debug index'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('index')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('index')}>
               {actions.debug ?? 'Debug index'}
             </Btn>
           ) : null
@@ -106,7 +106,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         subtitle={stats.topPriorityLabel}
         action={
           onRefresh ? (
-            <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
               {actions.refresh ?? 'Refresh'}
             </Btn>
           ) : null
@@ -122,7 +122,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         title={plainBanner ? 'No code indexed yet' : `No files indexed on ${projectLabel}`}
         subtitle={stats.topPriorityLabel}
         action={
-          <Btn to="/settings" size="sm" variant="ghost">{actions.settings ?? 'Open Settings'}</Btn>
+          <Btn kind="open" to="/settings" size="sm" variant="ghost">{actions.settings ?? 'Open Settings'}</Btn>
         }
       />
     )
@@ -137,7 +137,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
           ) : null
         }
       />
@@ -159,9 +159,9 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         }
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('graph')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('graph')}>
               {actions.graph ?? 'Open Graph'}
             </Btn>
           ) : null
@@ -192,13 +192,13 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
       }
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
         ) : onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('graph')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('graph')}>
             {actions.graph ?? 'Open Graph'}
           </Btn>
         ) : null

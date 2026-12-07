@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   updates: [] as Array<{ table: string; row: Record<string, unknown> }>,
   order: {} as Record<string, unknown>,
   email: 'tester@example.com' as string | null,
+  bannedUntil: null as string | null,
   redemptions: 'on' as string | null,
 }))
 
@@ -72,7 +73,7 @@ function fakeDb() {
   }
   return {
     from: (name: string) => table(name),
-    auth: { admin: { getUserById: async () => ({ data: { user: h.email ? { email: h.email } : null } }) } },
+    auth: { admin: { getUserById: async () => ({ data: { user: h.email ? { email: h.email, banned_until: h.bannedUntil } : null }, error: null }) } },
   }
 }
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => fakeDb() }))
@@ -102,6 +103,7 @@ beforeEach(async () => {
   h.updates.length = 0
   h.order = {}
   h.email = 'tester@example.com'
+  h.bannedUntil = null
   h.redemptions = 'on'
   h.env = { TREMENDOUS_API_KEY: 'key', TREMENDOUS_API_URL: 'https://testflight.tremendous.com/api/v2' }
   fetchMock.mockReset()
@@ -120,6 +122,23 @@ afterEach(() => vi.unstubAllGlobals())
 const run = () => h.served!(new Request('https://edge.local/tremendous-redemption-worker', { method: 'POST' }))
 
 describe('tremendous-redemption-worker', () => {
+  // A banned sign-in is never paid (lead, 2026-12-07): the order fails and the redemption is withheld.
+  it('never pays a banned account', async () => {
+    h.bannedUntil = '2999-01-01T00:00:00Z'
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(TREMENDOUS_ORDER)))
+    await run()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(h.updates.find((u) => u.table === 'tremendous_orders')!.row).toMatchObject({ status: 'failed', raw_payload: { error: 'account_banned' } })
+    expect(h.updates.find((u) => u.table === 'tester_redemptions')!.row).toEqual({ status: 'withheld', failure_reason: 'account_banned', withheld_reason: 'account_banned' })
+  })
+
+  it('pays an account whose ban has ended', async () => {
+    h.bannedUntil = '2000-01-01T00:00:00Z'
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(TREMENDOUS_ORDER)))
+    await run()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('sends no order while redemptions are off', async () => {
     h.redemptions = null
     const res = await run()

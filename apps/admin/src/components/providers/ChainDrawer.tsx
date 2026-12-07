@@ -318,10 +318,10 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
               Saving {saving.done} of {saving.total} features…
             </span>
           )}
-          <Btn size="sm" variant="ghost" onClick={() => setReview(false)} disabled={!!saving}>
+          <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setReview(false)} disabled={!!saving}>
             Back
           </Btn>
-          <Btn size="sm" variant="primary" loading={!!saving} disabled={!!problem || writes === 0} onClick={() => onSave(chain, draft)} data-testid="chain-save">
+          <Btn kind="save" size="sm" variant="primary" loading={!!saving} disabled={!!problem || writes === 0} onClick={() => onSave(chain, draft)} data-testid="chain-save">
             Save to {features.length === 1 ? '1 feature' : `${features.length} features`}
           </Btn>
         </div>
@@ -448,10 +448,10 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
           <ModelSelect provider={newProvider} value={chosenNew} prices={prices} now={now} label="Model for the new step" onChange={setNewModel} />
           <ParamsFields meta={meta} provider={newProvider} value={newParams} onChange={setNewParams} />
           <div className="flex justify-end gap-1.5">
-            <Btn size="sm" variant="ghost" onClick={() => setAdding(false)}>
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setAdding(false)}>
               Cancel
             </Btn>
-            <Btn
+            <Btn kind="save" glyph="plus"
               size="sm"
               variant="primary"
               disabled={!chosenNew}
@@ -470,7 +470,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         </div>
       ) : (
         <div>
-          <Btn size="sm" variant="ghost" onClick={() => setAdding(true)} disabled={draft.length >= max} data-testid="add-step-open">
+          <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={() => setAdding(true)} disabled={draft.length >= max} data-testid="add-step-open">
             + Add a step
           </Btn>
         </div>
@@ -483,10 +483,10 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         <span className="mr-auto text-2xs text-fg-secondary" data-testid="chain-change-count" aria-live="polite">
           {problem ?? (changes.length === 0 ? 'No changes yet' : `${changes.length} change${changes.length === 1 ? '' : 's'}`)}
         </span>
-        <Btn size="sm" variant="ghost" onClick={onClose}>
+        <Btn kind="quiet" size="sm" variant="ghost" onClick={onClose}>
           Cancel
         </Btn>
-        <Btn size="sm" variant="primary" disabled={changes.length === 0 || !!problem} onClick={() => setReview(true)} data-testid="chain-review-open">
+        <Btn kind="open" size="sm" variant="primary" disabled={changes.length === 0 || !!problem} onClick={() => setReview(true)} data-testid="chain-review-open">
           Review changes
         </Btn>
       </div>

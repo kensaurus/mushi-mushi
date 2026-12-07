@@ -138,7 +138,7 @@ describe('AiProbesSection', () => {
     expect(state.mutations[0]).toMatchObject({ path: '/v1/admin/projects/p1/ai-probes/verify', method: 'POST' })
   })
 
-  it('agree: says what is sent and what it costs; the button waits for the box', async () => {
+  it('agree: says what is sent and what it costs; the button waits for the company name and the box', async () => {
     await render(base({ target: target({ proof: 'dns', verifiedAt: T }) }))
     const agree = host.querySelector('[data-testid="ai-probes-agree"]')!.textContent!
     expect(agree).toContain('15 messages')
@@ -147,8 +147,15 @@ describe('AiProbesSection', () => {
     expect(button('Agree and run probes')!.disabled).toBe(true)
     const box = host.querySelector('[data-testid="ai-probes-agree"] input[type="checkbox"]') as HTMLInputElement
     await act(async () => box.click())
+    expect(button('Agree and run probes')!.disabled).toBe(true)
+    const name = host.querySelector('[data-testid="ai-probes-agree"] input[autocomplete="organization"]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Acme Inc.')
+      name.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(host.querySelector('[data-testid="ai-probes-agree"]')!.textContent).toContain('I am authorised to agree to these probes for Acme Inc.')
     await click('Agree and run probes')
-    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-probes/run', method: 'POST', body: JSON.stringify({ consent: true }) })
+    expect(state.mutations[0]).toEqual({ path: '/v1/admin/projects/p1/ai-probes/run', method: 'POST', body: JSON.stringify({ consent: true, company: 'Acme Inc.', authorised: true }) })
     expect(started).toHaveBeenCalled()
   })
 

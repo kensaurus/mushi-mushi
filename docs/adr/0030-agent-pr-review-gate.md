@@ -198,3 +198,25 @@ with Opus 5.5". The merge button in the console, `merge_fix` and
 - A hold on a PR that then gets new commits keeps blocking until the review
   of the new head completes (about 10–20 minutes): a deliberate delay, so an
   agent cannot push its way past a hold.
+
+## Amendment (2026-12-07): scope creep alone is a person's decision
+
+Scope creep raised a "merge" verdict to "fix first". In the 30 days to 2026-12-07, on the owner's apps,
+it was the only objection in 4 of 991 reviews, and none of the 4 warnings was worth stopping a merge:
+two were wrong (keys every language needs, the same error on sibling paths), one was the same
+vulnerable package elsewhere in the repository, and one was partly right. "Decide for me" closed
+three of those pull requests and started the fixes again.
+
+- When scope creep is the only objection, the verdict stays "fix first", so nothing merges by itself,
+  and the review's `needs_human_decision` names the files: "It also changes a.ts and b.ts, which the
+  report did not ask for. Merge it, or ask for changes." A file the model names is kept only when the
+  pull request changes it; with none left, the note says it could not name one. "Fix first" with a
+  decision happens nowhere else, so the pair is the signal.
+- `_shared/scope-decision.ts` (`scopeIsOnlyObjection`) is read by both follow-up gates (no paid run),
+  "Decide for me" (no close, no redo), the merge queue and release train, the quality gate, the bug's
+  status ("Needs you", one line, one action), the pipeline page and the pull request comment
+  ("A person decides").
+- Any other objection keeps today's rules, scope creep included.
+- The model now returns `scope_files`, and the prompt names three patterns that are in scope: keys a
+  repository's own check requires in every language, the same vulnerable package pinned elsewhere,
+  and the same error handled in its sibling cases.

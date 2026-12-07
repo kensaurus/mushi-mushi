@@ -41,7 +41,7 @@ export function FixesFailedSummary({ fixes, onReviewCategory }: Props) {
         </button>
       ))}
       {onReviewCategory ? (
-        <Btn size="sm" variant="ghost" className="!text-2xs !py-0.5" onClick={() => onReviewCategory('')}>
+        <Btn kind="open" size="sm" variant="ghost" className="!text-2xs !py-0.5" onClick={() => onReviewCategory('')}>
           Show all failed
         </Btn>
       ) : null}

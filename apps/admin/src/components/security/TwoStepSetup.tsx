@@ -46,7 +46,7 @@ function CodeForm({
         value={code}
         onChange={(e) => setCode(e.target.value)}
       />
-      <Btn type="submit" loading={busy} disabled={busy || code.replace(/\s+/g, '').length !== 6}>
+      <Btn kind="save" type="submit" loading={busy} disabled={busy || code.replace(/\s+/g, '').length !== 6}>
         {submitLabel}
       </Btn>
       {error && (

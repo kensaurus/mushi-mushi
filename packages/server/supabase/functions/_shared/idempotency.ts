@@ -33,7 +33,7 @@
  *   parsed-as-JSON SSE stream would corrupt the response.
  *
  * Usage:
- *   import { withIdempotency } from '../../_shared/idempotency.ts'
+ *   withIdempotency comes from _shared/idempotency.ts
  *
  *   app.post('/v1/admin/fixes/dispatch', adminOrApiKey({...}), async (c) => {
  *     return withIdempotency(c, async () => {

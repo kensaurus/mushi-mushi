@@ -60,7 +60,7 @@ import { StuckCausesPanel } from '../components/pipeline/StuckCausesPanel'
 import { DismissedMeasure } from '../components/pipeline/DismissedMeasure'
 import { panelButtonGroupIds, stuckCauses } from '../lib/stuckCauses'
 import {
-  ACTION_META,
+  ACTION_KIND, ACTION_META,
   ageLabel,
   openerSplit,
   openerSummary,
@@ -375,7 +375,7 @@ export function PipelinePage() {
           </span>
         ) : null}
         {tab === 'pipeline' && (
-          <Btn size="sm" variant="ghost" onClick={reload} disabled={page.isValidating} data-testid="pipeline-refresh">
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} disabled={page.isValidating} data-testid="pipeline-refresh">
             Refresh
           </Btn>
         )}
@@ -440,7 +440,7 @@ export function PipelinePage() {
                     metrics={statusMetrics}
                     action={
                       heroRun ? (
-                        <Btn
+                        <Btn kind={ACTION_KIND[heroRun.action]}
                           size="sm"
                           variant={ACTION_META[heroRun.action].variant === 'danger' ? 'ghost' : 'primary'}
                           loading={busyKey === heroRun.key}
@@ -463,7 +463,7 @@ export function PipelinePage() {
                       ) : nothingOpens ? (
                         // Nothing opens fixes: the one thing to do is give the bugs someone who fixes them.
                         // /credits#who-fixes shows, per app, who fixes, who pays and the one step that is missing.
-                        <Btn size="sm" variant="primary" onClick={() => navigate('/credits#who-fixes')} data-testid="pipeline-top-workers">
+                        <Btn kind="open" size="sm" variant="primary" onClick={() => navigate('/credits#who-fixes')} data-testid="pipeline-top-workers">
                           Set up who fixes
                         </Btn>
                       ) : undefined
@@ -501,7 +501,7 @@ export function PipelinePage() {
             icon={<IconAlertTriangle />}
             action={
               stage ? (
-                <Btn size="sm" variant="ghost" onClick={() => setStage(null)} data-testid="pipeline-show-all-stuck">
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setStage(null)} data-testid="pipeline-show-all-stuck">
                   Show every stuck group
                 </Btn>
               ) : undefined
@@ -535,7 +535,7 @@ export function PipelinePage() {
             icon={<IconReleases />}
             action={
               data.trains.length > 1 ? (
-                <Btn
+                <Btn kind="send" glyph="merge"
                   size="sm"
                   variant="ghost"
                   loading={trainBusy === 'all'}
@@ -643,7 +643,7 @@ export function PipelinePage() {
         <PipelineActionDialog pending={pending.action} busy={busyKey != null} closeList={closeList} onConfirm={(r, n, o) => void confirmAction(r, n, o)} onCancel={() => setPending(null)} />
       )}
       {trainAsk && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="send"
           title={trainAsk.projectIds.length > 1 ? 'Run every merge queue now' : 'Run the merge queue now'}
           body={`Mushi Mushi checks ${trainAsk.projectIds.length > 1 ? 'each app’s queue' : 'this app’s queue'} now: a merge batch leaves if its interval is up and approved, green PRs are ready. Otherwise it says when the next one may leave.`}
           details={<span className="font-mono">{trainAsk.repo}</span>}

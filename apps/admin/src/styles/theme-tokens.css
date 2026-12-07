@@ -118,6 +118,28 @@
   --color-segment-track: oklch(0.155 0.005 285);
   --color-segment-active: oklch(0.30 0.008 285);
 
+  /* ── Button kinds (ADR 0130) ────────────────────────────────────────
+     The three hues severity, status and selection leave free: plum = starts a
+     check or an AI, teal = leaves Mushi (merge, publish, message), cyan = comes
+     to you (refresh, copy). Buttons only, never a state. Save, Fix and Triage
+     reuse brand, danger and warn-fill.
+     Contrast: packages/server/src/__tests__/button-kind-contrast.test.ts. */
+  --color-act-run: oklch(0.70 0.20 328);
+  --color-act-run-fg: oklch(0.17 0.04 328);
+  --color-act-run-muted: oklch(0.28 0.06 328);
+  --color-act-run-foreground: oklch(0.84 0.11 328);
+  --color-act-run-edge: oklch(0.60 0.16 328);
+  --color-act-send: oklch(0.62 0.105 188);
+  --color-act-send-fg: oklch(0.15 0.03 188);
+  --color-act-send-muted: oklch(0.27 0.045 188);
+  --color-act-send-foreground: oklch(0.82 0.09 188);
+  --color-act-send-edge: oklch(0.56 0.095 188);
+  --color-act-bring: oklch(0.88 0.085 212);
+  --color-act-bring-fg: oklch(0.20 0.04 225);
+  --color-act-bring-muted: oklch(0.27 0.04 225);
+  --color-act-bring-foreground: oklch(0.88 0.07 212);
+  --color-act-bring-edge: oklch(0.60 0.095 220);
+
   /* ── Run status (2026-11-18, owner: "a running runner could show as running
      colour and status and graphical, and show different when broken") ───
      One set per state: `st-<s>` the bright mark (dot, ring, bar), `-ink` the

@@ -15,6 +15,8 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { scopeIsOnlyObjection } from './scope-decision.ts'
+
 export const MERGE_QUEUE_STATES = ['queued', 'waiting', 'resolving', 'blocked', 'merged', 'removed'] as const
 export type MergeQueueState = (typeof MERGE_QUEUE_STATES)[number]
 
@@ -157,7 +159,7 @@ export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWit
 export function reviewRefusal(
   code: string,
   message: string,
-  review: { verdict?: string | null; stale?: boolean; rerunning?: boolean } | null,
+  review: { verdict?: string | null; stale?: boolean; rerunning?: boolean; needsHumanDecision?: string | null } | null,
 ): { state: 'waiting' | 'blocked'; detail: string; requeueReview: boolean } {
   if (code === 'HEAD_MOVED' || code === 'REVIEW_PENDING') return { state: 'waiting', detail: message, requeueReview: false }
   if (code === 'GITHUB_READ_FAILED') return { state: 'waiting', detail: message, requeueReview: false }
@@ -166,6 +168,7 @@ export function reviewRefusal(
   if (verdict === 'merge' && (review?.stale || review?.rerunning)) {
     return { state: 'waiting', detail: 'The AI review is checking the updated commit; it merges once the review says merge.', requeueReview: !review?.rerunning }
   }
+  if (scopeIsOnlyObjection(review)) return { state: 'blocked', detail: 'A person decides: ' + review!.needsHumanDecision, requeueReview: false }
   if (verdict === 'fix_first') {
     return {
       state: 'blocked',

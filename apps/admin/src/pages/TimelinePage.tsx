@@ -97,7 +97,7 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
           description={`${allApps ? 'The timeline shows one app at a time. ' : ''}Score your app's pages on your computer with mushi-ux scorecard --url <your app> --profile-dir <signed-in browser profile> --sync, or run a UX run. Each run lands here; pin its screenshots to a release to start the before and after.`}
           action={
             allApps ? (
-              <Btn size="sm" variant="ghost" onClick={requestOpenProjectSwitcher} data-testid="timeline-switch-app">
+              <Btn kind="open" size="sm" variant="ghost" onClick={requestOpenProjectSwitcher} data-testid="timeline-switch-app">
                 Show another app's timeline
               </Btn>
             ) : undefined

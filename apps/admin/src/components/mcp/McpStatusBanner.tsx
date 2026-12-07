@@ -62,7 +62,7 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
         }
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('setup')}>{actions.setup ?? 'Fix snippet'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('setup')}>{actions.setup ?? 'Fix snippet'}</Btn>
           ) : null
         }
       />
@@ -86,7 +86,7 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
         </p>
         {onTab ? (
           // Not the copy's "Fix snippet": nothing is wrong with the snippet here (round-3 review 2026-11-19).
-          <Btn size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => onTab('setup')}>
+          <Btn kind="open" size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => onTab('setup')}>
             Paste snippet
           </Btn>
         ) : null}
@@ -109,7 +109,7 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
             {n} SDK {n === 1 ? 'key sends' : 'keys send'} bug reports. Your editor needs its own key.
           </span>
         </p>
-        <Btn to={mintMcpKeyHref(stats.projectId)} size="sm" variant="ghost" className="shrink-0 whitespace-nowrap">
+        <Btn kind="open" to={mintMcpKeyHref(stats.projectId)} size="sm" variant="ghost" className="shrink-0 whitespace-nowrap">
           {actions.mint ?? 'Make an editor key'}
         </Btn>
       </div>
@@ -123,7 +123,7 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
         title={'No editor key yet'}
         subtitle={label}
         action={
-          <Btn to={mintMcpKeyHref(stats.projectId)} size="sm" variant="primary">{actions.generate ?? 'Make a key'}</Btn>
+          <Btn kind="open" to={mintMcpKeyHref(stats.projectId)} size="sm" variant="primary">{actions.generate ?? 'Make a key'}</Btn>
         }
       />
     )
@@ -148,9 +148,9 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
         subtitle={label}
         action={
           onTab && actionTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab(actionTab)}>{actions.setup ?? 'Paste snippet'}</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab(actionTab)}>{actions.setup ?? 'Paste snippet'}</Btn>
           ) : (
-            <Btn to="/mcp?tab=setup" size="sm" variant="primary">{actions.setup ?? 'Paste snippet'}</Btn>
+            <Btn kind="open" to="/mcp?tab=setup" size="sm" variant="primary">{actions.setup ?? 'Paste snippet'}</Btn>
           )
         }
       />
@@ -164,7 +164,7 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
       subtitle={label}
       action={
         onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('catalog')}>{actions.catalog ?? 'See the tools'}</Btn>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('catalog')}>{actions.catalog ?? 'See the tools'}</Btn>
         ) : null
       }
     />

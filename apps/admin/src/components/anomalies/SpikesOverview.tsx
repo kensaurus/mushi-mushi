@@ -129,10 +129,10 @@ export function SpikesOverview({
                     {s.value} on {consoleDate(s.detected_at, { time: true })}
                   </span>
                   <span className="flex shrink-0 gap-1.5">
-                    <Btn size="sm" variant="primary" onClick={() => void decide(onConfirm, s.id)}>
+                    <Btn kind="save" size="sm" variant="ghost" onClick={() => void decide(onConfirm, s.id)}>
                       Confirm
                     </Btn>
-                    <Btn size="sm" variant="ghost" onClick={() => void decide(onDismiss, s.id)}>
+                    <Btn kind="save" glyph="cross" size="sm" variant="ghost" onClick={() => void decide(onDismiss, s.id)}>
                       Dismiss
                     </Btn>
                   </span>

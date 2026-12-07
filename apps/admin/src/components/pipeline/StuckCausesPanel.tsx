@@ -17,7 +17,7 @@ import { Badge, Btn, Section } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { IconAlertTriangle } from '../icons'
 import { useToast } from '../../lib/toast'
-import { ageLabel, runPipelineAction, type ActionOutcome } from '../../lib/pipeline'
+import { ACTION_KIND, ageLabel, runPipelineAction, type ActionOutcome } from '../../lib/pipeline'
 import { doneVerb, type StuckCause } from '../../lib/stuckCauses'
 import { moveQueueItem, putQueue, QUEUE_REQUEST_MAX, type WorkerLane } from '../../lib/workers'
 
@@ -230,11 +230,11 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                         Start here, above, runs this.
                       </span>
                     ) : c.action.kind === 'open' || c.action.kind === 'below' ? (
-                      <Btn size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
+                      <Btn kind="open" size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
                         {c.label}
                       </Btn>
                     ) : (
-                      <Btn
+                      <Btn kind={c.action.kind === 'pipeline' ? ACTION_KIND[c.action.action] : 'fix'}
                         size="sm"
                         variant={c.groupId === primaryId ? 'primary' : 'ghost'}
                         loading={busy === c.groupId}
@@ -253,7 +253,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
         </div>
       )}
       {asking && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind={asking.action.kind === 'pipeline' ? ACTION_KIND[asking.action.action] : 'fix'}
           title={`${asking.title}: ${asking.label}`}
           body={asking.confirm}
           confirmLabel={asking.label.replace(/ \(.*\)$/, '')}

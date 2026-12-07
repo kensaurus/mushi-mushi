@@ -178,6 +178,27 @@ describe('BugStateBar', () => {
     expect(onCopyPrompt).not.toHaveBeenCalled()
   })
 
+  // R11 (2026-12-07): the batch merged without this fix's lines; the button opens the bug page's
+  // "Shipped in PR #" form (ReportShippedIn, id report-shipped-in).
+  it('a merged batch without the fix asks a person, and the button jumps to the Shipped in form', () => {
+    const target = document.createElement('div')
+    target.id = 'report-shipped-in'
+    target.scrollIntoView = vi.fn()
+    document.body.appendChild(target)
+    render({
+      state: 'needs_you',
+      label: 'Needs you',
+      line: "PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, or try the fix again.",
+      action: { kind: 'link_shipped', label: 'Say if #1698 shipped it' },
+      fix_offered: true,
+    })
+    const btn = q('bug-state-action') as HTMLButtonElement
+    expect(btn?.textContent).toBe('Say if #1698 shipped it')
+    act(() => btn.click())
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1)
+    target.remove()
+  })
+
   it('a done bug has no button', () => {
     render({ state: 'live', label: 'Live', line: 'The fix in PR #7 is merged and running in production.', action: { kind: 'none', label: '' }, fix_offered: false })
     expect(q('bug-state-chip')?.textContent).toBe('Live')

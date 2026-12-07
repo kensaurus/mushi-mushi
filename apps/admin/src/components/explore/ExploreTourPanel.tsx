@@ -82,11 +82,11 @@ export function ExploreTourPanel({ projectId, activeStopOrder, onSelectStop, onS
         </p>
         <div className="flex gap-2">
           {onStartTour && (
-            <Btn size="sm" variant="primary" onClick={onStartTour}>
+            <Btn kind="open" size="sm" variant="primary" onClick={onStartTour}>
               Start tour on Graph
             </Btn>
           )}
-          <Btn size="sm" variant="ghost" onClick={() => void load(true)} loading={loading}>
+          <Btn kind="run" size="sm" variant="ghost" onClick={() => void load(true)} loading={loading}>
             Regenerate
           </Btn>
         </div>

@@ -370,7 +370,7 @@ export function ConnectPage() {
           icon={<IconAlertTriangle className="h-4 w-4 text-danger-foreground" />}
         >
           <p className="text-xs">{feedErrorText}</p>
-          <Btn size="sm" variant="ghost" className="mt-2" onClick={() => projectsFeed.reload()}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" className="mt-2" onClick={() => projectsFeed.reload()}>
             Retry
           </Btn>
         </HelpBanner>

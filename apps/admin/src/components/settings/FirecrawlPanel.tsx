@@ -180,7 +180,7 @@ export function FirecrawlPanel() {
           }
           status={status}
           action={
-            <Btn size="sm" variant={configured ? 'ghost' : 'primary'} to={FIRECRAWL_KEY_HREF}>
+            <Btn kind="open" size="sm" variant={configured ? 'ghost' : 'primary'} to={FIRECRAWL_KEY_HREF}>
               {configured ? 'Manage key in AI keys' : 'Add key in AI keys'}
             </Btn>
           }

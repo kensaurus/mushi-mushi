@@ -9,7 +9,7 @@
  *   - the heartbeat PATCH is sent once per key per 30 s per worker, the
  *     sticky browser_seen_at PATCH only while the row has it unset, and the
  *     SDK observation only when the heartbeat write landed;
- *   - an allowed project-access answer is reused for 30 s; a refusal is not,
+ *   - an allowed project-access answer is reused for 30 s by API keys only; a refusal is not,
  *     and an account key's project limit is checked on every call;
  *   - a resolved GitHub token and a project's repo rows are reused for 60 s;
  *     "no token" is not kept;
@@ -18,6 +18,8 @@
  *     user per 5 min per worker, and again after a failed one; the worker
  *     heartbeat's access check reads every app in one call.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
@@ -80,6 +82,7 @@ let auth: typeof import('../../supabase/functions/_shared/auth.ts')
 let shared: typeof import('../../supabase/functions/api/shared.ts')
 let keyScope: typeof import('../../supabase/functions/_shared/key-project-scope.ts')
 let writeScope: typeof import('../../supabase/functions/_shared/request-write-scope.ts')
+let accessScope: typeof import('../../supabase/functions/_shared/request-access-scope.ts')
 let github: typeof import('../../supabase/functions/_shared/github.ts')
 let settings: typeof import('../../supabase/functions/_shared/integration-settings.ts')
 
@@ -89,6 +92,7 @@ beforeAll(async () => {
   shared = await import('../../supabase/functions/api/shared.ts')
   keyScope = await import('../../supabase/functions/_shared/key-project-scope.ts')
   writeScope = await import('../../supabase/functions/_shared/request-write-scope.ts')
+  accessScope = await import('../../supabase/functions/_shared/request-access-scope.ts')
   github = await import('../../supabase/functions/_shared/github.ts')
   settings = await import('../../supabase/functions/_shared/integration-settings.ts')
 })
@@ -213,7 +217,10 @@ describe('SDK heartbeat writes', () => {
   })
 })
 
-describe('project access cache', () => {
+describe('project access cache: API keys only (lead 2026-12-07)', () => {
+  /** The check as an API key's request runs it. */
+  const asKey = <T,>(fn: () => Promise<T>) => accessScope.runAsKeyRequest(fn)
+  const keyCheck = (db: unknown, user: string, project: string) => asKey(() => shared.userCanAccessProject(db as never, user, project))
   function accessDb(role: string | null): FakeDb {
     return makeFakeDb({
       projects: [{ id: P, owner_id: 'someone-else', organization_id: ORG }],
@@ -228,21 +235,21 @@ describe('project access cache', () => {
     const from = vi.spyOn(db, 'from')
     // Table reads plus the project_access_role RPC (one call per check since 2026-11-29).
     const calls = () => from.mock.calls.length + db.rpcCalls.length
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: true, role: 'member' })
     const reads = calls()
     expect(reads).toBe(1)
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: true, role: 'member' })
     expect(calls()).toBe(reads)
     vi.setSystemTime(Date.now() + 30_001)
     db.table('organization_members').splice(0)
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: false, role: null })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: false, role: null })
   })
 
   it('never keeps a refusal, so a new member gets in at once', async () => {
     const db = accessDb(null)
-    expect((await shared.userCanAccessProject(db as never, 'u1', P)).allowed).toBe(false)
+    expect((await keyCheck(db, 'u1', P)).allowed).toBe(false)
     db.table('organization_members').push({ organization_id: ORG, user_id: 'u1', role: 'admin' })
-    expect(await shared.userCanAccessProject(db as never, 'u1', P)).toEqual({ allowed: true, role: 'admin' })
+    expect(await keyCheck(db, 'u1', P)).toEqual({ allowed: true, role: 'admin' })
   })
 
   it('a changing request reads afresh: a removed member is refused at once, and the kept answer is dropped', async () => {
@@ -252,15 +259,15 @@ describe('project access cache', () => {
       project_members: [],
     })
     // A read keeps the allowed answer.
-    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
     db.table('organization_members').splice(0)
     // Within 30 s a read may still be served from the kept answer...
-    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
+    expect(await keyCheck(db, 'u-removed', P)).toEqual({ allowed: true, role: 'member' })
     // ...but a write never is.
-    const write = await writeScope.runForRequestMethod('PATCH', () => shared.userCanAccessProject(db as never, 'u-removed', P))
+    const write = await asKey(() => writeScope.runForRequestMethod('PATCH', () => shared.userCanAccessProject(db as never, 'u-removed', P)))
     expect(write).toEqual({ allowed: false, role: null })
     // The fresh refusal dropped the kept answer, so reads on this worker follow it too.
-    expect(await shared.userCanAccessProject(db as never, 'u-removed', P)).toEqual({ allowed: false, role: null })
+    expect(await keyCheck(db, 'u-removed', P)).toEqual({ allowed: false, role: null })
   })
 
   it('a lowered role takes effect on the next write, for the several-apps check too', async () => {
@@ -270,10 +277,10 @@ describe('project access cache', () => {
       project_members: [],
     })
     const ctx = { get: () => undefined }
-    expect((await shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])).get(P)).toEqual({ allowed: true, role: 'admin' })
+    expect((await asKey(() => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))).get(P)).toEqual({ allowed: true, role: 'admin' })
     db.table('organization_members')[0]!.role = 'viewer'
-    expect((await shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])).get(P)).toEqual({ allowed: true, role: 'admin' })
-    const write = await writeScope.runForRequestMethod('POST', () => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))
+    expect((await asKey(() => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))).get(P)).toEqual({ allowed: true, role: 'admin' })
+    const write = await asKey(() => writeScope.runForRequestMethod('POST', () => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])))
     expect(write.get(P)).toEqual({ allowed: true, role: 'viewer' })
   })
 
@@ -284,11 +291,39 @@ describe('project access cache', () => {
 
   it("still applies an account key's project limit on a cached answer", async () => {
     const db = accessDb('owner')
-    expect((await shared.userCanAccessProject(db as never, 'u1', P)).allowed).toBe(true)
+    expect((await keyCheck(db, 'u1', P)).allowed).toBe(true)
     const limited = await keyScope.runWithKeyProjectScope('u1', ['other-project'], () =>
-      shared.userCanAccessProject(db as never, 'u1', P),
+      keyCheck(db, 'u1', P),
     )
     expect(limited).toEqual({ allowed: false, role: null })
+  })
+
+  it('a console session never uses it: a removed member or a lowered role counts on the next request', async () => {
+    const db = accessDb('admin')
+    const console = () => accessScope.runAsConsoleRead('u1', () => shared.userCanAccessProject(db as never, 'u1', P))
+    await keyCheck(db, 'u1', P)
+    db.table('organization_members')[0]!.role = 'viewer'
+    expect(await console()).toEqual({ allowed: true, role: 'viewer' })
+    db.table('organization_members').splice(0)
+    expect(await console()).toEqual({ allowed: false, role: null })
+  })
+
+  it('one console read shares one lookup, for one app asked often or several at once; it ends with the handler', async () => {
+    const db = accessDb('member')
+    const Q = P.replace('1', '2')
+    db.table('projects').push({ id: Q, owner_id: 'u1', organization_id: ORG })
+    let later: () => Promise<unknown> = async () => null
+    await accessScope.runAsConsoleRead('u1', async () => {
+      const ask = (id: string) => shared.userCanAccessProject(db as never, 'u1', id)
+      await Promise.all([ask(P), ask(Q), ask(P)])
+      await ask(P)
+      expect(db.rpcCalls).toHaveLength(1)
+      // A stream that goes on after the answer started: bound to this request, asked later.
+      const { AsyncResource } = await import('node:async_hooks')
+      later = AsyncResource.bind(() => ask(P)) as never
+    })
+    db.table('organization_members').splice(0)
+    expect(await later()).toEqual({ allowed: false, role: null })
   })
 })
 
@@ -368,11 +403,11 @@ describe('project access for several apps (worker heartbeat)', () => {
   it('answers every app in one call, as the per-app check would, and reuses allowed answers', async () => {
     const db = accessDb()
     const from = vi.spyOn(db, 'from')
-    const got = await shared.callerCanAccessProjects(reqCtx() as never, db as never, 'u1', [P, P2, P3, P])
+    const got = await accessScope.runAsKeyRequest(() => shared.callerCanAccessProjects(reqCtx() as never, db as never, 'u1', [P, P2, P3, P]))
     expect(got).toEqual(want)
     expect(db.rpcCalls.map((c) => c.fn)).toEqual(['project_access_roles'])
     expect(from).not.toHaveBeenCalled()
-    for (const id of [P, P2, P3]) expect(await shared.userCanAccessProject(db as never, 'u1', id)).toEqual(want.get(id))
+    for (const id of [P, P2, P3]) expect(await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u1', id))).toEqual(want.get(id))
     // P and P2 came from the cache; only the refused P3 was read again.
     expect(db.rpcCalls.map((c) => c.fn)).toEqual(['project_access_roles', 'project_access_role'])
   })
@@ -460,5 +495,66 @@ describe('resolveAndDereferencePlatformSettings field list', () => {
     expect(got.langfuse_secret_key_ref).toBeNull()
     expect(got.linear_api_key_ref).toBeNull()
     expect(db.rpcCalls).toEqual([{ fn: 'vault_get_secret', args: { secret_id: 's' } }])
+  })
+})
+
+describe('live streams ask again every 60 s, afresh (MB-106, lead 2026-12-07)', () => {
+  const K = '2000000c-0000-4000-8000-0000000000a1'
+  const ctx = (vars: Record<string, unknown> = {}) => ({ get: (k: string) => vars[k] })
+  const keyCtx = ctx({ authMethod: 'apiKey', apiKeyId: K })
+  function streamDb(user: string, opts: { keyActive?: boolean; keyExpires?: string | null; member?: boolean } = {}): FakeDb {
+    return makeFakeDb({
+      projects: [{ id: P, owner_id: 'someone-else', organization_id: ORG }],
+      organization_members: opts.member === false ? [] : [{ organization_id: ORG, user_id: user, role: 'member' }],
+      project_members: [],
+      project_api_keys: [{ id: K, is_active: opts.keyActive ?? true, expires_at: opts.keyExpires ?? null }],
+    })
+  }
+
+  it('re-checks once a minute', () => {
+    expect(shared.STREAM_ACCESS_RECHECK_MS).toBe(60_000)
+  })
+
+  it("ignores an API key's kept answer: someone removed stops watching at the next check", async () => {
+    const db = streamDb('u-stream-1')
+    expect(await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u-stream-1', P))).toEqual({ allowed: true, role: 'member' })
+    db.table('organization_members').splice(0)
+    // A plain read may still use the kept answer for 30 s; the stream's check does not.
+    expect((await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u-stream-1', P))).allowed).toBe(true)
+    expect(await accessScope.runAsKeyRequest(() => shared.stillHasAccess(keyCtx as never, db as never, 'u-stream-1', P))).toBe(false)
+    // And the refusal drops the kept answer for the rest of the worker.
+    expect((await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u-stream-1', P))).allowed).toBe(false)
+  })
+
+  it('ends a stream opened with a key that has since been revoked or has expired, though its owner still has access', async () => {
+    expect(await shared.stillHasAccess(keyCtx as never, streamDb('u-stream-2') as never, 'u-stream-2', P)).toBe(true)
+    expect(await shared.stillHasAccess(keyCtx as never, streamDb('u-stream-2', { keyActive: false }) as never, 'u-stream-2', P)).toBe(false)
+    expect(await shared.stillHasAccess(keyCtx as never, streamDb('u-stream-2', { keyExpires: '2000-01-01T00:00:00Z' }) as never, 'u-stream-2', P)).toBe(false)
+    expect(await shared.stillHasAccess(ctx({ authMethod: 'apiKey' }) as never, streamDb('u-stream-2') as never, 'u-stream-2', P)).toBe(false)
+  })
+
+  it("a console session's stream ends once the person is removed, and keeps going while they are not", async () => {
+    expect(await shared.stillHasAccess(ctx() as never, streamDb('u-stream-3') as never, 'u-stream-3', P)).toBe(true)
+    expect(await shared.stillHasAccess(ctx() as never, streamDb('u-stream-3', { member: false }) as never, 'u-stream-3', P)).toBe(false)
+  })
+
+  it('a failed read throws, so the stream ends and the client reconnects', async () => {
+    const db = makeFakeDb(
+      { projects: [{ id: P, owner_id: 'x', organization_id: ORG }], organization_members: [], project_members: [] },
+      { rpcError: (fn) => (fn === 'project_access_role' ? { code: '57014', message: 'timeout' } : null) },
+    )
+    await expect(shared.stillHasAccess(ctx() as never, db as never, 'u-stream-4', P)).rejects.toThrow()
+  })
+
+  it('every long-lived stream asks again inside its loop', () => {
+    const read = (f: string) => readFileSync(resolve(__dirname, '../../supabase/functions', f), 'utf8')
+    for (const f of ['api/routes/fix-dispatch.ts', 'api/routes/a2a-tasks.ts', 'api/routes/sdk-upgrade.ts']) {
+      const src = read(f)
+      const loop = src.indexOf('while (elapsed <')
+      expect(loop, f).toBeGreaterThan(0)
+      expect(src.indexOf('stillHasAccess(', loop), f).toBeGreaterThan(loop)
+      expect(src.indexOf('stillHasAccess(', loop) - loop, f).toBeLessThan(400)
+    }
+    expect(read('mcp/index.ts')).toMatch(/beats % 4 === 0 && !\(await stillWatching\(\)\)/)
   })
 })

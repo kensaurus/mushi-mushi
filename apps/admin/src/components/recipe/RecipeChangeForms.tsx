@@ -63,7 +63,7 @@ function PreviewBar({ built, blocked, locked, previewing, onPreview }: { built: 
     <div className="flex flex-col gap-2">
       {!built.ok && <ErrorAlert message={built.errors.join(' ')} />}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn
+        <Btn kind="open"
           size="sm"
           variant="primary"
           onClick={() => built.ok && onPreview(built.edits)}
@@ -86,7 +86,7 @@ function PreviewBar({ built, blocked, locked, previewing, onPreview }: { built: 
 
 function RemoveBtn({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
-    <Btn size="sm" variant="ghost" onClick={onClick} disabled={disabled} aria-label={label} title={label}>
+    <Btn kind="destructive" size="sm" variant="ghost" onClick={onClick} disabled={disabled} aria-label={label} title={label}>
       Remove
     </Btn>
   )
@@ -136,7 +136,7 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
           </div>
         ))}
         <div>
-          <Btn size="sm" variant="ghost" disabled={off} onClick={() => set({ ...draft, budgets: [...draft.budgets, { metric: '', limit: '' }] })}>
+          <Btn kind="save" glyph="plus" size="sm" variant="ghost" disabled={off} onClick={() => set({ ...draft, budgets: [...draft.budgets, { metric: '', limit: '' }] })}>
             Add budget
           </Btn>
         </div>
@@ -164,7 +164,7 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
           </div>
         ))}
         <div>
-          <Btn size="sm" variant="ghost" disabled={off} onClick={() => set({ ...draft, cadence: [...draft.cadence, { gate: '', every: 'P1D' }] })}>
+          <Btn kind="save" glyph="plus" size="sm" variant="ghost" disabled={off} onClick={() => set({ ...draft, cadence: [...draft.cadence, { gate: '', every: 'P1D' }] })}>
             Add cadence
           </Btn>
         </div>
@@ -229,7 +229,7 @@ export function EnvForm({ files, locked, previewing, onPreview, onEdit }: Change
           </div>
         ))}
         <div>
-          <Btn size="sm" variant="ghost" disabled={off} onClick={() => set([...rows, newEnvRow()])}>
+          <Btn kind="save" glyph="plus" size="sm" variant="ghost" disabled={off} onClick={() => set([...rows, newEnvRow()])}>
             Add env name
           </Btn>
         </div>

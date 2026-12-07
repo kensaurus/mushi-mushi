@@ -64,7 +64,7 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
         )}
         {(step === 'ready' || step === 'running') && t ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => act('run', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/run`, { method: 'POST', body: '{}' }), ['Probing now', 'The result appears here in a minute.'], 'The probes could not start.')} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
+            <Btn kind="run" size="sm" onClick={() => act('run', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/run`, { method: 'POST', body: '{}' }), ['Probing now', 'The result appears here in a minute.'], 'The probes could not start.')} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
               {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
             </Btn>
             {budgetLine(data.budget) && <span className="text-xs text-fg-secondary" data-testid="ai-probes-budget">{budgetLine(data.budget)}</span>}

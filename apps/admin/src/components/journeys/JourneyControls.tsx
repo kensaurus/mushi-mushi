@@ -77,7 +77,7 @@ export function ScanBar({
             aria-label="Your live site address"
           />
         </label>
-        <Btn
+        <Btn kind="run"
           onClick={start}
           loading={busy || running}
           disabled={!url.trim() || running}
@@ -179,11 +179,11 @@ export function RecordingCard({ data, projectId, onChanged }: { data: JourneysDa
           <span className="text-3xs font-medium text-fg-muted">Sample of visitors</span>
           <SegmentedControl size="sm" value={sample} onChange={setSample} ariaLabel="Sample of visitors" options={RECORDING_SAMPLES.map((o) => ({ id: o.id, label: o.label }))} />
         </div>
-        <Btn size="sm" onClick={() => save(Number(hours))} loading={busy}>
+        <Btn kind="run" size="sm" onClick={() => save(Number(hours))} loading={busy}>
           {until ? 'Restart' : 'Start'}
         </Btn>
         {until && (
-          <Btn size="sm" variant="ghost" onClick={() => save(0)} disabled={busy}>
+          <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => save(0)} disabled={busy}>
             Stop
           </Btn>
         )}

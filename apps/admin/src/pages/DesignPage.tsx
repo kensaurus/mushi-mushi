@@ -283,7 +283,7 @@ function ProjectDesign({ projectId }: { projectId: string }) {
                   lead.next === 'fix-all' ? (
                     <CopyPromptButton variant="primary" text={allFilesFixPrompt(fileGroups)} label="Copy fix prompt for all files" testId="design-lead-fix-all" />
                   ) : lead.next === 'run' ? (
-                    <Btn size="sm" variant="primary" onClick={() => void runDeviance()} loading={running} disabled={running}>
+                    <Btn kind="run" size="sm" variant="primary" onClick={() => void runDeviance()} loading={running} disabled={running}>
                       Check for drift
                     </Btn>
                   ) : undefined

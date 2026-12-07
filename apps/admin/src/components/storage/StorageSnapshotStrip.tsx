@@ -26,11 +26,11 @@ export function StorageSnapshotStrip({ stats, statsFetchedAt, statsValidating, o
   const verdict = storageVerdict(stats)
   const action =
     verdict.action === 'configure' ? (
-      <Btn size="sm" variant="ghost" onClick={() => onTab('configure')}>
+      <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('configure')}>
         Use your own bucket
       </Btn>
     ) : (verdict.action === 'probe' || verdict.action === 'reprobe') && onHealthCheck ? (
-      <Btn size="sm" variant="primary" onClick={onHealthCheck} loading={checking} disabled={checking}>
+      <Btn kind="run" size="sm" variant="primary" onClick={onHealthCheck} loading={checking} disabled={checking}>
         {verdict.action === 'probe' ? 'Check bucket' : 'Check again'}
       </Btn>
     ) : null

@@ -73,7 +73,7 @@ export function SyntheticReportsCard() {
               {passed}/{scored} matched
             </span>
           )}
-          <Btn size="sm" onClick={() => setAskingCount(true)} disabled={generating} loading={generating}>
+          <Btn kind="run" size="sm" onClick={() => setAskingCount(true)} disabled={generating} loading={generating}>
             Generate
           </Btn>
           <ConfigHelp helpId="prompt-lab.synthetic_count" />
@@ -142,7 +142,7 @@ export function SyntheticReportsCard() {
       )}
 
       {askingCount && (
-        <PromptDialog
+        <PromptDialog confirmKind="run"
           title="Generate synthetic reports"
           body="LLM-authored bug reports flow through Stage 1 → Stage 2 just like real ones. Use them to validate prompt changes before shipping. Cap is 50 per batch."
           label="How many reports? (1–50)"

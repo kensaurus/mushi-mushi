@@ -220,6 +220,13 @@ describe('buildPipeline', () => {
 
     const working = run({ reviews: [review({ verdict: 'fix_first' })], followups: [{ fix_attempt_id: 'f1', status: 'running', kind: 'findings' }] })
     expect(group(working, 'fix_first_working')?.group.tone).toBe('moving')
+    // Scope creep as the only objection (scope-decision.ts): a person decides, and no follow-up is offered.
+    const note = 'It also changes b.ts, which the report did not ask for. Merge it, or ask for changes.'
+    const scoped = run({ reviews: [review({ verdict: 'fix_first', needs_human_decision: note })] })
+    const decide = group(scoped, 'person_decides')
+    expect(decide?.group.actions).toEqual(['re_review', 'close'])
+    expect(group(scoped, 'fix_first')).toBeNull()
+    expect(decide?.group.items[0]?.review?.verdict).toBe('person_decides')
     expect(group(run({ reviews: [review({ verdict: 'fix_first' })] }), 'fix_first')?.group.tone).toBe('stuck')
   })
 

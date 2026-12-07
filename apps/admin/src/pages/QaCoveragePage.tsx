@@ -60,7 +60,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Drawer } from '../components/Drawer'
 import { CreateStoryModal } from '../components/qa-coverage/CreateStoryModal'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-import { IconPlay, IconExternalLink, IconClock, IconChevronDown, IconChevronUp, IconQaCoverage } from '../components/icons'
+import { IconExternalLink, IconClock, IconChevronDown, IconChevronUp, IconQaCoverage } from '../components/icons'
 import {
   EMPTY_QA_COVERAGE_STATS,
   type QaCoverageStats,
@@ -212,7 +212,7 @@ export function StoryCard({
           </div>
 
           {onRunNow ? (
-            <Btn
+            <Btn kind="run"
               size="sm"
               variant="ghost"
               className="pointer-events-auto shrink-0 min-h-8 min-w-8"
@@ -223,7 +223,6 @@ export function StoryCard({
               aria-label={isQueued ? `Queued…, ${coverage.name}` : `Run now, ${coverage.name}`}
               title={isQueued ? 'A run is already queued or in progress' : coverage.enabled ? 'Run it now' : 'Turn the test on first'}
             >
-              {!isQueued && <IconPlay className="h-3 w-3" />}
               {isQueued ? 'Queued…' : 'Run now'}
             </Btn>
           ) : null}
@@ -235,7 +234,7 @@ export function StoryCard({
             <p className="text-2xs leading-snug text-fg">{why.text}</p>
             <div className="flex flex-wrap items-center gap-1.5">
               {why.cloudFixes && onRunInCloud ? (
-                <Btn
+                <Btn kind="run"
                   size="sm"
                   variant="primary"
                   loading={switching}
@@ -632,7 +631,7 @@ function StoryDrawer({
   }, [projectId, storyId, toastError, toastSuccess, onStoryChanged, onClose])
 
   const drawerHeaderAction = story && canEditProject ? (
-    <Btn
+    <Btn kind="run"
       size="sm"
       variant="ghost"
       loading={isQueued}
@@ -640,7 +639,6 @@ function StoryDrawer({
       onClick={() => onRunNow(storyId)}
       title={isQueued ? 'Run already queued' : story.enabled ? 'Trigger manual run' : 'Turn the story on first'}
     >
-      {!isQueued && <IconPlay className="h-3 w-3 mr-1" />}
       {isQueued ? 'Queued…' : 'Run now'}
     </Btn>
   ) : undefined
@@ -663,7 +661,7 @@ function StoryDrawer({
                     ? 'On: runs on its schedule and from Run now.'
                     : 'Off: it will not run until you turn it on.'}
                 </p>
-                <Btn
+                <Btn kind={story.enabled ? 'destructive' : 'save'}
                   size="sm"
                   variant={story.enabled ? 'ghost' : 'primary'}
                   loading={savingField === 'enabled'}
@@ -685,9 +683,9 @@ function StoryDrawer({
                   {story.browser_provider === 'local' ? ' (the schedule skips it; run it with the command below)' : ''}
                 </p>
                 {story.browser_provider !== 'firecrawl_actions' && cloudCanRunScript(story.script) ? (
-                  <Btn
+                  <Btn kind="run"
                     size="sm"
-                    variant="primary"
+                    variant="ghost"
                     loading={savingField === 'provider'}
                     onClick={() => void patchStory({ browser_provider: 'firecrawl_actions' }, 'provider', 'It now runs in the cloud on its schedule')}
                   >
@@ -710,7 +708,7 @@ function StoryDrawer({
                     className="font-mono"
                   />
                 </div>
-                <Btn
+                <Btn kind="save" variant="ghost"
                   size="sm"
                   disabled={!targetDirty || !!targetError}
                   loading={savingField === 'target'}
@@ -729,7 +727,7 @@ function StoryDrawer({
                     : 'No target URL set. The runner uses a URL in the prompt or the project crawler URL, and fails if neither exists.'}
               </p>
               <div className="flex justify-end">
-                <Btn size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+                <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
                   Delete story
                 </Btn>
               </div>
@@ -831,7 +829,7 @@ function StoryDrawer({
         </div>
       </div>
       {confirmDelete && story ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Delete "${story.name}"?`}
           body="The story, its schedule and its run history are removed. This cannot be undone. To pause it instead, use Turn off."
           confirmLabel="Delete story"
@@ -1050,7 +1048,7 @@ export function QaCoveragePage() {
         helpHowToUse="Click + New test to add a test. Click a story card to open the run history drawer. Click Run now to trigger an immediate run."
       >
         {!noStories && (
-        <Btn size="sm" className="whitespace-nowrap" disabled={!canEditProject} title={canEditProject ? undefined : 'Viewers have read-only access. Ask a team owner or admin.'} onClick={() => setShowCreate(true)}>
+        <Btn kind="save" glyph="edit" size="sm" className="whitespace-nowrap" disabled={!canEditProject} title={canEditProject ? undefined : 'Viewers have read-only access. Ask a team owner or admin.'} onClick={() => setShowCreate(true)}>
           + New test
         </Btn>
         )}
@@ -1093,11 +1091,11 @@ export function QaCoveragePage() {
                   ])}
                   action={
                     lead.action.kind === 'open_failing' ? (
-                      <Btn size="sm" variant="primary" onClick={() => setSelectedStoryId((lead.action as { storyId: string }).storyId)}>
+                      <Btn kind="open" size="sm" variant="primary" onClick={() => setSelectedStoryId((lead.action as { storyId: string }).storyId)}>
                         Open {lead.action.name}
                       </Btn>
                     ) : lead.action.kind === 'run_in_cloud' ? (
-                      <Btn
+                      <Btn kind="run"
                         size="sm"
                         variant="primary"
                         loading={lead.action.storyIds.some((sid) => switchingIds.has(sid))}
@@ -1110,7 +1108,7 @@ export function QaCoveragePage() {
                     ) : lead.action.kind === 'copy_cli' ? (
                       <CodeValue inline value={cliRunCommand(lead.action.storyId)} />
                     ) : (
-                      <Btn size="sm" variant="ghost" onClick={reloadAll} loading={qaStatsValidating || loading}>
+                      <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={qaStatsValidating || loading}>
                         Refresh
                       </Btn>
                     )
@@ -1151,7 +1149,7 @@ export function QaCoveragePage() {
                     PR
                   </a>
                 )}
-                <Btn
+                <Btn kind="save"
                   size="sm"
                   variant="ghost"
                   loading={approvingIds.has(story.id)}
@@ -1161,7 +1159,7 @@ export function QaCoveragePage() {
                 >
                   ✓ Approve
                 </Btn>
-                <Btn
+                <Btn kind="destructive" glyph="stop"
                   size="sm"
                   variant="ghost"
                   loading={approvingIds.has(story.id)}
@@ -1187,7 +1185,7 @@ export function QaCoveragePage() {
           title="No scheduled tests yet"
           description="A scheduled test walks through one user flow on a timer and tells you when it fails. Start with a Firecrawl story: no setup needed."
           action={
-            <Btn size="sm" className="whitespace-nowrap" disabled={!canEditProject} title={canEditProject ? undefined : 'Viewers have read-only access. Ask a team owner or admin.'} onClick={() => setShowCreate(true)}>
+            <Btn kind="save" glyph="edit" size="sm" className="whitespace-nowrap" disabled={!canEditProject} title={canEditProject ? undefined : 'Viewers have read-only access. Ask a team owner or admin.'} onClick={() => setShowCreate(true)}>
               + New test
             </Btn>
           }
@@ -1222,7 +1220,7 @@ export function QaCoveragePage() {
       {!loading && coverage.length > 0 && visibleCoverage.length === 0 && (
         <p className="text-2xs text-fg-muted">
           No stories match this filter.{' '}
-          <Btn size="sm" variant="ghost" onClick={() => setFilter('all')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('all')}>
             Show all stories
           </Btn>
         </p>
@@ -1271,7 +1269,7 @@ export function QaCoveragePage() {
       )}
 
       {confirmReject ? (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Reject "${confirmReject.name}"?`}
           body="The generated test is turned off and leaves this review queue. You can turn it back on later from its card in the story grid (Turned off filter)."
           confirmLabel="Reject test"

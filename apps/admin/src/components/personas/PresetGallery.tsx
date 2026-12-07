@@ -39,7 +39,7 @@ export function PresetGallery({
               <PersonaChips persona={p} />
               {canAdd && (
                 <div className="mt-auto pt-1">
-                  <Btn size="sm" variant="ghost" onClick={() => onAdd(p.id)} loading={adding === p.id} disabled={adding != null && adding !== p.id} aria-label={`Add ${p.name}`}>
+                  <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={() => onAdd(p.id)} loading={adding === p.id} disabled={adding != null && adding !== p.id} aria-label={`Add ${p.name}`}>
                     Add
                   </Btn>
                 </div>

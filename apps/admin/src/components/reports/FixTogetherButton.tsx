@@ -48,7 +48,7 @@ export function FixTogetherButton({ projectId, reportIds, titleOf, onStarted, 'd
   if (ids.length < 2) return null
   return (
     <>
-      <Btn size="sm" variant="primary" onClick={() => setOpen(true)} data-testid={testId} title="One pull request that fixes all the selected findings">
+      <Btn kind="fix" size="sm" variant="primary" onClick={() => setOpen(true)} data-testid={testId} title="One pull request that fixes all the selected findings">
         Fix selected together
       </Btn>
       {open && <FixTogetherDialog projectId={projectId} reportIds={ids} titleOf={titleOf} onStarted={onStarted} onClose={() => setOpen(false)} />}
@@ -94,9 +94,9 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
         size="md"
         footer={
           <div className="flex justify-end gap-1.5">
-            <Btn variant="ghost" onClick={onClose}>Close</Btn>
+            <Btn kind="quiet" variant="ghost" onClick={onClose}>Close</Btn>
             {result.groups.length > 0 && (
-              <Btn data-primary variant="primary" onClick={() => navigate('/fixes')} data-testid="fix-together-open-fixes">
+              <Btn kind="open" data-primary variant="primary" onClick={() => navigate('/fixes')} data-testid="fix-together-open-fixes">
                 Open Fixes
               </Btn>
             )}
@@ -130,8 +130,8 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
       size="sm"
       footer={
         <div className="flex justify-end gap-1.5">
-          <Btn variant="ghost" onClick={onClose} disabled={busy}>Cancel</Btn>
-          <Btn data-primary variant="primary" onClick={() => void start()} loading={busy} data-testid="fix-together-start">
+          <Btn kind="quiet" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Btn>
+          <Btn kind="fix" data-primary variant="primary" onClick={() => void start()} loading={busy} data-testid="fix-together-start">
             Start the fix
           </Btn>
         </div>

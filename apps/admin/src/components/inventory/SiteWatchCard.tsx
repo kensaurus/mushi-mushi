@@ -188,20 +188,20 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
               <>
                 {data.firecrawlReady && (
                   <>
-                    <Btn type="button" size="sm" variant="primary" loading={busy === 'run'} onClick={() => void runNow()}>
+                    <Btn kind="run" type="button" size="sm" variant="primary" loading={busy === 'run'} onClick={() => void runNow()}>
                       Check now
                     </Btn>
-                    <Btn type="button" size="sm" variant="ghost" onClick={openForm}>
+                    <Btn kind="open" type="button" size="sm" variant="ghost" onClick={openForm}>
                       Change
                     </Btn>
                   </>
                 )}
-                <Btn type="button" size="sm" variant="ghost" onClick={() => setConfirmOff(true)}>
+                <Btn kind="destructive" glyph="stop" type="button" size="sm" variant="ghost" onClick={() => setConfirmOff(true)}>
                   Turn off
                 </Btn>
               </>
             ) : (
-              <Btn type="button" size="sm" variant="primary" onClick={openForm}>
+              <Btn kind="save" type="button" size="sm" variant="primary" onClick={openForm}>
                 Turn on
               </Btn>
             )}
@@ -276,10 +276,10 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
             your Firecrawl key: one per page each day, plus one per changed page it checks for breakage.
           </p>
           <div className="flex items-center gap-2">
-            <Btn type="submit" size="sm" loading={busy === 'save'} disabled={!url.trim() || !pagesValid}>
+            <Btn kind="save" type="submit" size="sm" loading={busy === 'save'} disabled={!url.trim() || !pagesValid}>
               {watch ? 'Save' : 'Turn on'}
             </Btn>
-            <Btn type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
               Cancel
             </Btn>
           </div>
@@ -309,7 +309,7 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
         </div>
       )}
       {confirmOff && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Turn off the live-site watch?"
           body="Firecrawl stops checking this site, and Mushi Mushi stops filing broken pages. Reports already filed stay. You can turn it on again any time."
           confirmLabel="Turn off"

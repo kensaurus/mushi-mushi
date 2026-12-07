@@ -55,6 +55,7 @@ export function DeleteReportMenu({ reportId }: { reportId: string }) {
           body="This cannot be undone. Its screenshot, recordings, comments, fixes and history here are deleted, for your teammates too. The person who reported it is not told. A pull request on GitHub stays."
           confirmLabel="Delete report"
           tone="danger"
+          confirmKind="destructive"
           loading={deleting}
           onConfirm={remove}
           onCancel={() => setAsking(false)}

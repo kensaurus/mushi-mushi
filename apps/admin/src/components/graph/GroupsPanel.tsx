@@ -133,7 +133,7 @@ export function GroupsPanel() {
                           View
                         </Link>
                       )}
-                      <Btn size="sm" variant="ghost" onClick={() => setMergeSource(g)}>
+                      <Btn kind="save" glyph="merge" size="sm" variant="ghost" onClick={() => setMergeSource(g)}>
                         Merge
                       </Btn>
                     </td>
@@ -153,8 +153,8 @@ export function GroupsPanel() {
         dismissible={!merging}
         footer={
           <>
-            <Btn variant="cancel" onClick={() => setMergeSource(null)} disabled={merging}>Cancel</Btn>
-            <Btn onClick={performMerge} disabled={merging || !mergeTarget} loading={merging} data-primary>
+            <Btn kind="quiet" variant="cancel" onClick={() => setMergeSource(null)} disabled={merging}>Cancel</Btn>
+            <Btn kind="save" glyph="merge" onClick={performMerge} disabled={merging || !mergeTarget} loading={merging} data-primary>
               Merge groups
             </Btn>
           </>

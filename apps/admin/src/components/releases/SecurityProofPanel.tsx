@@ -149,7 +149,7 @@ function LanePipeline({ lanes, open, onToggle }: { lanes: LaneProof[]; open: Sec
               <span className="text-3xs text-fg-faint">
                 {l.run ? <>Last run <RelativeTime value={l.run.finished_at} /></> : 'Never ran for this release'}
               </span>
-              <Btn
+              <Btn kind="open" glyph="down"
                 size="sm"
                 variant="ghost"
                 aria-expanded={open === l.lane}
@@ -246,7 +246,7 @@ function PinCommit({ projectId, releaseId, canEdit, onPinned }: { projectId: str
       <div className="min-w-48 flex-1">
         <Input label="Release commit" value={sha} onChange={(e) => setSha(e.target.value)} placeholder="4d193533" spellCheck={false} autoComplete="off" error={problem ?? undefined} disabled={!canEdit} />
       </div>
-      <Btn type="submit" size="sm" loading={busy} disabled={!canEdit || busy} title={canEdit ? 'Pin this release to the commit it ships' : 'Viewers cannot change releases.'}>
+      <Btn kind="save" type="submit" size="sm" loading={busy} disabled={!canEdit || busy} title={canEdit ? 'Pin this release to the commit it ships' : 'Viewers cannot change releases.'}>
         Pin commit
       </Btn>
       <p id={`${id}-hint`} className="w-full text-3xs text-fg-faint">Auto-release pins it from the deploy. A release you drafted by hand needs it once.</p>
@@ -289,8 +289,8 @@ function WorkflowSetup({ projectId, canEdit, workflowPath }: { projectId: string
         The scanners run in your own CI, on your runner and with your keys: OSV-Scanner and Gitleaks on every PR, an AI review on your own PRs if you opt in, and a weekly passive scan of your staging site. Mushi only reads their results. Add <code className="font-mono">{workflowPath}</code>.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Btn size="sm" variant="ghost" loading={busy === 'copy'} disabled={busy !== null} onClick={() => void showWorkflow()}>Show the workflow</Btn>
-        <Btn size="sm" loading={busy === 'pr'} disabled={!canEdit || busy !== null} title={canEdit ? 'Mushi opens a PR that adds the workflow' : 'Viewers cannot open pull requests.'} onClick={() => void openPr()}>Open a pull request</Btn>
+        <Btn kind="open" size="sm" variant="ghost" loading={busy === 'copy'} disabled={busy !== null} onClick={() => void showWorkflow()}>Show the workflow</Btn>
+        <Btn kind="send" size="sm" loading={busy === 'pr'} disabled={!canEdit || busy !== null} title={canEdit ? 'Mushi opens a PR that adds the workflow' : 'Viewers cannot open pull requests.'} onClick={() => void openPr()}>Open a pull request</Btn>
       </div>
       {notice && (
         <Callout tone={notice.tone}>

@@ -340,7 +340,7 @@ export function CostPage() {
                 <div className="mb-4 flex items-center justify-between gap-2 flex-wrap">
                   {/* A heading like "Month-end forecast" below, not a grey pill. */}
                   <h3 className="text-xs font-semibold text-fg">Daily spend</h3>
-                  <Btn to="/billing" size="sm" variant="ghost">Compare to plan usage</Btn>
+                  <Btn kind="open" to="/billing" size="sm" variant="ghost">Compare to plan usage</Btn>
                 </div>
                 <DailySpendChart
                   series={dailySeries}

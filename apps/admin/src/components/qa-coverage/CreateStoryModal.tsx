@@ -96,8 +96,8 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
       size="sm"
       footer={
         <div className="flex justify-end gap-2">
-          <Btn variant="cancel" size="sm" onClick={onClose}>Cancel</Btn>
-          <Btn size="sm" onClick={handleCreate} disabled={saving || !name.trim()}>
+          <Btn kind="quiet" variant="cancel" size="sm" onClick={onClose}>Cancel</Btn>
+          <Btn kind="save" glyph="plus" size="sm" onClick={handleCreate} disabled={saving || !name.trim()}>
             {saving ? 'Creating…' : 'Create test'}
           </Btn>
         </div>

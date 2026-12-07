@@ -124,7 +124,7 @@ function BulkDismissDialog({ projectId, scope, onDone, onCancel }: DialogProps) 
   }
 
   return (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind="save"
       title="Dismiss content checks"
       body="Dismissed rows leave the Open list. The source sending the same item again does not reopen them; new flags, new downvotes or a clearly lower score do. You can reopen any row from its page."
       details={
@@ -180,7 +180,7 @@ export function ContentBulkDismissBar({ projectId, selectedIds, matchingTotal, f
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2 text-2xs text-fg-muted">
       <span>{fmt(selectedIds.length)} selected</span>
-      <Btn
+      <Btn kind="save"
         size="sm"
         variant="ghost"
         disabled={selectedIds.length === 0}
@@ -188,7 +188,7 @@ export function ContentBulkDismissBar({ projectId, selectedIds, matchingTotal, f
       >
         Dismiss selected
       </Btn>
-      <Btn
+      <Btn kind="save"
         size="sm"
         variant="ghost"
         disabled={matchingTotal === 0}

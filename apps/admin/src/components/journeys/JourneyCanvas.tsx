@@ -168,7 +168,7 @@ function JourneyZoomSwitch({ overview, onChange }: { overview: boolean; onChange
     onChange(!overview)
   }
   return (
-    <Btn size="sm" variant="ghost" className="bg-surface-raised/90" onClick={toggle} aria-pressed={overview} data-testid="journey-zoom-switch">
+    <Btn kind="open" glyph="none" size="sm" variant="ghost" className="bg-surface-raised/90" onClick={toggle} aria-pressed={overview} data-testid="journey-zoom-switch">
       {overview ? 'Readable size' : 'Whole map'}
     </Btn>
   )

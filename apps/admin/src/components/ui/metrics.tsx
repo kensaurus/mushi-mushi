@@ -270,9 +270,11 @@ interface ImageZoomProps {
   src: string
   alt: string
   thumbClassName?: string
+  /** Called when the picture fails to load (an expired link). */
+  onError?: () => void
 }
 
-export function ImageZoom({ src, alt, thumbClassName = '' }: ImageZoomProps) {
+export function ImageZoom({ src, alt, thumbClassName = '', onError }: ImageZoomProps) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -283,9 +285,10 @@ export function ImageZoom({ src, alt, thumbClassName = '' }: ImageZoomProps) {
         className={`group relative block overflow-hidden rounded-sm border border-edge cursor-zoom-in focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 ${thumbClassName}`}
         aria-label={`Open ${alt} full-size`}
       >
-        <img src={src} alt={alt} className="block w-full object-contain" />
-        <span className="absolute inset-0 flex items-center justify-center bg-overlay/60 opacity-0 group-hover:opacity-100 motion-safe:transition-opacity text-2xs text-fg font-medium">
-          Click to enlarge
+        <img src={src} alt={alt} onError={onError} className="block w-full object-contain" />
+        <span className="absolute inset-0 flex items-center justify-center bg-overlay/60 opacity-0 group-hover:opacity-100 motion-safe:transition-opacity text-2xs font-medium">
+          {/* Its own surface: the words sit on any picture, in any theme. */}
+          <span className="rounded-sm bg-surface-raised px-2 py-1 text-fg">Click to enlarge</span>
         </span>
       </button>
       <Modal

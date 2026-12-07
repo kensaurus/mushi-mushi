@@ -89,10 +89,10 @@ export function DangerConfirm({
       dismissible={!loading}
       footer={
         <>
-          <Btn variant="cancel" onClick={handleClose} disabled={loading}>
+          <Btn kind="quiet" variant="cancel" onClick={handleClose} disabled={loading}>
             {cancelLabel}
           </Btn>
-          <Btn
+          <Btn kind="destructive"
             data-testid="danger-confirm-button"
             variant="danger"
             disabled={!canConfirm}

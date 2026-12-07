@@ -17,6 +17,7 @@ import { ActionPill, InlineProof } from './ReportSurface'
 import type { ReportDetail, ReportFixAttempt } from './types'
 import { CHIP_TONE, prStateChipTone } from '../../lib/chipTone'
 import { shippedInPr } from '../../lib/shippedIn'
+import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 
 interface Props {
   report: ReportDetail
@@ -36,6 +37,8 @@ function Chip({ tone, children }: { tone?: string; children: React.ReactNode }) 
 }
 
 export function BeforeAfterCard({ report, className = '' }: Props) {
+  // The link lasts an hour: a failed load asks for a fresh one, once.
+  const shot = useFreshScreenshot(report.id, report.screenshot_url)
   const fix: ReportFixAttempt | undefined = report.fix_attempts?.[0]
   // Only render once there is an "after" to show — a PR, a finished attempt,
   // or a closed loop. A report that is still just classified has no after side.
@@ -83,16 +86,17 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
               reported <RelativeTime value={report.created_at} />
             </span>
           </div>
-          {report.screenshot_url && (
+          {shot.src && (
             <a
-              href={report.screenshot_url}
+              href={shot.src}
               target="_blank"
               rel="noopener noreferrer"
               className="mb-2 block max-h-36 overflow-hidden rounded-sm border border-edge-subtle hover:border-brand/50 motion-safe:transition-opacity"
               title="Open capture-time screenshot"
             >
               <img
-                src={report.screenshot_url}
+                src={shot.src}
+                onError={shot.onError}
                 alt="Screenshot captured when the bug was reported"
                 loading="lazy"
                 className="w-full object-cover object-top"

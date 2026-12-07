@@ -298,7 +298,7 @@ export function ProvidersPage() {
             Updated {updated} ago
           </span>
         )}
-        <Btn
+        <Btn kind="bring" glyph="none"
           size="sm"
           variant="ghost"
           aria-label="Refresh"
@@ -345,7 +345,7 @@ export function ProvidersPage() {
                     sentence={lead.sentence}
                     action={
                       lead.turnOn ? (
-                        <Btn
+                        <Btn kind="save"
                           size="sm"
                           variant="primary"
                           disabled={pending.has(providerPendingKey(lead.turnOn.id))}

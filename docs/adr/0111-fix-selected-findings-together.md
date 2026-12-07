@@ -56,6 +56,7 @@ Every per-report reader reads that report's attempts: the report page, `bug_stat
     - One agent per branch: an active ask blocks merges, auto-decide, review follow-ups and other fixes on every report of the fix, for at most 14 hours. Then it needs the person.
     - A Cursor run that ends in an error with no message and no push is tried once on the fallback model, at least 5 minutes later. Cursor can report a failure and push anyway (#1415), so if a commit arrived, no second agent starts and the person decides. The fallback is `project_settings.cursor_fallback_model`, else the team's last-round model. Every other end without a push needs the person, with the PR still open.
     - A branch that is gone, in a fork or in conflict with its base is refused, and the dialog offers Start over.
+    - Open case (lead, 2026-12-07): a commit from the failed run that arrives after the 5-minute wait can overlap with the second run. Accepted on the owner's apps. Before the flag goes to everyone, the lead decides again whether to keep the retry, with the number of failed runs that pushed late and how late.
 
 ## Consequences
 

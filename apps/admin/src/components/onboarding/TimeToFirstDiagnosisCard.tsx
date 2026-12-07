@@ -68,7 +68,7 @@ export function TimeToFirstDiagnosisCard({ hasApiKey, onOpenSdk }: { hasApiKey: 
           The 2-minute clock starts with the first report from your app. Install the SDK, then report a bug from your
           app with its bug button.
         </p>
-        <Btn size="sm" variant="ghost" className="mt-2" onClick={onOpenSdk}>
+        <Btn kind="open" size="sm" variant="ghost" className="mt-2" onClick={onOpenSdk}>
           Install the SDK
         </Btn>
       </Card>

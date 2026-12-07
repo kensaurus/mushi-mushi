@@ -117,7 +117,7 @@ function ActionButton({ action, onFixed }: { action: NonNullable<ReturnType<type
   const [busy, setBusy] = useState(false)
   if (action.kind === 'link') {
     return (
-      <Btn to={action.to} size="sm" variant="ghost" className="shrink-0">
+      <Btn kind="open" to={action.to} size="sm" variant="ghost" className="shrink-0">
         {action.label}
       </Btn>
     )
@@ -136,7 +136,7 @@ function ActionButton({ action, onFixed }: { action: NonNullable<ReturnType<type
     onFixed()
   }
   return (
-    <Btn size="sm" variant="ghost" className="shrink-0" loading={busy} onClick={() => void reindex()}>
+    <Btn kind="run" size="sm" variant="ghost" className="shrink-0" loading={busy} onClick={() => void reindex()}>
       {action.label}
     </Btn>
   )

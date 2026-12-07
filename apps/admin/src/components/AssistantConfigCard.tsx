@@ -149,7 +149,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
         <Callout tone="warn" label="Could not load this setting">
           {loadError ?? 'Could not load the assistant settings.'}
         </Callout>
-        <Btn size="sm" variant="ghost" onClick={load}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={load}>
           Retry
         </Btn>
       </div>
@@ -253,7 +253,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
 
               <div className="flex items-center justify-between gap-2">
                 <div className="text-2xs font-medium text-fg-muted">Recent turns</div>
-                <Btn variant="ghost" size="sm" loading={logsLoading} onClick={loadLogs}>
+                <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" loading={logsLoading} onClick={loadLogs}>
                   Refresh
                 </Btn>
               </div>
@@ -284,7 +284,7 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
       )}
 
       <div className="flex justify-end">
-        <Btn variant="primary" size="sm" loading={saving} onClick={save}>
+        <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={save}>
           Save assistant
         </Btn>
       </div>

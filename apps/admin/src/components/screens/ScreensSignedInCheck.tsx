@@ -118,7 +118,7 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
       {q.error && !s ? (
         <p className="flex flex-wrap items-center gap-3 text-sm text-fg" role="alert">
           <span className="min-w-0 flex-1">Mushi could not read this card. {q.errorMessage ?? 'The server did not answer.'}</span>
-          <Btn size="sm" variant="ghost" onClick={() => asUserRetry(q.reload)}>Try again</Btn>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(q.reload)}>Try again</Btn>
         </p>
       ) : null}
       {s && view ? (
@@ -139,14 +139,14 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
               <span aria-hidden="true" className={`size-2 rounded-full ${view.status.tone === 'ok' ? 'bg-ok' : view.status.tone === 'bad' ? 'bg-danger' : 'bg-info motion-safe:animate-pulse'}`} />
               <span className="min-w-0 flex-1">{view.status.text}</span>
               {view.status.open ? (
-                <Btn size="sm" variant="ghost" onClick={() => onOpen(view.status!.open!)}>Open it</Btn>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => onOpen(view.status!.open!)}>Open it</Btn>
               ) : null}
             </p>
           ) : null}
           {view.blocker ? (
             <p className="flex flex-wrap items-center gap-3 text-sm text-fg" data-testid="screens-signed-in-blocker">
               <span className="min-w-0 flex-1">{view.blocker.text}</span>
-              <Btn size="sm" variant="ghost" to={view.blocker.fixTo}>{view.blocker.fixLabel}</Btn>
+              <Btn kind="open" size="sm" variant="ghost" to={view.blocker.fixTo}>{view.blocker.fixLabel}</Btn>
             </p>
           ) : (
             <div className="flex flex-wrap items-end gap-3">
@@ -156,7 +156,7 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
                   {SIZES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                 </select>
               </label>
-              <Btn size="sm" variant="ghost" onClick={() => void start()} loading={busy} disabled={busy || running} data-testid="screens-signed-in-start">
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => void start()} loading={busy} disabled={busy || running} data-testid="screens-signed-in-start">
                 Check signed-in pages
               </Btn>
             </div>

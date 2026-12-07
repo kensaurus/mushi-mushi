@@ -180,7 +180,7 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
   it('sends id, label and percent left, and nothing else about an account', async () => {
     auto.pick = { key: 'crsr_never', keyId: K(1), source: 'pool' }
     const { body } = await get(world([key(1, { usage_reading: reading(30), last_error: 'raw provider text' }), key(2, { status: 'auth_failed', test_status: 'error_auth' }), key(3, { organization_id: null, owner_user_id: OTHER, label: 'private-handle' })]))
-    expect(body.data).toEqual({ cursor: true, accounts: [{ id: K(1), label: 'Account 1', remaining: 70 }, { id: K(3), label: "A teammate's account", remaining: null }], auto: true, note: null })
+    expect(body.data).toEqual({ cursor: true, accounts: [{ id: K(1), label: 'Account 1', remaining: 70 }, { id: K(3), label: "A teammate's account", remaining: null }], auto: true, note: null, pick: { id: K(1), label: 'Account 1', remaining: 70 }, model: null })
   })
 
   it('says why there is no account to choose, and whether Mushi can still start the fix', async () => {
@@ -188,7 +188,7 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
     expect((await get(world([]))).body.data).toMatchObject({ accounts: [], auto: false, note: expect.stringMatching(/No Cursor account is saved/) })
     expect((await get(world([key(1, { status: 'auth_failed', test_status: 'error_auth' })]))).body.data).toMatchObject({ auto: false, note: 'No Cursor account can pay for this fix. Account 1: its key does not work right now.' })
     auto.pick = { key: 'x', keyId: null, source: 'legacy' }
-    expect((await get(world([], { cursor_api_key_ref: 'vault://old' }))).body.data).toEqual({ cursor: true, auto: true, note: null, accounts: [{ id: 'integrations', label: "This app's Cursor connection", remaining: null }] })
+    expect((await get(world([], { cursor_api_key_ref: 'vault://old' }))).body.data).toEqual({ cursor: true, auto: true, note: null, accounts: [{ id: 'integrations', label: "This app's Cursor connection", remaining: null }], pick: { id: 'integrations', label: "This app's Cursor connection", remaining: null }, model: null })
   })
 
   it("has nothing to choose when the app's fixes do not run on Cursor, unless this run does", async () => {

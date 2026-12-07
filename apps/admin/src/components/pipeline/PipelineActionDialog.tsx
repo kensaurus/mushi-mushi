@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Checkbox, Input, Textarea } from '../ui'
 import { CloseReasonSelect } from '../reports/CloseReasonSelect'
 import { FixedHowField } from '../reports/FixedHowField'
-import { ACTION_META, type PipelineAction } from '../../lib/pipeline'
+import { ACTION_KIND, ACTION_META, type PipelineAction } from '../../lib/pipeline'
 
 /** One item a bulk Close PR, Remove from queue or Not a code bug would change, as the dialog lists it. */
 export interface CloseListItem {
@@ -78,7 +78,7 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
   const [closeAll, setCloseAll] = useState(false)
   const listed = bulkClose ? pending.fixIds.map((id) => closeList?.find((c) => c.id === id) ?? null) : []
   return (
-    <ConfirmDialog
+    <ConfirmDialog confirmKind={ACTION_KIND[pending.action]}
       title={`${meta.label}${n > 1 ? ` · ${n} ${isDismiss || pending.action === 'mark_fixed' || pending.action === 'requeue' ? 'reports' : 'PRs'}` : ''}`}
       body={meta.confirm}
       details={<span className="font-medium text-fg">{pending.target}</span>}

@@ -40,7 +40,7 @@ export function StartingPointHint({ projectId, surface }: { projectId: string | 
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary" data-testid={`starting-point-hint-${surface}`}>
       <span>{hint.text}</span>
-      <Btn size="sm" variant="ghost" to={hint.action.to}>
+      <Btn kind="open" size="sm" variant="ghost" to={hint.action.to}>
         {hint.action.label}
       </Btn>
     </p>

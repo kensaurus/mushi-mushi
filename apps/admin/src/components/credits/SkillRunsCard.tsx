@@ -168,7 +168,7 @@ export function SkillRunsCard({ projects }: Props) {
       </div>
       {skill?.measure && <p className="text-2xs text-fg-muted">Each round measures {skill.measure}, before and after, in its pull request.</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" type="button" loading={busy} disabled={!projectId || scope.trim().length < 3} onClick={() => void start()}>
+        <Btn kind="run" size="sm" type="button" loading={busy} disabled={!projectId || scope.trim().length < 3} onClick={() => void start()}>
           Start skill run
         </Btn>
         {/* A greyed button says why (round-2 review). */}
@@ -200,7 +200,7 @@ export function SkillRunsCard({ projects }: Props) {
               </span>
             </span>
             {r.status === 'active' && (
-              <Btn size="sm" variant="ghost" type="button" onClick={() => void stop(r)}>
+              <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" type="button" onClick={() => void stop(r)}>
                 Stop
               </Btn>
             )}

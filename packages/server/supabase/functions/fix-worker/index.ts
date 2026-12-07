@@ -609,6 +609,8 @@ Deno.serve(
           .eq('id', dispatch.report_id)
           // Defence in depth: the dispatch route checks this too.
           .eq('project_id', dispatch.project_id)
+          // Restricted while an erasure waits for a legal hold: reads as not found, so no agent gets it.
+          .is('restricted_at', null)
           .single(),
         db
           .from('project_settings')
@@ -627,7 +629,7 @@ Deno.serve(
       // A combined fix (ADR 0111): the model reads every report, numbered, in one report.
       let others: Array<Record<string, unknown>> = [];
       if (togetherIds.length && leadReport) {
-        const { data: otherRows } = await db.from('reports').select(REPORT_FIX_COLUMNS).in('id', togetherIds).eq('project_id', dispatch.project_id);
+        const { data: otherRows } = await db.from('reports').select(REPORT_FIX_COLUMNS).in('id', togetherIds).is('restricted_at', null).eq('project_id', dispatch.project_id);
         others = ((otherRows ?? []) as unknown as Array<Record<string, unknown>>)
           .map((r) => reportForModel(r))
           .filter((r): r is Record<string, unknown> => !!r);

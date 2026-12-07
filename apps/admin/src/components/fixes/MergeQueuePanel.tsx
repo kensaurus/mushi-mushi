@@ -349,10 +349,10 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             onChange={(e) => setDecideWhy(e.target.value)}
             placeholder="Kept in the audit log"
           />
-          <Btn size="sm" type="submit" disabled={saving || (decidePending && decideWhy.trim().length < 5)} data-testid="auto-decide-why-save">
+          <Btn kind={decidePending ? 'send' : 'save'} size="sm" type="submit" disabled={saving || (decidePending && decideWhy.trim().length < 5)} data-testid="auto-decide-why-save">
             {decidePending ? 'Turn on' : 'Pause'}
           </Btn>
-          <Btn size="sm" variant="ghost" type="button" onClick={() => setDecidePending(null)}>
+          <Btn kind="quiet" size="sm" variant="ghost" type="button" onClick={() => setDecidePending(null)}>
             Cancel
           </Btn>
         </form>
@@ -466,7 +466,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
                       {i === 0 ? `${g.repo}#${g.pr_number}` : `#${g.pr_number}`}
                     </a>
                     {many && (
-                      <Btn variant="ghost" size="sm" className="!px-1 !text-3xs pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove #${g.pr_number} from the queue`} title="Remove from the queue" loading={removing === g.id} onClick={() => setConfirmRemove(g)}>
+                      <Btn kind="destructive" glyph="none" variant="ghost" size="sm" className="!px-1 !text-3xs pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove #${g.pr_number} from the queue`} title="Remove from the queue" loading={removing === g.id} onClick={() => setConfirmRemove(g)}>
                         ✕
                       </Btn>
                     )}
@@ -481,7 +481,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
                 <span className="text-fg-faint">· <RelativeTime value={r.updated_at} /></span>
               </span>
               {!many && (
-                <Btn variant="ghost" size="sm" className="shrink-0 pointer-coarse:min-h-11" aria-label={`Remove #${r.pr_number} from the queue`} loading={removing === r.id} onClick={() => setConfirmRemove(r)}>
+                <Btn kind="destructive" variant="ghost" size="sm" className="shrink-0 pointer-coarse:min-h-11" aria-label={`Remove #${r.pr_number} from the queue`} loading={removing === r.id} onClick={() => setConfirmRemove(r)}>
                   Remove
                 </Btn>
               )}
@@ -490,7 +490,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           })}
         </ul>
         {(hiddenGroups > 0 || showAllRows) && groups.length > QUEUE_ROWS_FIRST && (
-          <Btn
+          <Btn kind="open" glyph="down"
             variant="ghost"
             size="sm"
             aria-controls="merge-queue-rows"
@@ -523,7 +523,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         </div>
       )}
       {confirmRemove && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={`Take #${confirmRemove.pr_number} out of the queue?`}
           body="Mushi Mushi stops merging this pull request. The pull request stays open on GitHub. You can undo this for a few minutes."
           details={<span>{confirmRemove.repo}#{confirmRemove.pr_number}</span>}

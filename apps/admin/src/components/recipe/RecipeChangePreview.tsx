@@ -66,7 +66,7 @@ function JobResult({ job, onDone }: { job: RecipeChangeJobView; onDone: () => vo
         </Callout>
       )}
       <div>
-        <Btn size="sm" variant="ghost" onClick={onDone}>
+        <Btn kind="quiet" size="sm" variant="ghost" onClick={onDone}>
           Done
         </Btn>
       </div>
@@ -113,7 +113,7 @@ export function RecipeChangePreview({ state, onConfirm, onDiscard }: RecipeChang
           <FileDiffs files={preview.files} />
           <DeniedList denied={preview.denied} />
           <div className="flex flex-wrap items-center gap-2">
-            <Btn
+            <Btn kind="send"
               size="sm"
               variant="primary"
               onClick={onConfirm}
@@ -133,7 +133,7 @@ export function RecipeChangePreview({ state, onConfirm, onDiscard }: RecipeChang
             >
               Open draft PR
             </Btn>
-            <Btn
+            <Btn kind="destructive"
               size="sm"
               variant="ghost"
               onClick={onDiscard}
@@ -148,7 +148,7 @@ export function RecipeChangePreview({ state, onConfirm, onDiscard }: RecipeChang
       )}
       {!preview && phase === 'error' && (
         <div>
-          <Btn size="sm" variant="ghost" onClick={onDiscard}>
+          <Btn kind="quiet" size="sm" variant="ghost" onClick={onDiscard}>
             Dismiss
           </Btn>
         </div>

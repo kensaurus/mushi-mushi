@@ -143,12 +143,12 @@ export function SearchRankControl({ projectId, name, keywords, target, firecrawl
         </p>
         <div className="flex gap-1">
           {draft == null && (
-            <Btn size="sm" variant="ghost" type="button" disabled={!target} onClick={() => setDraft(lines(keywords))}>
+            <Btn kind="save" glyph="edit" size="sm" variant="ghost" type="button" disabled={!target} onClick={() => setDraft(lines(keywords))}>
               {keywords.length ? 'Edit keywords' : 'Add keywords'}
             </Btn>
           )}
           {keywords.length > 0 && draft == null && (
-            <Btn size="sm" variant="ghost" type="button" loading={busy} disabled={!firecrawlReady} onClick={() => void checkNow()}>
+            <Btn kind="run" size="sm" variant="ghost" type="button" loading={busy} disabled={!firecrawlReady} onClick={() => void checkNow()}>
               Check now
             </Btn>
           )}
@@ -172,10 +172,10 @@ export function SearchRankControl({ projectId, name, keywords, target, firecrawl
             onChange={(e) => setDraft(e.target.value)}
           />
           <div className="flex gap-2">
-            <Btn type="submit" size="sm" loading={busy}>
+            <Btn kind="save" type="submit" size="sm" loading={busy}>
               Save
             </Btn>
-            <Btn type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>
+            <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>
               Cancel
             </Btn>
           </div>

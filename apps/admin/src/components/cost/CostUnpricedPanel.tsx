@@ -111,7 +111,7 @@ function UnpricedRow({
         <td className="py-1 pr-2 text-fg-secondary break-words">{row.reason}</td>
         {canPrice ? (
           <td className="py-1 text-right">
-            <Btn size="sm" variant="ghost" onClick={onToggle} aria-expanded={open}>
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={onToggle} aria-expanded={open}>
               {open ? 'Cancel' : 'Add price'}
             </Btn>
           </td>
@@ -187,7 +187,7 @@ function AddPriceForm({ row, projectId, onDone }: { row: UnpricedModelRow; proje
         Pricing page (https)
         <Input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://…" />
       </label>
-      <Btn size="sm" type="submit" loading={busy} disabled={busy || !input.trim() || !output.trim()}>
+      <Btn kind="save" size="sm" type="submit" loading={busy} disabled={busy || !input.trim() || !output.trim()}>
         Save price
       </Btn>
       {error ? <p role="alert" className="w-full text-2xs text-st-failed-ink">{error}</p> : null}

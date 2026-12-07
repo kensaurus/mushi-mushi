@@ -251,7 +251,7 @@ export function UsersPage() {
       <Section
         title="Directory"
         action={
-          <Btn variant="ghost" size="sm" onClick={reloadUsers}>
+          <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={reloadUsers}>
             Refresh
           </Btn>
         }
@@ -351,7 +351,7 @@ export function UsersPage() {
               {nextCursor ? ', newest first. Older signups are on the next page.' : ', newest first. This is the last page.'}
             </span>
             <div className="flex gap-1">
-              <Btn
+              <Btn kind="open" glyph="none"
                 size="sm"
                 variant="ghost"
                 disabled={cursorStack.length === 0 || usersLoading}
@@ -359,7 +359,7 @@ export function UsersPage() {
               >
                 Newer
               </Btn>
-              <Btn
+              <Btn kind="open" glyph="none"
                 size="sm"
                 variant="ghost"
                 disabled={!nextCursor || usersLoading}

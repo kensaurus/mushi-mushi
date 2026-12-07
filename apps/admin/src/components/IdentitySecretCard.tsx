@@ -136,7 +136,7 @@ export function IdentitySecretCard({
         <Callout tone="warn" label="Could not check this setting">
           {loadError}
         </Callout>
-        <Btn size="sm" variant="ghost" onClick={load}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={load}>
           Retry
         </Btn>
       </div>
@@ -165,7 +165,7 @@ export function IdentitySecretCard({
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Btn
+          <Btn kind="save" glyph="key"
             size="sm"
             variant={isConfigured ? 'ghost' : 'primary'}
             loading={generating}
@@ -175,7 +175,7 @@ export function IdentitySecretCard({
             {isConfigured ? 'Rotate secret' : 'Generate secret'}
           </Btn>
           {isConfigured && (
-            <Btn size="sm" variant="danger" loading={deleting} onClick={() => setConfirming('disable')}>
+            <Btn kind="destructive" glyph="stop" size="sm" variant="danger" loading={deleting} onClick={() => setConfirming('disable')}>
               Disable
             </Btn>
           )}
@@ -183,7 +183,7 @@ export function IdentitySecretCard({
       </div>
 
       {confirming === 'rotate' && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Rotate the signed-identity secret?"
           body={
             'The current secret stops verifying immediately. Every end-user token your app already minted fails, ' +
@@ -199,7 +199,7 @@ export function IdentitySecretCard({
         />
       )}
       {confirming === 'disable' && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title="Disable signed identity?"
           body="All existing tokens stop verifying immediately and new reports arrive anonymous. You can generate a new secret later."
           confirmLabel="Disable"

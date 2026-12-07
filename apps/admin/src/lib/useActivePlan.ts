@@ -8,7 +8,8 @@
  *
  *          Zero extra network cost: `apiFetch`'s in-flight dedup + 200ms
  *          micro-cache means opening Billing + Dashboard in the same session
- *          shares one request.
+ *          shares one request. `?view=plan` skips what only the Billing page
+ *          shows (MB-089); an older API ignores it.
  */
 
 import { useMemo } from 'react'
@@ -113,7 +114,7 @@ export interface UseActivePlanResult {
 
 export function useActivePlan(): UseActivePlanResult {
   const activeProjectId = useActiveProjectId()
-  const { data, loading, error, reload } = usePageData<BillingResponse>('/v1/admin/billing')
+  const { data, loading, error, reload } = usePageData<BillingResponse>('/v1/admin/billing?view=plan')
 
   const plan = useMemo<ActivePlanSummary | null>(() => {
     const projects = data?.projects ?? []

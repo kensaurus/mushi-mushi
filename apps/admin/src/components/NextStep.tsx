@@ -208,7 +208,7 @@ function StepCta({
   if (step.cta.kind === 'link') {
     const to = step.cta.to
     return (
-      <Btn
+      <Btn kind="open"
         to={to}
         size={size}
         variant={variant}
@@ -226,7 +226,7 @@ function StepCta({
           {testState === 'running' ? 'Sending test…' : testState === 'success' ? 'Sent' : 'Failed'}
         </ResultChip>
       )}
-      <Btn size={size} variant={variant} onClick={onTestReport} loading={testState === 'running'}>
+      <Btn kind="run" glyph="plane" size={size} variant={variant} onClick={onTestReport} loading={testState === 'running'}>
         {step.cta.label}
       </Btn>
     </>

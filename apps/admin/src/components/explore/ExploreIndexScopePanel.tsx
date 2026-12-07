@@ -158,10 +158,10 @@ export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
         />
       </label>
       <div className="flex flex-wrap gap-2">
-        <Btn size="sm" variant="primary" loading={saving} onClick={() => void saveSettings()}>
+        <Btn kind="save" size="sm" variant="primary" loading={saving} onClick={() => void saveSettings()}>
           Save scope
         </Btn>
-        <Btn size="sm" variant="ghost" loading={analyzing} onClick={() => void reanalyze()}>
+        <Btn kind="run" size="sm" variant="ghost" loading={analyzing} onClick={() => void reanalyze()}>
           Re-analyze graph
         </Btn>
         {saved && <span className="text-2xs text-ok self-center">Saved</span>}

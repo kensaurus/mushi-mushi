@@ -29,7 +29,7 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Pro
           'Page improvement runs are per app — choose one in the header.'
         }
         action={
-          <Btn to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
         }
       />
     )
@@ -46,9 +46,9 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Pro
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (
-            <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.runs ?? 'View runs'}</Btn>
+            <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.runs ?? 'View runs'}</Btn>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('runs')}>{actions.runs ?? 'View runs'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('runs')}>{actions.runs ?? 'View runs'}</Btn>
           ) : null
         }
       />
@@ -63,9 +63,9 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Pro
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('runs')}>{actions.openRuns ?? 'Open runs'}</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('runs')}>{actions.openRuns ?? 'Open runs'}</Btn>
           ) : (
-            <Btn to="/iterate?tab=runs" size="sm" variant="primary">{actions.openRuns ?? 'Open runs'}</Btn>
+            <Btn kind="open" to="/iterate?tab=runs" size="sm" variant="primary">{actions.openRuns ?? 'Open runs'}</Btn>
           )
         }
       />
@@ -84,9 +84,9 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Pro
         }
         action={
           onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('new')}>{actions.queue ?? 'Queue new run'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('new')}>{actions.queue ?? 'Queue new run'}</Btn>
           ) : (
-            <Btn to="/iterate?tab=new" size="sm" variant="ghost">{actions.queue ?? 'Queue new run'}</Btn>
+            <Btn kind="open" to="/iterate?tab=new" size="sm" variant="ghost">{actions.queue ?? 'Queue new run'}</Btn>
           )
         }
       />
@@ -101,9 +101,9 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Pro
         subtitle={stats.topPriorityLabel}
         action={
           onTab ? (
-            <Btn size="sm" variant="primary" onClick={() => onTab('new')}>{actions.newRun ?? 'New run'}</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('new')}>{actions.newRun ?? 'New run'}</Btn>
           ) : (
-            <Btn to="/iterate?tab=new" size="sm" variant="primary">{actions.newRun ?? 'New run'}</Btn>
+            <Btn kind="open" to="/iterate?tab=new" size="sm" variant="primary">{actions.newRun ?? 'New run'}</Btn>
           )
         }
       />
@@ -126,11 +126,11 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Pro
       }
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
-          <Btn to={stats.topPriorityTo} size="sm" variant="ghost">{actions.runs ?? 'View runs'}</Btn>
+          <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.runs ?? 'View runs'}</Btn>
         ) : null
       }
     />

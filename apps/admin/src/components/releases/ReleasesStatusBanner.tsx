@@ -35,7 +35,7 @@ export function ReleasesStatusBanner({
         }
         action={
           <Link to="/onboarding">
-            <Btn size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
           </Link>
         }
       />
@@ -53,10 +53,10 @@ export function ReleasesStatusBanner({
         action={
           stats.topPriorityTo ? (
             <Link to={stats.topPriorityTo}>
-              <Btn size="sm" variant="ghost">{actions.drafts ?? 'Review drafts'}</Btn>
+              <Btn kind="open" size="sm" variant="ghost">{actions.drafts ?? 'Review drafts'}</Btn>
             </Link>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('drafts')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('drafts')}>
               {actions.drafts ?? 'Review drafts'}
             </Btn>
           ) : null
@@ -76,10 +76,10 @@ export function ReleasesStatusBanner({
         action={
           stats.topPriorityTo ? (
             <Link to={stats.topPriorityTo}>
-              <Btn size="sm" variant="ghost">{actions.draft ?? 'Generate draft'}</Btn>
+              <Btn kind="open" size="sm" variant="ghost">{actions.draft ?? 'Generate draft'}</Btn>
             </Link>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('draft')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('draft')}>
               {actions.draft ?? 'Generate draft'}
             </Btn>
           ) : null
@@ -97,10 +97,10 @@ export function ReleasesStatusBanner({
         action={
           stats.topPriorityTo ? (
             <Link to={stats.topPriorityTo}>
-              <Btn size="sm" variant="ghost">{actions.draft ?? 'Generate draft'}</Btn>
+              <Btn kind="open" size="sm" variant="ghost">{actions.draft ?? 'Generate draft'}</Btn>
             </Link>
           ) : onTab ? (
-            <Btn size="sm" variant="ghost" onClick={() => onTab('draft')}>
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('draft')}>
               {actions.draft ?? 'Generate draft'}
             </Btn>
           ) : null
@@ -117,7 +117,7 @@ export function ReleasesStatusBanner({
         subtitle={stats.topPriorityLabel}
         action={
           <Link to="/reports?status=fixed">
-            <Btn size="sm" variant="ghost">{actions.reports ?? 'View fixed reports'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost">{actions.reports ?? 'View fixed reports'}</Btn>
           </Link>
         }
       />
@@ -133,15 +133,15 @@ export function ReleasesStatusBanner({
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <Btn size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>
             {actions.refresh ?? 'Refresh'}
           </Btn>
         ) : stats.topPriorityTo ? (
           <Link to={stats.topPriorityTo}>
-            <Btn size="sm" variant="ghost">{actions.published ?? 'View published'}</Btn>
+            <Btn kind="open" size="sm" variant="ghost">{actions.published ?? 'View published'}</Btn>
           </Link>
         ) : onTab ? (
-          <Btn size="sm" variant="ghost" onClick={() => onTab('published')}>
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('published')}>
             {actions.published ?? 'View published'}
           </Btn>
         ) : null

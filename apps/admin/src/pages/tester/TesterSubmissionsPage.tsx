@@ -134,7 +134,7 @@ export function TesterSubmissionsPage() {
         }
         actions={
           joinedApps.length > 0 ? (
-            <Btn onClick={() => setShowForm((v) => !v)}>
+            <Btn kind="open" glyph="down" onClick={() => setShowForm((v) => !v)}>
               {showForm ? 'Cancel' : '+ Report a bug'}
             </Btn>
           ) : (
@@ -146,7 +146,7 @@ export function TesterSubmissionsPage() {
       {loadError && (
         <div className="rounded-md border border-danger/30 bg-danger-muted/30 p-4 space-y-2">
           <p className="text-sm text-danger">Could not load submissions: {loadError}</p>
-          <Btn variant="ghost" size="sm" onClick={() => void reload()}>
+          <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={() => void reload()}>
             Retry
           </Btn>
         </div>
@@ -204,7 +204,7 @@ export function TesterSubmissionsPage() {
               className="w-full rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             />
           </div>
-          <Btn
+          <Btn kind="send"
             disabled={!form.appId || !form.title.trim() || !form.description.trim() || submitting}
             onClick={handleSubmit}
           >

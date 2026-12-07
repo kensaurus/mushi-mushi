@@ -42,6 +42,7 @@ import { AI_PART } from '../_shared/ai-text-mark.ts'
 import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts'
 import { awardTriagedPoints } from '../_shared/triage-points.ts'
 import { isQuotaCheckDeferral } from '../_shared/quota-deferral.ts'
+import { isRestricted } from '../_shared/restricted-reports.ts'
 
 
 interface EvidenceSummary {
@@ -165,6 +166,12 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     }
     failureReportId = reportId
     failureAttempts = report.processing_attempts ?? 0
+
+    // Restricted while an erasure waits for a legal hold: no AI, no Slack, no reporter update.
+    if (isRestricted(report)) {
+      log.info('skipped: restricted while an erasure waits for a legal hold')
+      return new Response(JSON.stringify({ ok: true, skipped: 'restricted' }), { status: 200 })
+    }
 
     const { data: settings } = await db
       .from('project_settings')
@@ -541,7 +548,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
               reporterToken: report.reporter_token_hash,
               pageUrl: env.url ?? '',
               reportId,
-              screenshotUrl: report.screenshot_url ?? null,
+              hasScreenshot: Boolean(report.screenshot_path),
               reporterDisplayName: identity?.display_name ?? null,
               reporterVerified: Boolean(identity?.jwt_verified_at),
               reporterIsOwner: isOwner,

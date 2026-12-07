@@ -158,7 +158,7 @@ export function DeviancePanel({ deviance, running, runningSince, notice, onRun, 
     <Section
       title="Drift from your design"
       action={
-        <Btn
+        <Btn kind="run"
           size="sm"
           variant="ghost"
           onClick={onRun}

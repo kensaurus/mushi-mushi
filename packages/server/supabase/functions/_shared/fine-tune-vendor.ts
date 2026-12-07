@@ -29,7 +29,7 @@ import type { FineTuningJobRow, ExportSampleRow } from './fine-tune.ts'
 import { resolveLlmKey } from './byok.ts'
 import { LlmBudgetExceededError } from './llm-budget.ts'
 import { resolveVendor, type VendorName } from './fine-tune-base-model.ts'
-import { deleteTrainingFile, trainingFileKeys } from './fine-tune-files.ts'
+import { deleteTrainingFile, trainingFileKeys, uploaderRecord } from './fine-tune-files.ts'
 
 export { resolveVendor } from './fine-tune-base-model.ts'
 
@@ -190,7 +190,8 @@ const openaiAdapter: VendorAdapter = {
 
     await db.from('fine_tuning_jobs').update({
       status: 'training',
-      metrics: { ...(job.metrics ?? {}), vendor: 'openai', vendor_job_id: ftJson.id, vendor_file_id: fileJson.id },
+      // Which key uploaded the file (MB-111), so its delete goes to that account.
+      metrics: { ...(job.metrics ?? {}), vendor: 'openai', vendor_job_id: ftJson.id, vendor_file_id: fileJson.id, vendor_file_key: await uploaderRecord(apiKey) },
       started_at: new Date().toISOString(),
     }).eq('id', job.id)
 
@@ -206,7 +207,7 @@ const openaiAdapter: VendorAdapter = {
 
     if (body.status === 'succeeded' || body.status === 'failed' || body.status === 'cancelled') {
       // This key just read the job, so it is the account the file is on: its 404 means gone.
-      await deleteTrainingFile(db, job, [{ key: apiKey, ours: true }])
+      await deleteTrainingFile(db, job, [{ key: apiKey, ours: true }], { proven: true })
     }
     if (body.status === 'succeeded') {
       return { vendor: 'openai', status: 'succeeded', fineTunedModelId: body.fine_tuned_model, error: null, rawStatus: body.status }

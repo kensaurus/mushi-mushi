@@ -728,6 +728,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
           label: 'sdk-ingest',
           scopes: WIZARD_SCOPES,
           is_active: true,
+          created_by: userId,
         })
       : { error: { message: 'audit row not written' } }
     if (!keyErr) {
@@ -868,6 +869,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       label,
       scopes,
       is_active: true,
+      created_by: userId,
     })
     if (keyErr) {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: keyErr.message } }, 500)

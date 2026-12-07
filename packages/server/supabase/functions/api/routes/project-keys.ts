@@ -172,6 +172,7 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       label: `dcr:${clientName}`,
       scopes,
       is_active: true,
+      created_by: await plaintextHolder(c, db, userId),
     });
     if (insertErr) {
       return c.json({ error: 'server_error', error_description: insertErr.message }, 500);
@@ -252,7 +253,7 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
     });
     if (refused) return refused;
 
-    const mint = await mintProjectApiKey(db, { projectId, label, scopes: keyScopes, prepared });
+    const mint = await mintProjectApiKey(db, { projectId, label, scopes: keyScopes, prepared, createdBy: userId });
     if (!mint.ok) return dbError(c, mint.error);
     const { key: rawKey, prefix } = mint.minted;
     const inserted = { id: mint.minted.id };
@@ -392,6 +393,8 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
         // Omitted = the column default ('report:write'), as before.
         ...(successor.scopes ? { scopes: successor.scopes } : {}),
         is_active: true,
+        // Whoever rotates holds the new plaintext, so the new key is theirs (MB-106).
+        created_by: userId,
       })
       .select('id, scopes')
       .single();
@@ -645,6 +648,22 @@ export interface KeyMintRefusal {
   /** Owners and admins who can promote the caller (at most 3). */
   canPromote: string[]
   teamUrl: string
+}
+
+/**
+ * Who holds a new key's plaintext (MB-106): the signed-in person, or, when an API key asks, that
+ * key's own maker (null when it was never recorded, which lists the new key as maker unknown).
+ */
+async function plaintextHolder(
+  c: { get: (k: string) => unknown },
+  db: ReturnType<typeof getServiceClient>,
+  userId: string | undefined,
+): Promise<string | null> {
+  if (c.get('authMethod') !== 'apiKey') return userId ?? null;
+  const callerKeyId = c.get('apiKeyId') as string | undefined;
+  if (!callerKeyId) return null;
+  const { data } = await db.from('project_api_keys').select('created_by').eq('id', callerKeyId).maybeSingle();
+  return ((data as { created_by?: string | null } | null)?.created_by) ?? null;
 }
 
 async function keyMintRefusalDetails(

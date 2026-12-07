@@ -64,11 +64,11 @@ export function DismissFindingButton({ projectId, findingId, onDismissed }: Prop
 
   return (
     <>
-      <Btn size="sm" variant="ghost" onClick={() => setOpen(true)} title="Dismiss this finding with a reason">
+      <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setOpen(true)} title="Dismiss this finding with a reason">
         Dismiss
       </Btn>
       {open && (
-        <PromptDialog
+        <PromptDialog confirmKind="save"
           title="Dismiss this finding?"
           body="It stops counting as open. The reason is saved in the audit log. If a later run of this check finds the same thing, it is listed again."
           label="Why is this not a problem?"

@@ -43,6 +43,8 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
 // loop's groups run in api-loop. api forwards them there, not to api-ext.
 const LOOP: Array<{ file: string; register: string; count: number }> = [
+  // 2026-12-07: api-more's upload budget (MB-106 batch): lessons and clusters (+ /v1/sync/lessons).
+  { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
@@ -93,6 +95,10 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // so api-more keeps more than 20 KB of upload headroom.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
   { file: 'fix-ask', register: 'registerFixAskRoutes', count: 2 },
+  // Release 16: who writes an app's fixes (GET and PUT, one path) and Who pays (#1417), beside the
+  // dialogs that use them, so api-more keeps more than 20 KB of upload headroom.
+  { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
+  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
 ]
 
 /**
@@ -108,8 +114,7 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'ai-scan', register: 'registerAiScanRoutes', count: 6 },
   // ADR 0107: endpoint probes (read, set up or remove, prove, run, "runs no tools"); ADR 0114: the QA mailbox's latest code.
   { file: 'ai-probes', register: 'registerAiProbeRoutes', count: 6 },
-  // 2026-12-04 r2, api's upload budget: lessons and clusters (+ /v1/sync/lessons), content quality.
-  { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
+  // 2026-12-04 r2, api's upload budget: content quality (lessons moved on to api-loop, 2026-12-07).
   { file: 'content-quality', register: 'registerContentQualityRoutes', count: 8 },
   // ADR 0102: the quality gate and rollback (read, check again, approve, revert, roll back, policy, lift a freeze),
   // + ADR 0112 score a fix's screens and the scoring settings, + 2026-12-05 GET /v1/admin/quality/fixes (Ready to ship),
@@ -157,11 +162,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'community', register: 'registerCommunityRoutes', count: 5 },
   // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
-  // Release 9 (user-walk 2026-12-06): who writes an app's fixes (GET and PUT, one path); the public
-  // JSON schemas, moved from api to keep its upload budget.
-  { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
-  // #1417: the Cursor accounts a fix dialog may offer.
-  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
+  // Release 9: the public JSON schemas, moved from api to keep its upload budget. Which Cursor accounts
+  // take turns stays here beside settings-research's key guards.
   { file: 'cursor-turns', register: 'registerCursorTurnsRoutes', count: 1 },
   { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
   // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.

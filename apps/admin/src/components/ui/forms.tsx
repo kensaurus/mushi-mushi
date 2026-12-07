@@ -2,8 +2,10 @@ import React, { useState, useEffect, forwardRef } from 'react';
 import type { ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
 import { LabelHelp } from './layout';
-import { CHIP_TONE, DOT_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
+import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind, type ButtonStrength } from '../../lib/buttonKind'
+import { ButtonGlyphIcon } from './button-glyph'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
 
 
@@ -225,6 +227,21 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * Row and inline actions use this, never per-page classes.
    */
   intent?: ActionIntent
+  /**
+   * It opens another site (Stripe, GitHub, Slack, Linear), so it shows the external-link icon and nobody expects
+   * it to stay in Mushi. Default: an `href` to another origin (http, https or //). A relative path, a #anchor
+   * and a mailto: link stay in Mushi or the mail app. A button that calls
+   * `window.open` or sets `window.location.href` in its own handler must say it (check:button-kinds).
+   */
+  external?: boolean
+  /**
+   * What KIND of action this is (lib/buttonKind.ts, ADR 0130): its hue, icon and press motion.
+   * `variant` then only says how strong it is: primary = filled, ghost = tinted, link = words.
+   * Required on every new Btn (check:button-kinds).
+   */
+  kind?: ButtonKind
+  /** A more exact icon for the same kind (`refresh` on `bring`); `none` when the button is already an icon. */
+  glyph?: ButtonGlyph
   size?: 'sm' | 'md'
   children: ReactNode
   /** When true, swaps the leading area for a spinner and disables the
@@ -251,7 +268,12 @@ const BTN_BASE =
   'inline-flex items-center justify-center font-medium rounded-md ' +
   'disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ' +
+  // Forced colours drop box-shadows: the focus ring and every inset edge (FORCED_EDGE).
+  'forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 ' +
   'motion-safe:transition-opacity motion-safe:duration-150'
+
+/** A real border in Windows forced colours. A destructive button keeps its own dashed one. */
+const FORCED_EDGE: Record<ButtonStrength, string> = { main: 'forced-colors:border-2', second: 'forced-colors:border', third: '' }
 
 // Same hit-area floor as SEGMENT_SIZE: sm reached ~22px at compact density.
 // ADR 0078: a 40 px target on a phone (max-sm / coarse pointer). ADR 0081: at least 32 px on a desktop.
@@ -329,24 +351,44 @@ export function btnClassName({
   className?: string
 }): string {
   const v = intent ? ACTION_INTENT_VARIANT[intent] : variant
-  return `${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[v]} ${className}`.trim()
+  return `${BTN_BASE} ${FORCED_EDGE[strengthOf(v)]} ${BTN_SIZES[size]} ${BTN_VARIANTS[v]} ${className}`.trim()
 }
 
 /**
- * A row action's intent as a dot, for the quiet row button (ADR 0081, 2026-12-02):
- * every row's action is the same outline `sm` button, and the dot keeps the
- * owner's hues (2026-11-27: Fix red, Triage yellow) without a filled block per
- * row. Neutral and primary intents draw nothing.
+ * A row action's intent as a small sealed icon, for the quiet row button (ADR 0081): every row's
+ * action keeps the same outline `sm` button, and the seal keeps the owner's hues (2026-11-27: Fix
+ * red, Triage yellow) without a filled block per row. It was a bare dot until ADR 0130: a dot
+ * told Fix from Triage by colour alone. Neutral and primary intents draw nothing.
  */
 export function IntentDot({ intent }: { intent: ActionIntent }) {
-  const tone = intent === 'fix' ? DOT_TONE.danger : intent === 'triage' ? DOT_TONE.warn : null
-  if (!tone) return null
-  return <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone}`} data-intent={intent} />
+  if (intent !== 'fix' && intent !== 'triage') return null
+  const spec = BUTTON_KINDS[intent]
+  return (
+    <span aria-hidden="true" className={`grid size-4.5 shrink-0 place-items-center rounded-full ${spec.cellOn.rest}`} data-intent={intent}>
+      <ButtonGlyphIcon name={spec.glyph} size={12} />
+    </span>
+  )
 }
+
+/** The kinds an `intent` already names. `primary` and `neutral` say strength, not kind. */
+const INTENT_KIND: Partial<Record<ActionIntent, ButtonKind>> = { fix: 'fix', triage: 'triage', destructive: 'destructive' }
+
+/** 44 px on touch for a button with a kind. Width too: some are one icon. */
+/** A disabled button with a kind: no hue, the label at the muted ink (contrast tested), never faded. */
+const DISABLED_BOX = 'disabled:opacity-100 bg-surface-raised text-fg-muted'
+const DISABLED_CELL = 'bg-surface-overlay text-fg-muted'
+
+const KIND_TOUCH = 'max-sm:min-h-11 max-sm:min-w-11 pointer-coarse:min-h-11'
+
+/** "Open →", "← Back" and "History ▾" already carry their arrow. */
+const hasArrow = (children: ReactNode) => /^\s*[←‹▸▾▶]|[→›↗▴▾▲▼×]\s*$/.test(Array.isArray(children) ? children.filter((c) => typeof c === 'string').join('') : typeof children === 'string' ? children : '')
 
 export function Btn({
   variant: variantProp = 'primary',
   intent,
+  kind: kindProp,
+  glyph,
+  external: externalProp,
   size = 'md',
   children,
   className = '',
@@ -358,19 +400,72 @@ export function Btn({
   ...rest
 }: BtnProps) {
   const variant = intent ? ACTION_INTENT_VARIANT[intent] : variantProp
+  const kind = kindProp ?? (intent ? INTENT_KIND[intent] : undefined)
+  // A link inside a sentence ("Sign up") keeps its accent ink and takes no chevron (lead, 2026-12-05).
+  const sentenceLink = kind === 'open' && variant === 'linkAccent'
+  // On every Btn, kind or not: a test asks for "the one main button" by this, not by a colour class.
+  const strength = strengthOf(variant, kind)
+  const external = externalProp ?? (!!href && /^(https?:)?\/\//i.test(href))
   const isDisabled = disabled || loading
+
+  let classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`
+  let content: ReactNode = (
+    <>
+      {loading ? <BtnSpinner size={size} /> : leadingIcon}
+      {children}
+    </>
+  )
+  if (kind && !sentenceLink) {
+    const spec = BUTTON_KINDS[kind]
+    const name = glyph ?? spec.glyph
+    const px = size === 'md' ? 14 : 12
+    // An external link shows the external-link icon after its words, in place of the chevron.
+    const icon = leadingIcon || (name === 'none' || (external && !spec.cell) ? null : <ButtonGlyphIcon name={name} size={px} />)
+    // A tinted button's cell runs its full height at the left edge. A filled button's cell is inset, so
+    // the button keeps its outline on a white page. A words-only button gets a round seal: a square one
+    // with a check looked like a ticked checkbox.
+    const cell = spec.cell && icon != null && !(kind === 'bring' && strength === 'third')
+    const flush = cell && strength !== 'third'
+    const trailing = !external && !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
+    const mark = loading ? <BtnSpinner size={size} /> : icon
+    const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : kind === 'bring' && strength === 'third' ? 'px-1.5!' : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
+    // Disabled: grey and readable (4.5:1), never a faded colour: a person sees the button before it can be pressed.
+    const box = disabled ? `${DISABLED_BOX} ${strength === 'third' ? '' : 'inset-ring inset-ring-neutral-edge'}` : spec.box[strength]
+    classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${KIND_TOUCH} ${box} ${pad} ${className}`
+    content = (
+      <>
+        {cell ? (
+          <span
+            aria-hidden="true"
+            className={`grid place-items-center overflow-hidden ${!flush ? 'size-4.5 shrink-0 rounded-full' : strength === 'main' ? `absolute inset-y-1 left-1 rounded-sm ${size === 'md' ? 'w-7' : 'w-5.5'}` : `absolute inset-y-0 left-0 ${size === 'md' ? 'w-7.5' : 'w-6'}`} ${disabled ? DISABLED_CELL : strength === 'main' ? spec.cellOn.main : spec.cellOn.rest}`}
+          >
+            <span data-button-glyph="" className="grid place-items-center">{mark}</span>
+          </span>
+        ) : loading ? (
+          <BtnSpinner size={size} />
+        ) : trailing || icon == null ? null : (
+          <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span>
+        )}
+        {children}
+        {external && !loading && !hasArrow(children) ? <span data-button-glyph="" aria-hidden="true" className="grid place-items-center"><ButtonGlyphIcon name="external" size={px} /></span> : null}
+        {trailing && !loading && !hasArrow(children) ? <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span> : null}
+      </>
+    )
+  }
+
   if (href && !isDisabled) {
     const { type: _type, form: _form, formAction: _formAction, ...anchorRest } = rest
     return (
       <a
+        data-button-kind={kind}
+        data-button-strength={strength}
         {...(anchorRest as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`}
+        className={classes}
       >
-        {leadingIcon}
-        {children}
+        {content}
       </a>
     )
   }
@@ -379,24 +474,19 @@ export function Btn({
     const { type: _type, form: _form, formAction: _formAction, ...anchorRest } = rest
     return (
       <Link
+        data-button-kind={kind}
+        data-button-strength={strength}
         {...(anchorRest as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
         to={to}
-        className={`${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`}
+        className={classes}
       >
-        {leadingIcon}
-        {children}
+        {content}
       </Link>
     )
   }
   return (
-    <button
-      className={`${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`}
-      disabled={isDisabled}
-      aria-busy={loading || undefined}
-      {...rest}
-    >
-      {loading ? <BtnSpinner size={size} /> : leadingIcon}
-      {children}
+    <button className={classes} disabled={isDisabled} aria-busy={loading || undefined} data-button-kind={kind} data-button-strength={strength} {...rest}>
+      {content}
     </button>
   )
 }
@@ -445,7 +535,8 @@ export function RefreshIconButton({
       aria-label={label}
       aria-busy={loading || undefined}
       title={label}
-      className={`inline-flex items-center justify-center gap-1.5 h-8 max-sm:h-10 ${showWord ? 'px-2 text-xs max-sm:min-w-10' : 'w-8 max-sm:w-10'} rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      data-button-kind="bring"
+      className={`inline-flex items-center justify-center gap-1.5 h-8 max-sm:h-10 ${showWord ? 'px-2 text-xs max-sm:min-w-10' : 'w-8 max-sm:w-10'} rounded-sm text-act-bring-foreground hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     >
       {loading ? (
         <BtnSpinner size="icon" />
@@ -754,12 +845,13 @@ export function Toggle({ label, ariaLabel, checked, onChange, disabled, tooltip,
       >
         <span
           aria-hidden="true"
-          className={`pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border ${checked ? 'bg-accent border-accent/60' : 'bg-surface-raised border-edge hover:border-edge'}`}
+          // Forced colours drop fills, so on and off draw the same outline unless the switch paints its own state.
+          className={`pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border forced-colors:forced-color-adjust-none forced-colors:border-[CanvasText] ${checked ? 'bg-accent border-accent/60 forced-colors:bg-[Highlight]' : 'bg-surface-raised border-edge hover:border-edge forced-colors:bg-[Canvas]'}`}
         >
           <span
             // On: the brand's own foreground on the brand track. A dark knob on
             // brand red read as an error state rather than "on" (2026-10-06).
-            className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 rounded-full shadow-card motion-safe:transition-transform motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp ${checked ? 'translate-x-4 bg-brand-fg' : 'translate-x-0.5 bg-fg'}`}
+            className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 rounded-full shadow-card motion-safe:transition-transform motion-safe:duration-[var(--duration-fast)] motion-safe:ease-stamp ${checked ? 'translate-x-4 bg-brand-fg forced-colors:bg-[HighlightText]' : 'translate-x-0.5 bg-fg forced-colors:bg-[CanvasText]'}`}
           />
         </span>
       </button>

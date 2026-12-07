@@ -51,7 +51,7 @@ export function BillingSupportPanel({ projects }: { projects: BillingProject[] }
           >
             {info.email}
           </a>
-          <Btn size="sm" onClick={() => setComposing((v) => !v)}>
+          <Btn kind="open" glyph="down" size="sm" onClick={() => setComposing((v) => !v)}>
             {composing ? 'Cancel' : 'Open ticket'}
           </Btn>
         </div>
@@ -186,7 +186,7 @@ function SupportComposer({ projects, supportEmail, onSubmitted }: ComposerProps)
         <InlineProof className="border-0 bg-transparent px-0 py-0">
           Sent to <span className="font-mono">{supportEmail}</span>. Don't include passwords or API keys.
         </InlineProof>
-        <Btn
+        <Btn kind="send"
           type="submit"
           size="sm"
           disabled={submitting || subject.length < 3 || body.length < 10}
@@ -346,20 +346,20 @@ function TicketDetailModal({
       }
       footer={
         <>
-          <Btn size="sm" variant="cancel" onClick={onClose}>
+          <Btn kind="quiet" size="sm" variant="cancel" onClick={onClose}>
             Close
           </Btn>
           {cancellable && !confirming && (
-            <Btn size="sm" variant="danger" onClick={() => setConfirming(true)}>
+            <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setConfirming(true)}>
               Cancel ticket
             </Btn>
           )}
           {cancellable && confirming && (
             <>
-              <Btn size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={cancelling}>
+              <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={cancelling}>
                 Keep ticket
               </Btn>
-              <Btn size="sm" variant="danger" onClick={handleCancel} loading={cancelling} disabled={cancelling}>
+              <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={handleCancel} loading={cancelling} disabled={cancelling}>
                 Confirm cancel
               </Btn>
             </>

@@ -240,6 +240,7 @@ Deno.serve(
           .from('report_cluster_membership')
           .select('report_id, distance, reports!inner(title, description, category, severity)')
           .eq('cluster_id', clusterId)
+          .is('reports.restricted_at', null)
           .order('distance', { ascending: true })
           .limit(JUDGE_TOP_K)
 

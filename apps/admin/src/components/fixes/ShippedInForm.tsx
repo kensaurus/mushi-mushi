@@ -68,7 +68,7 @@ export function ShippedInForm({
       <div className="w-28">
         <Input label="Shipped in PR #" inputMode="numeric" value={pr} onChange={(e) => setPr(e.target.value)} placeholder="1339" />
       </div>
-      <Btn size="sm" variant={variant} type="submit" disabled={!valid} loading={busy} data-testid={`${testIdPrefix}-shipped-in-link`}>
+      <Btn kind="save" glyph="link" size="sm" variant={variant} type="submit" disabled={!valid} loading={busy} data-testid={`${testIdPrefix}-shipped-in-link`}>
         Link
       </Btn>
       {busy ? (

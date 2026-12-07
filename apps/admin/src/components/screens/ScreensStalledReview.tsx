@@ -73,10 +73,10 @@ export function ScreensStalledReview({
         {progress ? finishingLine(progress) : stalledReviewLine(upload)}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" variant="primary" onClick={() => void finish()} disabled={!!busy} data-testid="screens-stalled-finish">
+        <Btn kind="run" size="sm" variant="primary" onClick={() => void finish()} disabled={!!busy} data-testid="screens-stalled-finish">
           {busy === 'finish' ? 'Finishing…' : `Finish the review (${upload.total - upload.scored} left)`}
         </Btn>
-        <Btn size="sm" variant="ghost" onClick={() => void stop()} disabled={!!busy} data-testid="screens-stalled-stop">
+        <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => void stop()} disabled={!!busy} data-testid="screens-stalled-stop">
           {busy === 'stop' ? 'Stopping…' : upload.scored ? `Stop it with ${upload.scored} reviewed` : 'Stop it'}
         </Btn>
       </div>

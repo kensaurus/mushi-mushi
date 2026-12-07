@@ -64,10 +64,10 @@ export function InstallForm({
         onChange={(e) => onEventsChange(e.target.value)}
       />
       <div className="flex justify-end gap-2">
-        <Btn variant="cancel" size="sm" onClick={onCancel}>
+        <Btn kind="quiet" variant="cancel" size="sm" onClick={onCancel}>
           Cancel
         </Btn>
-        <Btn size="sm" onClick={onSubmit} disabled={installing} loading={installing}>
+        <Btn kind="save" glyph="link" size="sm" onClick={onSubmit} disabled={installing} loading={installing}>
           Install
         </Btn>
       </div>

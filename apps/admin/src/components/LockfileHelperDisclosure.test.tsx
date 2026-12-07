@@ -40,7 +40,7 @@ describe('LockfileHelperDisclosure', () => {
     })
     const btn = addButton()
     expect(btn).toBeDefined()
-    expect(btn!.className).not.toMatch(/\bbg-brand\b/)
+    expect(btn!.getAttribute('data-button-strength')).not.toBe('main')
   })
 
   it('without an app there is no one-click PR, only the YAML to copy', () => {

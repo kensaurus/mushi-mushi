@@ -139,7 +139,7 @@ export function RoutingProviderCard({
             {existing && (
               <>
                 <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
-                  <Btn
+                  <Btn kind="run" glyph="none"
                     variant="ghost"
                     onClick={onTest}
                     disabled={testing}
@@ -151,7 +151,7 @@ export function RoutingProviderCard({
                   </Btn>
                 </Tooltip>
                 <Tooltip content={!canManage ? ADMIN_ONLY_HINT : existing.is_active ? 'Pause' : 'Resume'}>
-                  <Btn
+                  <Btn kind="save" glyph="none"
                     variant="ghost"
                     onClick={onTogglePause}
                     disabled={!canManage}
@@ -162,12 +162,12 @@ export function RoutingProviderCard({
                   </Btn>
                 </Tooltip>
                 <Tooltip content={canManage ? 'Disconnect' : ADMIN_ONLY_HINT}>
-                  <Btn
+                  <Btn kind="destructive" glyph="none"
                     variant="ghost"
                     onClick={onDisconnect}
                     disabled={!canManage}
                     aria-label="Disconnect integration"
-                    className="px-2 text-fg-muted hover:text-danger"
+                    className="px-2"
                   >
                     <IconClose size={14} />
                   </Btn>
@@ -191,7 +191,7 @@ export function RoutingProviderCard({
             {/* Not connected: the status row already carries the one Connect button. */}
             {!isEditing && existing && (
               <Tooltip content={canManage ? 'Edit credentials' : ADMIN_ONLY_HINT}>
-                <Btn
+                <Btn kind="save" glyph="none"
                   variant="ghost"
                   onClick={onStartEdit}
                   disabled={!canManage}
@@ -203,7 +203,7 @@ export function RoutingProviderCard({
               </Tooltip>
             )}
             {isEditing && (
-              <Btn variant="cancel" onClick={onCancelEdit}>
+              <Btn kind="quiet" variant="cancel" onClick={onCancelEdit}>
                 Cancel
               </Btn>
             )}
@@ -258,10 +258,10 @@ export function RoutingProviderCard({
             </div>
           ))}
           <div className="flex items-center gap-2 pt-1">
-            <Btn onClick={onSave} disabled={saving} loading={saving}>
+            <Btn kind="save" onClick={onSave} disabled={saving} loading={saving}>
               Save
             </Btn>
-            <Btn variant="cancel" onClick={onCancelEdit}>Cancel</Btn>
+            <Btn kind="quiet" variant="cancel" onClick={onCancelEdit}>Cancel</Btn>
           </div>
         </div>
       )}

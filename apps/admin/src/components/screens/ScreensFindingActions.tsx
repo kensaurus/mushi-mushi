@@ -22,6 +22,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
+import { FindingWhyDrawer } from './FindingWhyDrawer'
 import { apiFetchMutate } from '../../lib/supabase'
 import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScorecardCause } from '../../lib/uxScorecard'
 
@@ -194,13 +195,13 @@ export function ScreensFindingActions({
             </div>
           ) : (
             <>
-              <Btn size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
+              <Btn kind="triage" glyph="check" size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
                 Confirm
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
+              <Btn kind="triage" size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
+              <Btn kind="triage" glyph="flag" size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
                 Make it a bug
               </Btn>
             </>
@@ -225,39 +226,19 @@ export function ScreensFindingActions({
           )}
         </div>
       )}
-      {asking && !mark ? (
-        <div id={`${id}-why`} className={`flex max-w-reading flex-col gap-2 border-l-2 border-rule py-1 pl-3 ${compact ? 'basis-full sm:ml-12' : ''}`} data-testid="finding-why">
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1 text-sm font-medium text-fg">Why is it not a problem?</legend>
-            {NOT_A_PROBLEM_REASONS.map((r) => (
-              <label key={r.id} className="flex min-h-8 items-center gap-2 text-sm text-fg-secondary max-sm:min-h-10">
-                <input type="radio" name={`${id}-reason`} value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} />
-                {r.label}
-              </label>
-            ))}
-          </fieldset>
-          <label className="flex flex-col gap-1 text-sm font-medium text-fg">
-            A note (optional)
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={500}
-              className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg"
-              data-testid="finding-note"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => void save('not_a_problem')} loading={busy === 'not_a_problem'} disabled={busy != null} data-testid="finding-save-not-a-problem">
-              Save
-            </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setAsking(false)}>
-              Cancel
-            </Btn>
-            <span className="text-xs text-fg-muted">The same problem on later checks stays marked and is not counted.</span>
-          </div>
-        </div>
-      ) : null}
-      {error ? (
+      <FindingWhyDrawer
+        open={asking && !mark}
+        onClose={() => setAsking(false)}
+        id={id}
+        reason={reason}
+        note={note}
+        busy={busy != null}
+        onReason={setReason}
+        onNote={setNote}
+        onSave={() => void save('not_a_problem')}
+        error={asking ? error : null}
+      />
+      {error && !asking ? (
         <p className={`text-xs text-danger ${compact ? 'basis-full' : ''}`} role="alert">
           {error}
         </p>

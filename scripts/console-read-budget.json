@@ -3,22 +3,27 @@
   "goal": 60,
   "shell": {
     "GET /v1/admin/projects": 25,
-    "GET /v1/admin/setup": 16,
-    "GET /v1/admin/entitlements": 4,
+    "GET /v1/admin/projects?view=switcher": 12,
+    "GET /v1/admin/setup": 14,
+    "GET /v1/admin/entitlements": 5,
     "GET /v1/org": 1,
     "GET /v1/admin/privacy-status": 5,
-    "GET /v1/admin/repo/activity": 3,
-    "GET /v1/admin/workspace/nav-meta": 46,
-    "GET /v1/admin/billing": 19
+    "GET /v1/admin/repo/activity": 4,
+    "GET /v1/admin/workspace/nav-meta": 34,
+    "GET /v1/admin/billing": 19,
+    "GET /v1/admin/billing?view=plan": 15
   },
   "pages": {
-    "GET /v1/admin/projects/:id/home": 43
+    "GET /v1/admin/projects/:id/home": 42
   },
   "navigation": {
-    "batch": 60,
-    "navMeta": 46,
-    "activity": 3,
-    "shell": 109,
-    "withHome": 152
+    "batch": 46,
+    "navMeta": 34,
+    "activity": 4,
+    "shell": 84,
+    "withHome": 126,
+    "coldFirstScreen": 126,
+    "coldTotal": 126,
+    "secondWithin60s": 46
   }
 }

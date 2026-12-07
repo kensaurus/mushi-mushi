@@ -1621,9 +1621,9 @@ const COMPLIANCE: ConfigDoc[] = [
     id: 'compliance.legal_hold',
     label: 'Legal hold',
     summary:
-      'Master switch that suspends ALL retention deletes — for litigation holds and regulatory inquiries.',
+      'Keeps everything of this app: no retention sweep, no erasure, and the app cannot be deleted. For a legal claim or an inquiry.',
     howItWorks:
-      'When on, both retention sweeps skip the project and delete nothing. The toggle is itself audit-logged (who flipped it, when, and the reason if one is given) so a compliance team can prove the hold was active during the incident window.',
+      'A hold needs a reason and a review date at most 6 months away. While it is on, both retention sweeps skip the app, erasure requests wait (they show as "waiting: legal hold" under Data requests), and deleting the app is refused. An owner or admin can still erase one person, with a typed reason that goes into the audit log. AI runs and notifications on its reports continue. Placing and lifting the hold are audit-logged.',
     default: { value: 'off' },
     backend: {
       table: 'project_retention_policies',

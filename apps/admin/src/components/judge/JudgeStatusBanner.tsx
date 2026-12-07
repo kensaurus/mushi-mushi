@@ -65,7 +65,7 @@ export function JudgeStatusBanner({
         }
         action={
           onRunJudge ? (
-            <StatusBannerAction
+            <StatusBannerAction kind="run"
               label={actions.run ?? 'Run judge now'}
               onClick={onRunJudge}
               loading={running}
@@ -176,7 +176,7 @@ export function JudgeStatusBanner({
         }
         action={
           onRunJudge ? (
-            <StatusBannerAction
+            <StatusBannerAction kind="run"
               label={actions.run ?? 'Run judge now'}
               onClick={onRunJudge}
               loading={running}
@@ -202,7 +202,7 @@ export function JudgeStatusBanner({
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <StatusBannerAction
+          <StatusBannerAction kind="bring"
             label={actions.refresh ?? 'Refresh'}
             onClick={onRefresh}
             loading={refreshing}

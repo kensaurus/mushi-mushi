@@ -95,15 +95,15 @@ export function PersonaCard({
       </details>
 
       <div className="mt-auto flex flex-wrap items-center gap-2">
-        <Btn size="sm" to={`/first-user-test?persona=${encodeURIComponent(persona.id)}`}>
+        <Btn kind="open" size="sm" to={`/first-user-test?persona=${encodeURIComponent(persona.id)}`}>
           Test with this persona
         </Btn>
         {canEdit && (
           <>
-            <Btn size="sm" variant="ghost" onClick={onEdit} aria-expanded={editing} aria-label={`Edit ${persona.name}`}>
+            <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={onEdit} aria-expanded={editing} aria-label={`Edit ${persona.name}`}>
               Edit
             </Btn>
-            <Btn size="sm" variant="danger" onClick={onDelete} aria-label={`Delete ${persona.name}`}>
+            <Btn kind="destructive" size="sm" variant="danger" onClick={onDelete} aria-label={`Delete ${persona.name}`}>
               Delete
             </Btn>
           </>

@@ -191,7 +191,7 @@ export function FunnelBuilder({
               }
             />
           </div>
-          <Btn type="submit" size="sm" variant="ghost" disabled={full || !isValidEventName(customEvent.trim())}>
+          <Btn kind="save" glyph="plus" type="submit" size="sm" variant="ghost" disabled={full || !isValidEventName(customEvent.trim())}>
             Add
           </Btn>
         </form>
@@ -224,7 +224,7 @@ export function FunnelBuilder({
             className="font-mono"
           />
         </div>
-        <Btn
+        <Btn kind="run"
           size="md"
           variant="primary"
           onClick={onRun}
@@ -273,7 +273,7 @@ export function FunnelBuilder({
             placeholder="Checkout"
             autoComplete="off"
           />
-          <Btn size="sm" variant="ghost" onClick={save} disabled={!runnable}>
+          <Btn kind="save" size="sm" variant="ghost" onClick={save} disabled={!runnable}>
             Save
           </Btn>
         </div>

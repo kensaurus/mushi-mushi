@@ -238,7 +238,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           title="To fix"
           action={
             fixable.length > 1 ? (
-              <Btn size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
+              <Btn kind="fix" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
                 Fix all {fixable.length}
               </Btn>
             ) : undefined
@@ -274,7 +274,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
             {toApprove.length > 8 ? ', …' : ''}. Once approved, a later change to a tool's description or inputs is flagged.
           </p>
           <div className="mt-2">
-            <Btn size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
+            <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
               Approve these tools
             </Btn>
           </div>
@@ -331,7 +331,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
 
       {data.available && (
         <Section title="Token use">
-          <Btn size="sm" variant="ghost" onClick={() => setShowTokens((v) => !v)}>
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowTokens((v) => !v)}>
             {showTokens ? 'Hide' : 'Show'} where this app's model tokens went
           </Btn>
           {showTokens && <TokenUse projectId={projectId} />}
@@ -340,7 +340,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
 
       {closed.length > 0 && (
         <Section title="AI and agents: closed">
-          <Btn size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
             {showClosed ? 'Hide' : 'Show'} {closed.length} closed
           </Btn>
           {showClosed && (
@@ -359,7 +359,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
                     )}
                     {f.state === 'dismissed' && (
                       <div className="mt-1">
-                        <Btn size="sm" variant="ghost" onClick={() => reopen(f)} disabled={busy === f.reportId} aria-busy={busy === f.reportId || undefined}>
+                        <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => reopen(f)} disabled={busy === f.reportId} aria-busy={busy === f.reportId || undefined}>
                           Reopen
                         </Btn>
                       </div>
@@ -397,12 +397,12 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
       )}
       <div className="mt-2 flex flex-wrap gap-2">
         {(f.state === 'open' || f.state === 'reopened') && (
-          <Btn size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
+          <Btn kind="fix" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
             Fix it
           </Btn>
         )}
         {(f.state === 'merged_still_open' || f.state === 'merged_rescan_pending') && canRetest && (
-          <Btn size="sm" variant="ghost" onClick={onRetest} disabled={busy} aria-busy={busy || undefined}>
+          <Btn kind="run" size="sm" variant="ghost" onClick={onRetest} disabled={busy} aria-busy={busy || undefined}>
             Re-scan
           </Btn>
         )}
@@ -422,7 +422,7 @@ function WorthRow({ f, busy, onFix, onAccept }: { f: AiRunFinding; busy: boolean
     <li data-testid="ai-scan-worth-row">
       <span className="font-medium text-fg">{f.title}.</span> <span className="text-fg-secondary">{f.message}</span>
       <div className="mt-1 flex flex-wrap items-center gap-2">
-        <Btn size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
+        <Btn kind="fix" size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
           Fix it
         </Btn>
         <AcceptReasonButton busy={busy} placeholder="Read-only and scoped to one project" onAccept={onAccept} data-testid="ai-scan-worth-accept" />
@@ -437,7 +437,7 @@ function TokenUse({ projectId }: { projectId: string }) {
     return (
       <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-tokens-error">
         Token use could not be loaded.{' '}
-        <Btn size="sm" variant="ghost" onClick={() => reload()}>
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => reload()}>
           Try again
         </Btn>
       </p>

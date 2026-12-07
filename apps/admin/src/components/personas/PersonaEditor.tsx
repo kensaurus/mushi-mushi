@@ -251,10 +251,10 @@ export function PersonaEditor({
             />
 
             <div className="flex flex-wrap items-center gap-2">
-              <Btn type="submit" size="sm" loading={busy} disabled={unchanged}>
+              <Btn kind="save" glyph="plus" type="submit" size="sm" loading={busy} disabled={unchanged}>
                 {persona ? 'Save changes' : 'Add persona'}
               </Btn>
-              <Btn type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
+              <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
                 Cancel
               </Btn>
               {unchanged && <span className="text-2xs text-fg-muted">Nothing changed yet.</span>}

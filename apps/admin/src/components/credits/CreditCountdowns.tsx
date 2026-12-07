@@ -138,12 +138,12 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         ariaLabel="Expiring credits"
         action={
           turnOn ? (
-            <Btn size="sm" variant="primary" loading={busy} onClick={() => void enable(turnOn)}>
+            <Btn kind="save" size="sm" variant="primary" loading={busy} onClick={() => void enable(turnOn)}>
               Turn on spend-down
             </Btn>
           ) : firecrawlShort ? (
             // A forecast with no way to act on it (Screens check 2026-12-05): the daily page limits spend Firecrawl.
-            <Btn size="sm" variant="ghost" to="/settings#crawl-pages">
+            <Btn kind="open" size="sm" variant="ghost" to="/settings#crawl-pages">
               Lower the daily page limit
             </Btn>
           ) : null

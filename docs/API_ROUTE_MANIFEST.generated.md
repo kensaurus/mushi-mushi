@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-07 · **1092** routes.
+> Generated: 2026-12-07 · **1093** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 64 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 562 |
+| `jwtAuth` | 563 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 40 |
@@ -986,6 +986,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/org/:id/members` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | DELETE | `/v1/org/:id/members/:userId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | PATCH | `/v1/org/:id/members/:userId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
+| GET | `/v1/org/:id/members/:userId/access-plan` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | GET | `/v1/org/:id/members/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | GET | `/v1/org/:id/security` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |
 | PATCH | `/v1/org/:id/security` | `jwtAuth` | `packages/server/supabase/functions/api/routes/identity.ts` |

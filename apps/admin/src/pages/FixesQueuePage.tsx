@@ -98,7 +98,7 @@ export function FixesQueuePage() {
         <EmptyState
           title="No fixes yet"
           description="Open a bug and copy its fix prompt into your editor, or send it to a coding agent. Its fix shows up here."
-          action={<Btn size="sm" to="/reports">Open Bugs</Btn>}
+          action={<Btn kind="open" size="sm" to="/reports">Open Bugs</Btn>}
         />
       ) : (
         <>
@@ -232,29 +232,31 @@ function MainAction({ state, bugPath, primary }: { state: BugState; bugPath: str
   switch (action.kind) {
     case 'review_pr':
       return action.url ? (
-        <Btn {...common} variant={lead} href={action.url}>
+        <Btn kind="open" {...common} variant={lead} href={action.url}>
           {action.label} ↗
         </Btn>
       ) : (
-        <Btn {...common} variant="ghost" to={bugPath}>Open the bug</Btn>
+        <Btn kind="open" {...common} variant="ghost" to={bugPath}>Open the bug</Btn>
       )
     case 'connect_key':
       return (
-        <Btn {...common} variant={lead} to={connectKeyHref(action.provider)}>
+        <Btn kind="open" {...common} variant={lead} to={connectKeyHref(action.provider)}>
           {action.label}
         </Btn>
       )
     case 'retry':
     case 'triage':
     case 'retry_diagnosis':
+    // R11: "Say if #N shipped it" is answered on the bug page (its Shipped in form).
+    case 'link_shipped':
       return (
-        <Btn {...common} variant={action.kind === 'retry' ? lead : 'ghost'} to={bugPath}>
+        <Btn kind="open" {...common} variant={action.kind === 'retry' ? lead : 'ghost'} to={bugPath}>
           {action.label}
         </Btn>
       )
     case 'fix':
       return (
-        <Btn {...common} variant="ghost" to={bugPath}>
+        <Btn kind="open" {...common} variant="ghost" to={bugPath}>
           Open the bug
         </Btn>
       )

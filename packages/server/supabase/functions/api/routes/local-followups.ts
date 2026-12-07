@@ -230,7 +230,7 @@ async function listInputsInOneCall(
 /** The same rows as listInputsInOneCall, table by table (the path before that function existed). */
 async function listRowsByTable(db: ReturnType<typeof getServiceClient>, ids: string[]): Promise<ListRows | { error: { message: string; code?: string } }> {
   const [reviews, local, cloud, skips, requests] = await Promise.all([
-    db.from('fix_reviews').select('fix_attempt_id, status, verdict, head_sha, findings').in('fix_attempt_id', ids),
+    db.from('fix_reviews').select('fix_attempt_id, status, verdict, head_sha, findings, needs_human_decision').in('fix_attempt_id', ids),
     db.from('fix_events').select('fix_attempt_id, dedupe_key').in('fix_attempt_id', ids).eq('kind', 'followup').like('dedupe_key', 'local-followup:%'),
     db.from('fix_review_followups').select('fix_attempt_id, head_sha_before').in('fix_attempt_id', ids).not('cursor_agent_id', 'is', null),
     db.from('fix_events').select('fix_attempt_id, dedupe_key').in('fix_attempt_id', ids).like('dedupe_key', 'local-followup-skip:%'),
@@ -455,7 +455,16 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
       ciRepairRequested,
       ciCodeRed: ciState ? ciState.state === 'code_failure' : undefined,
     });
-    if (!gate.ok) return c.json({ ok: false, error: { code: gate.code, message: gate.message } }, gate.status);
+    if (!gate.ok) {
+      if (gate.code === 'PERSON_DECIDES' && review.row?.head_sha) {
+        const { error: skipErr } = await db.from('fix_events').insert({
+          fix_attempt_id: attempt.id, project_id: attempt.project_id, kind: 'followup', status: 'skipped', label: 'Local follow-up skipped',
+          detail: gate.message, at: new Date().toISOString(), dedupe_key: localFollowupSkipDedupe(attempt.id, review.row.head_sha), payload: { local: true, headSha: review.row.head_sha, personDecides: true },
+        });
+        if (skipErr && skipErr.code !== '23505') llog.warn('local-followup skip not recorded', { fixId: attempt.id, err: skipErr.message });
+      }
+      return c.json({ ok: false, error: { code: gate.code, message: gate.message } }, gate.status);
+    }
 
     if (gate.kind === 'ci_repair' && ciState?.state === 'code_failure') {
       return claimCiRepair(c, db, attempt, gate, ciState, token);

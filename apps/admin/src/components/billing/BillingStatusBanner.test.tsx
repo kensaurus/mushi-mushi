@@ -57,6 +57,6 @@ describe('BillingStatusBanner', () => {
     expect(text).toContain('nothing is billed')
     expect(text).not.toMatch(/Stripe|2,000|4%/)
     expect(container.querySelector('a[href="/team?view=spend"]')?.textContent).toBe('See AI spend')
-    expect(container.querySelector('.bg-brand')).toBeNull()
+    expect(container.querySelector('[data-button-strength="main"], .bg-brand')).toBeNull()
   })
 })

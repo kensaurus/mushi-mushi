@@ -71,7 +71,43 @@ export type ProbeProof = 'sso_domain' | 'supabase_project' | 'dns' | 'file'
 const LABEL = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
 const HOST_RE = new RegExp(`^(${LABEL}\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-/** An https URL on a named host (no IP, port, user or fragment), or why not. */
+/**
+ * Paths that belong to the platform under an app, not to the app: sign-in,
+ * database and admin endpoints of Supabase, Firebase, Azure, Netlify, Vercel
+ * and Cloudflare, on their own hosts and on a custom domain. The platform has
+ * its own administrator, so the app's owner cannot agree for it (legal review L8).
+ */
+const PLATFORM_PATHS = [
+  '/auth/v1', '/rest/v1', '/graphql/v1', '/storage/v1', '/realtime/v1', '/pg',
+  '/__/auth', '/.auth', '/.netlify/identity', '/.netlify/git', '/_vercel', '/cdn-cgi',
+]
+
+/** Why this address may not be probed, or null. Checked when it is saved and at every run. */
+export function platformEndpointProblem(url: string): string | null {
+  const refused = 'This address belongs to your hosting platform (sign-in, database or admin), not to your app. Enter the address your app sends chat messages to.'
+  const u = new URL(url)
+  let path = u.pathname
+  // A server may decode more than once, so read the path the way it could.
+  for (let i = 0; i < 3 && path.includes('%'); i++) {
+    try {
+      path = decodeURIComponent(path)
+    } catch {
+      return 'The address has a broken % code in its path.'
+    }
+  }
+  path = new URL(path.replace(/[\\/]+/g, '/').replace(/[?#]/g, '_'), 'https://x.invalid').pathname.toLowerCase()
+  if (PLATFORM_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return refused
+  // A Supabase project's main host serves the app's own code only under /functions/v1/.
+  if (/^[a-z0-9]+\.supabase\.co$/.test(u.hostname.toLowerCase().replace(/\.$/, '')) && !path.startsWith('/functions/v1/')) return refused
+  return null
+}
+
+/** A person agreed, and named the company or person they agreed for. */
+export function probesAgreed(t: { consent_at?: unknown; consent_company?: unknown }): boolean {
+  return Boolean(t.consent_at) && Boolean(t.consent_company)
+}
+
+/** An https URL on a named host (no IP, port, user or fragment) that is the app's own, or why not. */
 export function normalizeProbeEndpoint(raw: unknown): { ok: true; url: string; host: string } | { ok: false; error: string } {
   if (typeof raw !== 'string' || raw.trim().length === 0 || raw.length > 500) return { ok: false, error: 'Enter the full https address of your model endpoint.' }
   let u: URL
@@ -86,6 +122,8 @@ export function normalizeProbeEndpoint(raw: unknown): { ok: true; url: string; h
   const host = u.hostname.toLowerCase().replace(/\.$/, '')
   if (!HOST_RE.test(host)) return { ok: false, error: 'Use a host name, not an IP address.' }
   u.hash = ''
+  const platform = platformEndpointProblem(u.toString())
+  if (platform) return { ok: false, error: platform }
   return { ok: true, url: u.toString(), host }
 }
 

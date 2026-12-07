@@ -112,7 +112,7 @@ export function ReportReplayPlayer({ reportId, events, replayPath }: Props) {
     <Card className="p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-fg">Session replay</h3>
-        <Btn size="sm" variant="ghost" onClick={() => setPlaying((p) => !p)} disabled={!loadedEvents?.length && fetchState !== 'idle'}>
+        <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setPlaying((p) => !p)} disabled={!loadedEvents?.length && fetchState !== 'idle'}>
           {playing ? 'Hide' : 'Play'} replay
         </Btn>
       </div>

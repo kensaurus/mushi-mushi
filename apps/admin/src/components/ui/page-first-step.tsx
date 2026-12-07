@@ -84,14 +84,14 @@ export function PageFirstStep({
 function FirstStepButton({ action }: { action: FirstStepAction }) {
   if (action.to !== undefined) {
     return (
-      <Btn size="sm" variant="primary" to={action.to} disabled={action.disabled}>
+      <Btn kind="open" size="sm" variant="primary" to={action.to} disabled={action.disabled}>
         {action.label}
       </Btn>
     )
   }
   if (action.href !== undefined) {
     return (
-      <Btn size="sm" variant="primary" href={action.href} disabled={action.disabled}>
+      <Btn kind="open" size="sm" variant="primary" href={action.href} disabled={action.disabled}>
         {action.label}
       </Btn>
     )

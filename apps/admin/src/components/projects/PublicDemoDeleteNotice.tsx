@@ -21,7 +21,7 @@ export function PublicDemoDeleteNotice({ name, onClose }: { name: string; onClos
       size="sm"
       footer={
         <div className="flex justify-end">
-          <Btn variant="primary" onClick={onClose} data-testid="public-demo-delete-close">
+          <Btn kind="quiet" variant="primary" onClick={onClose} data-testid="public-demo-delete-close">
             Close
           </Btn>
         </div>

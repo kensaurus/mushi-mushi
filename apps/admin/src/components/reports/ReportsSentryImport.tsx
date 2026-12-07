@@ -36,7 +36,7 @@ export function ReportsSentryImport({ onClose, onImported }: Props) {
             Fix it. When the fix merges, Mushi Mushi resolves the issue in Sentry.
           </p>
         </div>
-        <Btn type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close Sentry import">
+        <Btn kind="quiet" type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close Sentry import">
           Close
         </Btn>
       </div>
@@ -46,7 +46,7 @@ export function ReportsSentryImport({ onClose, onImported }: Props) {
         // A failed read is not "not connected": never send the user to reconnect on a guess.
         <div className="border-t border-edge-subtle px-3 py-2 mt-2 flex flex-wrap items-center gap-2">
           <p className="text-2xs text-fg-secondary flex-1 min-w-48">Couldn’t check your Sentry connection: {error}</p>
-          <Btn type="button" variant="ghost" size="sm" onClick={reload}>
+          <Btn kind="bring" glyph="refresh" type="button" variant="ghost" size="sm" onClick={reload}>
             Try again
           </Btn>
         </div>
@@ -57,7 +57,7 @@ export function ReportsSentryImport({ onClose, onImported }: Props) {
           <p className="text-2xs text-fg-secondary flex-1 min-w-48">
             Sentry is not connected for this app yet. Add your Sentry org slug and an auth token, then come back.
           </p>
-          <Btn to="/integrations/config" size="sm">
+          <Btn kind="open" to="/integrations/config" size="sm">
             Connect Sentry
           </Btn>
         </div>

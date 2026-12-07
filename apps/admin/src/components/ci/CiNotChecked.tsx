@@ -14,7 +14,7 @@ export function CiNotChecked({ what, onRetry, testId }: { what: string; onRetry:
       <StatusGlyph tone="off" />
       <span className="font-semibold text-fg">{what}: not checked</span>
       <span className="text-2xs text-fg-secondary">No answer in time.</span>
-      <Btn size="sm" variant="ghost" className="ml-auto whitespace-nowrap" onClick={onRetry}>
+      <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" className="ml-auto whitespace-nowrap" onClick={onRetry}>
         Retry
       </Btn>
     </div>

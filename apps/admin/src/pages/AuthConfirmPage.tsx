@@ -78,7 +78,7 @@ export function AuthConfirmPage() {
           <Card className="p-5 space-y-4">
             <div role="alert" className="space-y-4">
             <p className="text-sm text-fg">{state.message}</p>
-            <Btn to="/login" variant="primary" size="sm">Sign in</Btn>
+            <Btn kind="open" to="/login" variant="primary" size="sm">Sign in</Btn>
             <form onSubmit={resend} className="space-y-2 border-t border-edge-subtle pt-4">
               <Input
                 label="Send a new link to"
@@ -90,7 +90,7 @@ export function AuthConfirmPage() {
                 onChange={(ev) => setEmail(ev.target.value)}
                 error={resendError ?? undefined}
               />
-              <Btn type="submit" variant="ghost" size="sm" loading={sending} disabled={sending}>Send a new link</Btn>
+              <Btn kind="send" type="submit" variant="ghost" size="sm" loading={sending} disabled={sending}>Send a new link</Btn>
             </form>
             </div>
           </Card>

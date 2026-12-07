@@ -154,7 +154,7 @@ export function AnomaliesStatusBanner({ stats, onTab, onRefresh, refreshing }: P
       subtitle={stats.topPriorityLabel}
       action={
         onRefresh ? (
-          <StatusBannerAction
+          <StatusBannerAction kind="bring"
             label={actions.refresh ?? 'Refresh'}
             onClick={onRefresh}
             loading={refreshing}

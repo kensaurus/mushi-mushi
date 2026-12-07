@@ -24,8 +24,11 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 /** "GET /v1/admin/projects/<uuid or :project>/home?x=1" → "GET /v1/admin/projects/:id/home". */
 export function pathKey(call) {
   const [method, rest = ''] = String(call).trim().split(/\s+/, 2)
-  const path = rest.split('?')[0].replace(UUID, ':id').replace(/:project\b/g, ':id')
-  return `${method.toUpperCase()} ${path}`
+  const [base, query = ''] = rest.split('?')
+  const path = base.replace(UUID, ':id').replace(/:project\b/g, ':id')
+  // A `view=` names a lighter answer of the same path (the shell's /v1/admin/projects?view=switcher).
+  const view = new URLSearchParams(query).get('view')
+  return `${method.toUpperCase()} ${path}${view ? `?view=${view}` : ''}`
 }
 
 /** "GET /v1/admin/workspace/shell?get=/v1/org&get=…" → the GETs it answers; any other call as it is. */

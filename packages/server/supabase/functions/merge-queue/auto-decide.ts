@@ -165,7 +165,7 @@ export async function runAutoDecide(
 
   const [queueRes, reviewRes, repairRes, reportRes, siblingRes] = await Promise.all([
     db.from('fix_merge_queue').select('fix_attempt_id, state').in('fix_attempt_id', ids).in('state', ACTIVE_QUEUE),
-    db.from('fix_reviews').select('id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at').in('fix_attempt_id', ids).order('created_at', { ascending: false }),
+    db.from('fix_reviews').select('id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at, needs_human_decision').in('fix_attempt_id', ids).order('created_at', { ascending: false }),
     db.from('fix_review_followups').select('fix_attempt_id').in('fix_attempt_id', ids).in('status', ACTIVE_REPAIR),
     reportIds.length ? db.from('reports').select('id, status').in('id', reportIds) : Promise.resolve({ data: [], error: null }),
     reportIds.length
@@ -262,6 +262,7 @@ export async function runAutoDecide(
               fixesReport: (rv.fixes_report as boolean | null) ?? null,
               skipReason: (rv.skip_reason as string | null) ?? null,
               completedAt: (rv.completed_at as string | null) ?? null,
+              needs_human_decision: (rv.needs_human_decision as string | null) ?? null,
             }
           : null,
         ci,

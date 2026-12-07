@@ -73,7 +73,7 @@ export function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTo
                 action={
                   onNoTools && asksAboutTools(r) ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="ai-probes-no-tools-ask">
-                      <Btn size="sm" variant="ghost" onClick={onNoTools} disabled={noToolsBusy} aria-busy={noToolsBusy || undefined}>
+                      <Btn kind="save" size="sm" variant="ghost" onClick={onNoTools} disabled={noToolsBusy} aria-busy={noToolsBusy || undefined}>
                         My app runs no tools on the server
                       </Btn>
                       <span className="text-xs text-fg-secondary">Say this only if no code on your server acts on what the model writes. It is kept in the audit log.</span>
@@ -106,7 +106,7 @@ export function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTo
       )}
       {needsMarker && onGetMarker && (
         <div className="mt-2" data-testid="ai-probes-get-marker">
-          <Btn size="sm" variant="ghost" onClick={onGetMarker} disabled={markerBusy} aria-busy={markerBusy || undefined}>
+          <Btn kind="save" glyph="key" size="sm" variant="ghost" onClick={onGetMarker} disabled={markerBusy} aria-busy={markerBusy || undefined}>
             Get a marker
           </Btn>
         </div>

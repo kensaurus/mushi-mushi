@@ -3538,8 +3538,38 @@ async function handler(req: Request): Promise<Response> {
           } catch { /* non-fatal: inventory push is best-effort */ }
         }
 
+        // MB-106: every fourth beat (60 s), ask again whether this caller may still watch: the key
+        // revoked or expired, the session signed out, or the person removed from the app ends the
+        // stream. Any failed check ends it too; the client reconnects and is checked afresh.
+        const stillWatching = async (): Promise<boolean> => {
+          try {
+            const fresh = await resolveAuth(req, ctx.requestId)
+            const projectId = fresh.projectIdHint
+            if (!projectId || !fresh.ownerUserId) return true
+            const apiBase = Deno.env.get('SUPABASE_URL') ?? ''
+            const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+            if (!apiBase || !serviceKey) return false
+            const res = await fetch(`${apiBase}/rest/v1/rpc/project_access_role`, {
+              method: 'POST',
+              headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ p_user_id: fresh.ownerUserId, p_project_id: projectId }),
+            })
+            if (!res.ok) return false
+            const role = await res.json()
+            return typeof role === 'string' && role.length > 0
+          } catch {
+            return false
+          }
+        }
+        let beats = 0
         const interval = setInterval(async () => {
           try {
+            beats += 1
+            if (beats % 4 === 0 && !(await stillWatching())) {
+              clearInterval(interval)
+              controller.close()
+              return
+            }
             controller.enqueue(enc.encode(`: heartbeat ${Date.now()}\n\n`))
             await checkInventoryChange()
           } catch {

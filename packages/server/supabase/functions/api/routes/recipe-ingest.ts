@@ -33,7 +33,7 @@ import { upsertResource } from '../../_shared/recipe-phase2.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts'
-import { portfolioAccess } from './portfolio.ts'
+import { portfolioAccess } from './portfolio-access.ts'
 import { loadLatestDesignScans, loadLatestGateRuns } from './recipe-compose.ts'
 import { scheduleAutoRelease, type AutoReleaseTrigger } from '../../_shared/auto-release.ts'
 

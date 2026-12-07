@@ -73,7 +73,7 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
         <div role="status" className={notice.ok ? 'text-sm text-fg' : 'text-sm text-danger'} data-testid="org-ai-keys-notice">
           <p>{notice.message}</p>
           {notice.links.map((l) => (
-            <Btn key={l.to} to={l.to} size="sm" variant="link">
+            <Btn kind="open" key={l.to} to={l.to} size="sm" variant="link">
               {l.label}
             </Btn>
           ))}
@@ -102,7 +102,7 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
                   {!action && <p className="text-xs text-fg-muted">{orgKeyNoRemoveReason(k)}</p>}
                 </div>
                 {action && (
-                  <Btn size="sm" variant="ghost" onClick={() => setTarget(k)} data-testid={`org-ai-key-remove-${k.id}`}>
+                  <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setTarget(k)} data-testid={`org-ai-key-remove-${k.id}`}>
                     {action}
                   </Btn>
                 )}
@@ -113,7 +113,7 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
       )}
 
       {target && (
-        <ConfirmDialog
+        <ConfirmDialog confirmKind="destructive"
           title={target.removal === 'if_dead' ? `Remove this ${target.providerName} key if it no longer works?` : `Remove this ${target.providerName} key?`}
           body={orgKeyRemoveConfirm(target, orgName)}
           confirmLabel={target.removal === 'if_dead' ? 'Test and remove' : 'Remove key'}

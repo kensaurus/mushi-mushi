@@ -29,27 +29,27 @@ export function ExploreUnderstandEmpty({ error, onRetry }: Props) {
       </p>
       <div className="flex flex-wrap gap-2">
         {isForbidden && (
-          <Btn to="/projects" size="sm" variant="primary">
+          <Btn kind="open" to="/projects" size="sm" variant="primary">
               Switch project
             </Btn>
         )}
         {isIndex && (
           <>
-            <Btn to="/connect" size="sm" variant="primary">
+            <Btn kind="open" to="/connect" size="sm" variant="primary">
                 Connect &amp; enable index
               </Btn>
-            <Btn to="/settings" size="sm" variant="ghost">
+            <Btn kind="open" to="/settings" size="sm" variant="ghost">
                 Indexing settings
               </Btn>
           </>
         )}
         {isKey && (
-          <Btn to="/settings?tab=byok" size="sm" variant="primary">
+          <Btn kind="open" to="/settings?tab=byok" size="sm" variant="primary">
               Settings → AI keys
             </Btn>
         )}
         {onRetry && !isForbidden && (
-          <Btn size="sm" variant="ghost" onClick={onRetry}>
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRetry}>
             Retry
           </Btn>
         )}

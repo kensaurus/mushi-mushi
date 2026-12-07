@@ -108,7 +108,7 @@ export function ResetPasswordPage() {
               </InlineProof>
             </ContainedBlock>
             <div className="pt-1">
-              <Btn
+              <Btn kind="open"
                 type="button"
                 onClick={() => hardNavigate('/dashboard', { replace: true })}
                 className="w-full justify-center"
@@ -157,7 +157,7 @@ export function ResetPasswordPage() {
               </ContainedBlock>
             )}
 
-            <Btn type="submit" disabled={loading} className="w-full justify-center">
+            <Btn kind="save" type="submit" disabled={loading} className="w-full justify-center">
               {loading ? 'Updating...' : 'Update password'}
             </Btn>
           </form>

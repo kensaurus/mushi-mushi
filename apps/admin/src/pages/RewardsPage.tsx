@@ -152,7 +152,7 @@ export function RewardsPage() {
                 statsValidating={rewardsStatsValidating}
                 action={
                   offInStatus ? (
-                    <Btn size="sm" variant="primary" loading={projectRewards.busy} onClick={enableRewards}>
+                    <Btn kind="save" size="sm" variant="primary" loading={projectRewards.busy} onClick={enableRewards}>
                       Turn on rewards
                     </Btn>
                   ) : null

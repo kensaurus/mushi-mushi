@@ -166,7 +166,7 @@ export function TesterSettingsPage() {
       {!loading && profileError && (
         <ContainedBlock tone="warn">
           <p className="text-sm text-fg">Could not load profile: {profileError}</p>
-          <Btn variant="ghost" size="sm" className="mt-2" onClick={() => void reload()}>
+          <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" className="mt-2" onClick={() => void reload()}>
             Retry
           </Btn>
         </ContainedBlock>
@@ -289,7 +289,7 @@ export function TesterSettingsPage() {
             )}
           </section>
 
-          <Btn onClick={handleSave} disabled={saving}>
+          <Btn kind="save" onClick={handleSave} disabled={saving}>
             {saving ? 'Saving…' : 'Save changes'}
           </Btn>
 
@@ -323,7 +323,7 @@ export function TesterSettingsPage() {
                 {feedbackState === 'error' && (
                   <p className="text-2xs text-danger">Failed to send. Please try again.</p>
                 )}
-                <Btn
+                <Btn kind="send"
                   onClick={handleSendFeedback}
                   disabled={feedbackState === 'sending' || feedback.subject.trim().length < 3 || feedback.body.trim().length < 10}
                 >
@@ -341,12 +341,11 @@ export function TesterSettingsPage() {
               Under GDPR and CCPA, you can download a copy of your data or permanently delete your tester account.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Btn variant="ghost" onClick={handleExport}>
+              <Btn kind="bring" glyph="download" variant="ghost" onClick={handleExport}>
                 Download my data
               </Btn>
-              <Btn
+              <Btn kind="destructive"
                 variant="ghost"
-                className="border-danger/30 text-danger hover:bg-danger/10"
                 onClick={() => setShowDeleteConfirm(true)}
               >
                 Delete account
@@ -360,10 +359,10 @@ export function TesterSettingsPage() {
             title={<span className="text-danger">Delete tester account?</span>}
             footer={
               <div className="flex gap-2">
-                <Btn variant="ghost" className="flex-1 justify-center" onClick={() => setShowDeleteConfirm(false)}>
+                <Btn kind="quiet" variant="ghost" className="flex-1 justify-center" onClick={() => setShowDeleteConfirm(false)}>
                   Cancel
                 </Btn>
-                <Btn
+                <Btn kind="destructive"
                   variant="danger"
                   className="flex-1 justify-center"
                   disabled={deleting}
