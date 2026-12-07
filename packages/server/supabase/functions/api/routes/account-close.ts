@@ -9,7 +9,7 @@
  * with other members, and those keep working: a key that sends an app's reports is handed to another
  * owner with report:write only (keys cascade with their owner, so the app's report button would stop);
  * every other key of theirs is revoked. What belongs to a team that stays, stays, with the link to
- * the person set to null (20261211120000); only their own things go (lead, 2026-12-07). Their
+ * the person set to null (20261212500000); only their own things go (lead, 2026-12-07). Their
  * workers and their own AI keys go, so the dialog names each team that loses one, and its owners
  * get one email.
  *
@@ -199,7 +199,7 @@ async function leaveTeam(db: Db, userId: string, team: ClosePlan['leaveTeams'][n
     const sdk = keys.filter((k) => k.scopes?.includes('report:write')).map((k) => k.id);
     if (sdk.length) await done(db.from('project_api_keys').update({ owner_user_id: team.heir, scopes: ['report:write'] }).in('id', sdk));
   }
-  // Invitations they sent stay valid, sent in the owner's name (20261211120000 keeps the rest with no sender).
+  // Invitations they sent stay valid, sent in the owner's name (20261212500000 keeps the rest with no sender).
   if (team.heir) await done(db.from('invitations').update({ invited_by: team.heir }).eq('organization_id', team.id).eq('invited_by', userId).is('accepted_at', null).is('revoked_at', null));
   await done(db.from('organization_members').delete().eq('organization_id', team.id).eq('user_id', userId));
 }

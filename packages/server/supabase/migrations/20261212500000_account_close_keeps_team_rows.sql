@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261211120000_account_close_keeps_team_rows
+-- Migration: 20261212500000_account_close_keeps_team_rows
 -- Purpose:   When a person closes their account (api/routes/account-close.ts), what belongs to
 --            a team that stays, stays, with the link to the person set to null. Only the
 --            person's own things go (lead, 2026-12-07).
@@ -15,6 +15,12 @@
 -- Each becomes nullable with ON DELETE SET NULL. Readers already treat a missing person as
 -- unknown (the console shows "an admin" for an invitation with no inviter).
 --
+-- Locks: DROP CONSTRAINT takes an ACCESS EXCLUSIVE lock on the table (and on auth.users for the
+-- trigger), held until the migration commits. The new key is added NOT VALID and then validated,
+-- which scans each table once. Rows on production 2026-12-07: invitations 5,
+-- report_bulk_mutations 9, plugin_submissions 0, intelligence_generation_jobs 4, so the locks last
+-- milliseconds. lock_timeout 5s: a busy table fails the migration instead of queueing others
+-- behind it; run it again.
 -- Idempotent: drops each constraint by name if it exists and adds it back.
 -- Verify:
 --   select conrelid::regclass, pg_get_constraintdef(oid) from pg_constraint
@@ -31,22 +37,26 @@ ALTER TABLE public.invitations ALTER COLUMN invited_by DROP NOT NULL;
 ALTER TABLE public.invitations DROP CONSTRAINT IF EXISTS invitations_invited_by_fkey;
 ALTER TABLE public.invitations
   ADD CONSTRAINT invitations_invited_by_fkey
-  FOREIGN KEY (invited_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+  FOREIGN KEY (invited_by) REFERENCES auth.users(id) ON DELETE SET NULL NOT VALID;
+ALTER TABLE public.invitations VALIDATE CONSTRAINT invitations_invited_by_fkey;
 
 ALTER TABLE public.report_bulk_mutations ALTER COLUMN admin_id DROP NOT NULL;
 ALTER TABLE public.report_bulk_mutations DROP CONSTRAINT IF EXISTS report_bulk_mutations_admin_id_fkey;
 ALTER TABLE public.report_bulk_mutations
   ADD CONSTRAINT report_bulk_mutations_admin_id_fkey
-  FOREIGN KEY (admin_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+  FOREIGN KEY (admin_id) REFERENCES auth.users(id) ON DELETE SET NULL NOT VALID;
+ALTER TABLE public.report_bulk_mutations VALIDATE CONSTRAINT report_bulk_mutations_admin_id_fkey;
 
 ALTER TABLE public.plugin_submissions ALTER COLUMN submitted_by DROP NOT NULL;
 ALTER TABLE public.plugin_submissions DROP CONSTRAINT IF EXISTS plugin_submissions_submitted_by_fkey;
 ALTER TABLE public.plugin_submissions
   ADD CONSTRAINT plugin_submissions_submitted_by_fkey
-  FOREIGN KEY (submitted_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+  FOREIGN KEY (submitted_by) REFERENCES auth.users(id) ON DELETE SET NULL NOT VALID;
+ALTER TABLE public.plugin_submissions VALIDATE CONSTRAINT plugin_submissions_submitted_by_fkey;
 
 ALTER TABLE public.intelligence_generation_jobs ALTER COLUMN requested_by DROP NOT NULL;
 ALTER TABLE public.intelligence_generation_jobs DROP CONSTRAINT IF EXISTS intelligence_generation_jobs_requested_by_fkey;
 ALTER TABLE public.intelligence_generation_jobs
   ADD CONSTRAINT intelligence_generation_jobs_requested_by_fkey
-  FOREIGN KEY (requested_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+  FOREIGN KEY (requested_by) REFERENCES auth.users(id) ON DELETE SET NULL NOT VALID;
+ALTER TABLE public.intelligence_generation_jobs VALIDATE CONSTRAINT intelligence_generation_jobs_requested_by_fkey;
