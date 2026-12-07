@@ -49,7 +49,7 @@ export function FindingDrawer({ f, open, onClose, ...rest }: FindingActions & { 
   return (
     <Drawer open={open && f != null} onClose={onClose} title={f?.title ?? 'Finding'} width="lg">
       {f && (
-        <div data-testid="security-finding-detail" className="flex flex-col">
+        <div data-testid="security-finding-detail" className="flex flex-col px-4 py-3">
           <Link to={`/reports/${f.reportId}`} className={`text-sm ${LINK_ACCENT}`}>Open the bug report</Link>
           <FindingDetail f={f} {...rest} />
         </div>

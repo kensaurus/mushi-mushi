@@ -37,7 +37,7 @@ export function BulkDecideBar({ count, busy, onClear, onDecide, onFixTogether = 
         Clear
       </Btn>
       <Drawer open={open} onClose={() => setOpen(false)} title={`Decide ${count} findings`} width="md">
-        <div className="flex flex-col gap-3 text-sm" data-testid="security-bulk-drawer">
+        <div className="flex flex-col gap-3 px-4 py-3 text-sm" data-testid="security-bulk-drawer">
           <Input label="Why (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} placeholder="Server-only tables: no one else can reach them" />
           <div className="flex flex-wrap items-end gap-2">
             <Btn size="sm" disabled={busy || !why} aria-busy={busy || undefined} onClick={() => decide('accept', null)}>
