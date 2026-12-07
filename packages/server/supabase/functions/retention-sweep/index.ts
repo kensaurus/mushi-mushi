@@ -52,6 +52,7 @@
 // uses. The cron itself is wired by the `20260427_retention_sweep_cron.sql`
 // migration via mushi_internal_auth_header().
 // ============================================================
+import { asksTableMissing } from '../_shared/person-changes-db.ts'
 import { UX_CAPTURES_BUCKET } from '../_shared/ux-runs.ts'
 import { baselinesToSweep, UX_BASELINE_DEFAULT_KEEP, type BaselineSweepRow } from '../_shared/ux-timeline.ts'
 import { getServiceClient } from '../_shared/db.ts'
@@ -133,13 +134,14 @@ const handler = async (req: Request): Promise<Response> => {
     const fixAttention = await rollUpFixAttention(db)
 
     await cron.finish({
-      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
+      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
       metadata: {
         local_shadow_results_deleted: localShadow.results,
         local_shadow_jobs_deleted: localShadow.jobs,
         llm_traces_deleted: traces.deleted,
         llm_invocations_default_deleted: opsLogs.llm_invocations,
         fix_events_deleted: opsLogs.fix_events,
+        fix_change_requests_deleted: opsLogs.fix_change_requests,
         voice_transcripts_cleared: opsLogs.voice_transcripts_cleared,
         projects_swept: stats.length,
         total_deleted: totalDeleted,
@@ -551,7 +553,8 @@ export async function sweepLlmTraces(
 // fix_events had no window at all, so both grew forever. Defaults:
 //   - llm_invocations: DEFAULT_LOG_RETENTION_DAYS for a project with no saved
 //     policy (a saved setting keeps winning, through sweepLlmTraces);
-//   - fix_events: DEFAULT_LOG_RETENTION_DAYS for every project.
+//   - fix_events: DEFAULT_LOG_RETENTION_DAYS for every project;
+//   - fix_change_requests (what people asked to change, MB-007): the same.
 // A legal hold keeps both. audit_logs is never swept here: it is the
 // append-only audit trail.
 // Voice-inbox transcripts with no report (never filed, or the report was
@@ -567,7 +570,7 @@ type OpsDb = ReturnType<typeof getServiceClient>
 
 async function deleteOlderThan(
   db: OpsDb,
-  table: 'llm_invocations' | 'fix_events',
+  table: 'llm_invocations' | 'fix_events' | 'fix_change_requests',
   projectId: string,
   cutoff: string,
 ): Promise<{ deleted: number; error: string | null }> {
@@ -581,6 +584,7 @@ async function deleteOlderThan(
       .order('created_at', { ascending: true })
       .limit(OPS_LOG_BATCH)
       .returns<Array<{ id: string }>>()
+    if (selErr && table === 'fix_change_requests' && asksTableMissing(selErr)) break
     if (selErr) return { deleted, error: selErr.message }
     const ids = (rows ?? []).map((r) => r.id)
     if (ids.length === 0) break
@@ -595,8 +599,8 @@ async function deleteOlderThan(
 export async function sweepOperationalLogs(
   db: OpsDb,
   now = new Date(),
-): Promise<{ llm_invocations: number; fix_events: number; voice_transcripts_cleared: number; errors: number }> {
-  const out = { llm_invocations: 0, fix_events: 0, voice_transcripts_cleared: 0, errors: 0 }
+): Promise<{ llm_invocations: number; fix_events: number; fix_change_requests: number; voice_transcripts_cleared: number; errors: number }> {
+  const out = { llm_invocations: 0, fix_events: 0, fix_change_requests: 0, voice_transcripts_cleared: 0, errors: 0 }
   const [{ data: projects, error: projErr }, { data: policies, error: polErr }] = await Promise.all([
     db.from('projects').select('id').returns<Array<{ id: string }>>(),
     db
@@ -611,10 +615,10 @@ export async function sweepOperationalLogs(
   const policy = new Map((policies ?? []).map((p) => [p.project_id, p]))
   const cutoff = new Date(now.getTime() - DEFAULT_LOG_RETENTION_DAYS * 86_400_000).toISOString()
   // One audit row per project where something was deleted or a delete failed.
-  const perProject = new Map<string, { llm_invocations: number; fix_events: number; voice_transcripts_cleared: number; errors: string[] }>()
+  const perProject = new Map<string, { llm_invocations: number; fix_events: number; fix_change_requests: number; voice_transcripts_cleared: number; errors: string[] }>()
   const tally = (id: string) => {
     let t = perProject.get(id)
-    if (!t) perProject.set(id, (t = { llm_invocations: 0, fix_events: 0, voice_transcripts_cleared: 0, errors: [] }))
+    if (!t) perProject.set(id, (t = { llm_invocations: 0, fix_events: 0, fix_change_requests: 0, voice_transcripts_cleared: 0, errors: [] }))
     return t
   }
   for (const { id } of projects ?? []) {
@@ -637,6 +641,14 @@ export async function sweepOperationalLogs(
       out.errors++
       tally(id).errors.push(`fix_events: ${f.error}`)
       rlog.error('fix_events_sweep_failed', { project_id: id, err: f.error })
+    }
+    const a = await deleteOlderThan(db, 'fix_change_requests', id, cutoff)
+    out.fix_change_requests += a.deleted
+    if (a.deleted) tally(id).fix_change_requests += a.deleted
+    if (a.error) {
+      out.errors++
+      tally(id).errors.push(`fix_change_requests: ${a.error}`)
+      rlog.error('fix_change_requests_sweep_failed', { project_id: id, err: a.error })
     }
   }
 
@@ -668,6 +680,7 @@ export async function sweepOperationalLogs(
       {
         llm_invocations_deleted: t.llm_invocations,
         fix_events_deleted: t.fix_events,
+        fix_change_requests_deleted: t.fix_change_requests,
         voice_transcripts_cleared: t.voice_transcripts_cleared,
         retention_days: DEFAULT_LOG_RETENTION_DAYS,
         transcript_days: VOICE_TRANSCRIPT_ORPHAN_DAYS,

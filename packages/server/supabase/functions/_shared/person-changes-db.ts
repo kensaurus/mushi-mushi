@@ -9,6 +9,10 @@ import { askIsActive } from './person-changes.ts'
 
 /** The table does not exist yet (before migration 20261212200000). */
 const TABLE_MISSING = new Set(['42P01', 'PGRST205'])
+export const asksTableMissing = (error: { code?: string } | null | undefined): boolean => TABLE_MISSING.has(String(error?.code ?? ''))
+
+/** What "Ask for changes" answers on a server without the table. Merging is not affected. */
+export const ASKS_NOT_SET_UP = 'This server is missing migration 20261212200000. Ask the operator to apply it, then ask for changes again. The pull request is still open.'
 
 /** The fixes among `attemptIds` whose pull request an ask is being worked on. Throws when the read failed. */
 export async function fixesWithActiveAsk(db: SupabaseClient, attemptIds: readonly string[], now: Date): Promise<Set<string>> {
@@ -20,7 +24,7 @@ export async function fixesWithActiveAsk(db: SupabaseClient, attemptIds: readonl
     .in('fix_attempt_id', ids)
     .in('status', ['queued', 'dispatched', 'running'])
   if (error) {
-    if (TABLE_MISSING.has(String(error.code ?? ''))) return new Set()
+    if (asksTableMissing(error)) return new Set()
     throw new Error(`asks for changes read failed: ${error.message}`)
   }
   return new Set(((data ?? []) as Array<{ fix_attempt_id: string; status: string; created_at: string }>).filter((a) => askIsActive(a, now)).map((a) => a.fix_attempt_id))

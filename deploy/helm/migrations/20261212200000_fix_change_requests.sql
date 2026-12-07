@@ -12,8 +12,14 @@
 --   work_hosts.takes + 'continue_pr'      the daemon can continue a pull request
 --                                         and passes on up to 8,000 characters
 --
--- The text is a person's words about private code: the service role only. The
--- console reads it through the API.
+-- People's text: the service role only, and the console reads it through the
+-- API. It goes with its project, fix or report (so erase_subject and report
+-- retention take it), is in the subject export (exportSubjectData), and is
+-- deleted after 400 days (retention-sweep, as fix_events; a legal hold keeps it).
+--
+-- DEPLOY ORDER: apply this first, then the code. Code that runs without the
+-- table merges as before and answers "Ask for changes" with this migration's
+-- number. Any other failed read of the table makes merges wait.
 --
 -- ADDITIVE: one table, one nullable column, one more allowed value. Code that
 -- reads the table treats "missing" as no asks.
@@ -22,7 +28,13 @@
 --   select count(*) from public.fix_change_requests;   -- 0 right after apply
 --   select has_table_privilege('authenticated', 'public.fix_change_requests', 'select');  -- false
 --
--- Rollback: drop table if exists public.fix_change_requests;
+-- Rollback: revert the code first; the table can stay. The old code does not
+--   read it, so a pull request with an active ask can merge and close again at
+--   once. An agent that is still running is no longer watched and may still push
+--   to its pull request, where the AI review sees the new commit as usual. Asks
+--   left active are closed as "needs you" when the new code returns, and stop
+--   holding a pull request 14 hours after they were made in any case.
+--   Then, only if it has to go: drop table if exists public.fix_change_requests;
 --   alter table public.project_settings drop column if exists cursor_fallback_model;
 --   and the previous work_hosts_takes_check (20261205951700) once no host sends continue_pr.
 -- =============================================================================
@@ -31,10 +43,10 @@ create table if not exists public.fix_change_requests (
   id               uuid primary key default gen_random_uuid(),
   project_id       uuid not null references public.projects(id) on delete cascade,
   fix_attempt_id   uuid not null references public.fix_attempts(id) on delete cascade,
-  report_id        uuid references public.reports(id) on delete set null,
+  report_id        uuid references public.reports(id) on delete cascade,
   pr_url           text not null check (char_length(pr_url) <= 500),
   body             text not null check (char_length(body) between 1 and 8000),
-  asked_by         uuid,
+  asked_by         uuid references auth.users(id) on delete set null,
   runner           text not null check (runner in ('cursor_cloud', 'worker', 'builtin')),
   lane_id          uuid references public.work_lanes(id) on delete set null,
   status           text not null default 'queued' check (status in ('queued', 'dispatched', 'running', 'completed', 'needs_person')),

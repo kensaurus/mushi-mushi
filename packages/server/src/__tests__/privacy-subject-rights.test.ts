@@ -119,6 +119,8 @@ describe('G-07 signed subject export', () => {
         error: null,
       }),
       storage: { from: () => ({ createSignedUrl: async (key: string, ttl: number) => ({ data: { signedUrl: `https://x/${key}?ttl=${ttl}` }, error: null }) }) },
+      // The asks for changes on these reports (MB-007): none here.
+      from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
     }
     const out = await exportSubjectData(db as never, PROJECT, 'user-42')
     expect(out).not.toHaveProperty('screenshot_paths')

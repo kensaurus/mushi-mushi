@@ -13,6 +13,7 @@
 import type { getServiceClient } from './db.ts'
 import { getStorageAdapter, getStorageSettings } from './storage.ts'
 import { parseStoragePath } from './subject-erasure.ts'
+import { asksTableMissing } from './person-changes-db.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -142,5 +143,15 @@ export async function exportSubjectData(db: Db, projectId: string, externalUserI
   const paths = Array.isArray(out.screenshot_paths) ? (out.screenshot_paths as Array<{ report_id: string; path: string }>) : []
   delete out.screenshot_paths
   out.screenshots = await signScreenshotLinks(db, paths)
+  // What the team asked to change in the fixes of this person's reports (fix_change_requests, MB-007):
+  // no staff names, and marked internal like a team comment, so the app's owner can leave it out.
+  const reportIds = (Array.isArray(out.reports) ? (out.reports as Array<{ id?: unknown }>) : []).map((r) => r.id).filter((id): id is string => typeof id === 'string')
+  const asks: unknown[] = []
+  for (let i = 0; i < reportIds.length; i += 100) {
+    const { data: rows, error: asksErr } = await db.from('fix_change_requests').select('report_id, body, created_at').in('report_id', reportIds.slice(i, i + 100))
+    if (asksErr && !asksTableMissing(asksErr)) throw new Error(`asks for changes could not be exported: ${asksErr.message}`)
+    asks.push(...((rows ?? []) as Array<Record<string, unknown>>).map((r) => ({ ...r, visible_to_reporter: false })))
+  }
+  out.change_requests = asks
   return out
 }
