@@ -12,6 +12,8 @@
  *        The embedded Mushi SDK's own calls (its reporter feed and analytics) are not in this count:
  *        a build without its key never starts it. Their tests live in packages/web and mushi-self.
  *
+ * The page runs on a stopped clock (see appClock), so a slow or busy machine counts the same calls.
+ *
  * Every NAV_REGISTRY route is listed. A route is measured when scripts/page-layout/fixtures/ has
  * its fixture; until then it sits in NO_FIXTURE with a reason (the burndown, release by release).
  * Fixtures are synthetic: shapes of the API, text written for the test, ids made up.
@@ -88,21 +90,57 @@ export function fixtureKey(method, href) {
   return `${method} ${m[1].replace(UUID, ':project')}${u.search.replace(UUID, ':project')}`
 }
 
-/** Each answer takes this long, past apiFetch's 200 ms share window: instant answers hid every repeated GET (2026-12-07). */
-const ANSWER_MS = 300
-/** The load is over after this long with no request: a busy CI machine can take over 1.5 s to run a page chunk. */
-const QUIET_MS = 3_000
-/** The app stored from the last visit: the measured link names another one, the harder case. */
-const LAST_APP = '00000000-0000-4000-8000-0000000000bb'
-
 const FAKE_USER = { id: '00000000-0000-4000-8000-0000000000aa', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.test', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-11-30T10:00:00Z' }
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 const FAKE_JWT = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: FAKE_USER.id, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.fixture`
+/** The app stored from the last visit: the measured link names another one, the harder case (2026-12-07). */
+const LAST_APP = '00000000-0000-4000-8000-0000000000bb'
 const FAKE_SESSION = { access_token: FAKE_JWT, token_type: 'bearer', expires_in: 31536000, expires_at: 4102444800, refresh_token: 'fixture', user: FAKE_USER }
+
+/** App time a request takes, the same for every one: longer than the shell batch's 25 ms window. */
+const ROUND_TRIP_MS = 50
+/** A first load is over after this much app time with nothing asked for. */
+const QUIET_MS = 1500
+/** A page still asking after this much app time never settles: a failure. */
+const MAX_LOAD_MS = 30_000
+
+/**
+ * The page's clock, moved only from here. On the machine's own clock the counts changed with its
+ * speed (2026-12-07): a busy one stopped waiting before the page had asked for everything, and could
+ * split the shell's batched reads. Each step lets the page finish its work, moves the clock one round trip,
+ * then answers what was asked for, in order.
+ */
+async function appClock(ctx) {
+  // A realtime socket that opens and says nothing: never the live one, and no reload when it drops.
+  await ctx.routeWebSocket(/.*/, () => {})
+  await ctx.clock.install({ time: new Date('2026-12-07T06:00:00Z') })
+  const waiting = []
+  const done = async (req) => { await (await req.response())?.finished() }
+  return {
+    /** Hold a request until its round trip is over; `answer` then fulfils or continues it. */
+    hold: (req, answer) => new Promise((resolve) => waiting.push(async () => { resolve(); await answer(); await done(req).catch(() => null) })),
+    start: (page) => page.clock.pauseAt(new Date('2026-12-07T06:00:01Z')),
+    /** Run the page for `ms` of app time with nothing asked for; false when it never gets there. */
+    async run(page, ms) {
+      // Background tasks run once the page has nothing else to do; the stopped clock leaves them alone.
+      const idle = () => page.evaluate(async () => { for (let i = 0; i < 3; i++) await scheduler.postTask(() => {}, { priority: 'background' }) })
+      for (let quiet = 0, total = 0; quiet < ms; total += ROUND_TRIP_MS) {
+        if (total >= MAX_LOAD_MS) return false
+        await idle()
+        await page.clock.runFor(ROUND_TRIP_MS)
+        await idle()
+        quiet = waiting.length ? 0 : quiet + ROUND_TRIP_MS
+        for (const answer of waiting.splice(0)) await answer()
+      }
+      return true
+    },
+  }
+}
 
 /** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
 async function measure(browser, base, route, fixture, shell, shots = null) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
+  const clock = await appClock(ctx)
   await ctx.addInitScript(([session, lastApp]) => {
     if (!localStorage.getItem('mushi:active_project_id')) localStorage.setItem('mushi:active_project_id', lastApp)
     const get = Storage.prototype.getItem
@@ -110,17 +148,13 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   }, [FAKE_SESSION, LAST_APP])
   const calls = []
   const misses = []
-  let inFlight = 0
-  let last = Date.now()
   await ctx.route('**/*', async (r) => {
     const req = r.request()
     const href = req.url()
-    if (href.startsWith(base)) {
-      last = Date.now() // a page chunk still loading is not a quiet page
-      return r.continue()
-    }
-    if (/\/auth\/v1\/user/.test(href)) return r.fulfill({ json: FAKE_USER })
-    if (/\/auth\/v1\/token/.test(href)) return r.fulfill({ json: FAKE_SESSION })
+    if (req.isNavigationRequest()) return r.continue()
+    if (href.startsWith(base)) return clock.hold(req, () => r.continue())
+    if (/\/auth\/v1\/user/.test(href)) return clock.hold(req, () => r.fulfill({ json: FAKE_USER }))
+    if (/\/auth\/v1\/token/.test(href)) return clock.hold(req, () => r.fulfill({ json: FAKE_SESSION }))
     const key = fixtureKey(req.method(), href)
     if (req.method() === 'OPTIONS') return r.abort()
     // Any other read of the API or the database is unhandled: a failure, never an empty render.
@@ -129,33 +163,24 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
       return r.abort()
     }
     calls.push(key)
-    inFlight += 1
-    last = Date.now()
-    await new Promise((ok) => setTimeout(ok, ANSWER_MS))
     const answerOf = (k) => fixture.responses[k] ?? fixture.responses[k.split('?')[0]] ?? shell[k] ?? shell[k.split('?')[0]]
     // The shell batch (lib/shellBatch.ts) is one call: a line per read, each from its own fixture.
     const parts = batchedReads(key)
     if (parts[0] !== key) {
       const asked = new URL(href).searchParams.getAll('get')
       misses.push(...parts.filter((k) => !answerOf(k)))
-      await r.fulfill({ contentType: 'application/x-ndjson', body: parts.map((k, i) => `${JSON.stringify({ path: asked[i], status: answerOf(k) ? 200 : 404, body: answerOf(k) ?? null })}\n`).join('') })
-      inFlight -= 1
-      last = Date.now()
-      return
+      return clock.hold(req, () => r.fulfill({ contentType: 'application/x-ndjson', body: parts.map((k, i) => `${JSON.stringify({ path: asked[i], status: answerOf(k) ? 200 : 404, body: answerOf(k) ?? null })}\n`).join('') }))
     }
     const body = answerOf(key)
-    if (req.method() !== 'GET') { inFlight -= 1; return r.fulfill({ json: { ok: true, data: null } }) }
+    if (req.method() !== 'GET') return clock.hold(req, () => r.fulfill({ json: { ok: true, data: null } }))
     if (!body) misses.push(key)
-    await r.fulfill(body ? { json: body } : { status: 404, json: { ok: false, error: { code: 'NO_FIXTURE', message: key } } })
-    inFlight -= 1
-    last = Date.now()
+    return clock.hold(req, () => r.fulfill(body ? { json: body } : { status: 404, json: { ok: false, error: { code: 'NO_FIXTURE', message: key } } }))
   })
   const page = await ctx.newPage()
-  page.on('requestfinished', () => { last = Date.now() })
+  await clock.start(page)
   const projectId = shell['GET /v1/admin/projects']?.data?.projects?.[0]?.id
-  await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'domcontentloaded' })
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline && (inFlight > 0 || Date.now() - last < QUIET_MS)) await page.waitForTimeout(250)
+  await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'commit' })
+  const settled = await clock.run(page, QUIET_MS)
   const view = () => page.evaluate((maxLines) => {
     const main = document.querySelector('main') ?? document.body
     let h = document.scrollingElement.scrollHeight
@@ -175,15 +200,15 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
     const h = await page.evaluate(() => Math.max(...[...document.querySelectorAll('*')].map((e) => e.scrollHeight)))
     const vh = page.viewportSize().height
     await page.setViewportSize({ width: w, height: Math.min(Math.max(vh, h + 60), 12000) })
-    await page.waitForTimeout(400)
+    await clock.run(page, 400)
     await page.screenshot({ path: `${name}-tall.png` })
     await page.setViewportSize({ width: w, height: vh })
-    await page.waitForTimeout(300)
+    await clock.run(page, 300)
   }
   const at1440 = await view()
   await shot(1440)
   await page.setViewportSize({ width: 390, height: 900 })
-  await page.waitForTimeout(600)
+  await clock.run(page, 600)
   const at390 = await view()
   await shot(390)
   // The first load's calls, before the opened state reloads the page.
@@ -191,10 +216,11 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   const opened = []
   for (const w of OPENED.has(route) ? [1440, 390] : []) {
     await page.setViewportSize({ width: w, height: 900 })
-    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.reload({ waitUntil: 'commit' })
+    await clock.run(page, QUIET_MS)
     for (const sel of OPENED.get(route)) {
       await page.click(sel, { timeout: 15_000 })
-      await page.waitForTimeout(500)
+      await clock.run(page, 500)
     }
     // The drawer renders outside main, in its own scroller.
     opened.push({ w, ...(await page.evaluate((maxLines) => {
@@ -211,7 +237,7 @@ async function measure(browser, base, route, fixture, shell, shots = null) {
   }
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
-  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)] }
+  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -262,6 +288,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     }
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
+    if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)
     if (m.misses.length) violations.push(`${m.route}: fixture has no answer for ${m.misses.join(', ')}`)
   }
