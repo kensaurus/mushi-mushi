@@ -77,9 +77,10 @@ const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
  *   connect_key     — replace a refused key (`provider`)
  *   promote         — a machine guess: a person confirms it is a bug
  *                     (POST /v1/admin/reports/:id/promote, ADR 0075 §7)
+ *   link_shipped    — say whether a merged batch shipped the fix ("Shipped in PR #N", shippedIn.ts)
  *   none            — nothing to do
  */
-type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'promote' | 'none'
+type BugActionKind = 'fix' | 'retry' | 'review_pr' | 'triage' | 'retry_diagnosis' | 'connect_key' | 'promote' | 'link_shipped' | 'none'
 
 interface BugAction {
   kind: BugActionKind
@@ -216,6 +217,11 @@ export interface BugStateReport extends FixOfferInput {
    * ships (fix-merge.ts F8).
    */
   folded_into_pr?: number | null
+  /**
+   * custom_metadata.folded_into.merged_at is set: that batch merged and Mushi found no proof it
+   * carried this fix (fix-release-ship.ts noteFoldMergedWithoutProof, R11).
+   */
+  folded_into_merged?: boolean
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -234,6 +240,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'processing_error',
   'metadata_source:custom_metadata->>source',
   'folded_into_pr:custom_metadata->folded_into->>pr_number',
+  'folded_into_merged_at:custom_metadata->folded_into->>merged_at',
   'env_platform:environment->>platform',
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
@@ -286,6 +293,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
     folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
+    folded_into_merged: typeof (row.folded_into_merged_at ?? obj(meta?.folded_into)?.merged_at) === 'string',
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -626,6 +634,17 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
   // ships, so the chip says Fixing too, never Diagnosed beside a Status of
   // Fixing (console walk 2026-12-04, report page gap B).
   if (latest.pr_state === 'closed' && report.folded_into_pr != null && (report.status ?? '').toLowerCase() === 'fixing') {
+    // R11: the batch merged and Mushi found no proof it carried this fix (a reworked fix needs a
+    // person's word). Ask now instead of holding it in Fixing until the 14-day hold lets go.
+    if (report.folded_into_merged) {
+      const n = report.folded_into_pr
+      return make(
+        'needs_you',
+        `PR #${n} merged, but Mushi can't find the lines of ${prName(latest)} in it. Did #${n} ship this fix? Say so, or try the fix again.`,
+        { kind: 'link_shipped', label: `Say if #${n} shipped it` },
+        fixOffered,
+      )
+    }
     return {
       ...make(
         'drafting',

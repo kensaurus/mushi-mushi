@@ -309,7 +309,7 @@ describe('shipScanMergedPr', () => {
         if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
         if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: closedFix.id } }
         if (q.table === 'reports' && q.op === 'select' && q.columns === 'id, custom_metadata') return { data: [{ id: RID, custom_metadata: folded ? { folded_into: folded } : {} }] }
-        if (q.table === 'reports' && q.op === 'select') return { data: { id: RID, status: 'fixing', reporter_token_hash: null, custom_metadata: {} } }
+        if (q.table === 'reports' && q.op === 'select') return { data: { id: RID, status: 'fixing', reporter_token_hash: null, custom_metadata: folded ? { folded_into: folded } : {} } }
         if (q.table === 'reports' && q.op === 'update') return { data: { id: RID } }
         return { data: null }
       })
@@ -335,7 +335,11 @@ describe('shipScanMergedPr', () => {
       batchLines = REWRITE
       expect(await scan(fakeDb().db, `Replaces #1403.\n\nMushi report: ${RID}`)).toBe(0)
       expect(await scan(fakeDb().db, `Real fix.\n\nMushi report: ${RID}`)).toBe(0)
-      expect(await scan(fakeDb({ pr_number: 1423, pr_url: `https://github.com/${REPO}/pull/1423`, from_pr_number: 1403, at: '2026-12-05T06:00:00Z' }).db, 'Upload fixes.')).toBe(0)
+      const folded = { pr_number: 1423, pr_url: `https://github.com/${REPO}/pull/1423`, from_pr_number: 1403, at: '2026-12-05T06:00:00Z' }
+      const { db, queries } = fakeDb(folded)
+      expect(await scan(db, 'Upload fixes.')).toBe(0)
+      // The batch merged without its lines: the report says so, and a person is asked (bug-state link_shipped).
+      expect(findQueries(queries, 'reports', 'update').map((u) => u.payload)).toEqual([{ custom_metadata: { folded_into: { ...folded, merged_at: '2026-12-05T07:04:00Z' } } }])
     })
 
     it('a PR that names neither, or a fold into another PR, ships nothing', async () => {
@@ -402,6 +406,7 @@ describe('shipScanMergedPr', () => {
         if (u.pathname === base) return json({ default_branch: 'master' })
         if (u.pathname === `${base}/pulls`) return json([b])
         if (u.pathname === `${base}/pulls/1348`) return json(rawPull(1348, { created_at: '2026-12-03T09:00:00Z', closed_at: '2026-12-04T07:04:08Z' }))
+        if (u.pathname === `${base}/pulls/1354`) return json(b)
         if (u.pathname === `${base}/pulls/1354/commits`) return json([{ sha: 'b'.repeat(40) }])
         if (u.pathname === `${base}/pulls/1348/files`) return json(files(LINES))
         if (u.pathname === `${base}/pulls/1354/files`) return json(files(batchLines))
@@ -432,7 +437,10 @@ describe('shipScanMergedPr', () => {
 
     it('a reworked fix waits for a person, even in its recorded fold', async () => {
       batchLines = ['something else entirely', 'and more', 'export const FOLDED = true']
-      expect((await check(fakeDb(fold(1354)).db, batch())).match).toBeNull()
+      const { db, queries } = fakeDb(fold(1354))
+      expect((await check(db, batch())).match).toBeNull()
+      // Its recorded batch merged without its lines: noted, so the bug asks a person (bug-state link_shipped).
+      expect(findQueries(queries, 'reports', 'update').map((u) => u.payload)).toEqual([{ custom_metadata: { folded_into: { ...fold(1354).folded_into, merged_at: '2026-12-04T07:04:00Z' } } }])
       expect((await check(fakeDb({}).db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).match).toBeNull()
     })
 

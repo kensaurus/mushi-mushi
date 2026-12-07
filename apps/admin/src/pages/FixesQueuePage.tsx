@@ -247,6 +247,8 @@ function MainAction({ state, bugPath, primary }: { state: BugState; bugPath: str
     case 'retry':
     case 'triage':
     case 'retry_diagnosis':
+    // R11: "Say if #N shipped it" is answered on the bug page (its Shipped in form).
+    case 'link_shipped':
       return (
         <Btn {...common} variant={action.kind === 'retry' ? lead : 'ghost'} to={bugPath}>
           {action.label}

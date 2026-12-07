@@ -221,6 +221,39 @@ export async function findFoldingPr(
 }
 
 /**
+ * The batch a report records as its fold merged without proof that it carried the fix (R11, lead
+ * 2026-12-07: a reworked fix waits for a person). Writes folded_into.merged_at, so the bug asks
+ * "Did #N ship this fix?" (bug-state link_shipped) instead of waiting out the 14-day hold. Only while
+ * the report is in Fixing and records this batch; never throws.
+ */
+export async function noteFoldMergedWithoutProof(
+  db: Db,
+  attempt: Pick<FixAttemptMergeRow, 'report_id' | 'project_id'>,
+  batch: { number: number; mergedAt: string | null },
+): Promise<boolean> {
+  try {
+    if (!batch.mergedAt) return false
+    const { data: rep } = await db.from('reports').select('status, custom_metadata').eq('id', attempt.report_id).eq('project_id', attempt.project_id).maybeSingle()
+    const row = rep as { status?: string; custom_metadata?: unknown } | null
+    const fold = foldedIntoOf(row?.custom_metadata)
+    if (!row || row.status !== 'fixing' || !fold || fold.pr_number !== batch.number || fold.merged_at) return false
+    const meta = row.custom_metadata as Record<string, unknown>
+    const { data: done } = await db
+      .from('reports')
+      .update({ custom_metadata: { ...meta, folded_into: { ...(meta.folded_into as Record<string, unknown>), merged_at: batch.mergedAt } } })
+      .eq('id', attempt.report_id)
+      .eq('project_id', attempt.project_id)
+      .eq('status', 'fixing')
+      .select('id')
+      .maybeSingle()
+    return !!done
+  } catch (err) {
+    log.warn('fold merged note failed (non-fatal)', { reportId: attempt.report_id, err: err instanceof Error ? err.message : String(err) })
+    return false
+  }
+}
+
+/**
  * Record a closed fix as shipped in `match.release`. Returns whether this
  * call promoted it (false when it was merged already, or the guard held).
  */
@@ -297,6 +330,16 @@ export async function shipCheckClosedFix(
     const fold = foldedIntoOf((rep as { custom_metadata?: unknown } | null)?.custom_metadata)
     const recordedFold = fold && repoOfPrUrl(fold.pr_url) === repo ? fold.pr_number : null
     const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays, recordedFold)
+    // Its recorded batch merged into the default branch after the fix opened, from this repo, and did
+    // not carry it: say so on the report, so a person is asked (R11). One more read, only for a fold.
+    if (!match && !opts.dryRun && recordedFold != null && !fold?.merged_at) {
+      const batch = await gh.pull(repo, recordedFold)
+      const base = batch?.merged && batch.mergedAt && !batch.fromFork ? await gh.defaultBranch(repo) : null
+      const created = Date.parse(pull.createdAt ?? '')
+      if (batch?.mergedAt && base && batch.baseRef === base && !(Number.isFinite(created) && Date.parse(batch.mergedAt) < created)) {
+        await noteFoldMergedWithoutProof(db, attempt, { number: batch.number, mergedAt: batch.mergedAt })
+      }
+    }
     if (!match || opts.dryRun) return { match, promoted: false }
     const { promoted } = await promoteShippedFix(db, attempt, match, repo)
     return { match, promoted }
@@ -476,6 +519,7 @@ export async function shipScanMergedPr(
         if (ov.total > 0 && ov.ratio >= CONTENT_ONLY_RATIO) match = { release: toMerged(release), evidence: 'confirmed', overlap: ov.ratio }
       }
       if (match && (await promoteShippedFix(db, a, match, repo)).promoted) promoted++
+      else if (!match) await noteFoldMergedWithoutProof(db, a, { number: release.number, mergedAt: release.mergedAt })
     }
     return promoted
   } catch (err) {
