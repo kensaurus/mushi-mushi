@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261212600000_team_removal_takes_access
+-- Migration: 20261212600300_team_removal_takes_access
 -- Purpose:   MB-106 (lead, 2026-12-07). Removing someone from a team, their leaving it, or
 --            their account closing ends their access to that team's apps in the same
 --            transaction as the membership delete, whoever deletes the row. A demotion to
@@ -69,7 +69,7 @@ ALTER TABLE public.project_api_keys
   ADD COLUMN IF NOT EXISTS created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL;
 
 COMMENT ON COLUMN public.project_api_keys.created_by IS
-  'The person who made the key (MB-106). owner_user_id is the app creator for an app key, set by trg_sync_project_api_key_owner, so it does not say who made it. Null: made before 20261212600000 with no api_key.created audit row, or by Mushi itself.';
+  'The person who made the key (MB-106). owner_user_id is the app creator for an app key, set by trg_sync_project_api_key_owner, so it does not say who made it. Null: made before 20261212600300 with no api_key.created audit row, or by Mushi itself.';
 
 -- An account key is its owner's own; app-key mint paths pass created_by.
 CREATE OR REPLACE FUNCTION public.project_api_key_created_by()

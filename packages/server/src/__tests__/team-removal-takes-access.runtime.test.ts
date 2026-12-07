@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/team-removal-takes-access.runtime.test.ts
- * PURPOSE: Migration 20261212600000 on a real Postgres (PGlite), MB-106 (lead 2026-12-07).
+ * PURPOSE: Migration 20261212600300 on a real Postgres (PGlite), MB-106 (lead 2026-12-07).
  *          Removing someone from a team, their leaving it, or their account close ends their
  *          access to that team's apps in the delete's own transaction, however the row is
  *          deleted; a demotion ends what their keys and apps could do beyond the new role.
@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261212600000_team_removal_takes_access.sql'), 'utf8')
+const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261212600300_team_removal_takes_access.sql'), 'utf8')
 
 const OWNER = '00000000-0000-4000-8000-0000000000a1'
 const OWNER2 = '00000000-0000-4000-8000-0000000000a2'
@@ -122,7 +122,7 @@ beforeEach(async () => {
   await db.exec(MIGRATION)
 })
 
-describe('migration 20261212600000_team_removal_takes_access', () => {
+describe('migration 20261212600300_team_removal_takes_access', () => {
   it("records each key's maker from the audit log, and an account key's owner as its maker", async () => {
     const made = Object.fromEntries((await rows<{ id: string; c: string | null }>('select id, created_by as c from public.project_api_keys')).map((r) => [r.id, r.c]))
     expect(made).toEqual({
@@ -240,6 +240,33 @@ describe('migration 20261212600000_team_removal_takes_access', () => {
     expect([await can('authenticated', 'public.team_heir(uuid, uuid)'), await can('service_role', 'public.team_heir(uuid, uuid)')]).toEqual([false, false])
     expect(await can('authenticated', 'public.team_access_change()')).toBe(false)
     expect(await can('authenticated', 'public.app_member_removed()')).toBe(false)
+  })
+
+  it('account close as account-close.ts does it goes through the trigger: own team deleted, shared team handed on, then the sweep', async () => {
+    const PERSONAL = '00000000-0000-4000-8000-0000000000c9'
+    const PERSONAL_APP = '00000000-0000-4000-8000-0000000000d9'
+    await db.exec(`
+      insert into public.organizations values ('${PERSONAL}', '${LEAVER}');
+      insert into public.organization_members (organization_id, user_id, role) values ('${PERSONAL}', '${LEAVER}', 'owner');
+      insert into public.projects values ('${PERSONAL_APP}', 'Personal app', '${LEAVER}', '${PERSONAL}');
+      -- The leaver owns the shared team too; a second owner is the heir.
+      update public.organization_members set role = 'owner' where organization_id = '${TEAM}' and user_id = '${LEAVER}';
+      update public.organizations set owner_id = '${LEAVER}' where id = '${TEAM}';
+      insert into public.organization_members (organization_id, user_id, role, created_at) values ('${TEAM}', '${OWNER2}', 'owner', '2026-03-01');
+    `)
+    // 1. A team only they are in: its apps, then the team; members go by cascade with the team gone.
+    await db.exec(`delete from public.projects where organization_id = '${PERSONAL}'; delete from public.organizations where id = '${PERSONAL}'`)
+    // 2. leaveTeam: the team's owner_id goes to the heir first, then one membership row is deleted.
+    await db.exec(`update public.organizations set owner_id = '${OWNER2}' where id = '${TEAM}'`)
+    await db.exec(`delete from public.organization_members where organization_id = '${TEAM}' and user_id = '${LEAVER}'`)
+    expect(await one('select owner_id from public.projects where id = $1', [APP_BY_LEAVER])).toEqual({ owner_id: OWNER2 })
+    expect(await keyOwner(k(1))).toBe(OWNER2)
+    // 3. The final sweep revokes whatever still acts as them (keys outside any team, account keys).
+    await db.exec(`update public.project_api_keys set is_active = false, revoked_at = now() where owner_user_id = '${LEAVER}' and is_active`)
+    // The SDK key moved first, so the app's bug reports keep arriving; nothing of theirs is left active.
+    expect(await active()).toContain(k(1))
+    expect(await rows('select id from public.project_api_keys where is_active and owner_user_id = $1', [LEAVER])).toEqual([])
+    expect(await rows(`select 1 from public.audit_logs where action = 'team_member.access_removed' and organization_id = '${PERSONAL}'`)).toEqual([])
   })
 
   it('runs twice without harm', async () => {

@@ -46,7 +46,7 @@ async function loadMembership(db: ReturnType<typeof getServiceClient>, orgId: st
 
 /**
  * MB-106: the database moves, revokes and audits what a person loses with their place in a team
- * (team_remove_member / team_set_member_role, 20261212600000). Keys the dialog ticked among those
+ * (team_remove_member / team_set_member_role, 20261212600300). Keys the dialog ticked among those
  * with no recorded maker go in `also`. Before that migration the plain write runs, as it did.
  */
 async function changeTeamAccess(
@@ -774,7 +774,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     }
     const { data, error } = await db.rpc('team_access_plan', { p_org: orgId, p_user: targetUserId, p_change: change });
     if (error) {
-      // Before 20261212600000: nothing is handed over yet, so there is nothing to list.
+      // Before 20261212600300: nothing is handed over yet, so there is nothing to list.
       if (error.code === 'PGRST202' || error.code === '42883') return c.json({ ok: true, data: { available: false } });
       return dbError(c, error);
     }
