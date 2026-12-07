@@ -97,6 +97,9 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { clo
       github.push(`close ${ref.owner}/${ref.repo}#${n}`)
       return opts.closes ?? true
     },
+    stopAgent: async (_db, ask) => {
+      github.push(`stop ${ask.cursor_agent_id}`)
+    },
     comment: async (_t, ref, n, body) => {
       github.push(`comment ${ref.owner}/${ref.repo}#${n}: ${body}`)
       return true
@@ -226,5 +229,41 @@ describe('POST /v1/admin/projects/:id/fixes/redo (Ask for changes)', () => {
     const merged = await setup({ fix_attempts: combined({ pr_state: 'closed', merged_at: '2026-12-05T10:40:00Z' }) }).post({ fixId: F(1), answer: ASK })
     expect([merged.status, merged.body.error?.code]).toEqual([409, 'ALREADY_MERGED'])
     expect((await setup({}, { token: null }).post({ fixId: F(1), answer: ASK })).body.error?.code).toBe('NO_GITHUB')
+  })
+})
+
+// MB-007: an active ask counts as an agent on these reports, so a redo would close the PR and then start nothing.
+describe('starting over while an ask for changes is active', () => {
+  const ask = (over: Record<string, unknown> = {}) => ({
+    fix_change_requests: [{ id: 'a1', project_id: P, fix_attempt_id: F(1), pr_url: PR, runner: 'cursor_cloud', status: 'running', created_at: '2026-12-05T10:50:00Z', cursor_agent_id: 'bc-1', cursor_run_id: 'run1', key_id: 'k1', key_kind: 'pool', ...over }],
+    fix_change_request_reports: [1, 2, 3].map((n) => ({ request_id: 'a1', report_id: R(n) })),
+  })
+
+  it('stops the ask and its agent, then closes the PR and starts the fix again', async () => {
+    const s = setup(ask())
+    const res = await s.post({ fixId: F(1), answer: ASK })
+    expect(res.body.data.groups).toEqual([{ leadReportId: R(1), reportIds: [R(1), R(2), R(3)] }])
+    expect(s.db.table('fix_change_requests')[0]).toMatchObject({ status: 'needs_person', reason: 'You started over.' })
+    expect(s.github).toEqual(['stop bc-1', `comment o/r#1435: ${REDO_PR_COMMENT}`, 'close o/r#1435'])
+  })
+
+  it('a refusal leaves both the ask and the PR alone', async () => {
+    const s = setup(ask(), { token: null })
+    expect((await s.post({ fixId: F(1), answer: ASK })).status).toBe(409)
+    expect(s.db.table('fix_change_requests')[0]!.status).toBe('running')
+    expect(s.github).toEqual([])
+  })
+
+  it('says so when the ask was stopped but GitHub did not close the PR', async () => {
+    const s = setup(ask(), { closes: false })
+    const res = await s.post({ fixId: F(1), answer: ASK })
+    expect(res.body.error).toMatchObject({ code: 'GITHUB_CLOSE_FAILED', message: expect.stringContaining('The changes being made were stopped') })
+  })
+
+  it('an ask that already ended is left as it is', async () => {
+    const s = setup(ask({ status: 'completed' }))
+    await s.post({ fixId: F(1), answer: ASK })
+    expect(s.db.table('fix_change_requests')[0]!.status).toBe('completed')
+    expect(s.github[0]).toContain('comment')
   })
 })

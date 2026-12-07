@@ -61,6 +61,30 @@ async function prHasActiveAsk(db: SupabaseClient, prUrl: string, now: Date): Pro
   return ((data ?? []) as Array<{ status: string; created_at: string }>).some((a) => askIsActive(a, now))
 }
 
+/** An ask a person ended, with what is needed to stop its Cursor agent. */
+export interface EndedAsk {
+  id: string
+  project_id: string
+  runner: string
+  cursor_agent_id: string | null
+  cursor_run_id: string | null
+  key_id: string | null
+  key_kind: 'pool' | 'legacy' | null
+}
+
+/** End the active ask on a fix, for good: the worker stops working on it. Throws when the write failed. */
+export async function endActiveAsks(db: SupabaseClient, fixId: string, reason: string, now: Date): Promise<EndedAsk[]> {
+  const at = now.toISOString()
+  const { data, error } = await db
+    .from('fix_change_requests')
+    .update({ status: 'needs_person', reason, finished_at: at, updated_at: at, run_id: null, claimed_at: null })
+    .eq('fix_attempt_id', fixId)
+    .in('status', ['queued', 'dispatched', 'running'])
+    .select('id, project_id, runner, cursor_agent_id, cursor_run_id, key_id, key_kind')
+  if (error && !asksTableMissing(error)) throw new Error(`the changes being made could not be stopped: ${error.message}`)
+  return (data ?? []) as EndedAsk[]
+}
+
 /** Why a merge waits for an ask on these fixes or this pull request, or null. A console owner or admin may merge past it with a reason. */
 export async function activeAskRefusal(db: SupabaseClient, attemptIds: readonly string[], prUrl: string | null, now = new Date()): Promise<{ code: string; message: string; overridable: boolean } | null> {
   try {

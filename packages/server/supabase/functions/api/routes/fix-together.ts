@@ -43,6 +43,7 @@ import { takesCapturesOnly } from '../../_shared/work-lanes.ts'
 import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAttempt, type TogetherReport } from '../../_shared/fix-together.ts'
 import { parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
 import type { GithubRepoRef } from '../../_shared/github.ts'
+import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -68,6 +69,8 @@ export interface FixTogetherDeps {
   /** Ask for changes: the app's GitHub token for the fix's repository, then the close and its comment. */
   token: (db: Db, attempt: { project_id: string; repo_id?: string | null; pr_url?: string | null }) => Promise<string | null>
   closePull: (token: string, ref: GithubRepoRef, n: number) => Promise<boolean>
+  /** Stop the Cursor agent of an ask the person ended by starting over. Never throws. */
+  stopAgent: (db: Db, ask: EndedAsk) => Promise<void>
   comment: (token: string, ref: GithubRepoRef, n: number, body: string) => Promise<boolean>
 }
 
@@ -83,6 +86,31 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
   token: async (db, attempt) => {
     const { installationIdForAttempt, resolveProjectGithubToken } = await import('../../_shared/github.ts')
     return resolveProjectGithubToken(db as never, attempt.project_id, await installationIdForAttempt(db as never, attempt))
+  },
+  stopAgent: async (db, ask) => {
+    if (!ask.cursor_agent_id || !ask.cursor_run_id) return
+    try {
+      const [{ cancelCursorRun }, { cursorKeyById }, { resolveCursorApiKeyWithSource }, { projectOrgRow }] = await Promise.all([
+        import('../../_shared/cursor-cloud.ts'),
+        import('../../_shared/review-followup-db.ts'),
+        import('../../_shared/cursor-keys.ts'),
+        import('../../_shared/project-org.ts'),
+      ])
+      // Only the account that started the run can stop it.
+      let apiKey: string | null = null
+      if (ask.key_id) {
+        const org = ((await projectOrgRow(db as never, ask.project_id)).data as { organization_id?: string | null } | null)?.organization_id
+        const key = org ? await cursorKeyById(db as never, ask.key_id, org, { requireActive: false, skipScopeCheck: true }) : null
+        apiKey = key?.ok ? key.apiKey : null
+      } else if (ask.key_kind === 'legacy') {
+        const key = await resolveCursorApiKeyWithSource(db as never, ask.project_id)
+        apiKey = key?.source === 'legacy' ? key.key : null
+      }
+      if (apiKey) await cancelCursorRun({ apiKey }, ask.cursor_agent_id, ask.cursor_run_id)
+      else log.warn('ask agent not stopped: its key is gone', { askId: ask.id })
+    } catch (err) {
+      log.warn('ask agent not stopped', { askId: ask.id, err: err instanceof Error ? err.message : String(err) })
+    }
   },
   closePull: async (token, ref, n) => (await import('../../_shared/fix-close.ts')).closePullRequest(token, ref, n),
   comment: async (token, ref, n, body) => (await import('../../_shared/github-pr.ts')).commentOnPullRequest(token, ref, n, body),
@@ -397,6 +425,16 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   const token = await deps.token(db, lead)
   if (!token) return jsonError(c, 'NO_GITHUB', 'Connect GitHub for this app first. The pull request is still open.', 409)
   const ref = { owner: pr.owner, repo: pr.repo }
+  // An ask for changes on this PR counts as an agent on its reports (MB-007): left active, the PR would
+  // close and nothing would start. End it and stop its agent first; if that fails the PR stays open.
+  let ended: EndedAsk[]
+  try {
+    ended = await endActiveAsks(db as never, lead.id, 'You started over.', deps.now())
+  } catch (err) {
+    log.warn('start over refused: active ask not ended', { fixId: lead.id, err: err instanceof Error ? err.message : String(err) })
+    return jsonError(c, 'DB_ERROR', 'Mushi could not stop the changes being made to this pull request. It is still open; try again.', 500)
+  }
+  for (const ask of ended) await deps.stopAgent(db, ask)
   await deps.comment(token, ref, pr.number, REDO_PR_COMMENT)
   const { closeFixPullRequest } = await import('../../_shared/fix-close.ts')
   const closed = await closeFixPullRequest(
@@ -411,7 +449,7 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
     },
     () => deps.closePull(token, ref, pr.number),
   )
-  if (!closed.ok) return jsonError(c, 'GITHUB_CLOSE_FAILED', `GitHub did not close pull request #${pr.number}. Nothing was started; try again.`, 502)
+  if (!closed.ok) return jsonError(c, 'GITHUB_CLOSE_FAILED', `GitHub did not close pull request #${pr.number}. Nothing was started; try again.${ended.length ? ' The changes being made were stopped.' : ''}`, 502)
 
   // A queue row left from before would keep its place and drop the text (the upsert ignores duplicates).
   if (way.via === 'worker' && way.lane) await db.from('work_queue').delete().eq('lane_id', way.lane.id).in('report_id', ids)

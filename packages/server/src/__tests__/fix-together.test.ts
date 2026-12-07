@@ -68,7 +68,7 @@ describe('togetherSkip', () => {
     const open = facts({ attempts: new Map([['a', [attempt('a', { status: 'completed', pr_url: 'https://github.com/o/r/pull/41', pr_state: 'draft' })]]]) })
     expect(togetherSkip(rep('a'), 'a', open)).toMatchObject({ code: 'already_fixing', reason: 'Already being fixed in PR #41.' })
     expect(togetherSkip(rep('a'), 'a', facts({ inFlight: new Set(['a']) }))?.reason).toBe('A fix is already running for it.')
-    expect(togetherSkip(rep('a'), 'a', facts({ claimed: new Set(['a']) }))?.reason).toBe('A local worker is fixing it right now.')
+    expect(togetherSkip(rep('a'), 'a', facts({ claimed: new Set(['a']) }))?.reason).toBe('An agent is working on it right now.')
   })
 
   it('keeps out a report whose earlier fix went to another repository', () => {
