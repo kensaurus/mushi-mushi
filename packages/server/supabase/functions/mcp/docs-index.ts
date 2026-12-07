@@ -282,7 +282,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/fixes",
     markdown: "admin/fixes.md",
     keywords: ["admin", "fixes"],
-    headings: ["The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Webhooks"],
+    headings: ["The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Who pays"],
     excerpt: "Fixes is one queue for every fix. What needs you comes first, then what a coding agent is writing, then what merged in the last 30 days.",
   },
   {

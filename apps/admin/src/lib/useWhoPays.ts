@@ -24,9 +24,7 @@ interface CursorPayers {
   note: string | null
 }
 
-export const MUSHI_PICKS = 'auto'
-/** The app's Cursor key from Integrations, as a choice (cursor-payer.ts INTEGRATIONS). */
-export const INTEGRATIONS = 'integrations'
+const MUSHI_PICKS = 'auto'
 
 export interface WhoPays {
   state: 'hidden' | 'loading' | 'error' | 'choose'
