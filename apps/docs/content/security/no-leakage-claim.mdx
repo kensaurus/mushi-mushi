@@ -35,11 +35,11 @@ This page is the single-source citation for the privacy claims made on the Mushi
 
 ### 3. Screenshots are behind short-lived signed links
 
-**Control:** Screenshots and session replays go to the private `screenshots` bucket (`public = false`), which only the server can read. Mushi Mushi stores the file's path, never a link. Each time a report is opened, by a person in the console, an MCP client or an API key, the server checks access first and then signs a link that works for at most one hour. Once a person leaves the team, the links they were given stop working within the hour.
+**Control:** Screenshots and session replays go to the private `screenshots` bucket (`public = false`), which only the server can read. Mushi Mushi stores the file's path, never a link. Each time a report is opened, by a person in the console, an MCP client or an API key, the server checks access first and then signs a link that works for at most one hour. Once a person leaves the team, the links they were given stop working within the hour. Links made before this change, which lasted years, stopped working when every stored screenshot was moved to a new path.
 
 **What leaves Mushi Mushi:** Slack cards say a report has a screenshot and link to the report in the console; they carry no picture. The image check sends the model provider the image itself, not a link. Fix and skill packets say a screenshot exists without linking to it. Deleting a report, erasing a person or deleting a project deletes the file first, and a deleted file's link stops working.
 
-**BYO storage:** S3/R2/GCS/MinIO adapters sign GET links the same way: for `project_storage_settings.signed_url_ttl_secs` seconds, and never more than one hour for a screenshot or replay.
+**BYO storage:** S3, R2, GCS and MinIO sign screenshot and replay links the same way, for one hour. Other files follow `project_storage_settings.signed_url_ttl_secs`.
 
 ---
 

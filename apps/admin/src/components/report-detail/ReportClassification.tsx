@@ -14,6 +14,7 @@ import {
 import { confidenceChipTone } from './categoryTone'
 import { confidenceBarTone } from '../reports/reportMetricViz'
 import { IconCamera, IconIntelligence } from '../icons'
+import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 import { summaryPlace } from './summaryPlace'
 import type { ReportDetail } from './types'
 import { isSampleModel, SAMPLE_EXPLANATION_LABEL } from '../../lib/reportInternals'
@@ -144,11 +145,15 @@ function ModelFooter({ model, latency, showInternals }: { model: string | null; 
  * single most useful piece of triage evidence; tucking it inside the
  * "User report" card buries it. (2026-04-19).
  */
-export function ScreenshotHero({ url, className = '' }: { url: string; className?: string }) {
+export function ScreenshotHero({ url, reportId, className = '' }: { url: string; reportId: string; className?: string }) {
+  // The link lasts an hour: a failed load asks for a fresh one, once.
+  const { src, onError } = useFreshScreenshot(reportId, url)
+  if (!src) return null
   return (
-    <figure className={`rounded-md border border-edge-subtle bg-surface-raised/40 overflow-hidden ${className}`}>
+    <figure id="report-screenshot" className={`rounded-md border border-edge-subtle bg-surface-raised/40 overflow-hidden ${className}`}>
       <ImageZoom
-        src={url}
+        src={src}
+        onError={onError}
         alt="Bug report screenshot"
         thumbClassName="block w-full max-h-96 object-cover object-top"
       />
