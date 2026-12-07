@@ -54,15 +54,16 @@ export function AccessChangeList({
   userId,
   change,
   selfLeaving = false,
-  ticked,
+  ticked = [],
   onTickedChange,
 }: {
   orgId: string
   userId: string
   change: 'remove' | 'demote'
   selfLeaving?: boolean
-  ticked: string[]
-  onTickedChange: (ids: string[]) => void
+  /** Omitted when someone leaves: they are not asked about keys others may have made. */
+  ticked?: string[]
+  onTickedChange?: (ids: string[]) => void
 }) {
   const { data, loading, error } = usePageData<AccessPlan>(
     `/v1/org/${orgId}/members/${userId}/access-plan?change=${change}`,
@@ -76,11 +77,11 @@ export function AccessChangeList({
   const apps = data.apps_moving ?? []
   const revoked = data.keys_revoked ?? []
   const narrowed = data.keys_narrowed ?? []
-  const unknown = selfLeaving ? [] : (data.keys_maker_unknown ?? [])
+  const unknown = selfLeaving || !onTickedChange ? [] : (data.keys_maker_unknown ?? [])
   const rows = data.app_rows_deleted ?? []
   const moving = data.keys_moving ?? 0
   const toggle = (id: string, on: boolean) =>
-    onTickedChange(on ? [...new Set([...ticked, id])] : ticked.filter((x) => x !== id))
+    onTickedChange?.(on ? [...new Set([...ticked, id])] : ticked.filter((x) => x !== id))
 
   const nothing = apps.length === 0 && revoked.length === 0 && narrowed.length === 0 && unknown.length === 0 && rows.length === 0 && moving === 0
   if (nothing) return <p className="text-2xs text-fg-muted">No apps or keys change hands.</p>
