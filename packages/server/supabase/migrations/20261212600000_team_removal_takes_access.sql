@@ -17,6 +17,9 @@
 --   * One audit row per app in T, sealed by the audit chain trigger.
 -- A demotion (owner or admin to member or viewer) does the same for apps and keys, and keeps
 -- the per-app rows (team roles win over them in project_access_role).
+-- Losing a per-app row (project_members) while not on the app's team does the same for that one
+-- app: the app and keys acting as them go to the team's owner, keys they made that do more are
+-- revoked. The team trigger's own per-app deletes skip it (mushi.in_team_change).
 --
 -- Why a key's maker is new: trg_sync_project_api_key_owner sets an app key's owner_user_id to
 -- the app's creator, and an app key acts as that owner. So owner_user_id never said who made a
@@ -24,13 +27,19 @@
 -- paths now set created_by; older keys get it from their api_key.created audit row where one
 -- exists.
 --
--- Pre-counts (production, 2026-12-07): active keys 103 (31 report-only, 65 app keys doing more,
--- 7 account keys); active keys with an api_key.created audit row naming a person: 57;
--- organization_members 28; teams with more than one member 3. No existing row is revoked,
--- moved or deleted by this migration itself: the triggers act on later deletes and updates.
+-- Dry run on production, 2026-12-07 (snapshot, this file, checks, RAISE): active keys 103, of
+-- which 57 get a maker (audit actor_type user, console or cli, or an account key's owner); of the
+-- 72 doing more than report:write, 46 have a maker and 26 are listed as maker unknown. Every
+-- snapshot (keys, apps, team members, per-app rows, MCP sign-ins, audit rows) was equal before
+-- and after: this migration revokes, moves and deletes nothing; the triggers act on later
+-- deletes and updates. The last owner of every team is still refused.
+--
+-- Order: apply this before the edge functions that write created_by and call these functions
+-- deploy (until then the member routes fall back to the plain write, as today).
 --
 -- Locks: ADD COLUMN with no default and CREATE TRIGGER take short ACCESS EXCLUSIVE locks on
--- project_api_keys and organization_members (103 and 28 rows). lock_timeout 5s.
+-- project_api_keys, organization_members and project_members (103, 28 and under 100 rows).
+-- lock_timeout 5s.
 --
 -- Verify:
 --   select column_name from information_schema.columns where table_name = 'project_api_keys' and column_name = 'created_by';
@@ -41,9 +50,12 @@
 --   drop trigger if exists trg_team_member_removed on public.organization_members;
 --   drop trigger if exists trg_team_member_demoted on public.organization_members;
 --   drop trigger if exists trg_project_api_key_created_by on public.project_api_keys;
+--   drop trigger if exists trg_app_member_removed on public.project_members;
+--   drop function if exists public.app_member_removed();
+--   drop function if exists public.team_heir(uuid, uuid);
 --   drop function if exists public.team_remove_member(uuid, uuid, uuid, uuid[]);
 --   drop function if exists public.team_set_member_role(uuid, uuid, text, uuid, uuid[]);
---   drop function if exists public.team_access_plan(uuid, uuid, text);
+--   drop function if exists public.team_access_plan(uuid, uuid, text, uuid);
 --   drop function if exists public.team_access_change();
 --   drop function if exists public.project_api_key_created_by();
 --   alter table public.project_api_keys drop column if exists created_by;
@@ -81,7 +93,7 @@ UPDATE public.project_api_keys k
    SET created_by = a.actor_id
   FROM (SELECT DISTINCT ON (resource_id) resource_id, actor_id
           FROM public.audit_logs
-         WHERE action = 'api_key.created' AND actor_type IN ('user', 'console')
+         WHERE action = 'api_key.created' AND actor_type IN ('user', 'console', 'cli')
          ORDER BY resource_id, created_at) a
  WHERE a.resource_id = k.id::text
    AND k.created_by IS NULL
@@ -92,9 +104,29 @@ UPDATE public.project_api_keys
  WHERE is_org_scoped AND created_by IS NULL AND owner_user_id IS NOT NULL;
 
 -- 2. What a change takes, for the dialog and for the triggers -----------------
--- p_change: 'remove' (leaving the team) or 'demote' (to member or viewer).
 
-CREATE OR REPLACE FUNCTION public.team_access_plan(p_org uuid, p_user uuid, p_change text)
+-- Who takes over from p_user in team p_org: the team's owner while they are still one of its
+-- owners, else its oldest other owner. Owners only, so never a member who happens to be removing
+-- someone. Null when p_user is the last owner.
+CREATE OR REPLACE FUNCTION public.team_heir(p_org uuid, p_user uuid)
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT coalesce(
+    (SELECT o.owner_id FROM organizations o
+      WHERE o.id = p_org AND o.owner_id IS DISTINCT FROM p_user
+        AND EXISTS (SELECT 1 FROM organization_members m WHERE m.organization_id = o.id AND m.user_id = o.owner_id AND m.role = 'owner')),
+    (SELECT m.user_id FROM organization_members m
+      WHERE m.organization_id = p_org AND m.role = 'owner' AND m.user_id <> p_user
+      ORDER BY m.created_at, m.user_id LIMIT 1));
+$$;
+
+-- p_change: 'remove' (leaving the team) or 'demote' (to member or viewer). p_project: only that
+-- app of the team (losing a per-app row), else every app of the team.
+CREATE OR REPLACE FUNCTION public.team_access_plan(p_org uuid, p_user uuid, p_change text, p_project uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
@@ -103,23 +135,13 @@ SET search_path = public
 AS $$
 DECLARE
   v_apps uuid[];
-  v_heir uuid;
+  v_heir uuid := team_heir(p_org, p_user);
 BEGIN
   IF p_change NOT IN ('remove', 'demote') THEN
     RAISE EXCEPTION 'team_access_plan: change must be remove or demote' USING errcode = '22023';
   END IF;
-  SELECT coalesce(array_agg(id), '{}') INTO v_apps FROM projects WHERE organization_id = p_org;
-  -- The heir: the team's owner while they are still one of its owners, else its oldest other
-  -- owner. Owners only, so never a member who happens to be removing someone.
-  SELECT o.owner_id INTO v_heir
-    FROM organizations o
-   WHERE o.id = p_org AND o.owner_id IS DISTINCT FROM p_user
-     AND EXISTS (SELECT 1 FROM organization_members m WHERE m.organization_id = o.id AND m.user_id = o.owner_id AND m.role = 'owner');
-  IF v_heir IS NULL THEN
-    SELECT m.user_id INTO v_heir FROM organization_members m
-     WHERE m.organization_id = p_org AND m.role = 'owner' AND m.user_id <> p_user
-     ORDER BY m.created_at, m.user_id LIMIT 1;
-  END IF;
+  SELECT coalesce(array_agg(id), '{}') INTO v_apps FROM projects
+   WHERE organization_id = p_org AND (p_project IS NULL OR id = p_project);
   RETURN jsonb_build_object(
     'heir', v_heir,
     'apps_moving', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) ORDER BY p.name), '[]')
@@ -199,7 +221,10 @@ BEGIN
   DELETE FROM mcp_oauth_refresh_tokens WHERE api_key_id = ANY(v_revoked);
 
   IF TG_OP = 'DELETE' THEN
+    -- Done here for every app at once: the per-app trigger stands aside.
+    PERFORM set_config('mushi.in_team_change', '1', true);
     DELETE FROM project_members WHERE user_id = OLD.user_id AND project_id = ANY(v_apps);
+    PERFORM set_config('mushi.in_team_change', '', true);
   END IF;
 
   -- A team with no apps has no app to file an audit row under; the route's own audit row stands.
@@ -225,6 +250,69 @@ CREATE TRIGGER trg_team_member_removed BEFORE DELETE ON public.organization_memb
 DROP TRIGGER IF EXISTS trg_team_member_demoted ON public.organization_members;
 CREATE TRIGGER trg_team_member_demoted BEFORE UPDATE OF role ON public.organization_members
   FOR EACH ROW EXECUTE FUNCTION public.team_access_change();
+
+-- 3b. Losing a per-app row while not on that app's team ------------------------
+-- No console route removes a per-app member today; this covers SQL deletes and account close.
+-- A deleted app (its rows go by cascade after the app row) and someone still on the team (the
+-- team role keeps their access) are left alone.
+CREATE OR REPLACE FUNCTION public.app_member_removed()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_org uuid;
+  v_plan jsonb;
+  v_heir uuid;
+  v_revoked uuid[];
+  v_actor uuid := nullif(current_setting('mushi.actor_id', true), '')::uuid;
+  v_also uuid[] := coalesce(nullif(current_setting('mushi.also_revoke', true), '')::uuid[], '{}');
+BEGIN
+  IF coalesce(current_setting('mushi.in_team_change', true), '') = '1' THEN
+    RETURN OLD;
+  END IF;
+  SELECT organization_id INTO v_org FROM projects WHERE id = OLD.project_id;
+  IF NOT FOUND OR v_org IS NULL THEN
+    RETURN OLD;
+  END IF;
+  IF EXISTS (SELECT 1 FROM organization_members WHERE organization_id = v_org AND user_id = OLD.user_id) THEN
+    RETURN OLD;
+  END IF;
+  v_plan := team_access_plan(v_org, OLD.user_id, 'remove', OLD.project_id);
+  v_heir := (v_plan->>'heir')::uuid;
+  IF v_heir IS NULL THEN
+    RAISE EXCEPTION 'cannot_remove_last_owner' USING errcode = 'P0001';
+  END IF;
+
+  UPDATE projects SET owner_id = v_heir WHERE id = OLD.project_id AND owner_id = OLD.user_id;
+
+  WITH r AS (
+    UPDATE project_api_keys k SET is_active = false, revoked_at = now()
+     WHERE k.is_active
+       AND (k.id IN (SELECT (e->>'id')::uuid FROM jsonb_array_elements(v_plan->'keys_revoked') e)
+         OR (k.id = ANY(v_also) AND k.project_id = OLD.project_id AND k.created_by IS NULL))
+    RETURNING k.id)
+  SELECT coalesce(array_agg(id), '{}') INTO v_revoked FROM r;
+
+  UPDATE project_api_keys SET owner_user_id = v_heir
+   WHERE is_active AND project_id = OLD.project_id AND owner_user_id = OLD.user_id;
+
+  DELETE FROM mcp_oauth_refresh_tokens WHERE api_key_id = ANY(v_revoked);
+
+  INSERT INTO audit_logs (project_id, actor_id, actor_type, action, resource_type, resource_id, metadata, organization_id)
+  VALUES (OLD.project_id, coalesce(v_actor, OLD.user_id), CASE WHEN v_actor IS NULL THEN 'system' ELSE 'user' END,
+          'app_member.access_removed', 'project_member', OLD.user_id::text,
+          jsonb_build_object('role', OLD.role, 'heir', v_heir, 'revoked_keys', to_jsonb(v_revoked),
+                             'apps_moved', v_plan->'apps_moving', 'keys_moved', v_plan->'keys_moving'),
+          v_org);
+  RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_app_member_removed ON public.project_members;
+CREATE TRIGGER trg_app_member_removed BEFORE DELETE ON public.project_members
+  FOR EACH ROW EXECUTE FUNCTION public.app_member_removed();
 
 -- 4. The routes' entry points: who acts, and the extra keys they ticked -------
 
@@ -268,12 +356,14 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.team_access_plan(uuid, uuid, text) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.team_heir(uuid, uuid) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.app_member_removed() FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.team_access_plan(uuid, uuid, text, uuid) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.team_access_change() FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.team_remove_member(uuid, uuid, uuid, uuid[]) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.team_set_member_role(uuid, uuid, text, uuid, uuid[]) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.project_api_key_created_by() FROM public, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.team_access_plan(uuid, uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.team_access_plan(uuid, uuid, text, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.team_remove_member(uuid, uuid, uuid, uuid[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.team_set_member_role(uuid, uuid, text, uuid, uuid[]) TO service_role;
 

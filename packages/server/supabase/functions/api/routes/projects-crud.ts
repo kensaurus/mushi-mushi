@@ -1126,6 +1126,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
             label: 'sdk-ingest',
             scopes: ['report:write'],
             is_active: true,
+            created_by: userId,
           })
         : { error: { message: 'audit row not written' } };
       if (!keyInsertErr) {

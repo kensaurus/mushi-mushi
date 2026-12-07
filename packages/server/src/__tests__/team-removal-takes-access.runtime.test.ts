@@ -18,6 +18,8 @@ const OWNER = '00000000-0000-4000-8000-0000000000a1'
 const OWNER2 = '00000000-0000-4000-8000-0000000000a2'
 const LEAVER = '00000000-0000-4000-8000-0000000000b1'
 const OTHER = '00000000-0000-4000-8000-0000000000b2'
+/** On one app of TEAM by a per-app row only, never on the team (production's 6e01047a shape). */
+const APP_ONLY = '00000000-0000-4000-8000-0000000000b3'
 const TEAM = '00000000-0000-4000-8000-0000000000c1'
 const ELSEWHERE = '00000000-0000-4000-8000-0000000000c2'
 const APP_BY_LEAVER = '00000000-0000-4000-8000-0000000000d1'
@@ -34,7 +36,7 @@ const SCHEMA = `
   create table public.organization_members (organization_id uuid references public.organizations(id) on delete cascade,
     user_id uuid, role text not null, created_at timestamptz not null default now(), primary key (organization_id, user_id));
   create table public.projects (id uuid primary key, name text not null, owner_id uuid, organization_id uuid not null);
-  create table public.project_members (project_id uuid, user_id uuid, role text not null, primary key (project_id, user_id));
+  create table public.project_members (project_id uuid references public.projects(id) on delete cascade, user_id uuid, role text not null, primary key (project_id, user_id));
   create table public.project_api_keys (id uuid primary key, project_id uuid, owner_user_id uuid, label text not null default 'key',
     scopes text[] not null, is_active boolean not null default true, revoked_at timestamptz, is_org_scoped boolean not null default false,
     allowed_project_ids uuid[], last_seen_at timestamptz);
@@ -80,7 +82,7 @@ beforeEach(async () => {
   await db.waitReady
   await db.exec(SCHEMA)
   await db.exec(`
-    insert into auth.users values ('${OWNER}'), ('${OWNER2}'), ('${LEAVER}'), ('${OTHER}');
+    insert into auth.users values ('${OWNER}'), ('${OWNER2}'), ('${LEAVER}'), ('${OTHER}'), ('${APP_ONLY}');
     insert into public.organizations values ('${TEAM}', '${OWNER}'), ('${ELSEWHERE}', '${OTHER}');
     insert into public.organization_members (organization_id, user_id, role, created_at) values
       ('${TEAM}', '${OWNER}', 'owner', '2026-01-01'), ('${TEAM}', '${LEAVER}', 'admin', '2026-02-01'),
@@ -89,7 +91,8 @@ beforeEach(async () => {
       ('${APP_BY_LEAVER}', 'Leaver app', '${LEAVER}', '${TEAM}'),
       ('${APP_BY_OWNER}', 'Owner app', '${OWNER}', '${TEAM}'),
       ('${APP_ELSEWHERE}', 'Elsewhere', '${OTHER}', '${ELSEWHERE}');
-    insert into public.project_members values ('${APP_BY_OWNER}', '${LEAVER}', 'admin'), ('${APP_ELSEWHERE}', '${LEAVER}', 'admin');
+    insert into public.project_members values ('${APP_BY_OWNER}', '${LEAVER}', 'admin'), ('${APP_ELSEWHERE}', '${LEAVER}', 'admin'),
+      ('${APP_BY_OWNER}', '${APP_ONLY}', 'owner');
   `)
   // Keys made before the migration: the maker is known only from the audit log.
   await db.exec(`
@@ -99,7 +102,11 @@ beforeEach(async () => {
       ('${k(3)}', '${APP_BY_OWNER}', '{mcp:read}', 'Key nobody recorded'),
       ('${k(4)}', '${APP_BY_LEAVER}', '{report:write,mcp:read}', 'Mixed key the leaver made'),
       ('${k(5)}', '${APP_ELSEWHERE}', '{mcp:read}', 'Leaver key in another team'),
-      ('${k(6)}', '${APP_BY_OWNER}', '{mcp:read}', 'Owner key');
+      ('${k(6)}', '${APP_BY_OWNER}', '{mcp:read}', 'Owner key'),
+      ('${k(9)}', '${APP_BY_OWNER}', '{mcp:read,mcp:write}', 'cli-login the app-only person made'),
+      ('${k(10)}', '${APP_BY_OWNER}', '{report:write}', 'SDK key still acting as the app-only person');
+    -- Stale since the app changed hands: the key was never synced to the new creator.
+    update public.project_api_keys set owner_user_id = '${APP_ONLY}' where id = '${k(10)}';
     insert into public.project_api_keys (id, project_id, owner_user_id, scopes, is_org_scoped, allowed_project_ids, label) values
       ('${k(7)}', null, '${LEAVER}', '{mcp:read}', true, '{${APP_BY_OWNER}}', 'Account key for this team only'),
       ('${k(8)}', null, '${LEAVER}', '{mcp:read}', true, null, 'Account key for every app');
@@ -108,7 +115,8 @@ beforeEach(async () => {
       ('${APP_BY_OWNER}', '${LEAVER}', 'console', 'api_key.created', 'project_api_key', '${k(2)}'),
       ('${APP_BY_LEAVER}', '${LEAVER}', 'user', 'api_key.created', 'project_api_key', '${k(4)}'),
       ('${APP_ELSEWHERE}', '${LEAVER}', 'user', 'api_key.created', 'project_api_key', '${k(5)}'),
-      ('${APP_BY_OWNER}', '${OWNER}', 'user', 'api_key.created', 'project_api_key', '${k(6)}');
+      ('${APP_BY_OWNER}', '${OWNER}', 'user', 'api_key.created', 'project_api_key', '${k(6)}'),
+      ('${APP_BY_OWNER}', '${APP_ONLY}', 'cli', 'api_key.created', 'project_api_key', '${k(9)}');
     insert into public.mcp_oauth_refresh_tokens values ('t2', '${k(2)}', '${LEAVER}'), ('t5', '${k(5)}', '${LEAVER}');
   `)
   await db.exec(MIGRATION)
@@ -117,7 +125,10 @@ beforeEach(async () => {
 describe('migration 20261212600000_team_removal_takes_access', () => {
   it("records each key's maker from the audit log, and an account key's owner as its maker", async () => {
     const made = Object.fromEntries((await rows<{ id: string; c: string | null }>('select id, created_by as c from public.project_api_keys')).map((r) => [r.id, r.c]))
-    expect(made).toEqual({ [k(1)]: LEAVER, [k(2)]: LEAVER, [k(3)]: null, [k(4)]: LEAVER, [k(5)]: LEAVER, [k(6)]: OWNER, [k(7)]: LEAVER, [k(8)]: LEAVER })
+    expect(made).toEqual({
+      [k(1)]: LEAVER, [k(2)]: LEAVER, [k(3)]: null, [k(4)]: LEAVER, [k(5)]: LEAVER, [k(6)]: OWNER, [k(7)]: LEAVER, [k(8)]: LEAVER,
+      [k(9)]: APP_ONLY, [k(10)]: null,
+    })
   })
 
   it('removal: apps move, report-only keys keep sending, other keys and sign-ins end, rows go, all audited', async () => {
@@ -128,7 +139,7 @@ describe('migration 20261212600000_team_removal_takes_access', () => {
     // Revoked: the CLI key and the mixed key they made here, and their account key limited to this team.
     // Kept: the SDK key (now the owner's), the unrecorded key (listed, not ticked), the owner's key,
     // their key in another team and their account key for every app (access checks stop it here).
-    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8)])
+    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8), k(9), k(10)])
     expect(await keyOwner(k(1))).toBe(OWNER)
     expect(await rows('select token_hash from public.mcp_oauth_refresh_tokens')).toEqual([{ token_hash: 't5' }])
     expect(await rows('select project_id from public.project_members where user_id = $1', [LEAVER])).toEqual([{ project_id: APP_ELSEWHERE }])
@@ -142,22 +153,24 @@ describe('migration 20261212600000_team_removal_takes_access', () => {
   it('revokes a key whose maker was never recorded only when the person removing them ticks it', async () => {
     await db.query(`select public.team_remove_member($1, $2, $3, $4)`, [TEAM, LEAVER, OWNER, [k(3), k(5), k(6)]])
     // k(3) was ticked and has no maker: revoked. k(5) is another team's, k(6) has a maker: untouched.
-    expect(await active()).toEqual([k(1), k(5), k(6), k(8)])
+    expect(await active()).toEqual([k(1), k(5), k(6), k(8), k(9), k(10)])
   })
 
   it('a plain delete, as an account close or any route does it, does the same, as the system', async () => {
     await db.exec(`delete from public.organization_members where organization_id = '${TEAM}' and user_id = '${LEAVER}'`)
-    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8)])
+    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8), k(9), k(10)])
     expect(await one('select owner_id from public.projects where id = $1', [APP_BY_LEAVER])).toEqual({ owner_id: OWNER })
     const types = await rows<{ actor_id: string; actor_type: string }>(`select distinct actor_id, actor_type from public.audit_logs where action like 'team_member.%'`)
     expect(types).toEqual([{ actor_id: LEAVER, actor_type: 'system' }])
+    // The per-app rows went with the team change, once: no second set of audit rows for them.
+    expect(await rows(`select 1 from public.audit_logs where action = 'app_member.access_removed'`)).toEqual([])
   })
 
   it('demotion to member: their keys and apps lose what the new role may not do; their per-app rows stay', async () => {
     const plan = (await one<{ p: Record<string, unknown> }>(`select public.team_set_member_role($1, $2, 'member', $3) as p`, [TEAM, LEAVER, OWNER])).p
     expect(plan.changed).toBe(true)
     expect(await one('select role from public.organization_members where organization_id = $1 and user_id = $2', [TEAM, LEAVER])).toEqual({ role: 'member' })
-    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8)])
+    expect(await active()).toEqual([k(1), k(3), k(5), k(6), k(8), k(9), k(10)])
     expect(await one('select owner_id from public.projects where id = $1', [APP_BY_LEAVER])).toEqual({ owner_id: OWNER })
     expect(await rows('select project_id from public.project_members where user_id = $1 order by project_id', [LEAVER])).toHaveLength(2)
     expect(await rows(`select 1 from public.audit_logs where action = 'team_member.access_lowered'`)).toHaveLength(2)
@@ -168,7 +181,7 @@ describe('migration 20261212600000_team_removal_takes_access', () => {
     await db.query(`select public.team_set_member_role($1, $2, 'admin', $3)`, [TEAM, LEAVER, OWNER])
     await db.exec(`insert into public.organization_members (organization_id, user_id, role) values ('${TEAM}', '${OTHER}', 'member')`)
     await db.exec(`update public.organization_members set role = 'viewer' where organization_id = '${TEAM}' and user_id = '${OTHER}'`)
-    expect(await active()).toHaveLength(8)
+    expect(await active()).toHaveLength(10)
   })
 
   it('the team owner leaving hands the team to the next owner; the last owner is refused and nothing moves', async () => {
@@ -188,6 +201,26 @@ describe('migration 20261212600000_team_removal_takes_access', () => {
     expect(await rows('select 1 from public.organization_members where organization_id = $1', [TEAM])).toEqual([])
   })
 
+  it('losing a per-app row while not on the team: the app and the SDK key go to the team owner, other keys they made end', async () => {
+    await db.exec(`update public.projects set owner_id = '${APP_ONLY}' where id = '${APP_BY_OWNER}'`)
+    await db.exec(`insert into public.mcp_oauth_refresh_tokens values ('t9', '${k(9)}', '${APP_ONLY}')`)
+    await db.exec(`delete from public.project_members where project_id = '${APP_BY_OWNER}' and user_id = '${APP_ONLY}'`)
+    expect(await one('select owner_id from public.projects where id = $1', [APP_BY_OWNER])).toEqual({ owner_id: OWNER })
+    expect(await active()).not.toContain(k(9))
+    expect(await active()).toContain(k(10))
+    expect(await keyOwner(k(10))).toBe(OWNER)
+    expect(await rows(`select token_hash from public.mcp_oauth_refresh_tokens where token_hash = 't9'`)).toEqual([])
+    expect(await rows(`select project_id, actor_type from public.audit_logs where action = 'app_member.access_removed'`)).toEqual([{ project_id: APP_BY_OWNER, actor_type: 'system' }])
+    // The leaver's keys on that app are none of this change's business.
+    expect(await active()).toContain(k(2))
+  })
+
+  it('losing a per-app row while still on the team takes nothing: the team role keeps their access', async () => {
+    await db.exec(`delete from public.project_members where project_id = '${APP_BY_OWNER}' and user_id = '${LEAVER}'`)
+    expect(await active()).toHaveLength(10)
+    expect(await rows(`select 1 from public.audit_logs where action = 'app_member.access_removed'`)).toEqual([])
+  })
+
   it('a key made from now on names its maker: an account key by itself, an app key from the mint path', async () => {
     await db.exec(`
       insert into public.project_api_keys (id, project_id, owner_user_id, scopes, is_org_scoped, label) values ('${k(20)}', null, '${OWNER}', '{mcp:read}', true, 'new account key');
@@ -201,14 +234,16 @@ describe('migration 20261212600000_team_removal_takes_access', () => {
   it('only the service role may run the entry points, and nobody may run the trigger function', async () => {
     const can = async (role: string, fn: string) =>
       (await one<{ ok: boolean }>(`select has_function_privilege('${role}', '${fn}', 'execute') as ok`)).ok
-    for (const fn of ['public.team_remove_member(uuid, uuid, uuid, uuid[])', 'public.team_set_member_role(uuid, uuid, text, uuid, uuid[])', 'public.team_access_plan(uuid, uuid, text)']) {
+    for (const fn of ['public.team_remove_member(uuid, uuid, uuid, uuid[])', 'public.team_set_member_role(uuid, uuid, text, uuid, uuid[])', 'public.team_access_plan(uuid, uuid, text, uuid)']) {
       expect([await can('anon', fn), await can('authenticated', fn), await can('service_role', fn)], fn).toEqual([false, false, true])
     }
+    expect([await can('authenticated', 'public.team_heir(uuid, uuid)'), await can('service_role', 'public.team_heir(uuid, uuid)')]).toEqual([false, false])
     expect(await can('authenticated', 'public.team_access_change()')).toBe(false)
+    expect(await can('authenticated', 'public.app_member_removed()')).toBe(false)
   })
 
   it('runs twice without harm', async () => {
     await db.exec(MIGRATION)
-    expect(await active()).toHaveLength(8)
+    expect(await active()).toHaveLength(10)
   })
 })

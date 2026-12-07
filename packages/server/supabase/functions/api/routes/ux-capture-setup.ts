@@ -568,7 +568,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     let keyPrefix: string | null = null
     if (missing.includes('secrets')) refuse('key', 'secrets', 403)
     else {
-      const mint = await mintProjectApiKey(db, { projectId, label: SCREENS_KEY_LABEL, scopes: SCREENS_KEY_SCOPES })
+      const mint = await mintProjectApiKey(db, { projectId, label: SCREENS_KEY_LABEL, scopes: SCREENS_KEY_SCOPES, createdBy: userId })
       if (!mint.ok) {
         steps.push({ step: 'key', ok: false, message: 'Mushi could not make the capture key. Try again in a minute.' })
       } else {

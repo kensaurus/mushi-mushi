@@ -551,6 +551,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
           scopes: keyScopes,
           is_active: true,
           expires_at: expiresAt,
+          created_by: userId,
         }
         : {
           id: keyId,

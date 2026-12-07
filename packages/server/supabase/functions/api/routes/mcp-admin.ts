@@ -853,6 +853,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       label: 'mcp-test-probe',
       scopes: ['mcp:read'],
       is_active: true,
+      created_by: userId,
     })
     if (insertErr) return dbError(c, insertErr)
 
