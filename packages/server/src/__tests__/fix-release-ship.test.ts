@@ -7,7 +7,7 @@
  *          own update), the double-count guard, the dry-run backfill and the
  *          merged-PR scan.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -148,7 +148,28 @@ function scripted(opts: { siblingMerged?: number; report?: Record<string, unknow
 }
 
 describe('promoteShippedFix', () => {
-  beforeEach(() => vi.clearAllMocks())
+  // The clock sits two hours after MATCH's release merged (2026-11-22T10:00Z): a ship seen in time.
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-22T12:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  // R11 (lead, 2026-12-07): fixes_succeeded is a Stripe meter (usage-aggregator). A fix found to have
+  // shipped more than 24 h after its PR merged (the post-deploy sweep, a late link) is recorded as
+  // shipped but never metered, so no customer is charged for an old fix after the fact.
+  it('a ship recorded more than 24 h after the merge is recorded but not metered', async () => {
+    vi.setSystemTime(new Date('2026-11-24T12:00:00Z'))
+    const { db, queries } = scripted()
+    expect((await promoteShippedFix(db as never, ATTEMPT, MATCH, REPO)).promoted).toBe(true)
+    expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ merged_via_pr_number: 1217 })
+    expect(findQueries(queries, 'usage_events', 'insert').filter((q) => (q.payload as { event_name?: string }).event_name === 'fixes_succeeded')).toHaveLength(0)
+    vi.setSystemTime(new Date('2026-11-23T09:59:00Z'))
+    const fresh = scripted()
+    await promoteShippedFix(fresh.db as never, ATTEMPT, MATCH, REPO)
+    expect(findQueries(fresh.queries, 'usage_events', 'insert').filter((q) => (q.payload as { event_name?: string }).event_name === 'fixes_succeeded').length).toBeGreaterThan(0)
+  })
 
   // R11: the close check now ships named folds, and one owner report it reaches is already Verified.
   it('never moves a Verified or Dismissed bug back to Fixed', async () => {

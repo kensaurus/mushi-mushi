@@ -176,6 +176,9 @@ export async function mergeGithubPullRequest(
  * report-deploy-live places deploy runs before or after `fix_attempts.merged_at`,
  * so the noticed-at time would misplace a run taken inside that lag.
  */
+/** A merge or ship recorded later than this after it happened writes no fixes_succeeded (a billing meter). */
+export const LATE_SHIP_UNMETERED_MS = 24 * 3600_000;
+
 export function resolveMergedAt(githubMergedAt: string | null | undefined, now: Date): string {
   const t = githubMergedAt ? Date.parse(githubMergedAt) : NaN;
   if (Number.isNaN(t) || t > now.getTime()) return now.toISOString();
@@ -500,16 +503,24 @@ export async function finalizeFixMerge(
       branch: attempt.branch,
     }).catch((e) => log.warn('Team fix notification failed', { event: 'fix_merged', err: String(e) }));
 
-    const { data: existing } = await db
-      .from('usage_events')
-      .select('id')
-      .eq('project_id', attempt.project_id)
-      .eq('event_name', 'fixes_succeeded')
-      .contains('metadata', { fix_attempt_id: attempt.id })
-      .limit(1)
-      .maybeSingle();
+    // fixes_succeeded is a Stripe meter (usage-aggregator). A merge or ship seen more than 24 h after it
+    // happened (a sweep catching up, a person's late link) is recorded but never metered: no customer is
+    // charged for an old fix after the fact (lead, R11 2026-12-07).
+    const lateMs = nowDate.getTime() - Date.parse(shippedAt);
+    const meter = !(Number.isFinite(lateMs) && lateMs > LATE_SHIP_UNMETERED_MS);
+    if (!meter) log.info('late merge or ship recorded without a usage event', { fixAttemptId: attempt.id, shippedAt, source: meta.source ?? null });
+    const { data: existing } = meter
+      ? await db
+          .from('usage_events')
+          .select('id')
+          .eq('project_id', attempt.project_id)
+          .eq('event_name', 'fixes_succeeded')
+          .contains('metadata', { fix_attempt_id: attempt.id })
+          .limit(1)
+          .maybeSingle()
+      : { data: null };
 
-    if (!existing) {
+    if (meter && !existing) {
       const { error: usageErr } = await db.from('usage_events').insert({
         project_id: attempt.project_id,
         event_name: 'fixes_succeeded',
