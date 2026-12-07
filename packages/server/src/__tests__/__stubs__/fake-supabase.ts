@@ -441,6 +441,15 @@ export class FakeDb {
     if (error) return { data: null, error }
     if (fn === 'mushi_accessible_project_ids') return this.accessibleProjectIdsFn(args)
     if (fn === 'project_access_role') return this.projectAccessRole(args)
+    // migration 20261212600000 (MB-106): the membership change itself. The keys, apps and audit
+    // rows its trigger moves are proved on Postgres in team-removal-takes-access.runtime.test.ts.
+    if (fn === 'team_set_member_role' || fn === 'team_remove_member') {
+      const rows = this.table('organization_members')
+      const i = rows.findIndex((m) => m.organization_id === args.p_org && m.user_id === args.p_user)
+      if (i >= 0 && fn === 'team_set_member_role') rows[i]!.role = args.p_role
+      if (i >= 0 && fn === 'team_remove_member') rows.splice(i, 1)
+      return { data: { [fn === 'team_set_member_role' ? 'changed' : 'removed']: i >= 0 }, error: null }
+    }
     if (fn === 'project_access_roles') {
       // migration 20261130120000: project_access_role per id, one row each.
       const rows = []

@@ -457,6 +457,37 @@ export async function callerCanAccessProject(
   return userCanAccessProject(db, userId, projectId);
 }
 
+/** How often a live stream asks again whether its caller may still watch (MB-106). */
+export const STREAM_ACCESS_RECHECK_MS = 60_000;
+
+/**
+ * For a live stream that has been open a while (MB-106, lead 2026-12-07): may this caller still
+ * watch this app? Always read afresh: no answer kept for API keys and none shared with the request
+ * that opened the stream. A stream opened with a key also ends when that key is revoked or expires.
+ * A failed read throws (ProjectAccessReadError); the stream ends and the client reconnects.
+ */
+export async function stillHasAccess(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  projectId: string,
+): Promise<boolean> {
+  if (boundKeyTargetsOtherProject(c.get('authMethod'), c.get('projectId'), projectId)) return false;
+  if (!keyAllowsProject(userId, projectId)) return false;
+  const keyId = c.get('authMethod') === 'apiKey' ? (c.get('apiKeyId') as string | undefined) : undefined;
+  if (c.get('authMethod') === 'apiKey') {
+    if (!keyId) return false;
+    const { data, error } = await db.from('project_api_keys').select('is_active, expires_at').eq('id', keyId).maybeSingle();
+    if (error) throw new ProjectAccessReadError('project_api_keys', error);
+    const row = data as { is_active?: boolean; expires_at?: string | null } | null;
+    if (!row?.is_active) return false;
+    if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) return false;
+  }
+  const answer = await readProjectAccess(db, userId, projectId);
+  if (!answer.allowed) projectAccessCache.delete(`${userId}:${projectId}`);
+  return answer.allowed;
+}
+
 /**
  * {@link callerCanAccessProject} for several projects at once, with the same
  * rules per project (bound key, account key limit, the 30 s allowed-answer

@@ -40,7 +40,7 @@ import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
-import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject } from '../shared.ts';
+import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
 import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { signalDispatchBlock } from '../../_shared/report-signal.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
@@ -904,6 +904,16 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       });
 
       while (elapsed < MAX_DURATION_MS && !stream.aborted) {
+        // MB-106: someone removed from the team, or a revoked key, stops watching within a minute.
+        if (elapsed > 0 && elapsed % STREAM_ACCESS_RECHECK_MS < POLL_EVERY_MS) {
+          const still = await stillHasAccess(c, db, userId, job.project_id).catch(() => null);
+          if (still !== true) {
+            const code = still === null ? 'ACCESS_CHECK_FAILED' : 'ACCESS_ENDED';
+            await agui.failed({ code, message: still === null ? 'Reconnect to keep watching' : 'You no longer have access to this app', retryable: still === null });
+            await stream.write(toSseEvent({ code }, { event: 'error' }));
+            break;
+          }
+        }
         const { data: latest } = await db
           .from('fix_dispatch_jobs')
           .select('status, fix_attempt_id, pr_url, error, started_at, finished_at')

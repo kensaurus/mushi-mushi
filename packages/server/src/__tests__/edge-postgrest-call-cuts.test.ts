@@ -18,6 +18,8 @@
  *     user per 5 min per worker, and again after a failed one; the worker
  *     heartbeat's access check reads every app in one call.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
@@ -493,5 +495,66 @@ describe('resolveAndDereferencePlatformSettings field list', () => {
     expect(got.langfuse_secret_key_ref).toBeNull()
     expect(got.linear_api_key_ref).toBeNull()
     expect(db.rpcCalls).toEqual([{ fn: 'vault_get_secret', args: { secret_id: 's' } }])
+  })
+})
+
+describe('live streams ask again every 60 s, afresh (MB-106, lead 2026-12-07)', () => {
+  const K = '2000000c-0000-4000-8000-0000000000a1'
+  const ctx = (vars: Record<string, unknown> = {}) => ({ get: (k: string) => vars[k] })
+  const keyCtx = ctx({ authMethod: 'apiKey', apiKeyId: K })
+  function streamDb(user: string, opts: { keyActive?: boolean; keyExpires?: string | null; member?: boolean } = {}): FakeDb {
+    return makeFakeDb({
+      projects: [{ id: P, owner_id: 'someone-else', organization_id: ORG }],
+      organization_members: opts.member === false ? [] : [{ organization_id: ORG, user_id: user, role: 'member' }],
+      project_members: [],
+      project_api_keys: [{ id: K, is_active: opts.keyActive ?? true, expires_at: opts.keyExpires ?? null }],
+    })
+  }
+
+  it('re-checks once a minute', () => {
+    expect(shared.STREAM_ACCESS_RECHECK_MS).toBe(60_000)
+  })
+
+  it("ignores an API key's kept answer: someone removed stops watching at the next check", async () => {
+    const db = streamDb('u-stream-1')
+    expect(await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u-stream-1', P))).toEqual({ allowed: true, role: 'member' })
+    db.table('organization_members').splice(0)
+    // A plain read may still use the kept answer for 30 s; the stream's check does not.
+    expect((await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u-stream-1', P))).allowed).toBe(true)
+    expect(await accessScope.runAsKeyRequest(() => shared.stillHasAccess(keyCtx as never, db as never, 'u-stream-1', P))).toBe(false)
+    // And the refusal drops the kept answer for the rest of the worker.
+    expect((await accessScope.runAsKeyRequest(() => shared.userCanAccessProject(db as never, 'u-stream-1', P))).allowed).toBe(false)
+  })
+
+  it('ends a stream opened with a key that has since been revoked or has expired, though its owner still has access', async () => {
+    expect(await shared.stillHasAccess(keyCtx as never, streamDb('u-stream-2') as never, 'u-stream-2', P)).toBe(true)
+    expect(await shared.stillHasAccess(keyCtx as never, streamDb('u-stream-2', { keyActive: false }) as never, 'u-stream-2', P)).toBe(false)
+    expect(await shared.stillHasAccess(keyCtx as never, streamDb('u-stream-2', { keyExpires: '2000-01-01T00:00:00Z' }) as never, 'u-stream-2', P)).toBe(false)
+    expect(await shared.stillHasAccess(ctx({ authMethod: 'apiKey' }) as never, streamDb('u-stream-2') as never, 'u-stream-2', P)).toBe(false)
+  })
+
+  it("a console session's stream ends once the person is removed, and keeps going while they are not", async () => {
+    expect(await shared.stillHasAccess(ctx() as never, streamDb('u-stream-3') as never, 'u-stream-3', P)).toBe(true)
+    expect(await shared.stillHasAccess(ctx() as never, streamDb('u-stream-3', { member: false }) as never, 'u-stream-3', P)).toBe(false)
+  })
+
+  it('a failed read throws, so the stream ends and the client reconnects', async () => {
+    const db = makeFakeDb(
+      { projects: [{ id: P, owner_id: 'x', organization_id: ORG }], organization_members: [], project_members: [] },
+      { rpcError: (fn) => (fn === 'project_access_role' ? { code: '57014', message: 'timeout' } : null) },
+    )
+    await expect(shared.stillHasAccess(ctx() as never, db as never, 'u-stream-4', P)).rejects.toThrow()
+  })
+
+  it('every long-lived stream asks again inside its loop', () => {
+    const read = (f: string) => readFileSync(resolve(__dirname, '../../supabase/functions', f), 'utf8')
+    for (const f of ['api/routes/fix-dispatch.ts', 'api/routes/a2a-tasks.ts', 'api/routes/sdk-upgrade.ts']) {
+      const src = read(f)
+      const loop = src.indexOf('while (elapsed <')
+      expect(loop, f).toBeGreaterThan(0)
+      expect(src.indexOf('stillHasAccess(', loop), f).toBeGreaterThan(loop)
+      expect(src.indexOf('stillHasAccess(', loop) - loop, f).toBeLessThan(400)
+    }
+    expect(read('mcp/index.ts')).toMatch(/beats % 4 === 0 && !\(await stillWatching\(\)\)/)
   })
 })
