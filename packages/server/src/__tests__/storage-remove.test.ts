@@ -28,7 +28,7 @@ describe('removeStoredFiles', () => {
   })
 })
 
-describe('every delete of a person\'s or an app\'s files purges the CDN', () => {
+describe('every delete of a person\'s or an app\'s files goes through removeStoredFiles', () => {
   const ROOT = resolve(__dirname, '../../supabase/functions')
   const files: Array<{ rel: string; text: string }> = []
   const walk = (dir: string) => {
