@@ -21,6 +21,7 @@ import { DOT_TONE } from '../../lib/chipTone'
 import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 import { ScreensGrid } from './ScreensGrid'
+import type { ScreenGroupId } from '../../lib/screensOverview'
 
 /** Where a verdict on a finding is saved (R5): the app, the check shown, the causes, what to do after. */
 interface MapVerdicts {
@@ -73,6 +74,7 @@ export function ScreensMap({
   verdicts = null,
   focusFinding = null,
   scoreAnyway,
+  groupAction,
 }: {
   screens: MapScreen[]
   focusKey: string | null
@@ -84,6 +86,8 @@ export function ScreensMap({
   focusFinding?: string | null
   /** "Score it anyway" for one screen that looks like the launch screen. */
   scoreAnyway?: (key: string) => ReactNode
+  /** The one action under a closed group's header (ScreensGrid). */
+  groupAction?: (id: ScreenGroupId) => ReactNode
 }) {
   const focused = screens.find((s) => s.key === focusKey) ?? null
   const [ratios, setRatios] = useState<Record<string, number>>({})
@@ -109,6 +113,7 @@ export function ScreensMap({
             />
           )}
           caption={(s) => (!s.row && s.budgetLeft ? 'Not scored' : tileStatus(s, labelOf(screens, s.row?.sameAs), s.row ? screenProblems(s.row) : { serious: 0, other: 0 }))}
+          groupAction={groupAction}
         />
       </div>
       {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} verdicts={verdicts} focusFinding={focusFinding} scoreAnyway={scoreAnyway} /> : null}

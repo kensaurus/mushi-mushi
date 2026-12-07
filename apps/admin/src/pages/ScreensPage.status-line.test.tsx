@@ -145,3 +145,55 @@ describe('a filter that hides the open screen', () => {
     expect(byTest('screen-review')).toBeNull()
   })
 })
+
+// Lead 2026-12-07 (R4 review, removed behaviours 1, 2 and 5): the status line keeps one action, and
+// scoring the rest stays one click away under the group it is about, with why those screens have no score.
+describe('scoring stays one click away under its group', () => {
+  const crowded = () =>
+    scorecard({
+      unscored: [
+        { key: '/un', label: 'Unscored page', status: 'blocked', note: null, budgetLeft: true },
+        { key: '/home2', label: 'Home two', status: 'blocked', note: null, looksLikeHome: true },
+        { key: '/cam', label: 'Camera', status: 'blocked', note: null, notReached: true, deepLink: 'app://camera' },
+      ],
+    })
+
+  it('puts Score the rest, with its budget line, under Not scored when an out-of-date check leads', () => {
+    state.data = crowded()
+    mount()
+    expect(byTest('screens-stale')).toBeTruthy()
+    const extra = byTest('screens-group-extra-unscored')!
+    expect(extra).toBeTruthy()
+    const rest = extra.querySelector('[data-testid="screens-group-score-the-rest"]')!
+    expect(rest.querySelector('[data-testid="screens-score-the-rest"]')).toBeTruthy()
+    expect(rest.textContent).toMatch(/budget/i)
+    // The group stays closed: the action is under its header, not inside it.
+    expect((byTest('screens-group-section-unscored') as HTMLDetailsElement).open).toBe(false)
+    // Still one filled button in the status line, and none added under the group.
+    expect(rest.querySelector('[data-button-strength="main"], .bg-brand')).toBeNull()
+  })
+
+  it('puts Score them anyway under Looks like the launch screen', () => {
+    state.data = crowded()
+    mount()
+    expect(byTest('screens-group-extra-launch')!.querySelector('[data-testid="screens-group-score-anyway"] button')).toBeTruthy()
+  })
+
+  it('says why launch-lookalikes and unreached screens have no score', () => {
+    state.data = crowded()
+    mount()
+    expect(byTest('screens-group-extra-launch')!.textContent).toContain('No words to compare them with the launch screen')
+    expect(byTest('screens-group-extra-unreached')!.textContent).toContain('tried each link and landed on another screen')
+  })
+
+  it('does not repeat Score the rest when the status line already leads with it', () => {
+    state.data = scorecard({
+      run: run(new Date(Date.now() - DAY).toISOString()),
+      fixesSince: { count: 0, latestAt: null },
+      unscored: [{ key: '/un', label: 'Unscored page', status: 'blocked', note: null, budgetLeft: true }],
+    })
+    mount()
+    expect(byTest('screens-budget-left')).toBeTruthy()
+    expect(byTest('screens-group-score-the-rest')).toBeNull()
+  })
+})

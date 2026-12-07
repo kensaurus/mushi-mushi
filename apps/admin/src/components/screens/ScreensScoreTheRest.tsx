@@ -74,11 +74,12 @@ export function ScreensScoreAnyway({
   line = false,
   primary = false,
   notes = null,
+  testId = 'screens-score-anyway',
   ...props
-}: ScoreScreensProps & { keys: readonly string[]; line?: boolean; primary?: boolean; notes?: ReactNode }) {
+}: ScoreScreensProps & { keys: readonly string[]; line?: boolean; primary?: boolean; notes?: ReactNode; testId?: string }) {
   const { run, busy, error, working } = useScoreScreens(props, keys)
   return (
-    <div className={line ? 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3' : 'flex flex-col items-start gap-1'} role="status" data-testid="screens-score-anyway">
+    <div className={line ? 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3' : 'flex flex-col items-start gap-1'} role="status" data-testid={testId}>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         {line || working ? <span className="font-medium">{working ?? looksLikeHomeLine(keys.length)}</span> : null}
         <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy}>
@@ -100,11 +101,23 @@ export function ScreensScoreTheRest({
   covered,
   primary = true,
   notes = null,
+  inGroup = false,
   ...props
-}: ScoreScreensProps & { left: number; covered: number; primary?: boolean; notes?: ReactNode }) {
+}: ScoreScreensProps & {
+  left: number
+  covered: number
+  primary?: boolean
+  notes?: ReactNode
+  /** Under the "Not scored" group's header, when the status line leads with another notice: no warning bar. */
+  inGroup?: boolean
+}) {
   const { run, busy, error, working } = useScoreScreens(props)
   return (
-    <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-budget-left">
+    <div
+      className={inGroup ? 'flex flex-col items-start gap-1' : 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3'}
+      role="status"
+      data-testid={inGroup ? 'screens-group-score-the-rest' : 'screens-budget-left'}
+    >
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{working ?? budgetLeftLine(left, covered)}</span>
         <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">

@@ -11,7 +11,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ScoreBadge, SegmentedControl, SelectField } from '../ui'
 import { IconChevronRight } from '../icons'
 import { DOT_TONE } from '../../lib/chipTone'
-import { groupHolds, overviewGroups, type OverviewScreen, type ScreenGroup, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
+import { groupHolds, groupNote, overviewGroups, type OverviewScreen, type ScreenGroup, type ScreenGroupId, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
 
 const SORTS: Array<{ id: ScreenSort; label: string }> = [
   { id: 'worst', label: 'Worst first' },
@@ -27,6 +27,7 @@ export function ScreensGrid<T extends OverviewScreen>({
   onFocus,
   renderTile,
   caption,
+  groupAction,
 }: {
   screens: T[]
   focusKey: string | null
@@ -35,6 +36,8 @@ export function ScreensGrid<T extends OverviewScreen>({
   onFocus: (key: string | null) => void
   renderTile: (screen: T) => ReactNode
   caption: (screen: T) => string
+  /** The one action under a closed group's header: Score the rest (Not scored), Score them anyway (launch). */
+  groupAction?: (id: ScreenGroupId) => ReactNode
 }) {
   const [sort, setSort] = useState<ScreenSort>('worst')
   const [layout, setLayout] = useState<ScreenLayout>('tiles')
@@ -105,6 +108,7 @@ export function ScreensGrid<T extends OverviewScreen>({
           onFocus={onFocus}
           renderTile={renderTile}
           caption={caption}
+          action={groupAction?.(g.id) ?? null}
         />
       ))}
     </div>
@@ -121,6 +125,7 @@ function GroupSection<T extends OverviewScreen>({
   onFocus,
   renderTile,
   caption,
+  action,
 }: {
   group: ScreenGroup<T>
   open: boolean
@@ -131,6 +136,7 @@ function GroupSection<T extends OverviewScreen>({
   onFocus: (key: string | null) => void
   renderTile: (screen: T) => ReactNode
   caption: (screen: T) => string
+  action: ReactNode
 }) {
   const heading = (
     <span className="text-base font-semibold text-fg">
@@ -189,20 +195,33 @@ function GroupSection<T extends OverviewScreen>({
       </section>
     )
   }
+  // Why the group has no score, and its one action, sit under the header whether it is open or closed.
+  const note = groupNote(g.id)
+  const extra =
+    note || action ? (
+      <div className="mt-1 flex flex-col items-start gap-1.5" data-testid={`screens-group-extra-${g.id}`}>
+        {note ? <p className="max-w-reading text-xs text-fg-muted">{note}</p> : null}
+        {action}
+      </div>
+    ) : null
   return (
-    <details className="group text-sm" open={open} data-testid={`screens-group-section-${g.id}`}>
-      <summary
-        className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden"
-        onClick={(e) => {
-          e.preventDefault()
-          onChoose()
-        }}
-      >
-        {/* inline-flex drops the browser's triangle: without this a closed group reads as an empty heading. */}
-        <IconChevronRight size={14} className="shrink-0 text-fg-muted motion-safe:transition-transform group-open:rotate-90" />
-        {heading}
-      </summary>
-      <div className="mt-2">{body}</div>
-    </details>
+    <div>
+      <details className="group text-sm" open={open} data-testid={`screens-group-section-${g.id}`}>
+        <summary
+          className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden"
+          onClick={(e) => {
+            e.preventDefault()
+            onChoose()
+          }}
+        >
+          {/* inline-flex drops the browser's triangle: without this a closed group reads as an empty heading. */}
+          <IconChevronRight size={14} className="shrink-0 text-fg-muted motion-safe:transition-transform group-open:rotate-90" />
+          {heading}
+        </summary>
+        {open ? extra : null}
+        <div className="mt-2">{body}</div>
+      </details>
+      {open ? null : extra}
+    </div>
   )
 }

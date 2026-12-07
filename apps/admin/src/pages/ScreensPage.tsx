@@ -53,7 +53,7 @@ import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCa
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
-import { ScreensScoreAnyway } from '../components/screens/ScreensScoreTheRest'
+import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
 import { ScreensStatusLine, statusLead } from '../components/screens/ScreensStatusLine'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
@@ -577,6 +577,15 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             verdicts={{ ...verdicts, causes: data!.causes }}
             focusFinding={focusFinding}
             scoreAnyway={(key) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />}
+            // The status line has one action. When it leads with another notice, scoring the rest (or the
+            // launch-lookalikes) stays one click away under that group's header (lead 2026-12-07).
+            groupAction={(id) =>
+              id === 'unscored' && budgetLeft > 0 && noticeLead !== 'budget' ? (
+                <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} primary={false} inGroup />
+              ) : id === 'launch' && alike.length > 0 && noticeLead !== 'alike' ? (
+                <ScreensScoreAnyway {...scoreProps} keys={alike} testId="screens-group-score-anyway" />
+              ) : null
+            }
           />
         </>
       )}

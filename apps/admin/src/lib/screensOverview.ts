@@ -11,7 +11,7 @@ import { groupScreens, screenSection, sectionLabel } from './screens'
 
 export type ScreenSort = 'worst' | 'name' | 'area'
 export type ScreenLayout = 'tiles' | 'list'
-type ScreenGroupId = 'needsWork' | 'ok' | 'good' | 'same' | 'launch' | 'unreached' | 'unscored'
+export type ScreenGroupId = 'needsWork' | 'ok' | 'good' | 'same' | 'launch' | 'unreached' | 'unscored'
 type GroupTone = 'danger' | 'warn' | 'ok' | 'neutral'
 
 export interface OverviewScreen {
@@ -114,6 +114,13 @@ export function overviewGroups<T extends OverviewScreen>(screens: readonly T[], 
     const count = items.length
     return { id, label: LABEL[id], count, tone: groupTone(worst), collapsed: groupCollapsed(id), items }
   })
+}
+
+/** Why a group has no score, one muted line under its header (lead 2026-12-07: "why no score?"). */
+export function groupNote(id: ScreenGroupId): string | null {
+  if (id === 'unreached') return 'The capture tried each link and landed on another screen, so these have no score.'
+  if (id === 'launch') return 'No words to compare them with the launch screen, so they are not scored yet.'
+  return null
 }
 
 /** `?screen=` or `?finding=` names a screen in this group, so a closed group opens. */
