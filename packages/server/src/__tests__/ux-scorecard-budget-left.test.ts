@@ -81,9 +81,9 @@ class JsonRes extends Response {
 }
 
 class FakeApp {
-  routes: Array<{ method: string; path: string; handler: Handler }> = []
+  routes: Array<{ method: string; path: string; auth: unknown; handler: Handler }> = []
   private add(method: string) {
-    return (path: string, ...handlers: Handler[]) => this.routes.push({ method, path, handler: handlers[handlers.length - 1] })
+    return (path: string, ...handlers: Handler[]) => this.routes.push({ method, path, auth: handlers[0], handler: handlers[handlers.length - 1] })
   }
   get = this.add('GET')
   post = this.add('POST')
@@ -439,6 +439,18 @@ describe("Screens' read of a check whose budget ran out", () => {
     expect(parts.status).toBe(200)
     expect(db.table('ux_surfaces').find((r) => r.path === '/pair')).toMatchObject({ status: 'blocked', note: "Didn't reach this screen: cheezu://pair" })
     expect(db.table('ux_surfaces').find((r) => r.path === '/camera')).toMatchObject({ score: 8 })
+  })
+
+  it('hashing older pictures takes a console session: no API key or worker can call it', async () => {
+    const { jwtAuth } = await import('../../supabase/functions/_shared/auth.ts')
+    expect(app.routes.find((r) => r.path.endsWith('/ux-scorecard/:runId/pictures'))!.auth).toBe(jwtAuth)
+    // The score route stays open to the CLI and a worker.
+    expect(app.routes.find((r) => r.path.endsWith('/ux-scorecard/:runId/score'))!.auth).not.toBe(jwtAuth)
+  })
+
+  it('a viewer cannot start the hashing', async () => {
+    state.role = 'viewer'
+    expect((await app.call('POST', '/v1/admin/projects/:pid/ux-scorecard/:runId/pictures', { pid: P, runId: RUN }, {})).status).toBe(403)
   })
 
   it('Check again hashes past one batch, each screen from its own picture, and never over a newer upload', async () => {

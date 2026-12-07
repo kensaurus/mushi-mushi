@@ -790,8 +790,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   }
 
   // Older phone checks stored the screenshot and no picture hash. One press hashes a small batch.
-  // The Screens page calls this once per open. The GET only reads hashes already stored.
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/pictures', adminOrWorker(), async (c) => {
+  // The Screens page calls it until none is left; a console session only. The GET only reads hashes already stored.
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/pictures', opts.auth ?? jwtAuth, async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
