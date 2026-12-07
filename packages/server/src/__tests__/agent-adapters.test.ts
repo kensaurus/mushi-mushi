@@ -1368,11 +1368,15 @@ describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
       id: 'spare', provider_slug: 'cursor', project_id: null, organization_id: 'org-1', status: 'active', test_status: 'ok',
       cooldown_until: null, vault_secret_id: 'vault-spare', exhausted_until: null, label: 'Second account',
     }
+    // Left alone, Mushi would pick the first account.
+    const first = { ...spare, id: 'first', vault_secret_id: 'vault-first', label: 'First account' }
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_first', source: 'byok', hint: 'frst', keyId: 'first', label: 'First account' })
+    mocks.resolveLlmKeys.mockResolvedValue([{ key: 'crsr_first', source: 'byok', hint: 'frst', keyId: 'first', label: 'First account' }])
     const { db } = createFakeDb((q) => {
       if (q.op === 'rpc' && q.table === 'vault_get_secret') return { data: 'crsr_spare' }
       if (q.table === 'projects') return { data: { organization_id: 'org-1' } }
       if (q.table === 'organization_members') return { data: [] }
-      if (q.table === 'byok_keys' && q.op === 'select') return { data: eqValue(q, 'id') === 'spare' ? spare : [spare] }
+      if (q.table === 'byok_keys' && q.op === 'select') return { data: eqValue(q, 'id') === 'spare' ? spare : eqValue(q, 'id') === 'first' ? first : [first, spare] }
       return { data: null }
     })
     const seen: string[] = []
@@ -1382,11 +1386,14 @@ describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
       if (spent) return new Response(JSON.stringify({ error: { code: 'usage_limit_exceeded', message: 'On-demand usage is required.' } }), { status: 400 })
       return new Response(JSON.stringify({ agent: { id: 'bc-spare', url: 'https://cursor.com/agents/bc-spare' }, run: { id: 'run-spare', status: 'CREATING' } }), { status: 201 })
     }))
-    mocks.resolveLlmKey.mockClear()
-    const fix = () => getCloudAgentAdapter('cursor_cloud')!.dispatch({
+    const fix = (chosen: { chosenCursorKeyId?: string } = { chosenCursorKeyId: 'spare' }) => getCloudAgentAdapter('cursor_cloud')!.dispatch({
       db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
-      repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it', chosenCursorKeyId: 'spare',
+      repoUrl: 'https://github.com/o/r', baseRef: 'main', prompt: 'fix it', ...chosen,
     })
+    await fix({})
+    expect(seen.splice(0)).toEqual(['Bearer crsr_first'])
+    mocks.resolveLlmKey.mockClear()
+    mocks.resolveLlmKeys.mockClear()
     expect((await fix()).ref).toMatchObject({ key_id: 'spare', key_label: 'Second account', key_chosen: true })
     spent = true
     const err = await fix().then(() => null, (e: unknown) => e as Error)
@@ -1395,6 +1402,8 @@ describe('Cursor usage limit: detect it and swap keys (2026-10-24)', () => {
     expect(seen).toEqual(['Bearer crsr_spare', 'Bearer crsr_spare'])
     // The pool is never asked for another key.
     expect(mocks.resolveLlmKey).not.toHaveBeenCalled()
+    expect(mocks.resolveLlmKeys).not.toHaveBeenCalled()
+    mocks.resolveLlmKeys.mockResolvedValue([])
   })
 
   it('spend-down metadata names its key, and only a non-empty string pins the dispatch', () => {

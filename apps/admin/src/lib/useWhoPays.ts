@@ -93,7 +93,8 @@ export function useWhoPays(input: {
 
   const retry = useCallback(() => setTries((n) => n + 1), [])
   const base = { options: [], value: '', choose: setPicked, note: null, retry, ready: false, cursorKeyId: undefined }
-  if (agent === 'other') return { ...base, state: 'hidden', ready: true }
+  // No app: the server refuses the dispatch and says so, so the button must not be dead.
+  if (agent === 'other' || !projectId) return { ...base, state: 'hidden', ready: true }
   if (!path) return { ...base, state: 'hidden' }
   // An answer for another repo or agent is not an answer for this fix.
   const current = answer?.path === path ? answer : null

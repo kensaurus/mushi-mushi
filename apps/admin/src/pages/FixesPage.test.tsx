@@ -255,6 +255,13 @@ describe('FixesPage', () => {
     expect(JSON.parse((call?.[1] as RequestInit).body as string)).toMatchObject({ reportId: 'r1', agentOverride: 'cursor_cloud' })
   })
 
+  it('a fix row names the Cursor account that paid', async () => {
+    mocks.fixes = [fix({ payer_label: 'Second' })]
+    mocks.total = 1
+    await render('/fixes')
+    expect(document.querySelector('tr [data-testid="fix-row-payer"]')?.textContent).toMatch(/ · Second$/)
+  })
+
   // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
   it('Retry sends the Cursor account the person picks, and an agent that is not Cursor sends none', async () => {
     mocks.fixes = [fix({})]

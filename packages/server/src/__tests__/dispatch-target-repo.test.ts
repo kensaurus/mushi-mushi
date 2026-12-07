@@ -133,6 +133,25 @@ function setup(): { db: FakeDb; app: FakeApp } {
 
 const DISPATCH = '/v1/admin/fixes/dispatch'
 
+// #1417: fix-worker reads dispatch_metadata.cursor_key_id and the adapter bills that account.
+describe('POST /v1/admin/fixes/dispatch cursorKeyId (who pays)', () => {
+  const KEY = '4000000a-0000-4000-8000-000000000000'
+  it("stores a console session's choice on the job", async () => {
+    const { db, app } = setup()
+    expect((await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, cursorKeyId: KEY })).status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0].dispatch_metadata).toEqual({ trigger: 'manual', cursor_key_id: KEY })
+  })
+
+  it('refuses a project API key that names an account, and an id that is not one; nothing is queued', async () => {
+    const { db, app } = setup()
+    const byKey = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, cursorKeyId: KEY }, { authMethod: 'apiKey' })
+    expect([byKey.status, byKey.body.error?.code]).toEqual([403, 'CONSOLE_ONLY'])
+    const bad = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT, cursorKeyId: 'crsr_x' })
+    expect([bad.status, bad.body.error?.code]).toEqual([400, 'INVALID_CURSOR_KEY'])
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
+  })
+})
+
 describe('POST /v1/admin/fixes/dispatch targetRepoId', () => {
   it('stores a linked repo as dispatch_metadata.target_repo_id', async () => {
     const { db, app } = setup()

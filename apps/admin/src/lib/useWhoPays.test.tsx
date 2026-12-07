@@ -129,6 +129,8 @@ describe('useWhoPays', () => {
     apiFetch.mockClear()
     await show({ ...OPEN, agent: 'other' })
     expect([who.ready, host.textContent, apiFetch.mock.calls.length]).toEqual([true, '', 0])
+    await show({ ...OPEN, projectId: null })
+    expect([who.ready, host.textContent, apiFetch.mock.calls.length]).toEqual([true, '', 0])
   })
 
   it('numbers accounts with the same name', async () => {
