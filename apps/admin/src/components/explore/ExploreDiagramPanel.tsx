@@ -148,7 +148,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
         </p>
         {canDraw ? (
           <div className="flex gap-2">
-            <Btn kind="save" size="sm" variant="ghost" onClick={() => void draw(false)} loading={drawing}>
+            <Btn kind="run" size="sm" variant="ghost" onClick={() => void draw(false)} loading={drawing}>
               Update to latest commit
             </Btn>
             <Btn kind="run" size="sm" variant="ghost" onClick={() => void draw(true)} loading={drawing}>

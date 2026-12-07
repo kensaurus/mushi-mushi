@@ -191,7 +191,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
             </SelectField>
           </div>
         ) : null}
-        <Btn kind="bring" glyph="tray"
+        <Btn kind="run" glyph="tray"
           size="sm"
           // mushi-mushi-allowlist: field row is text-sm line-height + py-1.5 + 1px borders (2.125rem); no height token matches
           className="h-[2.125rem] shrink-0"

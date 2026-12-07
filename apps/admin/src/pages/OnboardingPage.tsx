@@ -886,7 +886,7 @@ export function OnboardingPage() {
               <p className="text-xs text-fg-muted">Send a test report:</p>
             </ContainedBlock>
             <div className="flex items-center gap-3 flex-wrap">
-              <Btn kind="send"
+              <Btn kind="run" glyph="plane"
                 onClick={submitTestReport}
                 loading={testStatus === 'running'}
                 disabled={testStatus === 'running'}
@@ -922,7 +922,7 @@ export function OnboardingPage() {
           <h3 className="text-sm font-semibold text-fg">Send another test report</h3>
           <ConnectionStatus />
           <div className="border-t border-edge-subtle pt-3 flex items-center gap-3 flex-wrap">
-            <Btn kind="send"
+            <Btn kind="run" glyph="plane"
               size="sm"
               onClick={submitTestReport}
               loading={testStatus === 'running'}

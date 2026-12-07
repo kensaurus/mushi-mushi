@@ -169,7 +169,7 @@ export function ReportsFileIssue({ projectId, projectName, onClose, onFiled }: P
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="send" type="button" size="sm" onClick={() => void send()} disabled={!canSend} data-testid="mushi-reports-file-issue-send">
+        <Btn kind="run" glyph="plane" type="button" size="sm" onClick={() => void send()} disabled={!canSend} data-testid="mushi-reports-file-issue-send">
           {busy ? 'Filing…' : 'File report'}
         </Btn>
         <span className="text-2xs text-fg-faint">Counts toward the app's diagnoses, like a report from the widget.</span>

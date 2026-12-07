@@ -248,7 +248,7 @@ function ReportFromAppStep({ onSendTest, testing, sawTest }: { onSendTest: () =>
         Open your app, press the report button, write one line and send it. It shows here within a minute, with a plain-English diagnosis.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <Btn kind="send" size="sm" variant={sawTest ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
+        <Btn kind="run" glyph="plane" size="sm" variant={sawTest ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
           {sawTest ? 'Send another test report' : 'Send a test report from here'}
         </Btn>
       </div>

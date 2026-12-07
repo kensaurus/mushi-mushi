@@ -1663,7 +1663,7 @@ function DisputesSection({ canEdit = false }: { canEdit?: boolean } = {}) {
                   {/* Icon is suppressed while loading — Btn renders its spinner
                       in the leading slot and would otherwise show both. */}
                   <Tooltip content="Approve dispute">
-                    <Btn kind="save" glyph="none"
+                    <Btn kind="send" glyph="none"
                       variant="ghost"
                       size="sm"
                       className="px-2"

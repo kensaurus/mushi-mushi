@@ -88,7 +88,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
           Check again
         </Btn>
         {canOverride && !overriding && (
-          <Btn kind="open" size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(true); setError(null) }} data-testid="mushi-check-override">
+          <Btn kind="send" size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(true); setError(null) }} data-testid="mushi-check-override">
             Override…
           </Btn>
         )}
@@ -150,7 +150,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
               placeholder="I looked at the screens myself"
             />
           </div>
-          <Btn kind="save"
+          <Btn kind="send"
             size="sm"
             loading={busy}
             disabled={busy || reason.trim().length < 3}

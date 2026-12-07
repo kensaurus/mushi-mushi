@@ -559,7 +559,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
               {intentOverride && intentOverride !== 'default' && (
                 <span className="shrink-0 text-2xs text-brand">intent: {intentOverride}</span>
               )}
-              <Btn kind="send"
+              <Btn kind="run" glyph="plane"
                 type="submit"
                 size="sm"
                 variant="primary"

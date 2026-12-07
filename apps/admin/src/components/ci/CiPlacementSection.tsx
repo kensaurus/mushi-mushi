@@ -344,7 +344,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                   {busy === 'preview' ? 'Previewing…' : 'Preview'}
                 </Btn>
                 {preview && !preview.blocked && preview.payload && data.canDecide && (
-                  <Btn kind="save" size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-placement-apply">
+                  <Btn kind="send" size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-placement-apply">
                     {busy === 'apply' ? 'Applying…' : 'Apply now'}
                   </Btn>
                 )}
@@ -474,7 +474,7 @@ function ProfileControl({ projectId, repo, data, onChanged }: { projectId: strin
             {busy === 'preview' ? 'Previewing…' : 'Preview'}
           </Btn>
           {preview && !preview.blocked && preview.payload && data.canDecide && (
-            <Btn kind="save" size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-profile-apply">
+            <Btn kind="send" size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-profile-apply">
               {busy === 'apply' ? 'Applying…' : 'Apply now'}
             </Btn>
           )}

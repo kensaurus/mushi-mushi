@@ -860,7 +860,7 @@ export function SdkHealthSummary({
 
       <div className="flex flex-wrap items-center gap-2 border-t border-edge-subtle/40 px-3 py-2.5">
         {playbook.cta && !hideTestCta && (
-          <Btn kind="send"
+          <Btn kind="run" glyph="plane"
             size="sm"
             variant="primary"
             loading={sending}

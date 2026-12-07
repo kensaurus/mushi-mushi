@@ -246,14 +246,14 @@ function PhaseRow({
             <Link to="/billing" className={`text-xs underline underline-offset-2 ${LINK_ACCENT}`}>
               Open Billing →
             </Link>
-            <Btn kind="send" size="sm" variant="ghost" onClick={onSend}>
+            <Btn kind="run" glyph="plane" size="sm" variant="ghost" onClick={onSend}>
               Try again
             </Btn>
           </>
         )}
         {state.phase === 'classifier_failed' && (
           <>
-            <Btn kind="send" size="sm" variant="primary" onClick={onSend}>
+            <Btn kind="run" glyph="plane" size="sm" variant="primary" onClick={onSend}>
               Send another test report
             </Btn>
             {reportId && (
@@ -264,7 +264,7 @@ function PhaseRow({
           </>
         )}
         {state.phase === 'offline' && (
-          <Btn kind="send" size="sm" variant="ghost" onClick={reportId ? onRetryConnection : onSend}>
+          <Btn kind="run" glyph="plane" size="sm" variant="ghost" onClick={reportId ? onRetryConnection : onSend}>
             Retry now
           </Btn>
         )}
@@ -284,7 +284,7 @@ function PhaseRow({
           </>
         )}
         {state.phase === 'send_failed' && (
-          <Btn kind="send" size="sm" variant="primary" onClick={onSend}>
+          <Btn kind="run" glyph="plane" size="sm" variant="primary" onClick={onSend}>
             Try again
           </Btn>
         )}
@@ -367,7 +367,7 @@ export function FirstDiagnosisScreen({
 
         {!diagnosed && (
           <div className="flex flex-wrap items-center gap-3">
-            <Btn kind="send"
+            <Btn kind="run" glyph="plane"
               size="md"
               variant="primary"
               onClick={() => void send()}
@@ -507,7 +507,7 @@ export function FirstDiagnosisInline({
           </p>
         </div>
         {!diagnosed && (
-          <Btn kind="send"
+          <Btn kind="run" glyph="plane"
             size="sm"
             variant="primary"
             onClick={() => void send()}

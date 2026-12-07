@@ -207,7 +207,7 @@ export function ConnectionGrid({
               Fix {first.label}
             </Btn>
           ) : broken.length === 0 && gap ? (
-            <Btn kind="save" glyph="link" size="sm" variant="primary" onClick={() => onConnect('slack')} data-testid="integrations-channel-gap-connect">
+            <Btn kind="send" glyph="link" size="sm" variant="primary" onClick={() => onConnect('slack')} data-testid="integrations-channel-gap-connect">
               Connect Slack
             </Btn>
           ) : null

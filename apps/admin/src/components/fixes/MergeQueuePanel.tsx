@@ -349,7 +349,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             onChange={(e) => setDecideWhy(e.target.value)}
             placeholder="Kept in the audit log"
           />
-          <Btn kind="save" size="sm" type="submit" disabled={saving || (decidePending && decideWhy.trim().length < 5)} data-testid="auto-decide-why-save">
+          <Btn kind={decidePending ? 'send' : 'save'} size="sm" type="submit" disabled={saving || (decidePending && decideWhy.trim().length < 5)} data-testid="auto-decide-why-save">
             {decidePending ? 'Turn on' : 'Pause'}
           </Btn>
           <Btn kind="quiet" size="sm" variant="ghost" type="button" onClick={() => setDecidePending(null)}>

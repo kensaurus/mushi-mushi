@@ -171,7 +171,7 @@ export function FixQualityPanel({ fixId }: Props) {
         <div className="flex flex-wrap items-center gap-1.5">
           {scoreFirst && scoreButton}
           {showApprove && (
-            <Btn kind="save" size="sm" variant={scoreFirst ? 'ghost' : undefined} onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
+            <Btn kind="send" glyph="check" size="sm" variant={scoreFirst ? 'ghost' : undefined} onClick={() => void approve()} loading={busy === 'approve'} disabled={busy !== null} data-testid="fix-quality-approve">
               Approve this commit
             </Btn>
           )}

@@ -65,7 +65,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
         subtitle="Stripe couldn't charge the card on file — update payment method or ingest may stop."
         action={
           onManage ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={onManage}>
+            <Btn kind="send" glyph="pay" size="sm" variant="ghost" onClick={onManage}>
               {actions.payment ?? 'Update payment'}
             </Btn>
           ) : null

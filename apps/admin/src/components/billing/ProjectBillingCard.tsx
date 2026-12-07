@@ -149,7 +149,7 @@ export function ProjectBillingCard({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {purchasable.length > 0 && !isComplimentary && (
-            <Btn kind="open" glyph="down"
+            <Btn kind={pickerOpen ? 'open' : 'send'} glyph={pickerOpen ? 'down' : 'pay'}
               onClick={onTogglePicker}
               disabled={actioning?.startsWith(`checkout:${project.project_id}`) ?? false}
             >
