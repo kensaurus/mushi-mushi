@@ -1,95 +1,30 @@
 /**
- * A deleted file's link can be served from the storage CDN for up to a minute
- * (adoption-research, live, 2026-12-07). removeStoredFiles deletes, then purges
- * the CDN; a failed purge is retried and never undoes the delete. Every delete
- * of a person's or an app's files goes through it.
+ * removeStoredFiles is the one way to delete a person's or an app's files from
+ * storage; the guard keeps other code from deleting them itself.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const env: Record<string, string> = { SUPABASE_URL: 'https://ref.supabase.co/', SUPABASE_SERVICE_ROLE_KEY: 'svc' }
-vi.stubGlobal('Deno', { env: { get: (k: string) => env[k], toObject: () => env } })
-const warn = vi.fn()
-vi.mock('../../supabase/functions/_shared/logger.ts', () => {
-  const l = { info: () => {}, warn: (...a: unknown[]) => warn(...a), error: () => {}, debug: () => {}, child: () => l }
-  return { log: l }
-})
-const { removeStoredFiles, purgeStorageCdn } = await import('../../supabase/functions/_shared/storage-remove.ts')
+import { describe, expect, it } from 'vitest'
+import { removeStoredFiles } from '../../supabase/functions/_shared/storage-remove.ts'
 
 function storage(error: { message: string } | null = null) {
   const removed: string[][] = []
   const db = { storage: { from: () => ({ remove: async (keys: string[]) => (removed.push(keys), error ? { data: null, error } : { data: keys.map((name) => ({ name })), error: null }) }) } }
   return { db: db as never, removed }
 }
-afterEach(() => { vi.unstubAllGlobals(); vi.stubGlobal('Deno', { env: { get: (k: string) => env[k], toObject: () => env } }); warn.mockReset() })
 
-describe('delete, then purge the CDN', () => {
-  it('purges each deleted file, and answers what remove() answered', async () => {
+describe('removeStoredFiles', () => {
+  it('deletes the files and answers what remove() answered', async () => {
     const { db, removed } = storage()
-    const purge = vi.fn(async () => {})
-    const r = await removeStoredFiles(db, 'screenshots', ['p/a.png', 'p/b.png'], purge)
+    expect(await removeStoredFiles(db, 'screenshots', ['p/a.png', 'p/b.png'])).toEqual({ data: [{ name: 'p/a.png' }, { name: 'p/b.png' }], error: null })
     expect(removed).toEqual([['p/a.png', 'p/b.png']])
-    expect(purge.mock.calls).toEqual([['screenshots', 'p/a.png'], ['screenshots', 'p/b.png']])
-    expect(r).toEqual({ data: [{ name: 'p/a.png' }, { name: 'p/b.png' }], error: null })
   })
 
-  it('a failed delete purges nothing and passes the error on', async () => {
-    const purge = vi.fn(async () => {})
-    expect(await removeStoredFiles(storage({ message: 'denied' }).db, 'screenshots', ['p/a.png'], purge)).toEqual({ data: null, error: { message: 'denied' } })
-    expect(purge).not.toHaveBeenCalled()
-  })
-
-  it('more than 20 files: one purge of the whole bucket', async () => {
-    const purge = vi.fn(async () => {})
-    await removeStoredFiles(storage().db, 'voice-intake', Array.from({ length: 21 }, (_, i) => `p/${i}.webm`), purge)
-    expect(purge.mock.calls).toEqual([['voice-intake', null]])
-  })
-})
-
-describe('the purge call', () => {
-  const answers = (...codes: number[]) => {
-    const fetch = vi.fn(async () => new Response(null, { status: codes.shift() ?? 200 }))
-    vi.stubGlobal('fetch', fetch)
-    return fetch
-  }
-
-  it('calls the CDN endpoint with the service key, the path encoded part by part', async () => {
-    const fetch = answers(200)
-    await purgeStorageCdn('screenshots', 'p/a b.png')
-    expect(fetch).toHaveBeenCalledTimes(1)
-    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('https://ref.supabase.co/storage/v1/cdn/screenshots/p/a%20b.png')
-    expect(init).toMatchObject({ method: 'DELETE', headers: { apikey: 'svc', Authorization: 'Bearer svc' } })
-  })
-
-  it('a 5xx or 429 is retried, up to 3 times, then logged; it never throws', async () => {
-    const ok = answers(500, 429, 200)
-    await purgeStorageCdn('screenshots', 'p/a.png')
-    expect(ok).toHaveBeenCalledTimes(3)
-    expect(warn).not.toHaveBeenCalled()
-    const bad = answers(503, 503, 503)
-    await expect(purgeStorageCdn('screenshots', 'p/a.png')).resolves.toBeUndefined()
-    expect(bad).toHaveBeenCalledTimes(3)
-    expect(warn).toHaveBeenCalledWith('storage_cdn_purge_failed', expect.objectContaining({ bucket: 'screenshots', attempts: 3 }))
-  }, 10_000)
-
-  it('a 4xx is not retried (no CDN here, or nothing cached), and a network error is', async () => {
-    expect(answers(404)).toHaveBeenCalledTimes(0)
-    const fetch = answers(404)
-    await purgeStorageCdn('screenshots', 'p/a.png')
-    expect(fetch).toHaveBeenCalledTimes(1)
-    const flaky = vi.fn().mockRejectedValueOnce(new TypeError('network')).mockResolvedValue(new Response(null, { status: 200 }))
-    vi.stubGlobal('fetch', flaky)
-    await purgeStorageCdn('screenshots', 'p/a.png')
-    expect(flaky).toHaveBeenCalledTimes(2)
-  })
-
-  it('without the server settings it does nothing', async () => {
-    const fetch = answers(200)
-    vi.stubGlobal('Deno', { env: { get: () => undefined } })
-    await purgeStorageCdn('screenshots', 'p/a.png')
-    expect(fetch).not.toHaveBeenCalled()
+  it('passes a failure on, and asks nothing for no files', async () => {
+    expect(await removeStoredFiles(storage({ message: 'denied' }).db, 'screenshots', ['p/a.png'])).toEqual({ data: null, error: { message: 'denied' } })
+    const { db, removed } = storage()
+    expect(await removeStoredFiles(db, 'screenshots', [])).toEqual({ data: [], error: null })
+    expect(removed).toEqual([])
   })
 })
 
