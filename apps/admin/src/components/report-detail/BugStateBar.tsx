@@ -144,7 +144,7 @@ function AgentAnswer({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="basis-full space-y-1">
-      <Btn size="sm" variant="link" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="bug-state-answer-toggle">
+      <Btn kind="quiet" size="sm" variant="link" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="bug-state-answer-toggle">
         {open ? 'Hide the answer' : "Read the agent's whole answer"}
       </Btn>
       {open ? (
