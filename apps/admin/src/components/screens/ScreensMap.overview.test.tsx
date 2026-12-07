@@ -7,6 +7,9 @@
  *          with the worst scores.
  */
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -81,5 +84,80 @@ describe('Screens overview order', () => {
     act(() => root.render(createElement(ScreensMap, { screens: left, focusKey: null, onFocus: () => {} })))
     expect(host.querySelector('[data-testid="screens-map"]')!.textContent).toContain('Alpha')
     expect(host.querySelector('[data-testid="screens-group-unscored"]')).toBeNull()
+  })
+
+  it('keeps a filtered group closed after the filter is cleared, unless the person opened it', () => {
+    act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
+    const chip = () => host.querySelector('[data-testid="screens-group-unscored"]') as HTMLButtonElement
+    const folder = () => [...host.querySelectorAll('details')].find((d) => d.textContent?.includes('Not scored')) as HTMLDetailsElement
+    expect(folder().open).toBe(false)
+    act(() => chip().click())
+    expect(chip().getAttribute('aria-pressed')).toBe('true')
+    expect(folder().open).toBe(true)
+    // Browsers fire `toggle` when the open attribute changes. jsdom does not, so the
+    // test fires it: that event is what records the chip's open as the person's choice.
+    act(() => folder().dispatchEvent(new Event('toggle', { bubbles: true })))
+    act(() => chip().click())
+    expect(chip().getAttribute('aria-pressed')).toBe('false')
+    // The chip opened the group. Clearing it puts the group back. The person never chose to leave it open.
+    expect(folder().open).toBe(false)
+    expect(host.querySelector('[data-testid="screens-map"]')!.textContent).toContain('Alpha')
+
+    act(() => folder().querySelector('summary')!.click())
+    expect(folder().open).toBe(true)
+    act(() => chip().click())
+    act(() => chip().click())
+    expect(folder().open).toBe(true)
+  })
+
+  it('draws a small tile for an open group that has no score while Tiles is chosen', () => {
+    const mixed: MapScreen[] = [
+      ...screens,
+      { key: '/miss', label: 'Missed', url: 'https://x/m.png', row: null, notReached: 'cheezu://miss' },
+      { key: '/home2', label: 'Home two', url: 'https://x/h.png', row: null, looksLikeHome: true },
+    ]
+    act(() => root.render(createElement(ScreensMap, { screens: mixed, focusKey: null, onFocus: () => {} })))
+    const folders = () => [...host.querySelectorAll('details')] as HTMLDetailsElement[]
+    expect(folders().every((d) => !d.open)).toBe(true)
+    for (const name of ['Unscored page', 'Copy', 'Missed', 'Home two']) {
+      const folder = folders().find((d) => d.textContent?.includes(name))!
+      act(() => folder.querySelector('summary')!.click())
+      const tile = [...folder.querySelectorAll('button')].find((b) => b.textContent?.includes(name))!
+      expect(tile.getAttribute('data-tile')).toBe('compact')
+      expect(tile.querySelector('[class*="aspect-"]')).toBeNull()
+      expect(tile.closest('ul')!.getAttribute('data-layout')).toBe('tiles')
+      expect(tile.closest('ul')!.className).not.toContain('flex-col')
+    }
+    const zeta = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Zeta'))!
+    expect(zeta.querySelector('[class*="aspect-"]')).toBeTruthy()
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'List')!.click())
+    const row = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Unscored page'))!
+    expect(row.getAttribute('data-tile')).toBeNull()
+    expect(row.closest('ul')!.getAttribute('data-layout')).toBe('list')
+  })
+
+  it('gives a list row a 44 px target on a touch screen', () => {
+    act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'List')!.click())
+    const row = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Zeta'))!
+    expect(row.className).toContain('pointer-coarse:min-h-11')
+  })
+
+  it('sorts with the console select, not a raw one', () => {
+    act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
+    const sort = host.querySelector('select[aria-label="Sort screens"]')
+    expect(sort?.closest('label')?.textContent).toContain('Sort')
+    expect(sort?.className).toContain('w-full')
+  })
+
+  it('says the capture tried the link and landed on another screen', () => {
+    Element.prototype.scrollIntoView = () => {}
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'ScreensMap.tsx'), 'utf8')
+    expect(src).toContain('The deep link the capture tried')
+    const missed: MapScreen = { key: '/cam', label: 'Camera', url: null, row: null, notReached: 'cheezu://camera' }
+    act(() => root.render(createElement(ScreensMap, { screens: [missed], focusKey: '/cam', onFocus: () => {} })))
+    expect(host.querySelector('[data-testid="screen-not-reached"]')!.textContent).toBe(
+      "Didn't reach this screen: the capture tried cheezu://camera and landed on another screen. It has no score and is not counted in the numbers above.",
+    )
   })
 })
