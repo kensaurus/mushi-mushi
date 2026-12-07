@@ -103,8 +103,7 @@ export async function initMushiSelf(options?: {
           mode: 'simple',
           locale: 'auto',
           trigger: 'auto',
-          // A modal covers the page. The watch below hides the button live;
-          // this also drops it on any render that happens while one is open.
+          // Set on <html> only while a modal is actually open (see the watch).
           hideOnSelector: CONSOLE_MODAL_SELECTOR,
           smartHide: false,
           zIndex: 99999,
