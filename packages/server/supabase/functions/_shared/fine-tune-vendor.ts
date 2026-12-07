@@ -29,7 +29,7 @@ import type { FineTuningJobRow, ExportSampleRow } from './fine-tune.ts'
 import { resolveLlmKey } from './byok.ts'
 import { LlmBudgetExceededError } from './llm-budget.ts'
 import { resolveVendor, type VendorName } from './fine-tune-base-model.ts'
-import { deleteTrainingFile } from './fine-tune-files.ts'
+import { deleteTrainingFile, trainingFileKeys } from './fine-tune-files.ts'
 
 export { resolveVendor } from './fine-tune-base-model.ts'
 
@@ -149,7 +149,7 @@ async function openaiFetch(key: string, path: string, init: RequestInit = {}): P
 
 /** deleteTrainingFile for a job the webhook ended; /poll does it inside the adapter. */
 export async function deleteEndedJobTrainingFile(db: SupabaseClient, job: FineTuningJobRow): Promise<void> {
-  if (resolveVendor(job.base_model) === 'openai') await deleteTrainingFile(db, job, await resolveOpenAIKey(db, job.project_id))
+  if (resolveVendor(job.base_model) === 'openai') await deleteTrainingFile(db, job, await trainingFileKeys(db, job.project_id))
 }
 
 const openaiAdapter: VendorAdapter = {
@@ -205,7 +205,8 @@ const openaiAdapter: VendorAdapter = {
     const body = await res.json() as { status: string; fine_tuned_model: string | null; error?: { message?: string } | null }
 
     if (body.status === 'succeeded' || body.status === 'failed' || body.status === 'cancelled') {
-      await deleteTrainingFile(db, job, apiKey)
+      // This key just read the job, so it is the account the file is on: its 404 means gone.
+      await deleteTrainingFile(db, job, [{ key: apiKey, ours: true }])
     }
     if (body.status === 'succeeded') {
       return { vendor: 'openai', status: 'succeeded', fineTunedModelId: body.fine_tuned_model, error: null, rawStatus: body.status }

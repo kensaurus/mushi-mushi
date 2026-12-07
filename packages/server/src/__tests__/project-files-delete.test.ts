@@ -22,6 +22,11 @@ let onRemove: (path: string) => void
 let db: FakeDb
 let vendorStatus = 'succeeded'
 let fileDeleteStatus = 200
+/** What OpenAI answers a file delete per key ('down': unreachable); fileDeleteStatus for the rest. */
+let byKey: Record<string, number | 'down'> = {}
+let ourKey: string | undefined
+let overBudget = false
+let keyReadFails = false
 let keySource = 'byok'
 
 const bucket = (name: string) => ({
@@ -50,7 +55,18 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/byok.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  resolveLlmKey: async () => ({ key: 'sk-test', source: keySource, hint: 'test' }),
+  resolveLlmKey: async () => {
+    if (overBudget) {
+      const { LlmBudgetExceededError } = await import('../../supabase/functions/_shared/llm-budget.ts')
+      throw Object.assign(Object.create(LlmBudgetExceededError.prototype), { message: 'over budget' })
+    }
+    // As byok.ts: our key only when the app has none.
+    return keySource === 'env' ? (ourKey ? { key: ourKey, source: 'env', hint: 'test' } : null) : { key: 'sk-app', source: 'byok', hint: 'test' }
+  },
+  resolveLlmKeys: async () => {
+    if (keyReadFails) throw new Error('database down')
+    return keySource === 'env' ? [] : [{ key: 'sk-app', source: 'byok', hint: 'test' }]
+  },
 }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
@@ -63,7 +79,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
 
 let app: Hono
 beforeAll(async () => {
-  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'OPENAI_WEBHOOK_SECRET' ? 'hook' : undefined) } }
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'OPENAI_WEBHOOK_SECRET' ? 'hook' : k === 'OPENAI_API_KEY' ? ourKey : undefined) } }
   const { registerProjectsCrudRoutes } = await import('../../supabase/functions/api/routes/projects-crud.ts')
   const { registerFineTuningRoutes } = await import('../../supabase/functions/api/routes/fine-tuning.ts')
   app = new Hono()
@@ -80,6 +96,10 @@ beforeEach(() => {
   vendorStatus = 'succeeded'
   fileDeleteStatus = 200
   keySource = 'byok'
+  byKey = {}
+  ourKey = undefined
+  overBudget = false
+  keyReadFails = false
   openai.length = 0
   files = new Map([
     ['screenshots', new Set([`${P}/a.png`, `${P}/replays/a.json`, `${P}/no-report-points-here.png`, `${OTHER}/keep.png`])],
@@ -100,7 +120,11 @@ beforeEach(() => {
   ;(db as unknown as { storage: unknown }).storage = { from: bucket }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     openai.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`)
-    if (init?.method === 'DELETE') return Response.json({}, { status: fileDeleteStatus })
+    if (init?.method === 'DELETE') {
+      const answer = byKey[new Headers(init.headers).get('authorization')!.replace('Bearer ', '')] ?? fileDeleteStatus
+      if (answer === 'down') throw new Error('unreachable')
+      return Response.json({}, { status: answer })
+    }
     return Response.json({ status: vendorStatus, fine_tuned_model: 'ft:m', deleted: true })
   })
 })
@@ -220,7 +244,54 @@ describe('OpenAI’s copy of the training file, when the project is deleted', ()
   it('behind our own refused key does block it: that copy is ours to delete', async () => {
     fileDeleteStatus = 401
     keySource = 'env'
+    ourKey = 'sk-ours'
     expect((await del()).status).toBe(503)
+    expect(projectThere()).toBe(true)
+  })
+
+  it.each(['env', 'byok'])('is deleted when the app is over its AI budget (%s key): a delete is not an AI call', async (source) => {
+    keySource = source
+    if (source === 'env') ourKey = 'sk-ours'
+    overBudget = true
+    const res = await del()
+    expect(res.status).toBe(200)
+    expect(openai).toContain('DELETE /v1/files/file-1')
+    expect(JSON.parse(res.text).data.training_files_left).toBeUndefined()
+  })
+
+  it.each([404, 401, 403])('that we uploaded before the app added its key is deleted with ours (the app’s key gets %i)', async (status) => {
+    ourKey = 'sk-ours'
+    byKey = { 'sk-app': status, 'sk-ours': 200 }
+    const res = await del()
+    expect(res.status).toBe(200)
+    expect(openai.filter((c) => c.startsWith('DELETE'))).toHaveLength(2)
+    expect(JSON.parse(res.text).data.training_files_left).toBeUndefined()
+  })
+
+  it('is gone when both keys say 404', async () => {
+    ourKey = 'sk-ours'
+    byKey = { 'sk-app': 404, 'sk-ours': 404 }
+    const res = await del()
+    expect(res.status).toBe(200)
+    expect(openai.filter((c) => c.startsWith('DELETE'))).toHaveLength(2)
+    expect(JSON.parse(res.text).data.training_files_left).toBeUndefined()
+  })
+
+  it.each<number | 'down'>(['down', 500, 401])('that our key cannot check (%s) keeps the app, and a retry finishes', async (answer) => {
+    ourKey = 'sk-ours'
+    byKey = { 'sk-app': 404, 'sk-ours': answer }
+    expect((await del()).status).toBe(503)
+    expect(projectThere()).toBe(true)
+    expect((db.table('fine_tuning_jobs')[0].metrics as Record<string, unknown>).vendor_file_deleted_at).toBeUndefined()
+    byKey['sk-ours'] = 200
+    expect((await del()).status).toBe(200)
+  })
+
+  it('whose app key cannot be read keeps the app', async () => {
+    ourKey = 'sk-ours'
+    keyReadFails = true
+    expect((await del()).status).toBe(503)
+    expect(openai).toEqual([])
     expect(projectThere()).toBe(true)
   })
 
@@ -284,6 +355,15 @@ describe('a fine-tune export file', () => {
     expect(exportThere()).toBe(false)
     expect(openai).toContain('DELETE /v1/files/file-1')
     expect(job()).toMatchObject({ status: 'trained' })
+  })
+
+  it('at OpenAI is not recorded as deleted by the webhook on the app’s 404 alone', async () => {
+    ourKey = 'sk-ours'
+    byKey = { 'sk-app': 404, 'sk-ours': 500 }
+    await call('POST', '/v1/webhooks/fine-tuning/openai', { type: 'fine_tuning.job.succeeded', data: { id: 'ft-1', fine_tuned_model: 'ft:m' } }, { 'x-openai-signature': 'hook' })
+    const metrics = db.table('fine_tuning_jobs')[0].metrics as Record<string, unknown>
+    expect(metrics.vendor_file_deleted_at).toBeUndefined()
+    expect(metrics.vendor_file_delete_error).toBe('HTTP 500')
   })
 
   it('is kept while the app is on legal hold: the job still ends, and the job cannot be deleted', async () => {
