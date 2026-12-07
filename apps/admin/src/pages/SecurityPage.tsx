@@ -50,6 +50,7 @@ import { useToast } from '../lib/toast'
 import { humanizeFixError } from '../lib/humanizeFixError'
 import { AiScanSection } from '../components/security/AiScanSection'
 import { AiProbesSection } from '../components/security/AiProbesSection'
+import { DriftObjectsTable, MigrationSql } from '../components/security/DriftMigration'
 import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
 import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import type { AiProbesResponse } from '../lib/aiProbesView'
@@ -57,7 +58,6 @@ import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
-  ADVICE_ONLY_SHORT,
   adviceOnly,
   canBulkPick,
   canDecide,
@@ -671,20 +671,14 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
       {/* G7 (2026-12-06): on a shared database scanned before Mushi could sort objects by app, the
           proposed migration listed other apps' objects as "keep" blocks; pasted or read by an agent,
           it would write their policies into this repo. It is not offered until a scan sorts them. */}
-      {f.migration && !driftReadOnly && (
-        <details className="mt-2 text-sm">
-          {/* Options only: said in the summary, not as a paragraph repeated on every such finding (2026-12-05). */}
-          <summary className="cursor-pointer text-fg-secondary">
-            Proposed migration
-            {f.state === 'open' && adviceOnly(f.migration) && <span data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</span>}
-          </summary>
-          <pre className="mt-1 overflow-x-auto rounded bg-surface-raised p-2 text-xs">{f.migration}</pre>
-        </details>
+      {/* A drift finding shows its objects first (below). Any other draft stays here, capped at 20 lines. */}
+      {f.migration && !driftReadOnly && objects.length === 0 && (
+        <div className="mt-2">
+          <MigrationSql sql={f.migration} summary="Proposed migration" advice={f.state === 'open' && adviceOnly(f.migration)} />
+        </div>
       )}
-      {/* The drift list (2026-12-05): what Fix it does in one plain sentence, then the objects
-          behind a disclosure, grouped by table, one tick box each, names that wrap on a phone. The
-          live walk found 100 raw schema.table.policy rows, each with a box and a Keep badge, and
-          the page scrolling sideways at 390. */}
+      {/* The objects come first (name, kind, table, Keep or Remove). The migration is behind
+          View SQL, at most 20 lines on the page; Copy has the full text. */}
       {objects.length > 0 && driftReadOnly && (
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
@@ -711,31 +705,21 @@ function FindingRow({ f, primary, busy, picked, onPick, onFix, onChooseFix, onRe
               : `${objectsWord(objects.length, true)} live but in none of your repo's SQL files.`}{' '}
             Fix it writes them into a migration as they are, so your repo matches. Tick any that should not exist to remove it instead.
           </p>
-          <Details className="mt-1" summary={`Review the ${objectsWord(objects.length)}${remove.size ? ` (${remove.size} to remove)` : ''}`}>
-            <fieldset data-testid="security-drift-objects">
-              <legend className="sr-only">Tick the ones to remove</legend>
-              <DriftList
-                objects={objects}
-                saved={saved}
-                tick={(target) => (
-                  <input
-                    type="checkbox"
-                    aria-label={`Remove ${target}`}
-                    checked={remove.has(target)}
-                    disabled={busy}
-                    onChange={(e) => setRemove((cur) => {
-                      const next = new Set(cur)
-                      if (e.target.checked) next.add(target)
-                      else next.delete(target)
-                      return next
-                    })}
-                    data-testid="security-drift-remove"
-                    className="h-3.5 w-3.5 shrink-0 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                  />
-                )}
-              />
-            </fieldset>
-          </Details>
+          <DriftObjectsTable
+            objects={objects}
+            saved={saved}
+            remove={remove}
+            busy={busy}
+            onToggle={(target, checked) => setRemove((cur) => {
+              const next = new Set(cur)
+              if (checked) next.add(target)
+              else next.delete(target)
+              return next
+            })}
+          />
+          {f.migration && (
+            <MigrationSql sql={f.migration} summary="View SQL" advice={adviceOnly(f.migration)} />
+          )}
         </div>
       )}
       {attributed && f.state === 'open' && (unclaimed.length > 0 || f.drift!.excludedCount > 0) && (

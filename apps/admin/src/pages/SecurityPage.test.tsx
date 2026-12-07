@@ -710,7 +710,7 @@ describe('made outside your migrations', () => {
     const boxes = [...host.querySelectorAll('[data-testid="security-drift-remove"]')] as HTMLInputElement[]
     expect(boxes).toHaveLength(2)
     expect(boxes.filter((b) => b.checked)).toEqual([])
-    expect(host.querySelector('[data-testid="security-drift-objects"]')!.textContent).not.toContain('Remove')
+    expect([...host.querySelectorAll('[data-testid="security-drift-choice"]')].map((el) => el.textContent)).toEqual(['Keep', 'Keep'])
   })
 
   it('a database other apps share: the list is read-only, with no tick boxes, no Fix it and one line saying why', async () => {
@@ -774,7 +774,7 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toContain('Mushi could not read the migrations of app-b')
   })
 
-  it('reads: one sentence on what Fix it does, the objects folded and grouped by table, nothing said twice (2026-12-05)', async () => {
+  it('reads: one sentence on what Fix it does, then each object by name, kind and table', async () => {
     const policies = [
       '-- object: public.notes.notes_owner_select | keep',
       'create policy notes_owner_select on public.notes for select using (true);',
@@ -786,16 +786,65 @@ describe('made outside your migrations', () => {
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
     expect(row.textContent).toContain("4 objects exist live but in none of your repo's SQL files. Fix it writes them into a migration as they are, so your repo matches.")
-    // No Keep/Remove badge beside each box: the box is the one control.
-    expect(row.querySelector('[data-testid="security-drift-objects"]')!.textContent).not.toMatch(/Keep|Remove/)
-    const folded = row.querySelector('[data-testid="security-drift-objects"]')!.closest('details') as HTMLDetailsElement
-    expect(folded.open).toBe(false)
-    expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects')
-    const labels = [...row.querySelectorAll('[data-testid="security-drift-objects"] p')].map((p) => p.textContent)
-    expect(labels).toEqual(['Database functions', 'Access rules on the notes table'])
+    const table = row.querySelector('[data-testid="security-drift-objects"] table')!
+    expect(table.closest('details')).toBeNull()
+    const cells = (tr: Element) => [...tr.querySelectorAll('td')].map((td) => (td.textContent ?? '').replace(/\s+/g, ' ').trim())
+    expect([...table.querySelectorAll('tbody tr')].map(cells)).toEqual([
+      ['grant_admin', 'Function', 'none', 'Keep'],
+      ['execute_sql', 'Function', 'none', 'Keep'],
+      ['notes_owner_select', 'Access rule', 'notes', 'Keep'],
+      ['Service role only', 'Access rule', 'notes', 'Keep'],
+    ])
     await tick(row, 'public.notes.Service role only')
-    expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects (1 to remove)')
-    // The page reads: the SQL names sit only inside the closed list.
+    expect(cells(table.querySelector('tbody tr:last-child')!).at(-1)).toBe('Remove')
+    // Full schema.table.name stays on the title and inside the closed SQL.
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+
+  it('shows the object table before any SQL, and keeps the migration behind a closed View SQL that copies the full text', async () => {
+    const sql = [
+      '-- object: public.notes.notes_owner_select | keep',
+      'create policy notes_owner_select on public.notes for select using (true);',
+      '',
+      '-- object: public.notes.notes_owner_update | keep',
+      'create policy notes_owner_update on public.notes for update using (true);',
+      '',
+      '-- object: public.grant_admin | keep',
+      'create or replace function public.grant_admin() returns void language sql as $$ select 1 $$;',
+      ...Array.from({ length: 80 }, (_, i) => `-- context line ${i + 1}`),
+    ].join('\n')
+    state.data = response({ findings: [{ ...driftFinding(), migration: sql }] })
+    render()
+    const row = host.querySelector('[data-testid="security-finding"]')!
+    const blocks = [...row.querySelectorAll('pre, code')]
+    for (const block of blocks) {
+      expect((block.textContent ?? '').split('\n').length).toBeLessThanOrEqual(20)
+    }
+    const table = row.querySelector('table')
+    expect(table).not.toBeNull()
+    for (const block of blocks) {
+      expect(table!.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect([...table!.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Name', 'Kind', 'Table', 'Keep / Remove'])
+    const cells = (tr: Element) => [...tr.querySelectorAll('td')].map((td) => (td.textContent ?? '').replace(/\s+/g, ' ').trim())
+    expect([...table!.querySelectorAll('tbody tr')].map(cells)).toEqual([
+      ['notes_owner_select', 'Access rule', 'notes', 'Keep'],
+      ['notes_owner_update', 'Access rule', 'notes', 'Keep'],
+      ['grant_admin', 'Function', 'none', 'Keep'],
+    ])
+    const view = row.querySelector('[data-testid="security-view-sql"]') as HTMLDetailsElement
+    expect(view.tagName).toBe('DETAILS')
+    expect(view.open).toBe(false)
+    expect(view.querySelector('summary')!.textContent).toContain('View SQL')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const copy = row.querySelector('[data-testid="security-migration-copy"]') as HTMLButtonElement
+    expect(copy.textContent).toBe('Copy')
+    await act(async () => { copy.click() })
+    expect(writeText).toHaveBeenCalledWith(sql)
+    expect(view.open).toBe(false)
+    await tick(row, 'public.grant_admin')
+    expect(cells(table!.querySelector('tbody tr:last-child')!).at(-1)).toBe('Remove')
     expect(comprehensionProblems(host)).toEqual([])
   })
 
