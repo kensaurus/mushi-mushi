@@ -18,7 +18,7 @@ import { Link } from 'react-router-dom'
 import { Btn, Callout, Card, CopyButton } from './ui'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StatusGlyph } from './signal/StatusGlyph'
-import { IconCheck, IconExternalLink, IconRefresh } from './icons'
+import { IconCheck, IconExternalLink } from './icons'
 import { usePageData } from '../lib/usePageData'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { detectWebBundler } from '../lib/sdkInstallDefaults'
@@ -174,7 +174,6 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
             }}
             loading={health.isValidating && !health.loading}
           >
-            <IconRefresh className="h-3.5 w-3.5" aria-hidden />
             Check again
           </Btn>
           {pending.length > 1 && (
@@ -309,7 +308,7 @@ function ProblemRow({
             {problem.link.label}
           </Btn>
         ) : (
-          <Btn kind="open" size="sm" variant="ghost" href={problem.link.href} className="shrink-0 gap-1 self-start" data-testid={`sdk-health-link-${problem.id}`}>
+          <Btn kind="open" glyph="none" size="sm" variant="ghost" href={problem.link.href} className="shrink-0 gap-1 self-start" data-testid={`sdk-health-link-${problem.id}`}>
             {problem.link.label}
             <IconExternalLink className="h-3 w-3" aria-hidden />
           </Btn>

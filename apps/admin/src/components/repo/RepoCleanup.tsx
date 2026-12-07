@@ -336,7 +336,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
                 {data.canDecide && (
                   <div className="flex flex-wrap gap-2">
                     {a.status === 'pending_approval' && (
-                      <Btn kind="save" size="sm" disabled={busy || data.migrationPending} onClick={() => post(`${base}/requests/${a.id}/approve`, { payloadSha256: a.payloadSha256 }, () => 'Approved for one hour. Run it when you are ready.')}>
+                      <Btn kind="save" variant="ghost" size="sm" disabled={busy || data.migrationPending} onClick={() => post(`${base}/requests/${a.id}/approve`, { payloadSha256: a.payloadSha256 }, () => 'Approved for one hour. Run it when you are ready.')}>
                         Approve this list
                       </Btn>
                     )}

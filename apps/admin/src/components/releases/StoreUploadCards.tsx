@@ -108,7 +108,7 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
                   </span>
                   <div className="flex gap-2">
                     {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="success" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
-                    {a.status === 'approved' && <Btn kind="send" size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
+                    {a.status === 'approved' && <Btn kind="send" variant="ghost" size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
                     {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy || !orgPath} title="Close this request" onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
                   </div>
                 </div>

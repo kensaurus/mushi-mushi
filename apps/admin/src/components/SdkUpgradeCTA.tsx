@@ -13,7 +13,7 @@ import { useState } from 'react'
 import { Btn, Tooltip } from './ui'
 import { JobStatusPill } from './ui/job-status-pill'
 import { CodeInline, CodePanel } from './CodePanel'
-import { IconCheck, IconCopy, IconTerminal, IconBolt, IconExternalLink } from './icons'
+import { IconTerminal, IconBolt, IconExternalLink } from './icons'
 import { resolveSdkDisplay } from '../lib/sdkVersionCompare'
 import { useSdkUpgrade } from '../lib/useSdkUpgrade'
 import {
@@ -48,7 +48,7 @@ function UpgradePrButton({
   if (state.status === 'completed' && state.prUrl) {
     return (
       <span className="inline-flex items-center gap-1">
-        <Btn kind="open" size="sm" variant="ghost" href={state.prUrl} className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}>
+        <Btn kind="open" glyph="none" size="sm" variant="ghost" href={state.prUrl} className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}>
           <IconExternalLink className="h-3.5 w-3.5" aria-hidden />
           <span className={compact ? 'text-xs' : undefined}>View PR</span>
         </Btn>
@@ -59,7 +59,6 @@ function UpgradePrButton({
           onClick={() => void refreshUpgradePr()}
           aria-label="Refresh existing upgrade PR"
         >
-          <IconBolt className="h-3.5 w-3.5" aria-hidden />
           <span className={compact ? 'text-xs' : undefined}>Refresh</span>
         </Btn>
       </span>
@@ -90,7 +89,7 @@ function UpgradePrButton({
     state.status === 'running'
 
   return (
-    <Btn kind="send" glyph="pay"
+    <Btn kind="send" glyph="plane"
       size="sm"
       variant={compact ? 'ghost' : 'primary'}
       className={compact ? 'h-8 gap-1.5' : 'gap-1.5'}
@@ -98,7 +97,6 @@ function UpgradePrButton({
       disabled={busy}
       aria-label="Create upgrade PR"
     >
-      <IconBolt className="h-3.5 w-3.5" aria-hidden />
       <span className={compact ? 'text-xs' : undefined}>
         {busy ? 'Creating PR…' : 'Create Upgrade PR'}
       </span>
@@ -231,7 +229,6 @@ export function SdkUpgradeCTA({
         {projectId && <UpgradePrButton projectId={projectId} compact />}
         <Tooltip content={detail} side="top">
           <Btn kind="bring" glyph="copy" size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => void copy()} aria-label="Copy mushi upgrade command">
-            {copied ? <IconCheck className="h-3.5 w-3.5" aria-hidden /> : <IconTerminal className="h-3.5 w-3.5" aria-hidden />}
             <span className="text-xs" aria-live="polite">
               {copied ? 'Copied' : projectId ? 'Copy cmd' : 'Upgrade'}
             </span>
@@ -258,12 +255,11 @@ export function SdkUpgradeCTA({
         {projectId && <UpgradePrButton projectId={projectId} compact={false} />}
         <Tooltip content={projectId ? 'Or run manually in your repo' : detail} side="top">
           <Btn kind="bring" glyph="copy" size="sm" variant="ghost" className="gap-1.5" onClick={() => void copy()}>
-            <IconCopy className="h-3.5 w-3.5" aria-hidden />
             {copied ? 'Copied' : 'Copy cmd'}
           </Btn>
         </Tooltip>
         {!projectId && (
-          <Btn kind="open" to="/connect" size="sm" variant="ghost" className="gap-1.5">
+          <Btn kind="open" glyph="none" to="/connect" size="sm" variant="ghost" className="gap-1.5">
               <IconBolt className="h-3.5 w-3.5" aria-hidden />
               Connect GitHub
             </Btn>

@@ -101,7 +101,7 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
                 {canManage && (
                   <span className="ml-auto flex gap-1">
                     {d.status !== 'verified' && (
-                      <Btn kind="run" size="sm" onClick={() => void check(d.domain)} loading={busy === d.domain} disabled={busy !== null}>
+                      <Btn kind="run" variant="ghost" size="sm" onClick={() => void check(d.domain)} loading={busy === d.domain} disabled={busy !== null}>
                         Check
                       </Btn>
                     )}

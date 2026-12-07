@@ -866,7 +866,7 @@ export function AuditPage() {
       >
         <AuditIntegrityBadge />
         <AuditExportButton />
-        <Btn kind="bring" glyph="download" variant="primary" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
+        <Btn kind="bring" glyph="download" variant="ghost" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
           Export CSV
         </Btn>
       </PageHeaderBar>

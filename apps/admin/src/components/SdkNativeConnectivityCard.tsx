@@ -422,7 +422,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               }
               side="top"
             >
-              <Btn kind="send"
+              <Btn kind={diag?.hasGithubToken ? 'send' : 'open'} glyph={diag?.hasGithubToken ? (syncDone ? 'refresh' : 'plane') : 'down'}
                 size="sm"
                 variant="primary"
                 loading={isSyncing}
@@ -437,14 +437,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                   setConfirmSync(true)
                 }}
               >
-                {syncDone ? (
-                  <>
-                    <IconRefresh className="h-3.5 w-3.5" aria-hidden />
-                    {meta.cta}
-                  </>
-                ) : (
-                  meta.cta
-                )}
+                {meta.cta}
               </Btn>
             </Tooltip>
           )}

@@ -247,9 +247,8 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                     {[signalOrigin(row), row.project_name, leaves].filter(Boolean).join(' · ')}
                   </p>
                 </div>
-                <Btn kind="save"
+                <Btn kind="triage" variant="ghost"
                   size="sm"
-                  intent="triage"
                   loading={busyId === row.id}
                   disabled={busyId != null}
                   onClick={() => void promote(row.id)}
@@ -259,9 +258,8 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                 >
                   Promote to bug
                 </Btn>
-                <Btn kind="quiet"
+                <Btn kind="quiet" variant="ghost"
                   size="sm"
-                  intent="neutral"
                   loading={dismissingId === row.id}
                   disabled={dismissingId != null}
                   onClick={() => void dismiss(members)}

@@ -146,7 +146,7 @@ export function BillingPredictabilityControls({
           <InlineProof className="border-0 bg-transparent px-0 py-0 text-fg-muted">
             50%, 80%, and 100% alerts on the team's diagnoses. Blank = team owner.
           </InlineProof>
-          <Btn kind="save" size="sm" onClick={saveEmail} loading={savingEmail} disabled={disabled}>
+          <Btn kind="save" variant="ghost" size="sm" onClick={saveEmail} loading={savingEmail} disabled={disabled}>
             Save alert email
           </Btn>
         </div>

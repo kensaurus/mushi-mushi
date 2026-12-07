@@ -273,7 +273,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <input className={INPUT} value={wf} onChange={(e) => setWf(e.target.value)} placeholder=".github/workflows/deploy.yml" />
           </label>
           <div className="flex gap-1.5">
-            <Btn kind="save" size="sm" onClick={() => void submit()} loading={saving} data-testid="quality-gate-save">
+            <Btn kind="save" variant="ghost" size="sm" onClick={() => void submit()} loading={saving} data-testid="quality-gate-save">
               Save
             </Btn>
             <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setOpen(false)}>
@@ -348,7 +348,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
                 ))}
               </select>
               <input className={REASON} value={grantReason} onChange={(e) => setGrantReason(e.target.value)} placeholder="Why (kept in the audit log)" aria-label="Why automatic captures may sign in" />
-              <Btn kind="save" size="sm" loading={saving} disabled={saving || grantReason.trim().length < 3} onClick={() => void saveScreens({ signInGrant: { days: grantDays, reason: grantReason.trim() } }, `On: automatic captures sign in with test accounts for ${grantDays} days.`)} data-testid="screens-signin-grant-save">
+              <Btn kind="save" variant="ghost" size="sm" loading={saving} disabled={saving || grantReason.trim().length < 3} onClick={() => void saveScreens({ signInGrant: { days: grantDays, reason: grantReason.trim() } }, `On: automatic captures sign in with test accounts for ${grantDays} days.`)} data-testid="screens-signin-grant-save">
                 Turn on
               </Btn>
               <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setGrantOpen(false)}>

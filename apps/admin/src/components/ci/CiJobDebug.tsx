@@ -279,11 +279,11 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
         )}
         {d.actions.cancel &&
           (a.cancel.state === 'confirm' ? (
-            <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => void act('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel-confirm">
+            <Btn kind="destructive" glyph="stop" size="sm" variant={a.repair.state === 'confirm' ? 'link' : 'danger'} onClick={() => void act('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel-confirm">
               Confirm: cancel the whole run
             </Btn>
           ) : (
-            <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => dispatch({ type: 'actionConfirm', action: 'cancel' })} loading={a.cancel.state === 'busy'} disabled={busyOrDone('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel">
+            <Btn kind="destructive" glyph="stop" size="sm" variant={a.repair.state === 'confirm' ? 'link' : 'ghost'} onClick={() => dispatch({ type: 'actionConfirm', action: 'cancel' })} loading={a.cancel.state === 'busy'} disabled={busyOrDone('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel">
               {a.cancel.state === 'done' ? '✓ Cancelling' : 'Cancel run'}
             </Btn>
           ))}

@@ -94,7 +94,7 @@ export function ModernizationFindings({
             <div className="flex shrink-0 gap-2">
               <Btn kind="fix"
                 size="sm"
-                variant="primary"
+                variant="ghost"
                 onClick={() => onDispatch(f.id)}
                 disabled={dispatchingId === f.id}
                 loading={dispatchingId === f.id}

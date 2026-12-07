@@ -80,7 +80,7 @@ export function ConfirmDialog({
           <Btn
             data-primary
             kind={confirmKind ?? (tone === 'danger' ? 'destructive' : undefined)}
-            variant={tone === 'danger' ? 'destructive' : 'primary'}
+            variant={tone === 'danger' || confirmKind === 'destructive' ? 'destructive' : 'primary'}
             onClick={() => void onConfirm()}
             loading={loading}
             disabled={confirmDisabled}
@@ -173,7 +173,7 @@ export function PromptDialog({
           <Btn kind="quiet" type="button" variant="ghost" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Btn>
-          <Btn kind={confirmKind} type="submit" data-primary loading={loading}>
+          <Btn kind={confirmKind} variant={confirmKind === 'destructive' ? 'destructive' : 'primary'} type="submit" data-primary loading={loading}>
             {confirmLabel}
           </Btn>
         </div>

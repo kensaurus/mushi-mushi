@@ -116,7 +116,7 @@ export function GithubConnectionCard({
         ) : hasGithub ? (
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status="passed" label="Connected" />
-            <Btn kind="open" to="/repo" size="sm" variant="ghost" className="gap-1.5">
+            <Btn kind="open" glyph="none" to="/repo" size="sm" variant="ghost" className="gap-1.5">
               {linked.length > 1 ? 'Manage repos' : 'Add a repo'}
               <IconArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Btn>
@@ -125,7 +125,7 @@ export function GithubConnectionCard({
             </Btn>
           </div>
         ) : (
-          <Btn kind="open" to={githubCheck?.fixHref ?? '/integrations/config'} size="sm" variant="ghost" className="gap-1.5 shrink-0">
+          <Btn kind="open" glyph="none" to={githubCheck?.fixHref ?? '/integrations/config'} size="sm" variant="ghost" className="gap-1.5 shrink-0">
               <IconIntegrations className="h-3.5 w-3.5" aria-hidden />
               Set up in Integrations
               <IconArrowRight className="h-3.5 w-3.5" aria-hidden />

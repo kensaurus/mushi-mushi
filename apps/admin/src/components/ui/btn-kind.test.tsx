@@ -38,13 +38,20 @@ describe('Btn kind', () => {
     expect(link.querySelector('svg')).toBeNull()
   })
 
-  it('gives every kind that does something a cell, and only those', () => {
+  it('gives every kind that does something a cell, and only those; a Refresh is words and a bare icon', () => {
     for (const kind of Object.keys(BUTTON_KINDS) as ButtonKind[]) {
       const b = show(<Btn kind={kind} variant="ghost">Go</Btn>).querySelector('button')!
       expect(b.textContent).toBe('Go')
       expect(b.dataset.buttonKind).toBe(kind)
-      expect(!!cell(b), kind).toBe(BUTTON_KINDS[kind].cell)
+      expect(!!cell(b), kind).toBe(BUTTON_KINDS[kind].cell && kind !== 'bring')
+      expect(b.dataset.buttonStrength).toBe(kind === 'bring' ? 'third' : 'second')
     }
+  })
+
+  it('a filled Delete exists only as a dialog confirm, so it never sits beside a filled Fix', () => {
+    const strength = (variant: 'primary' | 'ghost' | 'destructive') => show(<Btn kind="destructive" variant={variant}>Delete</Btn>).querySelector('button')!.dataset.buttonStrength
+    expect([strength('primary'), strength('ghost'), strength('destructive')]).toEqual(['second', 'second', 'main'])
+    expect(show(<Btn kind="bring">Import CSV</Btn>).querySelector('button')!.dataset.buttonStrength).toBe('main')
   })
 
   it('a filled Open is an outline, not a fill', () => {

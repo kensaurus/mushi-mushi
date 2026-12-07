@@ -657,7 +657,7 @@ export function LoginPage() {
               </HelpBanner>
             )}
 
-            <Btn kind="save" glyph="key" type="submit" disabled={loading} className="w-full justify-center">
+            <Btn kind="save" glyph="key" variant={githubLeads ? 'ghost' : 'primary'} type="submit" disabled={loading} className="w-full justify-center">
               {loading
                 ? 'Please wait...'
                 : mode === 'forgot'

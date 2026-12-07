@@ -360,7 +360,7 @@ export function PlanComparisonTable({
                 )
               })()}
               {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
-                <Btn kind="send" glyph="pay"
+                <Btn kind="send" variant="ghost" glyph="pay"
                   size="sm"
                   className="mt-2 w-full"
                   onClick={() => onSelectPlan(p.id)}

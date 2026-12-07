@@ -44,16 +44,20 @@ changes a customer's code, one can cost money and two change nothing.
    block is inset, so the button keeps its outline on a white page. A words-only button has a round seal:
    a square one with a check looked like a ticked checkbox. `open` and `quiet` have no cell and no fill at any strength: the main link
    of a section is a 2 px outline. So acting and opening differ with no colour at all.
+   `bring` is the quiet exception: a Refresh or a Copy is words and a bare icon, with no tint, unless it is
+   its area's main action. Tinted, it was among the brightest things on a page (lead review, 2026-12-07).
 3. **A dashed edge means it removes something.** Fix and Delete are both red; the edge and the icon
-   tell them apart.
+   tell them apart. Destructive is filled only as a dialog's confirm (`strengthOf`), so a filled Delete
+   never sits beside a filled Fix.
 4. **The kind follows the handler, not the label.** "Fix webhooks" that switches a tab is `open`.
    "Not a code bug" tells the reporter, so it is `send`.
    A button that opens the confirm or the form for its own action takes that action's kind.
 5. **Cancel is not red.** It was a red tint; red means a failure, its fix, or a removal.
 6. **New hues come from what status leaves free.** Severity, run status, info and selection keep
    theirs. Plum, teal and cyan are at least 0.12 (OKLab) from all of them, and are for buttons only.
-7. **Motion:** the icon plays once, 200 ms, transform and opacity, off under reduced motion.
-8. **Touch:** a button with a kind is at least 44 px on a phone.
+7. **One filled button per area.** A list is one area: its rows' actions are tinted.
+8. **Motion:** the icon plays once, 200 ms, transform and opacity, off under reduced motion.
+9. **Touch:** a button with a kind is at least 44 px on a phone.
 
 ## Consequences
 

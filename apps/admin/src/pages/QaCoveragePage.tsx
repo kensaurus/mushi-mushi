@@ -60,7 +60,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Drawer } from '../components/Drawer'
 import { CreateStoryModal } from '../components/qa-coverage/CreateStoryModal'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-import { IconPlay, IconExternalLink, IconClock, IconChevronDown, IconChevronUp, IconQaCoverage } from '../components/icons'
+import { IconExternalLink, IconClock, IconChevronDown, IconChevronUp, IconQaCoverage } from '../components/icons'
 import {
   EMPTY_QA_COVERAGE_STATS,
   type QaCoverageStats,
@@ -223,7 +223,6 @@ export function StoryCard({
               aria-label={isQueued ? `Queued…, ${coverage.name}` : `Run now, ${coverage.name}`}
               title={isQueued ? 'A run is already queued or in progress' : coverage.enabled ? 'Run it now' : 'Turn the test on first'}
             >
-              {!isQueued && <IconPlay className="h-3 w-3" />}
               {isQueued ? 'Queued…' : 'Run now'}
             </Btn>
           ) : null}
@@ -640,7 +639,6 @@ function StoryDrawer({
       onClick={() => onRunNow(storyId)}
       title={isQueued ? 'Run already queued' : story.enabled ? 'Trigger manual run' : 'Turn the story on first'}
     >
-      {!isQueued && <IconPlay className="h-3 w-3 mr-1" />}
       {isQueued ? 'Queued…' : 'Run now'}
     </Btn>
   ) : undefined
@@ -687,7 +685,7 @@ function StoryDrawer({
                 {story.browser_provider !== 'firecrawl_actions' && cloudCanRunScript(story.script) ? (
                   <Btn kind="run"
                     size="sm"
-                    variant="primary"
+                    variant="ghost"
                     loading={savingField === 'provider'}
                     onClick={() => void patchStory({ browser_provider: 'firecrawl_actions' }, 'provider', 'It now runs in the cloud on its schedule')}
                   >
@@ -710,7 +708,7 @@ function StoryDrawer({
                     className="font-mono"
                   />
                 </div>
-                <Btn kind="save"
+                <Btn kind="save" variant="ghost"
                   size="sm"
                   disabled={!targetDirty || !!targetError}
                   loading={savingField === 'target'}

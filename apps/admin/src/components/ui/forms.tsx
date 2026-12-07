@@ -387,7 +387,7 @@ export function Btn({
   // A link inside a sentence ("Sign up") keeps its accent ink and takes no chevron (lead, 2026-12-05).
   const sentenceLink = kind === 'open' && variant === 'linkAccent'
   // On every Btn, kind or not: a test asks for "the one main button" by this, not by a colour class.
-  const strength = strengthOf(variant)
+  const strength = strengthOf(variant, kind)
   const isDisabled = disabled || loading
 
   let classes = `${BTN_BASE} ${BTN_SIZES[size]} ${BTN_VARIANTS[variant]} ${className}`
@@ -405,11 +405,11 @@ export function Btn({
     // A tinted button's cell runs its full height at the left edge. A filled button's cell is inset, so
     // the button keeps its outline on a white page. A words-only button gets a round seal: a square one
     // with a check looked like a ticked checkbox.
-    const cell = spec.cell && icon != null
+    const cell = spec.cell && icon != null && !(kind === 'bring' && strength === 'third')
     const flush = cell && strength !== 'third'
     const trailing = !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
     const mark = loading ? <BtnSpinner size={size} /> : icon
-    const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
+    const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : kind === 'bring' && strength === 'third' ? 'px-1.5!' : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
     classes = `${BTN_BASE} ${BTN_SIZES[size]} ${KIND_TOUCH} ${spec.box[strength]} ${pad} ${className}`
     content = (
       <>
@@ -422,8 +422,8 @@ export function Btn({
           </span>
         ) : loading ? (
           <BtnSpinner size={size} />
-        ) : trailing ? null : (
-          icon
+        ) : trailing || icon == null ? null : (
+          <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span>
         )}
         {children}
         {trailing && !loading && !hasArrow(children) ? <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span> : null}

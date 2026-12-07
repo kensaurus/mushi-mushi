@@ -128,8 +128,8 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium text-fg">{a.action} <Badge tone={st.tone} className="ml-1">{st.label}</Badge></span>
                   <div className="flex gap-2">
-                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" disabled={busy} onClick={() => run(`${path}/${a.id}/approve`, { payloadSha256: a.payload_sha256 }, 'Approved for one hour. Run it when ready.')}>Approve</Btn>}
-                    {a.status === 'approved' && !STORE_MEDIA_ACTIONS.has(a.action) && <Btn kind="send" size="sm" disabled={busy} onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
+                    {a.status === 'pending_approval' && <Btn kind="save" variant="ghost" size="sm" disabled={busy} onClick={() => run(`${path}/${a.id}/approve`, { payloadSha256: a.payload_sha256 }, 'Approved for one hour. Run it when ready.')}>Approve</Btn>}
+                    {a.status === 'approved' && !STORE_MEDIA_ACTIONS.has(a.action) && <Btn kind="send" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
                     {a.status === 'approved' && STORE_MEDIA_ACTIONS.has(a.action) && (
                       <Btn kind="open" size="sm" to={storeMediaRunPath(a.payload)} title="Store uploads run from the release's kit, where each file is checked again before it is sent">Run it from the release</Btn>
                     )}

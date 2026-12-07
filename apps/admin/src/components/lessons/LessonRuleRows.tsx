@@ -158,7 +158,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               <Btn kind="save"
                 size="sm"
                 // The bar's "Approve all" is the page's main action; one row's Approve is secondary.
-                variant={selected ? 'ghost' : 'primary'}
+                variant="ghost"
                 className="shrink-0"
                 disabled={approving === r.id || !canApprove}
                 loading={approving === r.id}

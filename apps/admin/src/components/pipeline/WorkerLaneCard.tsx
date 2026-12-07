@@ -590,7 +590,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                   ))}
                 </SelectField>
               </div>
-              <Btn kind="run" size="sm" variant="primary" loading={busy === 'move-all'} disabled={busy != null || !moveTarget} onClick={() => setAskMove(true)} data-testid={`${testId}-move-all`}>
+              <Btn kind="save" size="sm" variant="ghost" loading={busy === 'move-all'} disabled={busy != null || !moveTarget} onClick={() => setAskMove(true)} data-testid={`${testId}-move-all`}>
                 Move all {lane.queue.length}
               </Btn>
             </div>

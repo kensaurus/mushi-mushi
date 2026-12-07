@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { Btn, DisclosurePanel, ErrorAlert } from '../ui'
-import { IconCopy, IconExternalLink } from '../icons'
+import { IconExternalLink } from '../icons'
 
 interface SetupPayload {
   workflowYaml: string
@@ -101,7 +101,6 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
                 onClick={() => void copyText(data.workflowYaml, 'yaml')}
                 className="shrink-0"
               >
-                <IconCopy size={12} />
                 {copied === 'yaml' ? 'Copied' : 'Copy workflow'}
               </Btn>
             </div>
@@ -128,7 +127,6 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
               <span className="text-fg-muted">Where finished fixes report back (filled in for you):</span>
               <code className="font-mono text-fg-secondary truncate max-w-full">{data.mushiSupabaseUrl}</code>
               <Btn kind="bring" glyph="copy" size="sm" variant="ghost" onClick={() => void copyText(data.mushiSupabaseUrl, 'url')}>
-                <IconCopy size={12} />
                 {copied === 'url' ? 'Copied' : 'Copy'}
               </Btn>
             </div>

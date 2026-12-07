@@ -134,11 +134,18 @@ export const BUTTON_KINDS: Record<ButtonKind, KindSpec> = {
   },
 }
 
-/** How strong each `Btn` variant is once the button has a kind. */
-export function strengthOf(variant: string): ButtonStrength {
+/**
+ * How strong a `Btn` is, from its variant, with two limits by kind (lead review, 2026-12-07):
+ * - `bring` (Refresh, Copy) is words and a bare icon unless it is its area's main action. Tinted, it
+ *   was among the brightest things on a page.
+ * - `destructive` is filled only as a dialog's confirm (`variant="destructive"`), so a filled Delete
+ *   never sits beside a filled Fix, its red twin.
+ */
+export function strengthOf(variant: string, kind?: ButtonKind): ButtonStrength {
   if (variant === 'link' || variant === 'linkAccent' || variant === 'invisible') return 'third'
-  if (variant === 'primary' || variant === 'accent' || variant === 'fix' || variant === 'triage' || variant === 'destructive') return 'main'
-  return 'second'
+  if (variant === 'destructive') return 'main'
+  if (variant === 'primary' || variant === 'accent' || variant === 'fix' || variant === 'triage') return kind === 'destructive' ? 'second' : 'main'
+  return kind === 'bring' ? 'third' : 'second'
 }
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'

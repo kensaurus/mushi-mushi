@@ -339,7 +339,7 @@ function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: Pla
                   ) : null}
                 </div>
               </ContainedBlock>
-              <Btn kind="send" glyph="pay"
+              <Btn kind="send" variant="ghost" glyph="pay"
                 size="sm"
                 className="mt-2 w-full"
                 onClick={() => onPick(p.id, billingInterval)}

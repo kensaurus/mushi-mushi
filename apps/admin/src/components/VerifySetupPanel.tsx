@@ -10,7 +10,7 @@ import { SignalChip } from './report-detail/ReportSurface'
 import { StatusGlyph } from './signal/StatusGlyph'
 import { apiFetch } from '../lib/supabase'
 import { useSetupStatus, SETUP_STEPS } from '../lib/useSetupStatus'
-import { IconCheck, IconTerminal, IconCopy } from './icons'
+import { IconCheck, IconTerminal } from './icons'
 import { DOCTOR_DISPATCH_ONLY, DOCTOR_INGEST_ONLY } from '../lib/cliSetupCommands'
 
 interface PreflightCheck {
@@ -240,7 +240,6 @@ export function VerifySetupPanel({
               <span className="w-12 shrink-0 text-fg-secondary">{row.what}</span>
               <code className="text-fg">{row.cli}</code>
               <Btn kind="bring" glyph="copy" size="sm" variant="ghost" onClick={() => void copyCmd(row.cli, row.id)} aria-label={`Copy ${row.cli}`}>
-                <IconCopy className="h-3.5 w-3.5" aria-hidden />
                 {copied === row.id ? 'Copied' : 'Copy'}
               </Btn>
               <span>

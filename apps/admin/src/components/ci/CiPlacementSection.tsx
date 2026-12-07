@@ -556,7 +556,7 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
             You approve exactly this payload (hash <span className="font-mono">{r.payload_sha256.slice(0, 12)}</span>): expected now{' '}
             {r.payload.expected.exists ? `“${r.payload.expected.value}”` : 'not set'}.
           </span>
-          <Btn kind="save" size="sm" onClick={() => void act('approve')} disabled={busy}>
+          <Btn kind="save" variant="ghost" size="sm" onClick={() => void act('approve')} disabled={busy}>
             Approve
           </Btn>
           <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => void act('reject')} disabled={busy}>
@@ -566,7 +566,7 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
       )}
       {r.status === 'approved' && data.canDecide && (
         <div className="flex flex-wrap items-center gap-2">
-          <Btn kind="send" size="sm" onClick={() => void act('execute')} disabled={busy}>
+          <Btn kind="send" variant="ghost" size="sm" onClick={() => void act('execute')} disabled={busy}>
             Run it now
           </Btn>
           {left != null && <span className="text-2xs text-warn-foreground">The approval expires in {left} min.</span>}

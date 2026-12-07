@@ -332,7 +332,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                       {actions.canSubmit && (
                         <Btn kind="run"
                           size="sm"
-                          variant="primary"
+                          variant="ghost"
                           disabled={busy === job.id}
                           loading={busy === job.id}
                           onClick={() => submitJob(job)}

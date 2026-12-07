@@ -180,7 +180,7 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
                     <p className="text-xs text-fg">{msg.body_override || msg.text}</p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Btn kind="send" size="sm" onClick={() => void act(msg, 'release')} loading={busy === msg.id} disabled={busy !== null && busy !== msg.id}>
+                    <Btn kind="send" variant="ghost" size="sm" onClick={() => void act(msg, 'release')} loading={busy === msg.id} disabled={busy !== null && busy !== msg.id}>
                       {draft !== undefined ? 'Send edited' : 'Send'}
                     </Btn>
                     {draft === undefined && (

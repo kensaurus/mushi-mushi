@@ -22,8 +22,6 @@ import type { SdkStatus } from '../SdkVersionBadge'
 import {
   IconGit,
   IconExternalLink,
-  IconRefresh,
-  IconBolt,
   IconAlertTriangle,
   IconArrowRight,
 } from '../icons'
@@ -225,7 +223,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
         {hasGithubReady ? (
           <>
             {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.prUrl && !oldPrIsHistory ? (
-              <Btn kind="open"
+              <Btn kind="open" glyph="none"
                 size="sm"
                 variant={view.mode === 'pr_open' ? 'primary' : 'ghost'}
                 className="gap-2"
@@ -244,7 +242,6 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                   onClick={() => void refreshUpgradePr()}
                   className="gap-2"
                 >
-                  <IconRefresh className="h-3.5 w-3.5" aria-hidden />
                   Update PR to {view.packages[0]?.latest}
                 </Btn>
               </Tooltip>
@@ -271,18 +268,16 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 onClick={() => void createUpgradePr()}
                 className="gap-2"
               >
-                <IconBolt className="h-3.5 w-3.5" aria-hidden />
                 {view.upgradeLabel}
               </Btn>
             ) : null}
             {view.mode === 'failed' ? (
               <Btn kind="send" glyph="refresh"
                 size="sm"
-                variant="primary"
+                variant={view.upgradeLabel ? 'ghost' : 'primary'}
                 onClick={() => void refreshUpgradePr()}
                 className="gap-2"
               >
-                <IconRefresh className="h-3.5 w-3.5" aria-hidden />
                 Try the upgrade again
               </Btn>
             ) : null}
@@ -296,14 +291,13 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                   onClick={() => void createUpgradePr()}
                   className="gap-2"
                 >
-                  <IconRefresh className="h-3.5 w-3.5" aria-hidden />
                   {view.mode === 'not_checked' ? 'Check my repo' : 'Check again'}
                 </Btn>
               </Tooltip>
             ) : null}
           </>
         ) : (
-          <Btn kind="open" to="/connect#connect-github" size="sm" variant="ghost" className="gap-2">
+          <Btn kind="open" glyph="none" to="/connect#connect-github" size="sm" variant="ghost" className="gap-2">
             <IconGit className="h-3.5 w-3.5" aria-hidden />
             Connect GitHub
             <IconArrowRight className="h-3.5 w-3.5" aria-hidden />

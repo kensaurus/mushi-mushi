@@ -425,7 +425,7 @@ function AnomaliesTab({
                       <Tooltip content="Confirm anomaly">
                         <Btn kind="save" glyph="none"
                           size="sm"
-                          variant="primary"
+                          variant="ghost"
                           className="px-2"
                           aria-label={`Confirm anomaly on ${a.metric_name}`}
                           onClick={() => onConfirm(a.id)}

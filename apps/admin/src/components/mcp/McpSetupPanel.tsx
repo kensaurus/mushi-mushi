@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Card, CopyButton, InfoHint, SegmentedControl } from '../ui'
-import { IconIntegrations, IconArrowRight } from '../icons'
+import { IconIntegrations } from '../icons'
 import { ConfigHelp } from '../ConfigHelp'
 import { detectFromPackageJson } from '../../lib/frameworkDetect'
 import { McpQuickstartStep, type McpQuickstartStepProps } from './McpQuickstartStep'
@@ -171,9 +171,8 @@ export function McpSetupPanel({
         <div className="pt-1 space-y-3">
           {!hasReadKey && (
             <div className="space-y-2">
-              <Btn kind="save" glyph="edit" size="sm" data-testid="mcp-status-mint" loading={mintingKey} onClick={() => void onMintMcpReadKey()}>
+              <Btn kind="save" variant="ghost" glyph="key" size="sm" data-testid="mcp-status-mint" loading={mintingKey} onClick={() => void onMintMcpReadKey()}>
                 Make an editor key here
-                <IconArrowRight className="h-3.5 w-3.5 ml-1" />
               </Btn>
             </div>
           )}

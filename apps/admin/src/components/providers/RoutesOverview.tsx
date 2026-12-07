@@ -122,7 +122,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
                 // back on is the primary step; switching off is a quiet ghost button (ADR 0099).
                 <Btn kind={h.killed ? 'save' : 'destructive'}
                   size="sm"
-                  variant={h.killed ? 'primary' : 'ghost'}
+                  variant="ghost"
                   loading={isBusy}
                   disabled={isBusy}
                   onClick={() => setConfirm({ h, enabled: h.killed })}

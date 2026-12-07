@@ -160,7 +160,7 @@ export function TesterHomePage() {
           description={loadError}
         />
         <Btn kind="bring" glyph="refresh"
-          variant="primary"
+          variant="ghost"
           onClick={() => {
             reloadStatus()
             void reloadApps()

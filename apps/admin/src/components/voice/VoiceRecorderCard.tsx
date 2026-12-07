@@ -181,7 +181,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
           />
           <div className="flex justify-end">
             <Btn kind="send"
-              variant="accent"
+              variant="ghost"
               size="sm"
               onClick={submitTyped}
               disabled={disabled || busy || text.trim().length === 0}
