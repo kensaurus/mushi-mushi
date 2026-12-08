@@ -73,6 +73,7 @@ import {
 } from '../../_shared/report-list-filters.ts';
 import { notParked } from '../../_shared/restricted-reports.ts';
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
+import { parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -1793,7 +1794,18 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'waiting_on_owner is null, true or { reason } (at most 1000 chars)' } }, 400);
     }
 
-    if (Object.keys(updates).length === 0 && !reporterMessage && !teamNote && !waitingChange) {
+    // "Not how it broke?": a person's correction of the breakdown (ADR 0133), { primary, secondary?, reason? }.
+    const breakdownParsed = body.breakdown === undefined ? null : parseBreakdownUpdate(body.breakdown);
+    if (breakdownParsed && !breakdownParsed.ok) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: breakdownParsed.message } }, 400);
+    }
+    const breakdown = breakdownParsed?.ok ? breakdownParsed.value : null;
+    // A person's label is the calibration ground truth: an API key (an agent, MCP) cannot write one.
+    if (breakdown && c.get('authMethod') !== 'jwt') {
+      return c.json({ ok: false, error: { code: 'PERSON_ONLY', message: 'A person corrects the breakdown in the console; an API key cannot.' } }, 403);
+    }
+
+    if (Object.keys(updates).length === 0 && !reporterMessage && !teamNote && !waitingChange && !breakdown) {
       return c.json(
         { ok: false, error: { code: 'NO_FIELDS', message: 'No valid fields to update' } },
         400,
@@ -1813,6 +1825,18 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!patchAccess.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     const patchViewer = denyViewerWrite(c, patchAccess.role, 'change a report');
     if (patchViewer) return patchViewer;
+    // Read apart from the select above, so a database without the breakdown columns still saves a close.
+    let relabelledFrom: string | null = null;
+    if (breakdown) {
+      const { data: prev, error: prevErr } = await db.from('reports').select('eb_primary, experience').eq('id', reportId).maybeSingle();
+      if (prevErr) {
+        return isMissingColumnError(prevErr)
+          ? c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: MIGRATION_PENDING_MESSAGE } }, 409)
+          : dbError(c, prevErr);
+      }
+      relabelledFrom = typeof prev?.eb_primary === 'string' ? prev.eb_primary : null;
+      Object.assign(updates, personRelabel(prev ?? {}, breakdown, new Date().toISOString()));
+    }
     if (waitingChange) {
       updates.custom_metadata = withWaitingOnOwner((report as { custom_metadata?: Record<string, unknown> | null }).custom_metadata, waitingChange, userId ?? null, new Date().toISOString());
     }
@@ -1890,6 +1914,11 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         .eq('id', reportId)
         .in('project_id', projectIds);
       if (error) return dbError(c, error);
+    }
+    if (breakdown) {
+      await logAudit(db, report.project_id as string, userId, 'report.breakdown_relabelled', 'report', reportId, {
+        from: relabelledFrom, to: breakdown.primary, secondary: breakdown.secondary, reason: breakdown.reason,
+      }).catch(() => {});
     }
 
     // Award reputation points on status transitions. Compare on the stored

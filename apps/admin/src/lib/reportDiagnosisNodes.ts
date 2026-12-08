@@ -338,7 +338,8 @@ export function diagnosisNodes(report: ReportDetail, now: number = Date.now()): 
       id: 'cause',
       lane: 'diagnosis',
       title: d.rootCause ? `Root cause: ${headline(d.rootCause, 100)}` : 'Root cause not stated',
-      detail: [d.confidence != null ? `confidence ${Math.round(d.confidence * 100)}%` : null, modelName(d.model)].filter(Boolean).join(' · ') || 'deep diagnosis',
+      // ADR 0133: the model's own confidence is not shown, only who answered.
+      detail: modelName(d.model) || 'deep diagnosis',
       state: pending ? 'pending' : weak || !d.rootCause ? 'weak' : 'ok',
       confidence: d.confidence,
       needsLook: !pending && (weak || !d.rootCause),

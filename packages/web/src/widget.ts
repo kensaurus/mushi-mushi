@@ -32,7 +32,7 @@ import type {
 // Re-exported so existing `from './widget'` import sites and the package barrel
 // keep resolving these public contracts unchanged after the helper split.
 export type { WidgetCallbacks, WidgetRewardsState, WidgetSubmitOutcome } from './widget-helpers';
-import { LAZY_STEPS, renderBrandFooter, renderKit, renderOutdatedBanner, renderView, resolveReporterCopy } from './widget-render';
+import { feelingShown, intentFromFeeling, LAZY_STEPS, renderBrandFooter, renderKit, renderOutdatedBanner, renderView, resolveReporterCopy } from './widget-render';
 import type { WidgetRenderCtx } from './widget-render';
 
 /** Heuristic: hedging / capability-limit answers should offer a report escape. */
@@ -2232,9 +2232,12 @@ export class MushiWidget {
     // A host custom category id is the documented user_category contract;
     // ideas land as 'feature' so they never read as an "other" bug.
     const userCategory = custom ? chip! : idea ? 'feature' : hostCategories && chip ? chip : undefined;
-    const intent = idea ? FEATURE_REQUEST_INTENT : this.intent ?? undefined;
-    // The step is hidden for an Idea and when the host turned it off; a choice made before either must not ride along.
-    const feeling = idea || this.config.feelingStep === false ? null : this.feeling;
+    // Only a "What happened?" answer that is on screen rides along: the step is hidden for an Idea,
+    // for a type with its own quick picks, and when the host turned it off.
+    const ctx = this.renderCtx();
+    const feeling = feelingShown(ctx) ? this.feeling : null;
+    // A Bug's quick pick is derived from the answer that replaced it.
+    const intent = idea ? FEATURE_REQUEST_INTENT : this.intent ?? intentFromFeeling(ctx, feeling);
 
     this.submitting = true;
     this.submittedAt = new Date();

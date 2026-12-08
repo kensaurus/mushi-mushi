@@ -51,6 +51,27 @@ Two cheaper models were run the same way and compared with the consensus (not co
 A model used for stage 2 classification must reach run-to-run κ ≥ 0.8 and κ ≥ 0.6 against the
 consensus.
 
+## A System One decision model (Jev)
+
+TypeSafe's Jev 1.14 (`typesafe/jev-1.14-20261014`, through OpenRouter's Decisions API) answers with
+probabilities over fixed options instead of text. Run on the same 50 summaries, one request each,
+compared with the four-model consensus (43 items):
+
+| Measure | Result |
+|---|---|
+| Its single "which kind?" answer agrees with the consensus | 81% |
+| The same codes asked as 14 yes/no gates, applied in decision order | 72% (gates over-fire: 72% of reports had two or more "yes") |
+| Gate order and the single answer disagree | 30% of reports |
+| "None of these" gate said yes | 19 of 50 (worded too broadly) |
+| Brier score of the single answer (0 best, 2 worst) | 0.296 |
+| Accepting its answer when confidence ≥ 0.6 | covers 72%, agrees 94% |
+| Accepting its answer when confidence ≥ 0.9 | covers 58%, agrees 92% |
+| Cost of all 50 | $0.0046 (110,197 input tokens; output is not billed) |
+
+Measured on one-line summaries against model consensus, so this is reliability against other models,
+not accuracy against people. It is why Jev runs in shadow mode first (ADR 0133): its answers are kept
+beside stage 2's and scored against person corrections before anything acts on them.
+
 ## Limits
 
 - Agreement between models shows the taxonomy is *reliable*, not that it matches what a person

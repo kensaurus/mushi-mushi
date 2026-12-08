@@ -33,7 +33,7 @@ import { humanizeFixError } from '../../lib/humanizeFixError'
 import { trackAdHoc } from '../../lib/track'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { closeLabel, runningFixLine } from '../../lib/closeResult'
-import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
+import { machineGuessReason } from '../../lib/fixOffer'
 import type { DispatchGate } from './useConfirmedDispatch'
 import { DispatchSetupLine } from './DispatchSetupLine'
 import { isSampleReport } from '../../lib/diagnosisViewed'
@@ -467,7 +467,7 @@ export function ReportTriageBar({
         <p className="basis-full text-right text-xs text-fg-muted">{NO_CODE_LOCATION_REASON}</p>
       ) : !offerFix && !reasonInHeader ? (
         <p className="basis-full text-right text-xs text-fg-muted" data-testid="triage-machine-guess">
-          {machineGuessReason(reportPageFixOffer(report).confidence)}
+          {machineGuessReason()}
         </p>
       ) : null}
     </div>

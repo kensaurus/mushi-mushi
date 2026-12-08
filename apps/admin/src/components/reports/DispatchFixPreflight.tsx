@@ -283,8 +283,8 @@ export function DispatchFixPreflight({
                 )}
                 {lowConfidence && (
                   <li>
-                    LLM confidence is {Math.round((confidence ?? 0) * 100)}%. The worker
-                    may pick the wrong file — review the diff carefully.
+                    The diagnosis was unsure of the cause. The worker may pick the wrong
+                    file, so review the diff carefully.
                   </li>
                 )}
                 {sevHigh && (

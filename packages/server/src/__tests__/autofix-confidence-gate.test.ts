@@ -95,7 +95,8 @@ describe('decideAutomaticFixGate', () => {
   it('"confident" does not start on an anonymous widget report Mushi is unsure of', () => {
     const v = decideAutomaticFixGate({ mode: 'confident', report: { source: 'widget', confidence: 0.5 }, attempts: [] })
     expect(v).toMatchObject({ allowed: false, brake: 'low_confidence' })
-    if (!v.allowed) expect(v.reason).toBe('Skipped: a person reported it, but Mushi is only 50% sure of the cause, so Mushi drafts a fix only when you ask.')
+    // ADR 0133: the gate reads the model's own number; the words never show it.
+    if (!v.allowed) expect(v.reason).toBe('Skipped: a person reported it, but Mushi is not sure of the cause, so Mushi drafts a fix only when you ask.')
   })
 
   it('a content claim (a price, a translation…) is never started on its own, in any position, however sure', () => {
@@ -118,7 +119,7 @@ describe('decideAutomaticFixGate', () => {
   it('"confident" does not start on a machine guess', () => {
     const v = decideAutomaticFixGate({ mode: 'confident', report: rageTapGuess, attempts: [] })
     expect(v).toMatchObject({ allowed: false, brake: 'low_confidence' })
-    if (!v.allowed) expect(v.reason).toMatch(/55% sure/)
+    if (!v.allowed) expect(v.reason).not.toMatch(/\d+%/)
   })
 
   it('after one failed try on a machine guess it stops and asks a person', () => {

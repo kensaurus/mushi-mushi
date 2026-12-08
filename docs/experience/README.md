@@ -14,6 +14,7 @@ product sentence in [VISION §1.3](../VISION.md) says what we sell; this says ho
 | [breakdowns.md](breakdowns.md) | How an experience breaks: the 13 codes, the decision order, border rules, examples. |
 | [repair.md](repair.md) | How it gets repaired: who noticed, who fixed it, which path, and what the person is told. |
 | [experience-contract.md](experience-contract.md) | A template for promising one user action in a host app, layer by layer. |
+| [confidence.md](confidence.md) | How sure, how much evidence, what to do: the three fields every judgement keeps apart, the E0–E4 evidence ladder, and what may be shown as a number. |
 | [validation.md](validation.md) | How reliably the taxonomy is applied (multi-model agreement), and how to re-run it. |
 
 ## The seven promises

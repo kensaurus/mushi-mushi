@@ -29,6 +29,7 @@
  */
 
 import { reportDiagnosisView } from '../../lib/reportDiagnosis'
+import { evidenceSentence, reportEvidence, type AssessableReport } from '../../lib/assessment'
 import { parseUserAgent } from '../../lib/userAgent'
 import type { ReportDetail } from './types'
 
@@ -291,7 +292,8 @@ export function buildFixPrompt(report: PromptReport, options: FixPromptOptions =
     report.severity ? `Severity: ${report.severity}` : null,
     report.category ? `Category: ${report.category}` : null,
     component ? `Area: \`${component}\`` : null,
-    confidence != null ? `Diagnosis confidence: ${Math.round(confidence * 100)}%` : null,
+    // ADR 0133: how much evidence there is, never the model's own confidence as a number.
+    `Evidence: ${evidenceSentence(reportEvidence(report as AssessableReport))}`,
   ].filter(Boolean)
   if (facts.length > 0) head.push('', facts.join(' · '))
 

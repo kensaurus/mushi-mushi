@@ -34,10 +34,10 @@ break), **Metric** (a number to watch), **Enforced by** (ADRs and files), **Gaps
 
 ## N4 Displays agree with each other and with reality
 
-- **Rule:** One status per bug, computed once on the server (`packages/server/supabase/functions/_shared/bug-state.ts`); four status words only (`apps/admin/src/lib/statusWords.ts`); "shipped" means it reached the default branch, "live" means a production deploy contains it (`packages/server/supabase/functions/_shared/fix-live.ts`); a reporter hears "fixed" only once it is live (`packages/server/supabase/functions/_shared/notifications.ts`).
+- **Rule:** One status per bug, computed once on the server (`packages/server/supabase/functions/_shared/bug-state.ts`); four status words only (`apps/admin/src/lib/statusWords.ts`); "shipped" means it reached the default branch, "live" means a production deploy contains it (`packages/server/supabase/functions/_shared/fix-live.ts`); a reporter hears "fixed" only once it is live (`packages/server/supabase/functions/_shared/notifications.ts`); a model's own confidence is never shown as a number and every judgement carries its evidence level (`packages/server/supabase/functions/_shared/assessment.ts`, `apps/admin/src/lib/assessment.ts`).
 - **Check:** The comprehension guard reads rendered pages for repeats, raw ids and off-vocabulary status words (`apps/admin/src/lib/comprehension.ts`, `apps/admin/src/design-system/comprehension.test.tsx`); console voice (`scripts/check-console-voice.mjs`).
 - **Metric:** `mis` count by app; pages covered by the comprehension guard; reporter "not fixed" replies after a "fixed" notice.
-- **Enforced by:** ADR 0075, ADR 0082, ADR 0084, ADR 0118, ADR 0119.
+- **Enforced by:** ADR 0075, ADR 0082, ADR 0084, ADR 0118, ADR 0119, ADR 0133 (no unscored number on screen; Mushi's own confidence is a display too).
 - **Gaps:** Counts shown on several pages need one selector each; this release folds CI-failing into one.
 
 ## N5 Respect body and habit
@@ -58,8 +58,8 @@ break), **Metric** (a number to watch), **Enforced by** (ADRs and files), **Gaps
 
 ## N7 Join what the user felt with what the system saw
 
-- **Rule:** Every report records who wrote it, end user, operator, agent or machine (`packages/server/supabase/functions/_shared/reporter-kind.ts`), apart from where it came from (`packages/server/supabase/functions/_shared/report-source-kind.ts`); a fixed bug gets a proven test (ADR 0129); "already fixed" needs proof (ADR 0082).
+- **Rule:** Evidence is graded by kinds of sign, words, pictures and traces, and "two kinds agree" needs two different kinds (`packages/server/supabase/functions/_shared/assessment.ts`); a System One model labels the breakdown in shadow mode beside stage 2 (`packages/server/supabase/functions/_shared/system-one.ts`). Every report records who wrote it, end user, operator, agent or machine (`packages/server/supabase/functions/_shared/reporter-kind.ts`), apart from where it came from (`packages/server/supabase/functions/_shared/report-source-kind.ts`); a fixed bug gets a proven test (ADR 0129); "already fixed" needs proof (ADR 0082).
 - **Check:** Each layer-trace hypothesis says what it predicts and how to test it ([breakdowns.md](breakdowns.md#layer-trace)); the judge grades breakdown agreement over time.
 - **Metric:** Share of diagnoses with evidence from both sides; layer-trace agreement with the reporter's own cause; EBT agreement rate ([validation.md](validation.md)).
-- **Enforced by:** ADR 0076, ADR 0082, ADR 0129, ADR 0131.
-- **Gaps:** Rows stored before 2026-12-07 have no reporter kind until the backfill runs; readers fall back to the same rules.
+- **Enforced by:** ADR 0076, ADR 0082, ADR 0129, ADR 0131, ADR 0133 (evidence ladder E0–E4: two kinds of sign for E2, "fixed" only at E4).
+- **Gaps:** Rows stored before 2026-12-07 have no reporter kind until the backfill runs; readers fall back to the same rules. Not built yet (ADR 0133): accumulating weak Signals into a likely score over time, calibrated probabilities with conformal sets and proven auto-accept thresholds, retraining an open decision model on person corrections, mining unknown knowns (suppressed lints, skipped tests, stale known issues), and a map of where Mushi cannot see. Jev's shadow agreement (`sys1Agreement` in `system-one.ts`) has no console reader yet: it is read with SQL until two weeks of shadow answers exist, then shown on the Judge page beside the EBT agreement.
