@@ -9,6 +9,7 @@ import { resetMcpSessions } from '../../supabase/functions/_shared/mcp-http-sess
 import {
   getLogs,
   getSupabaseAdvisors,
+  listTables,
   normalizeAdvisors,
   normalizeMcpTables,
 } from '../../supabase/functions/_shared/supabase-mcp-client.ts'
@@ -129,5 +130,37 @@ Use this data.`)
     expect(sql).toContain("source = 'postgres_logs'")
     expect(sql).toContain("'WARNING','ERROR','FATAL','PANIC'")
     expect(sql).toMatch(/limit 5$/)
+  })
+})
+
+describe('list_tables for several projects linked to one Supabase project (MUSHI-MUSHI-SERVER-2A)', () => {
+  it('shares one in-flight read between identical concurrent calls, and a different token reads on its own', async () => {
+    const s = fakeMcp(() => ({ tables: [{ name: 'public.reports', columns: [] }] }))
+    const same = { projectRef: 'abcdefghijklmnopqrdd', pat: 'fake-shared-token' }
+    const out = await withFetch(s.fetchImpl as typeof fetch, () =>
+      Promise.all([listTables(same), listTables(same), listTables(same), listTables({ ...same, pat: 'fake-other-token' })]),
+    )
+    // Four projects on one ref: one request for the shared token, one for the other.
+    expect(s.calls.filter((c) => c.name === 'list_tables')).toHaveLength(2)
+    for (const tables of out) expect(tables.map((t) => t.name)).toEqual(['reports'])
+  })
+
+  it('a failed read is not cached: the next call asks again', async () => {
+    let fail = true
+    const s = fakeMcp(() => {
+      if (fail) throw new Error('boom')
+      return { tables: [] }
+    })
+    const failing = (async (url: string | URL | Request, init?: RequestInit) => {
+      try {
+        return await s.fetchImpl(url, init)
+      } catch {
+        return new Response('upstream down', { status: 502 })
+      }
+    }) as typeof fetch
+    const o = { projectRef: 'abcdefghijklmnopqree', pat: 'fake-retry-token' }
+    await expect(withFetch(failing, () => listTables(o))).rejects.toThrow(/HTTP 502/)
+    fail = false
+    await expect(withFetch(failing, () => listTables(o))).resolves.toEqual([])
   })
 })

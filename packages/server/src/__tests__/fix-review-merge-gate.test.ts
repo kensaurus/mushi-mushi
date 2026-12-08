@@ -577,6 +577,32 @@ describe('cross-project and URL spelling (final review of #534)', () => {
     }
   })
 
+  it('a PR another fix already holds is a 409 PR_ALREADY_LINKED, not a 500 (MUSHI-MUSHI-SERVER-4G)', async () => {
+    const dup = { code: '23505', message: 'duplicate key value violates unique constraint "uq_fix_attempts_pr_url"' }
+    db = makeDb(
+      { fix_attempts: [attempt({ id: OTHER_FIX, pr_url: null, pr_number: null, commit_sha: null })] },
+      { failWrite: (table, op) => (table === 'fix_attempts' && op === 'update' ? dup : null) },
+    )
+    const res = await call('PATCH', `/v1/admin/fixes/${OTHER_FIX}`, { status: 'completed', pr_url: 'https://github.com/o/r/pull/1504' })
+    expect(res.status).toBe(409)
+    expect(res.json.error.code).toBe('PR_ALREADY_LINKED')
+    // Nothing about the attempt that holds the PR (perhaps another project's) is returned.
+    expect(JSON.stringify(res.json)).not.toContain(FIX)
+
+    // The same violation on a PATCH that does not set pr_url, and any other
+    // write failure, are still server errors.
+    db = makeDb(
+      { fix_attempts: [attempt({ id: OTHER_FIX })] },
+      { failWrite: (table, op) => (table === 'fix_attempts' && op === 'update' ? dup : null) },
+    )
+    expect((await call('PATCH', `/v1/admin/fixes/${OTHER_FIX}`, { summary: 'x' })).status).toBe(500)
+    db = makeDb(
+      { fix_attempts: [attempt({ id: OTHER_FIX, pr_url: null, pr_number: null, commit_sha: null })] },
+      { failWrite: (table, op) => (table === 'fix_attempts' && op === 'update' ? { code: '42703', message: 'column does not exist' } : null) },
+    )
+    expect((await call('PATCH', `/v1/admin/fixes/${OTHER_FIX}`, { pr_url: 'https://github.com/o/r/pull/1504' })).status).toBe(500)
+  })
+
   it('a completed PATCH with a PR moves an open report to fixing, never a fixed one back (mushi work, 2026-10-24)', async () => {
     db = makeDb({
       fix_attempts: [attempt({ id: OTHER_FIX, agent: 'mcp', pr_url: null, pr_number: null, commit_sha: null })],

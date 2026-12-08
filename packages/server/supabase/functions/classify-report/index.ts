@@ -13,6 +13,7 @@ import { sendTeamsNotification } from '../_shared/teams.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { createNotification, buildNotificationMessage } from '../_shared/notifications.ts';
 import { log as rootLog } from '../_shared/logger.ts';
+import { logDbFailure } from '../_shared/error-codes.ts';
 import { getAvailableTags, formatTagsForPrompt, applyTags } from '../_shared/ontology.ts';
 import { getRelevantCodeWithReason, formatCodeContext, rerankCodeContext } from '../_shared/rag.ts';
 import { getPromptForStage } from '../_shared/prompt-ab.ts';
@@ -170,9 +171,19 @@ Deno.serve(
         .select('*')
         .eq('id', reportId)
         .eq('project_id', projectId)
-        .single();
+        .maybeSingle();
 
-      if (fetchError || !report) {
+      // 404 means the report does not exist (deleted before Stage 2 ran), which
+      // fast-filter treats as an expected skip. A failed read is not that: it
+      // used to answer the same 404 and would now be skipped silently.
+      if (fetchError) {
+        logDbFailure(log, 'Report read failed', fetchError, { reportId });
+        return new Response(JSON.stringify({ error: 'Report read failed' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (!report) {
         return new Response(JSON.stringify({ error: 'Report not found' }), {
           status: 404,
           headers: { 'Content-Type': 'application/json' },
@@ -871,6 +882,13 @@ Deno.serve(
             db.from('mushi_runtime_config').select('value').eq('key', 'demo_project_id').maybeSingle(),
           ]);
           const organizationId = (proj as { organization_id?: string | null } | null)?.organization_id ?? null;
+          // A project deleted while its report was being diagnosed has nothing
+          // to activate (MUSHI-MUSHI-SERVER-4Q, 2026-12-07). A failed read, or
+          // a project that exists with no organization, stays an error.
+          if (!projErr && !proj) {
+            log.warn('activated: project was deleted; event not emitted');
+            return;
+          }
           if (projErr || !organizationId) {
             log.error('activated: project lookup failed; event not emitted', { err: projErr?.message ?? 'no organization' });
             return;

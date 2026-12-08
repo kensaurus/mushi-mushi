@@ -16,6 +16,7 @@ import { awardPoints } from '../_shared/reputation.ts'
 import { createNotification, buildNotificationMessage } from '../_shared/notifications.ts'
 import { buildReportGraph, detectRegression } from '../_shared/knowledge-graph.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { rowIsGone } from '../_shared/error-codes.ts'
 import { linkFingerprint } from '../_shared/bug-guards-db.ts'
 import { getPromptForStage } from '../_shared/prompt-ab.ts'
 import { buildStage1UserPrompt, stage1Schema, STAGE1_DEFAULT_PROMPT as SYSTEM_PROMPT, type Stage1Result } from '../_shared/stage1-prompt.ts'
@@ -733,6 +734,16 @@ Deno.serve(withSentry('fast-filter', async (req) => {
             .from('reports')
             .update({ processing_error: `stage2 handoff failed: HTTP ${stage2Res.status}` })
             .eq('id', reportId)
+        } else if (
+          stage2Res.status === 404 &&
+          /Report not found/.test(detail) &&
+          (await rowIsGone(db, 'reports', reportId))
+        ) {
+          // The report was deleted between Stage 1 and Stage 2 (a project
+          // removed mid-pipeline, MUSHI-MUSHI-SERVER-41 on 2026-12-07). Nothing
+          // to diagnose and no row to stamp. Confirmed by reading the report:
+          // a 404 for a report that still exists stays an error below.
+          log.warn('Stage 2 skipped: the report was deleted', { reportId })
         } else {
           log.error('Stage 2 returned non-2xx', { reportId, status: stage2Res.status, detail })
           await db
