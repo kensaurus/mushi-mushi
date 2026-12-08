@@ -18721,6 +18721,22 @@ It applies only the new migrations, re-applies the runtime config and plan limit
 
 Docker Compose: `git pull`, then `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`.
 
+### Upgrade notes
+
+Read these before you upgrade past the version named. Each says what goes away and what to do first. Versions are the `mushi-mushi` package's (the self-host images are tagged `<version>-selfhost.<date>`).
+
+**1.43.0 removes the Experiments API.** No published Mushi Mushi SDK, CLI or MCP called it.
+
+- These routes now answer 404: `GET` and `POST /v1/admin/experiments`, `GET /v1/admin/experiments/stats`, `GET`, `PATCH` and `DELETE /v1/admin/experiments/:id`, `POST /v1/admin/experiments/:id/variants`, `PATCH` and `DELETE /v1/admin/experiments/:id/variants/:vid`, `POST /v1/admin/experiments/:id/analyze`, `/launch` and `/stop`, and `POST /v1/sdk/experiment/assign` and `/v1/sdk/experiment/convert`. If your own code calls them, stay on 1.42.x until it stops.
+- The `experiment-analyzer` function is no longer deployed. One you deployed before stays until you delete it: `npx supabase functions delete experiment-analyzer`.
+- The tables `experiments`, `experiment_variants` and `experiment_assignments` stay through 1.43.x, unread. **1.44.0 drops them.** To keep their rows, export them before you upgrade to 1.44.0 or later, even if you skip 1.43:
+
+```bash
+for t in experiments experiment_variants experiment_assignments; do
+  psql "$DATABASE_URL" -c "\copy public.$t to '$t.csv' csv header"
+done
+```
+
 ## Headless bootstrap (`MUSHI_INIT_*`)
 
 For IaC, CI seeds and one-click deploys: create the first team, app and reporter key without clicking through the console. It mirrors [Langfuse's `LANGFUSE_INIT_*`](https://langfuse.com/docs/self-hosting).
@@ -23426,14 +23442,14 @@ description: Every REST route an API key can call, generated from the server cod
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
 - **The contract** (OpenAPI 2.1.0): 67 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The reference**: every other route an API key or nobody can call (419 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
 | `contract` | 58 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
-| `contract-debt` | 359 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
+| `contract-debt` | 357 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
 | `worker` | 10 | Called by a Mushi Mushi worker daemon with its worker:run key. |
@@ -24183,8 +24199,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/sdk/discovery` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/erase-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/sdk/events` | Project API key | `contract-debt` | api |
-| POST | `/v1/sdk/experiment/assign` | Project API key | `contract-debt` | api |
-| POST | `/v1/sdk/experiment/convert` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/export-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/v1/sdk/hall-of-fame` | Project API key | `contract-debt` | api-loop |
 | GET | `/v1/sdk/latest-version` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
@@ -26590,7 +26604,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/experiments
 
 ---
 title: Experiments
-description: The Experiments page in the Mushi Mushi console defines and runs A/B tests on your app and analyses them with CUPED variance reduction and sequential testing.
+description: Experiments (A/B tests) was a Mushi Mushi console page. It is retired, and its API is removed.
 robots:
   index: false
   follow: true
@@ -26600,107 +26614,19 @@ robots:
 
 **Route:** `/experiments` now redirects to Settings, keeping the app you had open.
 
-This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
+This page is retired. It left the sidebar on 2026-12-06 after 90 days with no use: no app ever assigned a visitor to a variant. Its console code and its API were removed in the following releases.
 
-The Experiments page in Mushi Mushi lets you define A/B tests, launch them, collect results, and run
-statistical analysis (CUPED variance reduction + mSPRT sequential testing) to determine
-a winner without a fixed sample size.
+## What was removed
 
----
+- The console page (Summary, Experiments and New tabs, and the experiment drawer).
+- The admin API under `/v1/admin/experiments`.
+- The SDK endpoints `POST /v1/sdk/experiment/assign` and `POST /v1/sdk/experiment/convert`. No published Mushi Mushi SDK called them, and the REST reference listed them as not yet a stable contract.
 
-## Tabs
-
-The tabs are **Summary**, **Experiments** and **New**. The summary counts include
-**Total**, **Running**, **Ready to launch** and **Winners**.
-
-### Experiments
-
-The experiments table shows:
-
-| Column | Description |
-|--------|-------------|
-| **Name** | Experiment label |
-| **Status** | `Draft`, `Running`, `Stopped` or `Completed` |
-| **Variants** | Count of configured variants |
-| **Split** | **Shifts to winner** when bandit mode is on, otherwise **Even split** |
-| **Created** | Timestamp |
-
-**Actions:** **Launch** (draft) and **Stop** (running). Click a row to open the drawer.
-
-### New
-
-Create a new experiment, then click **Create experiment**:
-
-| Field | Description |
-|-------|-------------|
-| **Name** | Short experiment label (required) |
-| **Hypothesis** | What you expect to observe and why |
-| **Send more users to the version that is winning** | Bandit mode: Thompson Sampling moves traffic toward better-performing variants |
-| **Variants** | A name and a **Weight (0–1)** for each. Two to start; **+ Add variant** adds more. |
-
----
-
-## Experiment detail drawer
-
-Opens when you click a row. Shows:
-- Status, **Shifts to winner** and **Winner found** badges
-- **Hypothesis** text
-- **Variants** list — each with traffic weight, Thompson Sampling α/β parameters, and a **winner** highlight if analysis identified it
-- **Launch** / **Stop** / **Analyze** buttons, **Add variant**, and **Delete draft** for a draft
-
-### Analysis results
-
-Click **Analyze** to run the statistical analysis. Results show:
-- **SRM check** — sample ratio mismatch detector (flags if traffic split is off)
-- **p-value** — classical significance
-- **mSPRT log-LR** — sequential test log-likelihood ratio (valid at any sample size)
-- **Relative lift** — % improvement vs. control
-- **Recommendation** — plain-English verdict
-- **Per-variant stats table** — conversions, exposures, rate
-
-mSPRT (mixture Sequential Probability Ratio Test) lets you analyze results at any
-time — you don't need to pre-commit to a sample size. This prevents the "peeking problem"
-common in fixed-horizon tests.
-
----
-
-## Bandit mode (Thompson Sampling)
-
-When bandit mode is enabled, traffic weights are updated continuously based on observed
-performance. The `α` (successes + 1) and `β` (failures + 1) parameters for each variant
-are shown in the experiment drawer. Better-performing variants receive more traffic
-automatically.
-
----
-
-## API
-
-```bash
-# List experiments
-GET /v1/admin/experiments?project_id=<pid>
-
-# Create
-POST /v1/admin/experiments
-{ "name": "...", "hypothesis": "...", "bandit_enabled": false, "project_id": "<pid>" }
-
-# Add a variant
-POST /v1/admin/experiments/<id>/variants
-{ "name": "Variant B", "traffic_weight": 0.5 }
-
-# Launch / Stop
-POST /v1/admin/experiments/<id>/launch
-POST /v1/admin/experiments/<id>/stop
-
-# Analyze
-POST /v1/admin/experiments/<id>/analyze
-```
-
----
+Experiments you created stay in your database for now. If you self-host Mushi Mushi and used these endpoints, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues).
 
 ## Related pages
 
-- [Unusual spikes](/admin/anomalies) — detect metric shifts caused by experiment variants
-- [AI prompts](/admin/prompt-lab) — A/B test the prompts behind Mushi Mushi's own AI steps (a separate feature)
+- [AI prompts](/admin/prompt-lab): A/B test the prompts behind Mushi Mushi's own AI steps (a separate feature)
 
 ---
 
@@ -27083,7 +27009,7 @@ description: The Feature requests board in Mushi Mushi collects requests from su
 
 **Route:** `/feature-board` now redirects to Help & support (`/feedback`), keeping the app you had open.
 
-This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its code is removed in the next release. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its console code was removed in the following release. If you self-host Mushi Mushi and miss it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues).
 
 > **Scenario:** Users keep asking for the same product capability, and you want a
 > board to upvote requests and mark them shipped.
@@ -29315,7 +29241,7 @@ description: The Plugins page in the Mushi Mushi console installs outbound plugi
 
 **Route:** `/marketplace` now redirects to Settings, keeping the app you had open.
 
-This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. No app has ever installed a plugin. Its code is removed in the next release. Until then a plugin can still be installed with `POST /v1/admin/plugins`; what happens to plugins after that is decided with the code removal. If you self-host Mushi Mushi and rely on it, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues) before then.
+This page is retired. The page left the sidebar on 2026-12-06 after 90 days with no use. Its console code was removed in the following release. Plugins themselves stay: install one with `POST /v1/admin/plugins`, and the plugin SDK and plugin packages are unchanged. If you self-host Mushi Mushi and miss the page, open an issue on [GitHub](https://github.com/kensaurus/mushi-mushi/issues).
 
 The Plugins page lets you install outbound plugins that receive signed webhook events
 from Mushi Mushi, for example when a report is classified or a fix is requested. The

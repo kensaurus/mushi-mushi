@@ -10,7 +10,6 @@ import type { CodeHealthStats } from '../components/code-health/CodeHealthStatsT
 import type { ContentQualityStats } from '../components/content-quality/ContentQualityStatsTypes'
 import type { DashboardStats } from '../components/dashboard/DashboardStatsTypes'
 import type { DriftStats } from '../components/drift/DriftStatsTypes'
-import type { ExperimentsStats } from '../components/experiments/ExperimentsStatsTypes'
 import type { ExploreStats } from '../components/explore/ExploreStatsTypes'
 import type { FixesStats } from '../components/fixes/FixesStatsTypes'
 import type { FullstackAuditStats } from '../components/fullstack-audit/FullstackAuditStatsTypes'
@@ -31,9 +30,7 @@ import type { ReleasesStats } from '../components/releases/ReleasesStatsTypes'
 import type {
   ComplianceNavSlice,
   CostsNavSlice,
-  FeatureBoardNavSlice,
   IntegrationsNavSlice,
-  MarketplaceNavSlice,
   McpNavSlice,
   QueryNavSlice,
   SettingsNavSlice,
@@ -70,10 +67,6 @@ export interface NavStatSlices {
     QaCoverageStats,
     'totalStories' | 'failingStories' | 'pendingRuns' | 'topPriority'
   > & { lastRunAt?: string | null }) | null
-  experiments: Pick<
-    ExperimentsStats,
-    'totalExperiments' | 'runningCount' | 'draftsReadyToLaunch' | 'winnersFound' | 'topPriority'
-  > | null
   lessons: Pick<
     LessonsStats,
     'activeLessons' | 'readyToPromote' | 'criticalLessons' | 'topPriority'
@@ -152,7 +145,6 @@ export interface NavStatSlices {
   fixes: Pick<FixesStats, 'failed' | 'inProgress' | 'specWarnings' | 'topPriority'> | null
   repo: Pick<RepoStats, 'prOpen' | 'ciFailed' | 'topPriority'> | null
   mcp: McpNavSlice | null
-  marketplace: MarketplaceNavSlice | null
   settings: SettingsNavSlice | null
   costs: CostsNavSlice | null
   sso: SsoNavSlice | null
@@ -160,7 +152,6 @@ export interface NavStatSlices {
   storage: StorageNavSlice | null
   query: QueryNavSlice | null
   integrations: IntegrationsNavSlice | null
-  featureBoard: FeatureBoardNavSlice | null
   skills: SkillsNavSlice | null
   workers: WorkersNavSlice | null
 }
@@ -169,7 +160,6 @@ export const EMPTY_NAV_STAT_SLICES: NavStatSlices = {
   contentQuality: null,
   codeHealth: null,
   qaCoverage: null,
-  experiments: null,
   lessons: null,
   drift: null,
   anomalies: null,
@@ -192,7 +182,6 @@ export const EMPTY_NAV_STAT_SLICES: NavStatSlices = {
   fixes: null,
   repo: null,
   mcp: null,
-  marketplace: null,
   settings: null,
   costs: null,
   sso: null,
@@ -200,7 +189,6 @@ export const EMPTY_NAV_STAT_SLICES: NavStatSlices = {
   storage: null,
   query: null,
   integrations: null,
-  featureBoard: null,
   skills: null,
   workers: null,
 }
@@ -266,40 +254,6 @@ export function codeHealthNavBadge(stats: NavStatSlices['codeHealth']): Workspac
       stats.warnCount,
       'warn',
       `${stats.warnCount} code-health warning${stats.warnCount === 1 ? '' : 's'}`,
-    )
-  }
-  return null
-}
-
-export function experimentsNavBadge(
-  stats: NavStatSlices['experiments'],
-): WorkspaceNavBadge | null {
-  if (!stats) return null
-  if (stats.draftsReadyToLaunch > 0) {
-    return attentionBadge(
-      stats.draftsReadyToLaunch,
-      'warn',
-      `${stats.draftsReadyToLaunch} experiment draft${stats.draftsReadyToLaunch === 1 ? '' : 's'} ready to launch`,
-    )
-  }
-  if (stats.runningCount > 0) {
-    return attentionBadge(
-      stats.runningCount,
-      'ok',
-      `${stats.runningCount} experiment${stats.runningCount === 1 ? '' : 's'} running`,
-    )
-  }
-  if (stats.winnersFound > 0 && stats.topPriority === 'winners_found') {
-    return attentionBadge(
-      stats.winnersFound,
-      'warn',
-      `${stats.winnersFound} experiment winner${stats.winnersFound === 1 ? '' : 's'} to review`,
-    )
-  }
-  if (stats.totalExperiments > 0 && stats.topPriority === 'healthy') {
-    return inventoryBadge(
-      stats.totalExperiments,
-      `${stats.totalExperiments} experiment${stats.totalExperiments === 1 ? '' : 's'}`,
     )
   }
   return null
@@ -817,34 +771,6 @@ export function mcpNavBadge(stats: NavStatSlices['mcp']): WorkspaceNavBadge | nu
   return null
 }
 
-export function marketplaceNavBadge(
-  stats: NavStatSlices['marketplace'],
-): WorkspaceNavBadge | null {
-  if (!stats) return null
-  if (stats.failingPlugins > 0 || stats.deliveriesFailed > 0) {
-    const count = Math.max(stats.failingPlugins, stats.deliveriesFailed)
-    return attentionBadge(
-      count,
-      'danger',
-      `${count} plugin delivery failure${count === 1 ? '' : 's'}`,
-    )
-  }
-  if (stats.neverDeliveredPlugins > 0) {
-    return attentionBadge(
-      stats.neverDeliveredPlugins,
-      'warn',
-      `${stats.neverDeliveredPlugins} active plugin${stats.neverDeliveredPlugins === 1 ? '' : 's'} never delivered`,
-    )
-  }
-  if (stats.installedActive > 0 && stats.topPriority === 'healthy') {
-    return inventoryBadge(
-      stats.installedActive,
-      `${stats.installedActive} installed plugin${stats.installedActive === 1 ? '' : 's'}`,
-    )
-  }
-  return null
-}
-
 export function settingsNavBadge(stats: NavStatSlices['settings']): WorkspaceNavBadge | null {
   if (!stats) return null
   // Amber, as the Settings page draws the same key ("1 key to fix"): a red dot in the sidebar
@@ -1052,26 +978,6 @@ export function integrationsNavBadge(
     return inventoryBadge(
       stats.platformConnected,
       `${stats.platformConnected} platform integration${stats.platformConnected === 1 ? '' : 's'} connected`,
-    )
-  }
-  return null
-}
-
-export function featureBoardNavBadge(
-  stats: NavStatSlices['featureBoard'],
-): WorkspaceNavBadge | null {
-  if (!stats) return null
-  if (stats.trendingCount > 0) {
-    return attentionBadge(
-      stats.trendingCount,
-      'warn',
-      `${stats.trendingCount} trending feature request${stats.trendingCount === 1 ? '' : 's'}`,
-    )
-  }
-  if (stats.openCount > 0) {
-    return inventoryBadge(
-      stats.openCount,
-      `${stats.openCount} open feature request${stats.openCount === 1 ? '' : 's'}`,
     )
   }
   return null
@@ -1315,9 +1221,6 @@ export function workspaceSlicesAttention(slices: NavStatSlices): {
     complianceNavBadge(slices.compliance),
     storageNavBadge(slices.storage),
     queryNavBadge(slices.query),
-    // Plugins and Feature requests moved to Account (ADR 0027).
-    marketplaceNavBadge(slices.marketplace),
-    featureBoardNavBadge(slices.featureBoard),
   ]
   for (const badge of badges) {
     if (badge?.mode === 'attention' && badge.tone !== 'ok') {

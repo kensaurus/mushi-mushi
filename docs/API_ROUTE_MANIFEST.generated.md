@@ -2,20 +2,20 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-07 · **1093** routes.
+> Generated: 2026-12-07 · **1079** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
 | `adminOrApiKey` | 341 |
-| `apiKeyAuth` | 64 |
+| `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
 | `jwtAuth` | 563 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
-| `requireAuth` | 40 |
+| `requireAuth` | 28 |
 | `requireAuthOrApiKey` | 14 |
 | `unknown` | 1 |
 
@@ -183,18 +183,6 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/events/people` | `jwtAuth` | `packages/server/supabase/functions/api/routes/events-admin.ts` |
 | GET | `/v1/admin/events/retention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/events-admin.ts` |
 | GET | `/v1/admin/events/summary` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/events-admin.ts` |
-| GET | `/v1/admin/experiments` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| POST | `/v1/admin/experiments` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| DELETE | `/v1/admin/experiments/:id` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| GET | `/v1/admin/experiments/:id` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| PATCH | `/v1/admin/experiments/:id` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| POST | `/v1/admin/experiments/:id/analyze` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| POST | `/v1/admin/experiments/:id/launch` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| POST | `/v1/admin/experiments/:id/stop` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| POST | `/v1/admin/experiments/:id/variants` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| DELETE | `/v1/admin/experiments/:id/variants/:vid` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| PATCH | `/v1/admin/experiments/:id/variants/:vid` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| GET | `/v1/admin/experiments/stats` | `requireAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
 | GET | `/v1/admin/explore/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-codebase.ts` |
 | GET | `/v1/admin/feature-board` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/feature-board.ts` |
 | GET | `/v1/admin/feature-board/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/feature-board.ts` |
@@ -1039,8 +1027,6 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/sdk/discovery` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/sdk/erase-subject` | `public` | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
 | POST | `/v1/sdk/events` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/events.ts` |
-| POST | `/v1/sdk/experiment/assign` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
-| POST | `/v1/sdk/experiment/convert` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/experiments.ts` |
 | POST | `/v1/sdk/export-subject` | `public` | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
 | GET | `/v1/sdk/hall-of-fame` | `apiKeyAuth` | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | GET | `/v1/sdk/latest-version` | `public` | `packages/server/supabase/functions/api/routes/public.ts` |

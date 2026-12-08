@@ -4715,28 +4715,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/sdk/experiment/assign",
-      "auth": "apiKeyAuth",
-      "status": "contract-debt",
-      "operationId": null,
-      "servedBy": [
-        "api"
-      ],
-      "source": "packages/server/supabase/functions/api/routes/experiments.ts"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sdk/experiment/convert",
-      "auth": "apiKeyAuth",
-      "status": "contract-debt",
-      "operationId": null,
-      "servedBy": [
-        "api"
-      ],
-      "source": "packages/server/supabase/functions/api/routes/experiments.ts"
-    },
-    {
-      "method": "POST",
       "path": "/v1/sdk/export-subject",
       "auth": "public",
       "status": "no-api-key",

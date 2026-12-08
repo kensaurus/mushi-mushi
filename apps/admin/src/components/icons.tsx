@@ -695,17 +695,6 @@ export function IconReleases(p: IconProps) {
   </>)
 }
 
-// Flask / beaker — "Experiments": standard lab-equipment glyph for A/B tests.
-// Distinct from all other sidebar icons; bubbles inside read as "active test".
-export function IconExperiments(p: IconProps) {
-  return wrap(p, <>
-    <path d="M6.5 2v4.8L3.2 12a1.3 1.3 0 0 0 1.1 2h7.4a1.3 1.3 0 0 0 1.1-2L9.5 6.8V2" />
-    <line x1="5.5" y1="2" x2="10.5" y2="2" />
-    <circle cx="7" cy="10.5" r="0.8" fill="currentColor" stroke="none" />
-    <circle cx="9.5" cy="12" r="0.8" fill="currentColor" stroke="none" />
-  </>)
-}
-
 // Two-headed cycle arrow — "Iterate": PDCA loop; rotate-left arc on top,
 // rotate-right arc on bottom so the shape reads as a full 360° improvement cycle.
 export function IconIterate(p: IconProps) {

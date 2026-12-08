@@ -91,6 +91,7 @@ apps/docs/content/**  linguist-documentation=true
 .github/SUPPORT.md    export-ignore
 .github/dependabot.yml export-ignore
 .github/labels.yml    export-ignore
+.github/ci-cost.json  export-ignore
 .changeset/           export-ignore
 .playwright-mcp/      export-ignore
 .cursor/              export-ignore
