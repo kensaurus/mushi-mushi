@@ -22,16 +22,19 @@ import type {
   MushiCrossAppReport,
   MushiCustomCategory,
   MushiLeaderboardEntry,
+  MushiReportFeeling,
   MushiReporterComment,
   MushiReporterReport,
   MushiTesterReputation,
   MushiWidgetConfig,
 } from '@mushi-mushi/core';
+import { MUSHI_REPORT_FEELINGS } from '@mushi-mushi/core';
 import {
   reporterCopy,
   type ReporterCopy,
 } from '@mushi-mushi/core/reporter-ui';
 import type { MushiLocale } from './i18n';
+import { en } from './i18n/en';
 import type * as Views from './widget-views';
 import { icon, TYPE_ICON_IDS, type WidgetIconName } from './widget-icons';
 import {
@@ -70,6 +73,8 @@ export interface WidgetRenderCtx {
   /** Selected type chip: a built-in id, `idea`, a custom category id, or null. */
   chip: string | null;
   intent: string | null;
+  /** The optional "What happened?" choice, or null (skipped). */
+  feeling: MushiReportFeeling | null;
   /** Host custom categories are revealed under "More…". */
   showAllCategories: boolean;
   /** Current description text (kept in sync on input). */
@@ -362,6 +367,27 @@ function reportTypeIds(config: WidgetRenderCtx['config']): { primary: string[]; 
   return { primary, more };
 }
 
+/**
+ * The optional "What happened?" choices (ADR 0131): one roving radio group
+ * under a visible question. Skippable: Send never waits on it, and a second
+ * tap clears the pick. Not shown for an Idea, which is not a breakdown.
+ */
+function renderFeeling(ctx: WidgetRenderCtx): string {
+  const step = ctx.config.feelingStep;
+  if (step === false || ctx.chip === 'idea') return '';
+  const copy = ctx.locale.panel.feeling ?? en.panel.feeling!;
+  const labels: Partial<Record<MushiReportFeeling, string>> = (typeof step === 'object' && step?.labels) || {};
+  const radios = MUSHI_REPORT_FEELINGS.map((id, i) => {
+    const on = ctx.feeling === id;
+    const tab = on || (!ctx.feeling && i === 0) ? '0' : '-1';
+    // A host label from untyped config may not be a string: fall back, never throw in render.
+    const custom: unknown = labels[id];
+    const label = (typeof custom === 'string' && custom.trim()) || copy.choices[id] || en.panel.feeling!.choices[id];
+    return `<button type="button" class="mushi-chip mushi-chip-sm" role="radio" aria-checked="${on}" tabindex="${tab}" data-action="feeling" data-value="${id}">${esc(label)}</button>`;
+  }).join('');
+  return `<div class="mushi-feeling" data-role="feeling-step"><p class="mushi-note" id="mushi-feeling-q">${esc(copy.question)}</p><div class="mushi-chips" role="radiogroup" aria-labelledby="mushi-feeling-q">${radios}</div></div>`;
+}
+
 function reportView(ctx: WidgetRenderCtx): ViewRegions {
   const t = ctx.locale;
   const p = t.panel;
@@ -411,7 +437,7 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
     header: renderHeader(ctx, ctx.config.expandedTitle || p.title),
     lead: `<div class="mushi-tiles" role="radiogroup" aria-label="${esc(p.typeQuestion ?? p.title)}">${tiles}</div>${more}${intentRow}<textarea class="mushi-textarea" data-role="description" rows="3" maxlength="${DESCRIPTION_MAX_LENGTH}" placeholder="${esc(promptFor(ctx))}" aria-label="${esc(promptFor(ctx))}" aria-describedby="mushi-hint"></textarea>`,
     meter: renderMeter(ctx),
-    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? HIDE_LAUNCHER_FALLBACK), 'mushi-link-btn')}</p>` : ''}`,
+    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${renderFeeling(ctx)}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? HIDE_LAUNCHER_FALLBACK), 'mushi-link-btn')}</p>` : ''}`,
     footer: `${privacy}<button type="button" class="mushi-submit" data-action="submit" data-ready="${ctx.canSend}" aria-disabled="${ctx.submitting}"${ctx.submitting ? ' aria-busy="true"' : ''}>${esc(ctx.submitting ? t.widget.submitting : p.send)}${ctx.submitting ? '' : icon('send')}</button>`,
   };
 }

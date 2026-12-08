@@ -21,6 +21,25 @@ import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, onlyJudgeable } from '../_shared/judge-eligibility.ts'
+import { breakdownGrade, correctionWithBreakdown } from '../_shared/judge-breakdown.ts'
+
+/**
+ * ADR 0131 (N7): each report's breakdown codes, read apart from the main select so a database
+ * without reports.eb_primary (before 20261213300000) still judges. Empty on any error.
+ */
+async function readBreakdownCodes(
+  db: ReturnType<typeof getServiceClient>,
+  ids: string[],
+): Promise<Map<string, { eb_primary: string | null; eb_secondary: string | null }>> {
+  const out = new Map<string, { eb_primary: string | null; eb_secondary: string | null }>()
+  if (ids.length === 0) return out
+  const { data, error } = await db.from('reports').select('id, eb_primary, eb_secondary').in('id', ids)
+  if (error) return out
+  for (const r of (data ?? []) as Array<{ id: string; eb_primary: string | null; eb_secondary: string | null }>) {
+    out.set(r.id, { eb_primary: r.eb_primary ?? null, eb_secondary: r.eb_secondary ?? null })
+  }
+  return out
+}
 
 Deno.serve(withSentry('judge-batch', async (req) => {
   // Declared outside the try so the catch can mark the run as failed instead
@@ -124,6 +143,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
 
       if (!reports?.length) continue
       eligibleReports += reports.length
+      const breakdownCodes = await readBreakdownCodes(db, reports.map((r) => r.id))
 
       const trace = createTrace('judge-batch', { projectId: project.id, reportCount: reports.length })
 
@@ -160,7 +180,8 @@ Deno.serve(withSentry('judge-batch', async (req) => {
         try {
           // Report text and the classifier's output are fenced as untrusted
           // data the text cannot close (ADR 0089, untrusted-fence.ts).
-          const USER_PROMPT = buildJudgeUserPrompt(reportForModel(report))
+          const codes = breakdownCodes.get(report.id)
+          const USER_PROMPT = buildJudgeUserPrompt(reportForModel({ ...report, eb_primary: codes?.eb_primary ?? null, eb_secondary: codes?.eb_secondary ?? null }))
 
           // The app's own Claude key first, then its OpenAI key (judge_fallback_provider
           // 'none' turns that leg off), then the platform keys through the
@@ -223,7 +244,9 @@ Deno.serve(withSentry('judge-batch', async (req) => {
                 ...(key.baseUrl ? { baseURL: key.baseUrl } : {}),
               })
               return record(model, key.source, () => generateObject({
-                model: openai(model),
+                // structuredOutputs:false: judgeSchema's breakdown fields are .optional() (ADR 0131),
+                // which OpenAI's strict mode rejects (MUSHI-MUSHI-SERVER-1V guard).
+                model: openai(model, { structuredOutputs: false }),
                 schema: judgeSchema,
                 system: SYSTEM_PROMPT,
                 prompt: USER_PROMPT,
@@ -236,6 +259,9 @@ Deno.serve(withSentry('judge-batch', async (req) => {
           const usedJudgeModel = routed.result.model
           const judgeFallbackUsed = routed.fallbackUsed
 
+
+          // The breakdown grade is stored beside the correction; it never enters the composite score.
+          const breakdown = breakdownGrade(evaluation, codes?.eb_primary ?? null)
 
           const compositeScore = (
             evaluation.accuracy * weights.accuracy +
@@ -256,7 +282,8 @@ Deno.serve(withSentry('judge-batch', async (req) => {
             repro_score: evaluation.repro_quality,
             judge_reasoning: evaluation.reasoning,
             classification_agreed: evaluation.classification_agreed,
-            suggested_correction: evaluation.suggested_correction ?? null,
+            // ADR 0131: `breakdown` ({ graded, agreed, suggested }) rides in this jsonb (judge-breakdown.ts).
+            suggested_correction: correctionWithBreakdown(evaluation.suggested_correction ?? null, breakdown),
             // §4: link the eval back to the prompt that was used so
             // prompt-auto-tune can bucket failures by prompt version. Stage 2
             // wins when both are present (it's the deciding classification).

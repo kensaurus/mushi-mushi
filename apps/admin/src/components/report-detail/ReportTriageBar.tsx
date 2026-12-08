@@ -1,7 +1,13 @@
 /**
  * FILE: apps/admin/src/components/report-detail/ReportTriageBar.tsx
- * PURPOSE: Status, severity, category, repo, "Not a code bug", sync and
- *          Dispatch fix for one report.
+ * PURPOSE: Severity, category, repo, "Not a code bug", sync and Dispatch fix
+ *          for one report.
+ *
+ * ADR 0075 §4 / ADR 0131 (live walk 2026-12-08, finding 2): a bug has one
+ * status, the status bar at the top of its page (bug_state). With it on the
+ * page (`reasonInHeader`), the raw workflow step is not shown here as a second
+ * "Status": it is a manual correction under More actions (WorkflowStepOverride).
+ * A server too old to send bug_state still gets the Status select here.
  *
  * ADR 0069 (2026-11-24): the bar is secondary. "Copy fix prompt" in the fix
  * card is the page's one primary action, so Dispatch fix is a small ghost
@@ -31,17 +37,8 @@ import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
 import type { DispatchGate } from './useConfirmedDispatch'
 import { DispatchSetupLine } from './DispatchSetupLine'
 import { isSampleReport } from '../../lib/diagnosisViewed'
+import { WORKFLOW_STEPS, selectableStatus } from './WorkflowStepOverride'
 
-// One option per label: 'resolved' is the legacy spelling of 'fixed' (both
-// read "Fixed"), so listing both showed "Fixed" twice. A legacy row selects
-// the option that shares its label via selectableStatus().
-const STATUS_OPTS = ['new', 'classified', 'fixing', 'fixed', 'verified', 'reopened', 'dismissed']
-
-function selectableStatus(status: string): string {
-  if (STATUS_OPTS.includes(status)) return status
-  const label = STATUS_LABELS[status]
-  return STATUS_OPTS.find((s) => STATUS_LABELS[s] === label) ?? status
-}
 const SEV_OPTS = ['critical', 'high', 'medium', 'low']
 /** The classifier's categories; setting one here is a person's triage decision. */
 const CATEGORY_OPTS = ['bug', 'slow', 'visual', 'confusing', 'other']
@@ -196,6 +193,8 @@ export function ReportTriageBar({
   return (
     // Secondary: a plain bordered row, not a raised card (ADR 0069).
     <div role="group" aria-label="Triage" className="mb-3 flex flex-wrap items-end gap-3 rounded-md border border-edge-subtle px-3 py-2" data-testid="report-triage-bar">
+      {/* With the status bar on the page, no second status here (ADR 0075 §4). */}
+      {!reasonInHeader && (
       <SelectField
         label="Status"
         value={selectableStatus(report.status)}
@@ -214,8 +213,9 @@ export function ReportTriageBar({
         disabled={saving}
         className="!w-auto"
       >
-        {STATUS_OPTS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
+        {WORKFLOW_STEPS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
       </SelectField>
+      )}
 
       {closing && (
         <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Close this report">

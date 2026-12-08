@@ -28,6 +28,8 @@ export const GUARDED_PROMPT_FILES = [
   `${FN}/pii-scrubber.ts`,
   `${FN}/prompt-golden.ts`,
   `${FN}/prompt-eval.ts`,
+  // The experience breakdown codes and reporter choices (ADR 0131) reach the stage 2 and judge prompts.
+  `${FN}/experience-breakdown.ts`,
 ]
 
 export const GOLDEN_SET_FILES = {
@@ -87,6 +89,9 @@ export function normaliseText(text) {
 
 const CATEGORIES = new Set(['bug', 'slow', 'visual', 'confusing', 'other'])
 const SEVERITIES = new Set(['critical', 'high', 'medium', 'low'])
+/** EB_CODES in _shared/experience-breakdown.ts (ADR 0131); experience-stage2.test.ts keeps them equal. */
+export const EB_CODE_LIST = ['ack', 'wait', 'con', 'reg', 'dup', 'exp', 'mis', 'dead', 'void', 'lang', 'hab', 'body', 'other', 'none']
+const EB_CODE_SET = new Set(EB_CODE_LIST)
 const SAFE_HOST = /(^|\.)(example\.(test|com|org|net)|invalid|localhost)$/i
 
 /** Things that must never be in a committed golden set. Returns problems found. */
@@ -108,6 +113,7 @@ export function goldenSetProblems(stage, set) {
     } else {
       if (!Array.isArray(e.category) || !e.category.length || !e.category.every((x) => CATEGORIES.has(x))) problems.push(`${where}: expected.category must list valid categories`)
       if (!Array.isArray(e.severity) || !e.severity.length || !e.severity.every((x) => SEVERITIES.has(x))) problems.push(`${where}: expected.severity must list valid severities`)
+      if (e.eb_primary !== undefined && (stage !== 'stage2' || !Array.isArray(e.eb_primary) || !e.eb_primary.length || !e.eb_primary.every((x) => EB_CODE_SET.has(x)))) problems.push(`${where}: expected.eb_primary must list valid breakdown codes (stage 2 only)`)
     }
     problems.push(...privateDataProblems(JSON.stringify(c?.input ?? {})).map((p) => `${where}: ${p}`))
   }

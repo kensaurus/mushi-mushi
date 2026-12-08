@@ -1,5 +1,6 @@
 import { z } from 'npm:zod@3'
 import { boundedArray, boundedRecord } from './bounded-array.ts'
+import { isReporterFeeling } from './experience-breakdown.ts'
 
 // ---------------------------------------------------------------------------
 // Reporter identity (data contract)
@@ -61,6 +62,12 @@ export const reportSubmissionSchema = z.object({
   // Lenient: numbers/booleans coerce to text, but null means "not given";
   // z.coerce alone would store the literal string 'null'.
   userIntent: z.preprocess((v) => (v == null ? undefined : v), z.coerce.string().optional()),
+  /**
+   * The reporter's optional "What happened?" choice (ADR 0131), one of
+   * REPORTER_FEELINGS. Stored as `reports.reporter_feeling`. Never a reason to
+   * refuse a report: an unknown or malformed value is dropped, not rejected.
+   */
+  feeling: z.unknown().optional().transform((v) => (isReporterFeeling(v) ? v : undefined)),
 
   // `passthrough()` lets the SDK ship richer environment fields (the
   // 2026-05-07 boost added screen / userAgentData / prefersColorScheme /

@@ -4,6 +4,7 @@ import type {
   MushiCrossAppReport,
   MushiLeaderboardEntry,
   MushiReportCategory,
+  MushiReportFeeling,
   MushiReporterComment,
   MushiReporterReport,
   MushiTesterReputation,
@@ -15,7 +16,7 @@ import type * as Views from './widget-views';
 import { getWidgetStyles } from './styles';
 import { TYPE_ICON_IDS } from './widget-icons';
 import { contrastingInk, safeCssColor } from './build-widget-theme';
-import { readPageFaviconHref, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core';
+import { readPageFaviconHref, isMushiReportFeeling, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core';
 import { FEATURE_REQUEST_INTENT, REPORTER_READ_DEADLINE_MS, bindFaviconFallbacks, isNotSentOutcome, isSubmitShortcut, loadAssistantSession, saveAssistantSession, clearAssistantSession, readLauncherDismissed, routeMatches, withDeadline, writeLauncherDismissed } from './widget-helpers';
 import type {
   AssistantTurn,
@@ -110,6 +111,8 @@ export class MushiWidget {
   /** Selected type chip: built-in id, `idea`, a custom category id, or null (none picked). */
   private chip: string | null = null;
   private intent: string | null = null;
+  /** The optional "What happened?" choice (ADR 0131); null = skipped. */
+  private feeling: MushiReportFeeling | null = null;
   /** Host custom categories revealed under "More…". */
   private showAllCategories = false;
   /** Header overflow menu. */
@@ -297,6 +300,7 @@ export class MushiWidget {
       // Empty = the localized "Idea" chip label.
       featureRequestLabel: config.featureRequestLabel ?? '',
       featureRequestDescription: config.featureRequestDescription ?? '',
+      feelingStep: config.feelingStep ?? true,
       avoidSelectors: config.avoidSelectors ?? [],
       categories: config.categories ?? [],
       accent: config.accent ?? '',
@@ -457,6 +461,7 @@ export class MushiWidget {
     // Drafts only survive patches WITHIN a session.
     this.drafts = {};
     this.intent = null;
+    this.feeling = null;
     this.lengthNudge = false;
     this.betaOpen = false;
     this.step = 'report';
@@ -1900,6 +1905,7 @@ export class MushiWidget {
       callbacks: this.callbacks,
       chip: this.chip,
       intent: this.intent,
+      feeling: this.feeling,
       showAllCategories: this.showAllCategories,
       draftLength: (this.drafts.description ?? '').length,
       charsNeeded: this.charsNeeded(),
@@ -2092,6 +2098,13 @@ export class MushiWidget {
         this.render();
         return;
       }
+      case 'feeling': {
+        // Optional: a second tap on the picked choice clears it.
+        const f = isMushiReportFeeling(value) ? value : null;
+        this.feeling = this.feeling === f ? null : f;
+        this.render();
+        return;
+      }
       case 'screenshot': this.screenshotByUser = true; this.callbacks.onScreenshotRequest(); return;
       case 'screenshot-share-tab': this.screenshotByUser = true; this.callbacks.onScreenshotShareTabRequest?.(); return;
       case 'remove-screenshot': this.callbacks.onScreenshotRemove?.(); return;
@@ -2220,6 +2233,8 @@ export class MushiWidget {
     // ideas land as 'feature' so they never read as an "other" bug.
     const userCategory = custom ? chip! : idea ? 'feature' : hostCategories && chip ? chip : undefined;
     const intent = idea ? FEATURE_REQUEST_INTENT : this.intent ?? undefined;
+    // The step is hidden for an Idea and when the host turned it off; a choice made before either must not ride along.
+    const feeling = idea || this.config.feelingStep === false ? null : this.feeling;
 
     this.submitting = true;
     this.submittedAt = new Date();
@@ -2240,6 +2255,7 @@ export class MushiWidget {
           ...(userCategory ? { userCategory } : {}),
           description,
           ...(intent ? { intent } : {}),
+          ...(feeling ? { feeling } : {}),
         });
         if (ret && typeof (ret as Promise<WidgetSubmitOutcome | void>).then === 'function') {
           return ((await ret) as WidgetSubmitOutcome | void) ?? null;
@@ -2271,6 +2287,7 @@ export class MushiWidget {
       this.submitting = false;
       this.step = 'success';
       this.drafts = {};
+      this.feeling = null;
       // An outcome already known (e.g. a revoked key) shows at once: never "Sent" first (UW-KEY).
       this.lastSubmitFailureKind = settled?.failureKind;
       this.render();

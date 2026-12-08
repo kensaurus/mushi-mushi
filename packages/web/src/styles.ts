@@ -441,6 +441,8 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-intents .mushi-chip { border-color: var(--_cat, var(--_border)); }
     .mushi-intents .mushi-chip:hover { background: var(--_cat-wash, var(--_surface)); }
     .mushi-intents .mushi-chip[aria-checked="true"] { background: var(--_cat, var(--_fg)); border-color: var(--_cat, var(--_fg)); color: var(--_bg); }
+    /* The optional "What happened?" question over its choices (ADR 0131). */
+    .mushi-feeling { display: flex; flex-direction: column; gap: 6px; }
 
     /* ── Report-type tiles (ADR 0070): one tap, colour + icon first ── */
     .mushi-tile { --_cat: ${neutral.solid}; --_cat-ink: ${neutral.ink}; }

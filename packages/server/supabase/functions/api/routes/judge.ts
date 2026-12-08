@@ -6,6 +6,7 @@ import { dbError, callerProjectIds, resolveOwnedProject } from '../shared.ts';
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, judgeWeekLabel, onlyJudgeable } from '../../_shared/judge-eligibility.ts';
 import { graderPatch, readSubstantiveDisagreements, reviewedAfterGrade, SUBSTANTIVE_DISAGREEMENT_DAYS } from '../../_shared/judge-review.ts';
 import { isClassifierCategory } from '../../_shared/report-category.ts';
+import { storedBreakdownAgreed } from '../../_shared/judge-breakdown.ts';
 
 /** A valid ISO instant from a query value, or null (never a raw filter string). */
 function isoOrNull(raw: string | undefined): string | null {
@@ -23,7 +24,13 @@ const AGREEMENT_ROW_CAP = 5000;
 /** PostgREST answers at most 1,000 rows a request, so the trend is read in pages of this size. */
 const AGREEMENT_PAGE = 1000;
 
-type AgreementRow = { created_at: string; classification_agreed: boolean | null; report_id?: string | null };
+type AgreementRow = {
+  created_at: string;
+  classification_agreed: boolean | null;
+  report_id?: string | null;
+  /** ADR 0131: the judge's breakdown grade (suggested_correction->breakdown->agreed); null when none. */
+  eb_agreed?: unknown;
+};
 /** Recent disagreements checked for a person's review; a busier project counts its newest only. */
 const REVIEW_CHECK_CAP = 300;
 /** Report ids per read when checking reviews. */
@@ -39,7 +46,7 @@ async function readAgreementRows(db: ReturnType<typeof getServiceClient>, pid: s
   for (let from = 0; from < AGREEMENT_ROW_CAP; from += AGREEMENT_PAGE) {
     const { data, error } = await db
       .from('classification_evaluations')
-      .select('created_at, classification_agreed, report_id')
+      .select('created_at, classification_agreed, report_id, eb_agreed:suggested_correction->breakdown->agreed')
       .eq('project_id', pid)
       .gte('created_at', since)
       .order('created_at', { ascending: false })
@@ -69,6 +76,9 @@ function agreementSummary(rows: AgreementRow[], now: number) {
   const recentFrom = now - RECENT_DAYS * 86_400_000;
   let recentGraded = 0;
   let recentDisagreed = 0;
+  // How it broke (ADR 0131): only grades that graded a breakdown count, so older rows never dilute it.
+  let recentBreakdownGraded = 0;
+  let recentBreakdownAgreed = 0;
   const recentDisagreementRows: Array<{ reportId: string; gradedAt: string }> = [];
   for (const r of rows) {
     const t = Date.parse(r.created_at);
@@ -80,6 +90,11 @@ function agreementSummary(rows: AgreementRow[], now: number) {
     weeks.set(key, w);
     if (t >= recentFrom) {
       recentGraded += 1;
+      const eb = storedBreakdownAgreed(r.eb_agreed);
+      if (eb !== null) {
+        recentBreakdownGraded += 1;
+        if (eb) recentBreakdownAgreed += 1;
+      }
       if (r.classification_agreed === false) {
         recentDisagreed += 1;
         if (r.report_id) recentDisagreementRows.push({ reportId: r.report_id, gradedAt: r.created_at });
@@ -91,6 +106,8 @@ function agreementSummary(rows: AgreementRow[], now: number) {
     recentEvaluations: recentGraded,
     recentDisagreements: recentDisagreed,
     recentDisagreementRows,
+    recentBreakdownGraded,
+    recentBreakdownAgreed,
     capped: rows.length >= AGREEMENT_ROW_CAP,
   };
 }
@@ -120,6 +137,9 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       recentDisagreements: null as number | null,
       /** Recent disagreements a person has not reviewed yet; null when that read failed. */
       recentToReview: null as number | null,
+      /** Recent grades that graded how the experience broke (ADR 0131), and how many agreed; null when the read failed. */
+      recentBreakdownGraded: null as number | null,
+      recentBreakdownAgreed: null as number | null,
       /** Share of grades per week where the grader agreed with the diagnosis, oldest first. */
       agreementWeeks: [] as Array<{ weekStart: string; graded: number; agreed: number }>,
       agreementCapped: false,
@@ -354,6 +374,8 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         recentEvaluations: agreement?.recentEvaluations ?? null,
         recentDisagreements: agreement?.recentDisagreements ?? null,
         recentToReview,
+        recentBreakdownGraded: agreement?.recentBreakdownGraded ?? null,
+        recentBreakdownAgreed: agreement?.recentBreakdownAgreed ?? null,
         agreementWeeks: agreement?.agreementWeeks ?? [],
         agreementCapped: agreement?.capped ?? false,
         classifiedReports,

@@ -109,6 +109,7 @@ vi.mock('../components/PageHeaderBar', () => ({
 
 import { FixesPage } from './FixesPage'
 import { ToastProvider } from '../lib/toast'
+import { comprehensionProblems } from '../lib/comprehension'
 
 let host: HTMLDivElement
 let root: Root
@@ -421,6 +422,25 @@ describe('FixesPage', () => {
     const segments = [...document.querySelectorAll('[aria-label="Filter fix attempts by status"] [role="radio"]')]
     expect(segments.find((b) => b.textContent?.startsWith('PR open'))?.textContent).toBe('PR open1')
     expect(segments.find((b) => b.textContent?.startsWith('Stopped'))?.textContent).toBe('Stopped1')
+  })
+
+  // ADR 0118 comprehension guard, ADR 0131 N4: the queue with a red PR, a
+  // green PR, a PR whose CI still runs and a stopped attempt reads.
+  it('the Fixes queue reads: no sentence twice, no raw id, no off-vocabulary status word', async () => {
+    mocks.renderPosture = true
+    const open = (id: string, n: number, conclusion: string | null, title: string) =>
+      fix({ id, report_id: `r-${id}`, status: 'completed', pr_url: `https://github.com/o/r/pull/${n}`, pr_state: 'open', check_run_conclusion: conclusion, report_fix_state: 'pr_open', retryable: false, error: undefined, report_title: title })
+    mocks.fixes = [
+      open('a', 1, 'failure', 'Checkout button does nothing'),
+      open('b', 2, 'success', 'Login loops'),
+      open('c', 3, null, 'Avatar upload hangs'),
+      fix({ id: 'd', report_id: 'r-d', report_title: 'Search returns nothing' }),
+    ]
+    mocks.total = 4
+    mocks.summary = { ...EMPTY_SUMMARY, total: 4 }
+    await render('/fixes')
+    expect(document.body.textContent).toContain('Avatar upload hangs')
+    expect(comprehensionProblems(host)).toEqual([])
   })
 
   it('Approved lists only open PRs the review said to merge (?status=review_merge)', async () => {

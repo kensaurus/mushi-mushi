@@ -35,6 +35,8 @@ import { usePageCopy } from '../lib/copy'
 import { HelpOverlay } from '../components/reports/HelpOverlay'
 import { ReportsFilterBar, type ContextChip } from '../components/reports/ReportsFilterBar'
 import { ReportsQuickFilters } from '../components/reports/ReportsQuickFilters'
+import { BreakdownFilterChips } from '../components/reports/BreakdownFilterChips'
+import { sanitizeBreakdown } from '../lib/experienceView'
 import { ReportPreviewDrawer } from '../components/reports/ReportPreviewDrawer'
 import { SavedViewsRow } from '../components/SavedViewsRow'
 import { ReportsKpiStrip } from '../components/reports/ReportsKpiStrip'
@@ -110,6 +112,11 @@ export function ReportsPage() {
   const endUser = searchParams.get('end_user') ?? ''
   const session = searchParams.get('session') ?? ''
   const area = searchParams.get('area') ?? ''
+  // How the experience broke (ADR 0131): a family letter from the chips, or a code from Home.
+  const breakdown = sanitizeBreakdown(searchParams.get('breakdown'))
+  // Who wrote it (Home's "Your users" cells set end_user); unknown values are dropped.
+  const reporterKindParam = searchParams.get('reporter_kind') ?? ''
+  const reporterKind = ['end_user', 'operator', 'agent', 'machine'].includes(reporterKindParam) ? reporterKindParam : ''
   // `already_fixed`: the coding agent says the bug is already fixed (ADR 0104).
   const verdict = searchParams.get('verdict') === 'already_fixed' ? 'already_fixed' : ''
   // `days` (created in the last N days) is set by the severity KPI tiles and
@@ -156,6 +163,8 @@ export function ReportsPage() {
     if (endUser) p.set('end_user', endUser)
     if (session) p.set('session', session)
     if (area) p.set('area', area)
+    if (breakdown) p.set('breakdown', breakdown)
+    if (reporterKind) p.set('reporter_kind', reporterKind)
     if (days) p.set('days', days)
     if (verdict) p.set('verdict', verdict)
     if (q) p.set('q', q)
@@ -166,7 +175,7 @@ export function ReportsPage() {
     // The chips' counts from these same filters (lib/reportsListFilters chipStats).
     p.set('facets', '1')
     return p.toString()
-  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, days, verdict, q, sort, dir, page])
+  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, days, verdict, q, sort, dir, page])
 
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
@@ -467,11 +476,11 @@ export function ReportsPage() {
   // because `criticalQueuedCount` further down is filtered by status.
   const criticalOnPage = reports.filter((r) => r.severity === 'critical').length
   // The default Open list is not a filter the user applied ('' = every status).
-  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || verdict || q)
+  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || days || verdict || q)
   // Beside the chips: how many rows a filter the chips do not set leaves, and
   // the test reports the list leaves out, with the way to see them (the
   // new-project sample is one of them).
-  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || days || verdict || q))
+  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || days || verdict || q))
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
@@ -728,6 +737,7 @@ export function ReportsPage() {
   if (session)
     contextChips.push({ key: 'session', label: 'Session', value: `${session.slice(0, 12)}…` })
   if (area) contextChips.push({ key: 'area', label: 'Area', value: area })
+  if (reporterKind) contextChips.push({ key: 'reporter_kind', label: 'Written by', value: reporterKind === 'end_user' ? 'your users' : reporterKind })
 
   const queuedCount = reports.filter((r) => r.status === 'queued' || r.status === 'new').length
   const criticalQueuedCount = reports.filter(
@@ -918,7 +928,12 @@ export function ReportsPage() {
         setSearchInput('')
         setSearchParams({})
       }}
-      quickFilters={<ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} inline facets={data?.facets ?? null} note={chipNote} />}
+      quickFilters={
+        <>
+          <ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} inline facets={data?.facets ?? null} note={chipNote} />
+          <BreakdownFilterChips value={breakdown} onSetFilter={setFilter} />
+        </>
+      }
       savedViews={
         <SavedViewsRow
           scope="reports"

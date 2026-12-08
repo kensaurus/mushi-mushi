@@ -53,6 +53,39 @@ export function stationsFromStages(stages: Pick<PipelineStage, 'id' | 'count' | 
   }))
 }
 
+/**
+ * ADR 0131 N4: one definition of "in progress" for the release card's line and its stations.
+ * In progress = a fix was asked for and the change is not live yet, and it did not fail:
+ *   - Waiting for a fix: only its stuck bugs (a fix was tried and could not start, J8b). A bug
+ *     nobody asked to fix is waiting, not in progress.
+ *   - Being written or reviewed, CI, Waiting to merge, Merged not deployed yet: the count less the
+ *     failed fix runs (a run that ended without a PR stopped; it shows as "N failed", J8b).
+ *   - Fixes deployed, and "Fixes merged" when the app has no live site (no 'deployed' station):
+ *     done, never in progress.
+ * Stuck and failed are separate pipeline groups, so every stuck item is in progress.
+ * REGRESSION: yen-yen Home 2026-12-08 read "43 in progress, 28 stuck" above stations summing to
+ * 51: the line counted 18 failed runs and left out 3 merged fixes whose stuck it still counted.
+ */
+export function stationInProgress(s: Pick<ReleaseStation, 'id' | 'count' | 'stuck' | 'failed'>, hasDeployStation = true): number {
+  if (s.id === 'waiting') return s.stuck
+  if (s.id === 'deployed' || (s.id === 'merged' && !hasDeployStation)) return 0
+  return Math.max(0, s.count - (s.failed ?? 0))
+}
+
+/** The number a station shows: its items less the failed fix runs, which it names apart ("18 failed"). */
+export function stationShown(s: Pick<ReleaseStation, 'count' | 'failed'>): number {
+  return Math.max(0, s.count - (s.failed ?? 0))
+}
+
+/** The release card's totals, from the stations it sits above. */
+export function releaseProgress(stations: ReadonlyArray<Pick<ReleaseStation, 'id' | 'count' | 'stuck' | 'failed'>>): { inProgress: number; stuck: number } {
+  const hasDeploy = stations.some((s) => s.id === 'deployed')
+  return {
+    inProgress: stations.reduce((n, s) => n + stationInProgress(s, hasDeploy), 0),
+    stuck: stations.reduce((n, s) => n + s.stuck, 0),
+  }
+}
+
 /** The train on the tracks now (building or testing), else the latest one of any repo. */
 export function trainNow(summaries: TrainSummary[]): ReleaseTrainNow | null {
   const all = summaries.flatMap((s) => s.trains.map((t) => ({ state: t.state, prNumber: t.prNumber, members: t.members, createdAt: t.createdAt, repo: s.repo })))

@@ -18,6 +18,7 @@ import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { comprehensionProblems } from '../lib/comprehension'
 
 const PROJECT = '44444444-4444-4444-8444-444444444444'
 
@@ -91,14 +92,15 @@ const BUDGET = {
   established: { controls: 37 },
 }
 
-const state = vi.hoisted(() => ({ fx: null as unknown as Fixture }))
+// `byok`: the plan includes own AI keys (only the AI keys test turns it on; the budgets stay on Free).
+const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, byok: false, keys: [] as unknown[] }))
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorCode: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 
 function dataFor(path: string): unknown {
   const fx = state.fx
   if (path === '/v1/admin/settings/stats') return fx.stats
   if (path === '/v1/admin/settings') return fx.settings
-  if (path === '/v1/admin/byok/keys') return { keys: [], legacyKeys: [], sharing: null, universal: null }
+  if (path === '/v1/admin/byok/keys') return { keys: state.keys, legacyKeys: [], sharing: null, universal: null }
   // A new app starts at "Diagnose only" (ADR 0075 §5); an owner may change it.
   // Nobody has linked a Slack account (ADR 0093): the card has nothing to manage.
   if (path === '/v1/admin/slack/links') return { links: [] }
@@ -129,8 +131,10 @@ vi.mock('../lib/useSetupStatus', () => ({
   invalidateSetupStatus: () => {},
 }))
 // A builder on the Free plan: no own-key pool, not staff.
-vi.mock('../lib/useEntitlements', () => ({
-  useEntitlements: () => ({ canEditProject: true, has: () => false, isOperator: false, isSuperAdmin: false, loading: false, planName: 'Free' }),
+vi.mock('../lib/useEntitlements', async (importOriginal) => ({
+  // The AI keys tab reads isByokLocked from the real module.
+  ...(await importOriginal<object>()),
+  useEntitlements: () => ({ canEditProject: true, has: (flag: string) => state.byok && flag === 'byok', isOperator: false, isSuperAdmin: false, loading: false, planName: state.byok ? 'Studio' : 'Free' }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
@@ -183,6 +187,8 @@ describe('Settings control budget (ADR 0069)', () => {
     })) as unknown as typeof window.matchMedia
     Element.prototype.scrollIntoView ??= function scrollIntoView() {}
     try { localStorage.clear() } catch { /* no storage */ }
+    state.byok = false
+    state.keys = []
   })
 
   afterEach(() => {
@@ -240,5 +246,24 @@ describe('Settings control budget (ADR 0069)', () => {
     root = createRoot(container)
     await mountSettings(ESTABLISHED)
     expect(container.querySelector('[data-testid="settings-retired-plugins"]')).toBeNull()
+  })
+
+  // ADR 0118 named Settings › AI keys for the comprehension guard; ADR 0131 N4
+  // keeps its sidebar badge to keys that need a decision (never saved keys).
+  it('the AI keys tab reads: no sentence twice, no raw id, no off-vocabulary status word', async () => {
+    state.byok = true
+    const key = (id: string, provider: string, hint: string, test: 'ok' | 'failed') => ({
+      id, provider_slug: provider, label: null, priority: 0, status: 'active', key_hint: hint, key_fingerprint: id, base_url: null,
+      test_status: test, last_tested_at: '2026-12-05T00:00:00Z', last_used_at: null, cooldown_until: null, created_at: '2026-11-01T00:00:00Z', scope: 'project',
+    })
+    for (const [fx, keys] of [[FRESH, []], [ESTABLISHED, [key('k1', 'anthropic', 'sk-ant-…QW7A', 'ok'), key('k2', 'openai', 'sk-proj-…NYIA', 'failed')]]] as const) {
+      state.keys = [...keys]
+      await mountSettings(fx, '/settings?tab=byok')
+      // The key rows, not the Free-plan upgrade prompt.
+      if (keys.length > 0) expect(container.textContent).toContain('NYIA')
+      expect(comprehensionProblems(container), String(fx.stats.projectName)).toEqual([])
+      await act(async () => root.unmount())
+      root = createRoot(container)
+    }
   })
 })

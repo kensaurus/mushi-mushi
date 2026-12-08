@@ -1,0 +1,165 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/diff-read-gate.ts
+ * PURPOSE: A high-risk AI fix merges only after a person read its diff
+ *          (ADR 0132, amending ADR 0124 §9 for the high tier). Pure: no I/O,
+ *          no Deno globals, no npm: imports, so vitest imports it directly.
+ *
+ *   needs a read   the diff's risk is high (`changeRisk`, ADR 0102: an unread
+ *                  file list counts as high), or it deletes data. The high
+ *                  tier already covers sign-in, permissions, payments,
+ *                  secrets and migrations (the ADR 0124 §7 list).
+ *   evidence       on the head being merged, either
+ *                    - a person's console view of the fix that lasted at
+ *                      least a minute (dwell bucket lt5m, lt15m or ge15m), or
+ *                    - a person's GitHub review or review comment on it.
+ *                  Bots, automation and Mushi's own AI review never count.
+ *   no evidence    refused, never overridable. A missing or unreadable
+ *                  attention table is no evidence (fail closed), unlike
+ *                  ADR 0124's "missing table = not recorded" for records.
+ */
+
+import { changeRisk } from './quality-gate.ts'
+
+interface DiffFile {
+  filename: string
+  patch: string | null
+}
+
+export interface DiffReadNeed {
+  required: boolean
+  /** What the change touches, in plain words ("sign-in", "deleting data"); empty when not required. */
+  areas: string[]
+}
+
+/** The order the reason names areas in: the ones a person most needs to see first. */
+const AREA_ORDER = ['sign-in', 'payments', 'permissions', 'secrets', 'the database', 'deleting data']
+
+/**
+ * Added lines that delete data: SQL DELETE / TRUNCATE / DROP, an ORM delete
+ * (`.delete()`, `.delete({ where })`, `deleteMany`, `deleteOne`, `destroy`)
+ * and `rm -rf`. `Map.delete(key)` and words like "dropdown" do not match.
+ */
+const DELETES_DATA = /\bdelete\s+from\b|\btruncate\s+(?:table\s+)?["`\w]|\bdrop\s+(?:table|schema|database|column)\b|\.delete\(\s*(?:\)|\{)|\.(?:deleteMany|deleteOne|destroy)\(|\brm\s+-(?:rf|fr)\b/i
+
+/** Whether any added line of the diff deletes data. */
+export function deletesData(files: readonly DiffFile[]): boolean {
+  for (const f of files) {
+    if (!f.patch) continue
+    for (const line of f.patch.split('\n')) {
+      if (line.startsWith('+') && !line.startsWith('+++') && DELETES_DATA.test(line.slice(1))) return true
+    }
+  }
+  return false
+}
+
+function orderAreas(areas: Iterable<string>): string[] {
+  const set = [...new Set(areas)]
+  const rank = (a: string) => {
+    const i = AREA_ORDER.indexOf(a)
+    return i < 0 ? AREA_ORDER.length : i
+  }
+  return set.sort((a, b) => rank(a) - rank(b))
+}
+
+/** Whether this diff needs a person to read it before it merges, from the live file list. */
+export function diffReadNeed(files: readonly DiffFile[], complete: boolean): DiffReadNeed {
+  const risk = changeRisk(files.map((f) => ({ filename: f.filename, patch: f.patch })), complete)
+  const areas = risk.high.map((h) => h.what)
+  const deletes = deletesData(files)
+  if (deletes) areas.push('deleting data')
+  if (!complete) areas.push('files Mushi could not read')
+  const required = risk.tier === 'high' || deletes
+  return { required, areas: required ? orderAreas(areas) : [] }
+}
+
+/** The same question from a stored expectation contract (ADR 0124): null when there is none to read. */
+export function needFromExpectation(e: { risk?: unknown; riskAreas?: unknown } | null | undefined): DiffReadNeed | null {
+  if (!e || (e.risk !== 'low' && e.risk !== 'medium' && e.risk !== 'high')) return null
+  if (e.risk !== 'high') return { required: false, areas: [] }
+  const areas = Array.isArray(e.riskAreas) ? e.riskAreas.filter((a): a is string => typeof a === 'string') : []
+  return { required: true, areas: orderAreas(areas) }
+}
+
+export interface AttentionEvidenceRow {
+  source: string
+  actor_kind: string
+  dwell_bucket: string | null
+  state: string | null
+  head_sha: string | null
+}
+
+export type DiffReadVia = 'console' | 'github_review'
+
+/** A console view of at least a minute: 'lt1m' is 10 to 60 seconds and does not count. */
+export const READ_DWELL_BUCKETS: ReadonlySet<string> = new Set(['lt5m', 'lt15m', 'ge15m'])
+
+/**
+ * The evidence a person read this head's diff, or null. A row about another
+ * commit, or with no commit, is not a read of this diff: the merge is pinned
+ * to `headSha`, so the read has to be too.
+ */
+export function evidenceFromRows(rows: readonly AttentionEvidenceRow[], headSha: string | null): DiffReadVia | null {
+  if (!headSha) return null
+  let via: DiffReadVia | null = null
+  for (const r of rows) {
+    if (r.actor_kind !== 'person' || r.head_sha !== headSha) continue
+    if (r.source === 'console_view' && r.dwell_bucket && READ_DWELL_BUCKETS.has(r.dwell_bucket)) return 'console'
+    if ((r.source === 'github_review' && r.state !== 'dismissed') || r.source === 'github_review_comment') via = 'github_review'
+  }
+  return via
+}
+
+export type DiffReadStatus = 'read' | 'not_read' | 'unavailable'
+
+export interface DiffReadRefusal {
+  code: 'DIFF_NOT_READ' | 'DIFF_READ_UNAVAILABLE'
+  message: string
+  /** Never: an override with a reason is the rubber stamp this rule stops (ADR 0132). */
+  overridable: false
+}
+
+/** "sign-in", "sign-in and payments", "sign-in, payments and the database". */
+export function areaWords(areas: readonly string[]): string {
+  const list = areas.slice(0, 3)
+  if (list.length === 0) return 'a high-risk area'
+  return list.length === 1 ? list[0]! : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
+}
+
+/** The one next step a person sees: what to do, and why. */
+export function diffReadReason(need: DiffReadNeed): string {
+  return `Open the diff and read it before merging this change: it touches ${areaWords(need.areas)}.`
+}
+
+/** Every refusal message starts with one of these (a queue row's detail is the message). */
+const REFUSAL_STARTS = ['Open the diff and read it before merging', 'Mushi could not tell whether a person read this diff']
+
+/** A merge queue row this gate blocked: its detail is one of this gate's refusals. */
+export function isDiffReadDetail(detail: string | null | undefined): boolean {
+  return !!detail && REFUSAL_STARTS.some((s) => detail.startsWith(s))
+}
+
+/** A console view that counts as a read (ADR 0132 §2), from the row the console just recorded. */
+export function isReadRow(r: Pick<AttentionEvidenceRow, 'source' | 'actor_kind' | 'dwell_bucket' | 'state'>): boolean {
+  if (r.actor_kind !== 'person') return false
+  if (r.source === 'console_view') return !!r.dwell_bucket && READ_DWELL_BUCKETS.has(r.dwell_bucket)
+  if (r.source === 'github_review') return r.state !== 'dismissed'
+  return r.source === 'github_review_comment'
+}
+
+/** The refusal for a change that needs a read and has none; null when it may merge. */
+export function diffReadRefusal(need: DiffReadNeed, status: DiffReadStatus): DiffReadRefusal | null {
+  if (!need.required || status === 'read') return null
+  if (status === 'unavailable') {
+    return {
+      code: 'DIFF_READ_UNAVAILABLE',
+      message: `Mushi could not tell whether a person read this diff, so it does not merge it. ${diffReadReason(need)} A review on GitHub counts too.`,
+      overridable: false,
+    }
+  }
+  return { code: 'DIFF_NOT_READ', message: `${diffReadReason(need)} A review on GitHub counts too.`, overridable: false }
+}
+
+/** A fold member's line for the Mushi check: report id prefix and what it touches. */
+export function foldMemberWords(reportId: string, need: DiffReadNeed): string {
+  return `report ${reportId.slice(0, 8)} (it touches ${areaWords(need.areas)})`
+}

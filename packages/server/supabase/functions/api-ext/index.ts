@@ -80,6 +80,7 @@ import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
 import { registerProjectHomeRoutes } from '../api/routes/project-home.ts'
+import { registerExperienceHeatRoutes } from '../api/routes/experience-heat.ts'
 import { registerSetupGapsRoutes } from '../api/routes/setup-gaps.ts'
 import { registerHealthCheckRoutes } from '../api/routes/health-checks.ts'
 import { registerDoctorRoutes } from '../api/routes/doctor.ts'
@@ -133,6 +134,7 @@ registerPublishedAppsRoutes(app)
 registerDigestRoutes(app)
 registerTesterMarketplaceRoutes(app)
 registerProjectHomeRoutes(app)
+registerExperienceHeatRoutes(app)
 registerSetupGapsRoutes(app)
 registerHealthCheckRoutes(app)
 registerDoctorRoutes(app)

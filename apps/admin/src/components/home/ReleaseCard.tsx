@@ -13,10 +13,11 @@
 import { Link } from 'react-router-dom'
 import { RelativeTime, Section } from '../ui'
 import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
-import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection, type SeverityKey } from '../../lib/projectHome'
+import { SEVERITIES, SEVERITY_LABEL, appVersionLabel, type HomeRelease, type HomeSection, type SeverityKey } from '../../lib/projectHome'
 import { severityTrafficBg } from '../../lib/severityTraffic'
 import { HomeSectionBody } from './HomeSectionBody'
 import { stuckViewHref } from '../../lib/stuckView'
+import { releaseProgress } from '../../lib/releaseStations'
 import { StatusGlyph } from '../signal/StatusGlyph'
 
 /** The traffic-light fill for a severity ("not rated yet" is the palette's unscored grey). */
@@ -38,34 +39,21 @@ export function releaseIsEmpty(r: Pick<HomeRelease, 'stations' | 'train'>): bool
 }
 
 /**
- * The stations before a merge where work has started. "Waiting for a fix" is not in progress:
- * nobody asked for a fix yet (J8b, user-walk 2026-12-06: "8 in progress, 1 stuck" counted 7 bugs
- * that only waited). Its stuck items still show on its own station.
- */
-const IN_PROGRESS: ReadonlySet<string> = new Set(['fix', 'ci', 'train'])
-
-/**
  * @internal Exported for tests.
  * One status line from the stations' own counts. Health read "Passing" in green while the
  * stations carried "11 stuck" and "16 stuck" in small type (scorecard 2026-12-02): the stuck work
  * is said once, in words, where the release is. It leads with the total in progress, so the line
- * adds up with the stations above it: "55 stuck" beside stations of 12 + 43 + 1 + 4 read as a
- * wrong sum, and a footnote had to explain it (scorecard 2026-12-03). Null when nothing is stuck.
- * Where it is stuck is the stations' own "N stuck", right below: the line no longer lists them a
- * second time ("15 stuck: 3 waiting for a fix, 12 being written" above stations saying 3 and 12,
- * live walk 2026-12-05).
+ * adds up with the stations below it (scorecard 2026-12-03). Null when nothing is stuck. Where it
+ * is stuck is the stations' own "N stuck" (live walk 2026-12-05).
+ *
+ * "In progress" and the stations' numbers come from one function (lib/releaseStations.ts
+ * releaseProgress, ADR 0131 N4): the line read "43 in progress, 28 stuck" above stations summing
+ * to 51, because it counted 18 failed fix runs and left out 3 merged fixes (yen-yen, 2026-12-08).
  */
 export function releaseStuckLine(stations: HomeRelease['stations']): string | null {
-  const stuck = stations.filter((s) => s.stuck > 0)
-  const total = stuck.reduce((n, s) => n + s.stuck, 0)
-  if (total === 0) return null
-  // In progress: the started stations, plus the waiting bugs whose fix was tried and stuck (a fix
-  // that could not start). A bug only waiting, never asked for, is not in progress (J8b).
-  const inProgress =
-    stations.filter((s) => IN_PROGRESS.has(s.id)).reduce((n, s) => n + s.count, 0) +
-    stations.filter((s) => !IN_PROGRESS.has(s.id) && s.id === 'waiting').reduce((n, s) => n + s.stuck, 0)
-  const lead = inProgress > total ? `${inProgress} in progress, ${total} stuck` : `${total} stuck`
-  return `${lead}.`
+  const { inProgress, stuck } = releaseProgress(stations)
+  if (stuck === 0) return null
+  return inProgress > stuck ? `${inProgress} in progress, ${stuck} stuck.` : `${stuck} stuck.`
 }
 
 export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeRelease>; projectId: string }) {
@@ -106,11 +94,11 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                   // A bug report carried a newer version than the last deploy check (live walk 2026-12-01:
                   // "1.105.0 seen live 2 months ago" while 1.117.0 reports came in that week).
                   <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" data-testid="home-release-last-seen">
-                    {r.lastSeen.version} seen in a bug report <RelativeTime value={r.lastSeen.at} />
+                    {appVersionLabel(r.lastSeen.version)} seen in a bug report <RelativeTime value={r.lastSeen.at} />
                   </Link>
                 ) : r.lastDeploy ? (
                   <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-                    {r.lastDeploy.ok ? (r.lastDeploy.version ?? 'A deploy') : 'A deploy check failed'} seen live <RelativeTime value={r.lastDeploy.at} />
+                    {r.lastDeploy.ok ? (r.lastDeploy.version ? appVersionLabel(r.lastDeploy.version) : 'A deploy') : 'A deploy check failed'} seen live <RelativeTime value={r.lastDeploy.at} />
                   </Link>
                 ) : (
                   <span className="text-fg-muted">No deploy seen yet.</span>

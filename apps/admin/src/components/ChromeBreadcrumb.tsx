@@ -18,6 +18,7 @@
  * truncated each other at 1440px ("Console / solo-boss-c… / Inb…").
  */
 
+import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { usePageContext } from '../lib/pageContext'
 import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, MISSING_PAGE_TITLE, NAV_REGISTRY, routeChromeLabel, routeFallbackTitle, routeSection } from '../lib/navRegistry'
@@ -37,7 +38,53 @@ function hubViewEntry(pathname: string, search: string) {
   return NAV_REGISTRY.find((e) => e.path.startsWith(`${pathname}?`) && isNavPathActive(pathname, search, e.path)) ?? null
 }
 
-function breadcrumbTrail(pathname: string, search: string): Trail {
+/** One bug's page (/reports/:id). */
+const BUG_PAGE = /^\/reports\/[^/]+$/
+const FIXES_PAGE = /^\/fixes(?:\/|\?|$)/
+
+/**
+ * Where the way back from a bug page goes (ADR 0131, live walk 2026-12-08, finding 6): the Fixes
+ * queue when the person came from it (`?from=fixes`, or the page they were on before), else Bugs.
+ * It read "Find & sort bugs › Bug report", a section name with no link, even from the Fixes queue.
+ * @internal Exported for tests.
+ */
+export function bugPageParent(search: string, cameFrom: string | null): { label: string; to: string } {
+  if (new URLSearchParams(search).get('from') === 'fixes') return { label: 'Fixes', to: '/fixes' }
+  if (cameFrom && FIXES_PAGE.test(cameFrom)) return { label: 'Fixes', to: cameFrom }
+  return { label: 'Bugs', to: '/reports' }
+}
+
+/**
+ * The page the person was on before they opened a bug, kept while they move from bug to bug
+ * (a related report) and dropped when they leave. Module state: the header survives route changes.
+ */
+const visit = { path: '', full: '', origin: null as string | null }
+
+/** @internal For tests: forget the pages seen so far. */
+export function resetBugPageOrigin(): void {
+  visit.path = ''
+  visit.full = ''
+  visit.origin = null
+}
+
+function bugPageOrigin(pathname: string): string | null {
+  if (!BUG_PAGE.test(pathname)) return null
+  if (visit.path === pathname) return visit.origin
+  return BUG_PAGE.test(visit.path) ? visit.origin : visit.full || null
+}
+
+function useBugPageOrigin(pathname: string, search: string): string | null {
+  const origin = bugPageOrigin(pathname)
+  useEffect(() => {
+    visit.origin = origin
+    visit.path = pathname
+    visit.full = `${pathname}${search}`
+  }, [pathname, search, origin])
+  return origin
+}
+
+function breadcrumbTrail(pathname: string, search: string, cameFrom: string | null = null): Trail {
+  if (BUG_PAGE.test(pathname)) return { parent: bugPageParent(search, cameFrom), current: routeFallbackTitle(pathname) ?? 'Bug report' }
   const parent = activeParent(pathname, search)
   if (parent) {
     const child = (NAV_CHILDREN[parent] ?? []).find((c) => isNavPathActive(pathname, search, c))
@@ -64,7 +111,8 @@ function breadcrumbTrail(pathname: string, search: string): Trail {
 export function ChromeBreadcrumb() {
   const { pathname, search } = useLocation()
   const ctx = usePageContext()
-  const trail = breadcrumbTrail(pathname, search)
+  const cameFrom = useBugPageOrigin(pathname, search)
+  const trail = breadcrumbTrail(pathname, search, cameFrom)
   // /users has no public name, so it matches a missing page until the
   // directory publishes "All users" for a super-admin.
   const ctxMatches = !!ctx && (ctx.route === pathname || pathname.startsWith(`${ctx.route}/`))

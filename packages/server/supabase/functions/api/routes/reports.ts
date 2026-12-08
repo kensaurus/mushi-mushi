@@ -72,6 +72,7 @@ import {
   reportWindowStartIso,
 } from '../../_shared/report-list-filters.ts';
 import { notParked } from '../../_shared/restricted-reports.ts';
+import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -675,6 +676,14 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // the chips (open-bugs.ts), unless the person asks for test reports.
     const includeNonReal = sourceKindParam === 'test';
     const area = c.req.query('area')?.trim().slice(0, 60);
+    // `breakdown=<code>|<family letter>` (ADR 0131) and `reporter_kind`: how the experience
+    // broke and who wrote the report. Home's "Where flow breaks" cells open the list with both.
+    const breakdown = parseBreakdownFilter(c.req.query('breakdown'));
+    if (!breakdown.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: breakdown.message } }, 400);
+    const reporterKindFilter = parseReporterKindFilter(c.req.query('reporter_kind'));
+    if (!reporterKindFilter.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: reporterKindFilter.message } }, 400);
+    const breakdownCodes = breakdown.codes;
+    const reporterKind = reporterKindFilter.kind;
 
     // Every filter but the page, in one place: the list and its chip counts
     // (`facets=1`) read the same rows. `skip` lifts the filters a chip sets.
@@ -709,6 +718,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (component) query = query.eq('component', component);
       if (reporter) query = query.eq('reporter_token_hash', reporter);
       if (area) query = query.eq('area_tag', area);
+      if (breakdownCodes) query = breakdownCodes.length === 1 ? query.eq('eb_primary', breakdownCodes[0]) : query.in('eb_primary', breakdownCodes);
+      if (reporterKind) query = query.eq('reporter_kind', reporterKind);
       if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
       const orGroups: string[] = [];
@@ -809,13 +820,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     ]);
     type ListResult = { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
     const listed = listRes as ListResult;
+    // A breakdown filter on a database before 20261213300000: say so, not a 500.
+    if (listed.error && (breakdownCodes || reporterKind) && isMissingColumnError(listed.error)) {
+      return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: breakdownCodes ? MIGRATION_PENDING_MESSAGE : REPORTER_KIND_PENDING_MESSAGE } }, 409);
+    }
     if (listed.error) return dbError(c, listed.error);
     let reports = listed.data;
     let count = listed.count;
     // ADR 0075 §10: an app with no real report yet shows its test, sample and
     // seed reports (tagged Test), so the sample diagnosis is one click away.
     // They still enter no count: the chip counts (`facets`) stay real-only.
-    const otherFilters = Boolean(category || userCategory || component || reporter || area || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || breakdownCodes || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
     const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
     if (testFallback) {
       const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;
@@ -837,6 +852,18 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       for (const k of (kinds ?? []) as Array<{ id: string; signal_kind: string | null }>) {
         if (k.signal_kind) signalKinds.set(k.id, k.signal_kind);
       }
+    }
+
+    // How each row's experience broke (ADR 0131). Its own read, like signal_kind: before
+    // migration 20261213300000 the columns are missing and the rows carry nulls.
+    const breakdowns = new Map<string, Record<string, unknown>>();
+    if ((reports ?? []).length > 0) {
+      const { data: ebRows, error: ebErr } = await db
+        .from('reports')
+        .select(BREAKDOWN_COLUMNS)
+        .in('id', (reports ?? []).map((r) => (r as { id: string }).id));
+      if (ebErr && !isMissingColumnError(ebErr)) log.warn('reports list: breakdown read failed', { err: ebErr.message });
+      for (const b of (ebRows ?? []) as unknown as Array<Record<string, unknown> & { id: string }>) breakdowns.set(b.id, b);
     }
 
     // All apps: name each row's app. One app already has its name in the header.
@@ -933,9 +960,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         truth: fixTruths?.truths.get(rid) ?? null,
         attempts: fixTruths?.attemptsByReport.get(rid) ?? [],
         reviewVerdicts: fixTruths?.reviewVerdicts ?? null, scopeNotes: fixTruths?.scopeNotes ?? null, asks: fixTruths?.asks ?? null,
+        repoCheck: fixTruths?.repoChecks?.get(rid) ?? null,
       });
+      const eb = breakdowns.get(rid);
       return {
         ...r,
+        ...Object.fromEntries(BREAKDOWN_FIELDS.map((f) => [f, eb?.[f] ?? null])),
         project_name: projectNames.get((r as { project_id: string }).project_id) ?? null,
         dispatch_block,
         bug_state,
@@ -1280,6 +1310,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       truth: fixTruths?.truths.get(reportId) ?? null,
       attempts: fixTruths?.attemptsByReport.get(reportId) ?? [],
       reviewVerdicts: fixTruths?.reviewVerdicts ?? null, scopeNotes: fixTruths?.scopeNotes ?? null, asks: fixTruths?.asks ?? null,
+      repoCheck: fixTruths?.repoChecks?.get(reportId) ?? null,
       deployLive: deploy_live,
     });
     // true / false from project_settings; null when unknown (no row, the

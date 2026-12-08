@@ -26,6 +26,10 @@ const REPORT_LIST_FIELDS = [
   'component',
   'created_at',
   'processing_error',
+  // How the experience broke (ADR 0131): codes for tools, never shown to people as-is.
+  'eb_primary',
+  'eb_secondary',
+  'reporter_feeling',
 ] as const
 
 /**
@@ -85,6 +89,11 @@ const REPORT_DETAIL_FIELDS = [
   'sdk_version',
   'stage1_classification',
   'stage2_analysis',
+  'eb_primary',
+  'eb_secondary',
+  'experience',
+  'reporter_feeling',
+  'reporter_kind',
   'reproduction_steps',
   'bug_ontology_tags',
   'extracted_symptoms',

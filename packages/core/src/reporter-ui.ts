@@ -77,6 +77,8 @@ export type ReporterStatusKey =
   | 'fixing'
   | 'verified'
   | 'fixed_next'
+  /** Merged, not seen in the app yet (`fix_rollout: 'checking'`, ADR 0131 N4). */
+  | 'fixed_merged'
   | 'fixed_version'
   | 'fixed'
   | 'closed'
@@ -107,6 +109,7 @@ const TONE: Record<ReporterStatusKey, ReporterTone> = {
   fixing: 'progress',
   verified: 'success-muted',
   fixed_next: 'success',
+  fixed_merged: 'progress',
   fixed_version: 'success',
   fixed: 'success',
   closed: 'muted',
@@ -122,6 +125,7 @@ export const REPORTER_TIMELINE_KINDS = [
   'comment',
   'reporter_comment',
   'fix_started',
+  'merged',
   'fixed',
   'released',
   'verified',
@@ -179,6 +183,7 @@ const EN: ReporterCopy = {
     fixing: 'Fix in progress',
     verified: 'Confirmed fixed',
     fixed_next: 'Fixed — coming in the next update',
+    fixed_merged: "Fix merged · checking it's live",
     fixed_version: 'Fixed in v{version}',
     fixed: 'Fixed',
     closed: 'Closed',
@@ -191,6 +196,7 @@ const EN: ReporterCopy = {
     fixing: 'A fix is being worked on.',
     verified: 'You confirmed the fix. Thank you!',
     fixed_next: 'It ships in the next release.',
+    fixed_merged: "We'll tell you once it's in the app.",
     fixed_version: 'Update to v{version}. Does it work for you now?',
     fixed: 'Does it work for you now?',
     closed: 'Closed.',
@@ -221,7 +227,8 @@ const EN: ReporterCopy = {
     info_requested: 'The developer asked: {text}',
     reporter_comment: 'You',
     fix_started: 'A fix is in progress',
-    fixed: 'Fixed — coming in the next update',
+    merged: "Fix merged — we'll tell you once it's in the app",
+    fixed: 'Fixed — does it work for you now?',
     released: 'Shipped in v{version} — update to get it',
     verified: "You confirmed it's fixed",
     reopened: 'Reopened',
@@ -271,6 +278,7 @@ const JA: ReporterCopy = {
     fixing: '修正中',
     verified: '修正を確認済み',
     fixed_next: '修正済み — 次のアップデートで反映',
+    fixed_merged: '修正をマージ済み · 反映を確認中',
     fixed_version: 'v{version} で修正済み',
     fixed: '修正済み',
     closed: '終了',
@@ -283,6 +291,7 @@ const JA: ReporterCopy = {
     fixing: '修正に取り組んでいます。',
     verified: '修正を確認いただきありがとうございます！',
     fixed_next: '次のリリースで反映されます。',
+    fixed_merged: 'アプリに反映されたらお知らせします。',
     fixed_version: 'v{version} にアップデートしてください。解決しましたか？',
     fixed: '解決しましたか？',
     closed: '終了しました。',
@@ -313,7 +322,8 @@ const JA: ReporterCopy = {
     info_requested: '開発者からの質問: {text}',
     reporter_comment: 'あなた',
     fix_started: '修正中です',
-    fixed: '修正済み — 次のアップデートで反映',
+    merged: '修正をマージしました — アプリに反映されたらお知らせします',
+    fixed: '修正済み — 解決しましたか？',
     released: 'v{version} でリリース — アップデートしてください',
     verified: '修正を確認しました',
     reopened: '再オープンしました',
@@ -363,6 +373,7 @@ const ES: ReporterCopy = {
     fixing: 'Corrección en curso',
     verified: 'Corrección confirmada',
     fixed_next: 'Corregido — llega en la próxima actualización',
+    fixed_merged: 'Corrección integrada · comprobando que ya está publicada',
     fixed_version: 'Corregido en v{version}',
     fixed: 'Corregido',
     closed: 'Cerrado',
@@ -375,6 +386,7 @@ const ES: ReporterCopy = {
     fixing: 'Se está trabajando en una corrección.',
     verified: 'Confirmaste la corrección. ¡Gracias!',
     fixed_next: 'Llega en la próxima versión.',
+    fixed_merged: 'Te avisaremos cuando esté en la app.',
     fixed_version: 'Actualiza a v{version}. ¿Ya funciona?',
     fixed: '¿Ya funciona?',
     closed: 'Cerrado.',
@@ -405,7 +417,8 @@ const ES: ReporterCopy = {
     info_requested: 'El desarrollador preguntó: {text}',
     reporter_comment: 'Tú',
     fix_started: 'Hay una corrección en curso',
-    fixed: 'Corregido — llega en la próxima actualización',
+    merged: 'Corrección integrada: te avisaremos cuando esté en la app',
+    fixed: 'Corregido: ¿ya funciona?',
     released: 'Publicado en v{version}: actualiza para tenerlo',
     verified: 'Confirmaste que está corregido',
     reopened: 'Reabierto',
@@ -455,6 +468,7 @@ const TH: ReporterCopy = {
     fixing: 'กำลังแก้ไข',
     verified: 'ยืนยันว่าแก้แล้ว',
     fixed_next: 'แก้แล้ว — จะมาในอัปเดตถัดไป',
+    fixed_merged: 'รวมการแก้ไขแล้ว · กำลังตรวจว่าอยู่ในแอปแล้ว',
     fixed_version: 'แก้แล้วใน v{version}',
     fixed: 'แก้แล้ว',
     closed: 'ปิดแล้ว',
@@ -467,6 +481,7 @@ const TH: ReporterCopy = {
     fixing: 'กำลังดำเนินการแก้ไข',
     verified: 'คุณยืนยันการแก้ไขแล้ว ขอบคุณ!',
     fixed_next: 'จะมาในรุ่นถัดไป',
+    fixed_merged: 'เราจะแจ้งเมื่อการแก้ไขอยู่ในแอปแล้ว',
     fixed_version: 'อัปเดตเป็น v{version} ตอนนี้ใช้ได้หรือยัง?',
     fixed: 'ตอนนี้ใช้ได้หรือยัง?',
     closed: 'ปิดแล้ว',
@@ -497,7 +512,8 @@ const TH: ReporterCopy = {
     info_requested: 'นักพัฒนาถามว่า: {text}',
     reporter_comment: 'คุณ',
     fix_started: 'กำลังแก้ไข',
-    fixed: 'แก้แล้ว — จะมาในอัปเดตถัดไป',
+    merged: 'รวมการแก้ไขแล้ว — เราจะแจ้งเมื่ออยู่ในแอปแล้ว',
+    fixed: 'แก้แล้ว — ตอนนี้ใช้ได้หรือยัง?',
     released: 'เปิดใช้ใน v{version} — อัปเดตเพื่อรับการแก้ไข',
     verified: 'คุณยืนยันว่าแก้แล้ว',
     reopened: 'เปิดอีกครั้ง',
@@ -547,6 +563,7 @@ const ZH: ReporterCopy = {
     fixing: '修复中',
     verified: '已确认修复',
     fixed_next: '已修复 — 下次更新上线',
+    fixed_merged: '修复已合并 · 正在确认上线',
     fixed_version: '已在 v{version} 修复',
     fixed: '已修复',
     closed: '已关闭',
@@ -559,6 +576,7 @@ const ZH: ReporterCopy = {
     fixing: '正在修复。',
     verified: '感谢你确认修复！',
     fixed_next: '会在下一个版本中上线。',
+    fixed_merged: '上线到应用后我们会通知你。',
     fixed_version: '请更新到 v{version}。问题解决了吗？',
     fixed: '问题解决了吗？',
     closed: '已关闭。',
@@ -589,7 +607,8 @@ const ZH: ReporterCopy = {
     info_requested: '开发者的问题：{text}',
     reporter_comment: '你',
     fix_started: '正在修复',
-    fixed: '已修复 — 下次更新上线',
+    merged: '修复已合并 — 上线到应用后会通知你',
+    fixed: '已修复 — 问题解决了吗？',
     released: '已在 v{version} 发布 — 请更新',
     verified: '已确认修复',
     reopened: '已重新打开',
@@ -667,6 +686,13 @@ export interface ReporterStatusInput {
   group_bucket?: 'none' | 'few' | 'many' | null;
   /** `user_category`; "Feature request" / "idea" selects the idea labels. */
   user_category?: string | null;
+  /**
+   * Where a fixed report's fix is (ADR 0131 N4): 'checking' = merged, not seen
+   * in the app yet; 'live' = seen in a production deploy; 'unproven' = merged 7+
+   * days ago and never seen live. Absent (older servers, a fix not merged by
+   * Mushi): the old "Fixed — coming in the next update".
+   */
+  fix_rollout?: 'live' | 'checking' | 'unproven' | null;
 }
 
 export interface ReporterStatusView {
@@ -714,6 +740,11 @@ export function reporterStatus(input: ReporterStatusInput, locale: string = 'en'
 
   const version = input.fixed_in_version?.trim() || null;
   if ((status === 'fixed' || status === 'resolved') && version) key = 'fixed_version';
+  // No release version: say where the merged fix is. A fix not in the app yet can not be confirmed.
+  else if (status === 'fixed' || status === 'resolved') {
+    if (input.fix_rollout === 'checking') key = 'fixed_merged';
+    else if (input.fix_rollout === 'live' || input.fix_rollout === 'unproven') key = 'fixed';
+  }
 
   const awaiting = Boolean(input.awaiting_reporter) || Boolean(input.awaiting_reporter_at);
   if (awaiting && OPEN_KEYS.has(key)) key = 'waiting';
@@ -724,7 +755,7 @@ export function reporterStatus(input: ReporterStatusInput, locale: string = 'en'
   if (idea) {
     if (key === 'received') label = copy.idea.received;
     else if (key === 'reviewing' || key === 'reviewing_again') label = copy.idea.reviewing;
-    else if (key === 'fixing') label = copy.idea.fixing;
+    else if (key === 'fixing' || key === 'fixed_merged') label = copy.idea.fixing;
     else if (key === 'fixed_version') label = copy.idea.shippedVersion;
     else if (key === 'fixed_next' || key === 'fixed') label = copy.idea.shipped;
   }

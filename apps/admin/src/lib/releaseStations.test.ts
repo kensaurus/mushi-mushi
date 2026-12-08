@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { stationsFromStages } from './releaseStations'
+import { releaseProgress, stationsFromStages } from './releaseStations'
 
 describe('stationsFromStages', () => {
   it('adds the pr and review stages into Fixes, and names every station in plain words', () => {
@@ -24,5 +24,18 @@ describe('stationsFromStages', () => {
       ['Merged, not deployed yet', 0, 0],
       ['Fixes deployed', 0, 0],
     ])
+  })
+})
+
+// ADR 0131 N4: one definition of "in progress" for Home's release line and its stations.
+describe('releaseProgress', () => {
+  const st = (id: 'waiting' | 'fix' | 'ci' | 'train' | 'merged' | 'deployed', count: number, stuck: number, failed = 0) => ({ id, count, stuck, failed })
+  it('counts stuck waiting bugs and started work, never failed runs, waiting-only bugs or deployed fixes', () => {
+    // yen-yen Home 2026-12-08: 24 + (19 - 18) + 0 + 0 + 3 = 28, all of it stuck.
+    expect(releaseProgress([st('waiting', 29, 24), st('fix', 19, 1, 18), st('ci', 0, 0), st('train', 0, 0), st('merged', 3, 3), st('deployed', 1, 0)])).toEqual({ inProgress: 28, stuck: 28 })
+  })
+  it('a merged fix is done when the app has no live site (no deploy station)', () => {
+    expect(releaseProgress([st('fix', 2, 0), st('merged', 5, 0)])).toEqual({ inProgress: 2, stuck: 0 })
+    expect(releaseProgress([st('fix', 2, 0), st('merged', 5, 0), st('deployed', 0, 0)])).toEqual({ inProgress: 7, stuck: 0 })
   })
 })

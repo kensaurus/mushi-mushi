@@ -490,6 +490,8 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
         confirmPendingReview: body.data.confirmPendingReview === true,
         authMethod: c.get('authMethod') as string | undefined,
         role: ctx.role,
+        // ADR 0132: Mushi wrote this PR's description; it folds in no fix.
+        listsNoFixes: true,
         merge: {
           mergeMethod: body.data.method,
           ...(body.data.method === 'rebase'

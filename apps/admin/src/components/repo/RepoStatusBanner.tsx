@@ -1,12 +1,14 @@
 /**
  * FILE: apps/admin/src/components/repo/RepoStatusBanner.tsx
  * PURPOSE: Repo / branch pipeline posture — no repo, CI failing, stuck, healthy.
+ *          The failing number is lib/ciFailingCount.ts (ADR 0131 N4).
  */
 
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { failingCiTitle } from '../../lib/countDefinitions'
+import { ciFailingCount } from '../../lib/ciFailingCount'
 import type { RepoStats, RepoTabId } from './RepoStatsTypes'
 
 interface Props {
@@ -95,7 +97,7 @@ export function RepoStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={failingCiTitle(stats.ciFailed)}
+        title={failingCiTitle(ciFailingCount(stats))}
         subtitle={stats.topPriorityLabel}
         action={
           stats.topPriorityTo ? (

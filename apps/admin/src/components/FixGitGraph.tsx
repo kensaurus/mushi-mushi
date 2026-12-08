@@ -162,8 +162,9 @@ function tooltipFor(
   const isCi = e.kind === 'ci_started' || e.kind === 'ci_resolved'
   if (e.status && !isCi) parts.push(`status: ${e.status}`)
   parts.push(new Date(e.at).toISOString())
-  if (e.detail && e.detail !== agentModel) parts.push(e.detail)
-  if (e.kind === 'started' && agentModel) parts.push(`model: ${agentModel}`)
+  // The agent's name already holds its model ("Cursor (local) · grok-4.7-xhigh"): no second copy.
+  if (e.detail && !(agentModel ?? '').includes(e.detail)) parts.push(e.detail)
+  if (e.kind === 'started' && agentModel) parts.push(`agent: ${agentModel}`)
   return parts.join('  ·  ')
 }
 

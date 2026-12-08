@@ -41,6 +41,10 @@ import { fixQueueHeadline, queueRowLabel, queueRowsShown, type FixQueueData, typ
 import { FIXED_NAMES } from '../lib/numberNames'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
+import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/FixSupervisionStrip'
+import { FixStopsAndon, type OpenStopGroup } from '../components/fixes/FixStopsAndon'
+import { RepoCheckBlockNote } from '../components/fixes/RepoCheckBlockNote'
+import { repoCheckGroups, repoCheckRowLine } from '../lib/repoCheckGroups'
 
 const SECTIONS = [
   { id: 'needs_you', title: 'Needs you', empty: 'Nothing needs you right now.' },
@@ -52,7 +56,8 @@ export function FixesQueuePage() {
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
   const projectName = setup.activeProject?.project_name ?? null
-  const { data, loading, error, reload, lastFetchedAt, isValidating } = usePageData<FixQueueData>(
+  // ADR 0132: `supervision` rides on the same read (show only).
+  const { data, loading, error, reload, lastFetchedAt, isValidating } = usePageData<FixQueueData & { supervision?: FixSupervision | null }>(
     projectId ? '/v1/admin/fixes/queue' : null,
   )
   const { channelState } = useRealtimeReload(['fix_attempts', 'fix_events', 'fix_dispatch_jobs', 'reports'], reload, {
@@ -94,6 +99,7 @@ export function FixesQueuePage() {
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
       </PageHeaderBar>
 
+      <FixStopsAndon stops={(data as { stops?: OpenStopGroup[] | null } | null | undefined)?.stops} />
       {!data || data.counts.needs_you + data.counts.working + data.counts.done === 0 ? (
         <EmptyState
           title="No fixes yet"
@@ -104,6 +110,8 @@ export function FixesQueuePage() {
         <>
           {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
           <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
+          {/* One cause said once (ADR 0131 N3/N4): a repo check that refuses every fix push. */}
+          <RepoCheckBlockNote groups={repoCheckGroups(data.needs_you)} bugPath={(id) => reportDetailPath(id, projectId)} />
           {SECTIONS.map((s) => {
             const allRows = data[s.id]
             const rows = queueRowsShown(s.id, allRows, doneOpen)
@@ -150,6 +158,7 @@ export function FixesQueuePage() {
               </section>
             )
           })}
+          <FixSupervisionStrip data={data.supervision} />
         </>
       )}
     </div>
@@ -157,7 +166,7 @@ export function FixesQueuePage() {
 }
 
 function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; projectId: string | null; onChanged: () => void; primary: boolean }) {
-  const bugPath = reportDetailPath(row.report_id, projectId)
+  const bugPath = reportDetailPath(row.report_id, projectId, { from: 'fixes' })
   const state = row.bug_state
   const fix = row.attempt ? proposedFixContent(row.attempt) : null
   const [open, setOpen] = useState(false)
@@ -191,7 +200,8 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-33">
         {/* Two lines, never cut mid-sentence on one (Screens check 2026-12-05: "Decision text is cut off"). */}
         <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
-          {state.line}
+          {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
+          {state.repo_check ? repoCheckRowLine(state.repo_check) : state.line}
         </p>
         {fix ? (
           <button

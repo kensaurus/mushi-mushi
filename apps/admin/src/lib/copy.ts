@@ -231,7 +231,8 @@ const PAGE_COPY: Record<string, PageCopy> = {
       // "Fix": the list below holds every open PR (re-check 2026-12-01 night: "PRs open 2" above 15).
       prOpen: 'Fix PRs open',
       ciPassing: 'CI passing',
-      ciFailed: 'CI failing',
+      // Same noun as prOpen: the tile counts fix PRs (lib/ciFailingCount.ts, ADR 0131 N4).
+      ciFailed: 'Fix PRs failing CI',
       merged: 'Merged',
       stuck: 'Stuck',
     },

@@ -264,3 +264,97 @@ describe('MergeFixPreflight — AI review gate', () => {
     expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain('Merge draft PR #1')
   })
 })
+
+/**
+ * ADR 0132: a high-risk change merges only after a person read its diff. The
+ * merge button waits until the server says one did; "Open the diff to review"
+ * shows the diff in place, and a minute with it open is sent as one view and
+ * unlocks the button. No override is offered for it.
+ */
+describe('MergeFixPreflight — a person reads a high-risk diff first', () => {
+  let container: HTMLDivElement
+  let root: Root
+  let read = false
+  const unread = { required: true, read: false, status: 'not_read', via: null, areas: ['sign-in'], reason: 'Open the diff and read it before merging this change: it touches sign-in.' }
+
+  function respondDiff(diffRead: Record<string, unknown> | null) {
+    mocks.apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/timeline')) return { ok: true, data: { review: NOT_REVIEWED, diff_read: read && diffRead ? { ...diffRead, read: true, status: 'read', via: 'console', reason: null } : diffRead } }
+      if (url.endsWith('/diff')) return { ok: true, data: { files: [{ filename: 'src/auth/session.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-old\n+new' }], complete: true } }
+      if (url.endsWith('/attention') && init?.method === 'POST') {
+        if (JSON.parse(String(init.body)).dwellMs >= 60_000) read = true
+        return { ok: true, data: { recorded: true } }
+      }
+      if (url.endsWith('/merge')) return { ok: true, data: { reportStatus: 'fixed' } }
+      return { ok: true, data: {} }
+    })
+  }
+
+  async function open() {
+    await act(async () => root.render(createElement(MergeFixPreflight, { fixId: 'fix-1', prUrl: 'https://github.com/a/b/pull/1', prNumber: 1, agent: 'cursor_cloud' })))
+    await act(async () => button('Merge PR in console').click())
+  }
+
+  beforeEach(() => {
+    read = false
+    mocks.apiFetch.mockReset()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    document.body.innerHTML = ''
+    vi.useRealTimers()
+  })
+
+  it('keeps the merge button waiting, with one next step and what the change touches', async () => {
+    respondDiff(unread)
+    await open()
+    const gate = document.body.querySelector('[data-testid="diff-read-gate"]')!
+    expect(gate.textContent).toContain('Needs you')
+    expect(gate.textContent).toContain('Open the diff to review')
+    expect(gate.textContent).toContain('It touches sign-in.')
+    expect(button('Squash merge').disabled).toBe(true)
+    // Nothing offers to merge past it.
+    expect(document.body.textContent).not.toContain('Merge anyway')
+  })
+
+  it('opens the diff in place; a minute with it open unlocks the merge', async () => {
+    vi.useFakeTimers()
+    respondDiff(unread)
+    await open()
+    await act(async () => button('Open the diff to review').click())
+    const reader = document.body.querySelector('[data-testid="fix-diff-reader"]')!
+    expect(reader.textContent).toContain('src/auth/session.ts')
+    expect(reader.textContent).toContain('+new')
+    expect(button('Squash merge').disabled).toBe(true)
+    await act(async () => {
+      vi.advanceTimersByTime(61_000)
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const posts = mocks.apiFetch.mock.calls.filter(([url, init]) => String(url).endsWith('/attention') && (init as RequestInit | undefined)?.method === 'POST')
+    expect(posts.length).toBeGreaterThanOrEqual(1)
+    const body = JSON.parse(String((posts[posts.length - 1]![1] as RequestInit).body))
+    expect(Object.keys(body).sort()).toEqual(['dwellMs', 'viewId'])
+    expect(button('Squash merge').disabled).toBe(false)
+    expect(document.body.querySelector('[data-testid="diff-read-gate"]')!.textContent).toContain('Diff read.')
+  })
+
+  it('says a GitHub review counted, and merges', async () => {
+    respondDiff({ ...unread, read: true, status: 'read', via: 'github_review', reason: null })
+    await open()
+    expect(document.body.querySelector('[data-testid="diff-read-gate"]')!.textContent).toContain('Reviewed on GitHub.')
+    expect(button('Squash merge').disabled).toBe(false)
+  })
+
+  it('shows nothing for a change that needs no read, or when the server could not tell from a stored contract', async () => {
+    respondDiff({ required: false, read: false, status: 'not_read', via: null, areas: [], reason: null })
+    await open()
+    expect(document.body.querySelector('[data-testid="diff-read-gate"]')).toBeNull()
+    expect(button('Squash merge').disabled).toBe(false)
+  })
+})

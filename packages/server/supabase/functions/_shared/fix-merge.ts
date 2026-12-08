@@ -450,6 +450,9 @@ export async function finalizeFixMerge(
     }).catch((e: unknown) => log.warn('Closing the report pipelines failed', { reportId: attempt.report_id, err: String(e) }));
   }
 
+  // The reporter hears `merged`: the fix is not in their app yet. fix-verifier sends `fixed` once
+  // the fix is seen live, or 7 days after ship without a deploy signal, and only to a reporter
+  // this sent `merged` to (reporter-fix-notice.ts, ADR 0131 N4).
   if (onTime && reportStatus === 'fixed' && previousStatus !== 'fixed' && report?.reporter_token_hash) {
     notifyReportStatusTransition(db, {
       projectId: attempt.project_id,
@@ -457,7 +460,8 @@ export async function finalizeFixMerge(
       reporterTokenHash: report.reporter_token_hash,
       previousStatus,
       newStatus: 'fixed',
-    }).catch((e) => log.warn('Notification failed', { type: 'fixed', err: String(e) }));
+      via: 'fix_merge',
+    }).catch((e) => log.warn('Notification failed', { type: 'merged', err: String(e) }));
   }
 
   if (onTime && reportStatus === 'fixed' && previousStatus !== 'fixed') {

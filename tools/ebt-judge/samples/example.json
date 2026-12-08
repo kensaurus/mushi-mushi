@@ -1,0 +1,11 @@
+{
+ "version": "ebt-v1",
+ "note": "Synthetic items that only show the format. Real report summaries are private: keep them outside this repository.",
+ "items": [
+  { "no": 1, "app": "example-notes", "summary": "Tapping Save shows 'Saved' but after a reload the note is gone; the API returned 500" },
+  { "no": 2, "app": "example-notes", "summary": "The settings page shows the raw key 'settings.sync.title' as its heading" },
+  { "no": 3, "app": "example-shop", "summary": "Pressing Pay twice quickly charges the card twice" },
+  { "no": 4, "app": "example-shop", "summary": "On a 360px phone the Checkout button is cut off at the right edge" },
+  { "no": 5, "app": "example-shop", "summary": "Bump the date library to the latest minor version" }
+ ]
+}

@@ -88,7 +88,7 @@ describe('platform filter (#16)', () => {
   })
 
   it('every list row carries the dispatch rule the dispatch route enforces', () => {
-    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 22000)
+    const list = functionBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()")
     expect(list).toContain('stage1_category:stage1_classification->>category')
     expect(list).toContain('signalDispatchBlock(r as { lane?: string | null }) ??')
     expect(list).toContain('featureRequestDispatchBlock({')
@@ -96,7 +96,7 @@ describe('platform filter (#16)', () => {
 
   // ADR 0076: the Signals tab names why Sentry intake filed a row there.
   it('the Signals list carries signal_kind from its own read, so the list never fails on it', () => {
-    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 22000)
+    const list = functionBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()")
     expect(list).toContain("if (kindParam === 'signals' && (reports ?? []).length > 0)")
     expect(list).toContain(".select('id, signal_kind')")
     expect(list).toContain('signal_kind: signalKinds.get(rid) ?? null')
