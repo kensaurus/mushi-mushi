@@ -487,8 +487,12 @@ export const ROUTES_APP = 'mushi-mushi';
 
 /** Live-read budget for a feature's first routes read in an isolate (see routesConfig). */
 const COLD_ROUTES_TIMEOUT_MS = 4_000;
-/** Features this isolate has read live, so the client holds a last-known-good for them. */
-const routesWarm = new Set<string>();
+/**
+ * Features whose routes this isolate has already tried to read. Marked on any
+ * outcome: after a live read the client holds a last-known-good, and when kenji
+ * is really down only the first call waits the longer budget, not every one.
+ */
+const routesTried = new Set<string>();
 
 /**
  * Where routes are read: KENSAURUS_ROUTES_TOKEN, a read-only token the client
@@ -504,7 +508,7 @@ export function routesConfig(feature?: string): RoutesConfig {
   // cold start: each "routes unreadable" event (MUSHI-MUSHI-SERVER-4K,
   // 2026-12-05..07) was a cold boot on kenji just after the client's 800 ms
   // read gave up. Later reads keep the 800 ms and fall back to last-known-good.
-  const cold = url !== '' && feature !== undefined && !routesWarm.has(feature);
+  const cold = url !== '' && feature !== undefined && !routesTried.has(feature);
   return cold ? { url, token, timeoutMs: COLD_ROUTES_TIMEOUT_MS } : { url, token };
 }
 
@@ -605,7 +609,7 @@ export async function withPlatformRoute<T>(
   }
   const cfg = routesConfig(route.feature);
   const { candidates, source } = await getRouteCandidates(cfg, ROUTES_APP, route.feature, route.tier);
-  if (source === 'live') routesWarm.add(route.feature);
+  if (cfg.url) routesTried.add(route.feature);
   noteRouteSource(cfg, source, route.feature);
   // Only vendors the privacy policy names (byok.ts PUBLISHED_ROUTE_PROVIDERS).
   // A dropped row is policy, not a missing secret: not reported as config.

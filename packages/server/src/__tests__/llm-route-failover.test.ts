@@ -147,6 +147,12 @@ describe('platform calls follow the KENSAURUS AI route', () => {
     expect(out.routeSource).toBe('live')
     // Read once live: the client now holds a last-known-good, so the default budget is back.
     expect(failover.routesConfig(route.feature).timeoutMs).toBeUndefined()
+    // kenji down: only the first call of a feature waits the longer budget, not every call.
+    const down = { feature: 'cold-start-down', tier: 'fast' as const }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response('{}', { status: url.includes('kensaurus-ai-routes') ? 500 : 200 })))
+    const baked = await failover.withAnthropicOrOpenAi(fakeDb(), P, async () => 'claude', async () => 'ok', down)
+    expect(baked.routeSource).toBe('baked')
+    expect(failover.routesConfig(down.feature).timeoutMs).toBeUndefined()
     // A self-host (no token) reads nothing, so it gets no budget either.
     delete process.env.KENSAURUS_ROUTES_TOKEN
     expect(failover.routesConfig('another-feature').timeoutMs).toBeUndefined()
