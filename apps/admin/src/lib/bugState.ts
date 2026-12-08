@@ -35,6 +35,8 @@ export interface BugState {
   line: string
   action: BugAction
   fix_offered: boolean
+  /** When it does not: why, in one sentence (ADR 0134). Never a number. */
+  fix_offer_reason?: string
   /** An agent's whole answer to "Ask for changes" when `line` had to be shortened (bug page, on request). */
   answer?: string
   /** The coding agent's own answer (needs_human, already_fixed, …): the queue row offers the decision inline. */

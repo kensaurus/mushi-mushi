@@ -41,7 +41,11 @@ export default {
   glossary: 'Glossary',
   // One page in Japanese for solo developers in Japan (re-audit 2026-11-11).
   // A plain page, not an i18n route: the rest of the docs stay English.
-  ja: '日本語',
+  // The landing in Japanese: the same full-width product page as `index`.
+  ja: {
+    title: '日本語',
+    theme: { layout: 'full', breadcrumb: false, timestamp: false, toc: false, sidebar: false, copyPage: false },
+  },
 
   '-- Set it up': { type: 'separator', title: 'Set it up' },
   quickstart: 'Quickstart',

@@ -22,7 +22,7 @@ import { StatusStepper } from './StatusStepper'
 import { ReportRowMeta } from './ReportRowSummaryMeta'
 import { ReportSourceTag } from './ReportSourceTag'
 import { DispatchFixPreflight } from './DispatchFixPreflight'
-import { LowConfidenceChip, TableSeverityCell } from './ReportMetricCells'
+import { LookFirstChip, TableSeverityCell } from './ReportMetricCells'
 import { closedRowAction } from './reportRowAction'
 import { reportRowIntent } from '../../lib/actionIntent'
 import { variantChip } from './reportDisplayRows'
@@ -109,11 +109,11 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
               <TableSeverityCell severity={showsSeverity(reportSourceKind(row)) ? row.severity : null} />
             </div>
           </div>
-          {/* Wraps: the age, a low-confidence chip and the action outgrow 390 px; the
+          {/* Wraps: the age, a look-first chip and the action outgrow 390 px; the
               action used to run 9 px past the edge, hidden only by a clipping wrapper. */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0 whitespace-nowrap text-2xs tabular-nums text-fg-muted">{formatRelative(row.created_at)}</span>
-            <LowConfidenceChip confidence={row.confidence} experience={row.experience} />
+            <LookFirstChip bugState={row.bug_state} experience={row.experience} />
             <span className="ml-auto inline-flex shrink-0">
               {canDispatch ? (
                 <DispatchFixPreflight

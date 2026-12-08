@@ -6,8 +6,11 @@
  *            diagnose_only  Mushi explains bugs and never drafts a fix.
  *            on_request     Mushi drafts a fix when a person asks for one.
  *            confident      Mushi also drafts fixes on its own, but only for
- *                           confident diagnoses (autofix-brakes.ts
- *                           isLowConfidenceReport) and within the brakes.
+ *                           kinds of report whose fixes provably ship more
+ *                           often than not (ADR 0134, autofix-brakes.ts
+ *                           uncertifiedFor) and within the brakes. The label
+ *                           "confident diagnoses" stays; the model's own
+ *                           confidence no longer decides it.
  *
  *          Nothing merges without a person in any position.
  *

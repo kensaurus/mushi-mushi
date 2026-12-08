@@ -38,6 +38,7 @@ import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
+import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
@@ -794,7 +795,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -931,6 +932,11 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     // bug_state (ADR 0075 §4): one batched read for the page, no query per row; no deploy check, so never Live.
+    // The Fix offer reads how often fixes for each kind of report shipped (ADR 0134), cached per isolate.
+    // Only a diagnosed row reaches the offer, so the sidebar's "new" count probes spend no read on it.
+    const strata = (reports ?? []).some((r) => bugStateReportInput(r as Record<string, unknown>).diagnosed)
+      ? await loadFixOutcomeStrata(db as never)
+      : null;
     const fixTruths = await loadReportFixTruths(db as never, (reports ?? []).map((r) => (r as { id: string }).id), { reviews: true, asks: true })
       .catch((err) => {
         log.warn('reports list: fix truths failed', { err: String(err) });
@@ -962,6 +968,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         attempts: fixTruths?.attemptsByReport.get(rid) ?? [],
         reviewVerdicts: fixTruths?.reviewVerdicts ?? null, scopeNotes: fixTruths?.scopeNotes ?? null, asks: fixTruths?.asks ?? null,
         repoCheck: fixTruths?.repoChecks?.get(rid) ?? null,
+        strata,
       });
       const eb = breakdowns.get(rid);
       return {
@@ -1305,7 +1312,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         return null;
       }),
     ]);
-    // One status for the bug page header (ADR 0075 §4).
+    // One status for the bug page header (ADR 0075 §4); the Fix offer reads the kinds (ADR 0134).
+    const strata = await loadFixOutcomeStrata(db as never);
     const bug_state = deriveBugState({
       report: bugStateReportInput(data as Record<string, unknown>),
       truth: fixTruths?.truths.get(reportId) ?? null,
@@ -1313,6 +1321,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       reviewVerdicts: fixTruths?.reviewVerdicts ?? null, scopeNotes: fixTruths?.scopeNotes ?? null, asks: fixTruths?.asks ?? null,
       repoCheck: fixTruths?.repoChecks?.get(reportId) ?? null,
       deployLive: deploy_live,
+      strata,
     });
     // true / false from project_settings; null when unknown (no row, the
     // column not migrated yet, or a failed read), so the page never claims

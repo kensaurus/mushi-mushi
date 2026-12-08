@@ -6,6 +6,7 @@
  * command a newcomer is asked to run is one click away from the clipboard.
  */
 import { useState } from 'react'
+import { LANDING_UI, type LandingLang } from '@/lib/landing-copy-ja'
 
 interface CopyCommandProps {
   cmd: string
@@ -16,9 +17,12 @@ interface CopyCommandProps {
   location?: string
   /** A prompt for an AI editor, not a shell command: wraps, no `$`. */
   prompt?: boolean
+  /** Button words; English unless the landing passes `ja`. */
+  lang?: LandingLang
 }
 
-export function CopyCommand({ cmd, label, ctaId, location, prompt = false }: CopyCommandProps) {
+export function CopyCommand({ cmd, label, ctaId, location, prompt = false, lang = 'en' }: CopyCommandProps) {
+  const ui = LANDING_UI[lang]
   const [copied, setCopied] = useState(false)
   function copy() {
     void navigator.clipboard?.writeText(cmd).then(() => {
@@ -41,10 +45,10 @@ export function CopyCommand({ cmd, label, ctaId, location, prompt = false }: Cop
           type="button"
           onClick={copy}
           className="landing-oneclick__copy"
-          aria-label={copied ? 'Copied to clipboard' : prompt ? 'Copy this prompt' : `Copy: ${cmd}`}
+          aria-label={copied ? ui.copiedAria : prompt ? ui.copyPromptAria : ui.copyCmdAria(cmd)}
           {...tracking}
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? ui.copied : ui.copy}
         </button>
       </div>
     </div>

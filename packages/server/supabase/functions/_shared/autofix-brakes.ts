@@ -12,12 +12,14 @@
  *      the dispatch waits until main is green again.
  *
  *   3. The autonomy dial (autofix-mode.ts). Only "Draft fixes for confident
- *      diagnoses" lets Mushi start a fix on its own, and then only for a
- *      confident diagnosis: Mushi is at least CONFIDENT_DIAGNOSIS_MIN sure,
- *      whoever sent the report (since 2026-12-05 a widget report gets no pass).
- *   4. Stop after one failed try on a low-confidence bug (ADR 0075 §6): once
- *      a fix for an unsure diagnosis failed (or its PR was closed unmerged),
- *      no automatic retry. The report waits for a person.
+ *      diagnoses" lets Mushi start a fix on its own, and then only for a kind
+ *      of report whose fixes provably ship more often than not (ADR 0134,
+ *      fix-outcome-strata.ts certifiedFor), whoever sent the report (since
+ *      2026-12-05 a widget report gets no pass). The model's own confidence
+ *      gates nothing: on 2026-12-08 it did not rank which fixes shipped.
+ *   4. Stop after one failed try on an uncertified kind (ADR 0075 §6, 0134):
+ *      once such a fix failed (or its PR was closed unmerged), no automatic
+ *      retry. The report waits for a person.
  *   5. Content, not code (content-claim.ts): a report that says a fact, a
  *      price, hours, legal or tax wording, a translation or a plan's contents
  *      is wrong never goes to an agent on its own, in any position.
@@ -38,6 +40,7 @@ import { contentClaimOf, contentClaimReason } from './content-claim.ts'
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { WAITING_ON_OWNER_REASON, waitingOnOwner } from './waiting-on-owner.ts'
+import { certifiedFor, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -95,7 +98,7 @@ export function countOpenFixPrs(rows: readonly OpenFixPrRow[]): number {
   return keys.size
 }
 
-type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'low_confidence' | 'needs_you' | 'content_claim' | 'public_report' | 'source_floor' | 'ask_cap'
+type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'uncertified_kind' | 'needs_you' | 'content_claim' | 'public_report' | 'source_floor' | 'ask_cap'
 export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -324,15 +327,7 @@ export function decideBaseBranchRed(runs: readonly CiRunRow[], defaultBranch: st
   }
 }
 
-// ── Confident diagnoses and the one-try stop (ADR 0075 §5, §6) ──────────────
-
-/**
- * At or above this, a report no person sent counts as a confident diagnosis.
- * The console's Fix button uses the same number
- * (apps/admin/src/lib/fixOffer.ts FIX_OFFER_MIN_CONFIDENCE); keep them in step.
- * @internal
- */
-export const CONFIDENT_DIAGNOSIS_MIN = 0.8
+// ── Certified kinds and the one-try stop (ADR 0075 §5, §6; ADR 0134) ──────────
 
 /** `reports.source` values a person never wrote (Sentry, alarms, setup tasks, Mushi's own checks). */
 const MACHINE_SOURCES: ReadonlySet<string> = new Set([
@@ -350,10 +345,14 @@ export interface DiagnosisReportRow {
   /** environment.platform: 'audit' marks an older code-audit finding filed through the widget. */
   platform?: string | null
   proactive_trigger?: string | null
+  /** The model's own number (`p_raw`). Kept for calibration; it gates nothing (ADR 0134). */
   confidence?: number | null
   custom_metadata?: Record<string, unknown> | null
   /** Its confidence, and its contentClaim label (content-claim.ts). */
   stage2_analysis?: Record<string, unknown> | null
+  /** Which models diagnosed it, for its kind (fix-outcome-strata.ts diagnosisMethodOf). */
+  stage1_model?: string | null
+  stage2_model?: string | null
   /** The report's words, read for a content claim when Stage 2 did not label one. */
   summary?: string | null
   title?: string | null
@@ -396,23 +395,20 @@ export function fromPublicChannel(r: DiagnosisReportRow): boolean {
 export const PUBLIC_REPORT_REASON =
   "Waits for your team: it came through your app's public widget, which anyone can use, so Mushi starts a fix only when a member clicks Fix it or queues it."
 
-/** The diagnosis confidence: the column, else Stage 2's (fixOffer.ts reportPageFixOffer). */
-function diagnosisConfidence(r: DiagnosisReportRow): number | null {
-  const c = typeof r.confidence === 'number' ? r.confidence : r.stage2_analysis?.confidence
-  return typeof c === 'number' && Number.isFinite(c) ? c : null
-}
-
 /**
- * Mushi is less than CONFIDENT_DIAGNOSIS_MIN sure of the cause. A person's
- * report gets no pass: anyone can send one through the public widget, and
- * "a person saw something" says nothing about whether the diagnosis is right
- * (2026-12-05: widget reports skipped this brake). The one exception is the
- * owner's own test sample from the console.
+ * Mushi Mushi may not start this fix with no person: its kind of report is not certified for
+ * `purpose` (ADR 0134). A person's report gets no pass: anyone can send one through the public
+ * widget, and "a person saw something" says nothing about whether a fix for it ships
+ * (2026-12-05: widget reports skipped this brake). The one exception is the owner's own test
+ * sample from the console. No strata (not loaded, not fitted yet) means not certified.
  */
-export function isLowConfidenceReport(r: DiagnosisReportRow): boolean {
+export function uncertifiedFor(
+  r: DiagnosisReportRow,
+  strata: FixOutcomeStrata | null | undefined,
+  purpose: 'auto' | 'spend_down' = 'auto',
+): boolean {
   if (r.custom_metadata?.source === 'admin_test_report') return false
-  const c = diagnosisConfidence(r)
-  return c == null || c < CONFIDENT_DIAGNOSIS_MIN
+  return !certifiedFor(r, strata, purpose)
 }
 
 /**
@@ -420,13 +416,23 @@ export function isLowConfidenceReport(r: DiagnosisReportRow): boolean {
  * owner chose to let it take open reports, so the dial does not apply; a
  * content claim and an unsure diagnosis still need a person to queue it.
  */
-export function selfPickBlock(r: DiagnosisReportRow, opts: { publicReportsWait?: boolean } = {}): string | null {
+export function selfPickBlock(
+  r: DiagnosisReportRow,
+  opts: { publicReportsWait?: boolean; strata?: FixOutcomeStrata | null } = {},
+): string | null {
   const claim = contentClaimOf(r)
   if (claim) return contentClaimReason(claim)
   if (opts.publicReportsWait && fromPublicChannel(r)) return PUBLIC_REPORT_REASON
-  if (isLowConfidenceReport(r)) return 'Waits for a person: Mushi is not sure enough of the cause to send it to a lane on its own. Queue it to run it.'
+  if (uncertifiedFor(r, opts.strata)) return UNCERTIFIED_LANE_REASON
   return null
 }
+
+/**
+ * Why a lane leaves an uncertified kind of report for a person (ADR 0134). Never a number.
+ * @internal Exported for tests.
+ */
+export const UNCERTIFIED_LANE_REASON =
+  'Waits for a person: fixes for reports like this have not shipped often enough for Mushi Mushi to start one on its own. Queue it to run it.'
 
 export interface PriorFixAttemptRow {
   status?: string | null
@@ -470,6 +476,8 @@ export function decideAutomaticFixGate(input: {
   now?: Date
   /** The app has release flag public_reports_wait on (rollout.ts). */
   publicReportsWait?: boolean
+  /** How often fixes for each kind of report shipped (fix-outcome-strata-db.ts). Missing = not certified. */
+  strata?: FixOutcomeStrata | null
 }): BrakeVerdict {
   const byMode = automaticFixBlockedByMode(input.mode)
   if (byMode || !allowsAutomaticFixes(input.mode)) {
@@ -490,20 +498,20 @@ export function decideAutomaticFixGate(input: {
   if (repeatedAgentVerdict(input.attempts)) {
     return { allowed: false, brake: 'needs_you', reason: `Needs you: the coding agent opened no pull request, twice in a row, with the same answer. ${REPEATED_VERDICT_NOTE} Read its notes, then fix it yourself or close it.` }
   }
-  if (!isLowConfidenceReport(input.report)) return { allowed: true }
-  // ADR 0133: the gate still reads the model's own number; the words never show it.
-  const sure = 'Mushi is not sure of the cause'
+  if (!uncertifiedFor(input.report, input.strata, 'auto')) return { allowed: true }
+  // ADR 0134: the kind of report decides, never the model's own number (ADR 0133: no number in the words).
+  const rare = 'fixes for reports like this have not shipped often enough'
   const who = reportFromPerson(input.report) ? 'a person reported it, but' : 'no person reported it, and'
   if (input.attempts.some(isFailedFixTry)) {
     return {
       allowed: false,
       brake: 'needs_you',
-      reason: `Needs you: one fix for this bug already failed, ${who} ${sure}. Mushi will not try again on its own. Read the evidence, then start a fix yourself or close it.`,
+      reason: `Needs you: one fix for this bug already failed, ${who} ${rare}. Mushi Mushi will not try again on its own. Read the evidence, then start a fix yourself or close it.`,
     }
   }
   return {
     allowed: false,
-    brake: 'low_confidence',
-    reason: `Skipped: ${who} ${sure}, so Mushi drafts a fix only when you ask.`,
+    brake: 'uncertified_kind',
+    reason: `Skipped: ${who} ${rare}, so Mushi Mushi drafts a fix only when you ask.`,
   }
 }

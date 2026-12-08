@@ -152,27 +152,36 @@ describe('Bugs list on a phone', () => {
 // Console UX pass 2026-11-22: "Conf." read 95–100% on nearly every row, and
 // the hint "scroll for status & actions" hid the row's actions behind a scroll.
 describe('Bugs list confidence and actions', () => {
-  it('has no confidence column; only a score under 80% shows, as an action and evidence words, never a number (ADR 0133)', async () => {
-    await render([row('hi', { confidence: 0.97 }), row('edge', { confidence: 0.8 }), row('lo', { confidence: 0.62, experience: { grade: { level: 'E0', signs: [] } } }), row('none', { confidence: null })])
+  // ADR 0134: the chip follows the server's "look first" (bug_state.fix_offer_reason), never the model's number.
+  it('has no confidence column; only a bug the server says to look at first shows the chip, with evidence words, never a number (ADR 0133)', async () => {
+    const lookFirst = { state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'triage', label: 'Check the evidence' }, fix_offered: false, fix_offer_reason: 'No person reported this, and fixes for Sentry issues like it have rarely shipped lately. Read the evidence before you send a fix.' } as ReportRow['bug_state']
+    await render([
+      row('hi', { confidence: 0.97 }),
+      row('low', { confidence: 0.3 }),
+      row('lo', { confidence: 0.99, bug_state: lookFirst, experience: { grade: { level: 'E0', signs: [] } } }),
+      row('none', { confidence: null }),
+    ])
     const head = container.querySelector('thead')!.textContent ?? ''
     expect(head).not.toContain('Conf')
     expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
-    const chip = container.querySelectorAll('tbody tr')[2].querySelector('[data-testid="low-confidence-chip"]')!
+    const chip = container.querySelectorAll('tbody tr')[2].querySelector('[data-testid="look-first-chip"]')!
     expect(chip.textContent).toBe('Check the evidence · Guess')
-    expect(chip.outerHTML).not.toMatch(/62|%|aria-valuenow/)
-    expect(container.querySelector('[data-testid="report-card-lo"] [data-testid="low-confidence-chip"]')?.textContent).toBe('Check the evidence · Guess')
-    for (const id of ['hi', 'edge', 'none']) {
-      expect(container.querySelector(`[data-testid="report-card-${id}"] [data-testid="low-confidence-chip"]`)).toBeNull()
+    expect(chip.outerHTML).not.toMatch(/99|%|aria-valuenow/)
+    expect(container.querySelector('[data-testid="report-card-lo"] [data-testid="look-first-chip"]')?.textContent).toBe('Check the evidence · Guess')
+    for (const id of ['hi', 'low', 'none']) {
+      expect(container.querySelector(`[data-testid="report-card-${id}"] [data-testid="look-first-chip"]`)).toBeNull()
     }
     // One chip in the table row and one in the phone card, for "lo" only.
-    expect(container.querySelectorAll('[data-testid="low-confidence-chip"]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-testid="look-first-chip"]')).toHaveLength(2)
   })
 
-  // Review B1 (2026-11-30): a red Fix sat on every 40–76% Sentry rage-tap guess.
-  it('a machine guess under 80% offers Triage, not Fix; a person report or a sure guess keeps Fix', async () => {
+  // Review B1 (2026-11-30): a red Fix sat on every 40–76% Sentry rage-tap guess. ADR 0134: the
+  // server's bug_state decides; without it the console leads with Fix only for a person's report.
+  it('a report nobody sent offers Triage unless the server offers Fix; a person report keeps Fix', async () => {
+    const offered = { state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true } as ReportRow['bug_state']
     await render([
-      row('guess', { status: 'classified', source: 'sentry', confidence: 0.6 }),
-      row('sure', { status: 'classified', source: 'sentry', confidence: 0.9 }),
+      row('guess', { status: 'classified', source: 'sentry', confidence: 0.99 }),
+      row('sure', { status: 'classified', source: 'sentry', confidence: 0.3, bug_state: offered }),
       row('person', { status: 'classified', source: 'widget', confidence: 0.4 }),
     ])
     const actions = (id: string) => [...container.querySelectorAll(`[data-testid="report-card-${id}"] a, [data-testid="report-card-${id}"] button`)].map((el) => el.textContent)

@@ -7,6 +7,8 @@ title: "Mushi Mushi: the bug button for apps built with AI"
 description: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source."
 ---
 
+[日本語](/ja)
+
 The bug button for apps built with AI.</>}
   lead={LANDING_HERO.lead}
 />

@@ -5,6 +5,7 @@ import { cursorKeyForNewWork, onCursorKey } from './cursor-keys.ts'
 import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
 import { releaseFlagOn } from './rollout.ts'
+import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
 import {
   CursorApiError,
   cancelCursorRun,
@@ -423,14 +424,15 @@ export async function createOnPluginCursorKey<T>(
 
 /** A report the Cursor plugin reads before it starts an agent on its own. */
 const PLUGIN_REPORT_COLUMNS =
-  'source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+  'source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
 
 /**
  * Why the Cursor plugin must not start this agent, or null. Every agent it
  * starts opens a pull request, so: a model someone chose (never a built-in
  * default), "Pause: Coding agents" and the app's safety stops (ADR 0092), and
- * for a report it picks on its own (report.classified) the lane rules: a sure
- * diagnosis about code, not content (autofix-brakes.ts selfPickBlock).
+ * for a report it picks on its own (report.classified) the lane rules: a kind
+ * of report whose fixes usually ship (ADR 0134), about code, not content
+ * (autofix-brakes.ts selfPickBlock).
  * @internal Exported for tests.
  */
 export async function cursorPluginRefusal(
@@ -464,7 +466,9 @@ export async function cursorPluginRefusal(
     summary: (r.summary as string | null) ?? null,
     title: (r.title as string | null) ?? null,
     description: (r.description as string | null) ?? null,
-  }, { publicReportsWait })
+    stage1_model: typeof r.stage1_model === 'string' ? r.stage1_model : null,
+    stage2_model: typeof r.stage2_model === 'string' ? r.stage2_model : null,
+  }, { publicReportsWait, strata: await loadFixOutcomeStrata(db) })
 }
 
 async function deliverCursorAgent(

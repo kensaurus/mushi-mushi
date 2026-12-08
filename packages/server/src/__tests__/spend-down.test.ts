@@ -14,6 +14,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { createHealthGate } from '../../supabase/functions/_shared/health-gate.ts'
 import { fromSetupGap } from '../../supabase/functions/_shared/health-checks.ts'
 import { reportLane } from '../../supabase/functions/_shared/report-signal.ts'
@@ -323,8 +324,8 @@ describe('projectCapacity', () => {
  * `reports.lane` is a stored generated column (migration 20261130200000), so
  * every real row has it; the fake db does not compute it. Fill it the way the
  * column does (reportLane mirrors the expression), keeping an explicit value.
- * Each report is also a sure diagnosis unless the test says otherwise: since
- * 2026-12-05 an unsure one waits for a person, whoever sent it.
+ * Each report also has a confidence unless the test says otherwise, so its kind of
+ * report is read as a check's or a model's diagnosis (ADR 0134).
  */
 function withLane(tables: Record<string, unknown[]>): Record<string, unknown[]> {
   const reports = tables.reports as Array<Record<string, unknown>> | undefined
@@ -335,6 +336,7 @@ function withLane(tables: Record<string, unknown[]>): Record<string, unknown[]> 
 function seed(extra: Record<string, unknown[]> = {}, opts: NonNullable<Parameters<typeof makeFakeDb>[1]> = {}) {
   return makeFakeDb(
     withLane({
+      fix_outcome_strata: CERTIFIED_KINDS,
       projects: [
         { id: P1, organization_id: ORG },
         { id: P2, organization_id: ORG },
@@ -473,14 +475,14 @@ describe('runSpendDownForKey', () => {
     expect(calls.map((c) => c.reportId)).toEqual(['promoted'])
   })
 
-  // 2026-12-05: a widget report gets no pass. An unsure diagnosis, or a report that says some
-  // content is wrong (a price, a translation…), waits for a person to queue it.
-  it('never dispatches an unsure diagnosis from the widget, or a content claim', async () => {
+  // 2026-12-05: a widget report gets no pass. ADR 0134: a report no model read, one Stage 2 called
+  // ambiguous, or one that says some content is wrong (a price, a translation…) waits for a person.
+  it('never dispatches a report no model read, an ambiguous one from the widget, or a content claim', async () => {
     const row = { project_id: P1, status: 'classified', severity: 'high', judge_score: 0.9, report_group_id: null, source: 'widget' }
     const db = seed({
       reports: [
-        { ...row, id: 'unsure', component: 'u.ts', created_at: '2026-10-19T00:00:00Z', confidence: 0.4 },
-        { ...row, id: 'unknown', component: 'k.ts', created_at: '2026-10-19T00:00:00Z', confidence: null },
+        { ...row, id: 'unsure', component: 'u.ts', created_at: '2026-10-19T00:00:00Z', confidence: 0.4, stage2_model: 'claude', stage2_confidence: 0.4 },
+        { ...row, id: 'unknown', component: 'k.ts', created_at: '2026-10-19T00:00:00Z', confidence: 0.4, stage1_model: 'heuristic' },
         // stage2_content_claim is the select's alias of stage2_analysis->>contentClaim (the fake db returns whole rows).
         { ...row, id: 'price', component: 'p.ts', created_at: '2026-10-19T00:00:00Z', stage2_content_claim: 'price' },
         { ...row, id: 'hours', component: 'h.ts', created_at: '2026-10-19T00:00:00Z', summary: 'The opening hours on the shop page are wrong.' },

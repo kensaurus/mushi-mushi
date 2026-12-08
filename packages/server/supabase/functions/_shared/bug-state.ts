@@ -15,9 +15,13 @@
  *
  * This layers on `deriveReportFixTruth` (fix-report-truth.ts), which already
  * answers "what is the fix state of this report?" for every count; it never
- * re-reads attempts on its own. The week-1 fix-offer rule (review B1: Fix
- * only for a person's report or a diagnosis at least 80% sure) moved here
- * from the console's lib/fixOffer.ts, so the server is its one source.
+ * re-reads attempts on its own. The fix-offer rule moved here from the
+ * console's lib/fixOffer.ts, so the server is its one source: Fix leads for a
+ * person's report, and for any other report unless no model diagnosed it,
+ * Stage 2 called it ambiguous, or fixes for its kind of report provably ship
+ * less than one time in three (ADR 0134, fix-outcome-strata.ts). Until
+ * 2026-12-08 the rule was "the model is at least 80% sure", a number that did
+ * not rank which fixes shipped.
  *
  * Pure (only pure imports, no env): vitest and the permission-less Deno CI
  * run import it directly.
@@ -40,6 +44,7 @@ import type { AskStatus } from './person-changes-status.ts'
 import { clipAtBoundary } from './clip-text.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
+import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 
 type BugStateName =
   | 'new'
@@ -102,8 +107,10 @@ interface BugState {
   /** One plain sentence (two at most) for a solo builder. */
   line: string
   action: BugAction
-  /** The bug may lead with Fix (review B1). The Bugs list's row button reads it. */
+  /** The bug may lead with Fix (review B1, ADR 0134). The Bugs list's row button reads it. */
   fix_offered: boolean
+  /** When it does not: the one sentence why (never a number, ADR 0133). */
+  fix_offer_reason?: string
   /** An agent's whole answer to "Ask for changes" when `line` had to be shortened (the bug page shows it on request). */
   answer?: string
   /**
@@ -146,13 +153,7 @@ interface BugState {
   repo_check?: RepoCheckBlock
 }
 
-// ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts) ────────────────────
-
-/**
- * At or above this, a report no person sent may still lead with Fix. The Bugs
- * list's "Low confidence" chip shows below the same number.
- */
-const FIX_OFFER_MIN_CONFIDENCE = 0.8
+// ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts; ADR 0134) ───────────
 
 /** SDK triggers that file a report on their own, with nobody writing it. */
 const AUTO_CAPTURE_TRIGGERS: ReadonlySet<string> = new Set([
@@ -174,7 +175,13 @@ interface FixOfferInput {
   /** environment.platform ('audit' marks an older code-audit finding). */
   platform?: string | null
   proactive_trigger?: string | null
+  /** The model's own number (`p_raw`): kept for calibration, gates nothing (ADR 0134). */
   confidence?: number | null
+  /** Which models diagnosed it, for its kind of report (fix-outcome-strata.ts). */
+  stage1_model?: string | null
+  stage2_model?: string | null
+  /** Stage 2's own number: under 0.5 it called the report ambiguous. */
+  stage2_confidence?: number | null
   /** An unpromoted machine guess (report-signal.ts): never offered a fix. */
   signal?: boolean
 }
@@ -192,25 +199,44 @@ export function reportFromPerson(r: FixOfferInput): boolean {
 }
 
 /**
+ * Why the report should lead with "look first", or null when it may lead with Fix. A signal and
+ * the labelled sample never lead with Fix; a person's report always does; any other report does
+ * unless no model diagnosed it, Stage 2 called it ambiguous, or its kind of report provably ships
+ * less than one time in three (ADR 0134). Missing strata never hold a report back: a person decides.
+ * @internal Exported for unit tests only.
+ */
+export function fixOfferReason(r: FixOfferInput, strata?: FixOutcomeStrata | null): string | null {
+  // ADR 0075 §7: a guess has no Fix button, however sure the diagnosis.
+  if (r.signal) return machineGuessReason()
+  // The labelled sample bug: its files are not in the user's repo.
+  if (r.metadata_source === SAMPLE_REPORT_METADATA_SOURCE) return machineGuessReason()
+  if (reportFromPerson(r)) return null
+  const reason = lookFirstReason(
+    {
+      source: r.source,
+      confidence: r.confidence,
+      stage1_model: r.stage1_model,
+      stage2_model: r.stage2_model,
+      stage2_analysis: r.stage2_confidence != null ? { confidence: r.stage2_confidence } : null,
+    },
+    strata,
+  )
+  return reason ? lookFirstSentence(reason, r.source) : null
+}
+
+/**
  * True when the report may lead with Fix; false means "look at it first".
  * @internal Exported for unit tests only.
  */
-export function offersFix(r: FixOfferInput): boolean {
-  // ADR 0075 §7: a guess has no Fix button, however sure the diagnosis.
-  if (r.signal) return false
-  // The labelled sample bug: its files are not in the user's repo.
-  if (r.metadata_source === SAMPLE_REPORT_METADATA_SOURCE) return false
-  if (reportFromPerson(r)) return true
-  const c = r.confidence
-  return typeof c === 'number' && !Number.isNaN(c) && c >= FIX_OFFER_MIN_CONFIDENCE
+export function offersFix(r: FixOfferInput, strata?: FixOutcomeStrata | null): boolean {
+  return fixOfferReason(r, strata) == null
 }
 
 /**
  * The sentence a machine guess shows instead of a Fix button. It never says how sure Mushi Mushi
  * is: a model's own number is not a probability (ADR 0133). Mirrors apps/admin/src/lib/fixOffer.ts.
- * @internal Exported for unit tests only.
  */
-export function machineGuessReason(): string {
+function machineGuessReason(): string {
   return 'No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.'
 }
 
@@ -248,6 +274,8 @@ export const BUG_STATE_LIST_COLUMNS = [
   'source',
   'proactive_trigger',
   'confidence',
+  'stage1_model',
+  'stage2_model',
   'processing_error',
   'metadata_source:custom_metadata->>source',
   'folded_into_pr:custom_metadata->folded_into->>pr_number',
@@ -301,6 +329,9 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     platform,
     proactive_trigger: typeof row.proactive_trigger === 'string' ? row.proactive_trigger : null,
     confidence: num(row.confidence) ?? num(stage2?.confidence) ?? num(row.stage2_confidence),
+    stage1_model: typeof row.stage1_model === 'string' ? row.stage1_model : null,
+    stage2_model: typeof row.stage2_model === 'string' ? row.stage2_model : null,
+    stage2_confidence: num(stage2?.confidence) ?? num(row.stage2_confidence),
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
     folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
@@ -475,6 +506,8 @@ interface DeriveBugStateInput {
   asks?: ReadonlyMap<string, AskStatus> | null
   /** This report's repo-check evidence (loadReportFixTruths `repoChecks`, ADR 0131 N3/N4). */
   repoCheck?: RepoCheckBlock | null
+  /** How often fixes for each kind of report shipped (fix-outcome-strata-db.ts), for the Fix offer. */
+  strata?: FixOutcomeStrata | null
 }
 
 /** A line on the bug stays short; the fix row has the whole reason. */
@@ -488,7 +521,12 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   const attempts = [...(input.attempts ?? [])].sort((a, b) => ts(b) - ts(a))
   const latest = attempts[0] ?? null
   const status = (report.status ?? '').toLowerCase()
-  const fixOffered = offersFix(report)
+  const fixOfferWhyNot = fixOfferReason(report, input.strata)
+  const fixOffered = fixOfferWhyNot == null
+  // What a failed fix means reads only the person rule and the two vetoes, never the kind's counts:
+  // the state names (and so every Needs you / Working / Done count) then need no extra read, and
+  // the sidebar counts stay inside the MB-089 read budget (fix-queue-load.ts countsOnly).
+  const offeredWithoutCounts = fixOfferReason(report, null) == null
 
   // ── Done ──
   if (status === 'dismissed') return make('closed', 'Dismissed. Nothing more to do here.', NONE, false)
@@ -589,7 +627,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       fixOffered,
     )
   }
-  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered, input.now ?? Date.now(), attempts, input.repoCheck ?? null)
+  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, offeredWithoutCounts, input.now ?? Date.now(), attempts, input.repoCheck ?? null)
 
   // A person set 'fixing' by hand, with no attempt behind it.
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
@@ -612,8 +650,8 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     return make('diagnosed', 'This is a sample bug, so you can see what a diagnosis looks like. Dismiss it when you are done.', NONE, false)
   }
   if (!fixOffered) {
-    // A machine guess stays out of "Needs you": that count is for bugs a person must act on.
-    return make('diagnosed', machineGuessReason(), { kind: 'triage', label: 'Check the evidence' }, false)
+    // A report that leads with "look first" stays out of "Needs you": that count is for bugs a person must act on.
+    return { ...make('diagnosed', fixOfferWhyNot ?? machineGuessReason(), { kind: 'triage', label: 'Check the evidence' }, false), fix_offer_reason: fixOfferWhyNot ?? machineGuessReason() }
   }
   const line =
     status === 'reopened'

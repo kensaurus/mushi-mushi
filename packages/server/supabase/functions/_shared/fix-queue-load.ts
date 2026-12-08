@@ -16,6 +16,7 @@ import { fixTruthWindowStart, loadRecentFixTruths, loadReportFixTruths, reportTi
 import { buildFixQueue, type FixQueue, type FixQueueAttempt, type FixQueueRow } from './fix-queue.ts'
 import { reportedByPerson } from './reporter-kind.ts'
 import { releaseFlagOn } from './rollout.ts'
+import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
 
 const ID_CHUNK = 100
 /** A bug in one of these is decided (bug-state.ts: Dismissed, or marked fixed/resolved/verified). */
@@ -135,6 +136,9 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   ])
 
   const rowsByProject = new Map<string, FixQueueRow[]>()
+  // The Fix offer reads the kinds (ADR 0134); the counts read only state names, which never depend on
+  // them (bug-state.ts offeredWithoutCounts), so the sidebar badge spends no extra read.
+  const strata = opts.countsOnly ? null : await loadFixOutcomeStrata(db)
   for (const r of reportRows) {
     const rid = r.id as string
     // Counts only: Done still needs the merge time, which the truth rows carry.
@@ -153,6 +157,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       scopeNotes: loaded.scopeNotes ?? null,
       asks: loaded.asks ?? null,
       repoCheck: loaded.repoChecks?.get(rid) ?? null,
+      strata,
     })
     const row: FixQueueRow = {
       report_id: rid,

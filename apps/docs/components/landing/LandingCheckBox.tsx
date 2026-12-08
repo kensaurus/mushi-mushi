@@ -11,11 +11,14 @@
  * this box spends one only on a person's submit.
  */
 import { useState, type FormEvent } from 'react'
-import { LANDING_CHECK, normalizeCheckUrl } from '@/lib/landing-copy'
+import { normalizeCheckUrl } from '@/lib/landing-copy'
+import { landingCopy } from '@/lib/landing-copy-ja'
+import { useLandingLang } from './landing-lang'
 import { startCheck } from '@/lib/production-check'
 import { publicAssetPath } from '@/lib/public-asset-path'
 
 export function LandingCheckBox() {
+  const { LANDING_CHECK, UI } = landingCopy(useLandingLang())
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -78,7 +81,7 @@ export function LandingCheckBox() {
           data-mushi-cta={LANDING_CHECK.id}
           data-mushi-location="hero"
         >
-          {busy ? 'Starting…' : LANDING_CHECK.button}
+          {busy ? UI.checkBusy : LANDING_CHECK.button}
         </button>
       </div>
       {error ? (

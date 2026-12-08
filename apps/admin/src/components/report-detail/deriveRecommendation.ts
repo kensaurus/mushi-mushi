@@ -166,9 +166,10 @@ function mergeReadyRecommendation(
  * controls render disabled and the reason shows as a chip.
  * `hasCodeLocation` is reportHasCodeLocation(report): when false, no card
  * leads with Dispatch; it becomes the ghost "Dispatch anyway" (BL-061).
- * `offerFix` is offersFix(reportPageFixOffer(report)) (lib/fixOffer.ts): when
- * false (no person behind it and under 80% sure), the same happens, with the
- * triage bar saying why (review B1, 2026-11-30).
+ * `offerFix` is `bug_state.fix_offered` (else the console fallback,
+ * lib/fixOffer.ts): when false (no person behind it, and the server says to
+ * look first, ADR 0134), the same happens, with the server's reason
+ * (review B1, 2026-11-30).
  */
 export function deriveRecommendation(
   report: ReportDetail,
@@ -300,7 +301,7 @@ function recommendationFor(
     if (!offerFix) {
       return {
         title: rec.title,
-        description: `${machineGuessReason()} If it is not a real bug, close it with Not a code bug below.`,
+        description: `${report.bug_state?.fix_offer_reason ?? machineGuessReason()} If it is not a real bug, close it with Not a code bug below.`,
         tone: rec.tone,
         actions: [{ label: 'Start a fix anyway', onClick: onDispatch, tone: 'ghost' }],
         repeatsTriageBar: true,

@@ -22,6 +22,7 @@ import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, onlyJudgeable } from '../_shared/judge-eligibility.ts'
 import { breakdownGrade, correctionWithBreakdown } from '../_shared/judge-breakdown.ts'
+import { refreshFixOutcomeStrata, wantsStrataOnly } from '../_shared/fix-outcome-strata-db.ts'
 
 /**
  * ADR 0131 (N7): each report's breakdown codes, read apart from the main select so a database
@@ -59,6 +60,17 @@ Deno.serve(withSentry('judge-batch', async (req) => {
     const body = await req.json().catch(() => ({}))
     const projectId = body.projectId as string | undefined
     const trigger = (body.trigger ?? 'http') as 'cron' | 'manual' | 'http'
+
+    // ADR 0134: `{ "mode": "strata_only" }` refits the kinds of report and nothing else: no LLM
+    // judging, no judge-batch cron row (the fit records its own). Used right after a deploy, so
+    // automatic fixes, lanes and spend-down need not wait for the 03:14 UTC run.
+    if (wantsStrataOnly(body)) {
+      const fit = await refreshFixOutcomeStrata(db, trigger)
+      return new Response(JSON.stringify({ ok: fit.ok, data: { mode: 'strata_only', ...fit } }), {
+        status: fit.ok ? 200 : 500,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
 
     cronRun = await startCronRun(db, 'judge-batch', trigger)
 
@@ -457,6 +469,10 @@ Deno.serve(withSentry('judge-batch', async (req) => {
 
       trace.end()
     }
+
+    // ADR 0134: refit how often fixes for each kind of report shipped. Global, so only on the full
+    // nightly run; it records its own cron_runs row and never throws into this one.
+    if (!projectId) await refreshFixOutcomeStrata(db!, trigger)
 
     const empty = totalEvaluated === 0
       ? judgeEmptyResult({ projectsChecked: projects.length, judgeEnabledProjects, eligibleReports })

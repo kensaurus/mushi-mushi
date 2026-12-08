@@ -3,8 +3,6 @@
  * Keeps color thresholds aligned with `confidenceBadgeClass` + severity traffic.
  */
 
-import { FIX_OFFER_MIN_CONFIDENCE } from '../../lib/fixOffer'
-
 const CONFIDENCE_SEGMENTS = 5
 
 export function confidencePercent(confidence: number | null | undefined): number | null {
@@ -13,10 +11,11 @@ export function confidencePercent(confidence: number | null | undefined): number
 }
 
 /*
- * Confidence is how sure the classifier is, not whether anything failed: a
- * red "55%" read as an error on a healthy row (R2 sweep 2026-11-18). High and
- * medium confidence are ink; only a low score (read the evidence before you
- * send a fix) is amber, the warning colour. Never red.
+ * A 0–1 score a check gave (the Content quality page's scores). A report's
+ * diagnosis confidence is never drawn with these (ADR 0133, 0134). A score is
+ * not a failure: a red "55%" read as an error on a healthy row (R2 sweep
+ * 2026-11-18). High and medium are ink; only a low score is amber, the
+ * warning colour. Never red.
  */
 
 /** Bar + segment fill tone for a 0–1 confidence score. */
@@ -24,21 +23,6 @@ export function confidenceBarTone(confidence: number): string {
   if (confidence >= 0.85) return 'bg-fg-secondary'
   if (confidence >= 0.65) return 'bg-fg-muted'
   return 'bg-warn'
-}
-
-/**
- * The bugs list shows confidence only below this (console UX pass
- * 2026-11-22): a "Conf." column read 95–100% on nearly every row, so it
- * said nothing and took width from the summary. A low score is the one
- * that changes what you do (read the evidence before you send a fix). The
- * same number decides whether a machine-found bug leads with Fix
- * (lib/fixOffer.ts), so the chip and the button never disagree.
- */
-const LOW_CONFIDENCE_BELOW = FIX_OFFER_MIN_CONFIDENCE
-
-/** True when a row should carry the low-confidence chip. */
-export function isLowConfidence(confidence: number | null | undefined): confidence is number {
-  return confidence != null && !Number.isNaN(confidence) && confidence < LOW_CONFIDENCE_BELOW
 }
 
 export function confidenceTextTone(pct: number): string {

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ReportDetail } from '../components/report-detail/types'
 import { buildDiagnosisGraph, initialDiagnosisSelection } from './reportDiagnosisGraph'
-import { NEEDS_LOOK_BELOW, headline } from './reportDiagnosisModel'
+import { headline } from './reportDiagnosisModel'
 
 function report(overrides: Partial<ReportDetail> = {}): ReportDetail {
   return {
@@ -27,6 +27,8 @@ function report(overrides: Partial<ReportDetail> = {}): ReportDetail {
     performance_metrics: null,
     screenshot_url: null,
     created_at: '2026-10-19T02:14:09.15+00:00',
+    // One sign only (a failure trace): the cause is marked until a second kind agrees (ADR 0133, 0134).
+    experience: { grade: { level: 'E1', signs: ['index'] } } as ReportDetail['experience'],
     stage1_model: 'claude-haiku-4-5',
     stage1_classification: {
       symptom: 'Judge response not valid JSON — defaulting to meaningful',
@@ -89,16 +91,29 @@ describe('buildDiagnosisGraph on a real report shape', () => {
     expect(r.detail).toContain('/glot-it/terms/')
   })
 
-  it('marks every claim under the threshold, and only those', () => {
-    expect(byId.get('symptom')!.needsLook).toBe(true)
+  // ADR 0134: a mark means no model read it, the model called it ambiguous, or the evidence is thin;
+  // never a model confidence under 0.8, a number that did not rank which fixes shipped.
+  it('marks a claim for what is behind it, never for the model own number', () => {
+    expect(byId.get('symptom')!.needsLook).toBe(false)
     expect(byId.get('cause')!.needsLook).toBe(true)
     expect(byId.get('cause')!.confidence).toBe(0.6)
     expect(byId.get('judge')!.needsLook).toBe(true)
     expect(byId.get('code')!.needsLook).toBe(false)
     expect(byId.get('fixdir')!.needsLook).toBe(false)
-    for (const n of graph.nodes) {
-      if (n.confidence != null && n.confidence < NEEDS_LOOK_BELOW && n.state !== 'pending') expect(n.needsLook, n.id).toBe(true)
-    }
+  })
+
+  it('marks the first check when no model read the report, and a cause Stage 2 called ambiguous', () => {
+    const g = buildDiagnosisGraph(report({ stage1_model: 'heuristic', experience: { grade: { level: 'E2', signs: ['symbol', 'index'] } } as ReportDetail['experience'] }))
+    const node = (id: string) => g.nodes.find((n) => n.id === id)!
+    expect(node('symptom').needsLook).toBe(true)
+    expect(node('cause').needsLook).toBe(false)
+    const ambiguous = buildDiagnosisGraph(
+      report({
+        experience: { grade: { level: 'E2', signs: ['symbol', 'index'] } } as ReportDetail['experience'],
+        stage2_analysis: { rootCause: 'x', component: 'src/a.ts', confidence: 0.4, reproductionSteps: ['a'] },
+      }),
+    )
+    expect(ambiguous.nodes.find((n) => n.id === 'cause')!.needsLook).toBe(true)
   })
 
   it('shows the failed agent run without the model query string, and a next step', () => {
@@ -131,7 +146,7 @@ describe('buildDiagnosisGraph on a real report shape', () => {
   })
 
   it('opens on the first marked node on the path', () => {
-    expect(initialDiagnosisSelection(graph)).toBe('symptom')
+    expect(initialDiagnosisSelection(graph)).toBe('cause')
   })
 })
 
@@ -169,6 +184,7 @@ describe('buildDiagnosisGraph verdicts', () => {
     const g = buildDiagnosisGraph(
       report({
         confidence: 0.9,
+        experience: { grade: { level: 'E2', signs: ['symbol', 'index'] } } as ReportDetail['experience'],
         stage2_analysis: { rootCause: 'Stale total.', component: 'src/cart/Total.tsx', confidence: 0.9, reproductionSteps: ['Open cart'] },
         judge_eval: { id: 'j', judge_score: 0.92, classification_agreed: true, judge_reasoning: 'Good.', created_at: '' },
         fix_attempts: [],

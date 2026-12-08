@@ -1186,13 +1186,13 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Say a bug on your phone and Mushi Mushi files it, or opens a draft PR after you confirm. Works from an iOS Shortcut, Telegram, Slack or the console.",
   },
   {
-    title: "Mushi Mushi とは（日本語）",
+    title: "Mushi Mushi：AI で作ったアプリに、バグ報告ボタンを",
     url: docUrl("/ja"),
     route: "/ja",
     markdown: "ja.md",
-    keywords: ["ja"],
-    headings: ["まず無料で試す：公開中のサイトをチェック", "できること", "設計の考え方：ひとつの約束", "報告ボタンは日本語で表示されます", "始め方：Lovable・Bolt の場合", "始め方：Cursor・Claude Code の場合", "運営者情報", "英語のドキュメント"],
-    excerpt: "Mushi Mushi は、アプリに「問題を報告」ボタンを追加し、届いた不具合の原因と直し方を AI が説明するオープンソースのツールです。無料プランはアプリ 3 本・月 300 件の診断まで。",
+    keywords: ["ja", "ai"],
+    headings: ["ユーザーは、本当にバグを報告してくれる？", "実際のバグで、流れを見る", "必要なもの", "なぜ作ったのか", "Mushi Mushi とは（そして、何ではないか）", "報告ボタンは日本語で表示されます", "詳しい始め方：Lovable・Bolt の場合", "詳しい始め方：Cursor・Claude Code の場合"],
+    excerpt: "AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと原因を見つけ、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトを用意します。オープンソース。",
   },
   {
     title: "Launch Week",

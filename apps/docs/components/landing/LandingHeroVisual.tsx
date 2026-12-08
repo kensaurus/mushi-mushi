@@ -18,6 +18,8 @@
 import { useState } from 'react'
 import walkthroughs from '../../data/walkthroughs.generated.json'
 import { publicAssetPath } from '../../lib/public-asset-path'
+import { landingCopy } from '../../lib/landing-copy-ja'
+import { useLandingLang } from './landing-lang'
 import magnify from '../../assets/mascot/mascot-magnify.webp'
 import magnifySm from '../../assets/mascot/mascot-magnify-sm.webp'
 
@@ -49,6 +51,7 @@ interface WalkthroughClip {
 const CLIP: WalkthroughClip | undefined = (walkthroughs as Record<string, WalkthroughClip>)['bug-to-fix']
 
 export function LandingHeroVisual() {
+  const { UI } = landingCopy(useLandingLang())
   const [playing, setPlaying] = useState(false)
 
   return (
@@ -87,13 +90,13 @@ export function LandingHeroVisual() {
               <button
                 type="button"
                 className="landing-hero-visual__play"
-                aria-label={`Watch a real bug get fixed, a ${Math.round(CLIP.duration / 60)} minute video`}
+                aria-label={UI.playAria(Math.round(CLIP.duration / 60))}
                 onClick={() => setPlaying(true)}
               >
                 <span aria-hidden="true" className="landing-hero-visual__play-icon" />
                 <span aria-hidden="true">
-                  Watch<span className="landing-hero-visual__play-long"> a real bug get fixed</span> ·{' '}
-                  {Math.round(CLIP.duration / 60)} min
+                  {UI.playShort}<span className="landing-hero-visual__play-long">{UI.playLong}</span> ·{' '}
+                  {UI.minutes(Math.round(CLIP.duration / 60))}
                 </span>
               </button>
             </>

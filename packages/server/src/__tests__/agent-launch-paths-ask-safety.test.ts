@@ -43,20 +43,27 @@ describe('cursorPluginRefusal', () => {
     }
   })
 
-  it('on report.classified, starts only a sure code bug: not a content claim, not an unsure diagnosis', async () => {
+  // ADR 0134: a certified kind of report, never the model's own number.
+  it('on report.classified, starts only a code bug of a certified kind: not a content claim, not an ambiguous or uncertified one', async () => {
     const db = makeFakeDb({
       reports: [
         report('ok'),
         report('price', { summary: 'Wrong price', description: 'The price of Plus is wrong.' }),
         report('labelled', { stage2_content_claim: 'legal' }),
-        report('unsure', { confidence: 0.5 }),
+        report('unsure', { stage2_model: 'claude', stage2_confidence: 0.4 }),
+        report('sentry', { source: 'sentry', stage1_model: 'claude' }),
+      ],
+      fix_outcome_strata: [
+        { method: 'rule', source_kind: 'widget', n: 50, shipped_ok: 40, look_first: false, auto_certified: true, spend_certified: true },
+        { method: 'stage2', source_kind: 'widget', n: 50, shipped_ok: 40, look_first: false, auto_certified: true, spend_certified: true },
       ],
     })
     const ask = (id: string) => cursorPluginRefusal(db as never, P, 'report.classified', classified(id), 'grok-4.7', { safety: ALLOWED })
     expect(await ask('ok')).toBeNull()
     expect(await ask('price')).toMatch(/^Needs you: this report says a price is wrong/)
     expect(await ask('labelled')).toMatch(/legal or tax wording/)
-    expect(await ask('unsure')).toMatch(/not sure enough/)
+    expect(await ask('unsure')).toMatch(/not shipped often enough/)
+    expect(await ask('sentry')).toMatch(/not shipped often enough/)
     expect(await ask('missing')).toMatch(/could not be read/)
   })
 
