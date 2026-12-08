@@ -2,6 +2,8 @@
  * FILE: packages/server/src/__tests__/backend-drift-scanner-status.test.ts
  * PURPOSE: The daily drift scan's HTTP status. Linked projects that did not answer in time made
  *          the whole run a 500 (2026-12-06 and 12-07: 4 of 8 timed out, the rest were scanned).
+ *          A timeout on a project with a snapshot under 3 days old is a warn the next run retries;
+ *          a stale or never-read project, and every other failure, still pages.
  *          Runs the real handler with the database and the Supabase MCP reads faked.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,11 +14,12 @@ const h = vi.hoisted(() => ({
   listTables: vi.fn(),
   resolvePat: vi.fn(),
   logError: vi.fn(),
+  logWarn: vi.fn(),
   reportError: vi.fn(),
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => h.db }))
-vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: { child: () => ({ info: vi.fn(), warn: vi.fn(), error: h.logError }) } }))
+vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: { child: () => ({ info: vi.fn(), warn: h.logWarn, error: h.logError }) } }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: h.reportError, withSentry: (_name: string, fn: unknown) => fn }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
 vi.mock('../../supabase/functions/_shared/supabase-mcp-client.ts', () => ({
@@ -27,14 +30,21 @@ vi.mock('../../supabase/functions/_shared/supabase-mcp-client.ts', () => ({
   diffSchemaShapes: () => ({ added: [], removed: [], modified: [] }),
 }))
 
-function fakeDb(refs: string[], opts: { listError?: string; snapshotError?: string } = {}) {
+/**
+ * `lastSnapshotAt`: the newest backend_schema_snapshots.captured_at of every
+ * project (none by default, which makes a timeout page).
+ */
+function fakeDb(refs: string[], opts: { listError?: string; snapshotError?: string; lastSnapshotAt?: string } = {}) {
   const rows = refs.map((ref) => ({ project_id: `id-${ref}`, supabase_project_ref: ref, projects: { id: `id-${ref}`, name: ref } }))
   return {
     from(table: string) {
       const q: Record<string, unknown> = {}
       for (const m of ['select', 'not', 'eq', 'order', 'limit']) q[m] = () => q
       q.returns = async () => (opts.listError ? { data: null, error: { message: opts.listError } } : { data: rows, error: null })
-      q.maybeSingle = async () => ({ data: null, error: null })
+      q.maybeSingle = async () => ({
+        data: table === 'backend_schema_snapshots' && opts.lastSnapshotAt ? { captured_at: opts.lastSnapshotAt } : null,
+        error: null,
+      })
       q.insert = async () => ({ error: table === 'backend_schema_snapshots' && opts.snapshotError ? { message: opts.snapshotError } : null })
       return q
     },
@@ -86,6 +96,37 @@ describe('backend-drift-scanner status', () => {
     const r = await scan()
     expect(r.status).toBe(500)
     expect(r.body).toMatchObject({ ok: false, data: { scanned: 0, errors: 2 } })
+  })
+
+  it('a timeout on a project read in the last 3 days is a warn retried next run; others still page (MUSHI-MUSHI-SERVER-2A)', async () => {
+    const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    h.db = fakeDb(['a', 'slow1', 'slow2'], { lastSnapshotAt: recent })
+    const r = await scan()
+    expect(r.status).toBe(200)
+    expect(r.body.data.failed).toEqual([
+      { projectId: 'id-slow1', kind: 'timeout' },
+      { projectId: 'id-slow2', kind: 'timeout' },
+    ])
+    expect(h.logWarn).toHaveBeenCalledTimes(2)
+    expect(h.logError).not.toHaveBeenCalled()
+    expect(h.reportError).not.toHaveBeenCalled()
+
+    // A refused read still pages, beside the quiet timeouts.
+    vi.clearAllMocks()
+    h.db = fakeDb(['a', 'slow1', 'bad1'], { lastSnapshotAt: recent })
+    await scan()
+    expect(h.logWarn).toHaveBeenCalledTimes(1)
+    expect(h.logError).toHaveBeenCalledTimes(1)
+    expect(h.reportError).toHaveBeenCalledTimes(1)
+  })
+
+  it('a timeout pages once the project has gone 3 days without a snapshot', async () => {
+    h.db = fakeDb(['a', 'slow1'], { lastSnapshotAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString() })
+    const r = await scan()
+    expect(r.status).toBe(200)
+    expect(h.logError).toHaveBeenCalledTimes(1)
+    expect(h.logWarn).not.toHaveBeenCalled()
+    expect(h.reportError).toHaveBeenCalledTimes(1)
   })
 
   it('is a 500 when Mushi could not save a scan, even if others were read', async () => {

@@ -133,6 +133,25 @@ describe('platform calls follow the KENSAURUS AI route', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it("a feature's first routes read in an isolate outlasts kenji's cold start; later reads keep the client's 800 ms (MUSHI-MUSHI-SERVER-4K)", async () => {
+    process.env.KENSAURUS_ROUTES_TOKEN = 'routes-token'
+    const route = { feature: 'cold-start-probe', tier: 'fast' as const }
+    expect(failover.routesConfig(route.feature).timeoutMs).toBe(4000)
+    // kenji answers after 1 s, as a cold boot does: past 800 ms, inside the cold budget.
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.includes('kensaurus-ai-routes')) return new Response('{}', { status: 200 })
+      await new Promise((r) => setTimeout(r, 1000))
+      return new Response(JSON.stringify({ candidates: [{ priority: 1, provider: 'openai', model: 'gpt-6-luna', params: {}, provider_state: 'ok' }] }), { status: 200 })
+    }))
+    const out = await failover.withAnthropicOrOpenAi(fakeDb(), P, async () => 'claude', async () => 'ok', route)
+    expect(out.routeSource).toBe('live')
+    // Read once live: the client now holds a last-known-good, so the default budget is back.
+    expect(failover.routesConfig(route.feature).timeoutMs).toBeUndefined()
+    // A self-host (no token) reads nothing, so it gets no budget either.
+    delete process.env.KENSAURUS_ROUTES_TOKEN
+    expect(failover.routesConfig('another-feature').timeoutMs).toBeUndefined()
+  })
+
   it("takes the route's order and model from kenji, and a Claude low-credit 400 falls over to the next candidate", async () => {
     process.env.KENSAURUS_ROUTES_TOKEN = 'routes-token'
     const calls = stubKenji([

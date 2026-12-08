@@ -383,6 +383,40 @@ export async function retryTransientRead<
   return await run()
 }
 
+/**
+ * A write refused by this foreign key (SQLSTATE 23503 naming `constraint`):
+ * the row it points at does not exist. On its own that is not proof the row
+ * was deleted (a wrong id gives the same error, which kept the ingest rate
+ * limit off for months in 2026-07), so pair it with `rowIsGone`.
+ */
+export function isForeignKeyViolation(
+  err: { code?: string | null; message?: string | null } | null | undefined,
+  constraint: string,
+): boolean {
+  return err?.code === '23503' && (err.message ?? '').includes(constraint)
+}
+
+/**
+ * True only when the read succeeded and `table` has no row with this id. A
+ * failed read answers false, so a caller that turns "the report was deleted
+ * mid-pipeline" into a warn keeps the error whenever it cannot tell
+ * (MUSHI-MUSHI-SERVER-4P, -26: a project and its report deleted 2026-12-07
+ * while classification was still running).
+ */
+export async function rowIsGone(db: unknown, table: string, id: string): Promise<boolean> {
+  try {
+    const q = db as {
+      from: (t: string) => {
+        select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: unknown }> } }
+      }
+    }
+    const { data, error } = await q.from(table).select('id').eq('id', id).maybeSingle()
+    return !error && !data
+  } catch {
+    return false
+  }
+}
+
 /** Generic, non-leaking message for 5xx / DB failures shown to clients. */
 export const SAFE_INTERNAL_MESSAGE =
   'Something went wrong on our side. The failure was logged — retry in a moment, or report this with the error code.'

@@ -891,7 +891,11 @@ export async function updateReportMessage(opts: {
     })
     const json = await res.json() as { ok: boolean; error?: string }
     if (!json.ok) {
-      slackLog.error('chat.update failed', { slackError: json.error })
+      // Someone deleted the card in Slack (MUSHI-MUSHI-SERVER-4N). Both
+      // callers leave a card they cannot reach as it is, so there is nothing
+      // to repost; any other Slack error stays an error.
+      if (json.error === 'message_not_found') slackLog.warn('chat.update skipped: the card was deleted in Slack', { channel })
+      else slackLog.error('chat.update failed', { slackError: json.error })
       return { ok: false, error: json.error }
     }
     return { ok: true }

@@ -485,15 +485,27 @@ export interface LlmRoute {
 /** The wallet ledger's id for this app, which the route rows use too. */
 export const ROUTES_APP = 'mushi-mushi';
 
+/** Live-read budget for a feature's first routes read in an isolate (see routesConfig). */
+const COLD_ROUTES_TIMEOUT_MS = 4_000;
+/** Features this isolate has read live, so the client holds a last-known-good for them. */
+const routesWarm = new Set<string>();
+
 /**
  * Where routes are read: KENSAURUS_ROUTES_TOKEN, a read-only token the client
  * sends as x-kensaurus-routes-token (CONTRACT §9; never the wallet token).
  * Without it (a self-host) the URL is empty, so nothing calls kenji and the
  * baked OpenAI-first list runs.
  */
-export function routesConfig(): RoutesConfig {
+export function routesConfig(feature?: string): RoutesConfig {
   const token = Deno.env.get('KENSAURUS_ROUTES_TOKEN') ?? '';
-  return { url: token ? (Deno.env.get('KENSAURUS_ROUTES_URL') || DEFAULT_ROUTES_URL) : '', token };
+  const url = token ? (Deno.env.get('KENSAURUS_ROUTES_URL') || DEFAULT_ROUTES_URL) : '';
+  // The first read of a feature in this isolate has nothing cached behind it,
+  // so a miss means the baked list. kenji's routes function takes 1-3 s from a
+  // cold start: each "routes unreadable" event (MUSHI-MUSHI-SERVER-4K,
+  // 2026-12-05..07) was a cold boot on kenji just after the client's 800 ms
+  // read gave up. Later reads keep the 800 ms and fall back to last-known-good.
+  const cold = url !== '' && feature !== undefined && !routesWarm.has(feature);
+  return cold ? { url, token, timeoutMs: COLD_ROUTES_TIMEOUT_MS } : { url, token };
 }
 
 /**
@@ -591,8 +603,9 @@ export async function withPlatformRoute<T>(
       lastError: "This project's AI privacy setting is zero data retention, and Mushi's own AI keys can't promise that. Add the project's own AI key in Settings → AI keys, or change the setting.",
     });
   }
-  const cfg = routesConfig();
+  const cfg = routesConfig(route.feature);
   const { candidates, source } = await getRouteCandidates(cfg, ROUTES_APP, route.feature, route.tier);
+  if (source === 'live') routesWarm.add(route.feature);
   noteRouteSource(cfg, source, route.feature);
   // Only vendors the privacy policy names (byok.ts PUBLISHED_ROUTE_PROVIDERS).
   // A dropped row is policy, not a missing secret: not reported as config.
