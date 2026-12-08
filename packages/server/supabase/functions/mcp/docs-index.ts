@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 266 pages, generated from llms.txt. @internal Exported for tests. */
+/** 269 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -876,7 +876,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts",
     markdown: "concepts/index.md",
     keywords: ["concepts"],
-    headings: ["Primary paths", "Everything else"],
+    headings: ["Primary paths", "How Mushi Mushi judges a bug", "Everything else"],
     excerpt: "Mushi Mushi's core ideas in one place. Capture, plain-English diagnosis, dedupe into one row, optional agent fixes, verification, and lessons it remembers.",
   },
   {
@@ -970,6 +970,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Stable error codes returned by the Mushi Mushi API envelope, how to read them in the console, and how they correlate with Sentry and Langfuse.",
   },
   {
+    title: "Evidence, not confidence",
+    url: docUrl("/concepts/evidence-not-confidence"),
+    route: "/concepts/evidence-not-confidence",
+    markdown: "concepts/evidence-not-confidence.md",
+    keywords: ["concepts", "evidence-not-confidence", "evidence", "not", "confidence"],
+    headings: ["The evidence ladder", "Why you never see a model's own percentage", "Known, likely, predicted", "Read next"],
+    excerpt: "How Mushi Mushi says how sure a diagnosis is, the five-step evidence ladder, and why you never see a model's own confidence as a number.",
+  },
+  {
     title: "The evolution loop: how Mushi Mushi closes the cycle",
     url: docUrl("/concepts/evolution-loop"),
     route: "/concepts/evolution-loop",
@@ -979,6 +988,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The five Mushi Mushi stages that turn a user-felt bug into a merged fix and a lesson rule, without Jira, QA teams or PM bottlenecks.",
   },
   {
+    title: "The experience promise",
+    url: docUrl("/concepts/experience-promise"),
+    route: "/concepts/experience-promise",
+    markdown: "concepts/experience-promise.md",
+    keywords: ["concepts", "experience-promise", "experience", "promise"],
+    headings: ["The seven promises", "Flow, breakdown, repair", "\"Fixed\" means live", "Five ways of working", "Read next"],
+    excerpt: "The one sentence Mushi Mushi is built on, the seven promises behind it, and how a broken moment gets back to working.",
+  },
+  {
     title: "Fix drafts & PRs",
     url: docUrl("/concepts/fix-orchestrator"),
     route: "/concepts/fix-orchestrator",
@@ -986,6 +1004,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["concepts", "fix-orchestrator", "fix", "orchestrator", "drafts", "prs"],
     headings: ["Flow", "Sandbox providers", "Agent contract", "Credential scoping", "Spec traceability — inventoryAction end-to-end", "What the worker now does", "expectedoutcome shape", "Carrying the anchor through external surfaces"],
     excerpt: "Fix dispatch in Mushi Mushi. A coding agent drafts the change, a draft pull request opens with a rationale, and an Opus review decides if it is ready for CI.",
+  },
+  {
+    title: "How an experience broke",
+    url: docUrl("/concepts/how-it-broke"),
+    route: "/concepts/how-it-broke",
+    markdown: "concepts/how-it-broke.md",
+    keywords: ["concepts", "how-it-broke", "broke", "experience"],
+    headings: ["The kinds, by family", "Close calls", "The \"What happened?\" question", "How reliable is the labelling?", "Read next"],
+    excerpt: "The kinds of breakdown Mushi Mushi names for each bug, in plain words with one example each, and the optional \"What happened?\" question.",
   },
   {
     title: "Inventory and gates (v2)",
@@ -1128,7 +1155,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/how-it-works",
     markdown: "how-it-works.md",
     keywords: ["how-it-works", "works", "shown", "real", "screens"],
-    headings: ["The four steps", "Before you install: check your live app free", "1. Your user reports a bug", "2. From the report to a merged fix", "What it fixes about bug tracking today", "For developers", "How a bug moves", "Connect your AI editor"],
+    headings: ["The four steps", "Before you install: check your live app free", "1. Your user reports a bug", "2. From the report to a merged fix", "What it fixes about bug tracking today", "Why it works this way", "For developers", "How a bug moves"],
     excerpt: "Watch a bug go from a user's report to a fix: what you do at each step, what Mushi Mushi does, and the real screens from report button to fix prompt.",
   },
   {
@@ -1164,7 +1191,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/ja",
     markdown: "ja.md",
     keywords: ["ja"],
-    headings: ["まず無料で試す：公開中のサイトをチェック", "できること", "報告ボタンは日本語で表示されます", "始め方：Lovable・Bolt の場合", "始め方：Cursor・Claude Code の場合", "運営者情報", "英語のドキュメント"],
+    headings: ["まず無料で試す：公開中のサイトをチェック", "できること", "設計の考え方：ひとつの約束", "報告ボタンは日本語で表示されます", "始め方：Lovable・Bolt の場合", "始め方：Cursor・Claude Code の場合", "運営者情報", "英語のドキュメント"],
     excerpt: "Mushi Mushi は、アプリに「問題を報告」ボタンを追加し、届いた不具合の原因と直し方を AI が説明するオープンソースのツールです。無料プランはアプリ 3 本・月 300 件の診断まで。",
   },
   {

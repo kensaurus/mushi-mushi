@@ -71,6 +71,10 @@ Then ask it: *"Get the latest Mushi Mushi report and fix it."* Other editors: [C
 
 Nothing gets ripped out: Sentry, Linear, Jira, GitHub Issues and Slack stay.
 
+## Built on the experience promise
+
+*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So, as it rolls out, each bug says how your user's experience broke and how much evidence its diagnosis has, and "fixed" means live. [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme) · [How it broke](https://kensaur.us/mushi-mushi/docs/concepts/how-it-broke?src=github-readme) · [Evidence, not confidence](https://kensaur.us/mushi-mushi/docs/concepts/evidence-not-confidence?src=github-readme)
+
 ## How it compares
 
 <!-- comparison:start (generated: pnpm gen:readme-comparison) -->
