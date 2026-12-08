@@ -1,5 +1,11 @@
 # @mushi-mushi/plugin-sentry
 
+## 0.2.18
+
+### Patch Changes
+
+- f2c3edb: Sentry user feedback now carries a `noreply@kensaur.us` address. The Spanish email placeholder uses `example.com`.
+
 ## 0.2.17
 
 ### Patch Changes

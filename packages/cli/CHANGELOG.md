@@ -1,5 +1,21 @@
 # @mushi-mushi/cli
 
+## 0.48.0
+
+### Minor Changes
+
+- f2c3edb: `mushi work --daemon` continues an open pull request with what a person asked to change in the console. It checks out the pull request's branch at the commit the server names, runs the agent with the person's words and the AI review's findings, and pushes one commit on top, without a force push. The daemon says so with `takes: continue_pr`; an older one is never given such work. A person's text of up to 8,000 characters now reaches the agent whole (it was cut at 2,500).
+
+### Patch Changes
+
+- bc8b169: A phone capture that lands on the home screen is no longer scored as the page it was asked to open. Its picture is kept and marked "Didn't reach this screen", with the app link the capture recorded (`mushi` link walks now record it). A capture that recorded no link names none.
+
+  It counts as a miss when its picture is within 2 bits of the home screen's and it read the same words. When one side read no words and the screen has no score yet, it is marked "Looks like the launch screen" instead: no model call is made, no link is named, and Screens offers "Score it anyway". A score already given stays unless the words confirm the miss. A picture close to home whose words differ keeps its score, and so does one that only matches some other screen.
+
+  Closing a check sent in parts sends the screens that did not reach their link in their own list (`notReached`) beside an empty `pages`.
+
+- bc8b169: The commands we show now name the package npx should fetch. The sign-in runner is `npx -p @mushi-mushi/inventory-auth-runner mushi-mushi-auth refresh`, and the CLI's upgrade note says `npx @mushi-mushi/cli@latest`.
+
 ## 0.47.0
 
 ### Minor Changes
