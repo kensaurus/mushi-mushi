@@ -25,6 +25,21 @@
     "packages": []
   },
   {
+    "majorMinor": "1.44",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "1.44.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "mushi-mushi",
+        "version": "1.44.0"
+      }
+    ]
+  },
+  {
     "majorMinor": "1.43",
     "headline": null,
     "pending": false,
@@ -4108,7 +4123,7 @@
       },
       {
         "name": "@mushi-mushi/inventory-auth-runner",
-        "version": "0.1.10"
+        "version": "0.1.11"
       },
       {
         "name": "@mushi-mushi/mcp",

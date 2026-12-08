@@ -1,5 +1,11 @@
 # @mushi-mushi/inventory-auth-runner
 
+## 0.1.11
+
+### Patch Changes
+
+- 283ba4b: Republish: the 0.1.10 release never reached npm (the publish reported success, the registry answered 404). 0.1.11 carries the same code.
+
 ## 0.1.10
 
 ### Patch Changes
