@@ -95,7 +95,7 @@
     "@mushi-mushi/core": "workspace:^"
   },
   "devDependencies": {
-    "@capacitor/core": "^8.4.1",
+    "@capacitor/core": "^8.6.3",
     "@mushi-mushi/eslint-config": "workspace:*",
     "@mushi-mushi/tsconfig": "workspace:*",
     "@size-limit/file": "^14.3.0",
@@ -103,7 +103,7 @@
     "size-limit": "^14.3.0",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "capacitor": {
     "ios": {

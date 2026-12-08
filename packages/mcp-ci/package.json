@@ -54,12 +54,12 @@
   "devDependencies": {
     "@mushi-mushi/eslint-config": "workspace:*",
     "@mushi-mushi/tsconfig": "workspace:*",
-    "@types/node": "^22.20.0",
+    "@types/node": "^22.20.7",
     "eslint": "^10.6.0",
     "eslint-plugin-mushi-mushi": "workspace:*",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "author": "Kenji Sakuramoto <kensaurus@gmail.com> (https://github.com/kensaurus)",
   "engines": {

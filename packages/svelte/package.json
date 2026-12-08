@@ -31,10 +31,10 @@
     "@size-limit/file": "^14.3.0",
     "eslint": "^10.6.0",
     "size-limit": "^14.3.0",
-    "svelte": "^5.56.4",
+    "svelte": "^5.59.2",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "author": "Kenji Sakuramoto <kensaurus@gmail.com> (https://github.com/kensaurus)",
   "repository": {
