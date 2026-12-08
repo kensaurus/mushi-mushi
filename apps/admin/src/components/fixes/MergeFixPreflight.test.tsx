@@ -328,6 +328,10 @@ describe('MergeFixPreflight — a person reads a high-risk diff first', () => {
     await act(async () => button('Open the diff to review').click())
     const reader = document.body.querySelector('[data-testid="fix-diff-reader"]')!
     expect(reader.textContent).toContain('src/auth/session.ts')
+    // Code starts closed (check:disclosure-defaults); the person opens the file's diff to read it.
+    const toggle = reader.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!
+    expect(toggle.textContent).toContain('Diff · src/auth/session.ts')
+    await act(async () => toggle.click())
     expect(reader.textContent).toContain('+new')
     expect(button('Squash merge').disabled).toBe(true)
     await act(async () => {
