@@ -30,7 +30,7 @@
     "@sentry/react": "^11.16.0",
     "@supabase/supabase-js": "^2.108.2",
     "@tanstack/react-table": "^9.3.1",
-    "@xyflow/react": "^12.11.1",
+    "@xyflow/react": "^12.12.1",
     "cmdk": "^1.1.1",
     "d3-force": "^3.0.0",
     "framer-motion": "^14.3.0",
