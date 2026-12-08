@@ -46,6 +46,7 @@ Two cheaper models were run the same way and compared with the consensus (not co
 |---|---|---|---|
 | `anthropic/claude-haiku-5.5` | 0.91 | 0.91 | 0.90 |
 | `deepseek/deepseek-v4.1-flash` | 0.78 | 0.82 | 0.86 |
+| `openai/gpt-6.1-terra` (stage 2 in production) | 0.86 | 0.87 | 0.83 |
 
 A model used for stage 2 classification must reach run-to-run κ ≥ 0.8 and κ ≥ 0.6 against the
 consensus.
