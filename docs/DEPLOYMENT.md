@@ -169,6 +169,14 @@ A change it cannot trace (`config.toml`, `deno.json`, a non-code `_shared/`
 file, the deploy script or workflow) deploys all of them, and so does the
 nightly run at 03:17 JST, the backstop for anything the diff missed.
 
+A push or a dispatch without `ref` deploys only while its commit is still
+master's tip (`scripts/edge-deploy-current.mjs`). A run that starts after master
+moved on, because it sat queued or was re-run by hand, deploys nothing and says
+so: it would put older functions over a newer release. The newer commit's own
+push deploys it. The nightly run and a rollback dispatch with `ref` are not
+affected. The diff base is the last run whose "Deploy each function" step ran,
+so a skipped run never hides a change.
+
 ### Required secrets (edge functions)
 
 ```bash

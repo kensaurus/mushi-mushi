@@ -43,6 +43,9 @@ select public.safety_set_widget_switch(null, '<operator user id>', true, null, '
    ```bash
    gh run list -R kensaurus/mushi-mushi --workflow deploy-edge-functions.yml --status success --limit 5 --json headSha,createdAt
    ```
+   A run that skipped itself as stale also shows as success but deployed
+   nothing: its log says "Skipping the deploy". Check the run before you trust
+   its commit.
 2. Hold the nightly full deploy, so it does not put master back tonight:
    ```bash
    gh variable set EDGE_DEPLOY_HOLD --body true -R kensaurus/mushi-mushi
