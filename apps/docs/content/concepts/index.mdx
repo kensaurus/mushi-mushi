@@ -24,6 +24,12 @@ The loop in plain terms:
 - [How classification works](/concepts/classification): how a report is filtered, then sorted and explained, in two passes
 - [How fixes get drafted](/concepts/fix-orchestrator): how an AI agent writes a fix and opens a draft pull request
 
+## How Mushi Mushi judges a bug
+
+- [The experience promise](/concepts/experience-promise): the one sentence every diagnosis and fix serves, and the seven promises behind it
+- [How an experience broke](/concepts/how-it-broke): the plain labels for what a person lost, with an example each
+- [Evidence, not confidence](/concepts/evidence-not-confidence): how sure a diagnosis is, and why a model's own percentage is never shown
+
 ## Everything else
 
 [Knowledge graph](/concepts/knowledge-graph) ·

@@ -25,7 +25,7 @@ You change both in the console: Fixes under **Settings → General**, and Decide
 me on the **Fixes** page's merge queue panel. The other Fixes choices are
 **Draft a fix when I ask** (one click per bug) and
 **Draft fixes for confident diagnoses** (Mushi Mushi starts a draft on its own,
-within the brakes below).
+within the brakes below, only for kinds of report whose fixes have usually shipped).
 
 ## What it can push
 

@@ -142,7 +142,11 @@ holds for the apps we diagnose and for Mushi itself. Seven promises (intent firs
 keep the time span, useful seams and a way back, displays that agree with reality,
 body and habit, visible and undoable AI with people keeping their judgement, user
 report joined to system evidence) are traced to rules, checks and metrics in
-[`docs/experience/promise-map.md`](./experience/promise-map.md).
+[`docs/experience/promise-map.md`](./experience/promise-map.md). The framework
+lives in [`docs/experience/`](./experience/README.md); the public versions are
+[The experience promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise),
+[How an experience broke](https://kensaur.us/mushi-mushi/docs/concepts/how-it-broke)
+and [Evidence, not confidence](https://kensaur.us/mushi-mushi/docs/concepts/evidence-not-confidence).
 
 ---
 

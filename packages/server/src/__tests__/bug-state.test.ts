@@ -14,7 +14,7 @@ import {
   bugStateReportInput,
   deriveBugState,
   agentReasonHead,
-  machineGuessReason,
+  fixOfferReason,
   offersFix,
   reportFromPerson,
   verdictLine,
@@ -24,15 +24,24 @@ import {
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
 import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
+import { lookFirstSentence, strataMap, type FixOutcomeStrata } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
 
 const PERSON: BugStateReport = { status: 'classified', source: 'widget', confidence: 0.9, diagnosed: true }
-const GUESS: BugStateReport = { status: 'classified', source: 'sentry', proactive_trigger: 'rage-click', confidence: 0.55, diagnosed: true }
+const GUESS: BugStateReport = { status: 'classified', source: 'sentry', proactive_trigger: 'rage-click', confidence: 0.55, stage1_model: 'claude-haiku-4-5', diagnosed: true }
+/** ADR 0134: fixes for Stage 1-read Sentry issues provably ship less than one time in three. */
+const SENTRY_RARELY_SHIPS: FixOutcomeStrata = strataMap([
+  { method: 'stage1', source_kind: 'sentry', n: 122, shipped_ok: 28, look_first: true, auto_certified: false, spend_certified: false },
+])
 
 function attempt(over: Partial<TruthAttempt> = {}): TruthAttempt {
   return { id: 'a1', report_id: 'r1', status: 'failed', created_at: '2026-11-30T01:00:00Z', ...over }
 }
 
-function stateOf(report: BugStateReport, attempts: TruthAttempt[] = [], extra: { healthy?: string[]; checked?: string[]; deployLive?: { state: 'live' | 'not_live' | 'unknown' } } = {}) {
+function stateOf(
+  report: BugStateReport,
+  attempts: TruthAttempt[] = [],
+  extra: { healthy?: string[]; checked?: string[]; deployLive?: { state: 'live' | 'not_live' | 'unknown' }; strata?: FixOutcomeStrata } = {},
+) {
   const truth = attempts.length
     ? deriveReportFixTruth({
         reportId: 'r1',
@@ -42,7 +51,7 @@ function stateOf(report: BugStateReport, attempts: TruthAttempt[] = [], extra: {
         checkedKeyProviders: new Set(extra.checked ?? []),
       })
     : null
-  return deriveBugState({ report, truth, attempts, deployLive: extra.deployLive ?? null })
+  return deriveBugState({ report, truth, attempts, deployLive: extra.deployLive ?? null, strata: extra.strata ?? SENTRY_RARELY_SHIPS })
 }
 
 describe('the live contradiction (2026-11-30)', () => {
@@ -135,10 +144,12 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'diagnosed', label: 'Diagnosed', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true })
   })
 
-  it('Diagnosed: a machine guess leads with the evidence, not Fix, and stays out of Needs you', () => {
+  it('Diagnosed: a report whose kind rarely ships leads with the evidence, not Fix, and stays out of Needs you', () => {
     const s = stateOf(GUESS)
     expect(s).toMatchObject({ state: 'diagnosed', action: { kind: 'triage' }, fix_offered: false })
-    expect(s.line).toBe(machineGuessReason())
+    expect(s.line).toBe(lookFirstSentence('rarely_ships', 'sentry'))
+    expect(s.fix_offer_reason).toBe(s.line)
+    expect(s.line).toContain('Sentry issues')
     // ADR 0133: the model's own number is never in the words.
     expect(s.line).not.toMatch(/\d+%/)
   })
@@ -278,10 +289,16 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'triage' } })
   })
 
-  it('Needs you: a low-confidence bug stops after its first failed attempt (ADR 0075 §6)', () => {
-    const s = stateOf(GUESS, [attempt({ error: 'Agent exited 1' })])
+  // ADR 0134: the failure states read the person rule and the two vetoes, never the kind's counts.
+  it('Needs you: a bug no model read stops after its first failed attempt (ADR 0075 §6)', () => {
+    const s = stateOf({ ...GUESS, stage1_model: 'heuristic' }, [attempt({ error: 'Agent exited 1' })])
     expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'triage' }, fix_offered: false })
     expect(s.line).toBe('The fix failed, and no person reported this bug. Check the evidence before you try again.')
+  })
+
+  it('a failed fix has the same state with or without the kind counts, so the sidebar counts need no extra read', () => {
+    const failed = [attempt({ error: 'Agent exited 1' })]
+    expect(stateOf(GUESS, failed).state).toBe(stateOf(GUESS, failed, { strata: new Map() }).state)
   })
 
   it('Merged: a merged PR not seen in production', () => {
@@ -354,11 +371,33 @@ describe('fix offer (moved from the console, review B1)', () => {
     expect(offersFix({ source: 'widget', proactive_trigger: 'rage-click', confidence: 0.2 })).toBe(true)
   })
 
-  it('an error the SDK captured by itself, Sentry and checks need 80%', () => {
+  // ADR 0134: the model's own number decides nothing; the kind of report and two vetoes do.
+  it('a report nobody sent leads with Fix unless no model read it, Stage 2 called it ambiguous, or its kind rarely ships', () => {
     expect(reportFromPerson({ source: 'sdk', proactive_trigger: 'window-error' })).toBe(false)
-    expect(offersFix({ source: 'sdk', proactive_trigger: 'node-uncaught', confidence: 0.79 })).toBe(false)
-    expect(offersFix({ source: 'sentry', confidence: 0.8 })).toBe(true)
+    // A low or high number changes nothing.
+    expect(offersFix({ source: 'sentry', confidence: 0.3, stage1_model: 'claude' })).toBe(true)
+    expect(offersFix({ source: 'code_audit', confidence: 1 })).toBe(true)
+    // No model read it (Stage 1's fallback), or nothing at all.
+    expect(offersFix({ source: 'code_audit', confidence: 0.4, stage1_model: 'heuristic' })).toBe(false)
     expect(offersFix({ source: 'code_audit', confidence: null })).toBe(false)
+    // Stage 2 called it ambiguous.
+    expect(offersFix({ source: 'sentry', confidence: 0.4, stage2_model: 'claude', stage2_confidence: 0.4 })).toBe(false)
+    expect(offersFix({ source: 'sentry', confidence: 0.6, stage2_model: 'claude', stage2_confidence: 0.6 })).toBe(true)
+    // Its kind rarely ships; another kind does not.
+    expect(offersFix({ source: 'sentry', stage1_model: 'claude', confidence: 0.99 }, SENTRY_RARELY_SHIPS)).toBe(false)
+    expect(offersFix({ source: 'site_watch', stage1_model: 'claude', confidence: 0.99 }, SENTRY_RARELY_SHIPS)).toBe(true)
+    // A person's report leads with Fix whatever its kind.
+    expect(offersFix({ source: 'widget', stage1_model: 'heuristic', confidence: 0.4 }, SENTRY_RARELY_SHIPS)).toBe(true)
+  })
+
+  it('says why in words, never a number (ADR 0133)', () => {
+    expect(fixOfferReason({ source: 'sentry', signal: true })).toMatch(/^No person reported this\. Mushi Mushi found it on its own/)
+    expect(fixOfferReason({ source: 'code_audit', confidence: 0.4, stage1_model: 'heuristic' })).toBe(lookFirstSentence('not_diagnosed', 'code_audit'))
+    expect(fixOfferReason({ source: 'sentry', stage2_model: 'm', stage2_confidence: 0.3 })).toBe(lookFirstSentence('ambiguous', 'sentry'))
+    expect(fixOfferReason({ source: 'widget', confidence: 0.1 })).toBeNull()
+    for (const r of [lookFirstSentence('not_diagnosed', 'sentry'), lookFirstSentence('ambiguous', 'api'), lookFirstSentence('rarely_ships', 'sentry')]) {
+      expect(r).not.toMatch(/\d/)
+    }
   })
 
   it('the labelled sample bug never offers a fix, even diagnosed and sure', () => {
@@ -377,8 +416,8 @@ describe('fix offer (moved from the console, review B1)', () => {
   })
 
   // Live walk 2026-12-01: an older audit loop filed its findings through the widget.
-  it('an audit-loop finding filed through the widget is a check, not a person: it needs 80%', () => {
-    const row = { source: 'widget', metadata_source: 'audit-loop-2026-10-26', platform: 'audit', confidence: 0.5 }
+  it('an audit-loop finding filed through the widget is a check, not a person: no model read it, so it looks first', () => {
+    const row = { source: 'widget', metadata_source: 'audit-loop-2026-10-26', platform: 'audit', confidence: 0.5, stage1_model: 'heuristic' }
     expect(reportFromPerson(row)).toBe(false)
     expect(offersFix(row)).toBe(false)
     expect(bugStateReportInput({ status: 'classified', source: 'widget', environment: { platform: 'audit' } }).platform).toBe('audit')
@@ -503,12 +542,16 @@ describe('the same agent answer twice, and "already done" (r7.2)', () => {
   it('says Mushi will not run it again on its own after the same answer twice in a row', () => {
     const once = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.` })])
     expect(once.line).not.toContain('will not run it again')
+    expect(once.agent_repeated).toBeUndefined()
     const twice = stateOf(PERSON, [
       attempt({ id: 'a1', failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.`, created_at: '2026-11-20T00:00:00Z' }),
       attempt({ id: 'a2', failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.`, created_at: '2026-11-27T00:00:00Z' }),
     ])
     expect(twice.state).toBe('needs_you')
     expect(twice.line).toContain('will not run it again on its own')
+    // The console draws "paused" from this flag instead of printing the sentence (owner 2026-12-08).
+    expect(twice.agent_repeated).toBe(true)
+    expect(twice.agent_reason).toBe('Only the owner can change this setting.')
   })
 
   it('"already live" offers a close with the notes as evidence; it never closes on its own', () => {

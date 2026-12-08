@@ -26,6 +26,8 @@ interface AutofixState {
   autofix_enabled: boolean
   autofix_mode?: string
   can_toggle?: boolean
+  /** ADR 0134: the kinds of report "confident" fixes on its own, in words. Absent on an older server. */
+  certified_kinds?: string[]
 }
 
 export function AutofixModePanel() {
@@ -38,6 +40,7 @@ export function AutofixModePanel() {
   const [chosen, setChosen] = useState(false)
   const [canChange, setCanChange] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [certifiedKinds, setCertifiedKinds] = useState<string[] | null>(null)
 
   const load = useCallback(async () => {
     if (!projectId) return
@@ -49,6 +52,7 @@ export function AutofixModePanel() {
     setMode(isAutofixMode(m) ? m : res.data.autofix_enabled ? 'on_request' : 'diagnose_only')
     setChosen(isAutofixMode(m))
     setCanChange(res.data.can_toggle === true)
+    setCertifiedKinds(Array.isArray(res.data.certified_kinds) ? res.data.certified_kinds.filter((k) => typeof k === 'string') : null)
   }, [projectId])
 
   useEffect(() => {
@@ -97,6 +101,13 @@ export function AutofixModePanel() {
           <p className="text-xs text-fg-muted" data-testid="autofix-not-chosen">
             Until you pick, Mushi Mushi works as &ldquo;{AUTOFIX_MODE_OPTIONS.find((o) => o.id === mode)!.label}&rdquo;:{' '}
             {autofixModeHelp(mode)}
+          </p>
+        )}
+        {mode === 'confident' && certifiedKinds && (
+          <p className="text-xs text-fg-muted" data-testid="autofix-certified-kinds">
+            {certifiedKinds.length > 0
+              ? `Starts fixes on its own for: ${certifiedKinds.join('; ')}.`
+              : 'No kind of report has shipped often enough yet, so nothing starts on its own. Press Fix on a bug to start one.'}
           </p>
         )}
         {!canChange && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}

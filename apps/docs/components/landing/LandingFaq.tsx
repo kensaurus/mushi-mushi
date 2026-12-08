@@ -10,16 +10,13 @@
 
 import { useId, useState } from 'react'
 import Link from 'next/link'
-import { LANDING_FAQ, LANDING_FAQ_GROUPS, type LandingFaqItem } from '@/lib/landing-copy'
+import type { LandingFaqItem } from '@/lib/landing-copy'
+import { LANDING_FAQ_HEADING, landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
 import { JsonLd } from '../JsonLd'
 
 interface Props {
   items?: readonly LandingFaqItem[]
-}
-
-/** Every item, in the order the groups are shown. */
-function faqInShownOrder(items: readonly LandingFaqItem[]): LandingFaqItem[] {
-  return LANDING_FAQ_GROUPS.flatMap((g) => items.filter((item) => item.group === g.id))
+  lang?: LandingLang
 }
 
 function faqJsonLd(items: readonly LandingFaqItem[]) {
@@ -34,15 +31,18 @@ function faqJsonLd(items: readonly LandingFaqItem[]) {
   }
 }
 
-export function LandingFaq({ items = LANDING_FAQ }: Props) {
-  const shown = faqInShownOrder(items)
+export function LandingFaq({ items, lang = 'en' }: Props) {
+  const { LANDING_FAQ, LANDING_FAQ_GROUPS } = landingCopy(lang)
+  const list = items ?? LANDING_FAQ
+  // Every item, in the order the groups are shown.
+  const shown: LandingFaqItem[] = LANDING_FAQ_GROUPS.flatMap((g) => list.filter((item) => item.group === g.id))
   const [open, setOpen] = useState<string | null>(shown[0]?.q ?? null)
   const baseId = useId()
 
   return (
     <section aria-labelledby="landing-faq-heading">
       <JsonLd data={faqJsonLd(shown)} />
-      <h2 id="landing-faq-heading">Frequently asked questions</h2>
+      <h2 id="landing-faq-heading">{LANDING_FAQ_HEADING[lang]}</h2>
       {LANDING_FAQ_GROUPS.map((group) => {
         const groupItems = shown.filter((item) => item.group === group.id)
         if (groupItems.length === 0) return null

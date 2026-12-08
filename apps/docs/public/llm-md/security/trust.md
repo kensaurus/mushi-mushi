@@ -71,6 +71,7 @@ Mushi Mushi.
 | OpenAI | Main AI model | SOC 2 Type II, ISO 27001 |
 | Anthropic | Fallback AI model | SOC 2 Type II, ISO 27001, ISO 42001 |
 | OpenRouter | Fallback AI router | SOC 2 Type II |
+| TypeSafe (through OpenRouter) | Test of a decision model, on Mushi Mushi's own apps only, zero-retention route | SOC 2 Type II, per its trust center (report on request) |
 | GitHub | Code access and draft pull requests | SOC 2 Type II, ISO 27001 |
 | Sentry, Langfuse, Resend, Browserbase, Firecrawl | Monitoring, email, QA browsers, crawling | SOC 2 Type II each (Firecrawl's renewal in progress) |
 
@@ -95,4 +96,4 @@ We keep answers ready for the **CSA CAIQ-Lite (v4.1)**. Email
 `[mushi-security]` and we will fill in your questionnaire, or send ours under
 NDA. The answers say "no" where the honest answer is no.
 
-**Last reviewed:** 2026-12-07.
+**Last reviewed:** 2026-12-08.

@@ -27,6 +27,10 @@ import { markPageHelpRead } from '../../lib/pageHelpRead'
 import { flowLinkBlurb, resolveFlowPath, type PageFlowLink } from '../../lib/pageLinks'
 import { CONFIG_HELP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces'
 import { AnchoredPopoverPanel, useAnchoredPopover } from './anchored-popover'
+import { docsUrl } from '../../lib/docsUrl'
+
+/** The public page on the framework every console page serves (ADR 0131). */
+const EXPERIENCE_PROMISE_DOCS_PATH = '/concepts/experience-promise'
 
 const HELP_POPOVER_WIDTH = 400
 
@@ -246,6 +250,21 @@ export function PageHelpPopover({
               </ul>
             </section>
           ) : null}
+          {/* Why every page works this way (ADR 0131), one line and a link on every page's help. */}
+          <section aria-label="Why Mushi Mushi works this way" className="border-t border-edge-subtle pt-3" data-testid="page-help-promise">
+            <p className="text-2xs text-fg-muted">
+              Every page serves one promise: <span className="text-fg-secondary">never take the user’s flow away from their intent; when it happens, make it visible and recoverable.</span>
+            </p>
+            <a
+              href={docsUrl(EXPERIENCE_PROMISE_DOCS_PATH)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-fg underline decoration-edge underline-offset-2 hover:decoration-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 rounded-sm"
+            >
+              The experience promise
+              <span aria-hidden="true">↗</span>
+            </a>
+          </section>
         </div>
       </Drawer>
     </>

@@ -10,39 +10,38 @@ import {
   blastRadiusBlockTone,
   blastRadiusFilledBlocks,
   blastRadiusIntensity,
-  isLowConfidence,
   recencyBarTone,
   recencyFreshness,
   recencyHours,
 } from './reportMetricViz'
 import { storedEvidence } from '../../lib/assessment'
+import type { BugState } from '../../lib/bugState'
 
-interface LowConfidenceChipProps {
-  confidence: number | null | undefined
+interface LookFirstChipProps {
+  /** The row's one status (server bug-state.ts): the chip shows when it leads with "look first". */
+  bugState: BugState | null | undefined
   /** The row's stored breakdown (ADR 0131), for its evidence words (ADR 0133). */
   experience?: unknown
   className?: string
 }
 
 /**
- * "Check the evidence": shown only when Mushi Mushi's own diagnosis was unsure of the severity and
- * category (LOW_CONFIDENCE_BELOW; the threshold is unchanged). The bugs list dropped its "Conf."
- * column, which read 95–100% on nearly every row (console UX pass 2026-11-22). ADR 0133: the
- * model's own number is not a probability, so the chip says what to do and, when the row has it,
- * how much evidence there is ("Guess", "One sign"), never a percentage or a meter. Amber is the
- * warning colour, never red; no tinted box (ADR 0077).
+ * "Check the evidence": shown when the server says this bug leads with "look first" and why
+ * (`bug_state.fix_offer_reason`, ADR 0134): no model read it, Stage 2 called it ambiguous, or
+ * fixes for its kind of report have rarely shipped. Until 2026-12-08 it showed under a model
+ * confidence of 0.8, a number that did not rank which fixes shipped. It says what to do and,
+ * when the row has it, how much evidence there is ("Guess", "One sign"), never a percentage or a
+ * meter (ADR 0133). Amber is the warning colour, never red; no tinted box (ADR 0077).
  */
-export function LowConfidenceChip({ confidence, experience, className = '' }: LowConfidenceChipProps) {
-  if (!isLowConfidence(confidence)) return null
+export function LookFirstChip({ bugState, experience, className = '' }: LookFirstChipProps) {
+  const reason = bugState && !bugState.fix_offered ? bugState.fix_offer_reason : null
+  if (!reason) return null
   const evidence = storedEvidence(experience)
   return (
-    <Tooltip
-      portal
-      content={`Mushi Mushi was unsure of the severity and category.${evidence ? ` Evidence: ${evidence.label}.` : ''} Read the evidence before you send a fix.`}
-    >
+    <Tooltip portal content={`${reason}${evidence ? ` Evidence: ${evidence.label}.` : ''}`}>
       <span
         className={`${BADGE_DOT_LABEL} shrink-0 whitespace-nowrap cursor-help ${className}`}
-        data-testid="low-confidence-chip"
+        data-testid="look-first-chip"
       >
         <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warn-edge" />
         Check the evidence{evidence ? ` · ${evidence.label}` : ''}

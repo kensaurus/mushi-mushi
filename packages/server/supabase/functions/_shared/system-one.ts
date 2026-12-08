@@ -127,10 +127,13 @@ export function buildSys1State(input: Sys1StateInput): Record<string, string> {
 
 /**
  * OpenRouter's `provider` object for the call. ADR 0096: every Mushi OpenRouter call denies data
- * collection; a project set to zero retention also asks for a ZDR endpoint (Jev has one).
+ * collection. The shadow call always asks for a zero-retention endpoint too (Jev has one), whatever
+ * the app's own setting: privacy policy v14 (2026-12-08) says TypeSafe keeps nothing from it. If
+ * no ZDR endpoint is free, OpenRouter refuses the call and the shadow logs an error; nothing is
+ * sent by a route that keeps data.
  */
-export function sys1ProviderFields(level: OpenRouterPrivacy | null | undefined): Record<string, unknown> {
-  return openRouterPrivacyFields(level === 'zero_retention' ? 'zero_retention' : 'no_training') ?? { data_collection: 'deny' }
+export function sys1ProviderFields(_level?: OpenRouterPrivacy | null): Record<string, unknown> {
+  return openRouterPrivacyFields('zero_retention') ?? { data_collection: 'deny', zdr: true }
 }
 
 export function buildSys1Request(
@@ -314,6 +317,12 @@ export interface Sys1InvocationLog {
 }
 
 export interface Sys1Deps {
+  /**
+   * Is this one of the operator's own apps? The shadow never runs on a customer's app, whatever
+   * the release flag's stage (privacy policy v14: 30 days' notice first). A hard stop here, so a
+   * release_flags row cannot widen it without a deploy.
+   */
+  isOperator(): Promise<boolean>
   /** Is a release flag on for this app? */
   flagOn(name: string): Promise<boolean>
   /** The app's own OpenRouter key, or Mushi's for an operator's app, or null. May throw (budget). */
@@ -336,6 +345,7 @@ export type Sys1Outcome = 'off' | 'no_key' | 'no_state' | 'call_failed' | 'unpar
  */
 export async function runSys1Shadow(deps: Sys1Deps, input: Sys1StateInput): Promise<Sys1Outcome> {
   try {
+    if (!(await deps.isOperator().catch(() => false))) return 'off'
     if (!(await deps.flagOn('ebt_v1').catch(() => false))) return 'off'
     if (!(await deps.flagOn(SYS1_FLAG).catch(() => false))) return 'off'
     const state = buildSys1State(input)

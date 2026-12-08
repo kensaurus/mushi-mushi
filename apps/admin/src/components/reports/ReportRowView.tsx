@@ -45,7 +45,7 @@ import {
 } from './reportsTableLayout'
 import {
   BlastRadiusMeter,
-  LowConfidenceChip,
+  LookFirstChip,
   RecencyHeatLabel,
   TableSeverityCell,
 } from './ReportMetricCells'
@@ -251,8 +251,8 @@ function ReportRowViewInner({
               </div>
             </BreadcrumbPeek>
             <div className="shrink-0 flex items-center gap-1 pt-px">
-              {/* Only a low score shows; the "Conf." column read 95–100% on nearly every row. */}
-              <LowConfidenceChip confidence={row.confidence} experience={row.experience} />
+              {/* Only a bug that leads with "look first" shows it (ADR 0134); never a confidence number. */}
+              <LookFirstChip bugState={row.bug_state} experience={row.experience} />
               {blastRadius > 1 && (
                 <BlastRadiusMeter
                   value={blastRadius}

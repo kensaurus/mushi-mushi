@@ -34,6 +34,10 @@ need to know how to code, and you don't need any other tools.
 
 **You stay in charge.** Nothing changes in your app until you approve it.
 
+**Built on one promise.** Your users shouldn't lose what they were trying to
+do, and when they do, it should show and be fixable. Every report, diagnosis
+and fix serves that: [the experience promise](/concepts/experience-promise).
+
 **You don't need other tools.** If you already use an error tracker such as
 Sentry, you can connect it, but you don't have to.
 

@@ -49,7 +49,7 @@ projects start at **Diagnose only**.
 |---|---|
 | **Diagnose only** | Explains each bug. It never writes a fix. |
 | **Draft a fix when I ask** | Writes a fix only when you press Fix on a bug. |
-| **Draft fixes for confident diagnoses** | Also writes fixes on its own for bugs a person reported, or that Mushi Mushi is at least 80% sure about. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
+| **Draft fixes for confident diagnoses** | Also writes fixes on its own, but only for kinds of report whose fixes have usually shipped (counted nightly, across at least three apps); the setting lists them. A model's own confidence no longer decides this. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
 
 **Who writes the fixes** (shown once fixes are on; owners and admins; audited) picks
 the coding agent for the app's fixes: Mushi Mushi's fixer, Cursor, or GitHub's coding

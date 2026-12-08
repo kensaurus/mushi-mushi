@@ -38,7 +38,8 @@ import { FixWithAgentPanel } from './FixWithAgentPanel'
 import { modelLine } from '../../lib/reportInternals'
 import type { ReportDetail } from './types'
 import { VitalText } from '../signal/VitalText'
-import { evidenceSentence, reportEvidence } from '../../lib/assessment'
+import { reportEvidence } from '../../lib/assessment'
+import { EvidenceLadder, type EvidenceLadderValue } from '../evidence/EvidenceLadder'
 
 /** Below this, we hedge instead of asserting a root cause. */
 const LOW_CONFIDENCE = 0.7
@@ -75,17 +76,12 @@ export function DiagnosisFixHero({
 
   // Only where an agent has somewhere to start (see "Likely in" below).
   const likelyIn = !stage2 && isConfident && Boolean(report.component) && reportHasCodeLocation(report)
-  // How much evidence there is, in words (ADR 0133). It replaced "95% confidence": a model's
-  // own number is not a probability, and two in three reports claimed 95% or more.
-  const evidence = evidenceSentence(reportEvidence(report))
+  // How much evidence there is, drawn as a ladder (ADR 0133). It replaced "95% confidence": a
+  // model's own number is not a probability, and two in three reports claimed 95% or more.
+  const evidence = reportEvidence(report)
   // After the quick check alone this card named neither the component nor the evidence
   // (review D2, 2026-11-30). The hedge list below already names the component.
-  const quickMeta = view.kind !== 'stage1_only'
-    ? []
-    : [
-        report.component && isConfident && !likelyIn ? `Component: ${report.component}` : null,
-        `Evidence: ${evidence}`,
-      ].filter((x): x is string => Boolean(x))
+  const quickComponent = view.kind === 'stage1_only' && report.component && isConfident && !likelyIn ? report.component : null
 
   // What to check first, when we hedge — the most concrete signals we have.
   const checkFirst = [
@@ -137,13 +133,17 @@ export function DiagnosisFixHero({
           </div>
         )}
 
-        {quickMeta.length > 0 && <p className="mt-1.5 text-2xs text-fg-faint" data-testid="quick-diagnosis-meta">{quickMeta.join(' · ')}</p>}
-
-        {!stage2 && view.kind === 'stage1_only' ? (
-          <p className="mt-1.5 text-xs text-fg-muted" data-testid="stage2-absent-hero">
-            Quick summary only: the deeper diagnosis (root cause and fix steps) did not run for this bug. Copy the
-            fix prompt below: your editor&rsquo;s AI reads the evidence and works out the cause.
-          </p>
+        {view.kind === 'stage1_only' ? (
+          // One row, drawn (owner 2026-12-08, "text wall"): the evidence ladder, then what ran and the next step.
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs" data-testid="quick-diagnosis-meta">
+            {quickComponent ? <span className="text-fg-faint">Component: {quickComponent}</span> : null}
+            <EvidenceLadder value={evidence} testId="hero-evidence" />
+            <span className="inline-flex items-center gap-1 rounded-sm border border-dashed border-edge px-1.5 py-0.5 text-fg-secondary" data-testid="stage2-absent-hero" title="The deeper diagnosis (why it broke and how to fix it) did not run for this bug. The fix prompt below carries the evidence: your editor's AI works out the cause.">
+              <span aria-hidden="true">◌</span>
+              Quick summary only
+              <span className="text-fg-muted">→ use the fix prompt below</span>
+            </span>
+          </div>
         ) : null}
         {!stage2 && view.kind === 'failed' ? <Stage2FailedNote message={view.message} /> : null}
 
@@ -184,14 +184,12 @@ function Stage2DiagnosisBody({
   summary: string | null
   streaming: boolean
   showInternals: boolean
-  /** The evidence words for the report (ADR 0133), never the model's own confidence. */
-  evidence: string
+  /** The report's evidence (ADR 0133), drawn as a ladder; never the model's own confidence. */
+  evidence: EvidenceLadderValue
 }) {
-  const meta = [
-    diagnosis.component ? `Component: ${diagnosis.component}` : null,
-    `Evidence: ${evidence}`,
-    modelLine(diagnosis.model, showInternals),
-  ].filter((x): x is string => Boolean(x))
+  const meta = [diagnosis.component ? `Component: ${diagnosis.component}` : null, modelLine(diagnosis.model, showInternals)].filter(
+    (x): x is string => Boolean(x),
+  )
 
   return (
     <div className="space-y-2 text-sm leading-relaxed text-fg-secondary">
@@ -211,7 +209,10 @@ function Stage2DiagnosisBody({
           </ol>
         </DiagnosisField>
       )}
-      {meta.length > 0 && <p className="text-2xs text-fg-faint">{meta.join(' · ')}</p>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-faint" data-testid="diagnosis-meta">
+        <EvidenceLadder value={evidence} testId="diagnosis-evidence" />
+        {meta.length > 0 ? <span>{meta.join(' · ')}</span> : null}
+      </div>
     </div>
   )
 }

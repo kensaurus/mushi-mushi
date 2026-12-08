@@ -128,14 +128,29 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
     const { app } = setup({ settings: false })
     for (const user of [OWNER, ADMIN]) {
       const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user })
-      expect(res.body.data, user).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true })
+      expect(res.body.data, user).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true, certified_kinds: [] })
     }
+  })
+
+  // ADR 0134: what "Draft fixes for confident diagnoses" fixes on its own, in words, largest first.
+  it('lists the certified kinds of report in words, never a number', async () => {
+    const { app, db } = setup({ settings: true, mode: 'confident' })
+    db.table('fix_outcome_strata').push(
+      { method: 'stage2', source_kind: 'check', n: 73, shipped_ok: 53, look_first: false, auto_certified: true, spend_certified: true },
+      { method: 'stage1', source_kind: 'api', n: 137, shipped_ok: 82, look_first: false, auto_certified: true, spend_certified: true },
+      { method: 'stage1', source_kind: 'sentry', n: 122, shipped_ok: 28, look_first: true, auto_certified: false, spend_certified: false },
+    )
+    const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: OWNER })
+    expect(res.body.data.certified_kinds).toEqual([
+      'Reports sent through the API read by the first check',
+      "Mushi Mushi's own check findings with a deep diagnosis",
+    ])
   })
 
   it('defaults to off when no project_settings row exists', async () => {
     const { app } = setup()
     const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: VIEWER })
-    expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false })
+    expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false, certified_kinds: [] })
   })
 
   // Until 2026-12-05 the old switch on read as 'confident', so apps drafted fixes on their own

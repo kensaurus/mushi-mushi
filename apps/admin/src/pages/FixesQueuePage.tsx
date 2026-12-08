@@ -45,6 +45,7 @@ import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/Fi
 import { FixStopsAndon, type OpenStopGroup } from '../components/fixes/FixStopsAndon'
 import { RepoCheckBlockNote } from '../components/fixes/RepoCheckBlockNote'
 import { repoCheckGroups, repoCheckRowLine } from '../lib/repoCheckGroups'
+import { AgentQuestion, agentQuestionParts } from '../components/fixes/AgentQuestion'
 
 const SECTIONS = [
   { id: 'needs_you', title: 'Needs you', empty: 'Nothing needs you right now.' },
@@ -199,10 +200,15 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
       </div>
       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-33">
         {/* Two lines, never cut mid-sentence on one (Screens check 2026-12-05: "Decision text is cut off"). */}
-        <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
-          {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
-          {state.repo_check ? repoCheckRowLine(state.repo_check) : state.line}
-        </p>
+        {!state.repo_check && agentQuestionParts(state) ? (
+          // The agent's question, drawn: its words as a quote and a Paused mark (owner 2026-12-08, "text wall").
+          <AgentQuestion {...agentQuestionParts(state)!} fullLine={state.line} className="flex-1" />
+        ) : (
+          <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
+            {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
+            {state.repo_check ? repoCheckRowLine(state.repo_check) : state.line}
+          </p>
+        )}
         {fix ? (
           <button
             type="button"

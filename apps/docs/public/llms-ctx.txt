@@ -96,6 +96,7 @@ instead.
 - [MCP server quickstart](/quickstart/mcp)
 - [Cursor integration](/integrations/cursor)
 - [Fix orchestrator](/concepts/fix-orchestrator): optional draft PR dispatch
+- [Evidence, not confidence](/concepts/evidence-not-confidence): how much a diagnosis rests on, before you paste its fix
 
 ---
 

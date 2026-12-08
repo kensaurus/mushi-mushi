@@ -19,6 +19,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
 
 const fakeLog = vi.hoisted(() => {
@@ -113,7 +114,7 @@ function setup(
   safety?: typeof work.defaultWorkRouteDeps.safety,
 ) {
   const db: FakeDb = makeFakeDb(
-    { projects: [{ id: GLOT, name: 'glot.it' }], ux_runs: [], ...seed },
+    { projects: [{ id: GLOT, name: 'glot.it' }], ux_runs: [], fix_outcome_strata: CERTIFIED_KINDS, ...seed },
     {
       autoId: true,
       uniques: { work_queue: ['lane_id', 'report_id'], work_lanes: ['host_id', 'name'] },

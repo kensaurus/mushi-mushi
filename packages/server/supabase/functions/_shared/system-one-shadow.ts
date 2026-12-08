@@ -50,6 +50,7 @@ export function sys1Shadow(
   const { projectId, reportId } = ids
   return runSys1Shadow(
     {
+      isOperator: () => isOperatorProject(db, projectId),
       flagOn: (name) => releaseFlagOn(db, projectId, name),
       resolveKey: () => resolveSys1Key(db, projectId),
       store: async (sys1) => {

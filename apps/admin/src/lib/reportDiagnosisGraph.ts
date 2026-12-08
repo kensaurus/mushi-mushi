@@ -3,8 +3,9 @@
  * PURPOSE: The report page's "How Mushi reached this diagnosis" graph, as
  *          data. Each node is one claim Mushi made or one piece of evidence it
  *          read, placed in one of five lanes (evidence → signals → diagnosis →
- *          checks → fix), with its confidence, a "needs a look" mark below
- *          0.8, the plain-language reasoning and the field it came from.
+ *          checks → fix), with a "needs a look" mark (no model read it, the
+ *          model called it ambiguous, thin evidence, or a low Review grade;
+ *          ADR 0134), the plain-language reasoning and the field it came from.
  *
  *          Everything is read from the ReportDetail payload the page already
  *          loads; the row is model output and may be partial, so every field
@@ -21,7 +22,7 @@
  *          confident root cause from a guess.
  */
 
-import { NEEDS_LOOK_BELOW, STAGE1_ONLY_DETAIL, type DiagnosisGraph, type DiagnosisNode } from './reportDiagnosisModel'
+import { STAGE1_ONLY_DETAIL, type DiagnosisGraph, type DiagnosisNode } from './reportDiagnosisModel'
 import { reportDiagnosisView } from './reportDiagnosis'
 import { checkNodes, diagnosisNodes, evidenceNodes, fixNodes, signalNodes } from './reportDiagnosisNodes'
 import type { ReportDetail } from '../components/report-detail/types'
@@ -44,7 +45,8 @@ function verdictFor(report: ReportDetail, byId: Map<string, DiagnosisNode>): Dia
   if (cause?.title === 'Not diagnosed') return { tone: 'warn', label: 'Not diagnosed' }
   // Stage 2 ran but wrote only its summary: no "Confident diagnosis" over "Root cause not stated".
   if (cause?.title === 'Root cause not stated') return { tone: 'info', label: 'Diagnosed; root cause not stated' }
-  const confident = cause?.confidence != null && cause.confidence >= NEEDS_LOOK_BELOW
+  // ADR 0134: confident means the cause needs no look (not ambiguous, evidence of two kinds), never a model number.
+  const confident = cause?.state === 'ok'
   if (confident && judge?.state === 'ok') return { tone: 'ok', label: 'Diagnosis confirmed by Review' }
   if (confident) return { tone: 'info', label: 'Confident diagnosis, not reviewed yet' }
   return { tone: 'warn', label: 'Likely cause, not confirmed' }

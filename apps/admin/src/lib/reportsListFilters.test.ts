@@ -282,7 +282,8 @@ describe('the line under the Bugs title', () => {
     const live = { backlog: 10, sentry: 2, check: 1 }
     expect(bugsSourceLine(live)).toBe('Of the 13 bugs listed: 0 reported by people · 2 from Sentry · 11 from checks and backlog')
     expect(bugsPurpose(live)).not.toMatch(/your users ran into/i)
-    expect(bugsPurpose(live)).toContain('0 reported by people')
+    // The split is drawn by BugSourceBar; the subtitle keeps only how the list is ranked.
+    expect(bugsPurpose(live)).toBe('Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.')
     expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('Of the 3 bugs listed: 1 reported by people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
     expect(bugsSourceLine(undefined)).toBeNull()
     // An empty list says no zeros (new developer, live walk 2026-12-05).

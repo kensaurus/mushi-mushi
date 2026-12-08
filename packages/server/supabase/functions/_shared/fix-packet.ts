@@ -19,14 +19,18 @@
  *     — mirrors the classify-report / skill-packet air-gap design.
  *   - "Lead with the fix" — the prompt asks the agent for the smallest patch
  *     that fixes the root cause, then tests, then a PR. No preamble.
- *   - Confidence-aware: a low-confidence diagnosis is framed as "what to
- *     check first" instead of a confident-but-wrong root cause.
+ *   - Unsure-aware: when no model diagnosed the report (Stage 1's no-model
+ *     fallback) or Stage 2 called it ambiguous, the diagnosis is framed as
+ *     "what to check first" instead of a root cause (ADR 0134). The model's
+ *     own number decides nothing: until 2026-12-08 a 0.7 cut on it did, and
+ *     the number did not rank which fixes shipped.
  */
 
 
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { sanitizeForLLM } from './sanitize.ts'
+import { diagnosisMethodOf, modelSaidAmbiguous, type StrataReportRow } from './fix-outcome-strata.ts'
 import { codeFenceFor, fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import { timelineSteps } from './repro-timeline.ts'
 
@@ -47,8 +51,10 @@ export interface FixPacketContext {
   severity: string | null
   category: string | null
   component: string | null
-  /** Stage-2 self-reported confidence (0..1). */
+  /** The model's own number (0..1). Kept for callers; it decides nothing here (ADR 0134). */
   confidence?: number | null
+  /** No model diagnosed the report, or Stage 2 called it ambiguous: hedge instead of asserting a cause. */
+  diagnosisUnsure?: boolean
   rootCause: string | null
   reproductionSteps: string[] | null
   /**
@@ -84,8 +90,6 @@ export interface FixPacketOptions {
 const DEFAULT_MAX_SNIPPET = 600
 const DEFAULT_MAX_TOTAL = 40_000
 
-/** Below this Stage-2 confidence we hedge instead of asserting a root cause. */
-const LOW_CONFIDENCE = 0.7
 
 /** Characters of the reporter's own text kept (same cap as fix-context.ts). */
 const DESCRIPTION_MAX = 4_000
@@ -103,8 +107,7 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
   const maxSnippet = options.maxSnippetChars ?? DEFAULT_MAX_SNIPPET
   const maxTotal = options.maxTotalChars ?? DEFAULT_MAX_TOTAL
 
-  const conf = ctx.confidence ?? null
-  const isConfident = (conf == null || conf >= LOW_CONFIDENCE) && Boolean(ctx.rootCause || ctx.summary)
+  const isConfident = !ctx.diagnosisUnsure && Boolean(ctx.rootCause || ctx.summary)
 
   // ── Diagnosis ──────────────────────────────────────────────────────────────
   // Every field below is the reporter's words or a model's words about them
@@ -247,6 +250,10 @@ export function fixPacketContextFromReport(
     category: (row.category as string | null) ?? null,
     component: (row.component as string | null) ?? null,
     confidence: (row.confidence as number | null) ?? null,
+    // Only a recorded no-model fallback counts as "not diagnosed": a row read without the model
+    // columns must not hedge a real diagnosis.
+    diagnosisUnsure:
+      (row.stage1_model === 'heuristic' && diagnosisMethodOf(row as StrataReportRow) === 'none') || modelSaidAmbiguous(row as StrataReportRow),
     rootCause: (s2.rootCause as string | null) ?? null,
     reproductionSteps:
       (s2.reproductionSteps as string[] | null) ?? (row.reproduction_steps as string[] | null) ?? null,

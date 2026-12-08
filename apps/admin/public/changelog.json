@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-fix-offers-follow-what-shipped",
+      "date": "2026-12-08",
+      "title": "Fix offers follow which fixes shipped, not how sure the model said it was",
+      "summary": "A model's own confidence did not predict which fixes shipped, so Mushi Mushi no longer uses it to decide anything. Each night it counts how often fixes shipped for each kind of report (how it was diagnosed, and where it came from). A bug nobody reported leads with Fix unless no model could read it, the diagnosis called it ambiguous, or fixes for its kind rarely ship. Then it says why in words.",
+      "upgrade": {
+        "change": "Fixes that start with no person (\"Draft fixes for confident diagnoses\", a worker lane picking an open bug, and spending expiring credits) now run only for kinds of report whose fixes have provably shipped more often than not (one in three for spending credits), across at least three apps. Until the first nightly count, and for any kind without enough history, nothing starts on its own. Settings > General > Fixes lists the kinds that qualify. Fixes you start yourself are unchanged. This replaces the earlier 2026-12-08 note that said the Fix offer and the brakes still read the same diagnosis number.",
+        "default": "safer",
+        "turnOff": "There is no switch back to the old number. To start a fix on any bug, press Fix it or queue it: a person's choice is never held back."
+      }
+    },
+    {
       "id": "2026-12-08-evidence-not-confidence",
       "date": "2026-12-08",
       "title": "Bugs say what the evidence is, not how sure the model felt",

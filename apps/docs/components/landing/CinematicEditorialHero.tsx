@@ -12,7 +12,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { motion } from 'motion/react'
-import { LANDING_HERO, LANDING_INSTALL_LEAD } from '@/lib/landing-copy'
+import { landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
+import { LandingLangProvider } from './landing-lang'
 import { LandingCheckBox } from './LandingCheckBox'
 import { LandingInstallStrip } from './LandingInstallStrip'
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion'
@@ -28,6 +29,8 @@ interface CinematicEditorialHeroProps {
   eyebrow?: string
   title: ReactNode
   lead?: ReactNode
+  /** The page language (/ is en, /ja is ja). The hero's children read it from context. */
+  lang?: LandingLang
 }
 
 function useShowDesktopCanvas(reducedMotion: boolean): boolean {
@@ -50,7 +53,9 @@ export function CinematicEditorialHero({
   eyebrow,
   title,
   lead,
+  lang = 'en',
 }: CinematicEditorialHeroProps) {
+  const { LANDING_HERO, LANDING_INSTALL_LEAD, UI } = landingCopy(lang)
   const reducedMotion = usePrefersReducedMotion()
   const showCanvas = useShowDesktopCanvas(reducedMotion)
   // Was `reducedMotion || useReducedMotion()`. Motion's hook reads matchMedia
@@ -59,6 +64,7 @@ export function CinematicEditorialHero({
   const skipEnter = reducedMotion
 
   return (
+    <LandingLangProvider lang={lang}>
     <header className="docs-editorial-hero landing-cinematic-hero not-prose">
       {showCanvas ? (
         <InkMothCanvas reducedMotion={reducedMotion} />
@@ -116,7 +122,7 @@ export function CinematicEditorialHero({
         ) : null}
         {/* Primary action (ADR 0056): value before trust. */}
         <LandingCheckBox />
-        <ul className="landing-hero-facts" aria-label="What it takes">
+        <ul className="landing-hero-facts" aria-label={UI.factsLabel}>
           {LANDING_HERO.facts.map((fact) => (
             <li key={fact}>{fact}</li>
           ))}
@@ -126,5 +132,6 @@ export function CinematicEditorialHero({
         <LandingInstallStrip />
       </div>
     </header>
+    </LandingLangProvider>
   )
 }

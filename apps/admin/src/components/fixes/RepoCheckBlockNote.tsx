@@ -11,6 +11,9 @@ import { StatusWord } from '../ui/StatusWord'
 import { consoleDate } from '../../lib/format'
 import type { RepoCheckGroup } from '../../lib/repoCheckGroups'
 
+/** What happened, what to do, then what Mushi Mushi can do again: the same check stops every retry until it passes. */
+const REPO_CHECK_STEPS = ['Your repo’s git hook refused these fixes', 'Make that check pass in your repo', 'Try the fixes again'] as const
+
 export function RepoCheckBlockNote({ groups, bugPath, now }: { groups: readonly RepoCheckGroup[]; bugPath: (reportId: string) => string; now?: Date }) {
   if (groups.length === 0) return null
   return (
@@ -19,9 +22,18 @@ export function RepoCheckBlockNote({ groups, bugPath, now }: { groups: readonly 
         <StatusWord state="needs_you" />
         A check in your repo stops the fixes
       </h2>
-      <p className="mb-1 text-xs text-fg-secondary">
-        Your repo&apos;s own git hook refused these fixes, and trying them again stops the same way until the check passes. Fix it in your repo first, then try them again.
-      </p>
+      {/* The recovery as three steps, not a paragraph (owner 2026-12-08, "text wall"). */}
+      <ol className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-fg-secondary" data-testid="repo-check-block-steps">
+        {REPO_CHECK_STEPS.map((step, i) => (
+          <li key={step} className="inline-flex items-center gap-1.5">
+            {i > 0 ? <span aria-hidden="true" className="text-fg-faint">→</span> : null}
+            <span className="inline-flex size-4 items-center justify-center rounded-full border border-edge text-3xs font-semibold text-fg" aria-hidden="true">
+              {i + 1}
+            </span>
+            <span className={i === 1 ? 'font-medium text-fg' : undefined}>{step}</span>
+          </li>
+        ))}
+      </ol>
       <ul className="divide-y divide-rule-subtle text-xs">
         {groups.map((g) => (
           <li key={g.key} className="flex flex-wrap items-center gap-x-3 py-1" data-testid="repo-check-block-row">

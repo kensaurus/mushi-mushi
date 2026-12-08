@@ -95,7 +95,9 @@ describe('ReportPreviewDrawer onSeen', () => {
       },
     })
     await renderDrawer(vi.fn())
-    expect(document.body.querySelector('[data-testid="preview-evidence"]')?.textContent).toBe('Two kinds of evidence agree')
+    const ladder = document.body.querySelector('[data-testid="preview-evidence"]')!
+    expect(ladder.getAttribute('data-level')).toBe('E2')
+    expect(ladder.textContent).toContain('Two kinds of evidence agree')
     expect(document.body.innerHTML).not.toContain('97%')
     expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')
   })

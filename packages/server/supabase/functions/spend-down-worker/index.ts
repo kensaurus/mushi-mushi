@@ -38,7 +38,8 @@
  * (migration 20261020090056; every 10 minutes, `8-58/10 * * * *`, since 20261020140720).
  */
 
-import { isLowConfidenceReport } from '../_shared/autofix-brakes.ts'
+import { uncertifiedFor } from '../_shared/autofix-brakes.ts'
+import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts'
 import { contentClaimOf } from '../_shared/content-claim.ts'
 import { personOnly, putOffUntil } from '../_shared/security-check/later.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -192,7 +193,7 @@ function utcDayStart(now: Date): string {
 async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): Promise<SpendDownCandidate[]> {
   const { data: reports, error } = await db
     .from('reports')
-    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, summary, title, description, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform`)
+    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform`)
     .eq('project_id', projectId)
     .in('status', ['classified', 'reopened', 'fixing'])
     // Signals (machine guesses not promoted by a person) are never fixed:
@@ -203,8 +204,9 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     .order('created_at', { ascending: false })
     .limit(60)
   if (error) throw new Error(`spend-down: reports read failed: ${error.message}`)
-  // Machine guesses are not fixed on their own (ADR 0075 §5): a person asks
-  // for those. fix-worker checks the same rule (decideAutomaticFixGate).
+  // Only a kind of report whose fixes provably ship at least one time in three is fixed on its own
+  // here (ADR 0134: the credits are prepaid). fix-worker checks the stricter automatic rule.
+  const strata = await loadFixOutcomeStrata(db)
   const raw = ((reports ?? []) as Array<
     SpendDownCandidate & SpendDownEvidenceRow & {
       status: string
@@ -212,6 +214,8 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
       confidence?: number | null
       stage2_confidence?: unknown
       stage2_content_claim?: string | null
+      stage1_model?: string | null
+      stage2_model?: string | null
       summary?: string | null
       title?: string | null
       description?: string | null
@@ -225,14 +229,16 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
       !personOnly((r.custom_metadata as Record<string, unknown> | null) ?? null) &&
       // Content, not code (a price, a translation, hours…): a person checks it first.
       !contentClaimOf({ summary: r.summary, title: r.title, description: r.description, stage2_analysis: { contentClaim: r.stage2_content_claim } }) &&
-      !isLowConfidenceReport({
+      !uncertifiedFor({
         source: r.source ?? null,
         platform: r.env_platform ?? null,
         proactive_trigger: r.proactive_trigger ?? null,
         confidence: r.confidence ?? null,
         custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
         stage2_analysis: { confidence: r.stage2_confidence },
-      }),
+        stage1_model: r.stage1_model ?? null,
+        stage2_model: r.stage2_model ?? null,
+      }, strata, 'spend_down'),
   )
   const fixing = new Set(raw.filter((r) => r.status === 'fixing').map((r) => r.id))
   const rows = raw.map(spendDownCandidateFromReport)

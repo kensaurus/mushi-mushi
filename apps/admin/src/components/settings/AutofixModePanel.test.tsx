@@ -92,6 +92,25 @@ describe('AutofixModePanel', () => {
     expect(checked()).toBe('Diagnose only')
   })
 
+  // ADR 0134: "confident" fixes on its own only the kinds of report whose fixes provably ship.
+  it('under "confident", lists the kinds it fixes on its own, or says none qualifies yet', async () => {
+    state.get = { autofix_enabled: true, autofix_mode: 'confident', can_toggle: true, certified_kinds: ["Mushi Mushi's own check findings with a deep diagnosis"] }
+    await render()
+    const line = () => container.querySelector('[data-testid="autofix-certified-kinds"]')?.textContent
+    expect(line()).toBe("Starts fixes on its own for: Mushi Mushi's own check findings with a deep diagnosis.")
+    expect(line()).not.toMatch(/\d/)
+    act(() => root.unmount())
+    root = createRoot(container)
+    state.get = { autofix_enabled: true, autofix_mode: 'confident', can_toggle: true, certified_kinds: [] }
+    await render()
+    expect(line()).toMatch(/^No kind of report has shipped often enough yet/)
+    act(() => root.unmount())
+    root = createRoot(container)
+    state.get = { autofix_enabled: true, autofix_mode: 'on_request', can_toggle: true, certified_kinds: ['x'] }
+    await render()
+    expect(line()).toBeUndefined()
+  })
+
   it('is read-only for someone who may not change it', async () => {
     state.get = { autofix_enabled: true, autofix_mode: 'on_request', can_toggle: false }
     await render()

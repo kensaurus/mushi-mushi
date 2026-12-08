@@ -9,12 +9,13 @@
  */
 import Link from 'next/link'
 import { motion } from 'motion/react'
-import { LANDING_HOW_IT_WORKS, LANDING_HOW_STEPS, LANDING_SAMPLE_LINK } from '@/lib/landing-copy'
+import { landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
 import { LandingStagger, LandingStaggerItem } from './landing-stagger'
 import { PillarGlyph } from '../PillarGlyph'
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion'
 
-export function DiagnosisScrollStage() {
+export function DiagnosisScrollStage({ lang = 'en' }: { lang?: LandingLang } = {}) {
+  const { LANDING_HOW_IT_WORKS, LANDING_HOW_STEPS, LANDING_SAMPLE_LINK } = landingCopy(lang)
   const reduced = usePrefersReducedMotion()
 
   return (

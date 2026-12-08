@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-12-05). The lead of the 2026-12-05 run asked for it after an independent
 audit of the fix pipeline; the owner delegated design and approval to the lead and its agents.
+§2's bar (`CONFIDENT_DIAGNOSIS_MIN`) is superseded by [0134](0134-fix-offers-follow-what-shipped.md):
+a certified kind of report, still with no pass for a person's report.
 Date: 2026-12-05
 
 Amends ADR [0075](0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md) §5 (the

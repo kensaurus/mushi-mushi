@@ -13,7 +13,7 @@
  * Plays muted only while on screen. With reduced motion it never autoplays.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import walkthroughs from '../data/walkthroughs.generated.json'
 import { publicAssetPath } from '../lib/public-asset-path'
 import { usePrefersReducedMotion } from './landing/use-prefers-reduced-motion'
@@ -46,6 +46,10 @@ export interface WalkthroughProps {
   compact?: boolean
   /** Override the heading; pass `null` to hide it. */
   title?: string | null
+  /** Words of the player's own buttons (the landing's /ja page passes `ja`). */
+  lang?: 'en' | 'ja'
+  /** Translated summary and chapter text, in chapter order. The video's own captions are unchanged. */
+  text?: { summary?: string; chapters?: readonly { title: string; detail?: string }[] }
 }
 
 function fmt(sec: number): string {
@@ -53,8 +57,26 @@ function fmt(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function Walkthrough({ id, compact = false, title }: WalkthroughProps) {
-  const data = ALL[id]
+const PLAYER_WORDS = {
+  en: { kicker: 'Walkthrough', play: 'Play', pause: 'Pause', playAria: 'Play the walkthrough', pauseAria: 'Pause the walkthrough', full: 'Full screen', aria: (t: string, d: string) => `${t}: a ${d} walkthrough` },
+  ja: { kicker: 'ウォークスルー', play: '再生', pause: '一時停止', playAria: 'ウォークスルーを再生', pauseAria: 'ウォークスルーを一時停止', full: '全画面', aria: (t: string, d: string) => `${t}（${d} のウォークスルー）` },
+} as const
+
+export function Walkthrough({ id, compact = false, title, lang = 'en', text }: WalkthroughProps) {
+  const raw = ALL[id]
+  // Stable across renders: the seek and time callbacks depend on it.
+  const data = useMemo(
+    () =>
+      raw && text
+        ? {
+            ...raw,
+            summary: text.summary ?? raw.summary,
+            chapters: raw.chapters.map((c, i) => ({ ...c, ...(text.chapters?.[i] ?? {}) })),
+          }
+        : raw,
+    [raw, text],
+  )
+  const words = PLAYER_WORDS[lang]
   const videoRef = useRef<HTMLVideoElement>(null)
   const rootRef = useRef<HTMLElement>(null)
   const reduced = usePrefersReducedMotion()
@@ -135,11 +157,11 @@ export function Walkthrough({ id, compact = false, title }: WalkthroughProps) {
       ref={rootRef}
       id={data.id}
       className={`docs-walkthrough not-prose${compact ? ' docs-walkthrough--compact' : ''}`}
-      aria-label={`${data.title}: a ${fmt(data.duration)} walkthrough`}
+      aria-label={words.aria(heading || data.title, fmt(data.duration))}
     >
       {heading ? (
         <figcaption className="docs-walkthrough__head">
-          <span className="docs-walkthrough__kicker">Walkthrough · {fmt(data.duration)}</span>
+          <span className="docs-walkthrough__kicker">{words.kicker} · {fmt(data.duration)}</span>
           <span className="docs-walkthrough__title">{heading}</span>
           <span className="docs-walkthrough__summary">{data.summary}</span>
         </figcaption>
@@ -167,8 +189,8 @@ export function Walkthrough({ id, compact = false, title }: WalkthroughProps) {
             />
           </div>
           <div className="docs-walkthrough__bar">
-            <button type="button" className="docs-walkthrough__btn" onClick={toggle} aria-label={playing ? 'Pause the walkthrough' : 'Play the walkthrough'}>
-              {playing ? 'Pause' : 'Play'}
+            <button type="button" className="docs-walkthrough__btn" onClick={toggle} aria-label={playing ? words.pauseAria : words.playAria}>
+              {playing ? words.pause : words.play}
             </button>
             <div className="docs-walkthrough__track" aria-hidden="true">
               <span className="docs-walkthrough__fill" style={{ transform: `scaleX(${progress})` }} />
@@ -177,7 +199,7 @@ export function Walkthrough({ id, compact = false, title }: WalkthroughProps) {
               ))}
             </div>
             <button type="button" className="docs-walkthrough__btn" onClick={fullscreen}>
-              Full screen
+              {words.full}
             </button>
           </div>
           {compact ? (

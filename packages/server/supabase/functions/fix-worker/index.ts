@@ -222,6 +222,7 @@ import { localWorkClaims, reportHasActiveWorkClaim } from '../_shared/work-claim
 import { askForDispatch, finishAsk } from '../_shared/person-changes-db.ts';
 import { safetyCheck } from '../_shared/safety-stops.ts';
 import { releaseFlagOn } from '../_shared/rollout.ts';
+import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
@@ -447,10 +448,11 @@ Deno.serve(
       // red so no fix PR can go green: an automatic dispatch waits. Before
       // the fix_attempts insert and the cloud-agent hand-off, so neither path
       // opens a PR. A person's dispatch never reaches this block.
-      // The dial and the low-confidence rules come first (ADR 0075 §5, §6):
-      // only "Draft fixes for confident diagnoses" starts fixes on its own,
-      // only for confident diagnoses, and a machine guess whose first fix
-      // failed is never retried on its own (the report says "Needs you").
+      // The dial and the certified-kind rules come first (ADR 0075 §5, §6;
+      // ADR 0134): only "Draft fixes for confident diagnoses" starts fixes on
+      // its own, only for a kind of report whose fixes usually ship, and an
+      // uncertified one whose first fix failed is never retried on its own
+      // (the report says "Needs you").
       // A sibling repo's job continues a fix that already passed the gate
       // (cross-repo fan-out), so only the brakes below apply to it.
       const dial: BrakeVerdict = isSiblingDispatch(dispatch)
@@ -2857,7 +2859,7 @@ async function automaticFixGateVerdict(
 
   const { data: reportRow, error: reportErr } = await db
     .from('reports')
-    .select('source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
+    .select('source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
     .eq('id', reportId)
     .eq('project_id', projectId)
     .maybeSingle();
@@ -2873,6 +2875,8 @@ async function automaticFixGateVerdict(
     summary: (r.summary as string | null) ?? null,
     title: (r.title as string | null) ?? null,
     description: (r.description as string | null) ?? null,
+    stage1_model: typeof r.stage1_model === 'string' ? r.stage1_model : null,
+    stage2_model: typeof r.stage2_model === 'string' ? r.stage2_model : null,
   };
 
   const { data: attempts, error: attemptsErr } = await db
@@ -2886,7 +2890,9 @@ async function automaticFixGateVerdict(
 
   // ADR 0075 amendment (2026-12-06): public reports wait for the team, ring 0 first (ADR 0122).
   const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait');
-  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait });
+  // ADR 0134: only a kind of report whose fixes provably ship more often than not starts on its own.
+  const strata = await loadFixOutcomeStrata(db);
+  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait, strata });
 }
 
 /** Newest default-branch CI runs read for the red-branch brake (all workflows). */

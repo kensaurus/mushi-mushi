@@ -77,7 +77,10 @@ describe('DiagnosisFixHero', () => {
     expect(text).toContain('Model: claude-sonnet-4-6')
     // ADR 0133: evidence words, never the model's own number.
     expect(text).not.toMatch(/\d+% confidence/)
-    expect(text).toContain('Evidence: ')
+    // Drawn as a ladder (owner 2026-12-08): five bars, the level's name, and one spoken sentence.
+    const ladder = container.querySelector('[data-testid="diagnosis-evidence"]')!
+    expect(ladder.querySelectorAll('[data-filled]').length).toBeGreaterThan(0)
+    expect(ladder.querySelector('[role="img"]')!.getAttribute('aria-label')).toMatch(/^Evidence: /)
     expect(comprehensionProblems(container)).toEqual([])
   })
 
@@ -134,7 +137,11 @@ describe('DiagnosisFixHero', () => {
 
   it('without stage 2 still shows the component, and the evidence in words instead of a confidence (ADR 0133)', () => {
     render(report({ stage2_analysis: null, component: 'app/words page', confidence: 0.95 }))
-    expect(container.querySelector('[data-testid="quick-diagnosis-meta"]')?.textContent).toMatch(/^Component: app\/words page · Evidence: (Guess|One sign|Two kinds of evidence agree)$/)
+    const meta = container.querySelector('[data-testid="quick-diagnosis-meta"]')!
+    expect(meta.textContent).toContain('Component: app/words page')
+    const ladder = meta.querySelector('[data-testid="hero-evidence"]')!
+    expect(['E0', 'E1', 'E2']).toContain(ladder.getAttribute('data-level'))
+    expect(ladder.querySelector('[role="img"]')!.getAttribute('aria-label')).toMatch(/^Evidence: (Guess|One sign|Two kinds of evidence agree)/)
     expect(container.innerHTML).not.toContain('95%')
   })
 

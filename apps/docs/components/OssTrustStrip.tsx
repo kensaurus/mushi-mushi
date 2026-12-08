@@ -2,11 +2,12 @@
  * Open-source trust strip — linked chips (license, self-host, repo, dogfood).
  */
 import Link from 'next/link'
-import { LANDING_TRUST_HEADLINE, LANDING_TRUST_LINKS } from '@/lib/landing-copy'
+import { landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
 
-export function OssTrustStrip() {
+export function OssTrustStrip({ lang = 'en' }: { lang?: LandingLang } = {}) {
+  const { LANDING_TRUST_HEADLINE, LANDING_TRUST_LINKS, UI } = landingCopy(lang)
   return (
-    <div className="landing-trust not-prose" aria-label="Open source trust">
+    <div className="landing-trust not-prose" aria-label={UI.trustAria}>
       <p className="landing-trust__headline">{LANDING_TRUST_HEADLINE}</p>
       <ul className="landing-trust__list">
         {LANDING_TRUST_LINKS.map((item) => {

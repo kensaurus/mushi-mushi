@@ -8,7 +8,8 @@ import { reportDiagnosisView } from './reportDiagnosis'
 import { humanizeFixError } from './humanizeFixError'
 import { CLOSE_REASONS } from './closeReasons'
 import { verdictFromError } from './pdcaAct'
-import { DIAGNOSIS_ANCHORS, NEEDS_LOOK_BELOW, STAGE1_ONLY_DETAIL, headline, type DiagnosisNode } from './reportDiagnosisModel'
+import { DIAGNOSIS_ANCHORS, STAGE1_ONLY_DETAIL, causeNeedsLook, headline, symptomNeedsLook, type DiagnosisNode } from './reportDiagnosisModel'
+import { storedEvidence } from './assessment'
 import type { ReportDetail, ReportFixAttempt } from '../components/report-detail/types'
 
 function text(value: unknown): string | null {
@@ -218,9 +219,9 @@ export function signalNodes(report: ReportDetail): DiagnosisNode[] {
       // Category, severity and model are in the classification card; the node
       // repeated them (round-3 sweep 2026-11-19). Say only who read it.
       detail: 'first check',
-      state: confidence != null && confidence < NEEDS_LOOK_BELOW ? 'weak' : 'ok',
+      state: symptomNeedsLook(report.stage1_model) ? 'weak' : 'ok',
       confidence,
-      needsLook: confidence != null && confidence < NEEDS_LOOK_BELOW,
+      needsLook: symptomNeedsLook(report.stage1_model),
       why: [expected && `Expected: ${expected}.`, actual && `Actual: ${actual}.`].filter(Boolean).join(' ') || symptom,
       source: 'stage1_classification',
       anchor: DIAGNOSIS_ANCHORS.classification,
@@ -332,7 +333,7 @@ export function diagnosisNodes(report: ReportDetail, now: number = Date.now()): 
   if (view.kind === 'full' || view.kind === 'streaming') {
     const d = view.diagnosis
     const pending = view.kind === 'streaming'
-    const weak = d.confidence != null && d.confidence < NEEDS_LOOK_BELOW
+    const weak = causeNeedsLook(d.confidence, storedEvidence(report.experience)?.level)
     const nodes: DiagnosisNode[] = []
     nodes.push({
       id: 'cause',
@@ -401,6 +402,12 @@ export function diagnosisNodes(report: ReportDetail, now: number = Date.now()): 
   return [{ ...base, title: 'Diagnosis in progress', detail: 'usually under a minute', state: 'pending', needsLook: false, why: 'Mushi Mushi is still reading this report.' }]
 }
 
+/**
+ * The Review's grade (judge_eval.judge_score) under this marks its node "needs a look". A grade of
+ * the diagnosis, not the diagnosis model's own confidence, so ADR 0134 left it in place.
+ */
+const REVIEW_GRADE_LOOK_BELOW = 0.8
+
 /** True when nothing a model wrote is on this report, so the judge has nothing to grade. */
 function sortedWithoutModel(report: ReportDetail): boolean {
   return reportDiagnosisView(report).kind === 'no_model'
@@ -417,9 +424,9 @@ export function checkNodes(report: ReportDetail): DiagnosisNode[] {
       lane: 'check',
       title: agreed ? 'Review agrees with the triage' : 'Review disagrees with the triage',
       detail: score != null ? `score ${Math.round(score * 100)}%` : 'second model',
-      state: agreed && (score == null || score >= NEEDS_LOOK_BELOW) ? 'ok' : 'weak',
+      state: agreed && (score == null || score >= REVIEW_GRADE_LOOK_BELOW) ? 'ok' : 'weak',
       confidence: score,
-      needsLook: !agreed || (score != null && score < NEEDS_LOOK_BELOW),
+      needsLook: !agreed || (score != null && score < REVIEW_GRADE_LOOK_BELOW),
       why: text(judge.judge_reasoning) ?? 'Review, a second model, checked the category, severity, component and repro steps.',
       source: 'judge_eval',
     })

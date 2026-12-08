@@ -181,12 +181,13 @@ export function severityStripeClass(severity: string | null): string {
 const DISPATCH_ELIGIBLE_STATUSES = new Set(['classified', 'fixing'])
 
 /**
- * The row's action is Fix (the dispatch popover) rather than Triage →. A
- * machine guess (no person behind it and under 80% sure, lib/fixOffer.ts)
- * opens with Triage instead: a red Fix sat on every 40–76% rage-tap guess
- * (review B1, 2026-11-30). A fix already under way keeps its control.
+ * The row's action is Fix (the dispatch popover) rather than Triage →. A bug
+ * the server says to look at first (no person behind it, and no model read it,
+ * Stage 2 called it ambiguous, or fixes for its kind rarely shipped: ADR 0134)
+ * opens with Triage instead; a red Fix sat on every rage-tap guess (review B1,
+ * 2026-11-30). A fix already under way keeps its control.
  */
-export function rowOffersFix(row: Pick<ReportRow, 'status' | 'source' | 'metadata_source' | 'environment' | 'proactive_trigger' | 'confidence' | 'bug_state'>): boolean {
+export function rowOffersFix(row: Pick<ReportRow, 'status' | 'source' | 'metadata_source' | 'environment' | 'proactive_trigger' | 'confidence' | 'lane' | 'signal_kind' | 'bug_state'>): boolean {
   if (!DISPATCH_ELIGIBLE_STATUSES.has(row.status)) return false
   // The server's rule (bug_state.fix_offered); the console copy only for an older API.
   return row.status === 'fixing' || (row.bug_state?.fix_offered ?? offersFix(row))

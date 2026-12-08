@@ -8,6 +8,11 @@ It applies twice: to the apps our users build (what the pipeline diagnoses and f
 Mushi itself (the console, the widget, the CLI, MCP, and every message a reporter gets). The
 product sentence in [VISION §1.3](../VISION.md) says what we sell; this says how we build it.
 
+Public, reader-facing versions: [The experience promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise),
+[How an experience broke](https://kensaur.us/mushi-mushi/docs/concepts/how-it-broke) and
+[Evidence, not confidence](https://kensaur.us/mushi-mushi/docs/concepts/evidence-not-confidence)
+(sources in [`apps/docs/content/concepts/`](../../apps/docs/content/concepts/)). Change them with this folder.
+
 | File | What it holds |
 |---|---|
 | [promise-map.md](promise-map.md) | Each promise → its rule, check and metric, the ADRs and files that enforce it, and the gaps. Checked by `pnpm check:promise-map`. |

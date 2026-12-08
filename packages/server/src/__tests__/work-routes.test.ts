@@ -20,6 +20,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { enqueueReports } from '../../supabase/functions/_shared/work-claims.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
+import { strataMap } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
 
 const fakeLog = vi.hoisted(() => {
@@ -95,6 +97,7 @@ function setup(
   const db: FakeDb = makeFakeDb(
     {
       projects: [{ id: P1, name: 'glot.it' }, { id: P2, name: 'yen-yen' }],
+      fix_outcome_strata: CERTIFIED_KINDS,
       ...seed,
     },
     {
@@ -525,11 +528,12 @@ describe('POST /v1/worker/claim', () => {
     expect(next.body.data.claim).toMatchObject({ report: { id: R(1) } })
   })
 
-  // 2026-12-05: a lane takes an open report on its own only when Mushi is sure and it is about code.
-  it('never picks an unsure diagnosis or a content claim on its own; queued, a person decided and it goes', async () => {
+  // 2026-12-05: a lane takes an open report on its own only when it is about code. ADR 0134: and only
+  // when fixes for its kind of report usually ship: not one Stage 2 called ambiguous.
+  it('never picks an ambiguous diagnosis or a content claim on its own; queued, a person decided and it goes', async () => {
     const s = await registered({
       reports: [
-        report(1, { severity: 'critical', source: 'widget', confidence: 0.5 }),
+        report(1, { severity: 'critical', source: 'widget', confidence: 0.5, stage2_model: 'claude', stage2_confidence: 0.4 }),
         report(2, { severity: 'critical', source: 'widget', summary: 'Wrong price', description: 'The price of Plus is wrong.' }),
         report(3, { severity: 'high', source: 'widget', stage2_content_claim: 'translation' }),
         report(4, { severity: 'low', source: 'widget' }),
@@ -573,12 +577,17 @@ describe('POST /v1/worker/claim', () => {
     expect(queued.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
   })
 
-  it('laneMayPick: sure code bugs and promoted reports only', () => {
+  it('laneMayPick: code bugs of a certified kind, and promoted reports (ADR 0134)', () => {
     const base = { id: R(1), project_id: P1, severity: 'high', status: 'classified', source: 'sentry', created_at: '2026-10-27T00:00:00Z', report_group_id: null }
-    expect(work.laneMayPick({ ...base, confidence: 0.9 })).toBe(true)
-    expect(work.laneMayPick({ ...base, confidence: 0.6 })).toBe(false)
-    expect(work.laneMayPick({ ...base, confidence: null, stage2_confidence: 0.85 })).toBe(true)
-    expect(work.laneMayPick({ ...base, confidence: 0.95, stage2_content_claim: 'hours' })).toBe(false)
+    const certified = strataMap(CERTIFIED_KINDS as never)
+    // The model's own number decides nothing.
+    expect(work.laneMayPick({ ...base, confidence: 0.9, stage1_model: 'm' }, { strata: certified })).toBe(true)
+    expect(work.laneMayPick({ ...base, confidence: 0.3, stage1_model: 'm' }, { strata: certified })).toBe(true)
+    // Not certified (no fit yet), no model read it, or Stage 2 called it ambiguous.
+    expect(work.laneMayPick({ ...base, confidence: 0.99, stage1_model: 'm' })).toBe(false)
+    expect(work.laneMayPick({ ...base, confidence: 0.4, stage1_model: 'heuristic' }, { strata: certified })).toBe(false)
+    expect(work.laneMayPick({ ...base, confidence: null, stage2_model: 'm', stage2_confidence: 0.3 }, { strata: certified })).toBe(false)
+    expect(work.laneMayPick({ ...base, confidence: 0.95, stage1_model: 'm', stage2_content_claim: 'hours' }, { strata: certified })).toBe(false)
     expect(work.laneMayPick({ ...base, confidence: 0.2, signal_promoted_at: '2026-10-28T00:00:00Z' })).toBe(true)
   })
 

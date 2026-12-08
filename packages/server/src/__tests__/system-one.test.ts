@@ -55,10 +55,10 @@ describe('the request', () => {
 
   it('always denies data collection, and asks for zero retention when the app does', () => {
     const state = { description: 'x' }
-    expect(buildSys1Request(state, 'off').provider).toEqual({ data_collection: 'deny' })
-    expect(buildSys1Request(state, null).provider).toEqual({ data_collection: 'deny' })
-    expect(buildSys1Request(state, 'no_training').provider).toEqual({ data_collection: 'deny' })
-    expect(buildSys1Request(state, 'zero_retention').provider).toEqual({ data_collection: 'deny', zdr: true })
+    // Always zero retention, whatever the app's own setting (privacy policy v14).
+    for (const level of ['off', null, 'no_training', 'zero_retention'] as const) {
+      expect(buildSys1Request(state, level).provider).toEqual({ data_collection: 'deny', zdr: true })
+    }
     const body = buildSys1Request(state, 'off')
     expect(body.model).toBe(SYS1_MODEL)
     expect(Object.keys(body.questions as object)).toEqual([SYS1_QUESTION_ID])
@@ -194,6 +194,7 @@ describe('callSys1 never throws', () => {
 function deps(over: Partial<Sys1Deps> & { flags?: Record<string, boolean> } = {}) {
   const flags = over.flags ?? { ebt_v1: true, [SYS1_FLAG]: true }
   const d = {
+    isOperator: vi.fn(async () => true),
     flagOn: vi.fn(async (n: string) => !!flags[n]),
     resolveKey: vi.fn(async () => ({ key: 'sk-or-k', keySource: 'byok' as const, keyId: 'key-1', privacy: 'off' as const })),
     store: vi.fn(async () => true),
@@ -225,6 +226,14 @@ describe('runSys1Shadow', () => {
     expect(await runSys1Shadow(d, INPUT)).toBe('off')
   })
 
+  it('never runs on a customer app, even with both flags on (privacy policy v14)', async () => {
+    const d = deps({ isOperator: vi.fn(async () => false) })
+    expect(await runSys1Shadow(d, INPUT)).toBe('off')
+    expect(d.resolveKey).not.toHaveBeenCalled()
+    const broken = deps({ isOperator: vi.fn(async () => { throw new Error('db down') }) })
+    expect(await runSys1Shadow(broken, INPUT)).toBe('off')
+  })
+
   it('stores only the parsed answer, logs the spend with the served model and the vendor cost', async () => {
     const d = deps()
     expect(await runSys1Shadow(d, INPUT)).toBe('stored')
@@ -237,7 +246,7 @@ describe('runSys1Shadow', () => {
     expect(d.markKeyUsed).toHaveBeenCalledOnce()
     const sent = JSON.parse(((d.fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0][1].body) as string)
     expect(sent.state).toEqual(INPUT)
-    expect(sent.provider).toEqual({ data_collection: 'deny' })
+    expect(sent.provider).toEqual({ data_collection: 'deny', zdr: true })
   })
 
   it('sends zdr for a zero-retention app, and does not mark Mushi\'s own key', async () => {

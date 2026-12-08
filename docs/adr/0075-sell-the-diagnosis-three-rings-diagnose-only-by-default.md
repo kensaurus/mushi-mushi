@@ -1,6 +1,6 @@
 # 0075. Sell the diagnosis: one sentence, three rings, diagnose-only by default
 
-Status: Accepted (owner 2026-11-30, "decide everything for me thoroughly"); amended 2026-12-06 (§6) and 2026-12-08 (§10, A1). Supersedes the category in [0058](0058-one-stop-platform-to-enhance-vibe-coded-apps.md). Amends [0069](0069-builder-console-is-the-fix-loop.md) (the core ring keeps its sidebar, Screens included) and [0073](0073-native-ux-captures-and-project-personas.md) (how screens are captured).
+Status: Accepted (owner 2026-11-30, "decide everything for me thoroughly"); amended 2026-12-06 (§6) and 2026-12-08 (§10, A1). The 0.8 confidence threshold behind "confident diagnoses" (§5–§7) is superseded by [0134](0134-fix-offers-follow-what-shipped.md). Supersedes the category in [0058](0058-one-stop-platform-to-enhance-vibe-coded-apps.md). Amends [0069](0069-builder-console-is-the-fix-loop.md) (the core ring keeps its sidebar, Screens included) and [0073](0073-native-ux-captures-and-project-personas.md) (how screens are captured).
 Date: 2026-11-30
 
 ## Context

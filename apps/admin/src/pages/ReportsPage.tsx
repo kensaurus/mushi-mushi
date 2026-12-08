@@ -40,6 +40,7 @@ import { BREAKDOWNS_RECORDED_FROM, breakdownFilterLabel, sanitizeBreakdown } fro
 import { ReportPreviewDrawer } from '../components/reports/ReportPreviewDrawer'
 import { SavedViewsRow } from '../components/SavedViewsRow'
 import { ReportsKpiStrip } from '../components/reports/ReportsKpiStrip'
+import { BugSourceBar } from '../components/reports/BugSourceBar'
 import { FixFirstQueue } from '../components/reports/FixFirstQueue'
 import { ReportsStatusBanner, reportsBannerCoversQueue } from '../components/reports/ReportsStatusBanner'
 import { ReportsSentryImport } from '../components/reports/ReportsSentryImport'
@@ -1140,6 +1141,7 @@ export function ReportsPage() {
       {/* The view tabs and the severity counts share one line (ADR 0081): the counts were four tiles. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {viewTabs}
+        <BugSourceBar bySourceKind={data?.facets?.bySourceKind} />
         <PhoneCollapse label="Severity counts" testId="reports-kpi-collapse">
           <ReportsKpiStrip
             scope={fetchScope}

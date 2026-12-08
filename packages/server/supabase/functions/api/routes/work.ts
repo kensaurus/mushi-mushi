@@ -129,6 +129,8 @@ import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
 import { waitingOnOwner } from '../../_shared/waiting-on-owner.ts'
 import { askCapForLane } from '../../_shared/ask-cap-db.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
+import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
+import type { FixOutcomeStrata } from '../../_shared/fix-outcome-strata.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
@@ -399,7 +401,7 @@ interface CandidateReport {
   lane?: string | null
   description?: string | null
   signal_promoted_at?: string | null
-  /** Read for selfPickBlock: how sure the diagnosis is, and whether it is content, not code. */
+  /** Read for selfPickBlock: the report's kind (ADR 0134), and whether it is content, not code. */
   summary?: string | null
   title?: string | null
   confidence?: number | null
@@ -408,6 +410,8 @@ interface CandidateReport {
   stage2_confidence?: unknown
   stage2_content_claim?: string | null
   env_platform?: string | null
+  stage1_model?: string | null
+  stage2_model?: string | null
   /** A queued combined fix (ADR 0111): the other reports fixed with this one, in one PR. */
   combined?: string[]
   /** Ask for changes (person-answer.ts): what a person wrote for this fix, from the queue row. */
@@ -415,15 +419,16 @@ interface CandidateReport {
 }
 
 const CANDIDATE_COLUMNS =
-  'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+  'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
 
 /**
- * A lane picks an open report on its own only when the diagnosis is sure and
- * the report is about code, not content (autofix-brakes.ts selfPickBlock). A
- * person who promoted it, or queued it, already decided.
+ * A lane picks an open report on its own only when fixes for its kind of report
+ * usually ship (ADR 0134) and the report is about code, not content
+ * (autofix-brakes.ts selfPickBlock). A person who promoted it, or queued it,
+ * already decided.
  * @internal Exported for tests.
  */
-export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean } = {}): boolean {
+export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean; strata?: FixOutcomeStrata | null } = {}): boolean {
   if (r.signal_promoted_at) return true
   return selfPickBlock(candidateDiagnosis(r), opts) == null
 }
@@ -444,6 +449,8 @@ function candidateDiagnosis(r: CandidateReport) {
     summary: r.summary ?? null,
     title: r.title ?? null,
     description: r.description ?? null,
+    stage1_model: r.stage1_model ?? null,
+    stage2_model: r.stage2_model ?? null,
   }
 }
 
@@ -507,6 +514,8 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
 
   // ADR 0075 amendment (2026-12-06): a lane leaves public reports for the team, ring 0 first (ADR 0122).
   const publicReportsWait = skillOnly || queueOnly ? false : await releaseFlagOn(db, lane.project_id, 'public_reports_wait')
+  // ADR 0134: a lane picks on its own only a kind of report whose fixes provably ship more often than not.
+  const strata = skillOnly || queueOnly ? null : await loadFixOutcomeStrata(db)
   const lists = await Promise.all(
     (skillOnly || queueOnly ? [] : ['classified', 'reopened']).map((status) =>
       db
@@ -527,7 +536,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   const ranked = rankWorkCandidates(lists.flatMap((l) => (l.data ?? []) as CandidateReport[]))
     .filter((r) => meetsSeverityFloor(r.severity, floor))
     .filter((r) => signalDispatchBlock(r) == null)
-    .filter((r) => laneMayPick(r, { publicReportsWait }))
+    .filter((r) => laneMayPick(r, { publicReportsWait, strata }))
 
   let queuedReports: CandidateReport[] = []
   if (queued.length) {

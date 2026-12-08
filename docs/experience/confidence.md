@@ -67,9 +67,31 @@ the useful split here:
   model whose answers are probabilities by design (TypeSafe Jev, shadow mode first), agreement
   between independent raters (counting how independent they really are, since models share
   mistakes), and a model's own number after it is mapped onto observed frequencies.
+- **The model's own number gates nothing** ([ADR 0134](../adr/0134-fix-offers-follow-what-shipped.md)).
+  It did not rank which fixes shipped (rolling AUC 0.51), and most of it was Stage 1's. It stays
+  stored as `p_raw` for calibration. See "What the Fix offer reads" below.
 - **Rare and costly beats frequent and cheap.** `reg` and `dup` that touch money or data are at least
   "fix next" whatever their probability: a lost save or a double charge is the tail, and averages
   hide tails.
+
+## What the Fix offer reads
+
+[ADR 0134](../adr/0134-fix-offers-follow-what-shipped.md). Whether a bug leads with Fix, and
+whether Mushi Mushi may start a fix with no person, follows how often fixes for that **kind of
+report** shipped, not how sure a model said it was.
+
+| | Rule |
+|---|---|
+| Kind of report | How it was diagnosed (none, Stage 1, Stage 2, a check's rule) × where it came from (your app, the API, Sentry, an alarm, a check) |
+| Counted | Nightly by judge-batch: fixes attempted in the last 60 days, and how many shipped with the signal not coming back (`fix_outcome_strata`) |
+| Fix offer | A person's report leads with Fix. Any other report does too, unless no model read it, Stage 2 called it ambiguous (below 0.5), or its kind provably ships less than one time in three |
+| No person | Automatic fixes and lanes run only on a kind whose exact lower bound reaches 0.5 (spend-down: 1/3), from 30+ fixes and 3+ projects. Unknown means no |
+| On screen | The reason in words ("fixes for Sentry issues like it have rarely shipped lately"), never a number. A likelihood word for a kind only once its rate held for four weeks (`word_ready`) |
+| After a failed fix | Needs you or Fix failed reads only the person rule and the two vetoes, not the counts, so the sidebar counts cost no extra read; automatic retries still stop after one failed try |
+
+Why kinds and not a better-calibrated number: refitted week by week, no model built on the number
+ranked which fixes shipped. Recalibration only corrected the average. The kind of report did
+separate outcomes, from 18% (Sentry issues) to 73% (Stage 2 diagnoses of check findings).
 
 ## Known, likely, predicted
 

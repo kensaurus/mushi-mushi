@@ -1,31 +1,21 @@
 /**
  * FILE: apps/admin/src/lib/fixOffer.test.ts
- * PURPOSE: Review B1 (2026-11-30): machine guesses (Sentry rage-tap and
- *          dead-click detections at 40–76%) each carried a red Fix button.
- *          Fix leads only for a person's report or a sure diagnosis.
+ * PURPOSE: The console's fallback Fix offer, used only when the API sent no `bug_state`.
+ *          Review B1 (2026-11-30): machine guesses each carried a red Fix button. ADR 0134
+ *          (2026-12-08): the server decides from how often fixes for the report's kind shipped,
+ *          never from the model's own number; the console has no outcome counts, so its copy
+ *          leads with Fix only for a person's report and never for a signal or the sample.
  */
 
 import { describe, expect, it } from 'vitest'
-import { FIX_OFFER_MIN_CONFIDENCE, machineGuessReason, offersFix, reportFromPerson, reportPageFixOffer } from './fixOffer'
+import { machineGuessReason, offersFix, reportFromPerson, reportPageFixOffer } from './fixOffer'
 
-describe('offersFix', () => {
-  it('a machine guess under the threshold does not lead with Fix', () => {
+describe('offersFix (fallback without bug_state)', () => {
+  it('a report nobody sent looks first, whatever the model said (ADR 0134)', () => {
     expect(offersFix({ source: 'sentry', confidence: 0.6 })).toBe(false)
-    expect(offersFix({ source: 'site_watch', confidence: 0.76 })).toBe(false)
-    expect(offersFix({ source: 'cloudwatch', confidence: 0.4 })).toBe(false)
-  })
-
-  it('a sure machine diagnosis leads with Fix, from the threshold up', () => {
-    expect(FIX_OFFER_MIN_CONFIDENCE).toBe(0.8)
-    expect(offersFix({ source: 'sentry', confidence: 0.9 })).toBe(true)
-    expect(offersFix({ source: 'sentry', confidence: 0.8 })).toBe(true)
-    expect(offersFix({ source: 'sentry', confidence: 0.79 })).toBe(false)
-  })
-
-  it('an unknown confidence is not "sure"', () => {
-    expect(offersFix({ source: 'sentry', confidence: null })).toBe(false)
-    expect(offersFix({ source: 'sentry' })).toBe(false)
-    expect(offersFix({ source: 'sentry', confidence: Number.NaN })).toBe(false)
+    expect(offersFix({ source: 'sentry', confidence: 0.99 })).toBe(false)
+    expect(offersFix({ source: 'site_watch', confidence: 1 })).toBe(false)
+    expect(offersFix({ source: 'cloudwatch', confidence: null })).toBe(false)
   })
 
   it('a report a person sent leads with Fix at any confidence', () => {
@@ -37,21 +27,29 @@ describe('offersFix', () => {
     expect(offersFix({ source: 'widget', metadata_source: 'admin_test_report', confidence: 0.3 })).toBe(true)
   })
 
+  it('a signal never leads with Fix until a person promotes it, as on the server (ADR 0075 §7)', () => {
+    expect(offersFix({ source: 'widget', lane: 'signal', confidence: 0.99 })).toBe(false)
+    expect(offersFix({ source: 'sentry', signal_kind: 'web_vital' })).toBe(false)
+    expect(offersFix({ source: 'widget', lane: 'signal', signal_promoted_at: '2026-12-08T00:00:00Z' })).toBe(true)
+  })
+
+  it('the labelled sample bug never leads with Fix: its files are not in the repo', () => {
+    expect(offersFix({ source: 'api', metadata_source: 'mushi_sample', confidence: 0.99 })).toBe(false)
+  })
+
   it('an error the SDK captured by itself is not a person', () => {
     for (const trigger of ['window-error', 'unhandled-rejection', 'captureException', 'captureMessage', 'node-uncaught']) {
       expect(reportFromPerson({ source: 'sdk', proactive_trigger: trigger })).toBe(false)
-      expect(offersFix({ source: 'sdk', proactive_trigger: trigger, confidence: 0.7 })).toBe(false)
-      expect(offersFix({ source: 'sdk', proactive_trigger: trigger, confidence: 0.85 })).toBe(true)
+      expect(offersFix({ source: 'sdk', proactive_trigger: trigger, confidence: 0.95 })).toBe(false)
     }
   })
 })
 
 describe('reportPageFixOffer', () => {
-  it('reads the test marker from custom_metadata and falls back to Stage 2 confidence', () => {
+  it('reads the test marker and the signal fields from the bug page row', () => {
     expect(
-      reportPageFixOffer({ source: 'sentry', confidence: null, custom_metadata: { source: 'x' }, stage2_analysis: { confidence: 0.92 } }),
-    ).toEqual({ source: 'sentry', metadata_source: 'x', proactive_trigger: null, confidence: 0.92 })
-    expect(reportPageFixOffer({ confidence: 0.5, stage2_analysis: { confidence: 0.92 } }).confidence).toBe(0.5)
+      reportPageFixOffer({ source: 'sentry', confidence: null, custom_metadata: { source: 'x' }, stage2_analysis: { confidence: 0.92 }, lane: 'signal' }),
+    ).toMatchObject({ source: 'sentry', metadata_source: 'x', proactive_trigger: null, lane: 'signal', signal_kind: null })
   })
 })
 

@@ -16,7 +16,8 @@ import {
   MetaChip,
 } from '../report-detail/ReportSurface'
 import { ReportCodeText } from './ReportCodeText'
-import { evidenceSentence, reportEvidence, type AssessableReport } from '../../lib/assessment'
+import { reportEvidence, type AssessableReport } from '../../lib/assessment'
+import { EvidenceLadder } from '../evidence/EvidenceLadder'
 import type { ReportBreadcrumb, ReportSentryContext, ReportSentryLink } from '../report-detail/types'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from './reportRunStatus'
@@ -180,11 +181,9 @@ export function ReportPreviewDrawer({ previewId, onClose, onSeen }: Props) {
                 )}
               </div>
               <div className="mt-2 flex items-center justify-between gap-2 rounded-sm border border-edge-subtle/60 bg-surface-overlay/25 px-2 py-1.5">
-                {/* ADR 0133: the evidence in words; a model's own confidence is never shown. */}
+                {/* ADR 0133: the evidence, drawn; a model's own confidence is never shown. */}
                 <span className="text-3xs font-semibold text-fg-secondary">Evidence</span>
-                <span className="text-2xs text-fg" data-testid="preview-evidence">
-                  {evidenceSentence(reportEvidence(report as ReportPreview & AssessableReport))}
-                </span>
+                <EvidenceLadder value={reportEvidence(report as ReportPreview & AssessableReport)} testId="preview-evidence" />
               </div>
             </div>
 

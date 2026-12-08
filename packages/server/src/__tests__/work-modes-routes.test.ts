@@ -24,6 +24,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
 
 const fakeLog = vi.hoisted(() => {
@@ -95,7 +96,7 @@ class FakeApp {
 
 function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, more: Record<string, unknown> = {}) {
   const db: FakeDb = makeFakeDb(
-    { projects: [{ id: P1, name: 'glot.it' }], ...seed },
+    { projects: [{ id: P1, name: 'glot.it' }], fix_outcome_strata: CERTIFIED_KINDS, ...seed },
     {
       autoId: true,
       uniques: { work_queue: ['lane_id', 'report_id'], work_lanes: ['host_id', 'name'], code_audit_keys: ['project_id', 'audit_key'] },
