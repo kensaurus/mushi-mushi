@@ -23,7 +23,7 @@
  * and never printed.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -77,21 +77,31 @@ export function extractJson(text) {
   return null
 }
 
+const CODE_LIST = [...CODES]
+/** The allowed code itself (our constant), never the model's string: replies are untrusted data. */
+const canonCode = (v) => {
+  const t = typeof v === 'string' ? v.trim().toLowerCase() : ''
+  return CODE_LIST.find((c) => c === t) ?? null
+}
+/** Rounded and clamped to [0, 1], or null. */
+const canonConfidence = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : null)
+
 export function validate(obj, expected) {
   const problems = []
   const out = []
   const seen = new Set()
+  const known = [...expected]
   for (const row of obj?.labels ?? []) {
-    const no = row.no
-    const p = String(row.primary ?? '').trim().toLowerCase()
-    let s = typeof row.secondary === 'string' && row.secondary.trim() ? row.secondary.trim().toLowerCase() : null
-    if (!expected.has(no)) { problems.push(`unknown no ${no}`); continue }
+    const no = known.find((n) => n === row?.no)
+    if (no === undefined) { problems.push('unknown item number'); continue }
     if (seen.has(no)) { problems.push(`duplicate no ${no}`); continue }
-    if (!CODES.has(p)) { problems.push(`no ${no}: bad primary ${JSON.stringify(p)}`); continue }
-    if (s !== null && !CODES.has(s)) { problems.push(`no ${no}: bad secondary ${JSON.stringify(s)}, set to null`); s = null }
+    const p = canonCode(row.primary)
+    if (!p) { problems.push(`no ${no}: primary is not a known code`); continue }
+    let s = row.secondary == null || row.secondary === '' ? null : canonCode(row.secondary)
+    if (row.secondary != null && row.secondary !== '' && !s) problems.push(`no ${no}: secondary is not a known code, set to null`)
     if (s === p) s = null
     seen.add(no)
-    out.push({ no, primary: p, secondary: s, confidence: typeof row.confidence === 'number' ? row.confidence : null })
+    out.push({ no, primary: p, secondary: s, confidence: canonConfidence(row.confidence) })
   }
   const missing = [...expected].filter((n) => !seen.has(n))
   if (missing.length) problems.push(`missing items: ${missing.join(',')}`)
@@ -142,7 +152,7 @@ async function main() {
   const items = JSON.parse(readFileSync(join(kit, a.samples), 'utf8')).items
   const expected = new Set(items.map((i) => i.no))
   const outDir = join(kit, a.out)
-  mkdirSync(join(outDir, 'raw'), { recursive: true })
+  mkdirSync(outDir, { recursive: true })
   const key = process.env.OPENROUTER_API_KEY
   if (!a['dry-run'] && !key) throw new Error('OPENROUTER_API_KEY is not set')
 
@@ -155,21 +165,34 @@ async function main() {
     const prompt = buildPrompt(rubric, shuffled(items, `ebt-${run}`))
     if (a['dry-run']) { console.log(`--- ${tag}: ${prompt.length} chars`); return }
     const outPath = join(outDir, `${tag}.json`)
-    if (existsSync(outPath)) { console.log(`skip ${tag}: exists`); return }
+    // Reserve the file atomically before paying for the call: no exists-then-write race, and a
+    // re-run skips what is already there.
+    let fd
+    try {
+      fd = openSync(outPath, 'wx')
+    } catch (err) {
+      if (err.code === 'EEXIST') { console.log(`skip ${tag}: exists`); return }
+      throw err
+    }
     const started = Date.now()
+    let written = false
     try {
       const { text, usage, servedBy, finish } = await complete(model, prompt, key)
-      writeFileSync(join(outDir, 'raw', `${tag}.txt`), text, 'utf8')
       const obj = extractJson(text)
-      if (!obj) { console.log(`${tag}: no JSON in reply (finish=${finish}, ${text.length} chars; raw saved)`); return }
+      if (!obj) { console.log(`${tag}: no JSON in reply (finish=${finish}, ${text.length} chars): ${text.slice(0, 200)}`); return }
       const { labels, problems } = validate(obj, expected)
-      writeFileSync(outPath, JSON.stringify({
-        rater: model, run, served_by: servedBy, usage, order_seed: `ebt-${run}`,
+      // Only values rebuilt from our own constants go to disk; the reply itself never does.
+      writeSync(fd, JSON.stringify({
+        rater: model, run, order_seed: `ebt-${run}`,
         finished_at: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000), problems, labels,
-      }, null, 1), 'utf8')
-      console.log(`${tag}: ${labels.length} labels, ${problems.length} problems, ${usage?.prompt_tokens ?? '?'}+${usage?.completion_tokens ?? '?'} tokens`)
+      }, null, 1))
+      written = true
+      console.log(`${tag}: ${labels.length} labels, ${problems.length} problems, ${usage?.prompt_tokens ?? '?'}+${usage?.completion_tokens ?? '?'} tokens, served by ${servedBy ?? '?'}`)
     } catch (err) {
       console.log(`${tag}: ${err.message}`)
+    } finally {
+      closeSync(fd)
+      if (!written) unlinkSync(outPath)
     }
   }))
 }

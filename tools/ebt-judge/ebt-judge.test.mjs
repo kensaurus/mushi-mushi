@@ -17,8 +17,8 @@ test('validate drops bad codes, duplicates and same-as-primary secondaries, and 
   ] }, new Set([1, 2, 3, 4]))
   assert.deepEqual(labels.map((l) => [l.no, l.primary, l.secondary]), [[1, 'mis', null], [3, 'body', null]])
   assert.ok(problems.some((p) => p.includes('duplicate no 1')))
-  assert.ok(problems.some((p) => p.includes('bad primary')))
-  assert.ok(problems.some((p) => p.includes('unknown no 9')))
+  assert.ok(problems.some((p) => p.includes('primary is not a known code')))
+  assert.ok(problems.some((p) => p.includes('unknown item number')))
   assert.ok(problems.some((p) => p.includes('missing items: 2,4')))
 })
 

@@ -26,7 +26,7 @@ node tools/ebt-judge/score.mjs --labels <private dir>/labels --compare <private 
 
 `--kit` is a directory holding `rubric/ebt_rubric.md` and the samples; it defaults to this folder
 (`samples/example.json` is synthetic and only shows the format). Label files land in `<kit>/<out>`,
-with each model's raw reply in `<out>/raw/`. Existing label files are skipped, so a re-run only
+holding only the validated labels (raw replies are printed, never saved). Existing label files are skipped, so a re-run only
 fills gaps.
 
 **Bars** (ADR 0131): Fleiss κ ≥ 0.6 on codes and ≥ 0.7 on families; each model's run-to-run κ
