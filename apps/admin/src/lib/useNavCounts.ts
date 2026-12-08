@@ -142,7 +142,6 @@ const NAV_COUNT_TABLES = [
   'gate_findings',
   'gate_runs',
   'content_quality_issues',
-  'experiments',
   'intelligence_reports',
   'intelligence_generation_jobs',
   'releases',
