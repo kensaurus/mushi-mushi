@@ -109,6 +109,11 @@ describe('buildFixPrompt (REPORT B15: editor-neutral, works without MCP)', () =>
     expect(prompt).toContain('## Why it broke\nSafari blocks')
   })
 
+  it('states the evidence in words, never the diagnosis confidence as a number (ADR 0133)', () => {
+    expect(prompt).not.toMatch(/Diagnosis confidence|\b72%/)
+    expect(prompt).toMatch(/Evidence: (Guess|One sign|Two kinds of evidence agree)/)
+  })
+
   it('ends with acceptance criteria and the PR step referencing the report', () => {
     expect(prompt).toContain('## Done when')
     expect(prompt).toContain(`"Mushi report: ${ID}"`)

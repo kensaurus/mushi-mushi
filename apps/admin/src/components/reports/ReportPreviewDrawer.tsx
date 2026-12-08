@@ -12,11 +12,11 @@ import { SentryContextPanel } from '../report-detail/SentryContextPanel'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import {
   ActionPill,
-  ConfidenceMeter,
   ContainedBlock,
   MetaChip,
 } from '../report-detail/ReportSurface'
 import { ReportCodeText } from './ReportCodeText'
+import { evidenceSentence, reportEvidence, type AssessableReport } from '../../lib/assessment'
 import type { ReportBreadcrumb, ReportSentryContext, ReportSentryLink } from '../report-detail/types'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from './reportRunStatus'
@@ -60,6 +60,8 @@ interface ReportPreview {
     sentry?: ReportSentryContext
     [k: string]: unknown
   } | null
+  /** The breakdown and its stored evidence (ADR 0131, 0133). */
+  experience?: unknown
 }
 
 interface Props {
@@ -178,8 +180,11 @@ export function ReportPreviewDrawer({ previewId, onClose, onSeen }: Props) {
                 )}
               </div>
               <div className="mt-2 flex items-center justify-between gap-2 rounded-sm border border-edge-subtle/60 bg-surface-overlay/25 px-2 py-1.5">
-                <span className="text-3xs font-semibold text-fg-secondary">Confidence</span>
-                <ConfidenceMeter confidence={report.confidence} />
+                {/* ADR 0133: the evidence in words; a model's own confidence is never shown. */}
+                <span className="text-3xs font-semibold text-fg-secondary">Evidence</span>
+                <span className="text-2xs text-fg" data-testid="preview-evidence">
+                  {evidenceSentence(reportEvidence(report as ReportPreview & AssessableReport))}
+                </span>
               </div>
             </div>
 

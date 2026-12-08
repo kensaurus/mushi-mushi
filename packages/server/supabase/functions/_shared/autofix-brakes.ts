@@ -491,8 +491,8 @@ export function decideAutomaticFixGate(input: {
     return { allowed: false, brake: 'needs_you', reason: `Needs you: the coding agent opened no pull request, twice in a row, with the same answer. ${REPEATED_VERDICT_NOTE} Read its notes, then fix it yourself or close it.` }
   }
   if (!isLowConfidenceReport(input.report)) return { allowed: true }
-  const c = diagnosisConfidence(input.report)
-  const sure = c == null ? 'Mushi is not sure of the cause' : `Mushi is only ${Math.round(c * 100)}% sure of the cause`
+  // ADR 0133: the gate still reads the model's own number; the words never show it.
+  const sure = 'Mushi is not sure of the cause'
   const who = reportFromPerson(input.report) ? 'a person reported it, but' : 'no person reported it, and'
   if (input.attempts.some(isFailedFixTry)) {
     return {

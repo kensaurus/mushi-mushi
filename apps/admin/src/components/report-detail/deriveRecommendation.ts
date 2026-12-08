@@ -5,7 +5,7 @@ import { pickPrimaryFixAttempt } from '../../lib/mergeFix'
 import { isReportClassified } from '../../lib/reportDiagnosis'
 import { KNOWN_ISSUES_SEARCH_HREF } from '../../lib/settingsTabs'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
-import { machineGuessReason, reportPageFixOffer } from '../../lib/fixOffer'
+import { machineGuessReason } from '../../lib/fixOffer'
 import { actBlocker, verdictFromError } from '../../lib/pdcaAct'
 import { isAgentOutOfUsageError } from '../../lib/agentOutOfUsage'
 import type { DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
@@ -300,7 +300,7 @@ function recommendationFor(
     if (!offerFix) {
       return {
         title: rec.title,
-        description: `${machineGuessReason(reportPageFixOffer(report).confidence)} If it is not a real bug, close it with Not a code bug below.`,
+        description: `${machineGuessReason()} If it is not a real bug, close it with Not a code bug below.`,
         tone: rec.tone,
         actions: [{ label: 'Start a fix anyway', onClick: onDispatch, tone: 'ghost' }],
         repeatsTriageBar: true,

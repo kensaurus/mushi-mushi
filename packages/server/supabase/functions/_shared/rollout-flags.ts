@@ -246,4 +246,15 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-08',
     removeBy: '2027-01-07',
   },
+  {
+    name: 'ebt_sys1_shadow',
+    description: "After each diagnosis, a fast decision model (Jev, through OpenRouter) also says how the experience broke. Its answer is stored to compare with the diagnosis only: it never changes the breakdown, the priority or the report's status.",
+    // system-one-shadow.ts, after Stage 2 on waitUntil; needs ebt_v1 too. It sends report text to a
+    // new upstream (TypeSafe, with data_collection deny) and Mushi's key pays on operator apps,
+    // hence owner only.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-08',
+    removeBy: '2027-01-07',
+  },
 ]

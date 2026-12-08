@@ -158,6 +158,12 @@ export interface LayerHypothesisView {
 export interface ExperienceView {
   intent?: string | null
   layer_trace?: LayerHypothesisView[]
+  /** Who set the breakdown; `person` is never overwritten by a model or a rule. */
+  source?: string | null
+  /** The evidence stored at write-back (ADR 0133); the strip counts the signs again from the row. */
+  grade?: { level?: string; signs?: string[]; contradiction?: string } | null
+  /** A calibrated probability; null until calibration exists. A model's own number is never here. */
+  p?: number | null
 }
 
 export const LAYER_LABEL: Readonly<Record<string, string>> = {

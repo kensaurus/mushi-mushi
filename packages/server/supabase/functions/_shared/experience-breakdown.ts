@@ -119,7 +119,49 @@ export interface LayerHypothesis {
   confidence: number
 }
 
-/** The shape stored in `reports.experience` (jsonb). */
+// ---- Honest confidence envelope (ADR 0133, docs/experience/confidence.md) --------------------
+// How likely, how much evidence and what to do are kept apart. The logic lives in assessment.ts;
+// the stored shape and its normalising live here, beside the rest of `reports.experience`.
+
+/** Kinds of sign (Peirce): a person's words, a picture, a trace that shows a failure. */
+export const SIGN_KINDS = ['symbol', 'icon', 'index'] as const
+export type SignKind = (typeof SIGN_KINDS)[number]
+/** E0 guess · E1 one sign · E2 two kinds agree · E3 reproduced · E4 confirmed live. */
+export const EVIDENCE_LEVELS = ['E0', 'E1', 'E2', 'E3', 'E4'] as const
+export type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number]
+/** known: a person said so. likely: Signals. predicted: a check or a contract says it will happen. */
+const ASSESSMENT_STATUSES = ['known', 'likely', 'predicted'] as const
+export type AssessmentStatus = (typeof ASSESSMENT_STATUSES)[number]
+/** Where `p_raw` came from. */
+const P_METHODS = ['self_report', 'sys1', 'vote', 'rule'] as const
+export type PMethod = (typeof P_METHODS)[number]
+const RELABEL_BY = ['person', 'stage2', 'sys1'] as const
+type RelabelBy = (typeof RELABEL_BY)[number]
+
+/** The evidence a judgement rests on. */
+export interface Grade {
+  level: EvidenceLevel
+  signs: SignKind[]
+  /** Two kinds of sign disagreed (the screen said saved, the log says failed): the level is one lower. */
+  contradiction?: string
+}
+
+/** One change of the breakdown: who, from what, to what, why. Person relabels are calibration labels. */
+export interface Relabel {
+  from: EbCode | null
+  to: EbCode
+  by: RelabelBy
+  reason: string | null
+  at: string
+  /** The model's own number for the label a person replaced: what calibration scores. */
+  from_p_raw?: number
+}
+
+/** At most this many relabels are kept, the newest. */
+const RELABELS_MAX = 20
+export const RELABEL_REASON_MAX = 200
+
+/** The shape stored in `reports.experience` (jsonb). The envelope fields are optional: older rows have none. */
 export interface Experience {
   version: typeof EXPERIENCE_VERSION
   source: EbSource
@@ -128,9 +170,20 @@ export interface Experience {
   reversibility: 0 | 1 | 2 | null
   harmed: Harm[]
   relation: Relation | null
+  /** The breakdown's confidence after the caps below. A model's own number: never shown (ADR 0133). */
   confidence: number
   evidence: string[]
   layer_trace: LayerHypothesis[]
+  /** The number a model or rule gave, before any cap. Kept to calibrate, never shown. */
+  p_raw?: number | null
+  p_method?: PMethod | null
+  /** A calibrated probability. Null until calibration exists (always null in this release). */
+  p?: null
+  grade?: Grade
+  status?: AssessmentStatus | null
+  /** True below E3: nothing has reproduced it yet. */
+  provisional?: boolean
+  relabels?: Relabel[]
 }
 
 const isCode = (v: unknown): v is EbCode => typeof v === 'string' && (EB_CODES as readonly string[]).includes(v)
@@ -150,6 +203,57 @@ const clip = (v: unknown, max: number): string | null => {
 }
 const strings = (v: unknown, maxItems: number, maxLen: number): string[] =>
   Array.isArray(v) ? v.map((x) => clip(x, maxLen)).filter((x): x is string => !!x).slice(0, maxItems) : []
+
+const plainObj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+
+/** A stored grade, or null when it has no known level. */
+function normalizeGrade(v: unknown): Grade | null {
+  const o = plainObj(v)
+  const level = pick(o.level, EVIDENCE_LEVELS)
+  if (!level) return null
+  const signs = SIGN_KINDS.filter((k) => Array.isArray(o.signs) && o.signs.includes(k))
+  const contradiction = clip(o.contradiction, 200)
+  return contradiction ? { level, signs, contradiction } : { level, signs }
+}
+
+/** Below E3 a judgement is provisional: nothing has reproduced it yet. */
+export const isProvisional = (level: EvidenceLevel): boolean => EVIDENCE_LEVELS.indexOf(level) < 3
+
+/** Stored relabels: unknown entries dropped, the newest RELABELS_MAX kept. */
+export function normalizeRelabels(v: unknown): Relabel[] {
+  return (Array.isArray(v) ? v : [])
+    .map((x): Relabel | null => {
+      const o = plainObj(x)
+      const to = isCode(o.to) ? o.to : null
+      const by = pick(o.by, RELABEL_BY)
+      const at = typeof o.at === 'string' && !Number.isNaN(Date.parse(o.at)) ? o.at : null
+      if (!to || !by || !at) return null
+      const out: Relabel = { from: isCode(o.from) ? o.from : null, to, by, reason: clip(o.reason, RELABEL_REASON_MAX), at }
+      if (typeof o.from_p_raw === 'number' && Number.isFinite(o.from_p_raw)) out.from_p_raw = clamp01(o.from_p_raw)
+      return out
+    })
+    .filter((x): x is Relabel => x !== null)
+    .slice(-RELABELS_MAX)
+}
+
+/**
+ * The envelope fields present on a raw breakdown, normalised. A key absent from `raw` stays
+ * absent, so a row written before ADR 0133 reads back exactly as it was. `p` is always null:
+ * nothing is calibrated yet, whatever a writer sends.
+ */
+function normalizeEnvelope(r: Record<string, unknown>): Partial<Experience> {
+  const out: Partial<Experience> = {}
+  if ('p_raw' in r) out.p_raw = typeof r.p_raw === 'number' && Number.isFinite(r.p_raw) ? clamp01(r.p_raw) : null
+  if ('p_method' in r) out.p_method = pick(r.p_method, P_METHODS)
+  if ('p' in r || 'p_raw' in r) out.p = null
+  const grade = normalizeGrade(r.grade)
+  if (grade) out.grade = grade
+  if ('status' in r) out.status = pick(r.status, ASSESSMENT_STATUSES)
+  if (grade) out.provisional = isProvisional(grade.level)
+  else if (typeof r.provisional === 'boolean') out.provisional = r.provisional
+  if ('relabels' in r) out.relabels = normalizeRelabels(r.relabels)
+  return out
+}
 
 /** Hypotheses with no prediction or no test are guesses: their confidence is held at 0.3. */
 export const UNTESTED_HYPOTHESIS_CAP = 0.3
@@ -209,6 +313,7 @@ export function normalizeExperience(raw: unknown, source: EbSource): {
       confidence: evidence.length || trace.some((h) => h.evidence.length) ? confidence : Math.min(confidence, NO_EVIDENCE_CAP),
       evidence,
       layer_trace: trace,
+      ...normalizeEnvelope(r),
     },
   }
 }
