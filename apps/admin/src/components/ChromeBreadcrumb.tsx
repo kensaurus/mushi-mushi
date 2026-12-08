@@ -48,7 +48,7 @@ const FIXES_PAGE = /^\/fixes(?:\/|\?|$)/
  * It read "Find & sort bugs › Bug report", a section name with no link, even from the Fixes queue.
  * @internal Exported for tests.
  */
-export function bugPageParent(search: string, cameFrom: string | null): { label: string; to: string } {
+function bugPageParent(search: string, cameFrom: string | null): { label: string; to: string } {
   if (new URLSearchParams(search).get('from') === 'fixes') return { label: 'Fixes', to: '/fixes' }
   if (cameFrom && FIXES_PAGE.test(cameFrom)) return { label: 'Fixes', to: cameFrom }
   return { label: 'Bugs', to: '/reports' }

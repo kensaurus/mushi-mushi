@@ -11,7 +11,7 @@ export const EB_CODES = [
 ] as const
 export type EbCode = (typeof EB_CODES)[number]
 
-export const EB_FAMILIES = ['T', 'R', 'F', 'W', 'B', 'O', 'N'] as const
+const EB_FAMILIES = ['T', 'R', 'F', 'W', 'B', 'O', 'N'] as const
 export type EbFamily = (typeof EB_FAMILIES)[number]
 
 export const EB_FAMILY: Readonly<Record<EbCode, EbFamily>> = {

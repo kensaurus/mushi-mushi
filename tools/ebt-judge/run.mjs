@@ -28,7 +28,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 
-export const CODES = new Set(['ack', 'wait', 'con', 'reg', 'dup', 'exp', 'mis', 'dead', 'void', 'lang', 'hab', 'body', 'other', 'none'])
+const CODES = new Set(['ack', 'wait', 'con', 'reg', 'dup', 'exp', 'mis', 'dead', 'void', 'lang', 'hab', 'body', 'other', 'none'])
 const API = 'https://openrouter.ai/api/v1/chat/completions'
 
 /** Deterministic shuffle (mulberry32 seeded from a string). */
@@ -48,7 +48,7 @@ export function shuffled(items, seed) {
   return out
 }
 
-export function buildPrompt(rubric, items) {
+function buildPrompt(rubric, items) {
   return [
     'You are an independent rater in a classification study.',
     'Read the rubric, classify every item, and reply with the JSON object only.',

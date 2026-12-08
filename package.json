@@ -295,6 +295,7 @@
           "scripts/marketing/*.mjs!",
           "scripts/redteam/*.mjs!",
           "scripts/docs-walkthroughs/overlay.js!",
+        "tools/ebt-judge/*.mjs!",
           "scripts/cloudfront-*.js!",
           "scripts/vendor/*.js!",
           ".github/actions/*/*.mjs!"

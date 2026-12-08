@@ -1363,7 +1363,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/accounts-register.ts"
     },
@@ -1374,7 +1374,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/accounts-register.ts"
     },
@@ -1385,7 +1385,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/accounts-register.ts"
     },
@@ -1396,7 +1396,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/accounts-register.ts"
     },
@@ -1407,7 +1407,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/accounts-register.ts"
     },
@@ -1528,7 +1528,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/accounts-register.ts"
     },

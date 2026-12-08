@@ -66,7 +66,7 @@ export function stationsFromStages(stages: Pick<PipelineStage, 'id' | 'count' | 
  * REGRESSION: yen-yen Home 2026-12-08 read "43 in progress, 28 stuck" above stations summing to
  * 51: the line counted 18 failed runs and left out 3 merged fixes whose stuck it still counted.
  */
-export function stationInProgress(s: Pick<ReleaseStation, 'id' | 'count' | 'stuck' | 'failed'>, hasDeployStation = true): number {
+function stationInProgress(s: Pick<ReleaseStation, 'id' | 'count' | 'stuck' | 'failed'>, hasDeployStation = true): number {
   if (s.id === 'waiting') return s.stuck
   if (s.id === 'deployed' || (s.id === 'merged' && !hasDeployStation)) return 0
   return Math.max(0, s.count - (s.failed ?? 0))

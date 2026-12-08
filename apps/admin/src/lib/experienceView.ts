@@ -14,7 +14,7 @@ import { EB_CODES, EB_FAMILY, EB_FAMILY_LABEL, ebLabel, isEbCode, type EbCode, t
 
 /** The families a person can filter on, in the taxonomy's order. "No impact" is not a breakdown. */
 export const BREAKDOWN_FAMILIES = ['T', 'R', 'F', 'W', 'B', 'O'] as const satisfies readonly EbFamily[]
-export type BreakdownFamily = (typeof BREAKDOWN_FAMILIES)[number]
+type BreakdownFamily = (typeof BREAKDOWN_FAMILIES)[number]
 
 /** One line per family: what its codes have in common, for a chip's hover text. */
 export function familyHint(family: EbFamily): string {
@@ -38,7 +38,7 @@ export function breakdownFilterLabel(value: string): string | null {
 // ---- Home: "Where flow breaks" -------------------------------------------------------------
 
 /** Who wrote it, as stored; `unknown` = the column is empty (older rows): only Everyone counts it. */
-export type HeatReporterKind = 'end_user' | 'operator' | 'agent' | 'machine' | 'unknown'
+type HeatReporterKind = 'end_user' | 'operator' | 'agent' | 'machine' | 'unknown'
 
 /** One group from GET /v1/admin/projects/:id/experience/heat. */
 export interface ExperienceHeatRow {
@@ -62,7 +62,7 @@ export interface ExperienceHeatData {
 /** `users`: what the app's own users reported. `everyone`: the team, agents and machines too. */
 export type HeatScope = 'users' | 'everyone'
 
-export interface FlowBreaksCell {
+interface FlowBreaksCell {
   n: number
   /** The worst code in the cell: its label is the cell's hover text. */
   top: EbCode
@@ -70,7 +70,7 @@ export interface FlowBreaksCell {
   href: string
 }
 
-export interface FlowBreaksRow {
+interface FlowBreaksRow {
   area: string
   total: number
   cells: Partial<Record<BreakdownFamily, FlowBreaksCell>>

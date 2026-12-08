@@ -18,7 +18,7 @@ export interface OpenStopGroup {
 }
 
 /** What paused the fixes, in plain words (safety_stops.cause, migration 20261202230000). */
-export const STOP_CAUSE_LABEL: Readonly<Record<string, string>> = {
+const STOP_CAUSE_LABEL: Readonly<Record<string, string>> = {
   regressions: 'Merged fixes broke things',
   spend_spike: 'AI spend jumped far above usual',
   spend_ceiling: 'AI spend reached its ceiling',

@@ -16,11 +16,11 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-export const FAMILY = {
+const FAMILY = {
   ack: 'T', wait: 'T', con: 'T', reg: 'R', dup: 'R', exp: 'R', mis: 'R',
   dead: 'F', void: 'F', lang: 'W', hab: 'B', body: 'B', other: 'O', none: 'N',
 }
-export const toFamily = (map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, FAMILY[v]]))
+const toFamily = (map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, FAMILY[v]]))
 
 /** Cohen's κ for two {item: label} maps, over the items both labelled. */
 export function cohen(a, b) {
