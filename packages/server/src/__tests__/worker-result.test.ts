@@ -1,32 +1,11 @@
 /**
- * FILE: experiment-lifecycle-and-worker-result.test.ts
- * PURPOSE: Experiment launch / stop / delete refuse impossible transitions
- *          (the routes used to answer ok:true for anything), and proxied
- *          worker replies reach the console as one readable sentence, never
- *          a JSON blob or an unhandled parse error.
+ * FILE: worker-result.test.ts
+ * PURPOSE: Proxied worker replies reach the console as one readable sentence,
+ *          never a JSON blob or an unhandled parse error.
  */
 
 import { describe, expect, it } from 'vitest'
-import { experimentTransitionError } from '../../supabase/functions/_shared/experiment-lifecycle.ts'
 import { readWorkerResult } from '../../supabase/functions/_shared/worker-result.ts'
-
-describe('experimentTransitionError', () => {
-  it('launches only a draft with a control and a treatment', () => {
-    expect(experimentTransitionError('launch', 'draft', 2)).toBeNull()
-    expect(experimentTransitionError('launch', 'draft', 1)).toMatch(/at least 2 variants/)
-    expect(experimentTransitionError('launch', 'running', 3)).toMatch(/already running/)
-  })
-
-  it('stops only a running experiment', () => {
-    expect(experimentTransitionError('stop', 'running', 2)).toBeNull()
-    expect(experimentTransitionError('stop', 'draft', 2)).toMatch(/only a running/)
-  })
-
-  it('deletes only drafts', () => {
-    expect(experimentTransitionError('delete', 'draft', 0)).toBeNull()
-    expect(experimentTransitionError('delete', 'stopped', 2)).toMatch(/Only drafts/)
-  })
-})
 
 describe('readWorkerResult', () => {
   const reply = (body: string, status = 200) => new Response(body, { status })

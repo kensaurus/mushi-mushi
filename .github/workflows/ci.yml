@@ -247,6 +247,16 @@ jobs:
         # failed exactly this way and gave nothing to read.
         run: pnpm check:workflow-expressions
 
+      - name: Check workflow cost rules
+        # docs/ci-cost.md. The repository is public, so standard GitHub-hosted
+        # runners bill nothing; the check still fails on timeouts, artifact
+        # retention, concurrency and schedules, and on any larger runner or
+        # runner group, which bills even here. "public": true is verified
+        # against GitHub on every run and fails closed.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm check:workflow-cost
+
       - name: Check the script-tag loader URL agrees everywhere
         # tsup's IIFE entry, packages/web jsdelivr/unpkg, the loader.ts
         # example and the console's LOADER_CDN_URL must name the same file and

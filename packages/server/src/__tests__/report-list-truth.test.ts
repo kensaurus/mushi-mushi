@@ -43,6 +43,21 @@ function routeBody(src: string, signature: string, length = 6000): string {
   return src.slice(start, start + length)
 }
 
+/**
+ * A top-level function's whole body: from its signature to its closing brace at the same indentation
+ * (the source is prettier-formatted). Unlike routeBody's fixed window, it never reads into the next
+ * function, and never stops short when the function grows (MB-120).
+ */
+function functionBody(src: string, signature: string): string {
+  const start = src.indexOf(signature)
+  expect(start, `${signature} not found`).toBeGreaterThan(0)
+  const lineStart = src.lastIndexOf('\n', start) + 1
+  const indent = /^\s*/.exec(src.slice(lineStart, start))![0]
+  const close = src.indexOf('\n' + indent + '}', start)
+  expect(close, `${signature}: no closing brace at its indentation`).toBeGreaterThan(start)
+  return src.slice(start, close + indent.length + 2)
+}
+
 describe('platform filter (#16)', () => {
   it('maps each console option to the values the SDKs really send', () => {
     expect(platformOrClause('ios')).toContain('environment->>platform.ilike."iphone%"')
@@ -192,7 +207,7 @@ describe('one report window (#231, #77)', () => {
   })
 
   it('?apps=all counts every project the caller can open', () => {
-    const helper = routeBody(REPORTS, 'async function unpinnedReportStats', 5000)
+    const helper = functionBody(REPORTS, 'async function unpinnedReportStats')
     expect(helper).toContain(".in('project_id', projectIds)")
     expect(helper).toContain('apps=all')
     expect(helper).toContain("projectName: 'All apps'")

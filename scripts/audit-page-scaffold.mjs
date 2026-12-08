@@ -36,7 +36,6 @@ const CLUSTER = new Set([
   'DashboardPage.tsx',
   'ConnectPage.tsx',
   'FeedbackPage.tsx',
-  'FeatureBoardPage.tsx',
 ])
 
 /** Auth / public / tester / util pages that intentionally skip the scaffold. */

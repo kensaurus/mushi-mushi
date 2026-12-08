@@ -372,44 +372,6 @@ const PAGE_COPY: Record<string, PageCopy> = {
       howToUse: 'Overview shows bucket health. Configure saves provider + Vault refs. Usage lists screenshot counts. Health check runs a write probe with step-by-step debug output.',
     },
   },
-  '/marketplace': {
-    title: 'Plugins',
-    description:
-      'Banner + MARKETPLACE SNAPSHOT first — Summary for posture, Browse to install, Deliveries to debug webhooks.',
-    sections: { snapshot: 'Summary' },
-    statLabels: {
-      catalog: 'Catalog',
-      installed: 'Installed',
-      deliveries7d: 'Deliveries · 7d',
-      successRate: 'Success rate',
-      failing: 'Failing',
-      neverDelivered: 'Never delivered',
-    },
-    actionLabels: {
-      browse: 'Browse catalog',
-      installed: 'Open Installed',
-      deliveries: 'View deliveries',
-      resume: 'Resume plugins',
-      refresh: 'Refresh',
-      plans: 'View plans',
-    },
-    tabLabels: {
-      overview: 'Summary',
-      browse: 'Browse',
-      installed: 'Installed',
-      deliveries: 'Deliveries',
-    },
-    help: {
-      title: 'About plugins',
-      whatIsIt: 'Webhook plugins subscribe to Mushi Mushi lifecycle events. Every POST is signed so your receiver can verify authenticity before acting.',
-      useCases: [
-        'Page on-call via PagerDuty when a critical bug is reported',
-        'Mirror classified reports to Linear or Jira automatically',
-        'Fan out events to Zapier or Make for no-code workflows',
-      ],
-      howToUse: 'Browse the catalog, deploy a receiver, click Install, paste your HTTPS URL, and copy the signing secret when shown.',
-    },
-  },
   '/mcp': {
     title: 'Editor agents',
     description:
@@ -668,44 +630,6 @@ const PAGE_COPY: Record<string, PageCopy> = {
       howToUse: 'Run a scan from the Run a scan tab, then review the changes. Dismiss the ones that are fine; Mushi Mushi checks those routes less often.',
     },
   },
-  '/experiments': {
-    title: 'Experiments',
-    description:
-      'Banner + EXPERIMENTS SNAPSHOT first — Summary for posture, Experiments to launch/monitor, New to create variants.',
-    sections: { snapshot: 'Summary' },
-    statLabels: {
-      total: 'Total',
-      running: 'Running',
-      readyToLaunch: 'Ready to launch',
-      winners: 'Winners',
-      assignments: 'Assignments',
-      conversion: 'Conversion',
-    },
-    actionLabels: {
-      setup: 'Go to Setup',
-      monitor: 'Monitor runs',
-      drafts: 'Review drafts',
-      create: 'Create experiment',
-      winners: 'Review winners',
-      finish: 'Finish setup',
-      refresh: 'Refresh',
-    },
-    tabLabels: {
-      overview: 'Summary',
-      experiments: 'Experiments',
-      new: 'New',
-    },
-    help: {
-      title: 'About experiments',
-      whatIsIt: 'Compare two or more versions of a screen and see which one more users finish. Mushi Mushi splits your users through the SDK and tells you when one version is clearly ahead.',
-      useCases: [
-        'Test button copy, colour, or layout variants',
-        'Measure impact of a new feature on conversion rate',
-        'Send more users to the winning version while the test runs, when you have few users',
-      ],
-      howToUse: 'Create an experiment, add versions, start it. The SDK assigns users via mushi.experiment(). Check the result at any time: looking early does not fake a winner.',
-    },
-  },
   '/anomalies': {
     title: 'Unusual spikes',
     description:
@@ -944,16 +868,6 @@ const PAGE_COPY: Record<string, PageCopy> = {
       whatIsIt: 'A review queue for generated copy, thumbnails, and lesson content awaiting approval.',
       useCases: ['Approve safe content before publish', 'Reject off-brand or incorrect generated text'],
       howToUse: 'Filter by status, open a row, approve or reject with a note.',
-    },
-  },
-  '/feature-board': {
-    title: 'Feature requests',
-    description: 'Community feature requests ranked by votes and impact.',
-    help: {
-      title: 'About feature requests',
-      whatIsIt: 'End-user feature ideas linked to your project, with vote counts and status.',
-      useCases: ['See what users ask for most', 'Promote a request into your roadmap'],
-      howToUse: 'Sort by votes or recency; link items to reports or inventory stories when you start work.',
     },
   },
   '/fullstack-audit': {

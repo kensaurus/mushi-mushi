@@ -144,4 +144,17 @@ describe('deleting one report', () => {
     expect(ids('reports')).toEqual([R, R2])
     expect(db.table('audit_logs')).toHaveLength(0)
   })
+
+  // MB-104: a hold that cannot be read still keeps everything, but is not called a hold.
+  it('a hold that cannot be read keeps the report, and says the check failed', async () => {
+    Object.assign(db.options, { failRead: (t: string) => (t === 'project_retention_policies' ? 'db down' : null) })
+    const res = await del()
+    expect(res.status).toBe(503)
+    expect(res.text).toContain('LEGAL_HOLD_UNREADABLE')
+    expect(res.text).toContain("couldn't check for a legal hold")
+    expect(res.text).not.toContain('is on legal hold')
+    expect(removed).toEqual([])
+    expect(ids('reports')).toEqual([R, R2])
+    expect(db.table('audit_logs')).toHaveLength(0)
+  })
 })

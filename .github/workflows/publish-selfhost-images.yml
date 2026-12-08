@@ -145,7 +145,7 @@ jobs:
   publish:
     name: Build & push edge + admin + migrate images
     needs: [changes, smoke]
-    runs-on: ${{ (github.actor != 'dependabot[bot]' && vars.LINUX_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read

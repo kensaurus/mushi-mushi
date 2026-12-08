@@ -15,7 +15,6 @@ import type { RewardsStats } from '../components/rewards/types'
 import type { BillingStats } from '../components/billing/types'
 import type { CodeHealthStats } from '../components/code-health/CodeHealthStatsTypes'
 import type { ContentQualityStats } from '../components/content-quality/ContentQualityStatsTypes'
-import type { ExperimentsStats } from '../components/experiments/ExperimentsStatsTypes'
 import type { IntelligenceStats } from '../components/intelligence/IntelligenceStatsTypes'
 import type { ReleasesStats } from '../components/releases/ReleasesStatsTypes'
 import type { FullstackAuditStats } from '../components/fullstack-audit/FullstackAuditStatsTypes'
@@ -32,9 +31,7 @@ import type { ResearchStats } from '../components/research/ResearchStatsTypes'
 import type {
   ComplianceNavSlice,
   CostsNavSlice,
-  FeatureBoardNavSlice,
   IntegrationsNavSlice,
-  MarketplaceNavSlice,
   McpNavSlice,
   QueryNavSlice,
   SettingsNavSlice,
@@ -63,7 +60,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     qaCoverageStatsRes,
     codeHealthStatsRes,
     contentQualityStatsRes,
-    experimentsStatsRes,
     intelligenceStatsRes,
     releasesStatsRes,
     fullstackStatsRes,
@@ -78,7 +74,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     fixesStatsRes,
     repoStatsRes,
     mcpStatsRes,
-    marketplaceStatsRes,
     settingsStatsRes,
     costsStatsRes,
     ssoStatsRes,
@@ -86,7 +81,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     storageStatsRes,
     queryStatsRes,
     integrationsStatsRes,
-    featureBoardStatsRes,
     skillsStatsRes,
     workersStatsRes,
   ] = await Promise.all([
@@ -103,7 +97,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
       : Promise.resolve({ ok: false as const, error: { code: 'SKIP', message: '' } }),
     apiFetch<CodeHealthStats>('/v1/admin/code-health/stats'),
     apiFetch<ContentQualityStats>('/v1/admin/content-quality/stats'),
-    apiFetch<ExperimentsStats>('/v1/admin/experiments/stats'),
     apiFetch<IntelligenceStats>('/v1/admin/intelligence/stats'),
     apiFetch<ReleasesStats>('/v1/admin/releases/stats'),
     apiFetch<FullstackAuditStats>('/v1/admin/fullstack-audit/stats'),
@@ -118,7 +111,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     apiFetch<FixesStats>('/v1/admin/fixes/stats'),
     apiFetch<RepoStats>('/v1/admin/repo/stats'),
     apiFetch<McpNavSlice>('/v1/admin/mcp/stats'),
-    apiFetch<MarketplaceNavSlice>('/v1/admin/marketplace/stats'),
     apiFetch<SettingsNavSlice>('/v1/admin/settings/stats'),
     projectId
       ? apiFetch<CostsNavSlice>(`/v1/admin/costs/stats?project_id=${encodeURIComponent(projectId)}`)
@@ -128,7 +120,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     apiFetch<StorageNavSlice>('/v1/admin/storage/stats'),
     apiFetch<QueryNavSlice>('/v1/admin/query/stats'),
     apiFetch<IntegrationsNavSlice>('/v1/admin/integrations/stats'),
-    apiFetch<FeatureBoardNavSlice>('/v1/admin/feature-board/stats'),
     apiFetch<SkillsNavSlice>('/v1/admin/skills/stats'),
     apiFetch<WorkersNavSlice>('/v1/admin/work/stats'),
   ])
@@ -144,7 +135,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
   const qaCoverageStats = qaCoverageStatsRes.ok ? qaCoverageStatsRes.data : null
   const codeHealthStats = codeHealthStatsRes.ok ? codeHealthStatsRes.data : null
   const contentQualityStats = contentQualityStatsRes.ok ? contentQualityStatsRes.data : null
-  const experimentsStats = experimentsStatsRes.ok ? experimentsStatsRes.data : null
   const intelligenceStats = intelligenceStatsRes.ok ? intelligenceStatsRes.data : null
   const releasesStats = releasesStatsRes.ok ? releasesStatsRes.data : null
   const fullstackStats = fullstackStatsRes.ok ? fullstackStatsRes.data : null
@@ -159,7 +149,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
   const fixesStats = fixesStatsRes.ok ? fixesStatsRes.data : null
   const repoStats = repoStatsRes.ok ? repoStatsRes.data : null
   const mcpStats = mcpStatsRes.ok ? mcpStatsRes.data : null
-  const marketplaceStats = marketplaceStatsRes.ok ? marketplaceStatsRes.data : null
   const settingsStats = settingsStatsRes.ok ? settingsStatsRes.data : null
   const costsStats = costsStatsRes.ok ? costsStatsRes.data : null
   const ssoStats = ssoStatsRes.ok ? ssoStatsRes.data : null
@@ -167,7 +156,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
   const storageStats = storageStatsRes.ok ? storageStatsRes.data : null
   const queryStats = queryStatsRes.ok ? queryStatsRes.data : null
   const integrationsStats = integrationsStatsRes.ok ? integrationsStatsRes.data : null
-  const featureBoardStats = featureBoardStatsRes.ok ? featureBoardStatsRes.data : null
   const skillsStats = skillsStatsRes.ok ? skillsStatsRes.data : null
   const workersStats = workersStatsRes.ok ? workersStatsRes.data : null
 
@@ -199,15 +187,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
           pendingRuns: qaCoverageStats.pendingRuns,
           lastRunAt: qaCoverageStats.lastRunAt,
           topPriority: qaCoverageStats.topPriority,
-        }
-      : null,
-    experiments: experimentsStats
-      ? {
-          totalExperiments: experimentsStats.totalExperiments,
-          runningCount: experimentsStats.runningCount,
-          draftsReadyToLaunch: experimentsStats.draftsReadyToLaunch,
-          winnersFound: experimentsStats.winnersFound,
-          topPriority: experimentsStats.topPriority,
         }
       : null,
     lessons: lessonsStats
@@ -385,7 +364,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
         }
       : null,
     mcp: mcpStats,
-    marketplace: marketplaceStats,
     settings: settingsStats,
     costs: costsStats,
     sso: ssoStats,
@@ -393,7 +371,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     storage: storageStats,
     query: queryStats,
     integrations: integrationsStats,
-    featureBoard: featureBoardStats,
     skills: skillsStats,
     workers: workersStats,
   })

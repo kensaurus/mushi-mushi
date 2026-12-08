@@ -33,7 +33,6 @@ import { registerMcpOauthRoutes } from './routes/mcp-oauth.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
-import { registerExperimentsRoutes } from './routes/experiments.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
@@ -801,7 +800,6 @@ forwardToApiMore([
 // Connected apps (mcp-connections.ts): served by api-ext (api size budget, 2026-12-04).
 forwardToApiExt(['/v1/admin/mcp/connections', '/v1/admin/mcp/connections/:clientId']);
 registerDriftRoutes(app);
-registerExperimentsRoutes(app);
 registerAnomaliesRoutes(app);
 // Automatic safety stops and kill switches (ADR 0092): safety.ts is served by
 // api-loop (api size budget, 2026-12-02). The stops themselves are read in

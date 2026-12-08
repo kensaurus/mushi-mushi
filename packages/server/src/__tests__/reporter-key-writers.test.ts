@@ -39,7 +39,6 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['api/routes/sessions.ts reporter_token_hash', 'keyed'], // reporterKeyOrNull(...)
   ['api/routes/public.ts reporter_token_hash', 'keyed'], // sentryReporterKey + auth.tokenHash
   ['api/routes/community.ts reporter_token_hash', 'keyed'], // mushi_link_reporter_token derives it
-  ['api/routes/experiments.ts reporter_token', 'keyed'], // reporterKey(parsed.data.reporter_token)
   // rewards.ts is deliberately absent: it keys the value once
   // (reporterKeyOrNull) and hands it to resolveEndUser / awardPointsForEndUser,
   // which are the writers. Its only textual match is a zod field.

@@ -228,8 +228,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/experiments",
     markdown: "admin/experiments.md",
     keywords: ["admin", "experiments"],
-    headings: ["Tabs", "Experiments", "New", "Experiment detail drawer", "Analysis results", "Bandit mode (Thompson Sampling)", "API", "Related pages"],
-    excerpt: "The Experiments page in the Mushi Mushi console defines and runs A/B tests on your app and analyses them with CUPED variance reduction and sequential testing.",
+    headings: ["What was removed", "Related pages"],
+    excerpt: "Experiments (A/B tests) was a Mushi Mushi console page. It is retired, and its API is removed.",
   },
   {
     title: "Code map",
@@ -2298,7 +2298,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/self-hosting/operate",
     markdown: "self-hosting/operate.md",
     keywords: ["self-hosting", "self", "hosting", "operate", "upgrade"],
-    headings: ["Check health", "Upgrade", "Headless bootstrap (MUSHIINIT)", "Who counts as the operator", "Extra cron jobs", "Integrations", "Security notes", "Multi-region (Helm, not yet proven end to end)"],
+    headings: ["Check health", "Upgrade", "Upgrade notes", "Headless bootstrap (MUSHIINIT)", "Who counts as the operator", "Extra cron jobs", "Integrations", "Security notes"],
     excerpt: "Keep a self-hosted Mushi Mushi healthy. The doctor, upgrades, headless bootstrap, extra cron jobs, integrations, security notes and multi-region.",
   },
   {

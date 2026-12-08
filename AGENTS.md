@@ -115,7 +115,6 @@ Cron, billing, retention, and platform hygiene workers live alongside the 19 pip
 | `mistake-clusterer` / `mistake-summarizer` | Closed-loop mistake clustering + lesson summarization |
 | `release-builder` | Auto-drafts release notes / changelog credit |
 | `contract-graph-builder` / `drift-walker` | API contract graph + live-route drift crawl |
-| `experiment-analyzer` | A/B experiment analysis |
 | `prompt-auto-tune` | Classifier / prompt A-B tuning from judge feedback |
 | `library-modernizer` | Library modernization proposals |
 | `invitation-reminders` | Pending invite reminder cron |

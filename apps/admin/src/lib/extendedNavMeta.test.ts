@@ -19,7 +19,6 @@ import {
   startSectionAttention,
   planSectionAttention,
   actSectionAttention,
-  workspaceSlicesAttention,
   usersNavBadge,
   integrationsNavBadge,
   workersNavBadge,
@@ -419,15 +418,6 @@ describe('section rollups follow the cycle', () => {
     }
     expect(planSectionAttention(slices)?.count).toBe(3)
     expect(startSectionAttention(slices)).toBeNull()
-  })
-
-  it('counts plugins under Account', () => {
-    const slices = {
-      ...EMPTY_NAV_STAT_SLICES,
-      marketplace: { failingPlugins: 2, neverDeliveredPlugins: 0, installedActive: 3, deliveriesFailed: 0, topPriority: 'failing' },
-    }
-    expect(workspaceSlicesAttention(slices)).toMatchObject({ count: 2, tone: 'danger' })
-    expect(actSectionAttention(slices)).toBeNull()
   })
 })
 

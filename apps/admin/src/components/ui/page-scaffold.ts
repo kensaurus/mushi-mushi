@@ -103,5 +103,4 @@ export const PAGE_SCAFFOLD_START_HERE = [
   'DashboardPage',
   'ConnectPage',
   'FeedbackPage',
-  'FeatureBoardPage',
 ] as const

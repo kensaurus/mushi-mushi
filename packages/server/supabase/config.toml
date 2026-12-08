@@ -504,9 +504,6 @@ verify_jwt = false
 [functions.drift-walker]
 verify_jwt = false
 
-[functions.experiment-analyzer]
-verify_jwt = false
-
 [functions.mistake-clusterer]
 verify_jwt = false
 

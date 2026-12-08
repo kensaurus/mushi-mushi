@@ -5,10 +5,8 @@
  *          (2026-12-07: 0 experiment assignments, 0 installed plugins and
  *          0 feature votes ever). Their old URLs redirect here for one
  *          release, keeping the app (`project`) and every other param except
- *          the old page's own `tab`. Their code is deleted the release after.
- *
- * The page files stay listed as knip production entries (package.json) until
- * that deletion, so they are not counted as unused meanwhile.
+ *          the old page's own `tab`. Their console code was deleted one release
+ *          later (MB-013 step B); the plugin API and packages stay.
  */
 
 import { Navigate, useLocation } from 'react-router-dom'

@@ -25,9 +25,7 @@ import {
   costsNavBadge,
   dashboardNavBadge,
   driftNavBadge,
-  experimentsNavBadge,
   exploreNavBadge,
-  featureBoardNavBadge,
   fullstackAuditNavBadge,
   graphNavBadge,
   healthStatsNavBadge,
@@ -36,7 +34,6 @@ import {
   inventoryNavBadge,
   iterateNavBadge,
   lessonsNavBadge,
-  marketplaceNavBadge,
   mcpNavBadge,
   onboardingNavBadge,
   promptLabNavBadge,
@@ -84,7 +81,6 @@ const PATH_SLICES: Readonly<Record<string, readonly string[]>> = {
   '/content': ['contentQuality'],
   '/projects': ['projects'],
   '/organization/members': ['members'],
-  '/feature-board': ['featureBoard'],
   '/rewards': ['rewards'],
   '/billing': ['billing'],
   '/audit': ['audit'],
@@ -96,7 +92,6 @@ const PATH_SLICES: Readonly<Record<string, readonly string[]>> = {
   '/releases': ['releases'],
   '/intelligence': ['intelligence'],
   '/explore': ['explore'],
-  '/experiments': ['experiments'],
   '/anomalies': ['anomalies'],
   '/iterate': ['iterate'],
   '/research': ['research'],
@@ -109,7 +104,6 @@ const PATH_SLICES: Readonly<Record<string, readonly string[]>> = {
   '/skills': ['skills'],
   '/integrations/config': ['integrations'],
   '/mcp': ['mcp'],
-  '/marketplace': ['marketplace'],
   '/settings': ['settings'],
   '/cost': ['costs'],
   '/sso': ['sso'],
@@ -236,8 +230,6 @@ function resolveUncapped(
       })
       return sliceBadgeSpec(badge)
     }
-    case '/feature-board':
-      return sliceBadgeSpec(featureBoardNavBadge(slices.featureBoard))
     case '/rewards':
       return sliceBadgeSpec(rewardsNavBadge(slices.rewards))
     case '/billing':
@@ -260,8 +252,6 @@ function resolveUncapped(
       return sliceBadgeSpec(intelligenceNavBadge(slices.intelligence))
     case '/explore':
       return sliceBadgeSpec(exploreNavBadge(slices.explore))
-    case '/experiments':
-      return sliceBadgeSpec(experimentsNavBadge(slices.experiments))
     case '/anomalies':
       return sliceBadgeSpec(anomaliesNavBadge(slices.anomalies))
     case '/iterate':
@@ -355,8 +345,6 @@ function resolveUncapped(
     }
     case '/mcp':
       return sliceBadgeSpec(mcpNavBadge(slices.mcp))
-    case '/marketplace':
-      return sliceBadgeSpec(marketplaceNavBadge(slices.marketplace))
     case '/settings':
       return sliceBadgeSpec(settingsNavBadge(slices.settings))
     case '/cost': {

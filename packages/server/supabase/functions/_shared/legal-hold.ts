@@ -76,6 +76,15 @@ export function isLegalHoldError(error: { message?: string } | null | undefined)
   return /\bLEGAL_HOLD\b/.test(error?.message ?? '');
 }
 
+/**
+ * A delete whose hold check could not be read (MB-104). It still refuses, but saying "on legal hold"
+ * would not be true, so it says what happened instead.
+ */
+export const HOLD_UNREADABLE = {
+  code: 'LEGAL_HOLD_UNREADABLE',
+  message: "We couldn't check for a legal hold, so nothing was deleted. Try again.",
+} as const;
+
 /** What the app's backend, or the person, is told. Plain words, no legal terms. */
 export const LEGAL_HOLD_MESSAGE =
   "This app has to keep this person's data for now because of a legal matter, so nothing was erased. " +

@@ -44,7 +44,6 @@ export const KNOWN = new Map([
   ['apps/admin/src/components/inventory/ActionDetailDrawer.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/inventory/DiscoveryTab.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/journeys/JourneyFindings.tsx', { count: 1, wave: 'r14' }],
-  ['apps/admin/src/components/marketplace/DispatchTable.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/mcp/McpSetupPanel.tsx', { count: 2, wave: 'r14' }],
   ['apps/admin/src/components/ops/OpsKeyRow.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/portfolio/ActionsCard.tsx', { count: 1, wave: 'r14' }],

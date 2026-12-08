@@ -9,7 +9,7 @@
 import type { Context } from 'npm:hono@4';
 import { requireAudit } from '../_shared/audit-required.ts';
 import type { getServiceClient } from '../_shared/db.ts';
-import { legalHoldFor } from '../_shared/legal-hold.ts';
+import { HOLD_UNREADABLE, legalHoldFor } from '../_shared/legal-hold.ts';
 import { log } from '../_shared/logger.ts';
 import { moveBillingAnchors } from '../_shared/org-billing.ts';
 import { deleteProjectFiles } from '../_shared/project-files.ts';
@@ -34,8 +34,10 @@ export async function deleteProjectCompletely(
   const userId = c.get('userId') as string;
 
   // A legal hold keeps the app and its files. Before anything else: the files go before the row, so
-  // a refusal at the row would come too late. A hold that cannot be read counts as held.
-  if ((await legalHoldFor(db, projectId)).held) {
+  // a refusal at the row would come too late. A hold that cannot be read also refuses, and says so.
+  const hold = await legalHoldFor(db, projectId);
+  if (hold.held && hold.unreadable) return c.json({ ok: false, error: HOLD_UNREADABLE }, 503);
+  if (hold.held) {
     return c.json({ ok: false, error: { code: 'LEGAL_HOLD', message: 'This app is on legal hold, so it cannot be deleted. End the hold under Compliance first. Nothing was deleted.' } }, 409);
   }
 

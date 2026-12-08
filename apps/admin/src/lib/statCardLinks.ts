@@ -135,15 +135,6 @@ export const driftLinks = {
   surfaces: '/drift?tab=findings',
 } as const
 
-export const experimentsLinks = {
-  total: '/experiments?tab=experiments',
-  running: '/experiments?tab=experiments',
-  readyToLaunch: '/experiments?tab=experiments',
-  winners: '/experiments?tab=experiments',
-  assignments: '/experiments?tab=experiments',
-  conversion: '/experiments?tab=experiments',
-} as const
-
 export const exploreLinks = {
   files: '/explore?tab=index',
   uiLayer: '/explore?tab=layers',

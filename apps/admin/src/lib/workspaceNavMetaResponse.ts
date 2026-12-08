@@ -58,7 +58,6 @@ export function normalizeNavSlices(raw: Partial<NavStatSlices> | undefined): Nav
     contentQuality: (s.contentQuality as NavStatSlices['contentQuality']) ?? null,
     codeHealth: (s.codeHealth as NavStatSlices['codeHealth']) ?? null,
     qaCoverage: (s.qaCoverage as NavStatSlices['qaCoverage']) ?? null,
-    experiments: (s.experiments as NavStatSlices['experiments']) ?? null,
     lessons: (s.lessons as NavStatSlices['lessons']) ?? null,
     drift: (s.drift as NavStatSlices['drift']) ?? null,
     anomalies: (s.anomalies as NavStatSlices['anomalies']) ?? null,
@@ -82,7 +81,6 @@ export function normalizeNavSlices(raw: Partial<NavStatSlices> | undefined): Nav
     fixes: (s.fixes as NavStatSlices['fixes']) ?? null,
     repo: (s.repo as NavStatSlices['repo']) ?? null,
     mcp: (s.mcp as NavStatSlices['mcp']) ?? null,
-    marketplace: (s.marketplace as NavStatSlices['marketplace']) ?? null,
     settings: (s.settings as NavStatSlices['settings']) ?? null,
     costs: (s.costs as NavStatSlices['costs']) ?? null,
     sso: (s.sso as NavStatSlices['sso']) ?? null,
@@ -90,7 +88,6 @@ export function normalizeNavSlices(raw: Partial<NavStatSlices> | undefined): Nav
     storage: (s.storage as NavStatSlices['storage']) ?? null,
     query: (s.query as NavStatSlices['query']) ?? null,
     integrations: (s.integrations as NavStatSlices['integrations']) ?? null,
-    featureBoard: (s.featureBoard as NavStatSlices['featureBoard']) ?? null,
     skills: (s.skills as NavStatSlices['skills']) ?? null,
   }
 }
