@@ -9,7 +9,7 @@
  */
 import Link from 'next/link'
 import { FEATURES, NEED_LABELS as NEED_LABELS_EN } from '../FeatureTour'
-import { LANDING_FEATURES_JA, type LandingLang } from '@/lib/landing-copy-ja'
+import { LANDING_FEATURES_JA, type LandingLang } from '../../lib/landing-copy-ja'
 
 /** One of each kind of need: an account to connect, a paid key, your computer. */
 /** @internal Exported for tests. */
