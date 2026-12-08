@@ -84,7 +84,7 @@ Configure). The same block works in Claude Desktop and Cursor.
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.35"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.36"],
       "env": {
         "MUSHI_API_KEY": "mushi_...",
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
