@@ -28,7 +28,7 @@
     "@mushi-mushi/mcp": "workspace:*",
     "@mushi-mushi/web": "workspace:*",
     "@sentry/react": "^11.16.0",
-    "@supabase/supabase-js": "^2.108.2",
+    "@supabase/supabase-js": "^2.120.0",
     "@tanstack/react-table": "^9.3.1",
     "@xyflow/react": "^12.11.1",
     "cmdk": "^1.1.1",
