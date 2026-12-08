@@ -2,6 +2,7 @@ import { AI_PART } from './ai-text-mark.ts'
 import { emailProviderConfigured, sendTransactionalEmail } from './email.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { isForeignKeyViolation, rowIsGone } from './error-codes.ts'
 import { reporterIsAddressable } from './reporter-token.ts'
 import { getVapidConfig, sendWebPushToSubscription } from './web-push.ts'
 import {
@@ -324,7 +325,19 @@ async function claimDeliverySlot(
   if (!error && data?.id) return { state: 'claimed', id: data.id as string }
 
   if (!error || error.code !== '23505') {
-    notifLog.error('delivery_claim_failed', { type, channel, error: error?.message ?? 'no row returned' })
+    // The project or report was deleted while its notification was on the way
+    // (MUSHI-MUSHI-SERVER-26, 2026-12-07). Only when the parent is confirmed
+    // gone; a wrong id, a failed check or anything else stays an error.
+    const parent = isForeignKeyViolation(error, 'notification_deliveries_project_id_fkey')
+      ? { table: 'projects', id: projectId }
+      : isForeignKeyViolation(error, 'notification_deliveries_report_id_fkey')
+        ? { table: 'reports', id: reportId }
+        : null
+    if (parent && (await rowIsGone(db, parent.table, parent.id))) {
+      notifLog.warn('delivery skipped: the project or report was deleted', { type, channel, gone: parent.table })
+    } else {
+      notifLog.error('delivery_claim_failed', { type, channel, error: error?.message ?? 'no row returned' })
+    }
     return { state: 'error' }
   }
 

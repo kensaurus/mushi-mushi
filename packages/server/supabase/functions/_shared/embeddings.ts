@@ -4,6 +4,7 @@ import { isOpenRouterBaseUrl, openAiCompatibleModelId } from './openai-model-id.
 import { openRouterPrivacyFields, rewritePrivacy404, type OpenRouterPrivacy } from './openrouter-privacy.ts'
 import { createTrace } from './observability.ts'
 import { log } from './logger.ts'
+import { isForeignKeyViolation, rowIsGone } from './error-codes.ts'
 import { markKeyStatus, markKeyUsed, projectOpenRouterPrivacy, resolveLlmKey } from './byok.ts'
 import { extractLlmUsage, recordLlmUsage } from './llm-usage.ts'
 
@@ -783,7 +784,14 @@ export async function generateAndStoreEmbedding(
     }, { onConflict: 'report_id,model' })
 
     if (error) {
-      embLog.error('Failed to store embedding', { reportId, error: error.message })
+      // The report was deleted while its embedding was being made (a project
+      // removed mid-pipeline, MUSHI-MUSHI-SERVER-4P). Only when the report is
+      // confirmed gone; a wrong id or a failed check stays an error.
+      if (isForeignKeyViolation(error, 'report_embeddings_report_id_fkey') && (await rowIsGone(db, 'reports', reportId))) {
+        embLog.warn('Embedding not stored: the report was deleted', { reportId })
+      } else {
+        embLog.error('Failed to store embedding', { reportId, error: error.message })
+      }
     }
   } catch (err) {
     if (!state.body) recordEmbeddingCall(usageOpts, embeddingModel, state, startedAt, err)

@@ -64,6 +64,7 @@ async function callTool<T = unknown>(
   opts: SupabaseMcpClientOptions,
   toolName: string,
   toolArgs: Record<string, unknown> = {},
+  timeoutMs = 15_000,
 ): Promise<T> {
   // Include the last 8 chars of the PAT so two orgs with the same projectRef
   // (misconfiguration) can never receive each other's cached advisor data.
@@ -71,12 +72,36 @@ async function callTool<T = unknown>(
   const cached = cacheGet<T>(cacheKey)
   if (cached !== null) return cached
 
+  // Identical reads in flight share one request. Several Mushi projects can
+  // link the same Supabase project with the same token (four on kenji), and
+  // the drift scan read it four times at once until every read timed out
+  // (MUSHI-MUSHI-SERVER-2A, daily from 2026-12-06).
+  const pending = inflight.get(cacheKey)
+  if (pending) return (await pending) as T
+  const run = fetchTool<T>(opts, toolName, toolArgs, timeoutMs, cacheKey)
+  inflight.set(cacheKey, run)
+  try {
+    return await run
+  } finally {
+    inflight.delete(cacheKey)
+  }
+}
+
+const inflight = new Map<string, Promise<unknown>>()
+
+async function fetchTool<T>(
+  opts: SupabaseMcpClientOptions,
+  toolName: string,
+  toolArgs: Record<string, unknown>,
+  timeoutMs: number,
+  cacheKey: string,
+): Promise<T> {
   const url = new URL(SUPABASE_MCP_URL)
   url.searchParams.set('project_ref', opts.projectRef)
   url.searchParams.set('read_only', 'true')
 
   // Streamable HTTP with a session (initialize → Mcp-Session-Id → call).
-  const r = await mcpCallTool({ url: url.toString(), token: opts.pat, timeoutMs: 15_000 }, toolName, toolArgs)
+  const r = await mcpCallTool({ url: url.toString(), token: opts.pat, timeoutMs }, toolName, toolArgs)
   if (r.status !== 200) {
     throw new Error(`Supabase MCP error: HTTP ${r.status} — ${r.error ?? '?'}`)
   }
@@ -309,6 +334,14 @@ export interface LogEntry {
 }
 
 /**
+ * A verbose list_tables of a large schema (kenji: 317 tables, 3,396 columns)
+ * runs well past the 15 s every other tool gets. Each of the three MCP steps
+ * (initialize, initialized notice, call) has this budget, and all three still
+ * fit inside the 150 s the drift scan's cron call waits.
+ */
+const LIST_TABLES_TIMEOUT_MS = 45_000
+
+/**
  * List tables in the linked host-app Supabase project.
  * When `prefixFilter` is provided, only tables starting with that prefix are returned.
  * Calls the `list_tables` tool on the hosted Supabase MCP.
@@ -318,7 +351,7 @@ export async function listTables(
   prefixFilter?: string,
 ): Promise<TableInfo[]> {
   // Current tool arguments: { schemas, verbose } (schema/include_columns are refused).
-  const result = await callTool<unknown>(opts, 'list_tables', { schemas: ['public'], verbose: true })
+  const result = await callTool<unknown>(opts, 'list_tables', { schemas: ['public'], verbose: true }, LIST_TABLES_TIMEOUT_MS)
   const tables = normalizeMcpTables(result)
   if (!prefixFilter) return tables
   return tables.filter((t) => t.name.startsWith(prefixFilter))

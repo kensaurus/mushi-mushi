@@ -93,6 +93,28 @@ describe('sendBotMessage on a channel Slack refuses', () => {
   })
 })
 
+describe('updateReportMessage on a card someone deleted (MUSHI-MUSHI-SERVER-4N)', () => {
+  it('logs message_not_found at warn and leaves the card, without a new post', async () => {
+    const fetchMock = vi.fn(async () => json({ ok: false, error: 'message_not_found' }))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.resetModules()
+    const slack = await import('../../supabase/functions/_shared/slack.ts')
+    const out = await slack.updateReportMessage({ token: 'fake-bot-token', channel: 'C1', ts: '1.2', text: 'Fixed' })
+    expect(out).toEqual({ ok: false, error: 'message_not_found' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(logged.error).toEqual([])
+    expect(logged.warn).toHaveLength(1)
+  })
+
+  it('still logs any other chat.update error at error level', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ ok: false, error: 'invalid_blocks' })))
+    vi.resetModules()
+    const slack = await import('../../supabase/functions/_shared/slack.ts')
+    await slack.updateReportMessage({ token: 'fake-bot-token', channel: 'C1', ts: '1.2', text: 'Fixed' })
+    expect(logged.error).toContain('chat.update failed')
+  })
+})
+
 describe('Slack health probe checks the stored channel', () => {
   async function probe(channelReply: unknown, channel: string | null = 'C0B82A322RW') {
     const fetchMock = vi.fn(async (url: string | URL) => {

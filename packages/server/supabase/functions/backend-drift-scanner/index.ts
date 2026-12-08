@@ -231,6 +231,23 @@ async function scanProject(
   return { scanned: true, drifted: true, findings: inserted }
 }
 
+/** How long a project may go without a schema snapshot before a timed-out read pages. */
+const STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000
+
+/** True when the project's newest snapshot is older than STALE_AFTER_MS, missing, or unreadable. */
+async function snapshotIsStale(db: SupabaseClient, projectId: string): Promise<boolean> {
+  const { data, error } = await db
+    .from('backend_schema_snapshots')
+    .select('captured_at')
+    .eq('project_id', projectId)
+    .order('captured_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) return true
+  const at = Date.parse((data as { captured_at?: string } | null)?.captured_at ?? '')
+  return !Number.isFinite(at) || Date.now() - at > STALE_AFTER_MS
+}
+
 async function handler(req: Request): Promise<Response> {
   const authResp = requireServiceRoleAuth(req)
   if (authResp) return authResp
@@ -267,32 +284,45 @@ async function handler(req: Request): Promise<Response> {
   const results = await Promise.allSettled(toScan.map((p) => scanProject(db, p)))
 
   const failed: Array<{ projectId: string; kind: ScanFailure }> = []
-  const summary = results.reduce(
-    (acc, r, i) => {
-      if (r.status === 'fulfilled') {
-        acc.notConfigured += r.value.notConfigured ? 1 : 0
-        acc.scanned += r.value.scanned ? 1 : 0
-        acc.drifted += r.value.drifted ? 1 : 0
-        acc.totalFindings += r.value.findings
-      } else {
-        const kind: ScanFailure = r.reason instanceof RemoteReadError ? r.reason.kind : 'internal'
-        dlog.error('scanProject rejected', { project: toScan[i]?.id, kind, err: String(r.reason) })
-        failed.push({ projectId: toScan[i].id, kind })
-        acc.errors++
-      }
-      return acc
-    },
-    { scanned: 0, drifted: 0, totalFindings: 0, errors: 0, notConfigured: 0 },
-  )
+  const summary = { scanned: 0, drifted: 0, totalFindings: 0, errors: 0, notConfigured: 0 }
+  /** Failures that page: anything but a timeout on a project read recently. */
+  let loud = 0
+  let firstLoud: unknown = null
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i]
+    if (r.status === 'fulfilled') {
+      summary.notConfigured += r.value.notConfigured ? 1 : 0
+      summary.scanned += r.value.scanned ? 1 : 0
+      summary.drifted += r.value.drifted ? 1 : 0
+      summary.totalFindings += r.value.findings
+      continue
+    }
+    const kind: ScanFailure = r.reason instanceof RemoteReadError ? r.reason.kind : 'internal'
+    failed.push({ projectId: toScan[i].id, kind })
+    summary.errors++
+    // A linked project that did not answer in time is retried by the next
+    // daily run (MUSHI-MUSHI-SERVER-2A). It pages only once the project has
+    // gone STALE_AFTER_MS without a snapshot, so a schema that can never be
+    // read is still loud.
+    if (kind === 'timeout' && !(await snapshotIsStale(db, toScan[i].id))) {
+      dlog.warn('scanProject timed out; the next run retries', { project: toScan[i].id, err: String(r.reason) })
+      continue
+    }
+    dlog.error('scanProject rejected', { project: toScan[i]?.id, kind, err: String(r.reason) })
+    loud++
+    firstLoud ??= r.reason
+  }
 
   dlog.info('drift scan complete', summary)
 
   if (summary.errors > 0) {
-    const firstErr = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
-    reportError(new Error(`backend-drift-scanner: ${summary.errors} project(s) failed: ${String(firstErr?.reason).slice(0, 300)}`), {
-      tags: { function: 'backend-drift-scanner' },
-      extra: summary,
-    })
+    if (loud > 0 || summary.scanned === 0) {
+      const firstErr = firstLoud ?? (results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined)?.reason
+      reportError(new Error(`backend-drift-scanner: ${summary.errors} project(s) failed: ${String(firstErr).slice(0, 300)}`), {
+        tags: { function: 'backend-drift-scanner' },
+        extra: summary,
+      })
+    }
     // Some linked projects not answering is not a failed run: the others were
     // scanned, and `failed` says which were not. It is a 500 when no project
     // could be read, or when Mushi could not save what it read.

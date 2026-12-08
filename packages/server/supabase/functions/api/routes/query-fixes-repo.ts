@@ -1973,7 +1973,25 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       .update(updates)
       .eq('id', fixId)
       .in('project_id', projectIds);
-    if (error) return dbError(c, error);
+    if (error) {
+      // ADR 0030: one fix per PR. Another attempt (perhaps in another
+      // project) already holds this pr_url, so this is the caller's conflict,
+      // not a server fault (MUSHI-MUSHI-SERVER-4G). Nothing about the other
+      // attempt is looked up or returned.
+      if ('pr_url' in updates && error.code === '23505' && (error.message ?? '').includes('uq_fix_attempts_pr_url')) {
+        return c.json(
+          {
+            ok: false,
+            error: {
+              code: 'PR_ALREADY_LINKED',
+              message: 'That pull request is already linked to another fix. Report the PR this fix opened, or mark the fix failed if it opened none.',
+            },
+          },
+          409,
+        );
+      }
+      return dbError(c, error);
+    }
 
     if (updates.status === 'completed' && updates.pr_url) {
       const { data: fix } = await db
