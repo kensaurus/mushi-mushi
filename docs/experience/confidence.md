@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # How sure, how much evidence, what to do
 
 [ADR 0133](../adr/0133-every-judgement-shows-likelihood-evidence-and-action-apart.md). Every
