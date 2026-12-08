@@ -20,6 +20,8 @@ import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
 import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckInput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
+import { needFromExpectation } from './diff-read-gate.ts'
+import { readDiffReadEvidence, REVIEW_RECHECK_MS } from './diff-read-db.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
 import { pairVerdict } from './screen-pair.ts'
@@ -205,14 +207,14 @@ async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string,
   if (ids.length === 0) return []
   const { data: attempts } = await db
     .from('fix_attempts')
-    .select('id, report_id, created_at, pr_number')
+    .select('id, report_id, created_at, pr_number, commit_sha, expectation')
     .eq('project_id', row.project_id)
     .in('report_id', ids)
     .order('created_at', { ascending: false })
     .limit(300)
-  const attemptsOf = new Map<string, Array<{ id: string; pr: number | null }>>()
-  for (const a of (attempts ?? []) as Array<{ id: string; report_id: string; pr_number?: number | null }>) {
-    attemptsOf.set(a.report_id, [...(attemptsOf.get(a.report_id) ?? []), { id: a.id, pr: a.pr_number ?? null }])
+  const attemptsOf = new Map<string, Array<{ id: string; pr: number | null; head: string | null; expectation: unknown }>>()
+  for (const a of (attempts ?? []) as Array<{ id: string; report_id: string; pr_number?: number | null; commit_sha?: string | null; expectation?: unknown }>) {
+    attemptsOf.set(a.report_id, [...(attemptsOf.get(a.report_id) ?? []), { id: a.id, pr: a.pr_number ?? null, head: a.commit_sha ?? null, expectation: a.expectation ?? null }])
   }
   const allAttempts = [...attemptsOf.values()].flat().map((a) => a.id)
   const { data: reviews } = allAttempts.length
@@ -233,7 +235,7 @@ async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string,
   // Mushi review must-fix 1 and 2", a "#431 change | Verdict" table): explained, not only "Resolved <id>:".
   const reviewed = all.filter((l) => REVIEW_WORDS.test(l))
   const quality = await foldQualityOf(db, row.project_id, allAttempts)
-  return ids.map((id) => {
+  const out = ids.map((id) => {
     // The attempt this pull request ships: its own, one it names, else the report's newest. A hold on an
     // older attempt of the same report is not this change's (the-wanting-mind #505).
     const list = attemptsOf.get(id) ?? []
@@ -245,8 +247,21 @@ async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string,
     const fix: FoldedFix = { reportId: id, verdict: verdict === 'merge' || verdict === 'hold' || verdict === 'fix_first' ? verdict : null, explained }
     // The report's newest attempt the quality gate checked (S-D); absent while the flag is off.
     if (quality) fix.quality = list.map((a) => quality.get(a.id)).find((q) => q != null) ?? null
-    return fix
+    return { fix, shipped }
   })
+  // ADR 0132: each high-risk member needs a person's read of its own head (table, then its PR's GitHub reviews).
+  for (const { fix, shipped } of out) {
+    const need = shipped ? needFromExpectation(shipped.expectation as { risk?: unknown; riskAreas?: unknown } | null) : null
+    if (!shipped || !need?.required) continue
+    const evidence = await readDiffReadEvidence(db, {
+      projectId: row.project_id,
+      attemptIds: [shipped.id],
+      headSha: shipped.head,
+      ...(shipped.pr ? { github: { token, repo: row.repo, prNumber: shipped.pr, recheckMs: REVIEW_RECHECK_MS } } : {}),
+    })
+    fix.diffRead = { need, status: evidence.status }
+  }
+  return out.map((o) => o.fix)
 }
 
 /** A line pointing at another fold or draft: "draft #1709", "See #1709", "Everything from #1709", "folds #1705". */

@@ -79,7 +79,9 @@ import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
 import { ReportFixActions } from '../components/report-detail/ReportFixActions'
 import { foldMergedOf, ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
+import { FeltBrokeSawStrip } from '../components/report-detail/FeltBrokeSawStrip'
 import { WaitingOnOwnerControl } from '../components/report-detail/WaitingOnOwnerControl'
+import { WorkflowStepOverride } from '../components/report-detail/WorkflowStepOverride'
 import { ReportPdcaStory } from '../components/report-detail/ReportPdcaStory'
 import { DiagnosisVerdict, ReportDiagnosisGraph } from '../components/report-detail/ReportDiagnosisGraph'
 import { BeforeAfterCard } from '../components/report-detail/BeforeAfterCard'
@@ -614,7 +616,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const mergeHold = bugState ? mergeHoldReason(bugState.state) : null
   // U9: one retry button. When the header's main button is "Try again", the
   // triage bar's Dispatch would be a second one for the same action.
-  const headerRetries = bugState?.action.kind === 'retry'
+  // A repo check that blocks every fix (ADR 0131 N3/N4) keeps Try again in the header as its second control.
+  const headerRetries = bugState?.action.kind === 'retry' || Boolean(bugState?.repo_check)
 
   // Autofix opens a PR, so its Dispatch shows once GitHub is connected (ADR 0069). Hidden only
   // when the preflight says so: a slow or failed preflight never hides it for good.
@@ -685,10 +688,10 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         helpWhatIsIt="A single bug report submitted from your app, auto-classified by the LLM pipeline and queued for human triage."
         helpUseCases={[
           'Decide if this report is real, a duplicate, or noise',
-          'Set status and severity to drive routing and notifications',
+          'Set severity and category to drive routing and notifications',
           'Start a fix, or reply to the reporter directly',
         ]}
-        helpHowToUse="Copy the fix prompt and paste it into your coding agent: that is the fastest path. Status, severity and the other controls sit in the triage row; Why Mushi Mushi thinks this and each step of the report open from their folds."
+        helpHowToUse="Copy the fix prompt and paste it into your coding agent: that is the fastest path. The line at the top is the bug's one status; severity, category and the other controls sit in the triage row; Why Mushi Mushi thinks this and each step of the report open from their folds."
       />
 
       {isSampleReport(report.custom_metadata) && (
@@ -860,8 +863,11 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         showDispatch={githubConnected && !headerRetries && !closed}
         reasonInHeader={Boolean(bugState)}
       />
+      {/* How the experience broke, joined with the evidence (ADR 0131, N7). Hidden without a breakdown. */}
+      <FeltBrokeSawStrip report={report} />
       {/* Lost-bugs gap 12: stop automatic retries of one bug while it waits on the owner. */}
-      {!closed ? <WaitingOnOwnerControl reportId={report.id} customMetadata={report.custom_metadata} onChanged={onReload} /> : null}
+      {/* Retries off is a flag on the bug, shown only when set; turning them off is under More actions (ADR 0131 finding 2). */}
+      {!closed ? <WaitingOnOwnerControl reportId={report.id} customMetadata={report.custom_metadata} onChanged={onReload} show={bugState ? 'flag' : 'both'} /> : null}
       {confirmed.dialog}
 
       {/* Optional and below the answer (audit 2026-11-11). Open only when GitHub is connected and
@@ -880,12 +886,22 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       <details className="group/more mb-3" data-testid="report-more-actions">
         <summary className="cursor-pointer list-none text-xs font-medium text-fg-secondary hover:text-fg">
           <span className="inline-block transition-transform group-open/more:rotate-90" aria-hidden="true">▸</span> More actions
-          <span className="font-normal text-fg-muted"> · generate a regression test, send to a local worker</span>
+          <span className="font-normal text-fg-muted">
+            {' '}
+            · generate a regression test, send to a local worker{bugState ? ', stop automatic retries, set the workflow step by hand' : ''}
+          </span>
         </summary>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <GenerateTestButton report={report} />
           {closed ? null : <SendToWorkerButton projectId={report.project_id} reportIds={[report.id]} data-testid="report-send-to-worker" />}
+          {bugState && !closed ? <WaitingOnOwnerControl reportId={report.id} customMetadata={report.custom_metadata} onChanged={onReload} show="action" /> : null}
         </div>
+        {/* The workflow step is not a second status (ADR 0075 §4, ADR 0131 finding 2): a manual correction, here. */}
+        {bugState ? (
+          <div className="mt-2">
+            <WorkflowStepOverride status={report.status} onTriage={onTriage} saving={saving} />
+          </div>
+        ) : null}
       </details>
 
       {report.tester_submission && (
@@ -1096,7 +1112,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         )}
       </div>
 
-      <div className="mt-3">
+      <div className="mt-3 scroll-mt-20" id="report-sentry">
         <SentryContextPanel
           mushiBreadcrumbs={report.breadcrumbs}
           sentryContext={report.custom_metadata?.sentry}
@@ -1116,7 +1132,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         />
       </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-3 ff-medium:grid-cols-2">
+      <div className="mt-3 grid scroll-mt-20 grid-cols-1 gap-3 ff-medium:grid-cols-2" id="report-replay">
         <ReportReplayPlayer
           events={(report.custom_metadata?.replayEvents as unknown[] | undefined) ?? null}
           reportId={report.id}

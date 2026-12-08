@@ -10,6 +10,8 @@
  *   in review mode holds them in the console Outbox (Plan 018 decision 7).
  *   Reporters following the report (theirs was a duplicate) get a copy.
  * - closed_reason 'spam' or 'false_alarm' closes silently: no message at all.
+ * - A fix merge says `merged`; `fixed` waits until the fix is in the app
+ *   (`notifyReporterFixReached`, ADR 0131 N4).
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
@@ -23,6 +25,7 @@ import {
 } from './notifications.ts';
 import { isReporterFixedStatus, toStoredStatus } from './report-status.ts';
 import { silentClosedReason } from './report-close-reasons.ts';
+import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, type FixNotice } from './reporter-fix-notice.ts';
 import { log } from './logger.ts';
 
 const notifyLog = log.child('report-status-notify');
@@ -49,6 +52,13 @@ export interface ReportStatusTransitionNotifyInput {
   newStatus: string;
   /** For `dismissed`: why it was closed. 'spam' and 'false_alarm' send nothing. */
   closedReason?: string | null;
+  /**
+   * 'fix_merge': a fix PR merged or shipped (fix-merge.ts). The reporter hears
+   * `merged`, not `fixed`: the fix is not in the app yet. `fixed` follows from
+   * fix-verifier once it is live, or 7 days after ship (reporter-fix-notice.ts,
+   * ADR 0131 N4). A person marking a report fixed by hand still sends `fixed`.
+   */
+  via?: 'fix_merge';
 }
 
 /**
@@ -149,11 +159,13 @@ export async function notifyReportStatusTransition(
     }
 
     if (isReporterFixedStatus(newStatus) && !isReporterFixedStatus(previousStatus ?? '')) {
+      // Points at merge, as before: the later `fixed` notice awards nothing.
       await awardPoints(db, projectId, reporterTokenHash, { action: 'fixed' }).catch((e) =>
         notifyLog.warn('Reputation award failed', { action: 'fixed', err: String(e) }),
       );
-      await notifyOwnerAndFollowers(db, owner, 'fixed', {
-        message: buildNotificationMessage('fixed', { points: 25 }),
+      const type: NotificationType = input.via === 'fix_merge' ? 'merged' : 'fixed';
+      await notifyOwnerAndFollowers(db, owner, type, {
+        message: buildNotificationMessage(type, { points: 25 }),
         points: 25,
         reportId,
       }, true);
@@ -204,4 +216,27 @@ export async function notifyReportStatusTransition(
       err: String(e),
     });
   }
+}
+
+/**
+ * The `fixed` notice after a `merged` one: the fix is live, or 7 days passed
+ * without a deploy signal (reporter-fix-notice.ts decides which, and when).
+ * Keyed on FIX_NOTICE_DEDUPE_KEY so the owner and each follower get it once,
+ * held rows included. Throws on a failed in-app write so the sweep retries.
+ */
+export async function notifyReporterFixReached(
+  db: SupabaseClient,
+  notice: FixNotice,
+): Promise<void> {
+  if (!(await reporterNotificationsEnabled(db, notice.projectId))) return;
+  const payload: NotificationPayload = { message: fixNoticeMessage(notice.reason), reportId: notice.reportId, fixReason: notice.reason };
+  const owner = await createNotification(db, notice.projectId, notice.reportId, notice.reporterTokenHash, 'fixed', payload, {
+    reviewable: true,
+    dedupeKey: FIX_NOTICE_DEDUPE_KEY,
+  });
+  await notifyFollowers(db, notice.projectId, notice.reportId, 'fixed', payload, {
+    reviewable: true,
+    dedupeKey: FIX_NOTICE_DEDUPE_KEY,
+  });
+  if (owner.failed.includes('in_app')) throw new Error('fixed notice: in-app write failed');
 }

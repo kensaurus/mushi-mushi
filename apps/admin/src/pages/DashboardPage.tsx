@@ -45,6 +45,7 @@ import { WeekCard } from '../components/home/WeekCard'
 import { ActivityCard } from '../components/home/ActivityCard'
 import { AccessCard } from '../components/home/AccessCard'
 import { ScreensCard } from '../components/home/ScreensCard'
+import { FlowBreaksCard } from '../components/home/FlowBreaksCard'
 import { HowThisWorks } from '../components/home/HowThisWorks'
 import { ActivationChecklist } from '../components/home/ActivationChecklist'
 import { activationChecklist } from '../lib/activationChecklist'
@@ -324,6 +325,8 @@ function HomeToday() {
               {cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
               {/* The last Screens check in one line, with a link (re-check 2026-12-01, N12). No check yet: nothing. */}
               <ScreensCard projectId={activeProjectId} />
+              {/* Where flow breaks (ADR 0131): area x how it broke, once the app has reports. */}
+              {!sparse && <FlowBreaksCard projectId={activeProjectId} />}
             </div>
           </div>
 

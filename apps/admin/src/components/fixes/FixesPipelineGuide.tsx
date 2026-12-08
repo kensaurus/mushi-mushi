@@ -23,6 +23,11 @@ const STAGE_ICON: Record<string, typeof IconPlay> = {
 
 interface Props {
   topPriority?: FixesStats['topPriority']
+  /**
+   * prsOpen / prsCiPassing / prsCiFailed come from one source, the fix-attempt
+   * rows (FixesPage `countRepoFilters`), so the CI stage never mixes reports
+   * with attempts (ADR 0131 N4).
+   */
   stats?: Pick<
     FixesStats,
     | 'failed'
@@ -32,7 +37,7 @@ interface Props {
     | 'topPriority'
     | 'topPriorityLabel'
     | 'topPriorityTo'
-  >
+  > & { prsCiFailed: number }
   /**
    * Inside the "How a fix starts" card (round-2 review): a plain disclosure
    * under its Autofix step, not a second bordered panel repeating it.
@@ -46,6 +51,7 @@ export function FixesPipelineGuide({ topPriority, stats, flat = false }: Props) 
     inProgress: 0,
     prsOpen: 0,
     prsCiPassing: 0,
+    prsCiFailed: 0,
     topPriority: topPriority ?? 'healthy',
     topPriorityLabel: null,
     topPriorityTo: null,

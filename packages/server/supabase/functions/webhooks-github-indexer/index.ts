@@ -40,6 +40,8 @@ import {
   type GithubReview,
   type GithubReviewComment,
 } from '../_shared/fix-attention.ts';
+import { isReadRow } from '../_shared/diff-read-gate.ts';
+import { requeueAfterRead } from '../_shared/diff-read-db.ts';
 import { mushiReportIds } from '../_shared/release-ship.ts';
 import { adoptOutsideFixPr, type OutsidePrPayload } from '../_shared/outside-fix-pr.ts';
 import { findFoldingPr, shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
@@ -597,6 +599,8 @@ async function handleReviewAttention(
       : reviewCommentRow(attempt, payload.comment ?? {}, mushiAppSlug());
   if (!row) return json({ ok: true, ignored: 'no_review_id' });
   const recorded = await recordAttention(db, [row]);
+  // ADR 0132: a person's review frees the merge queue row the gate blocked for it.
+  if (recorded && isReadRow(row)) await requeueAfterRead(db as never, [attempt.id]);
   return json({ ok: true, fix_attempt_id: attempt.id, recorded }, 200);
 }
 

@@ -143,6 +143,36 @@ describe('projectReportDetail', () => {
   })
 })
 
+describe('experience breakdown (ADR 0131)', () => {
+  const experience = { version: 'ebt-v1', source: 'stage2', intent: 'pay for my order', layer_trace: [] }
+
+  it('get_report_detail carries the codes, the experience and who wrote it', () => {
+    const out = projectReportDetail(
+      { ...DETAIL_ROW, eb_primary: 'ack', eb_secondary: null, experience, reporter_feeling: 'nothing_happened', reporter_kind: 'end_user' },
+      false,
+    )
+    expect(out).toMatchObject({ eb_primary: 'ack', eb_secondary: null, experience, reporter_feeling: 'nothing_happened', reporter_kind: 'end_user' })
+  })
+
+  it('get_recent_reports sends the breakdown filter and returns the codes', async () => {
+    const row = { id: REPORT_ID, status: 'new', summary: 'Pay does nothing', eb_primary: 'ack', eb_secondary: 'wait', reporter_feeling: null, experience, session_id: 'sess-1' }
+    const { stub, urls } = stubFetch({ '/v1/admin/reports': { reports: [row], total: 1 } })
+    const c = await connect(stub)
+    const res = await c.callTool({ name: 'get_recent_reports', arguments: { breakdown: 'T' } })
+    expect(urls[0]).toContain('breakdown=T')
+    const out = res.structuredContent as { reports: Array<Record<string, unknown>> }
+    expect(out.reports[0]).toEqual({ id: REPORT_ID, status: 'new', summary: 'Pay does nothing', eb_primary: 'ack', eb_secondary: 'wait', reporter_feeling: null })
+  })
+
+  it('get_recent_reports refuses a breakdown that is not a code or a family letter', async () => {
+    const { stub, urls } = stubFetch({ '/v1/admin/reports': { reports: [], total: 0 } })
+    const c = await connect(stub)
+    const res = await c.callTool({ name: 'get_recent_reports', arguments: { breakdown: 'crash' } })
+    expect(res.isError).toBe(true)
+    expect(urls).toEqual([])
+  })
+})
+
 describe('reportEvidenceOf', () => {
   it('carries the evidence but no session id', () => {
     const evidence = reportEvidenceOf(DETAIL_ROW, REPORT_ID)

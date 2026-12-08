@@ -1,4 +1,4 @@
-import type { MushiReportCategory } from '@mushi-mushi/core';
+import type { MushiReportCategory, MushiReportFeeling } from '@mushi-mushi/core';
 
 export interface MushiLocale {
   widget: {
@@ -148,6 +148,15 @@ export interface MushiLocale {
     /** Web push opt-in button. */
     notifyMe: string;
     notifyOn: string;
+    /**
+     * The optional "What happened?" choices (ADR 0131). Optional so a locale
+     * without them still type-checks; the widget falls back to English.
+     */
+    feeling?: {
+      /** Visible question and the radio group's accessible name; says it is optional. */
+      question: string;
+      choices: Record<MushiReportFeeling, string>;
+    };
   };
   assistant: {
     defaultLabel: string;

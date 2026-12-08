@@ -10,6 +10,8 @@ import { canRerunReview, type FixReview } from '../../lib/fixReview'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
+import { StatusWord } from '../ui/StatusWord'
+import { reviewExperienceRows } from '../../lib/reviewExperience'
 
 const SEVERITY_LABEL = { blocker: 'Blocker', major: 'Major', minor: 'Minor' } as const
 /** Severity as shape and colour: ▲ blocker, ◆ major, ○ minor. */
@@ -44,6 +46,8 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun }:
 
   const showDetails = review.state === 'fix_first' || review.state === 'hold'
   const findings = showDetails ? review.findings : review.findings.filter((f) => f.severity !== 'minor')
+  // ADR 0131: show-only until 2027-01-05, only beside a verdict (an older review has none).
+  const experienceRows = review.verdict ? reviewExperienceRows(review.experience) : []
 
   return (
     <section aria-label="AI review" className="rounded-sm border border-edge-subtle bg-surface p-2 space-y-1.5">
@@ -109,6 +113,21 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun }:
           <ul className="list-disc pl-4 text-fg-secondary">
             {review.removesBehavior.map((r) => (
               <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {experienceRows.length > 0 && (
+        <div className="text-2xs" data-testid="review-experience">
+          <span className="font-medium text-fg-secondary">For the people using it</span>
+          <span className="text-fg-faint"> · shown only, not part of the verdict</span>
+          <ul className="mt-0.5 space-y-0.5" aria-label="How the fix lands for people">
+            {experienceRows.map((r) => (
+              <li key={r.key} className="flex flex-wrap items-center gap-x-1.5" data-row={r.key}>
+                <StatusWord state={r.state} />
+                <span className="text-fg-secondary">{r.label}</span>
+                {r.reason && <span className="text-fg-muted">{r.reason}</span>}
+              </li>
             ))}
           </ul>
         </div>

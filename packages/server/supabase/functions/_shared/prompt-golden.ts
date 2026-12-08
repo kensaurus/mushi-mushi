@@ -17,7 +17,11 @@ export const GOLDEN_STAGES: readonly GoldenStage[] = ['stage1', 'stage2', 'judge
 export interface GoldenCase {
   id: string
   input: Record<string, unknown>
-  expected: { category?: string[]; severity?: string[]; agreed?: boolean }
+  /**
+   * ADR 0131. `breakdown_agreed` (judge): the person's label for whether the case's eb_primary is right.
+   * `eb_primary` (stage 2): the accepted breakdown codes, scored against `output.experience.primary`.
+   */
+  expected: { category?: string[]; severity?: string[]; agreed?: boolean; breakdown_agreed?: boolean; eb_primary?: string[] }
 }
 
 export interface GoldenSet {
@@ -59,7 +63,12 @@ export function scoreGoldenCase(stage: GoldenStage, c: GoldenCase, output: Recor
   if (stage === 'judge') {
     const agreed = output.classification_agreed
     const ok = typeof agreed === 'boolean' && agreed === c.expected.agreed
-    return { id: c.id, score: ok ? 1 : 0, passed: ok, got: { agreed } }
+    // A case labelled for how the experience broke scores that too, half each; older cases score as before.
+    if (typeof c.expected.breakdown_agreed !== 'boolean') return { id: c.id, score: ok ? 1 : 0, passed: ok, got: { agreed } }
+    const breakdownAgreed = output.breakdown_agreed
+    const bdOk = typeof breakdownAgreed === 'boolean' && breakdownAgreed === c.expected.breakdown_agreed
+    const score = ((ok ? 1 : 0) + (bdOk ? 1 : 0)) / 2
+    return { id: c.id, score, passed: ok && bdOk, got: { agreed, breakdown_agreed: breakdownAgreed } }
   }
   const checks: boolean[] = []
   const got: Record<string, unknown> = {}
@@ -70,6 +79,12 @@ export function scoreGoldenCase(stage: GoldenStage, c: GoldenCase, output: Recor
   if (c.expected.severity) {
     got.severity = output.severity
     checks.push(c.expected.severity.map((x) => x.toLowerCase()).includes(lower(output.severity)))
+  }
+  if (c.expected.eb_primary) {
+    const experience = output.experience
+    const primary = experience && typeof experience === 'object' ? (experience as Record<string, unknown>).primary : undefined
+    got.eb_primary = primary ?? null
+    checks.push(c.expected.eb_primary.map((x) => x.toLowerCase()).includes(lower(primary)))
   }
   const score = checks.length ? checks.filter(Boolean).length / checks.length : 0
   return { id: c.id, score, passed: score === 1, got }

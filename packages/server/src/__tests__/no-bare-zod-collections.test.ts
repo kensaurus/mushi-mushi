@@ -36,10 +36,12 @@ const LLM_OUTPUT_ONLY: Record<string, { sites: number; why: string }> = {
   'api/routes/repo-diagram.ts': { sites: 3, why: 'repo diagram schema passed to generateObject' },
   // ReplyLlmSchema: steps and options of the SDK assistant's reply.
   'api/routes/sdk-assistant.ts': { sites: 2, why: 'SDK assistant reply schema passed to generateObject' },
-  // stage2Schema: classify-report's stage-2 output.
-  '_shared/classify-stage2-schema.ts': { sites: 2, why: 'classification output from the model' },
-  // agentPrReviewSchema: agent-pr-review and fix-verifier review output.
-  '_shared/fix-review.ts': { sites: 4, why: 'PR review output from the model (findings, removed behaviour, per-report results, scope files), clipped by normalizeReview; scope files are kept only when the PR changes them (scope-decision.ts)' },
+  // stage2Schema: classify-report's stage-2 output, plus the experience breakdown (ADR 0131:
+  // evidence, layer_trace), clipped by normalizeExperience.
+  '_shared/classify-stage2-schema.ts': { sites: 4, why: 'classification and experience breakdown output from the model' },
+  // agentPrReviewSchema: agent-pr-review and fix-verifier review output, plus the show-only
+  // new_breakdowns codes (ADR 0131), de-duplicated and capped at 6 by normalizeReviewExperience.
+  '_shared/fix-review.ts': { sites: 5, why: 'PR review output from the model (findings, removed behaviour, per-report results, scope files, new breakdown codes), clipped by normalizeReview; scope files are kept only when the PR changes them (scope-decision.ts)' },
   // fixSchema: fix-worker's structured fix output.
   '_shared/fix-schema.ts': { sites: 2, why: 'fix output from the model' },
   // visionAnalysisSchema: visual_issues and visible_text_in_image of classify-report's vision pass.

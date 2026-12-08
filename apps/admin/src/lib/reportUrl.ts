@@ -28,8 +28,9 @@ import { scopedHref } from './humanPageHints'
 import { appUrl } from './appPath'
 
 /** In-app router path for a report detail view, preserving project scope. */
-export function reportDetailPath(reportId: string, projectId?: string | null): string {
-  const base = `/reports/${encodeURIComponent(reportId)}`
+export function reportDetailPath(reportId: string, projectId?: string | null, opts: { from?: 'fixes' } = {}): string {
+  // `from=fixes`: the bug page's way back goes to the Fixes queue (ChromeBreadcrumb, ADR 0131 finding 6).
+  const base = `/reports/${encodeURIComponent(reportId)}${opts.from ? `?from=${opts.from}` : ''}`
   if (projectId && isValidProjectId(projectId)) return scopedHref(base, projectId)
   return base
 }

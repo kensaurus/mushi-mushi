@@ -508,6 +508,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       if (typeof args.status === 'string') params.set('status', args.status)
       if (typeof args.category === 'string') params.set('category', args.category)
       if (typeof args.severity === 'string') params.set('severity', args.severity)
+      // How the experience broke (ADR 0131): a code or a family letter; the list route refuses others.
+      if (typeof args.breakdown === 'string' && args.breakdown) params.set('breakdown', args.breakdown)
       params.set('limit', String(Math.min((args.limit as number) ?? 20, 100)))
       const data = await apiCall<{ reports?: Array<Record<string, unknown>>; total?: number }>(
         `/v1/admin/reports?${params}`,

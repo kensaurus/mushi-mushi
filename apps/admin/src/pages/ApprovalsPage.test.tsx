@@ -131,6 +131,49 @@ describe('ApprovalsPage', () => {
     expect(mocks.toastSuccess).not.toHaveBeenCalled()
   })
 
+  // ADR 0132: a high-risk merge nobody read. Never a generic failure or a silent stuck row.
+  it('approving before the diff was read: the reason, "Open the diff to review" to the bug, and the request still waits', async () => {
+    state.approvals = [approval()]
+    await render()
+    const row = container.querySelector('[data-testid="approval-a1"]')!
+    mocks.apiFetchMutate.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'DIFF_NOT_READ', message: 'Open the diff and read it before merging this change: it touches sign-in. This request still waits for your OK.' },
+      data: { approval: approval(), next: { label: 'Open the diff to review', reportId: 'rep-9', fixAttemptId: 'f1' } },
+    })
+    await act(async () => button('Approve', row)!.click())
+    expect(row.textContent).toContain('Open the diff and read it before merging this change: it touches sign-in.')
+    const link = row.querySelector('[data-testid="approval-next-step"]') as HTMLAnchorElement
+    expect(link.textContent).toBe('Open the diff to review')
+    expect(link.getAttribute('href')).toContain('/reports/rep-9')
+    // Still waiting: Approve is offered again once the diff is read.
+    expect(button('Approve', row)).toBeDefined()
+  })
+
+  it('an approved merge the gate refused later keeps the reason and the link on the row', async () => {
+    state.approvals = [approval({
+      status: 'failed',
+      decidedAt: new Date().toISOString(),
+      result: {
+        code: 'DIFF_NOT_READ',
+        message: 'Open the diff and read it before merging this change: it touches deleting data. A review on GitHub counts too.',
+        next: { label: 'Open the diff to review', reportId: 'rep-9', fixAttemptId: 'f1' },
+      },
+    })]
+    await render('/approvals?status=all')
+    const row = container.querySelector('[data-testid="approval-a1"]')!
+    expect(row.querySelector('[data-testid="approval-outcome"]')!.textContent).toBe(
+      'Approved, but not done: Open the diff and read it before merging this change: it touches deleting data. A review on GitHub counts too.',
+    )
+    expect((row.querySelector('[data-testid="approval-next-step"]') as HTMLAnchorElement).getAttribute('href')).toContain('/reports/rep-9')
+  })
+
+  it('a refusal for another reason offers no diff link', async () => {
+    state.approvals = [approval({ status: 'failed', decidedAt: new Date().toISOString(), result: { code: 'CI_FAILED', message: 'CI failed.' } })]
+    await render('/approvals?status=all')
+    expect(container.querySelector('[data-testid="approval-next-step"]')).toBeNull()
+  })
+
   it('declines without a note', async () => {
     state.approvals = [approval({ kind: 'fix_dispatch', summary: 'Start a fix agent on report 1234abcd' })]
     await render()

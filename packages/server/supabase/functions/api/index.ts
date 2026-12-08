@@ -770,6 +770,7 @@ forwardToApiMore([
   // Console views of a fix, as review attention (ADR 0124, fix-attention.ts).
   '/v1/admin/fixes/:id/attention',
   '/v1/admin/fixes/:id/expectation',
+  '/v1/admin/fixes/:id/diff',
   // Keep the fix on a revert Mushi held for a person (ADR 0117).
   '/v1/admin/quality/held-reverts',
 ]);
@@ -910,9 +911,9 @@ forwardToApiMore([
   '/v1/admin/orgs/:orgId/portfolio/resources',
   '/v1/admin/projects/:id/recipe/drift',
 ]);
-// accounts-register.ts (the org's accounts and domains): served by api-ext (api size
-// budget, 2026-11-18); a few calls a day, and it alone pulls in the secret scanner.
-forwardToApiExt([
+// accounts-register.ts (the org's accounts and domains): served by api-loop (api size
+// budget 2026-11-18, then api-ext's 2026-12-08); a few calls a day, and it alone pulls in the secret scanner.
+forwardToApiLoop([
   '/v1/admin/orgs/:orgId/accounts',
   '/v1/admin/orgs/:orgId/accounts/export',
   '/v1/admin/orgs/:orgId/accounts/:id',
@@ -1150,6 +1151,8 @@ forwardToApiMore(['/v1/admin/projects/:id/supabase-token/reuse']);
 forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sdk-health/tasks']);
 // project-home.ts: the per-app Home in one call; deploy size limit, 2026-10-27.
 forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail', '/v1/admin/projects/:id/home/live-site']);
+// experience-heat.ts: Home's "Where flow breaks" grid (ADR 0131); api's and api-ext's deploy size limits.
+forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
 // journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by
 // api-loop since 2026-12-01, when api-ext neared its upload budget.
 forwardToApiLoop(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);

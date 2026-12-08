@@ -206,3 +206,39 @@ describe('judgeStatusSentence', () => {
     )
   })
 })
+
+// ADR 0131 (N7): one line for agreement on how the experience broke, beside the agreement chart.
+describe('JudgeAgreementOverview: how the experience broke', () => {
+  const draw = (breakdown: { pct: number; agreed: number; graded: number } | null) =>
+    act(() =>
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(JudgeAgreementOverview, {
+            weeks: [
+              { weekStart: '2026-10-12', graded: 4, agreed: 4 },
+              { weekStart: '2026-10-19', graded: 10, agreed: 6 },
+            ],
+            windowDays: 14,
+            breakdown,
+          }),
+        ),
+      ),
+    )
+
+  it('says the share with its counts and window', () => {
+    mocks.evaluations = []
+    draw({ pct: 75, agreed: 6, graded: 8 })
+    const line = host.querySelector('[data-testid="judge-breakdown-agreement"]')!
+    expect(line.textContent).toContain('How the experience broke:')
+    expect(line.textContent).toContain('75% agreed')
+    expect(line.textContent).toContain('(6 of 8) · last 14 days')
+  })
+
+  it('is absent when no grade graded a breakdown', () => {
+    mocks.evaluations = []
+    draw(null)
+    expect(host.querySelector('[data-testid="judge-breakdown-agreement"]')).toBeNull()
+  })
+})

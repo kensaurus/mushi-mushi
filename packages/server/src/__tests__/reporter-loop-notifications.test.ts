@@ -317,6 +317,76 @@ describe('status transitions', () => {
   })
 })
 
+// ADR 0131 N4: a merged fix is not in the app yet. The merge says `merged`; `fixed` waits for Live.
+describe('merged, then fixed once it is live', () => {
+  const follow = { report_id: REPORT, project_id: PROJECT, reporter_token_hash: FOLLOWER, source_report_id: 'r2' }
+  const keyed = (seed: Record<string, Row[]> = {}, mode: 'auto' | 'review' = 'auto') =>
+    makeFakeDb(
+      { project_settings: [{ project_id: PROJECT, reporter_updates_mode: mode }], ...seed },
+      {
+        autoId: true,
+        strictSingle: true,
+        uniques: {
+          notification_deliveries: ['report_id', 'notification_type', 'channel', 'dedupe_key'],
+          reporter_notifications: ['report_id', 'notification_type', 'dedupe_key'],
+        },
+      },
+    )
+
+  it('a fix merge sends `merged`, never `fixed`, to the owner and followers', async () => {
+    const fake = keyed({ reporter_report_follows: [follow] })
+    await statusNotify.notifyReportStatusTransition(fake as never, {
+      projectId: PROJECT,
+      reportId: REPORT,
+      reporterTokenHash: OWNER,
+      previousStatus: 'fixing',
+      newStatus: 'fixed',
+      via: 'fix_merge',
+    })
+    const rows = fake.table('reporter_notifications')
+    expect(rows.map((r) => r.notification_type)).toEqual(['merged', 'merged'])
+    expect((rows[0].payload as { message: string }).message).toBe("We merged a fix for your report. We'll tell you once it's in the app.")
+    // In-app only: no email / push slot is claimed for it.
+    expect(fake.table('notification_deliveries').every((d) => d.channel === 'in_app')).toBe(true)
+  })
+
+  it('a person marking it fixed by hand still sends `fixed`', async () => {
+    const fake = keyed()
+    await statusNotify.notifyReportStatusTransition(fake as never, {
+      projectId: PROJECT,
+      reportId: REPORT,
+      reporterTokenHash: OWNER,
+      previousStatus: 'fixing',
+      newStatus: 'fixed',
+    })
+    expect(fake.table('reporter_notifications').map((r) => r.notification_type)).toEqual(['fixed'])
+  })
+
+  it('the live notice reaches the owner and followers exactly once', async () => {
+    const fake = keyed({ reporter_report_follows: [follow] })
+    const notice = { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, reason: 'live' as const }
+    await statusNotify.notifyReporterFixReached(fake as never, notice)
+    await statusNotify.notifyReporterFixReached(fake as never, notice)
+    await statusNotify.notifyReporterFixReached(fake as never, { ...notice, reason: 'unproven' })
+    const rows = fake.table('reporter_notifications')
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => r.notification_type)).toEqual(['fixed', 'fixed'])
+    expect(rows.find((r) => r.reporter_token_hash === OWNER)).toMatchObject({ dedupe_key: 'shipped' })
+    expect((rows[0].payload as { message: string }).message).toBe('The bug you reported is fixed in the app. Tap to confirm it works for you.')
+  })
+
+  it('in review mode the live notice is held once, not once per tick', async () => {
+    const fake = keyed({}, 'review')
+    const notice = { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, reason: 'unproven' as const }
+    await statusNotify.notifyReporterFixReached(fake as never, notice)
+    await statusNotify.notifyReporterFixReached(fake as never, notice)
+    const rows = fake.table('reporter_notifications')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ notification_type: 'fixed', status: 'held', dedupe_key: 'shipped' })
+    expect((rows[0].payload as { message: string }).message).toBe('A fix for your report was merged 7 days ago. Tap to tell us if it works for you.')
+  })
+})
+
 describe('Outbox', () => {
   it('release flips held → sent once, then stamps the in-app ledger', async () => {
     const fake = db({ project_settings: [{ project_id: PROJECT, reporter_updates_mode: 'review' }] })
@@ -386,9 +456,17 @@ describe('reporter-notify-fanout', () => {
 describe('DB contract', () => {
   const migrations = resolve(HERE, '../../supabase/migrations')
   const v2 = readFileSync(resolve(migrations, '20261002120100_reporter_notifications_v2.sql'), 'utf8')
+  // The newest definition wins: 20261213200000 re-creates the CHECK with 'merged' (ADR 0131 N4).
+  const merged = readFileSync(resolve(migrations, '20261213200000_reporter_merged_notice.sql'), 'utf8')
   const trigger = readFileSync(resolve(migrations, '20261002120200_reporter_comments_fanout_v2.sql'), 'utf8')
-  const checkBlock = v2.split('reporter_notifications_type_check')[2] ?? ''
-  const allowed = new Set([...checkBlock.split(');')[0].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]))
+  const typesIn = (block: string) => new Set([...block.split(');')[0].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]))
+  const v2Allowed = typesIn(v2.split('reporter_notifications_type_check')[2] ?? '')
+  const allowed = typesIn(merged.split('add constraint reporter_notifications_type_check')[1] ?? '')
+
+  it('the newest CHECK only widens the one before it', () => {
+    for (const type of v2Allowed) expect(allowed, type).toContain(type)
+    expect(allowed).toContain('merged')
+  })
 
   it('the type CHECK allows every type createNotification can write', () => {
     for (const type of n.NOTIFICATION_TYPES) expect(allowed, type).toContain(type)

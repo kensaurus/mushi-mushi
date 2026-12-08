@@ -1,5 +1,6 @@
 import type { CiInfraVerdict } from '../../lib/ciTypes'
 import type { BugState } from '../../lib/bugState'
+import type { ExperienceView } from '../../lib/experienceView'
 interface ReportEnvironment {
   url?: string
   userAgent?: string
@@ -228,6 +229,13 @@ export interface ReportDetail {
   title?: string | null
   /** Coarse product-area label from Stage 2 (e.g. "Checkout"). */
   area_tag?: string | null
+  /** How the experience broke (ADR 0131): codes for tools; the console shows ebLabel(). Null until diagnosed. */
+  eb_primary?: string | null
+  eb_secondary?: string | null
+  /** Intent and the layer-by-layer trace behind the breakdown (reports.experience). */
+  experience?: ExperienceView | null
+  /** The reporter's own "What happened?" choice (REPORTER_FEELING_LABEL). */
+  reporter_feeling?: string | null
   component: string | null
   confidence: number | null
   status: string

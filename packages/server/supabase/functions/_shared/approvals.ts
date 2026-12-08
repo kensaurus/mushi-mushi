@@ -264,15 +264,26 @@ export async function declineApproval(
   return Array.isArray(data) && data.length > 0
 }
 
+/**
+ * What a person does next when the action was refused for a reason they can clear
+ * (ADR 0132: read the diff). The console shows it as one link on the row.
+ */
+export interface ApprovalNextStep {
+  label: string
+  /** The bug whose page holds the fix's merge dialog and its diff. */
+  reportId: string
+  fixAttemptId: string
+}
+
 /** Record what the approved action did. A refused action turns the row `failed`. */
 export async function finishApproval(
   db: SupabaseClient,
   id: string,
-  outcome: { ok: true; result: Record<string, unknown> } | { ok: false; code: string; message: string },
+  outcome: { ok: true; result: Record<string, unknown> } | { ok: false; code: string; message: string; next?: ApprovalNextStep | null },
 ): Promise<void> {
   const patch = outcome.ok
     ? { result: outcome.result }
-    : { status: 'failed', result: { code: outcome.code, message: outcome.message.slice(0, 500) } }
+    : { status: 'failed', result: { code: outcome.code, message: outcome.message.slice(0, 500), ...(outcome.next ? { next: outcome.next } : {}) } }
   await db.from('approvals').update(patch).eq('id', id).eq('status', 'approved')
 }
 

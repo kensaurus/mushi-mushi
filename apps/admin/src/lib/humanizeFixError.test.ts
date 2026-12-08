@@ -133,3 +133,21 @@ describe('humanizeFixError: size guard (ADR 0075)', () => {
     expect(h?.action).toBeUndefined()
   })
 })
+
+// ADR 0131 N3/N4, live walk 2026-12-08 (yen-yen 2c2c9046): the repo's own pre-push hook refused the
+// push, and the reason read "couldn't push the fix branch … check gh auth status".
+describe('a git hook in the repo refused the change', () => {
+  const LIVE = "mushi work: git push failed: the repo's pre-push hook refused the change: hook steps failed: knip-all. knip-all: Unused files (16) | Unused dependencies (3) | Unused exports (1) | ELIFECYCLE  Command failed with exit code 1."
+
+  it('names the check, not GitHub sign-in, and never quotes its output', () => {
+    const h = humanizeFixError(LIVE)!
+    expect(h.title).toBe("Your repo's own push check stopped the fix: knip-all.")
+    expect(h.hint).not.toMatch(/gh auth/)
+    expect(h.title).not.toMatch(/Unused/)
+    expect(h.severity).toBe('hard')
+  })
+
+  it('a plain refused push is still the sign-in case', () => {
+    expect(humanizeFixError('git push failed: remote: Permission to acme/app.git denied')!.title).toBe("The local worker couldn't push the fix branch.")
+  })
+})

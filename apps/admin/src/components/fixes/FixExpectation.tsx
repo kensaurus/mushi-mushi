@@ -3,12 +3,13 @@
  * Mushi check computed from the diff, with what was not checked always beside
  * the time. Show only. Also records this view's length as a bucket when it
  * ends (collapse, leaving the page, or the tab going to the background): one
- * request per view, never on a timer. Who looked is never sent.
+ * request per view, never on a timer. Who looked is never sent. The merge
+ * dialog may end it early (`flushFixViews`, ADR 0132) so a read counts.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
-import { automationField } from '../../lib/automatedBrowser'
+import { useViewAttention } from '../../lib/fixViewAttention'
 
 interface ExpectationView {
   bucket: 'le2' | 'le10' | 'le30' | 'gt30'
@@ -22,40 +23,6 @@ const BUCKET_WORDS: Record<ExpectationView['bucket'], string> = {
   le10: 'About 10 minutes',
   le30: 'About 30 minutes',
   gt30: 'More than 30 minutes',
-}
-
-function newViewId(): string {
-  try {
-    return crypto.randomUUID().replace(/-/g, '')
-  } catch {
-    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
-  }
-}
-
-/** Sends this view's length once, when it ends. */
-function useViewAttention(fixId: string): void {
-  const sent = useRef(false)
-  useEffect(() => {
-    sent.current = false
-    const viewId = newViewId()
-    const started = Date.now()
-    const send = () => {
-      if (sent.current) return
-      sent.current = true
-      void apiFetch(`/v1/admin/fixes/${fixId}/attention`, {
-        method: 'POST',
-        body: JSON.stringify({ viewId, dwellMs: Date.now() - started, ...automationField() }),
-      }).catch(() => undefined)
-    }
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') send()
-    }
-    document.addEventListener('visibilitychange', onHide)
-    return () => {
-      document.removeEventListener('visibilitychange', onHide)
-      send()
-    }
-  }, [fixId])
 }
 
 export function FixExpectation({ fixId }: { fixId: string }) {

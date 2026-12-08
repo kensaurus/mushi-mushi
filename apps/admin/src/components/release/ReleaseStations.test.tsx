@@ -59,8 +59,11 @@ describe('ReleaseStations', () => {
       root.render(createElement(MemoryRouter, null, createElement(ReleaseStations, { stations: withFailed, href: '/fixes' })))
     })
     const items = Array.from(container.querySelectorAll('li')).map((li) => li.textContent)
-    expect(items[0]).toBe('1Being written or reviewed1 failed')
+    // ADR 0131 N4: the number is the work at the step; the failed runs are named apart, so
+    // "19 Being written or reviewed" no longer counted 18 that stopped (yen-yen, 2026-12-08).
+    expect(items[0]).toBe('0Being written or reviewed1 failed')
     expect(items[0]).not.toMatch(/stuck/)
-    expect(items[1]).toBe('3CI1 stuck · 2 failed')
+    expect(items[1]).toBe('1CIall stuck · 2 failed')
+    expect(container.querySelectorAll('a')[1].getAttribute('aria-label')).toBe('CI: 1, all stuck · 2 failed')
   })
 })

@@ -68,6 +68,7 @@ import { FixesFailedSummary } from '../components/fixes/FixesFailedSummary'
 import { EMPTY_FIXES_STATS, type FixesStats } from '../components/fixes/FixesStatsTypes'
 import { usePageCopy } from '../lib/copy'
 import { countRepoFilters, matchesRepoFilter } from '../lib/repoBranches'
+import { ciFailingFromRows } from '../lib/ciFailingCount'
 import { fixRowDomId, readFixDeepLinkId } from '../lib/fixDeepLink'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
@@ -1002,7 +1003,7 @@ export function FixesPage() {
           githubConnected={fixesStats.topPriority !== 'no_github'}
           projectId={activeProjectId}
           autofixGuide={
-            <FixesPipelineGuide flat topPriority={fixesStats.topPriority} stats={{ ...fixesStats, inProgress: inFlightCount }} />
+            <FixesPipelineGuide flat topPriority={fixesStats.topPriority} stats={{ ...snapshotStats, prsCiFailed: ciFailingFromRows(fixes), inProgress: inFlightCount }} />
           }
         />
       )}

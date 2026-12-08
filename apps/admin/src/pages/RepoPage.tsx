@@ -41,6 +41,7 @@ import {
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { EMPTY_REPO_STATS, type RepoStats, type RepoTabId } from '../components/repo/RepoStatsTypes'
 import { usePageData } from '../lib/usePageData'
+import { fixAgentName } from '../lib/fixAgentName'
 import { ProjectReposCard } from '../components/repo/ProjectReposCard'
 import { PrCheckSettings } from '../components/fixes/PrCheckSettings'
 import { OpenPullRequests } from '../components/repo/OpenPullRequests'
@@ -588,7 +589,6 @@ export function RepoPage() {
                 statsValidating={statsValidating}
                 statLabels={copy?.statLabels}
                 readyToMerge={prCounts?.mergeable ?? null}
-                listCiFailing={prCounts?.ciFailing ?? null}
               />
             ),
           },
@@ -612,6 +612,9 @@ export function RepoPage() {
       {activeTab === 'branches' && (
         branches.length === 0 ? (hasRepo && activeProjectId ? null : emptyBranches) : (
           <DisclosurePanel
+            // A status link ("Fix PRs failing CI", the banner) lands open on its filter (ADR 0131 N4).
+            key={bucket === 'all' ? 'all' : 'filtered'}
+            defaultOpen={bucket !== 'all'}
             title="Fix attempt branches"
             trailing={<span className="text-2xs font-normal text-fg-faint">{branches.length} attempts</span>}
           >
@@ -722,7 +725,7 @@ function BranchRow({ branch }: { branch: RepoBranch }) {
             prState={branch.pr_state}
             branchName={branch.branch}
             commitSha={branch.commit_sha}
-            agentModel={branch.llm_model ?? branch.agent}
+            agentModel={fixAgentName(branch)}
             filesChanged={branch.files_changed}
             linesChanged={branch.lines_changed}
           />

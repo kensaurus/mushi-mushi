@@ -2169,3 +2169,133 @@ describe('Ask tab AI disclosure', () => {
     }
   });
 });
+
+// ADR 0131: the optional "What happened?" choices on the report screen.
+describe('What happened? step', () => {
+  const shadow = (w: MushiWidget) => (w as unknown as { shadow: ShadowRoot }).shadow;
+  const q = <T extends Element = HTMLElement>(w: MushiWidget, sel: string): T | null => shadow(w).querySelector<T>(sel);
+  const qa = (w: MushiWidget, sel: string) => Array.from(shadow(w).querySelectorAll<HTMLElement>(sel));
+  const LONG = 'The save button does nothing when I click it twice';
+  const typeDescription = (w: MushiWidget, text: string) => {
+    const ta = q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!;
+    ta.value = text;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const submit = (w: MushiWidget) => q<HTMLButtonElement>(w, '[data-action="submit"]')!.click();
+  const open = (config: ConstructorParameters<typeof MushiWidget>[0] = {}, onSubmit = vi.fn()) => {
+    const w = new MushiWidget(config, { ...noopCallbacks, onSubmit });
+    w.mount();
+    w.open();
+    return { w, onSubmit };
+  };
+
+  it('shows seven choices as one labelled radio group with one Tab stop', () => {
+    const { w } = open();
+    const group = q(w, '[data-role="feeling-step"] [role="radiogroup"]')!;
+    const question = shadow(w).getElementById(group.getAttribute('aria-labelledby')!)!;
+    expect(question.textContent).toBe('What happened? (optional)');
+    const radios = qa(w, '[role="radio"][data-action="feeling"]');
+    expect(radios.map((r) => r.textContent)).toEqual([
+      'Nothing happens or it takes forever',
+      'Something disappeared, went back, or happened twice',
+      'Not what I expected',
+      'Stuck after an error',
+      "I don't know what to do",
+      'Something changed on its own',
+      "The numbers or status don't add up",
+    ]);
+    expect(radios.every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true);
+    expect(radios.filter((r) => r.tabIndex === 0)).toHaveLength(1);
+    w.destroy();
+  });
+
+  it('is skippable: Send works with no choice and sends no feeling', () => {
+    const { w, onSubmit } = open();
+    q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
+    typeDescription(w, LONG);
+    submit(w);
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: LONG });
+    w.destroy();
+  });
+
+  it('sends the chosen value, and a second tap clears it', () => {
+    const { w, onSubmit } = open();
+    const pick = () => q<HTMLButtonElement>(w, '[data-action="feeling"][data-value="stuck_after_error"]')!;
+    pick().click();
+    expect(pick().getAttribute('aria-checked')).toBe('true');
+    expect(pick().tabIndex).toBe(0);
+    typeDescription(w, LONG);
+    submit(w);
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', description: LONG, feeling: 'stuck_after_error' });
+    w.destroy();
+
+    const again = open();
+    q<HTMLButtonElement>(again.w, '[data-value="not_expected"]')!.click();
+    q<HTMLButtonElement>(again.w, '[data-value="not_expected"]')!.click();
+    expect(q(again.w, '[data-value="not_expected"]')!.getAttribute('aria-checked')).toBe('false');
+    typeDescription(again.w, LONG);
+    submit(again.w);
+    expect(again.onSubmit.mock.calls[0][0]).not.toHaveProperty('feeling');
+    again.w.destroy();
+  });
+
+  it('arrow keys move the choice and the focus together', () => {
+    const { w } = open();
+    const first = q<HTMLButtonElement>(w, '[data-value="nothing_happened"]')!;
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const second = q(w, '[data-value="lost_or_reverted"]')!;
+    expect(second.getAttribute('aria-checked')).toBe('true');
+    expect(shadow(w).activeElement).toBe(second);
+    w.destroy();
+  });
+
+  it('is hidden with feelingStep: false, and for an Idea (a choice made before does not ride along)', () => {
+    const off = open({ feelingStep: false });
+    expect(q(off.w, '[data-role="feeling-step"]')).toBeNull();
+    off.w.destroy();
+
+    const { w, onSubmit } = open();
+    q<HTMLButtonElement>(w, '[data-value="nothing_happened"]')!.click();
+    q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
+    expect(q(w, '[data-role="feeling-step"]')).toBeNull();
+    typeDescription(w, 'Please add a CSV export for my invoices');
+    submit(w);
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('feeling');
+    w.destroy();
+  });
+
+  it('takes the host label overrides, and falls back to English for the rest', () => {
+    const { w } = open({ feelingStep: { labels: { not_expected: 'Looks different from the docs', changed_on_its_own: '  ' } } });
+    expect(q(w, '[data-value="not_expected"]')!.textContent).toBe('Looks different from the docs');
+    // A blank override keeps the locale's wording.
+    expect(q(w, '[data-value="changed_on_its_own"]')!.textContent).toBe('Something changed on its own');
+    w.destroy();
+
+    // Untyped host config (a CDN snippet): a non-string label falls back instead of breaking the screen.
+    const loose = open({ feelingStep: { labels: { stuck_after_error: 5 } } } as never);
+    expect(q(loose.w, '[data-value="stuck_after_error"]')!.textContent).toBe('Stuck after an error');
+    loose.w.destroy();
+  });
+
+  it('speaks Japanese, and a locale without the copy falls back to English', () => {
+    const ja = open({ locale: 'ja' });
+    expect(q(ja.w, '#mushi-feeling-q')!.textContent).toBe('何が起きましたか？（任意）');
+    expect(q(ja.w, '[data-value="numbers_dont_add_up"]')!.textContent).toBe('表示や数字が合わない');
+    ja.w.destroy();
+
+    const es = open({ locale: 'es' });
+    expect(q(es.w, '#mushi-feeling-q')!.textContent).toBe('What happened? (optional)');
+    expect(qa(es.w, '[data-action="feeling"]')).toHaveLength(7);
+    es.w.destroy();
+  });
+
+  it('starts fresh on the next open', () => {
+    const { w } = open();
+    q<HTMLButtonElement>(w, '[data-value="dont_know_what_to_do"]')!.click();
+    w.close();
+    w.open();
+    expect(qa(w, '[data-action="feeling"][aria-checked="true"]')).toHaveLength(0);
+    w.destroy();
+  });
+});

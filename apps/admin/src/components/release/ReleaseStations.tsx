@@ -7,7 +7,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import type { ReleaseStation, ReleaseTrainNow } from '../../lib/releaseStations'
+import { stationShown, type ReleaseStation, type ReleaseTrainNow } from '../../lib/releaseStations'
 
 const TRAIN_STATE: Record<string, string> = {
   building: 'is being built',
@@ -24,8 +24,8 @@ const TRAIN_STATE: Record<string, string> = {
  * here beside "230 bugs need you" in Needs you on the same Home).
  * "all" when every one is: "39" over "39" said the number twice.
  */
-function stuckLabel(s: Pick<ReleaseStation, 'count' | 'stuck'>): string {
-  return s.stuck >= s.count ? 'all stuck' : `${s.stuck} stuck`
+function stuckLabel(s: Pick<ReleaseStation, 'count' | 'stuck' | 'failed'>): string {
+  return s.stuck >= stationShown(s) ? 'all stuck' : `${s.stuck} stuck`
 }
 
 /** A fix run that ended without a PR is failed, not stuck work (J8b): its own word beside "stuck". */
@@ -48,6 +48,9 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
     <ol className="flex flex-wrap gap-x-5 gap-y-1.5" aria-label="Fixes on their way to a release" data-testid={testId}>
       {stations.map((s) => {
         const attention = attentionLabel(s)
+        // The number is the work at this step; failed fix runs are named apart ("18 failed"), so
+        // "19 Being written or reviewed" no longer counts 18 that stopped (ADR 0131 N4).
+        const shown = stationShown(s)
         return (
         // One line per station (2026-11-16, owner: keep it dense): the count,
         // then the name and how many are stuck. The tall circles-on-a-track
@@ -55,19 +58,19 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
         <li key={s.id} className="flex items-center gap-1.5">
           <Link
             to={s.stuck > 0 && stuckHref ? stuckHref : href}
-            aria-label={`${s.label}: ${s.count}${attention ? `, ${attention}` : ''}`}
+            aria-label={`${s.label}: ${shown}${attention ? `, ${attention}` : ''}`}
             // An outlined number on the panel colour; the edge and ink carry the state, never a tint (ADR 0077).
             className={`flex h-6 min-w-6 max-sm:h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${
               attention
                 ? 'border-danger-edge text-danger-foreground'
-                : s.count === 0
+                : shown === 0
                   ? 'border-edge-subtle text-fg-faint'
                   : s.id === 'merged' || s.id === 'deployed'
                     ? 'border-ok-edge text-ok-foreground'
                     : 'border-edge-subtle text-fg'
             }`}
           >
-            {s.count}
+            {shown}
           </Link>
           <span className="leading-tight">
             <span className="block whitespace-nowrap text-2xs font-medium text-fg-secondary">{s.label}</span>

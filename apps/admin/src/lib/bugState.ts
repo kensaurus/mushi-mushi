@@ -45,6 +45,18 @@ export interface BugState {
   agent_reason?: string | null
   /** Its fix PR closed unmerged: the bar offers "Close as fixed" beside its main button (P-SBC2). */
   close_offered?: boolean
+  /**
+   * ADR 0131 N3/N4: the repo's own git hook check refused this fix and other bugs' fixes too
+   * (server repo-hook-check.ts). The bar keeps Try again as a second control; the Fixes queue
+   * groups the rows that share `checks`. `since` is the earliest refusal in the last 14 days (ISO).
+   */
+  repo_check?: RepoCheckBlock
+}
+
+interface RepoCheckBlock {
+  checks: string[]
+  others: number
+  since: string
 }
 
 /**

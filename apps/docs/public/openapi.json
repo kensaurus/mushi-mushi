@@ -685,6 +685,19 @@
             "type": "string",
             "description": "What the user was trying to do."
           },
+          "feeling": {
+            "type": "string",
+            "enum": [
+              "nothing_happened",
+              "lost_or_reverted",
+              "not_expected",
+              "stuck_after_error",
+              "dont_know_what_to_do",
+              "changed_on_its_own",
+              "numbers_dont_add_up"
+            ],
+            "description": "Optional. The reporter's \"What happened?\" choice. An unknown value is dropped; the report is still accepted."
+          },
           "sessionId": {
             "type": "string"
           },
@@ -2018,6 +2031,27 @@
             }
           },
           {
+            "name": "breakdown",
+            "in": "query",
+            "description": "How the experience broke (ADR 0131): a code (ack, wait, con, reg, dup, exp, mis, dead, void, lang, hab, body, other, none) or a family letter (T, R, F, W, B, O, N).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reporter_kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "end_user",
+                "operator",
+                "agent",
+                "machine"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -2029,6 +2063,9 @@
         "responses": {
           "200": {
             "description": "Report list"
+          },
+          "409": {
+            "description": "Breakdown filter before its database update (MIGRATION_PENDING)"
           }
         }
       }

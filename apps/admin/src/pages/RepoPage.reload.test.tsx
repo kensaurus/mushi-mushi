@@ -8,6 +8,8 @@
  *          It used to set `loading` again, the page swapped to a skeleton and
  *          Clean up unmounted: the person's unticked boxes came back ticked
  *          and an open "Run now" confirm closed by itself (live walk 2026-12-01).
+ *          It also reads (comprehension guard, ADR 0118) and shows one
+ *          failing-CI number (ADR 0131 N4).
  */
 
 import { act, createElement } from 'react'
@@ -16,7 +18,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const P = '1000000f-0000-4000-8000-000000000000'
-const s = vi.hoisted(() => ({ realtime: null as null | (() => void), mounts: 0, fetches: 0, gate: null as null | Promise<void> }))
+const s = vi.hoisted(() => ({ realtime: null as null | (() => void), mounts: 0, fetches: 0, gate: null as null | Promise<void>, stats: null as unknown, branches: [] as unknown[] }))
 
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async (path: string) => {
@@ -29,7 +31,7 @@ vi.mock('../lib/supabase', () => ({
         data: {
           repo: { repo_url: 'https://github.com/o/web', default_branch: 'main', github_app_installation_id: null, last_indexed_at: null, indexing_enabled: false },
           counts: { open: 0, ci_passing: 0, ci_failed: 0, merged: 0, failed_to_open: 0, total: 0 },
-          branches: [],
+          branches: s.branches,
         },
       }
     }
@@ -37,7 +39,7 @@ vi.mock('../lib/supabase', () => ({
   }),
 }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: () => ({ data: null, loading: false, error: null, reload: vi.fn(), isValidating: false, lastFetchedAt: null }),
+  usePageData: () => ({ data: s.stats, loading: false, error: null, reload: vi.fn(), isValidating: false, lastFetchedAt: null }),
 }))
 vi.mock('../lib/realtime', () => ({
   useRealtimeReload: (_tables: string[], cb: () => void) => {
@@ -63,6 +65,10 @@ vi.mock('../components/repo/OpenPullRequests', () => ({ OpenPullRequests: () => 
 vi.mock('../components/repo/ProjectReposCard', () => ({ ProjectReposCard: () => null }))
 
 import { RepoPage } from './RepoPage'
+import { comprehensionProblems } from '../lib/comprehension'
+import { EMPTY_REPO_STATS } from '../components/repo/RepoStatsTypes'
+import { ciFailingCount } from '../lib/ciFailingCount'
+import { failingCiTitle } from '../lib/countDefinitions'
 
 let host: HTMLDivElement
 let root: Root
@@ -88,6 +94,8 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   s.mounts = 0
+  s.stats = null
+  s.branches = []
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -120,5 +128,42 @@ describe('Pull requests page reload', () => {
     expect(s.fetches).toBeGreaterThan(before)
     expect(host.querySelector('[data-testid="cleanup"]')).not.toBeNull()
     expect(s.mounts).toBe(1)
+  })
+
+  it('reads, and shows the one failing-CI number, on Pull requests with fix PRs failing CI', async () => {
+    const stats = {
+      ...EMPTY_REPO_STATS,
+      hasAnyProject: true,
+      hasRepo: true,
+      hasGithubApp: true,
+      prOpen: 4,
+      ciPassing: 1,
+      ciFailed: 2,
+      merged: 3,
+      topPriority: 'ci_failing' as const,
+      topPriorityLabel: '2 open PRs have failing CI — review before merging.',
+      topPriorityTo: '/repo?tab=branches&status=ci_failed',
+    }
+    s.stats = stats
+    await act(async () => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/repo?tab=branches'] }, createElement(RepoPage)))
+    })
+    await flush()
+    expect(host.textContent).toContain(failingCiTitle(ciFailingCount(stats)))
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+
+  it('a failing-CI link opens the fix attempt branches on that filter', async () => {
+    s.branches = [{
+      id: 'a1', report_id: 'r1', branch: 'mushi/fix-r1', pr_url: 'https://github.com/o/web/pull/7', pr_number: 7, pr_state: 'open', bucket: 'ci_failed',
+      status: 'completed', check_run_status: 'completed', check_run_conclusion: 'failure', files_changed: null, lines_changed: null,
+      started_at: null, completed_at: null, created_at: '2026-12-08T00:00:00Z', report_summary: 'Checkout button does nothing', report_category: 'bug', summary: null,
+    }]
+    await act(async () => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/repo?tab=branches&status=ci_failed'] }, createElement(RepoPage)))
+    })
+    await flush()
+    const toggle = [...host.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent?.includes('Fix attempt branches'))
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
   })
 })

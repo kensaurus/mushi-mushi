@@ -2801,7 +2801,7 @@
     },
     "get_recent_reports": {
       "title": "Recent bug reports",
-      "description": "List recent bug reports for a project, newest first. Returns { reports: [{ id, status, category, severity, summary, component, created_at, processing_error }], total }; includeRaw=true returns every list column instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. Optional filters: status (new|classified|grouped|fixing|fixed|verified|reopened|dismissed|…), category (bug|slow|visual|confusing|other), severity (critical|high|medium|low), limit (default 20, max 100). Use to survey open reports; for one report use get_report_detail, to find a bug by text use search_reports.",
+      "description": "List recent bug reports for a project, newest first. Returns { reports: [{ id, status, category, severity, summary, component, created_at, processing_error, eb_primary, eb_secondary, reporter_feeling }], total }; eb_primary and eb_secondary say how the experience broke for the user (codes such as ack = nothing happened, mis = numbers or status disagree; null until diagnosed), reporter_feeling is what the reporter picked under \"What happened?\". includeRaw=true returns every list column instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. Optional filters: status (new|classified|grouped|fixing|fixed|verified|reopened|dismissed|…), category (bug|slow|visual|confusing|other), severity (critical|high|medium|low), breakdown (a code like ack|wait|mis|dead, or a family letter T|R|F|W|B|O|N), limit (default 20, max 100). Use to survey open reports; for one report use get_report_detail, to find a bug by text use search_reports.",
       "scope": "mcp:read",
       "annotations": {
         "title": "Recent bug reports",
@@ -2851,6 +2851,33 @@
               "high",
               "medium",
               "low"
+            ]
+          },
+          "breakdown": {
+            "description": "Filter by how the experience broke: a code (ack nothing happened, wait kept waiting, con lost my place, reg it went back, dup happened twice, exp not expected, mis numbers disagree, dead stuck, void empty, lang wrong words, hab moved what I knew, body hard to use, other acted behind my back, none) or a family letter (T time, R reality, F failure, W words, B body and habit, O others, N no impact).",
+            "type": "string",
+            "enum": [
+              "ack",
+              "wait",
+              "con",
+              "reg",
+              "dup",
+              "exp",
+              "mis",
+              "dead",
+              "void",
+              "lang",
+              "hab",
+              "body",
+              "other",
+              "none",
+              "T",
+              "R",
+              "F",
+              "W",
+              "B",
+              "O",
+              "N"
             ]
           },
           "limit": {
@@ -2909,6 +2936,24 @@
                   ]
                 },
                 "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "eb_primary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "eb_secondary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reporter_feeling": {
                   "type": [
                     "string",
                     "null"
@@ -3133,7 +3178,7 @@
     },
     "get_report_detail": {
       "title": "Report detail",
-      "description": "Fetch the full record for one bug report by id: description, console logs, network requests, screenshot URL, classification (stage 1/2), fix history, the paste-ready fix packet and the inventory action it is filed against. Returns { report } with the documented fields; includeRaw=true returns every column the detail route has instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. includeScreenshot=true also returns the screenshot the reporter attached, as an image (up to 96 KB). Read-only. Use when you have a reportId and need everything about it; for evidence only use get_report_evidence, for the activity thread use get_report_timeline, for a one-call fix bundle use get_fix_context.",
+      "description": "Fetch the full record for one bug report by id: description, console logs, network requests, screenshot URL, classification (stage 1/2), how the experience broke (eb_primary, eb_secondary, experience with the intent and a layer-by-layer trace of hypotheses and tests, reporter_feeling, reporter_kind), fix history, the paste-ready fix packet and the inventory action it is filed against. Returns { report } with the documented fields; includeRaw=true returns every column the detail route has instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. includeScreenshot=true also returns the screenshot the reporter attached, as an image (up to 96 KB). Read-only. Use when you have a reportId and need everything about it; for evidence only use get_report_evidence, for the activity thread use get_report_timeline, for a one-call fix bundle use get_fix_context.",
       "scope": "mcp:read",
       "annotations": {
         "title": "Report detail",

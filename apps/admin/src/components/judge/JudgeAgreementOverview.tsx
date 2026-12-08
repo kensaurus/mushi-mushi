@@ -5,7 +5,9 @@
  *            1. how often the grader agreed with the diagnosis, one bar per week against the
  *               80% target line (green at or over it, amber under, red under 60%);
  *            2. the worst disagreements of the last 14 days as review rows with their decision
- *               buttons (JudgeReviewRows).
+ *               buttons (JudgeReviewRows);
+ *            3. (ADR 0131) one line: how often it agreed with how the person's experience broke,
+ *               once a grade in the window graded one.
  *
  * Data: `agreementWeeks` from GET /v1/admin/judge/stats, and
  *       GET /v1/admin/judge/evaluations?disagreement=1&sort=score_asc&limit=3&from&to
@@ -91,6 +93,7 @@ export function JudgeAgreementOverview({
   capped,
   canEdit = false,
   onChanged = () => {},
+  breakdown = null,
 }: {
   weeks: readonly AgreementWeek[]
   windowDays: number
@@ -99,6 +102,8 @@ export function JudgeAgreementOverview({
   canEdit?: boolean
   /** A row was decided: reload the counts. */
   onChanged?: () => void
+  /** Agreement on how the experience broke over windowDays (lib/judgeReview breakdownAgreement); null hides the line. */
+  breakdown?: { pct: number; agreed: number; graded: number } | null
 }) {
   // Fixed once per mount: a moving `from` would change the path every render.
   const [range] = useState(() => {
@@ -115,6 +120,16 @@ export function JudgeAgreementOverview({
 
   return (
     <div className={`grid min-w-0 gap-3 [&>*]:min-w-0 ${single ? '' : 'lg:grid-cols-2'}`} data-testid="judge-agreement-overview">
+      {breakdown ? (
+        <p className="m-0 flex items-center gap-1.5 text-xs text-fg-secondary lg:col-span-2" data-testid="judge-breakdown-agreement">
+          <span className={`inline-block size-2 rounded-full ${STATUS_FILL[agreementStatus(breakdown.pct)]}`} aria-hidden="true" />
+          <span>How the experience broke:</span>
+          <span className="font-semibold tabular-nums">{breakdown.pct}% agreed</span>
+          <span className="text-fg-muted tabular-nums">
+            ({breakdown.agreed} of {breakdown.graded}) · last {windowDays} days
+          </span>
+        </p>
+      ) : null}
       {single ? null : (
         <Section title="How often the grader agrees">
           {points.length > 0 ? (

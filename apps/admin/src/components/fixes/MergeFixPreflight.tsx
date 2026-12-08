@@ -12,12 +12,23 @@
  * review of that commit, CI that passed, no weakened tests. When it refuses,
  * the popover lists each gate; an owner or admin can merge anyway with a
  * reason, anyone else is told who can.
+ *
+ * ADR 0132: a high-risk change (sign-in, payments, permissions, secrets, a
+ * migration, deleting data) merges only after a person read its diff. Until
+ * the server says one did, the merge button waits and one line offers the
+ * diff; a minute with it open counts, and so does a review on GitHub. Opening
+ * the dialog sends any open view of this fix first, so reading the fix's
+ * detail already counts. No override: an owner's reason is not a read.
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { mergeFixAttempt, type MergeMethod } from '../../lib/mergeFix'
 import { fetchFixReview, rerunFixReview, reviewBlocksMerge, type FixReview } from '../../lib/fixReview'
 import { Btn, Checkbox, Input } from '../ui'
+import { StatusWord } from '../ui/StatusWord'
+import { FixDiffReader } from './FixDiffReader'
+import { diffAreaWords, diffReadBlocksMerge, fetchDiffRead, type DiffReadView } from '../../lib/diffRead'
+import { flushFixViews } from '../../lib/fixViewAttention'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { FixCiFeedback } from './FixCiFeedback'
 import { FixReviewSummary } from './FixReviewSummary'
@@ -74,6 +85,8 @@ export function MergeFixPreflight({
   const [overrideHold, setOverrideHold] = useState(false)
   const [overrideReason, setOverrideReason] = useState('')
   const [refusal, setRefusal] = useState<MergeRefusal | null>(null)
+  const [diffRead, setDiffRead] = useState<DiffReadView | null>(null)
+  const [diffOpen, setDiffOpen] = useState(false)
   const popoverId = useId()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
@@ -103,10 +116,13 @@ export function MergeFixPreflight({
 
   const loadReview = useCallback(async () => {
     setReviewLoading(true)
+    // A view of this fix that is still open (its detail panel) counts as a read once sent (ADR 0132).
+    await flushFixViews(fixId)
     const res = await fetchFixReview(fixId)
     setReviewLoading(false)
     if (res.ok) {
       setReview(res.review)
+      setDiffRead(res.diffRead)
       setReviewError(null)
     } else {
       setReviewError(res.error)
@@ -118,8 +134,17 @@ export function MergeFixPreflight({
     setOverrideHold(false)
     setOverrideReason('')
     setRefusal(null)
+    setDiffOpen(false)
     void loadReview()
   }, [open, loadReview])
+
+  // The diff was open for a minute: ask the server again whether that counts.
+  const reloadDiffRead = useCallback(() => {
+    void fetchDiffRead(fixId).then((d) => {
+      if (d) setDiffRead(d)
+    })
+  }, [fixId])
+  const diffBlocks = diffReadBlocksMerge(diffRead)
 
   const handleRerun = async () => {
     setRerunning(true)
@@ -231,6 +256,29 @@ export function MergeFixPreflight({
               </p>
             )}
           </div>
+
+          {diffRead?.required && (
+            <div className="mt-2" data-testid="diff-read-gate">
+              <div className="flex flex-wrap items-center gap-1.5 text-2xs">
+                <StatusWord state={diffBlocks ? 'needs_you' : 'ok'} />
+                {diffBlocks ? (
+                  <Btn kind="open"
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-expanded={diffOpen}
+                    onClick={() => setDiffOpen((v) => !v)}
+                  >
+                    Open the diff to review
+                  </Btn>
+                ) : (
+                  <span className="text-fg">{diffRead.via === 'github_review' ? 'Reviewed on GitHub.' : 'Diff read.'}</span>
+                )}
+                <span className="text-fg-muted">It touches {diffAreaWords(diffRead.areas)}.</span>
+              </div>
+              {diffBlocks && diffOpen && <FixDiffReader fixId={fixId} prUrl={prUrl} onRead={reloadDiffRead} />}
+            </div>
+          )}
 
           {reviewPending && (
             <p className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.warn}`}>
@@ -353,7 +401,7 @@ export function MergeFixPreflight({
               size="sm"
               variant="success"
               onClick={() => void handleMerge('squash')}
-              disabled={merging || holdBlocks}
+              disabled={merging || holdBlocks || diffBlocks}
               loading={merging}
             >
               {merging ? 'Merging…' : overrideHold ? 'Merge anyway →' : 'Squash merge →'}

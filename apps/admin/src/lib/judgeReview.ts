@@ -94,6 +94,17 @@ export function agreementSummary(stats: JudgeStats): string {
   return `${lead.agreementPct}% agreed · ${window} (${lead.graded - lead.disagreed} of ${lead.graded})`
 }
 
+/**
+ * How often the grader agreed with how the experience broke (ADR 0131), over the same recent
+ * window, counting only grades that graded a breakdown. Null when none did (the metric hides).
+ */
+export function breakdownAgreement(stats: JudgeStats): { pct: number; agreed: number; graded: number } | null {
+  const graded = stats.recentBreakdownGraded ?? 0
+  const agreed = stats.recentBreakdownAgreed ?? 0
+  if (graded <= 0) return null
+  return { pct: Math.round((Math.min(agreed, graded) / graded) * 100), agreed: Math.min(agreed, graded), graded }
+}
+
 const FIELD_WORD: Record<keyof GraderPatch, string> = { category: 'Category', severity: 'Severity', component: 'Area' }
 
 /** "Severity → high · Area → Cart": what accepting changes. Empty when there is nothing. */

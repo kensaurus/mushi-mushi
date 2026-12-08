@@ -31,6 +31,20 @@ import { AppCard } from './AppCard'
 import { HowThisWorks } from './HowThisWorks'
 import type { FixFirstItem, HealthSignal, HomeAccess, HomeApp, HomeRelease, HomeSection, HomeSitemap, NeedsYouItem, WeekRow } from '../../lib/projectHome'
 import { comprehensionProblems } from '../../lib/comprehension'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+/**
+ * The server's own sentences (ADR 0131 N4): a fixture typed by hand never carried the CI-red
+ * state, so the guard never saw Needs you and Health say the same thing (yen-yen, 2026-12-08).
+ * Loaded at run time: a static import from outside src/ breaks the admin typecheck (rootDir).
+ */
+interface ServerHome {
+  ciSignal: (input: { repo: string | null; branch: string | null; jobs: unknown[] }) => HealthSignal
+  buildNeedsYou: (input: { projectId: string; health: HealthSignal[]; criticalWaiting: null; pipeline: null; sdk: null }) => NeedsYouItem[]
+}
+const serverHome = async () =>
+  (await import(/* @vite-ignore */ pathToFileURL(resolve(__dirname, '../../../../../packages/server/supabase/functions/_shared/project-home.ts')).href)) as ServerHome
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -141,6 +155,26 @@ describe('HealthStrip layout and times', () => {
     expect(byTestId('home-health-site')?.textContent).toMatch(/Checked (yesterday|1 day ago)/)
     expect(healthAtLabel('ci')).toBe('Last run')
     expect(healthAtLabel('unknown')).toBe('Updated')
+  })
+})
+
+// ADR 0131 N4 / ADR 0118: with CI red on main, Home said "3 checks failed: …" in Needs you and
+// again on the Health row, and named two of the three checks. Both lines here come from the
+// server's own functions, rendered together as Home renders them.
+describe('Home with CI failing on main', () => {
+  it('names every failing check once, and reads', async () => {
+    const { ciSignal, buildNeedsYou } = await serverHome()
+    const names = ['Filesystem CVE scan', 'Supabase security advisors (remote)', 'Unit tests']
+    const ci = ciSignal({
+      repo: 'o/r',
+      branch: 'main',
+      jobs: names.map((job_name) => ({ run_id: 1, run_attempt: 1, job_name, status: 'completed', conclusion: 'failure', infra: false, gh_created_at: '2026-12-08T00:00:00Z', completed_at: '2026-12-08T00:05:00Z' })),
+    })
+    const needs = buildNeedsYou({ projectId: P, health: [ci], criticalWaiting: null, pipeline: null, sdk: null })
+    await render(createElement('div', null, createElement(NeedsYouCard, { section: ok(needs) }), createElement(HealthStrip, { section: ok([ci]) })))
+    expect(text()).toContain('CI on your main branch is failing.')
+    for (const n of names) expect(text().split(n).length - 1, n).toBe(1)
+    expect(comprehensionProblems(container)).toEqual([])
   })
 })
 
@@ -318,7 +352,7 @@ describe('ReleaseCard', () => {
         projectId: P,
       }),
     )
-    expect(text()).toContain('1.117.0 seen in a bug report')
+    expect(text()).toContain('Version 1.117.0 seen in a bug report')
     expect(text()).not.toContain('1.105.0')
   })
 
@@ -329,7 +363,7 @@ describe('ReleaseCard', () => {
     expect(labels).toEqual(['Fixes: 5, 3 stuck', 'CI: 1', 'Waiting to merge: 2', 'Merged: 4', 'Deployed: 0'])
     expect(stations.textContent).toContain('3 stuck')
     expect(text()).toContain('Release batch #57 with 2 fixes is running CI')
-    expect(text()).toContain('v1.103.0 seen live')
+    expect(text()).toContain('Version 1.103.0 seen live')
     expect(hrefs()).toContain(`/pipeline?project=${P}`)
   })
 
@@ -380,6 +414,51 @@ describe('ReleaseCard', () => {
   it('does not count bugs waiting for a fix as in progress', () => {
     const stations = release().stations.map((s) => ({ ...s, count: s.id === 'waiting' ? 7 : s.id === 'fix' ? 2 : 0, stuck: s.id === 'fix' ? 1 : 0 }))
     expect(releaseStuckLine(stations)).toBe('2 in progress, 1 stuck.')
+  })
+
+  // ADR 0131 N4 (yen-yen Home 2026-12-08): "43 in progress, 28 stuck" above stations reading
+  // 29 / 19 (18 failed) / 0 / 0 / 3 / 1. The line counted 18 failed fix runs and left out the 3
+  // merged fixes whose stuck it counted. The line and the station numbers now share one function.
+  it('the line in progress is the sum of the in-progress station numbers it sits above', async () => {
+    const station = (id: HomeRelease['stations'][number]['id'], label: string, count: number, stuck: number, failed = 0) => ({ id, label, count, stuck, failed })
+    const tiles = () =>
+      Array.from(byTestId('home-release-stations')!.querySelectorAll('li')).map((li) => ({
+        n: Number(li.querySelector('a')!.textContent),
+        label: li.querySelector('span > span')!.textContent,
+        stuck: Number(/(\d+) stuck/.exec(li.textContent ?? '')?.[1] ?? (/all stuck/.test(li.textContent ?? '') ? li.querySelector('a')!.textContent : 0)),
+      }))
+    // Not all stuck: 19 in progress = 4 stuck waiting + 9 + 2 + 1 + 3.
+    const stations = [
+      station('waiting', 'Waiting for a fix', 29, 4),
+      station('fix', 'Being written or reviewed', 19, 3, 10),
+      station('ci', 'CI', 2, 0),
+      station('train', 'Waiting to merge', 1, 0),
+      station('merged', 'Merged, not deployed yet', 3, 1),
+      station('deployed', 'Fixes deployed', 1, 0),
+    ]
+    await render(createElement(ReleaseCard, { section: ok(release({ stations })), projectId: P }))
+    const shown = tiles()
+    // The fix station shows the work at that step and names the failed runs apart.
+    expect(shown[1]).toMatchObject({ n: 9, label: 'Being written or reviewed' })
+    expect(byTestId('home-release-stations')!.textContent).toContain('10 failed')
+    const inProgressTiles = shown[0].stuck + shown.slice(1, 5).reduce((n, t) => n + t.n, 0)
+    const stuckTiles = shown.reduce((n, t) => n + t.stuck, 0)
+    expect(byTestId('home-release-stuck')!.textContent).toContain(`${inProgressTiles} in progress, ${stuckTiles} stuck.`)
+    expect(inProgressTiles).toBe(19)
+    expect(comprehensionProblems(document.body)).toEqual([])
+
+    // yen-yen's own numbers: every fix in progress is stuck, so the line says the one number.
+    const yen = [
+      station('waiting', 'Waiting for a fix', 29, 24),
+      station('fix', 'Being written or reviewed', 19, 1, 18),
+      station('ci', 'CI', 0, 0),
+      station('train', 'Waiting to merge', 0, 0),
+      station('merged', 'Merged, not deployed yet', 3, 3),
+      station('deployed', 'Fixes deployed', 1, 0),
+    ]
+    expect(releaseStuckLine(yen)).toBe('28 stuck.')
+    await render(createElement(ReleaseCard, { section: ok(release({ stations: yen })), projectId: P }))
+    expect(tiles().map((t) => t.n)).toEqual([29, 1, 0, 0, 3, 1])
   })
 
   it('says only the total when everything in progress is stuck', () => {
@@ -589,8 +668,17 @@ describe('AppCard', () => {
     expect(card.textContent).toContain('glot.it')
     expect(card.textContent).toContain('Web')
     expect(card.textContent).toContain('iOS')
-    expect(card.textContent).toContain('v1.103.0')
+    expect(byTestId('home-app-version')!.textContent).toBe('Version 1.103.0')
     expect(hrefs()).toContain('https://glot.it')
+  })
+
+  it('names the version in words, never a bare number with a dot (ADR 0131, live walk finding 7)', async () => {
+    await render(createElement(AppCard, { section: ok(app({ version: { value: '36', at: '2026-11-17T09:00:00Z' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    const version = byTestId('home-app-version')!
+    expect(version.textContent).toBe('Version 36')
+    expect(version.querySelector('[data-testid="badge-dot"]')).toBeNull()
+    // It may come from a bug report, so the hover never claims it was seen live.
+    expect(version.getAttribute('title')).toMatch(/^Newest version seen /)
   })
 
   it('names a site under a path by its path, not just the domain', async () => {

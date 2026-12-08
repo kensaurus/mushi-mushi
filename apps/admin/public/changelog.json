@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-high-risk-fixes-wait-for-a-read",
+      "date": "2026-12-08",
+      "title": "A high-risk AI fix waits until a person reads its diff",
+      "summary": "An AI fix that touches sign-in, payments, permissions, secrets, a migration or deleting data no longer merges until a person has read its diff. The merge dialog shows the diff; a minute with it open counts, and so does a review on GitHub. The Fixes page also shows how fixes were supervised over 30 days.",
+      "upgrade": {
+        "change": "Every merge path refuses such a fix with DIFF_NOT_READ until a person read the commit being merged: the console merge, an approved API-key or MCP merge, the verified merge, the merge queue and release trains, and a fold merged from the Pull requests page. An owner cannot merge past it. A fold on GitHub that carries such a fix gets a failing Mushi check. If Mushi cannot read whether the diff was read, it refuses (DIFF_READ_UNAVAILABLE).",
+        "default": "safer",
+        "turnOff": "There is no switch: the owner decided a high-risk change always needs a person's read. Open the fix's diff in the merge dialog for a minute, or submit a review on its pull request on GitHub, and the merge goes through."
+      }
+    },
+    {
       "id": "2026-12-08-experiments-api-removed",
       "date": "2026-12-08",
       "title": "The retired pages' code is gone, and so is the Experiments API",

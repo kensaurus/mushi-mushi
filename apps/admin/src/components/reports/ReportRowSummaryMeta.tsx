@@ -17,6 +17,7 @@ import {
   type ReportLayer,
 } from './reportRowAttribution'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { ebLabel } from '../../lib/experienceBreakdown'
 
 /** Derives deterministic tag chips from already-present report fields.
  *  - page: route / URL path where the bug was felt
@@ -43,10 +44,12 @@ export function ReportTagChips({ row, className = '', oneLine = false }: { row: 
   const rowAny = row as unknown as Record<string, unknown>
   const hasScreenshot = Boolean(rowAny['screenshot_url'] || rowAny['screenshot_path'])
   const area = row.area_tag
+  // How the experience broke (ADR 0131), in plain words; `none` is no breakdown.
+  const broke = row.eb_primary && row.eb_primary !== 'none' ? ebLabel(row.eb_primary) : null
 
   const screenshotUrl = (rowAny['screenshot_url'] as string | undefined) ?? null
 
-  if (!pagePath && !hasScreenshot && !area) return null
+  if (!pagePath && !hasScreenshot && !area && !broke) return null
   const sentryIssue = sentryIssueIdFromPath(pagePath)
 
   return (
@@ -91,6 +94,19 @@ export function ReportTagChips({ row, className = '', oneLine = false }: { row: 
             className="inline-flex shrink-0 items-center rounded-sm border border-brand/25 bg-brand-muted/30 px-1 py-0.5 text-2xs font-medium text-brand-foreground hover:bg-brand-muted/50 transition-opacity"
           >
             {area}
+          </Link>
+        </Tooltip>
+      )}
+      {broke && (
+        <Tooltip portal content={`How it broke. Show every report like this: ${broke}`}>
+          <Link
+            to={`/reports?breakdown=${encodeURIComponent(row.eb_primary ?? '')}`}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex shrink-0 items-center gap-1 text-2xs text-fg-secondary hover:text-fg hover:underline"
+            data-testid="report-row-breakdown"
+          >
+            <span aria-hidden className="text-fg-muted">◆</span>
+            {broke}
           </Link>
         </Tooltip>
       )}
