@@ -1,11 +1,26 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
+    "majorMinor": "1.43",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "1.43.0"
+    ],
     "highlights": [],
-    "packages": []
+    "packages": [
+      {
+        "name": "@mushi-mushi/core",
+        "version": "1.43.0"
+      },
+      {
+        "name": "@mushi-mushi/web",
+        "version": "1.43.0"
+      },
+      {
+        "name": "mushi-mushi",
+        "version": "1.43.0"
+      }
+    ]
   },
   {
     "majorMinor": "1.42",
@@ -1557,6 +1572,21 @@
     ]
   },
   {
+    "majorMinor": "0.48",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.48.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.48.0"
+      }
+    ]
+  },
+  {
     "majorMinor": "0.47",
     "headline": null,
     "pending": false,
@@ -1858,7 +1888,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.35.1"
+        "version": "0.35.2"
       }
     ]
   },
@@ -3318,7 +3348,7 @@
       },
       {
         "name": "@mushi-mushi/ux",
-        "version": "0.7.1"
+        "version": "0.7.2"
       },
       {
         "name": "@mushi-mushi/vue",
@@ -3339,6 +3369,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.6.25",
       "0.6.24",
       "0.6.23",
       "0.6.22",
@@ -3450,7 +3481,7 @@
       },
       {
         "name": "create-mushi-mushi",
-        "version": "0.6.24"
+        "version": "0.6.25"
       },
       {
         "name": "mushi-mushi",
@@ -3853,6 +3884,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.2.18",
       "0.2.17",
       "0.2.16",
       "0.2.15",
@@ -3977,7 +4009,7 @@
       },
       {
         "name": "@mushi-mushi/plugin-sentry",
-        "version": "0.2.17"
+        "version": "0.2.18"
       },
       {
         "name": "@mushi-mushi/plugin-slack-app",
@@ -4051,7 +4083,7 @@
       },
       {
         "name": "@mushi-mushi/inventory-auth-runner",
-        "version": "0.1.9"
+        "version": "0.1.10"
       },
       {
         "name": "@mushi-mushi/mcp",
