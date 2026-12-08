@@ -32,7 +32,22 @@ follows:
   logos or marks, wherever they appear, including inline in code. The
   trademarks are covered by docs/legal/TRADEMARK.md.
 
-* Third-party components keep their original licenses; see NOTICE.
+* Third-party components keep their original licenses; see docs/legal/NOTICE.
+
+* The written experience framework is licensed under the Creative Commons
+  Attribution 4.0 International License (CC BY 4.0). That is docs/experience/,
+  the decision records docs/adr/0131-*.md, docs/adr/0133-*.md and
+  docs/adr/0134-*.md (not 0132), and the docs pages
+  apps/docs/content/concepts/experience-promise.mdx, how-it-broke.mdx and
+  evidence-not-confidence.mdx, including the diagrams in them and the copies
+  generated from them under apps/docs/public/ (llm-md/concepts/ and their
+  sections of llms-full.txt and llms-ctx.txt). The full text
+  is in LICENSES/CC-BY-4.0.txt; docs/legal/NOTICE gives the attribution to use.
+  These files were under MIT terms up to and including the commit before the
+  one that added this paragraph (2026-12-08); copies of those earlier versions
+  keep their MIT terms. Code that implements the framework keeps the license
+  of its own directory. CC BY 4.0 grants no rights in the Mushi Mushi names
+  or marks.
 
 * Everything else in this repository, including every published SDK, the CLI,
   the MCP server, the plugins and the code and design tokens in packages/brand,

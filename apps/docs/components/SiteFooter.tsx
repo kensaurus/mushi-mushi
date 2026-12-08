@@ -94,6 +94,8 @@ export function SiteFooter() {
           </a>
           .
         </p>
+        {/* ADR 0135: the framework pages are CC BY 4.0, which asks readers to credit them. */}
+        <p className="text-sm">Experience-promise pages: CC BY 4.0. Other docs: MIT.</p>
         {showPortfolio ? <KensaurusPortfolioTable utmSource="mushi-docs" /> : null}
       </div>
     </Footer>

@@ -44,6 +44,27 @@ LICENSE SUMMARY
                                  icons, mascot art (docs/mascot/). Use them
                                  only as docs/legal/TRADEMARK.md allows.
 
+  Creative Commons Attribution   The written experience framework:
+  4.0 International              docs/experience/, docs/adr/0131-*.md,
+  (CC-BY-4.0)                    0133-*.md and 0134-*.md (not 0132), and the
+                                 docs pages concepts/experience-promise.mdx,
+                                 how-it-broke.mdx and
+                                 evidence-not-confidence.mdx with their
+                                 diagrams and the copies generated from them
+                                 under apps/docs/public/. Full text:
+                                 LICENSES/CC-BY-4.0.txt. Code that implements
+                                 the framework keeps its directory's license
+                                 (packages/server is AGPL-3.0-only). Copies
+                                 taken from commits before the relicense
+                                 (2026-12-08, ADR 0135) keep their MIT terms.
+                                 Suggested attribution:
+
+                                 Experience Breakdown Taxonomy and the
+                                 experience promise © 2026 kensaurus LLC,
+                                 from Mushi Mushi
+                                 (https://github.com/kensaurus/mushi-mushi),
+                                 CC BY 4.0.
+
 ================================================================================
 TRADEMARKS
 ================================================================================

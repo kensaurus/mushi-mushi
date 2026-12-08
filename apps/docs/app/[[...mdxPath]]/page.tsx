@@ -27,6 +27,12 @@ interface PageFrontMatter {
 
 const isBlogPost = (mdxPath: string[] | undefined): boolean => mdxPath?.length === 2 && mdxPath[0] === 'blog'
 
+/**
+ * The landing in English and Japanese (owner 2026-12-08, the whole landing at /ja): each names the
+ * other, so a Japanese search shows /ja and an English one the product root. English is the default.
+ */
+const LANDING_LANGUAGES = { en: PRODUCT_ROOT, ja: `${DOCS_SITE}/ja`, 'x-default': PRODUCT_ROOT } as const
+
 /** Title, description, URL and publish date of a /blog/<slug> page. */
 function blogPostMeta(mdxPath: string[], metadata: PageFrontMatter): BlogPostMeta {
   const url = `${DOCS_SITE}/${mdxPath.join('/')}`
@@ -71,6 +77,7 @@ export async function generateMetadata(props: { params: Promise<{ mdxPath?: stri
       alternates: {
         ...(metadata as PageFrontMatter)?.alternates,
         canonical: PRODUCT_ROOT,
+        languages: LANDING_LANGUAGES,
       },
     }
   }
@@ -82,6 +89,7 @@ export async function generateMetadata(props: { params: Promise<{ mdxPath?: stri
   const alternates = {
     canonical: `${DOCS_SITE}/${params.mdxPath.join('/')}`,
     ...(onBlog ? { types: { 'application/rss+xml': BLOG_FEED_URL } } : {}),
+    ...(params.mdxPath.length === 1 && params.mdxPath[0] === 'ja' ? { languages: LANDING_LANGUAGES } : {}),
     ...existingAlternates,
   }
   if (!isBlogPost(params.mdxPath)) return { ...metadata, alternates }

@@ -45,7 +45,7 @@ import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/Fi
 import { FixStopsAndon, type OpenStopGroup } from '../components/fixes/FixStopsAndon'
 import { RepoCheckBlockNote } from '../components/fixes/RepoCheckBlockNote'
 import { repoCheckGroups, repoCheckRowLine } from '../lib/repoCheckGroups'
-import { AgentQuestion, agentQuestionParts } from '../components/fixes/AgentQuestion'
+import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../components/fixes/AgentQuestion'
 
 const SECTIONS = [
   { id: 'needs_you', title: 'Needs you', empty: 'Nothing needs you right now.' },
@@ -206,7 +206,13 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
         ) : (
           <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
             {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
-            {state.repo_check ? repoCheckRowLine(state.repo_check) : state.line}
+            {state.repo_check ? (
+              repoCheckRowLine(state.repo_check)
+            ) : repeatedAnswerText(state) ? (
+              <RepeatedAnswer text={repeatedAnswerText(state)!} fullLine={state.line} />
+            ) : (
+              state.line
+            )}
           </p>
         )}
         {fix ? (

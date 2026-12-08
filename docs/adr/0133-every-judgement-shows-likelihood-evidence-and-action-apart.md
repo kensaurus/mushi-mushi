@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0133. Every judgement shows how likely, how much evidence, and what to do, apart
 
 Status: Accepted (2026-12-08). The owner asked to take the "score and confidence" design (v0.3,

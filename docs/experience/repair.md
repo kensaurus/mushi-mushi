@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # How a breakdown gets repaired
 
 [breakdowns.md](breakdowns.md) says *what* broke. This says *who noticed, who fixed it, how,

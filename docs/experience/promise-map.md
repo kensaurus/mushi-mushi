@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Promise map
 
 Each promise from [README.md](README.md), traced down to something that can fail a build or move

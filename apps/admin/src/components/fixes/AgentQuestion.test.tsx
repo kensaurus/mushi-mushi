@@ -7,7 +7,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AgentQuestion, agentQuestionParts, REPEATED_NOTE } from './AgentQuestion'
+import { AgentQuestion, agentQuestionParts, REPEATED_NOTE, RepeatedAnswer, repeatedAnswerText } from './AgentQuestion'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -24,6 +24,18 @@ describe('agentQuestionParts', () => {
     expect(agentQuestionParts({ line: 'The coding agent says this is already fixed. Check it, then close the bug.', agent_verdict: 'already_fixed', agent_reason: 'Done on main.' })).toBeNull()
     expect(agentQuestionParts({ line: `${asked} ${REPEATED_NOTE}`, agent_verdict: 'needs_human', agent_reason: reason })).toBeNull()
     expect(agentQuestionParts({ line: asked, agent_verdict: undefined, agent_reason: reason })).toBeNull()
+  })
+})
+
+describe('repeatedAnswerText', () => {
+  const done = 'The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.'
+  it('keeps an answer that says what to do, without the repeat sentence the Paused mark replaces', () => {
+    expect(repeatedAnswerText({ line: `${done} ${REPEATED_NOTE}`, agent_verdict: 'needs_human', agent_repeated: true })).toBe(done)
+  })
+  it('is null when the answer was not repeated, or an older server sent no flag', () => {
+    expect(repeatedAnswerText({ line: done, agent_verdict: 'needs_human', agent_repeated: false })).toBeNull()
+    expect(repeatedAnswerText({ line: `${done} ${REPEATED_NOTE}`, agent_verdict: 'needs_human' })).toBeNull()
+    expect(repeatedAnswerText({ line: `${done} ${REPEATED_NOTE}`, agent_verdict: undefined, agent_repeated: true })).toBeNull()
   })
 })
 
@@ -46,5 +58,14 @@ describe('AgentQuestion', () => {
     expect(host.querySelector('q')!.textContent).toBe(reason)
     expect(host.querySelector('[data-testid="agent-question-paused"]')!.textContent).toContain('Paused')
     expect(host.querySelector('.sr-only')!.textContent).toBe(full)
+  })
+
+  it('draws a repeated "already done" answer as its sentence plus the Paused mark', () => {
+    const text = 'The coding agent says this is already done.'
+    const full = `${text} ${REPEATED_NOTE}`
+    act(() => root.render(<p><RepeatedAnswer text={text} fullLine={full} /></p>))
+    expect(host.querySelector('[data-testid="agent-question-paused"]')).not.toBeNull()
+    expect(host.querySelector('.sr-only')!.textContent).toBe(full)
+    expect(host.querySelector('[aria-hidden="true"]')!.textContent).toBe(`${text} `)
   })
 })
