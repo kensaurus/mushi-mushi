@@ -37,6 +37,7 @@ import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
+import { AgentQuestion, agentQuestionParts } from '../fixes/AgentQuestion'
 
 interface Props {
   bugState: BugState
@@ -123,9 +124,15 @@ export function BugStateBar(props: Props) {
       >
         {label}
       </Badge>
-      <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
-        {line}
-      </p>
+      {!live && !noCode && agentQuestionParts(bugState) ? (
+        <span className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
+          <AgentQuestion {...agentQuestionParts(bugState)!} fullLine={line} />
+        </span>
+      ) : (
+        <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
+          {line}
+        </p>
+      )}
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
       {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
       {/* An agent's answer to "Ask for changes" longer than the line: the whole of it, on request (live test run 3). */}

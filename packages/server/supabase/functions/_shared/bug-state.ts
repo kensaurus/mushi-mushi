@@ -133,6 +133,12 @@ interface BugState {
    */
   agent_reason?: string | null
   /**
+   * The agent gave the same answer twice in a row, so Mushi Mushi stopped retrying it
+   * (repeated-verdict.ts). `line` still ends with REPEATED_VERDICT_NOTE for text clients; the
+   * console draws a "paused" mark instead (owner 2026-12-08, "text wall").
+   */
+  agent_repeated?: boolean
+  /**
    * ADR 0131 N3/N4: the repo's own git hook check refused this fix AND the fixes of other bugs in the
    * last 14 days (repo-hook-check.ts). The console says "since <date>" in the viewer's day, keeps
    * Try again as a second control, and the Fixes queue groups the rows that share `checks`.
@@ -645,6 +651,7 @@ function failedState(
       ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
       agent_verdict: category,
       agent_reason: agentReasonHead(latest.error),
+      ...(repeated ? { agent_repeated: true } : {}),
       ...(alreadyDone ? { close_offered: true } : {}),
     }
   }

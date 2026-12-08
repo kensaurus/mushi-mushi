@@ -503,12 +503,16 @@ describe('the same agent answer twice, and "already done" (r7.2)', () => {
   it('says Mushi will not run it again on its own after the same answer twice in a row', () => {
     const once = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.` })])
     expect(once.line).not.toContain('will not run it again')
+    expect(once.agent_repeated).toBeUndefined()
     const twice = stateOf(PERSON, [
       attempt({ id: 'a1', failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.`, created_at: '2026-11-20T00:00:00Z' }),
       attempt({ id: 'a2', failure_category: 'needs_human', error: `${NEEDS}Only the owner can change this setting.`, created_at: '2026-11-27T00:00:00Z' }),
     ])
     expect(twice.state).toBe('needs_you')
     expect(twice.line).toContain('will not run it again on its own')
+    // The console draws "paused" from this flag instead of printing the sentence (owner 2026-12-08).
+    expect(twice.agent_repeated).toBe(true)
+    expect(twice.agent_reason).toBe('Only the owner can change this setting.')
   })
 
   it('"already live" offers a close with the notes as evidence; it never closes on its own', () => {

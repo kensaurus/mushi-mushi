@@ -43,6 +43,8 @@ export interface BugState {
   live_since?: string
   /** The agent's reason in one sentence, quoted beside the decision on the bug page (R19). */
   agent_reason?: string | null
+  /** The agent gave the same answer twice in a row, so Mushi Mushi stopped retrying (server repeated-verdict.ts). */
+  agent_repeated?: boolean
   /** Its fix PR closed unmerged: the bar offers "Close as fixed" beside its main button (P-SBC2). */
   close_offered?: boolean
   /**
