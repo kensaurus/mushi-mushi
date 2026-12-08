@@ -30,6 +30,9 @@ export function sanitizeBreakdown(raw: string | null | undefined): string {
 }
 
 /** The plain words for a `breakdown` filter value, for its context chip. */
+/** The day breakdowns started being recorded (release 1 of ADR 0131): older reports have none. */
+export const BREAKDOWNS_RECORDED_FROM = '8 Dec 2026'
+
 export function breakdownFilterLabel(value: string): string | null {
   if (isEbCode(value)) return ebLabel(value)
   return (EB_FAMILY_LABEL as Record<string, string>)[value] ?? null
