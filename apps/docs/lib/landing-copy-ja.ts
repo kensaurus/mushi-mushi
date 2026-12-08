@@ -44,7 +44,7 @@ export type LandingLang = 'en' | 'ja'
 type Kept = 'id' | 'group' | 'glyph' | 'kind' | 'tierIds'
 
 /** The shape of an English copy constant, with its words free to change. */
-export type Localized<T> = T extends string
+type Localized<T> = T extends string
   ? string
   : T extends readonly unknown[]
     ? { readonly [I in keyof T]: Localized<T[I]> }
@@ -62,13 +62,13 @@ export const LANDING_HERO_JA: Localized<typeof LANDING_HERO> = {
   ],
 }
 
-export const LANDING_SAMPLE_LINK_JA: Localized<typeof LANDING_SAMPLE_LINK> = {
+const LANDING_SAMPLE_LINK_JA: Localized<typeof LANDING_SAMPLE_LINK> = {
   id: LANDING_SAMPLE_LINK.id,
   label: '診断のサンプルを見る（英語）',
   href: LANDING_SAMPLE_LINK.href,
 }
 
-export const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
+const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
   id: LANDING_CHECK.id,
   src: 'ja-landing-hero',
   heading: '公開中のアプリを無料でチェック',
@@ -79,9 +79,9 @@ export const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
   emptyError: 'アプリのアドレスを入力してください（例：your-app.com）。',
 }
 
-export const LANDING_INSTALL_LEAD_JA: Localized<typeof LANDING_INSTALL_LEAD> = 'アプリに報告ボタンを追加する'
+const LANDING_INSTALL_LEAD_JA: Localized<typeof LANDING_INSTALL_LEAD> = 'アプリに報告ボタンを追加する'
 
-export const LANDING_HERO_START_JA: Localized<typeof LANDING_HERO_START> = {
+const LANDING_HERO_START_JA: Localized<typeof LANDING_HERO_START> = {
   console: { id: LANDING_HERO_START.console.id, label: '無料で登録', href: `${ADMIN_DEMO_BASE}/signup?src=ja-landing-hero` },
   cursor: { id: LANDING_HERO_START.cursor.id, label: 'Cursor に追加' },
   npx: { id: LANDING_HERO_START.npx.id, label: 'アプリに報告ボタンを追加', cmd: LANDING_HERO_START.npx.cmd },
@@ -89,12 +89,12 @@ export const LANDING_HERO_START_JA: Localized<typeof LANDING_HERO_START> = {
 }
 
 /** Pasted into an AI editor: Japanese works there, and the commands stay as they are. */
-export const LANDING_SETUP_PROMPT_JA: Localized<typeof LANDING_SETUP_PROMPT> =
+const LANDING_SETUP_PROMPT_JA: Localized<typeof LANDING_SETUP_PROMPT> =
   'このアプリに Mushi Mushi を追加してください。プロジェクトのフォルダで `npx mushi-mushi --yes` を実行し、私がブラウザでサインインを終えるまで待ってください。そのあと `npx mushi-mushi test` を実行し、Mushi Mushi のツールで、そのテスト報告と診断を見せてください。'
 
-export const LANDING_FIX_PROMPT_JA: Localized<typeof LANDING_FIX_PROMPT> = 'Mushi Mushi に届いた最新の報告を取得して、修正してください。'
+const LANDING_FIX_PROMPT_JA: Localized<typeof LANDING_FIX_PROMPT> = 'Mushi Mushi に届いた最新の報告を取得して、修正してください。'
 
-export const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
+const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
   label: '使っているツール',
   tabs: [
     { id: 'lovable', label: 'Lovable・Bolt', connect: '無料で登録して、セットアップ画面の Script tag タブからスクリプトタグをコピーします。' },
@@ -116,7 +116,7 @@ export const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
   noEditor: 'AI エディタを使っていない場合は、自分で実行します：',
 }
 
-export const LANDING_INSTALL_LOVABLE_JA: Localized<typeof LANDING_INSTALL_LOVABLE> = {
+const LANDING_INSTALL_LOVABLE_JA: Localized<typeof LANDING_INSTALL_LOVABLE> = {
   steps: {
     connect: 'スクリプトタグを用意する',
     setup: 'Lovable・Bolt に貼る',
@@ -135,7 +135,7 @@ export const LANDING_INSTALL_LOVABLE_JA: Localized<typeof LANDING_INSTALL_LOVABL
   guide: { label: 'くわしい手順（英語）→', href: LANDING_INSTALL_LOVABLE.guide.href },
 }
 
-export const LANDING_FAQ_GROUPS_JA: Localized<typeof LANDING_FAQ_GROUPS> = [
+const LANDING_FAQ_GROUPS_JA: Localized<typeof LANDING_FAQ_GROUPS> = [
   { id: 'no-code', label: 'コードを書かない方' },
   { id: 'developers', label: '開発者の方' },
 ]
@@ -143,7 +143,7 @@ export const LANDING_FAQ_GROUPS_JA: Localized<typeof LANDING_FAQ_GROUPS> = [
 export const LANDING_FAQ_HEADING = { en: 'Frequently asked questions', ja: 'よくある質問' } as const
 
 /** Same questions, same order and groups as LANDING_FAQ (a test holds them equal in count). */
-export const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
+const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: 'コードが書けなくても使えますか？',
@@ -223,7 +223,7 @@ export const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   },
 ]
 
-export const LANDING_HOW_STEPS_JA: Localized<typeof LANDING_HOW_STEPS> = [
+const LANDING_HOW_STEPS_JA: Localized<typeof LANDING_HOW_STEPS> = [
   {
     step: 'ステップ 1',
     name: 'ボタンを追加する',
@@ -254,7 +254,7 @@ export const LANDING_HOW_STEPS_JA: Localized<typeof LANDING_HOW_STEPS> = [
   },
 ]
 
-export const LANDING_HOW_IT_WORKS_JA: Localized<typeof LANDING_HOW_IT_WORKS> = {
+const LANDING_HOW_IT_WORKS_JA: Localized<typeof LANDING_HOW_IT_WORKS> = {
   heading: '使い方の流れ',
   youLabel: 'やること：',
   mushiLabel: 'Mushi Mushi：',
@@ -275,7 +275,7 @@ export function jaTierQuota(apps: string, diagnoses: string): string {
   return `アプリ ${apps} 本 · 診断 ${d ? `月 ${d[1]} 件` : diagnoses}`
 }
 
-export const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
+const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
   heading: '料金',
   lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。料金は米ドル建てです。',
   tierIds: LANDING_PRICING_STRIP.tierIds,
@@ -284,10 +284,10 @@ export const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> =
   ctaId: LANDING_PRICING_STRIP.ctaId,
 }
 
-export const LANDING_TRUST_HEADLINE_JA: Localized<typeof LANDING_TRUST_HEADLINE> =
+const LANDING_TRUST_HEADLINE_JA: Localized<typeof LANDING_TRUST_HEADLINE> =
   'オープンソース（SDK は MIT ライセンス）・自分のサーバーでも動かせます・追加の AI キーは不要'
 
-export const LANDING_TRUST_LINKS_JA: Localized<typeof LANDING_TRUST_LINKS> = [
+const LANDING_TRUST_LINKS_JA: Localized<typeof LANDING_TRUST_LINKS> = [
   { label: 'ライセンス', text: 'SDK は MIT・サーバーは AGPL', href: LANDING_TRUST_LINKS[0].href },
   { label: 'セルフホスト', text: 'コマンド 1 つで構築', href: LANDING_TRUST_LINKS[1].href },
   { label: 'ソース', text: 'kensaurus/mushi-mushi', href: LANDING_TRUST_LINKS[2].href },
@@ -295,14 +295,14 @@ export const LANDING_TRUST_LINKS_JA: Localized<typeof LANDING_TRUST_LINKS> = [
   { label: 'セキュリティ', text: '各アカウントは自分のデータだけを見られます', href: LANDING_TRUST_LINKS[4].href },
 ]
 
-export const LANDING_OPERATOR_JA: Localized<typeof LANDING_OPERATOR> = {
+const LANDING_OPERATOR_JA: Localized<typeof LANDING_OPERATOR> = {
   question: '自分のアプリで試してみる',
   soloCta: '無料で始める →',
   soloHref: `${ADMIN_DEMO_BASE}/signup?src=ja-landing-closing`,
   soloCtaId: LANDING_OPERATOR.soloCtaId,
 }
 
-export const LANDING_COMMUNITY_JA: Localized<typeof LANDING_COMMUNITY> = {
+const LANDING_COMMUNITY_JA: Localized<typeof LANDING_COMMUNITY> = {
   lead: 'AI がほとんど書いたアプリを公開して、ユーザーからバグの連絡を受けていますか？その連絡を今どう扱っているか、ぜひ教えてください。',
   label: 'GitHub Discussions →',
   href: LANDING_COMMUNITY.href,
