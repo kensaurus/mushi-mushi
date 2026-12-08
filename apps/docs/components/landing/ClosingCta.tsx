@@ -6,7 +6,7 @@
  */
 import Link from 'next/link'
 import { motion } from 'motion/react'
-import { LANDING_COMMUNITY, LANDING_OPERATOR } from '@/lib/landing-copy'
+import { landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
 import {
   LandingStagger,
   LandingStaggerItem,
@@ -14,7 +14,8 @@ import {
 } from './landing-stagger'
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion'
 
-export function ClosingCta() {
+export function ClosingCta({ lang = 'en' }: { lang?: LandingLang } = {}) {
+  const { LANDING_COMMUNITY, LANDING_OPERATOR } = landingCopy(lang)
   const reduced = usePrefersReducedMotion()
 
   return (

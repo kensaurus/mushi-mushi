@@ -16,6 +16,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
 
 const fakeLog = vi.hoisted(() => {
@@ -82,7 +83,7 @@ const hookAccount = vi.fn(async (_db: unknown, input: { visitor: number }) => ({
 
 function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, mint = vi.fn(async (_db: unknown, by: string) => ({ ok: true as const, account: { userId: crypto.randomUUID(), email: `fresh-eyes-${Math.random().toString(16).slice(2, 8)}@synthetic.kensaur.us`, password: 'Pw-not-logged-123456', name: 'Fresh Eyes', expiresAt: '2026-10-29T09:00:00Z', by } }))) {
   const db: FakeDb = makeFakeDb(
-    { projects: [{ id: GLOT, name: 'glot.it' }, { id: SELF, name: 'Mushi' }], ux_runs: [], ...seed },
+    { projects: [{ id: GLOT, name: 'glot.it' }, { id: SELF, name: 'Mushi' }], ux_runs: [], fix_outcome_strata: CERTIFIED_KINDS, ...seed },
     {
       autoId: true,
       uniques: { work_queue: ['lane_id', 'report_id'], work_lanes: ['host_id', 'name'] },

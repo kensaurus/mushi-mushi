@@ -4,6 +4,7 @@
  * 2026-10-29 (ADR 0052 amendment); the hero keeps its two actions (ADR 0056).
  */
 import Link from 'next/link'
+import { LANDING_AUDIENCE_JA, type LandingLang } from '@/lib/landing-copy-ja'
 
 const GROUPS = [
   {
@@ -30,30 +31,32 @@ const SITUATIONS = [
   { label: 'a phone app', href: '/use-cases/mobile-app' },
 ] as const
 
-export function LandingAudience() {
+export function LandingAudience({ lang = 'en' }: { lang?: LandingLang } = {}) {
+  const ja = lang === 'ja'
+  const J = LANDING_AUDIENCE_JA
   return (
     <section className="landing-pricing not-prose" aria-labelledby="landing-audience-heading">
       <h2 id="landing-audience-heading" className="landing-section-title">
-        Who it’s for
+        {ja ? J.heading : 'Who it’s for'}
       </h2>
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-3">
         {GROUPS.map((g) => (
           <li key={g.id} className="landing-diagnosis-card">
-            <span className="landing-diagnosis-name">{g.who}</span>
-            <span className="landing-diagnosis-role">{g.pain}</span>
+            <span className="landing-diagnosis-name">{ja ? J.groups[g.id].who : g.who}</span>
+            <span className="landing-diagnosis-role">{ja ? J.groups[g.id].pain : g.pain}</span>
             <Link href={`/who-its-for#${g.id}`} className="text-sm font-medium text-mushi-vermillion hover:underline">
-              What it does for you →
+              {ja ? J.more : 'What it does for you →'}
             </Link>
           </li>
         ))}
       </ul>
       <p className="landing-section-lead">
-        Your situation:{' '}
+        {ja ? J.situationsLead : 'Your situation:'}{' '}
         {SITUATIONS.map((s, i) => (
           <span key={s.href}>
             {i > 0 ? ' · ' : null}
             <Link href={s.href} className="text-mushi-vermillion hover:underline">
-              {s.label}
+              {ja ? J.situations[s.href] : s.label}
             </Link>
           </span>
         ))}

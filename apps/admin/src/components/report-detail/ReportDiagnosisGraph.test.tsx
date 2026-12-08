@@ -47,6 +47,8 @@ const REPORT = {
   performance_metrics: null,
   screenshot_url: null,
   created_at: '2026-10-19T02:14:09Z',
+  // One sign (a console error): the cause needs a look until a second kind of evidence agrees (ADR 0133, 0134).
+  experience: { grade: { level: 'E1', signs: ['index'] } },
   stage1_model: 'claude-haiku-4-5',
   stage1_classification: { symptom: 'Total shows NaN', confidence: 0.9, category: 'bug', severity: 'high' },
   stage2_analysis: {

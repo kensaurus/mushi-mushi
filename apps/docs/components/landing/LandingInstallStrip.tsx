@@ -21,17 +21,13 @@ import { useId, useState, type KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { MUSHI_CANONICAL_URLS } from '@mushi-mushi/brand'
 import { buildOAuthInstall } from '@mushi-mushi/mcp/clients'
-import {
-  LANDING_FIX_PROMPT,
-  LANDING_HERO_START,
-  LANDING_INSTALL,
-  LANDING_INSTALL_LOVABLE as L,
-  LANDING_SETUP_PROMPT,
-} from '@/lib/landing-copy'
+import type { LANDING_INSTALL as LANDING_INSTALL_EN } from '@/lib/landing-copy'
+import { landingCopy } from '@/lib/landing-copy-ja'
+import { useLandingLang } from './landing-lang'
 import { publicAssetPath } from '@/lib/public-asset-path'
 import { CopyCommand } from '../CopyCommand'
 
-type TabId = (typeof LANDING_INSTALL.tabs)[number]['id']
+type TabId = (typeof LANDING_INSTALL_EN.tabs)[number]['id']
 
 const cursorInstall = buildOAuthInstall('cursor', { mcpOAuthUrl: MUSHI_CANONICAL_URLS.hostedMcp })
 const CURSOR_URL = cursorInstall.kind === 'deeplink' ? cursorInstall.url : '/connect'
@@ -39,6 +35,8 @@ const claudeInstall = buildOAuthInstall('claude-code', { mcpOAuthUrl: MUSHI_CANO
 const CLAUDE_CMD = claudeInstall.kind === 'command' ? claudeInstall.text : ''
 
 function ConnectAction({ tab }: { tab: TabId }) {
+  const lang = useLandingLang()
+  const { LANDING_HERO_START, LANDING_INSTALL } = landingCopy(lang)
   if (tab === 'lovable') {
     // Console signup is another app — plain <a>, same tab, tracked. Its id
     // stays `landing-hero` so the signup funnel keeps its history.
@@ -54,7 +52,7 @@ function ConnectAction({ tab }: { tab: TabId }) {
     )
   }
   if (tab === 'claude-code') {
-    return <CopyCommand cmd={CLAUDE_CMD} ctaId="landing-copy-claude" location="hero-install" />
+    return <CopyCommand cmd={CLAUDE_CMD} ctaId="landing-copy-claude" location="hero-install" lang={lang} />
   }
   if (tab === 'cursor') {
     return (
@@ -101,6 +99,7 @@ function ConnectAction({ tab }: { tab: TabId }) {
  * real one (project ID and key filled in) is on their setup page.
  */
 function ExamplePrompt({ text }: { text: string }) {
+  const { LANDING_INSTALL_LOVABLE: L, UI } = landingCopy(useLandingLang())
   const [copied, setCopied] = useState(false)
   function copy() {
     void navigator.clipboard?.writeText(text).then(() => {
@@ -119,7 +118,7 @@ function ExamplePrompt({ text }: { text: string }) {
           data-mushi-cta="landing-copy-lovable-prompt"
           data-mushi-location="hero-install"
         >
-          <span aria-live="polite">{copied ? 'Copied' : L.copyLabel}</span>
+          <span aria-live="polite">{copied ? UI.copied : L.copyLabel}</span>
         </button>
       </div>
     </div>
@@ -127,17 +126,27 @@ function ExamplePrompt({ text }: { text: string }) {
 }
 
 function Check({ children }: { children: string }) {
+  const { UI } = landingCopy(useLandingLang())
   return (
     <p className="landing-install-box__check">
       <span aria-hidden="true">✓</span>
       <span>
-        <strong>You&rsquo;ll see:</strong> {children}
+        <strong>{UI.youllSee}</strong> {children}
       </span>
     </p>
   )
 }
 
 export function LandingInstallStrip() {
+  const lang = useLandingLang()
+  const {
+    LANDING_FIX_PROMPT,
+    LANDING_HERO_START,
+    LANDING_INSTALL,
+    LANDING_INSTALL_LOVABLE: L,
+    LANDING_SETUP_PROMPT,
+    UI,
+  } = landingCopy(lang)
   // The first tab is open on load: Lovable or Bolt (ADR 0056).
   const [tab, setTab] = useState<TabId>(LANDING_INSTALL.tabs[0].id)
   const baseId = useId()
@@ -157,7 +166,7 @@ export function LandingInstallStrip() {
   }
 
   return (
-    <section id="install" className="landing-install-box" aria-label="Install Mushi Mushi">
+    <section id="install" className="landing-install-box" aria-label={UI.installLabel}>
       <div className="landing-install-box__tabs" role="tablist" aria-label={LANDING_INSTALL.label}>
         <span className="landing-install-box__tabs-label" aria-hidden="true">
           {LANDING_INSTALL.label}
@@ -201,7 +210,7 @@ export function LandingInstallStrip() {
             {lovable ? (
               <ExamplePrompt text={L.prompt} />
             ) : (
-              <CopyCommand cmd={LANDING_SETUP_PROMPT} prompt ctaId="landing-copy-setup-prompt" location="hero-install" />
+              <CopyCommand cmd={LANDING_SETUP_PROMPT} prompt ctaId="landing-copy-setup-prompt" location="hero-install" lang={lang} />
             )}
             <Check>{lovable ? L.setupCheck : LANDING_INSTALL.setupCheck}</Check>
           </div>
@@ -222,7 +231,7 @@ export function LandingInstallStrip() {
             ) : (
               <>
                 <p className="landing-install-box__desc">{LANDING_INSTALL.fixLead}</p>
-                <CopyCommand cmd={LANDING_FIX_PROMPT} prompt ctaId="landing-copy-fix-prompt" location="hero-install" />
+                <CopyCommand cmd={LANDING_FIX_PROMPT} prompt ctaId="landing-copy-fix-prompt" location="hero-install" lang={lang} />
                 <Check>{LANDING_INSTALL.fixCheck}</Check>
               </>
             )}
@@ -245,6 +254,7 @@ export function LandingInstallStrip() {
             cmd={LANDING_HERO_START.npx.cmd}
             ctaId={LANDING_HERO_START.npx.id}
             location="hero-install"
+            lang={lang}
           />
         )}
       </div>

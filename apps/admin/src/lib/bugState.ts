@@ -35,6 +35,8 @@ export interface BugState {
   line: string
   action: BugAction
   fix_offered: boolean
+  /** When it does not: why, in one sentence (ADR 0134). Never a number. */
+  fix_offer_reason?: string
   /** An agent's whole answer to "Ask for changes" when `line` had to be shortened (bug page, on request). */
   answer?: string
   /** The coding agent's own answer (needs_human, already_fixed, …): the queue row offers the decision inline. */
@@ -43,6 +45,8 @@ export interface BugState {
   live_since?: string
   /** The agent's reason in one sentence, quoted beside the decision on the bug page (R19). */
   agent_reason?: string | null
+  /** The agent gave the same answer twice in a row, so Mushi Mushi stopped retrying (server repeated-verdict.ts). */
+  agent_repeated?: boolean
   /** Its fix PR closed unmerged: the bar offers "Close as fixed" beside its main button (P-SBC2). */
   close_offered?: boolean
   /**

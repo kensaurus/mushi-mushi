@@ -95,13 +95,28 @@ describe('reporterStatus', () => {
     expect(reporterStatus({ status: 'fixed', fix_rollout: 'checking', user_category: 'feature' }).label).toBe('Being built');
   });
 
-  it('a fix seen live (or 7 days unproven) reads plain "Fixed" and asks', () => {
-    for (const fix_rollout of ['live', 'unproven'] as const) {
-      const view = reporterStatus({ status: 'fixed', fix_rollout });
-      expect(view.key).toBe('fixed');
-      expect(view.label).toBe('Fixed');
-      expect(view.canVerify).toBe(true);
+  it('a fix seen live reads plain "Fixed" and asks', () => {
+    const view = reporterStatus({ status: 'fixed', fix_rollout: 'live' });
+    expect(view.key).toBe('fixed');
+    expect(view.label).toBe('Fixed');
+    expect(view.canVerify).toBe(true);
+  });
+
+  // ADR 0133: "fixed" only once it is confirmed. 7 days with no deploy signal is not a confirmation;
+  // the reporter's answer is, so the label stays honest and still asks (posts review, 2026-12-08).
+  it('a fix merged 7+ days ago and never seen live is not called "Fixed", and still asks', () => {
+    const view = reporterStatus({ status: 'fixed', fix_rollout: 'unproven' });
+    expect(view.key).toBe('fixed_unconfirmed');
+    expect(view.label).toBe('Fix merged · not seen live yet');
+    expect(view.label).not.toMatch(/^Fixed/);
+    expect(view.detail).toBe('Does it work for you now? Tell us either way.');
+    expect(view.canVerify).toBe(true);
+    for (const locale of REPORTER_LOCALES) {
+      const copy = reporterCopy(locale);
+      expect(reporterStatus({ status: 'fixed', fix_rollout: 'unproven' }, locale).label).toBe(copy.status.fixed_unconfirmed);
+      expect(copy.status.fixed_unconfirmed).not.toBe(copy.status.fixed);
     }
+    expect(reporterStatus({ status: 'fixed', fix_rollout: 'unproven', user_category: 'feature' }).label).toBe('Being built');
   });
 
   it('a release version still wins, and no rollout keeps the old wording', () => {

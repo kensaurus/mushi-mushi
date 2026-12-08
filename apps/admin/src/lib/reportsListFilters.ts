@@ -58,14 +58,18 @@ export function bugsSourceLine(bySourceKind: Record<string, number> | null | und
   return `Of the ${total} ${total === 1 ? 'bug' : 'bugs'} listed: ${parts.join(' · ')}`
 }
 
-/** The Bugs page's subtitle: the source line, never a claim that people ran into them. */
+/**
+ * The Bugs page's subtitle, never a claim that people ran into them. Where the bugs came from is
+ * drawn beside the severity counts (components/reports/BugSourceBar.tsx, owner 2026-12-08), so the
+ * subtitle keeps only how the list is ranked.
+ */
 export function bugsPurpose(bySourceKind: Record<string, number> | null | undefined): string {
   const line = bugsSourceLine(bySourceKind)
   // Fix first ranks bugs people ran into before check findings, then by severity
   // (lib/fixFirst.ts). "Worst first" alone sent readers looking for the one High
   // check finding at the top (scorecard 2026-12-02).
   const lead = 'Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.'
-  return line ? `${line}. ${lead}` : `Bugs in your app. ${lead}`
+  return line ? lead : `Bugs in your app. ${lead}`
 }
 
 /**

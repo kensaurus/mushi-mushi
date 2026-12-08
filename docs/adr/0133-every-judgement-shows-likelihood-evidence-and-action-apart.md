@@ -2,7 +2,8 @@
 
 Status: Accepted (2026-12-08). The owner asked to take the "score and confidence" design (v0.3,
 2026-12-08) apart and fold what holds into Mushi's backbone. The lead decided the details on the
-owner's delegation.
+owner's delegation. The Context table is corrected by [0134](0134-fix-offers-follow-what-shipped.md):
+most of the number is Stage 1's, not Stage 2's.
 Date: 2026-12-08
 Serves promise: N4 (displays agree with reality) and N7 (join what the user felt with what the
 system saw), ADR [0131](0131-the-experience-promise-and-seven-promises.md)
@@ -20,6 +21,10 @@ check on 2026-12-08 over 2,694 reports with a stage 2 confidence:
 | 0.80 to 0.95 | 18% | 43 to 51% | 21 to 30% |
 | 0.60 to 0.80 | 8% | 37% | 40% |
 | below 0.60 | 8% | 27% | 51% |
+
+*Corrected by [0134](0134-fix-offers-follow-what-shipped.md) (2026-12-08):* the first column is the
+report's stored confidence, which is Stage 1's on 1,882 of 2,698 reports with one (re-read later that day), Stage 2's on 578 and
+a check's own value on 236. At 0.95 or more, 1,758 of 1,762 never ran Stage 2.
 
 The number rises with the outcomes, weakly, and two in three reports claim 95% or more. It is not
 a probability. Shown as one, it is the `mis` breakdown, in Mushi's own console.

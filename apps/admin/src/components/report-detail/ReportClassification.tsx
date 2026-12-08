@@ -11,7 +11,8 @@ import {
   CATEGORY_LABELS,
   severityLabel,
 } from '../../lib/tokens'
-import { SIGN_LABEL, evidenceSentence, reportEvidence } from '../../lib/assessment'
+import { reportEvidence } from '../../lib/assessment'
+import { EvidenceLadder } from '../evidence/EvidenceLadder'
 import { IconCamera, IconIntelligence } from '../icons'
 import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 import { summaryPlace } from './summaryPlace'
@@ -48,12 +49,7 @@ export function ClassificationFields({ report, showInternals = false }: { report
           )}
         </ClassRow>
         <ClassRow label="Evidence" hint="How much Mushi Mushi saw: a guess, one kind of sign, two kinds that agree, reproduced, or confirmed live. Below reproduced, read it as provisional.">
-          <span className="text-fg" data-testid="classification-evidence" data-level={evidence.level}>
-            {evidenceSentence(evidence)}
-            {evidence.signs.length > 0 && (
-              <span className="text-fg-secondary"> ({evidence.signs.map((k) => SIGN_LABEL[k].toLowerCase()).join(', ')})</span>
-            )}
-          </span>
+          <EvidenceLadder value={evidence} testId="classification-evidence" />
         </ClassRow>
         {report.component && (
           <ClassRow label="Component" hint="The UI component or code area the LLM believes is responsible.">

@@ -22,7 +22,8 @@ export const AUTOFIX_MODE_OPTIONS: ReadonlyArray<{ id: AutofixMode; label: strin
   {
     id: 'confident',
     label: 'Draft fixes for confident diagnoses',
-    help: 'Mushi Mushi also writes fixes on its own when it is sure of the cause.',
+    // ADR 0134: "confident" means a kind of report whose fixes provably ship, not the model's own number.
+    help: 'Mushi Mushi also writes fixes on its own, for kinds of report whose fixes usually ship.',
   },
 ]
 

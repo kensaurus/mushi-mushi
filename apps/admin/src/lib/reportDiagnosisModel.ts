@@ -32,7 +32,7 @@ export interface DiagnosisNode {
   state: DiagnosisNodeState
   /** 0–1 when the claim carries a model confidence or judge score. */
   confidence: number | null
-  /** Under NEEDS_LOOK_BELOW, failed, or missing input a fix depends on. */
+  /** No model read it, the model called it ambiguous, thin evidence, failed, or missing input a fix depends on. */
   needsLook: boolean
   /** The plain-language reasoning shown in the side panel. */
   why: string
@@ -53,8 +53,29 @@ export interface DiagnosisGraph {
   verdict: { tone: 'ok' | 'warn' | 'danger' | 'info'; label: string }
 }
 
-/** Claims below this confidence get a "needs a look" mark. */
-export const NEEDS_LOOK_BELOW = 0.8
+/**
+ * Stage 2 below this called the report ambiguous: its prompt defines it so. The console mirror of
+ * fix-outcome-strata.ts AMBIGUOUS_BELOW (ADR 0134). It is a label, never a probability.
+ */
+const AMBIGUOUS_BELOW = 0.5
+
+/**
+ * The first check's claim needs a look when no model read the report (Stage 1's fallback when no
+ * provider answered). Until 2026-12-08 every claim under a model confidence of 0.8 got the mark:
+ * that number did not rank which fixes shipped (ADR 0134).
+ */
+export function symptomNeedsLook(stage1Model: string | null | undefined): boolean {
+  return stage1Model === 'heuristic'
+}
+
+/**
+ * The cause needs a look when Stage 2 called the report ambiguous, or when the report's stored
+ * evidence is below "two kinds of evidence agree" (E0 guess, E1 one sign; ADR 0133).
+ */
+export function causeNeedsLook(confidence: number | null | undefined, evidenceLevel: string | null | undefined): boolean {
+  if (typeof confidence === 'number' && Number.isFinite(confidence) && confidence < AMBIGUOUS_BELOW) return true
+  return evidenceLevel === 'E0' || evidenceLevel === 'E1'
+}
 
 /** Section anchors on the report page (ReportDetailPage). */
 export const DIAGNOSIS_ANCHORS = {

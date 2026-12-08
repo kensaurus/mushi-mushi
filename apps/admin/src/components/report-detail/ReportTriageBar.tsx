@@ -67,9 +67,9 @@ interface ReportTriageBarProps {
   /** reportHasCodeLocation(report). When false, "Not a code bug" leads and
    *  Dispatch becomes the secondary "Dispatch anyway" (BL-061). */
   hasCodeLocation?: boolean
-  /** offersFix(reportPageFixOffer(report)). When false (no person behind it
-   *  and under 80% sure), Dispatch is "Dispatch anyway" and the bar says why
-   *  (review B1, lib/fixOffer.ts). */
+  /** bug_state.fix_offered, else offersFix(reportPageFixOffer(report)). When
+   *  false (the server says to look first, ADR 0134), Dispatch is "Dispatch
+   *  anyway" and the bar says why (review B1, lib/fixOffer.ts). */
   offerFix?: boolean
   /** False until GitHub is connected: Autofix cannot open a PR, so Dispatch
    *  is left out (ADR 0069). A dispatch already under way still shows. */

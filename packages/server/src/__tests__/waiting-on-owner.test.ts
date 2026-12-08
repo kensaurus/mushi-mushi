@@ -7,6 +7,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { decideAutomaticFixGate } from '../../supabase/functions/_shared/autofix-brakes.ts'
+import { strataMap } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
+import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import {
   WAITING_ON_OWNER_REASON,
   parseWaitingOnOwnerUpdate,
@@ -86,7 +88,9 @@ describe('waiting on the owner', () => {
 
   it('no automatic cloud fix starts a held bug, however sure Mushi is', () => {
     const report = { source: 'widget', proactive_trigger: null, confidence: 0.95 }
-    expect(decideAutomaticFixGate({ mode: 'confident', report, attempts: [] })).toEqual({ allowed: true })
+    // ADR 0134: its kind of report is certified, so only the owner's hold stops it.
+    const strata = strataMap(CERTIFIED_KINDS as never)
+    expect(decideAutomaticFixGate({ mode: 'confident', report, attempts: [], strata })).toEqual({ allowed: true })
     const held = { ...report, custom_metadata: { waiting_on_owner: { since: '2026-12-06T00:00:00Z', by: USER, reason: null } } }
     expect(decideAutomaticFixGate({ mode: 'confident', report: held as never, attempts: [] })).toEqual({ allowed: false, brake: 'autonomy', reason: WAITING_ON_OWNER_REASON })
   })

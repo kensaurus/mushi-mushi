@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 266
+Pages: 269
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -22,6 +22,8 @@ Source: https://kensaur.us/mushi-mushi/docs
 title: "Mushi Mushi: the bug button for apps built with AI"
 description: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source."
 ---
+
+[日本語](/ja)
 
 The bug button for apps built with AI.</>}
   lead={LANDING_HERO.lead}
@@ -164,6 +166,7 @@ instead.
 - [MCP server quickstart](/quickstart/mcp)
 - [Cursor integration](/integrations/cursor)
 - [Fix orchestrator](/concepts/fix-orchestrator): optional draft PR dispatch
+- [Evidence, not confidence](/concepts/evidence-not-confidence): how much a diagnosis rests on, before you paste its fix
 
 ---
 
@@ -4589,6 +4592,12 @@ The loop in plain terms:
 - [How classification works](/concepts/classification): how a report is filtered, then sorted and explained, in two passes
 - [How fixes get drafted](/concepts/fix-orchestrator): how an AI agent writes a fix and opens a draft pull request
 
+## How Mushi Mushi judges a bug
+
+- [The experience promise](/concepts/experience-promise): the one sentence every diagnosis and fix serves, and the seven promises behind it
+- [How an experience broke](/concepts/how-it-broke): the plain labels for what a person lost, with an example each
+- [Evidence, not confidence](/concepts/evidence-not-confidence): how sure a diagnosis is, and why a model's own percentage is never shown
+
 ## Everything else
 
 [Knowledge graph](/concepts/knowledge-graph) ·
@@ -6058,6 +6067,127 @@ OpenAPI `Error.code` enum, or this page drift apart.
 
 ---
 
+## Evidence, not confidence
+
+Source: https://kensaur.us/mushi-mushi/docs/concepts/evidence-not-confidence
+
+---
+title: Evidence, not confidence
+description: How Mushi Mushi says how sure a diagnosis is, the five-step evidence ladder, and why you never see a model's own confidence as a number.
+---
+
+# Evidence, not confidence
+
+"95% confident" from a model reading one sentence is not the same as "95%"
+after the bug was reproduced. Mushi Mushi keeps three things apart for every
+judgement, so a guess never looks like a fact.
+
+| Question | Shown as |
+| --- | --- |
+| **How likely is it true?** | A word, and only once it has been checked against outcomes: almost certain · likely · more likely than not · unlikely · very unlikely |
+| **How much did we actually see?** | A step on the evidence ladder below |
+| **What should happen now?** | The button the console offers |
+
+  **Rolling out.** The evidence step is recorded today for apps whose owner
+  chose "Get Mushi changes first" in the console. Other apps get it once the
+  rollout reaches everyone.
+
+## The evidence ladder
+
+  
+    Five steps of evidence, rising from Guess to Confirmed live
+    
+      
+      
+      
+      
+      
+    
+    
+      E0
+      E1
+      E2
+      E3
+      E4
+      Guess
+      One sign
+      Two kinds agree
+      Reproduced
+      Confirmed live
+    
+  
+
+| Step | Name | What it takes |
+| --- | --- | --- |
+| E0 | Guess | A model read the words, nothing else |
+| E1 | One sign | One kind of evidence: the report, or a screenshot, or a log |
+| E2 | Two kinds of evidence agree | Two *different* kinds point the same way. Two reports are still one kind |
+| E3 | Reproduced | A test or an agent actually reproduced it |
+| E4 | Confirmed live | A production deploy contains the fix, and the signal stopped |
+
+**The three kinds of evidence:**
+
+| Kind | Examples |
+| --- | --- |
+| What a person said | The report text, the reporter's "What happened?" answer |
+| What it looked like | A screenshot, a session replay |
+| What the system recorded | Console and network errors, a Sentry event, a backend span, a database row |
+
+**What doesn't count**, so the ladder can't be climbed with noise:
+
+- Text a rule or a model wrote. Words count only when a person wrote them.
+- A log that shows nothing wrong. A capture counts only with an error, a warning or a failed request (status 400 and up).
+- A model saying its test "supports" the idea. "Reproduced" needs a test that actually ran.
+
+When two kinds disagree, the step drops by one and the disagreement is kept.
+The screen saying "Saved" while the log says the write failed is exactly how a
+"Numbers don't agree" bug shows up.
+
+## Why you never see a model's own percentage
+
+  On 2026-12-08, 65% of Mushi Mushi's reports carried a model confidence of
+  0.95 or more. Only 47% of their fix attempts shipped.
+
+Models sound sure whether or not they are right. So a model's own number is
+never shown. A probability appears only once it has been scored against real
+outcomes, with at least about 30 labelled cases of that kind; until then you
+see the evidence step alone.
+
+| Checked probability | Word shown |
+| --- | --- |
+| 0.95 or more | almost certain |
+| 0.80 to 0.95 | likely |
+| 0.50 to 0.80 | more likely than not |
+| 0.20 to 0.50 | unlikely |
+| below 0.20 | very unlikely |
+
+Example: *"Numbers don't agree. Likely, two kinds of evidence agree (report and
+database log)."*
+
+Rare and costly beats frequent and cheap. A lost save or a double charge that
+touches money or data is at least "fix next", whatever its probability.
+
+## Known, likely, predicted
+
+| Status | Means | Comes from |
+| --- | --- | --- |
+| **Known** | A person experienced it | A report, a reporter's confirmation, a replay |
+| **Likely** | Probably experienced, nobody said so | Signals such as rage clicks, slow interactions, retries |
+| **Predicted** | Not experienced yet, but expected | A check, a lint rule, a contract the code breaks |
+
+The strongest one ranks the item. "Likely but never known" is a finding of its
+own: people are hitting something and not telling you.
+
+"Zero reports" can mean nothing broke, or that nobody can report. Mushi Mushi's rule is to
+say which: zero and measured, or not measured.
+
+## Read next
+
+- [How an experience broke](/concepts/how-it-broke): the labels these steps sit behind.
+- [The experience promise](/concepts/experience-promise): the sentence all of this serves.
+
+---
+
 ## The evolution loop: how Mushi Mushi closes the cycle
 
 Source: https://kensaur.us/mushi-mushi/docs/concepts/evolution-loop
@@ -6190,6 +6320,97 @@ The whole loop from capture to lesson typically runs in under 90 seconds on a wa
 - [Security: no-leakage claim](/security/no-leakage-claim) — BYOK, RLS, signed URLs, PII scrubbing
 - [Agent contract](/concepts/agent-contract) — what Mushi Mushi expects from Cursor/Claude agents and what it promises in return
 - [Evolution-loop manifesto](https://github.com/kensaurus/mushi-mushi/blob/master/docs/EVOLUTION-LOOP.md) — the one-page thesis for engineers
+
+---
+
+## The experience promise
+
+Source: https://kensaur.us/mushi-mushi/docs/concepts/experience-promise
+
+---
+title: The experience promise
+description: The one sentence Mushi Mushi is built on, the seven promises behind it, and how a broken moment gets back to working.
+---
+
+# The experience promise
+
+Your users don't report "TypeError at line 40". They report "I tapped Save and
+nothing happened". Mushi Mushi is built around that moment: what the person
+meant to do, and what got in the way.
+
+  **Never take the user's flow away from their intent. When it happens, make it
+  visible and recoverable.**
+
+The sentence applies twice. Mushi Mushi uses it to judge the bugs in the app
+you built, and we use it to judge Mushi Mushi itself: the widget, the console,
+the CLI, MCP and every message a reporter gets.
+
+## The seven promises
+
+| # | Promise | In plain words | What it means for a bug in your app |
+| --- | --- | --- | --- |
+| **N1** | Intent first | Start from what the person was trying to do, in their words | The diagnosis records the goal ("save the expense") beside the stack trace |
+| **N2** | Keep the time span | A visible sign within 100 ms of any action, progress past 1 s, and nothing typed or chosen is lost | A silent button, an endless spinner or a lost draft counts as a bug, even with no error |
+| **N3** | Tools disappear, seams show, breakage hands control back | Normally nobody thinks about the tool. When it breaks, it says what happened and the next step | An error with no way forward is weighted above one with a retry button |
+| **N4** | Displays agree with each other and with reality | One number, one source. "Done" or "fixed" appears only once it is true | A "Saved" message over a failed write is its own kind of bug |
+| **N5** | Respect body and habit | Easy to reach, read and press, on a phone and with assistive tech. Learned spots don't move without notice | Low contrast, clipped text and a moved button are real breakage |
+| **N6** | Others stay visible and undoable | Whatever an AI, an automation or another person did can be seen, explained and undone | Every AI fix is a pull request you can read. A risky one waits for a person to read the diff |
+| **N7** | Join what the user felt with what the system saw | A diagnosis carries both the person's report and the logs, traces and code | You see "they tapped Save" next to "the write returned 500" |
+
+## Flow, breakdown, repair
+
+A tool goes unnoticed while it works. It shows itself the moment it breaks, so
+that is the moment to design for.
+
+```mermaid
+flowchart LR
+  A["In flow<br/>doing what they meant to do"] --> B["Breakdown<br/>something stops them"]
+  B --> C["Visible<br/>they can see what happened"]
+  C --> D["Repair<br/>retry, undo, a guided step or a fix"]
+  D --> A
+```
+
+**Who repairs it, best first:**
+
+1. **Prevent it.** Types, lint rules and contracts catch it before anyone meets it.
+2. **The person fixes it in place.** Undo, retry, correct the input.
+3. **The app guides them.** "This moved to the top right." "Changed on another device: which one do you keep?"
+4. **A fallback keeps them going.** Save offline, finish in the background.
+5. **The system fixes it and says so.**
+6. **You, or an AI agent, fix the code later,** and the reporter is told what happened.
+7. **It can't be fixed:** say so honestly and show where to get help.
+
+An AI fix pull request is the most impressive path, and also the slowest one
+from the person's side, so the app-side repairs (2 to 5) matter too.
+
+## "Fixed" means live
+
+A reporter is told "fixed" only when it is true for them.
+
+| Moment | What the reporter hears |
+| --- | --- |
+| The fix is merged | "We merged a fix for your report. We'll tell you once it's in the app." |
+| Mushi Mushi sees a production deploy that contains the fix | "Fixed", and a request to confirm it works |
+| No deploy signal 7 days after the merge | "A fix was merged 7 days ago. Does it work for you now?" |
+| Another change fixed it | The report links to that change |
+
+## Five ways of working
+
+The promises say what to protect. These say how.
+
+| Method | The question it answers |
+| --- | --- |
+| **Repair** | When it breaks, who notices, who fixes it, and by which path? |
+| **Many actors** | Where do the user, you, the AI, CI and review disagree? |
+| **Inference** | How far can a diagnosis be trusted, and what test would prove it wrong? |
+| **Oversight** | As AI does more, how do you keep your own judgement? |
+| **Values** | Beyond not breaking: how should the moment feel, and who does the design assume? |
+
+## Read next
+
+- [How an experience broke](/concepts/how-it-broke): the kinds of breakdown, in plain words.
+- [Evidence, not confidence](/concepts/evidence-not-confidence): how sure a diagnosis is, and why you never see a model's own percentage.
+- [Classification pipeline](/concepts/classification): where the breakdown is worked out.
 
 ---
 
@@ -6359,6 +6580,96 @@ for the canonical JSON Schema.
 | MCP `dispatch_fix` tool | `inputSchema.properties.inventoryActionNodeId`; `get_fix_context` returns the full `inventory_action` (with `expected_outcome`) |
 | A2A `POST /v1/a2a/tasks` | `input.inventoryActionNodeId` at create time; surfaced on every `GET /v1/a2a/tasks/:id` as `metadata.inventoryActionNodeId` |
 | GitHub Action | `inventory-action-node-id` input on `command: dispatch-fix` |
+
+---
+
+## How an experience broke
+
+Source: https://kensaur.us/mushi-mushi/docs/concepts/how-it-broke
+
+---
+title: How an experience broke
+description: The kinds of breakdown Mushi Mushi names for each bug, in plain words with one example each, and the optional "What happened?" question.
+---
+
+# How an experience broke
+
+A stack trace says which code threw. It doesn't say what the person lost. Mushi
+Mushi names that too: one plain label per report, next to its category and
+severity, never instead of them.
+
+  You see the plain label ("Nothing happened"). The short code (`ack`) is for
+  prompts, tools and filters. Nobody is ever asked to pick one.
+
+  **Rolling out.** Breakdown labels are on today for apps whose owner chose
+  "Get Mushi changes first" in the console. Other apps get them once the
+  rollout reaches everyone.
+
+## The kinds, by family
+
+| Family | Plain label | Example | Code |
+| --- | --- | --- | --- |
+| **Time** | Nothing happened | Tapping Delete shows nothing: no confirmation, no undo | `ack` |
+| | Kept waiting | "Counting your bookings…" for over a minute | `wait` |
+| | Lost my place | Going back clears a half-filled form | `con` |
+| **Reality** | It went back | A vote looks saved, then disappears after a reload | `reg` |
+| | It happened twice | One tap on Pay, two charges | `dup` |
+| | Not what I expected | "Ask for changes" closes the request and starts over | `exp` |
+| | Numbers don't agree | The widget says "Sent" when the send was blocked | `mis` |
+| **Failure** | Stuck, no way forward | Settings won't save, and the only error is in a far-off banner | `dead` |
+| | Empty, no idea why | A schedule shows empty while posts are scheduled | `void` |
+| **Words** | Doesn't speak my language | Raw keys like `settings.title` on a translated page | `lang` |
+| **Body and habit** | Moved what I knew | An update moved a button and people click the old spot | `hab` |
+| | Hard to use | A 24 px icon-only button, or a heading cut off at 390 px | `body` |
+| **Others** | Something acted behind my back | An automation ran a job nobody approved, with no way to undo it | `other` |
+| — | No experience impact | A dependency bump or a test report | `none` |
+
+All examples are made up, but each follows a real pattern.
+
+## Close calls
+
+When two kinds fit, these decide:
+
+1. **A false status wins.** "Saved" when nothing was saved is "Numbers don't agree" first, "It went back" second.
+2. **A workaround means not stuck.** If another action still reaches the goal, it isn't "Stuck, no way forward".
+3. **An error you can act on is not a dead end.** Retry, sign in, fix the input: if the result surprised them, it's "Not what I expected".
+4. **Layout that blocks is stuck; layout that's awkward is hard to use.** A hidden Next button is "Stuck"; a tiny one is "Hard to use".
+5. **Developer tools count.** A broken CLI, CI or SDK step is an experience too, and gets the same labels.
+
+## The "What happened?" question
+
+**New in the next web SDK release** (after `@mushi-mushi/web` 1.43.0). The
+widget can ask one optional question when someone reports a problem. They
+can skip it, and Send never waits for it. Only the chosen answer is sent.
+
+| What the reporter taps | Points to |
+| --- | --- |
+| Nothing happens or it takes forever | Nothing happened, Kept waiting |
+| Something disappeared, went back, or happened twice | Lost my place, It went back, It happened twice |
+| Not what I expected | Not what I expected |
+| Stuck after an error | Stuck, no way forward |
+| I don't know what to do | Empty, no idea why · Doesn't speak my language · Moved what I knew |
+| Something changed on its own | Something acted behind my back |
+| The numbers or status don't add up | Numbers don't agree |
+
+The answer is strong evidence for the diagnosis, never a label on its own. It
+is the person's own word for what they meant and what went wrong, which no log
+can give you.
+
+To hide the question, set `feelingStep: false` in the widget config. To change
+the wording, pass `feelingStep: { labels: { … } }`.
+
+## How reliable is the labelling?
+
+Before we adopted the labels, four AI models from four vendors labelled the
+same 50 reports twice each. They agreed strongly (Fleiss κ 0.82 on the kinds,
+0.83 on the families). Below the "Reproduced" level a label stays provisional,
+and every relabel records who changed it and why.
+
+## Read next
+
+- [The experience promise](/concepts/experience-promise): why Mushi Mushi names breakdowns at all.
+- [Evidence, not confidence](/concepts/evidence-not-confidence): how much evidence sits behind a label.
 
 ---
 
@@ -7935,7 +8246,7 @@ You change both in the console: Fixes under **Settings → General**, and Decide
 me on the **Fixes** page's merge queue panel. The other Fixes choices are
 **Draft a fix when I ask** (one click per bug) and
 **Draft fixes for confident diagnoses** (Mushi Mushi starts a draft on its own,
-within the brakes below).
+within the brakes below, only for kinds of report whose fixes have usually shipped).
 
 ## What it can push
 
@@ -20163,6 +20474,7 @@ Mushi Mushi.
 | OpenAI | Main AI model | SOC 2 Type II, ISO 27001 |
 | Anthropic | Fallback AI model | SOC 2 Type II, ISO 27001, ISO 42001 |
 | OpenRouter | Fallback AI router | SOC 2 Type II |
+| TypeSafe (through OpenRouter) | Test of a decision model, on Mushi Mushi's own apps only, zero-retention route | SOC 2 Type II, per its trust center (report on request) |
 | GitHub | Code access and draft pull requests | SOC 2 Type II, ISO 27001 |
 | Sentry, Langfuse, Resend, Browserbase, Firecrawl | Monitoring, email, QA browsers, crawling | SOC 2 Type II each (Firecrawl's renewal in progress) |
 
@@ -20187,7 +20499,7 @@ We keep answers ready for the **CSA CAIQ-Lite (v4.1)**. Email
 `[mushi-security]` and we will fill in your questionnaire, or send ours under
 NDA. The answers say "no" where the honest answer is no.
 
-**Last reviewed:** 2026-12-07.
+**Last reviewed:** 2026-12-08.
 
 ---
 
@@ -21071,7 +21383,7 @@ description: What Mushi Mushi collects, why, who processes it, how long it is ke
   **Checked against the primary sources on 2026-12-07. Not reviewed by a licensed lawyer.**
   Questions: kensaurus@gmail.com.
 
-**Effective date:** 2026-12-08 · **Version:** 13. Version 13 says in sections 7 and 8 that you can close your account yourself in Settings, and adds to section 2 that Bounties testers give the country they live in, which decides whether they can take part. Version 12 says in section 7 that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. Version 11 adds one sentence to section 8: erasing someone's data in Mushi Mushi does not erase text already sent to a service on your own account, such as your own Cursor account. It points to the new Data Processing Addendum (section 4) and says that AI agents help us run the service and what they may read (section 5). It corrects three statements: a fix never runs on Mushi Mushi's own Cursor account (section 5); an account is closed by email, not from Settings (sections 7 and 8); and fine-tune export files stay in our storage until you ask or your account is closed (section 7). There is no new sub-processor. Version 10, 2026-12-06, adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
+**Effective date:** 2026-12-08 · **Version:** 14. Version 14 names TypeSafe (Typesafe AI, Inc., US) in section 5. OpenRouter sends it a short, scrubbed part of each report from the apps Mushi Mushi's operator owns, as a test of a fast decision model, and section 5 says what is sent and what is kept. The code allows the test only on the operator's own apps, and each call asks OpenRouter for TypeSafe's zero-data-retention route. It will not run on your apps without 30 days' notice. Version 13 said a new vendor is listed here before it is used, but this test was switched on with a release on 2026-12-08, before this listing. Our model-call records show that no report had been sent to TypeSafe when this version was published. Section 6 adds TypeSafe to the sub-processors that are not certified under the EU-US Data Privacy Framework. Version 13 says in sections 7 and 8 that you can close your account yourself in Settings, and adds to section 2 that Bounties testers give the country they live in, which decides whether they can take part. Version 12 says in section 7 that our copy of a fine-tune export is deleted when the job ends, and how long QA run records are kept. Version 11 adds one sentence to section 8: erasing someone's data in Mushi Mushi does not erase text already sent to a service on your own account, such as your own Cursor account. It points to the new Data Processing Addendum (section 4) and says that AI agents help us run the service and what they may read (section 5). It corrects three statements: a fix never runs on Mushi Mushi's own Cursor account (section 5); an account is closed by email, not from Settings (sections 7 and 8); and fine-tune export files stay in our storage until you ask or your account is closed (section 7). There is no new sub-processor. Version 10, 2026-12-06, adds one sentence to section 5 about local model shadow runs, which are off by default: if an app's owner turns them on, the prompt of that app's quick check or classification goes to the owner's own Mushi worker and the model server they run, and the answer comes back to Mushi Mushi. There is no new sub-processor. Version 9, 2026-12-02, says how long the AI providers keep what we send them and what Mushi Mushi asks them to do (section 5): Mushi Mushi's own OpenRouter calls ask for providers that don't train on the data, and a project can choose stricter routing for its own OpenRouter key. It names the cloud coding agents you can hand fixes to (Cursor, and the models it runs, and GitHub Copilot). It says the in-app assistant answers on your own AI key unless you turn on Mushi Mushi's key. It also says Firecrawl is asked not to cache the pages it reads and receives no report summary or description, and that Langfuse receives scrubbed, shortened text only. It corrects four statements: which calls are scrubbed before they reach the AI providers (section 5), which transfer safeguard covers each US sub-processor (section 6), how backups work (database backups are daily and kept 7 days, with no point-in-time recovery, and our host may keep backups and logs up to 365 days after deletion; section 7), and how we check sub-processors outside Japan (section 9). It names the Slack and Discord channels where we get our own billing and support notices, lists Google Cloud Storage, Cloudflare R2 and MinIO as storage you can bring, and gives 30 days' notice before a new sub-processor (sections 4 and 12). It also describes changes made the same day: typed form values are masked in screenshots by default (section 2); Mushi Mushi's own keys call only the listed AI vendors (section 5); there is no region choice, every project is stored in Tokyo (section 6); retention for model-call records, fix events and unattached voice transcripts, and the Free plan's first report (section 7); and data export and erasure, including voice notes and Langfuse traces (section 8). There is no new sub-processor. Version 8, 2026-11-29, moves Langfuse, which receives model-call trace metadata, to its Japan region (AWS Tokyo, section 5); it is not a new sub-processor. Version 7, 2026-11-19, keeps reports on the Free plan for 30 days instead of 14 (section 7). Version 6, 2026-11-11, added the operator's address (sections 1, 9 and 13); nothing about the data we handle changed. Version 5, 2026-10-29, added two things we record from that day: for each SDK key, the first and last time it checked in from each kind of place (dev machine, live site, store app, server), with the host only; and milestones our servers record about your account and projects (section 2, "Product usage events" and "SDK key check-ins"). Version 4, earlier the same day, lists Langfuse and Browserbase, which we already used but had left out of section 5; neither is new, and we are telling console account holders about the omission by email; says Sentry also receives errors from Mushi Mushi's own servers; says model providers also receive code snippets for fixes and reviews; describes the request tracker as it is (it records requests, it does not produce a signed export); and corrects the tester ID-check threshold to US$400. (Version 3, 2026-10-28, did not include the version 4 corrections; version 2, 2026-10-10, did not list the free production check or the cookieless visit count; version 1, 2026-09-21, did not list the opt-in known-fix search sent to Firecrawl.)
 
 This policy covers **Mushi Mushi Cloud** (the hosted service at
 `kensaur.us/mushi-mushi`), the **admin console**, the **docs site**, the
@@ -21174,7 +21486,8 @@ cannot reach them, email us and we will forward the request.
 | Sub-processor | What they process | Location | Notes |
 | --- | --- | --- | --- |
 | **Supabase** (on AWS) | Database, auth, storage, edge functions — everything at rest | AWS `ap-northeast-1` (Tokyo) today. Dedicated US and EU clusters are planned, not live; there is no region to choose today ([data residency](/security/data-residency)) | Row-level security, nightly RLS check |
-| **Anthropic**, **OpenAI**, **OpenRouter** | Report text and logs, screenshots, and code snippets sent for diagnosis, fixes and reviews; audio clips for voice transcription (OpenAI only); questions your app's users ask the in-app assistant, with the page they are on. Emails, phone numbers, card numbers, keys and tokens are removed in your users' browser before a report is sent, and again on our servers before classification. Fix and review calls currently receive the report text as stored. Names, addresses and text inside screenshots are not removed | US | **BYOK:** if you add your own model key, calls run against *your* provider account. Nothing is billed to or stored by Mushi Mushi's provider account. A diagnosis, fix or review call uses Mushi Mushi's own keys only when you have not added your own; the console's built-in assistant can run on Mushi Mushi's key even when you have added your own. The **in-app assistant** in your app's widget answers on your own key; it uses Mushi Mushi's key only if you turn on **Use Mushi Mushi's AI key** for that project. **What they keep.** Anthropic and OpenAI do not train on API data. They keep API inputs and outputs for up to 30 days to check for abuse, then delete them; Mushi Mushi asks OpenAI not to store responses (`store: false`). We do not have zero-retention terms with them today. OpenRouter passes each call to a provider of the model; on Mushi Mushi's own route today that is OpenAI (US). Mushi Mushi's own keys call only OpenAI, OpenRouter and Anthropic; a route that names any other vendor is dropped, and a new vendor is listed here before it is used. Mushi Mushi's own OpenRouter calls ask only for providers that don't train on the data. For your own OpenRouter key, **Settings → AI keys → AI privacy** can limit calls to providers that don't train, or to OpenRouter's zero-data-retention routes, which keep nothing (Claude then runs on Amazon Bedrock or Google Vertex, GPT on Microsoft Azure). On those routes a provider may still keep data flagged for abuse review unless you also turn on "ZDR only" in your OpenRouter account. A model with no provider that meets the setting fails with an error; nothing is sent by a less private route |
+| **Anthropic**, **OpenAI**, **OpenRouter** | Report text and logs, screenshots, and code snippets sent for diagnosis, fixes and reviews; audio clips for voice transcription (OpenAI only); questions your app's users ask the in-app assistant, with the page they are on. Emails, phone numbers, card numbers, keys and tokens are removed in your users' browser before a report is sent, and again on our servers before classification. Fix and review calls currently receive the report text as stored. Names, addresses and text inside screenshots are not removed | US | **BYOK:** if you add your own model key, calls run against *your* provider account. Nothing is billed to or stored by Mushi Mushi's provider account. A diagnosis, fix or review call uses Mushi Mushi's own keys only when you have not added your own; the console's built-in assistant can run on Mushi Mushi's key even when you have added your own. The **in-app assistant** in your app's widget answers on your own key; it uses Mushi Mushi's key only if you turn on **Use Mushi Mushi's AI key** for that project. **What they keep.** Anthropic and OpenAI do not train on API data. They keep API inputs and outputs for up to 30 days to check for abuse, then delete them; Mushi Mushi asks OpenAI not to store responses (`store: false`). We do not have zero-retention terms with them today. OpenRouter passes each call to a provider of the model; on Mushi Mushi's own route today that is OpenAI (US), and for the decision-model test in the TypeSafe row below, TypeSafe (US). Mushi Mushi's own keys call only OpenAI, OpenRouter and Anthropic; a route that names any other vendor is dropped, and a new vendor is listed here before it is used. Mushi Mushi's own OpenRouter calls ask only for providers that don't train on the data. For your own OpenRouter key, **Settings → AI keys → AI privacy** can limit calls to providers that don't train, or to OpenRouter's zero-data-retention routes, which keep nothing (Claude then runs on Amazon Bedrock or Google Vertex, GPT on Microsoft Azure). On those routes a provider may still keep data flagged for abuse review unless you also turn on "ZDR only" in your OpenRouter account. A model with no provider that meets the setting fails with an error; nothing is sent by a less private route |
+| **TypeSafe** (Typesafe AI, Inc.), reached through OpenRouter | **Only reports from the apps Mushi Mushi's operator owns, never your apps.** After a report is diagnosed: the app's name; the report's description after our servers remove emails, phone numbers, card numbers, keys and tokens (up to 6,000 characters; names are not removed); the first-pass model's short note of what the person expected and what happened (up to 500 characters each, written from the scrubbed report); and the reporter's "What happened?" choice, if they picked one. No screenshot, logs, code or user identifiers | US (TypeSafe's privacy policy says its service is hosted in the US; its trust center lists AWS and Modal, both US) | **Why.** A test of Jev, TypeSafe's fast decision model: it picks how the person's experience broke and returns a probability for each kind. **What we keep.** Its pick, the probabilities, the model version, the cost and the time, stored with the report until the report is deleted, plus a model-call record with no report text (section 7). It is only compared with the diagnosis: it never changes a report's breakdown, priority or status, and the reporter never sees it. **What they keep.** Every call asks OpenRouter for a provider that doesn't train on the data and for a zero-data-retention route (`data_collection: deny`, `zdr: true`). OpenRouter lists TypeSafe's zero-retention route as keeping no prompts; TypeSafe's standard route, which keeps prompts, is never used, and if the zero-retention route is unavailable the call fails and nothing is sent. TypeSafe also says it does not train on what it receives. Mushi Mushi has no contract with TypeSafe: it is reached under OpenRouter's terms ([exceptions](/legal/subprocessors#exceptions)). **Who it can reach.** The code checks that an app belongs to Mushi Mushi's operator before every call, whatever the release setting says, so it cannot run on a customer's app. Changing that takes a code change, and we will not make it before the 30 days' notice in section 12 |
 | **Resend** | Email address and the content of transactional email (verification, usage alerts, invitations, lifecycle nudges) | US | No marketing list, no tracking pixels |
 | **AWS S3 + CloudFront** | Static docs and console files | US | Public assets only |
 | **Sentry** | Console error telemetry (section 2), and error reports from Mushi Mushi's own edge functions (stack traces with project and report IDs) | US | The SDK in your app never reports to our Sentry |
@@ -21213,7 +21526,9 @@ Mushi Mushi is operated from **Japan**, and production data is stored in **Tokyo
   as Japanese law and the EU-Japan rules require. Sentry and GitHub are also
   certified under the **EU-US Data Privacy Framework**, and Resend's certification
   is under review. OpenAI, Anthropic, OpenRouter, Supabase, Firecrawl and
-  Browserbase are not certified, and rely on the contract.
+  Browserbase are not certified, and rely on the contract. TypeSafe is not
+  certified either, and Mushi Mushi has no contract with it; it receives only
+  reports from the operator's own apps (section 5).
 
 There is no region to choose: every project's data is stored in Tokyo, Japan
 (AWS `ap-northeast-1`), and the console says so when you create a project.
@@ -21394,7 +21709,7 @@ owners at least 30 days before we add or replace one.
   watch [its history on GitHub](https://github.com/kensaurus/mushi-mushi/commits/master/apps/docs/content/legal/subprocessors.mdx).
   Questions: [kensaurus@gmail.com](mailto:kensaurus@gmail.com).
 
-**Last updated:** 2026-12-07.
+**Last updated:** 2026-12-08.
 
 All customer data is stored in Japan (Tokyo). "Transfer safeguard" says what
 covers data that a sub-processor handles outside Japan. "DPF" means the
@@ -21412,7 +21727,8 @@ Mushi Mushi has not audited them.
 | **OpenAI, L.L.C.** | Main AI model: triage, diagnosis, fixes, reviews, the console assistant, screenshot reading, voice transcription | Report text and logs, screenshots, audio, code snippets | United States | SCCs and the UK Addendum in OpenAI's data processing terms. Does not train on API data; keeps API data up to 30 days for abuse monitoring | SOC 2 Type II, ISO 27001, 27017, 27018, 27701 ([trust portal](https://trust.openai.com/)) |
 | **Anthropic, PBC** | Fallback AI model, fix verification, design scoring | As OpenAI, except audio | United States | SCC Modules Two and Three, with UK and Swiss terms, in [Anthropic's DPA](https://www.anthropic.com/legal/data-processing-addendum). Does not train on API data; deletes API data within 30 days by default | SOC 2 Type II, ISO 27001, ISO 42001 ([trust portal](https://trust.anthropic.com/)) |
 | **Anthropic, PBC** (Claude Code) | AI agents that help us build and operate Mushi Mushi ([DPA, section 5](/legal/dpa#5-confidentiality-art-283b)) | Counts, settings, and system logs with project, report and user IDs. Not the content of your reports | United States | Not yet confirmed. See the exceptions below | As above |
-| **OpenRouter, Inc.** | Fallback router when the main model fails; forwards each call to the model provider in our route (OpenAI today) | As OpenAI, when it is used | United States | OpenRouter's standard DPA includes SCC Module Two and the UK Addendum. See the exceptions below. OpenRouter stores prompts only for accounts that turn on prompt logging | SOC 2 Type II ([trust portal](https://trust.openrouter.ai/)) |
+| **OpenRouter, Inc.** | Fallback router when the main model fails; forwards each call to the model provider in our route (OpenAI today, and TypeSafe for the decision-model test below) | As OpenAI, when it is used | United States | OpenRouter's standard DPA includes SCC Module Two and the UK Addendum. See the exceptions below. OpenRouter stores prompts only for accounts that turn on prompt logging | SOC 2 Type II ([trust portal](https://trust.openrouter.ai/)) |
+| **Typesafe AI, Inc.** (TypeSafe), reached through OpenRouter | A test of its Jev decision model: it picks how a report's experience broke, to compare with the diagnosis. The answer never changes a report | **Not your data today.** Only reports from the apps Mushi Mushi's operator owns: the app's name, the report description with emails, phone numbers, card numbers, keys and tokens removed, a short note of what the person expected and what happened, and the reporter's "What happened?" choice. No screenshot, logs, code or user identifiers | United States (AWS, and Modal for model calls, per its [trust center](https://trust.typesafe.ai/)) | No contract with Mushi Mushi; reached under OpenRouter's terms. See the exceptions below. Every call asks for its zero-data-retention route, which OpenRouter lists as keeping no prompts; if that route is unavailable, nothing is sent. Says it does not train on what it receives | SOC 2 Type II (2026), per its [trust center](https://trust.typesafe.ai/); report on request |
 | **Langfuse GmbH** (ClickHouse, Inc. group) | Monitoring of AI cost and quality | Model-call metadata: model, token counts, timing, project and report IDs, and short error or status text with personal data patterns and secrets removed. No prompt or response bodies | Japan (AWS Tokyo) | No transfer. The parent company is DPF certified | SOC 2 Type II, ISO 27001 ([security](https://langfuse.com/security)) |
 | **Functional Software, Inc.** (Sentry) | Error monitoring for our own services and the console | Stack traces with project and report IDs | United States | DPF | SOC 2 Type II, ISO 27001 ([security](https://sentry.io/security/)) |
 | **Plus Five Five, Inc.** (Resend) | Transactional email, including reporter status emails you turn on | Email address and the message about the report | United States | DPF (EU-US and UK, re-certification under review; no Swiss-US certification) | SOC 2 Type II ([security](https://resend.com/security)) |
@@ -21433,6 +21749,7 @@ we say so here.
 | --- | --- | --- |
 | **Mendable, Inc.** (Firecrawl) | Firecrawl offers a DPA only on its Enterprise plan, and we are not on it, so there is no data processing contract with Firecrawl | It receives only public URLs and, when you turn on the known-fix search, error text with IDs, URLs and long numbers removed. Leave the known-fix search off (the default) if you need every sub-processor under a DPA |
 | **Anthropic, PBC** (Claude Code) | We have not yet confirmed that the terms of the account our agents run on are data processing terms. The Anthropic row for the AI features you use is separate and is under its DPA | Until we confirm it, the agents do not open the content of customers' reports |
+| **Typesafe AI, Inc.** (TypeSafe) | Mushi Mushi has no contract with TypeSafe. OpenRouter routes the call to it, and [TypeSafe's DPA](https://typesafe.ai/legal/data-processing) covers only its own customers. It is not DPF certified | The code sends it only reports from the operator's own apps, never yours, and only on its zero-data-retention route. Before it runs on any customer's app, we email organisation owners at least 30 days ahead (DPA section 7.2) and say then which contract covers it |
 | **OpenRouter, Inc.** | Its standard DPA has SCC Module Two (controller to processor). Module Three, which matches our role as your processor, is not in its standard terms | OpenRouter is used only when the main model fails. Add your own AI key (BYOK) to keep diagnosis, fix and review calls off it |
 
 ## Services you connect yourself
@@ -23163,15 +23480,20 @@ English. New to all of it? Start with [What is Mushi Mushi?](/what-is-mushi-mush
 
 - **AI builder or AI editor**: The tool that writes your app's code for you, such as Lovable, Bolt, Cursor or Claude Code.
 - **API key**: A long password that lets your app or your tools talk to Mushi Mushi. Mushi Mushi keys start with `mushi_`. Keep the ones that can read reports private.
+- **Breakdown**: How a person's experience broke, in plain words, such as "Nothing happened" or "Numbers don't agree". It sits next to a bug's severity, never instead of it. Rolling out now. See [How an experience broke](/concepts/how-it-broke).
 - **Bug mediator**: A name some pages here use for Mushi Mushi's job as the go-between. Bugs come in from your users and from other tools you may use. Mushi Mushi puts them in one list, explains each one once, and passes the fix to your AI builder.
 - **CI (continuous integration)**: A service, such as GitHub Actions, that runs your app's tests every time the code changes. You don't need it to use Mushi Mushi.
 - **Console**: Your Mushi Mushi account on the web. You sign in there to copy your script tag, read your bug reports and each diagnosis, copy fix prompts and change your settings. It is not the "console" inside a browser's developer tools.
 - **Diagnosis**: Mushi Mushi's short written explanation of one bug: how serious it is, the likely cause, how sure it is, and a suggested fix. Your plan counts these.
 - **Duplicate reports**: When several people report the same bug, Mushi Mushi groups them into one item, and they count as one diagnosis.
+- **Evidence level**: How much Mushi Mushi actually saw behind a diagnosis, in five steps from "Guess" to "Confirmed live". It is shown instead of an AI's own percentage. Rolling out now. See [Evidence, not confidence](/concepts/evidence-not-confidence).
+- **Experience promise**: The sentence Mushi Mushi is built on: never take the user's flow away from their intent; when it happens, make it visible and recoverable. See [The experience promise](/concepts/experience-promise).
 - **Fix prompt**: The diagnosis plus the evidence, written as instructions you paste into your AI builder so it can fix the bug.
+- **Known, likely, predicted**: How sure we are that people met a problem. Known: someone experienced it and said so. Likely: signals such as repeated taps suggest people hit it, but nobody said. Predicted: a check says it will happen, but nobody has hit it yet.
 - **MCP (Model Context Protocol)**: The standard way AI code editors such as Cursor and Claude Code connect to outside tools. It lets your editor read Mushi Mushi's reports itself. In Lovable or Bolt you don't need it.
 - **Project ID**: The name tag that tells Mushi Mushi which of your apps a report came from. Your setup page fills it in for you.
 - **Pull request (PR)**: A proposed change to your code that you can read before you accept it. An AI agent can open one with a fix, and nothing changes until you merge it, unless you turn on automatic merging.
+- **Repair**: How a breakdown gets put right, and by whom: the person in place (undo, retry), the app guiding them, or a code fix by you or an AI. The reporter hears "fixed" only once the fix is live.
 - **Report button (widget)**: The small button Mushi Mushi adds to your app. People tap it, or shake their phone, to tell you something is wrong.
 - **Script tag**: One line of code you add to your web page, usually by asking Lovable or Bolt to paste it. It shows the report button.
 - **SDK**: A ready-made package of code for your kind of app (React, Expo and so on). It does the same job as the script tag, for apps that are set up with a terminal.
@@ -23247,6 +23569,15 @@ This is a real report: the app switcher in Mushi Mushi's own console said
 
 More on who feels which pain: [Who it's for](/who-its-for).
 
+## Why it works this way
+
+Mushi Mushi is built on one promise: *never take the user's flow away from
+their intent; when it happens, make it visible and recoverable.* So a diagnosis
+records what the person was trying to do and, as it rolls out, how much evidence
+it rests on instead of an AI's own percentage. The reporter hears "fixed" only once the
+fix is live. [The experience promise](/concepts/experience-promise) explains the
+seven promises behind it.
+
 ## For developers
 
 The rest of this page is for people who read their own code and run CI (a
@@ -23275,74 +23606,86 @@ for a person's decision, and the page says so instead of hiding them.
 - [Quickstart](/quickstart): install it on your app in a few minutes.
 - [Sample diagnosis](/demo/diagnosis): one bug, from report to fix prompt, no sign-up.
 - [How a bug moves, step by step](/concepts/closed-loop): the same loop, in detail.
+- [The experience promise](/concepts/experience-promise): why each step works the way it does.
 
 ---
 
-## Mushi Mushi とは（日本語）
+## Mushi Mushi：AI で作ったアプリに、バグ報告ボタンを
 
 Source: https://kensaur.us/mushi-mushi/docs/ja
 
 ---
-title: Mushi Mushi とは（日本語）
-description: Mushi Mushi は、アプリに「問題を報告」ボタンを追加し、届いた不具合の原因と直し方を AI が説明するオープンソースのツールです。無料プランはアプリ 3 本・月 300 件の診断まで。
+title: "Mushi Mushi：AI で作ったアプリに、バグ報告ボタンを"
+description: AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと原因を見つけ、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトを用意します。オープンソース。
 ---
 
-# Mushi Mushi とは
+[English](/)
 
-Mushi Mushi は、アプリに「問題を報告」ボタンを追加し、届いた不具合の原因と直し方を AI が説明するオープンソースのツールです。
+AI で作ったアプリに、バグ報告ボタンを。</>}
+  lead={LANDING_HERO_JA.lead}
+/>
 
-Lovable、Bolt、Cursor、Claude Code などの AI でアプリを作り、公開している個人開発者のために作りました。困ったユーザーの多くは、何も言わずに離れていきます。Mushi Mushi は、声を上げてくれた人の報告を逃さず、直すところまでを短くします。
+  管理画面と AI による診断は、いまは英語のみです。報告ボタン（ウィジェット）は日本語で表示されます。リンク先のドキュメントも、[特定商取引法に基づく表記](/legal/tokushoho)を除いて英語です。
 
-  このページと[特定商取引法に基づく表記](/legal/tokushoho)以外のドキュメント、管理画面、AI による診断は、現在すべて英語です。
-  報告ボタン（ウィジェット）は日本語で表示されます。
+このページに出てくる言葉
 
-## まず無料で試す：公開中のサイトをチェック
+- **診断**：Mushi Mushi が 1 件のバグについて書く説明です。深刻度、ありそうな原因、直し方の提案が入っています（英語）。
+- **修正プロンプト**：診断と証拠を、AI ビルダー（Lovable、Bolt、Cursor、Claude Code）にそのまま貼れる指示にしたものです。
+- **スクリプトタグ**・**SDK**：アプリに追加する小さなコードです。報告ボタンを表示し、報告を Mushi Mushi に送ります。
+- **Sentry**：コードがクラッシュしたときのエラーを記録する定番サービスです。なくても使えます。
+- **プルリクエスト（PR）**：コードへの変更の提案です。取り込む前に中身を読めます。
+- **MCP**：Cursor や Claude Code などの AI エディタが、外部のツールとつながるための標準です。エディタが Mushi Mushi の報告を読むときに使います。
+- **`npx mushi-mushi`**：Mushi Mushi をアプリに追加するコマンドです。アプリのフォルダで実行するか、AI エディタに実行を頼みます。
+- **ジャーニーマップ**：ユーザーがアプリの中をどう進み、どこで止まったり離れたりしているかを示す図です。
 
-登録は不要です。公開中のアプリの URL を貼ると、リンク切れ、表示されない画像、開けないページ、テンプレートのままのタイトル、読み込み時のエラーを調べます。
+ほかの言葉は[用語集（英語）](/glossary)で説明しています。
 
-[公開中のサイトを無料でチェックする](/check?src=ja-page)
+## ユーザーは、本当にバグを報告してくれる？
 
-チェックの画面は英語ですが、指摘は短い文です。そのまま Lovable や Cursor のチャットに貼って、修正を頼めます。
+報告を待つ必要はありません。報告は 1 タップで済みますし、Mushi Mushi も自分でバグを探します。[公開中のサイトを無料でチェック](/check?src=ja-landing-customers)（登録不要）したり、[もっと深いチェック](/what-it-does)をつないだりできます。[作者自身のアプリで、バグがどこから来たか](/proof)も公開しています。
 
-## できること
+## 実際のバグで、流れを見る
 
-1. **報告ボタンを追加する。** アプリの隅に小さなボタンが表示されます。使っている人は、ひと言書いて送るだけです。画面のスクリーンショット、開いていたページ、直前の操作が一緒に届きます。
-2. **原因を説明する。** 届いた報告ごとに、AI が「何が起きたか」「どのくらい深刻か」「考えられる原因」を平易な英語で書きます。同じ不具合の報告は 1 件にまとめます。
-3. **直し方を渡す。** 報告ごとに、修正用のプロンプトが付きます。Lovable や Bolt にはそのまま貼り付け、Cursor や Claude Code からは直接読み込めます。
+Mushi Mushi 自身のアプリで起きた実際のバグです。報告から、マージされた修正まで。動画の中の文字は英語です。
 
-AI の診断は間違うことがあります。変更内容は、公開する前に必ず確認してください。
+## 必要なもの
+
+- **監視ツールは要りません。** Sentry もログサービスも、自分の AI キーも不要です。診断は Mushi Mushi の AI が書きます。
+- **無料で始められます。** アプリ 3 本・月 300 件の診断まで、カード登録なしで使えます。同じバグの報告は、何件届いても 1 件と数えます。
+- **直すのは自分の AI、決めるのは自分。** Mushi Mushi が Cursor、Claude Code、Lovable にプロンプトを渡します。自分が OK するまで、何も公開されません。エージェントにプルリクエストを作らせる場合は、別の AI がそれを元の報告と並べて読み、却下することもあります。[実際に止めた例](https://github.com/kensaurus/mushi-mushi/pull/864)もあります。
+
+- 月 300 件に達すると、その月の診断は止まります。報告そのものは保存され続け、請求も発生しません。自分の Anthropic または OpenAI のキーを設定したアプリには、この上限はありません。
+- プランはチーム単位です。どのアプリからアップグレードしても、チーム内のすべてのアプリが同じプランになり、月の診断件数もチーム全体で共有します。
+- 料金は米ドル建てで、Stripe でカード決済されます。円での金額は、カード会社のレートで決まります。
+- サーバーを自分で運用する場合（セルフホスト）は無料です。
+
+## なぜ作ったのか
+
+私は Cursor と Claude Code で、ほとんどひとりでアプリを作っています。どのアプリにも実際のユーザーがいます。どれかが壊れたとき、どこから手をつければいいのかわからないことがよくありました。コードを 1 行ずつ自分で書いたわけではないからです。
+
+そこで Mushi Mushi を作り、自分の 9 つのアプリで動かしています。そこで見つけて直したものは、ライブで数えています。[数字はこちら](/proof)。
+
+## Mushi Mushi とは（そして、何ではないか）
+
+Mushi Mushi は、AI で作ったアプリのためのオープンソースのバグ報告ボタンです。ユーザーが押すと、原因がファイル名と行番号つきの平易な英語で届き、エディタには修正プロンプトが用意されます。
+
+**対象。** AI ツールでアプリを作り、自分で書いたわけではないコードの修正に午後をまるごと取られてしまう個人開発者のためのツールです。こうした作り方をする人は、バイブコーダーとも呼ばれます。いつもの開発環境のまま使えます。修正は Lovable や Bolt に貼るか、コードエディタ（Cursor、Claude Code）が自分で読みます。毎日見に行かなければならないダッシュボードが、またひとつ増えるわけではありません。Sentry、Linear、Slack からも同じ一覧に入れられますが、始めるのにどれも必要ありません。
+
+**いまの状況。** 稼働中で、無料で試せます（ホスト版、npm パッケージ、公開ソースコード）。日本の Kensaurus 合同会社の櫻元賢次（[kensaur.us](https://kensaur.us)、[X](https://x.com/sakuramotokenji)、[GitHub](https://github.com/kensaurus)）がひとりで作り、自分の 9 つの公開中アプリで動かしています。[数字は公開しています](/proof)。自分のチェックで見つけたバグと、人から報告されたバグは分けて数えています。iOS・Android・Flutter のネイティブライブラリはプレビュー版です。
 
 ## 報告ボタンは日本語で表示されます
 
-ボタンと報告画面は、使う人のブラウザの言語に合わせて表示されます。日本語のブラウザでは、設定なしで日本語になります。対応している言語は、日本語、英語、スペイン語、タイ語、中国語（簡体字）です。それ以外の言語では英語で表示されます。
+ボタンと報告画面は、使う人のブラウザの言語に合わせて表示されます。日本語のブラウザなら、設定なしで日本語になります。対応している言語は、日本語、英語、スペイン語、タイ語、中国語（簡体字）です。それ以外の言語では英語で表示されます。
 
-管理画面（コンソール）と AI の診断は、現在は英語のみです。
+## 詳しい始め方：Lovable・Bolt の場合
 
-## 料金
-
-| プラン | アプリ数 | 診断（月・チーム全体） | 料金 |
-| --- | --- | --- | --- |
-| Free | 3 本 | 300 件 | 無料 |
-| Builder | 3 本 | 1,000 件 | 月額 29 ドル |
-| Studio | 10 本 | 3,000 件 | 月額 79 ドル |
-
-- **無料プランはアプリ 3 本・月 300 件の診断までです。カード登録は不要です。** AI の利用料は Mushi Mushi 側が負担するため、自分の AI キーも要りません。
-- 月 300 件に達すると、その月の診断は止まります。報告そのものは引き続き保存され、請求は発生しません。自分の Anthropic または OpenAI のキーを設定したアプリには、この上限はありません。
-- プランはチーム単位です。どのアプリからアップグレードしても、チーム内のすべてのアプリが同じプランになり、月の診断件数もチーム全体で共有します。
-- 料金は米ドル建てです（Builder 月額 29 ドル、Studio 月額 79 ドル）。Stripe でカード決済され、円換算額はカード会社のレートで決まります。
-- サーバーを自分で運用する場合（セルフホスト）は無料です。
-
-詳しくは[料金ページ（英語）](/pricing)をご覧ください。
-
-## 始め方：Lovable・Bolt の場合
-
-ターミナルは使いません。5 分ほどで終わります。
+ターミナルは使いません。5 分ほどで終わります。管理画面は英語なので、ボタン名は英語のまま書いています。
 
 1. **無料登録して、スクリプトタグをコピーする。** [無料登録](https://mushi.kensaur.us/signup?src=ja-page)してプロジェクトを作ります。サイドバーの **Set up** を開き、**Install widget** タブの **Script tag** を選びます。プロジェクト ID は最初から入っています。キーが `YOUR_SDK_KEY` のままなら、**Generate API key** を押すと本物のキーが入ります。
 2. **Lovable または Bolt のチャットに送る。** 次の文に続けて、コピーした自分のタグをそのまま貼ってください。
 
    ```text
-   Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
+   index.html の <head> の中に、次のスクリプトタグを書かれているとおりに追加してください。ほかは何も変更しないでください：
    ```
 
 3. **公開して、テスト報告を送る。** 公開したサイトを開き、報告ボタンを押して「テストです」と送ります。数秒で管理画面に届き、深刻度と考えられる原因が表示されます。
@@ -23350,19 +23693,19 @@ AI の診断は間違うことがあります。変更内容は、公開する�
 
 画面つきの手順は [Lovable・Bolt 向けクイックスタート（英語）](/quickstart/lovable-bolt)にあります。
 
-## 始め方：Cursor・Claude Code の場合
+## 詳しい始め方：Cursor・Claude Code の場合
 
-アプリのフォルダで次のコマンドを実行します。
+アプリのフォルダで、次のコマンドを実行します。
 
 ```bash
 npx mushi-mushi
 ```
 
-ブラウザでサインインし、SDK のインストールと設定の書き込みまで自動で行います。詳しくは[クイックスタート（英語）](/quickstart)をご覧ください。
+ブラウザでサインインすると、SDK のインストールと設定の書き込みまで自動で進みます。詳しくは[クイックスタート（英語）](/quickstart)をご覧ください。
 
 ## 運営者情報
 
-Mushi Mushi は、日本の Kensaurus 合同会社が開発・運営しています。データは東京のサーバーに保存されます。AI による診断の際は、個人情報を取り除く処理をしたうえで、報告の内容を米国の AI 事業者に送信します。詳しくは[プライバシーポリシー（英語）](/legal/privacy)をご覧ください。
+Mushi Mushi は、日本の Kensaurus 合同会社が開発・運営しています。データは東京のサーバーに保存されます。AI で診断するときは、個人情報を取り除いたうえで、報告の内容を米国の AI 事業者に送ります。詳しくは[プライバシーポリシー（英語）](/legal/privacy)をご覧ください。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -23373,15 +23716,9 @@ Mushi Mushi は、日本の Kensaurus 合同会社が開発・運営していま
 
 料金、自動更新と解約の方法、返金の扱いは[特定商取引法に基づく表記](/legal/tokushoho)に記載しています。
 
-ソースコードは [GitHub](https://github.com/kensaurus/mushi-mushi) で公開しています。
-
-## 英語のドキュメント
-
-- [Mushi Mushi とは](/what-is-mushi-mushi)
-- [診断のサンプル（登録不要）](/demo/diagnosis)
-- [料金](/pricing)
-- [クイックスタート](/quickstart)
-- [Lovable・Bolt 向けクイックスタート](/quickstart/lovable-bolt)
+もっと見る（英語）：[動画で見る使い方](/how-it-works) · [Mushi Mushi とは](/what-is-mushi-mushi) · [対象ユーザー](/who-its-for) · [ほかにできること](/what-it-does) · [診断のサンプル（登録不要）](/demo/diagnosis) · [バグが進む流れ](/concepts/closed-loop) ·
+[体験の約束](/concepts/experience-promise) · [Sentry・Linear・Slack などとの連携](/plugins) · [Sentry との比較](/compare/sentry-vs-mushi) ·
+[料金](/pricing) · [クイックスタート](/quickstart) · [Lovable・Bolt 向けクイックスタート](/quickstart/lovable-bolt) · [セルフホスト](/self-hosting)
 
 ---
 
@@ -24311,6 +24648,10 @@ need to know how to code, and you don't need any other tools.
 | **4. Let your AI fix it** | Copy the fix instructions into Lovable, Bolt, Cursor or Claude Code. Check the change, then publish. | Writes the fix instructions for your AI builder. When you mark the bug fixed, it can let the customer who reported it know. |
 
 **You stay in charge.** Nothing changes in your app until you approve it.
+
+**Built on one promise.** Your users shouldn't lose what they were trying to
+do, and when they do, it should show and be fixable. Every report, diagnosis
+and fix serves that: [the experience promise](/concepts/experience-promise).
 
 **You don't need other tools.** If you already use an error tracker such as
 Sentry, you can connect it, but you don't have to.
@@ -33666,7 +34007,7 @@ projects start at **Diagnose only**.
 |---|---|
 | **Diagnose only** | Explains each bug. It never writes a fix. |
 | **Draft a fix when I ask** | Writes a fix only when you press Fix on a bug. |
-| **Draft fixes for confident diagnoses** | Also writes fixes on its own for bugs a person reported, or that Mushi Mushi is at least 80% sure about. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
+| **Draft fixes for confident diagnoses** | Also writes fixes on its own, but only for kinds of report whose fixes have usually shipped (counted nightly, across at least three apps); the setting lists them. A model's own confidence no longer decides this. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
 
 **Who writes the fixes** (shown once fixes are on; owners and admins; audited) picks
 the coding agent for the app's fixes: Mushi Mushi's fixer, Cursor, or GitHub's coding

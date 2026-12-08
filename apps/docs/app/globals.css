@@ -2032,6 +2032,36 @@ html:has(.landing-cinematic-hero) {
 }
 
 /* "More": the topics the landing no longer carries (ADR 0052), one quiet line. */
+/* The language link above the landing hero (/ and /ja, 2026-12-08): small, top right. */
+.landing-lang-switch {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0.75rem 0 -1.5rem;
+  font-size: 0.85rem;
+  position: relative;
+  z-index: 2;
+}
+
+.landing-lang-switch p {
+  margin: 0;
+}
+
+.landing-lang-switch a {
+  color: var(--mushi-ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.landing-lang-switch a:hover {
+  color: var(--mushi-vermillion);
+}
+
+/* Japanese headings break at phrase boundaries, not mid-word. */
+[lang='ja'] .docs-editorial-hero__title,
+[lang='ja'] .landing-section-title {
+  word-break: auto-phrase;
+}
+
 .landing-more {
   margin: 2.5rem 0 0;
   font-size: 0.9rem;
