@@ -31,4 +31,29 @@ describe('registryRowsFromLiteLlm', () => {
     for (let i = 0; i < MAX_REGISTRY_ROWS + 50; i++) big[`m-${String(i).padStart(5, '0')}`] = { litellm_provider: 'openai', mode: 'chat' }
     expect(registryRowsFromLiteLlm(big, NOW)).toHaveLength(MAX_REGISTRY_ROWS)
   })
+
+  // Production 2026-12-07 04:17Z: the map lists six DeepSeek models twice, bare ("deepseek-chat") and
+  // prefixed ("deepseek/deepseek-chat"). Both became key "deepseek/deepseek-chat", so the one upsert
+  // failed with "ON CONFLICT DO UPDATE command cannot affect row a second time" and nothing was written.
+  it('one row per key: the provider-prefixed spelling wins over the bare one, in either order', () => {
+    const bare = { litellm_provider: 'deepseek', mode: 'chat', max_input_tokens: 64_000, supports_function_calling: false }
+    const prefixed = { litellm_provider: 'deepseek', mode: 'chat', max_input_tokens: 131_072, supports_function_calling: true }
+    for (const map of [{ 'deepseek-chat': bare, 'deepseek/deepseek-chat': prefixed }, { 'deepseek/deepseek-chat': prefixed, 'deepseek-chat': bare }]) {
+      const rows = registryRowsFromLiteLlm(map, NOW)
+      expect(rows.map((r) => r.key)).toEqual(['deepseek/deepseek-chat'])
+      expect(rows[0]).toMatchObject({ model_id: 'deepseek-chat', context_tokens: 131_072, supports_tools: true })
+    }
+  })
+
+  it('every key is unique, so one batched upsert can take the rows', () => {
+    const map: Record<string, unknown> = {}
+    for (const n of ['chat', 'reasoner', 'v4-pro']) {
+      map[`deepseek-${n}`] = { litellm_provider: 'deepseek', mode: 'chat' }
+      map[`deepseek/deepseek-${n}`] = { litellm_provider: 'deepseek', mode: 'chat' }
+    }
+    map['gpt-6-luna'] = { litellm_provider: 'openai', mode: 'chat' }
+    const keys = registryRowsFromLiteLlm(map, NOW).map((r) => r.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(keys).toEqual(['deepseek/deepseek-chat', 'deepseek/deepseek-reasoner', 'deepseek/deepseek-v4-pro', 'openai/gpt-6-luna'])
+  })
 })

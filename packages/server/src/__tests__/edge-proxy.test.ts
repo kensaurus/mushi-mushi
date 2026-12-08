@@ -136,4 +136,48 @@ describe('proxyToFunction', () => {
     await proxyToFunction(new Request(`${SUPABASE}/functions/v1/api/v1/admin/inventory/stats`), 'api-ext', '/v1/admin/inventory/stats', { supabaseUrl: SUPABASE, fetchImpl })
     expect(body).toBeUndefined()
   })
+
+  // Production 2026-12-07 18:47:38Z: api's fetch to api-ext threw "connection error: connection reset"
+  // (Sentry, mushi-mushi-server), nothing caught it, and GET /v1/admin/inventory/<id> answered a bare 500.
+  const reset = () => new TypeError('error sending request: client error (SendRequest): connection error: connection reset')
+
+  it('a GET whose connection resets is tried once more, and the second answer is returned', async () => {
+    let calls = 0
+    const fetchImpl = (async () => {
+      calls++
+      if (calls === 1) throw reset()
+      return new Response('{"ok":true}', { status: 200 })
+    }) as unknown as typeof fetch
+    const res = await proxyToFunction(new Request(`${SUPABASE}/functions/v1/api/v1/admin/inventory/x`), 'api-ext', '/v1/admin/inventory/x', { supabaseUrl: SUPABASE, fetchImpl })
+    expect(calls).toBe(2)
+    expect(res.status).toBe(200)
+  })
+
+  it('a second failure, or any failed write, answers 502 UPSTREAM_UNAVAILABLE instead of throwing', async () => {
+    let calls = 0
+    const fetchImpl = (async () => {
+      calls++
+      throw reset()
+    }) as unknown as typeof fetch
+    const get = await proxyToFunction(new Request(`${SUPABASE}/functions/v1/api/v1/admin/inventory/x`), 'api-ext', '/v1/admin/inventory/x', { supabaseUrl: SUPABASE, fetchImpl })
+    expect(calls).toBe(2)
+    expect(get.status).toBe(502)
+    expect(await get.json()).toMatchObject({ ok: false, error: { code: 'UPSTREAM_UNAVAILABLE' } })
+    // A write is never sent twice: its body is a one-time stream, and it may not be idempotent.
+    calls = 0
+    const post = await proxyToFunction(new Request(`${SUPABASE}/functions/v1/api/v1/admin/inventory/x`, { method: 'POST', body: '{}' }), 'api-ext', '/v1/admin/inventory/x', { supabaseUrl: SUPABASE, fetchImpl })
+    expect(calls).toBe(1)
+    expect(post.status).toBe(502)
+  })
+
+  it('an HTTP error from the other function is passed on, never retried', async () => {
+    let calls = 0
+    const fetchImpl = (async () => {
+      calls++
+      return new Response('{"ok":false}', { status: 500 })
+    }) as unknown as typeof fetch
+    const res = await proxyToFunction(new Request(`${SUPABASE}/functions/v1/api/v1/admin/inventory/x`), 'api-ext', '/v1/admin/inventory/x', { supabaseUrl: SUPABASE, fetchImpl })
+    expect(calls).toBe(1)
+    expect(res.status).toBe(500)
+  })
 })

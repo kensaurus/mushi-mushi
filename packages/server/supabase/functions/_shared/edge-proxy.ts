@@ -143,14 +143,42 @@ export async function proxyToFunction(req: Request, fn: string, apiPath: string,
     headers.set(CLIENT_IP_SIG_HEADER, await signClientIp(opts.clientIpSecret, ip))
   }
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
-  const upstream = await (opts.fetchImpl ?? fetch)(target, {
-    method: req.method,
-    headers,
-    body: hasBody ? req.body : undefined,
-    redirect: 'manual',
-    // Required by fetch for a streamed request body.
-    ...(hasBody ? { duplex: 'half' } : {}),
-  } as RequestInit)
+  const send = () =>
+    (opts.fetchImpl ?? fetch)(target, {
+      method: req.method,
+      headers,
+      body: hasBody ? req.body : undefined,
+      redirect: 'manual',
+      // Required by fetch for a streamed request body.
+      ...(hasBody ? { duplex: 'half' } : {}),
+    } as RequestInit)
+  // A dropped connection between two of our functions (2026-12-07 18:47Z: "connection reset" on
+  // api → api-ext) threw out of here as a bare 500. A GET or HEAD has no body and changes nothing,
+  // so it is sent once more; a write never is (its body is a one-time stream, and it may not be
+  // idempotent). A second failure answers 502 in the API's error shape. HTTP answers, errors included,
+  // pass through untouched.
+  let upstream: Response
+  try {
+    upstream = await send()
+  } catch (first) {
+    let err: unknown = first
+    let retried: Response | null = null
+    if (!hasBody) {
+      try {
+        retried = await send()
+      } catch (second) {
+        err = second
+      }
+    }
+    if (!retried) {
+      console.warn(`[edge-proxy] ${fn} unreachable: ${err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200)}`)
+      return new Response(
+        JSON.stringify({ ok: false, error: { code: 'UPSTREAM_UNAVAILABLE', message: 'This part of Mushi did not answer. Try again in a moment.' } }),
+        { status: 502, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    upstream = retried
+  }
   // A fetched Response has immutable headers; `api`'s CORS middleware sets
   // headers on the response it returns, so hand it a mutable copy.
   const out = new Headers()

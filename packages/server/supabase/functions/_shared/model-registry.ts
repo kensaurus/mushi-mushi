@@ -54,10 +54,16 @@ interface RegistryRow {
 const posInt = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e9 ? Math.round(v) : null)
 const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null)
 
-/** The rows to upsert from LiteLLM's map, sorted by key. Unknown shapes are skipped, never guessed. */
+/**
+ * The rows to upsert from LiteLLM's map, one per key, sorted by key. Unknown shapes are skipped, never
+ * guessed. A model listed twice, bare ("deepseek-chat") and prefixed ("deepseek/deepseek-chat"), is one
+ * key: the prefixed spelling wins, whatever the file order, since it names the provider exactly as the
+ * key does and a bare name is a shorthand LiteLLM may route elsewhere. One upsert must never carry a key
+ * twice (2026-12-07: six DeepSeek duplicates failed the whole daily sync).
+ */
 export function registryRowsFromLiteLlm(map: unknown, now: Date): RegistryRow[] {
   if (!map || typeof map !== 'object' || Array.isArray(map)) return []
-  const rows: RegistryRow[] = []
+  const byKey = new Map<string, { row: RegistryRow; prefixed: boolean }>()
   for (const [name, raw] of Object.entries(map as Record<string, unknown>)) {
     if (name === 'sample_spec' || !raw || typeof raw !== 'object') continue
     const e = raw as Record<string, unknown>
@@ -66,11 +72,14 @@ export function registryRowsFromLiteLlm(map: unknown, now: Date): RegistryRow[] 
     const mode = typeof e.mode === 'string' ? e.mode : null
     if (mode && !KEPT_MODES.has(mode)) continue
     // LiteLLM keys are `provider/model` for most providers and bare for OpenAI and Anthropic.
-    const modelId = name.startsWith(`${provider}/`) ? name.slice(provider.length + 1) : name
+    const prefixed = name.startsWith(`${provider}/`)
+    const modelId = prefixed ? name.slice(provider.length + 1) : name
     if (!modelId || modelId.length > 160 || /\s/.test(modelId)) continue
     const key = `${provider}/${modelId}`
     if (key.length > 200) continue
-    rows.push({
+    const held = byKey.get(key)
+    if (held && (held.prefixed || !prefixed)) continue
+    byKey.set(key, { prefixed, row: {
       key,
       provider,
       model_id: modelId,
@@ -85,8 +94,9 @@ export function registryRowsFromLiteLlm(map: unknown, now: Date): RegistryRow[] 
       source_url: LITELLM_MODEL_MAP_URL,
       licence: LITELLM_LICENCE,
       last_seen: now.toISOString(),
-    })
+    } })
   }
+  const rows = [...byKey.values()].map((h) => h.row)
   rows.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
   return rows.slice(0, MAX_REGISTRY_ROWS)
 }
