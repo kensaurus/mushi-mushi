@@ -40,7 +40,9 @@ export function breakdownFilterLabel(value: string): string | null {
 /** Who wrote it, as stored; `unknown` = the column is empty (older rows): only Everyone counts it. */
 type HeatReporterKind = 'end_user' | 'operator' | 'agent' | 'machine' | 'unknown'
 
-/** One group from GET /v1/admin/projects/:id/experience/heat. */
+/** One group from GET /v1/admin/projects/:id/experience/heat.
+ * @internal Exported for tests.
+ */
 export interface ExperienceHeatRow {
   area: string | null
   family: EbFamily
@@ -85,7 +87,9 @@ export interface FlowBreaksModel {
   max: number
 }
 
-/** The Bugs list for one cell, with the filters the server counted with. */
+/** The Bugs list for one cell, with the filters the server counted with.
+ * @internal Exported for tests.
+ */
 export function flowBreaksHref(opts: { area: string; breakdown: string; days: number; scope: HeatScope }): string {
   const p = new URLSearchParams()
   p.set('status', 'active')

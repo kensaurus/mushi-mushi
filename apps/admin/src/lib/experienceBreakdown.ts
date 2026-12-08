@@ -24,6 +24,7 @@ export const EB_FAMILY: Readonly<Record<EbCode, EbFamily>> = {
   none: 'N',
 }
 
+/** @internal Exported for tests. */
 export const EB_LABEL: Readonly<Record<EbCode, string>> = {
   ack: 'Nothing happened',
   wait: 'Kept waiting',

@@ -25,6 +25,7 @@ const STOP_CAUSE_LABEL: Readonly<Record<string, string>> = {
   failure_streak: 'Fixes failed many times in a row',
 }
 
+/** @internal Exported for tests. */
 export function stopCauseLabel(cause: string): string {
   return STOP_CAUSE_LABEL[cause] ?? 'Paused for safety'
 }
