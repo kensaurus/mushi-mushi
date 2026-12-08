@@ -25,7 +25,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'landing-visits', register: 'registerLandingVisitRoutes', count: 2 },
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
-  { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
   // Moved from api-loop for its size budget (2026-12-04).
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
@@ -45,6 +44,10 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
 const LOOP: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-07: api-more's upload budget (MB-106 batch): lessons and clusters (+ /v1/sync/lessons).
   { file: 'lessons', register: 'registerLessonsRoutes', count: 12 },
+  // 2026-12-08: api-ext over its upload budget after ADR 0131/0132 (the org's accounts and domains,
+  // and Home's "Where flow breaks" grid).
+  { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
+  { file: 'experience-heat', register: 'registerExperienceHeatRoutes', count: 1 },
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).

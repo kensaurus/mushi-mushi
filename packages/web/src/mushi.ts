@@ -42,6 +42,7 @@ import {
   shouldDropCapturedError,
   markPageUnloading,
   flushLastOutboundOnUnload,
+  type MushiReportFeeling,
 } from '@mushi-mushi/core';
 // Its own entry: the core bundle has a size limit, and apps without a provider skip it.
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics';
@@ -911,8 +912,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
   widget = new MushiWidget(bootstrapConfig.widget, {
     onWarning: (message) => log.warn(message),
-    onSubmit: async ({ category, userCategory, description, intent }) => {
-      log.info('Report submitted', { category, userCategory, intent });
+    onSubmit: async ({ category, userCategory, description, intent, feeling }) => {
+      log.info('Report submitted', { category, userCategory, intent, feeling });
       // Only a submit from a proactive prompt resets the dismissal streak; a
       // report the user opened themselves says nothing about the prompts.
       if (pendingProactiveTrigger) proactiveManager?.recordSubmission();
@@ -922,7 +923,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // step renders a real receipt. A report stopped on the device comes
       // back as `blocked` / `throttled`: the widget keeps the text and says
       // it was not sent, never "sent" or "queued".
-      const outcome = await submitReport(category, description, intent, userCategory);
+      const outcome = await submitReport(category, description, intent, userCategory, feeling);
       // The next report starts fresh; a report kept on screen keeps the choice.
       if (!isNotSentOutcome(outcome)) screenshotDeclined = false;
       return outcome;
@@ -1487,6 +1488,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     description: string,
     intent?: string,
     userCategory?: string,
+    feeling?: MushiReportFeeling,
   ): Promise<WidgetSubmitOutcome> {
     const notSent = (failureKind: 'blocked' | 'throttled'): WidgetSubmitOutcome =>
       ({ reportId: null, queuedOffline: false, failureKind });
@@ -1592,6 +1594,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       ...(userCategory ? { userCategory } : {}),
       description: scrubbedDescription,
       userIntent: intent,
+      // Only the chosen value; nothing about how the reporter got there.
+      ...(feeling ? { feeling } : {}),
       environment: capturedEnvironment,
       consoleLogs,
       networkLogs,

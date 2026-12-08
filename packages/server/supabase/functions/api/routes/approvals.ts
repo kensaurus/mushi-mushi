@@ -35,6 +35,7 @@ import {
   finishApproval,
   listApprovals,
   loadApproval,
+  type ApprovalNextStep,
   type ApprovalRow,
   type ApprovalStatus,
   type FixDispatchTarget,
@@ -42,6 +43,7 @@ import {
 } from '../../_shared/approvals.ts'
 import { callerCanAccessProject, callerProjectIds } from '../shared.ts'
 import { runFixMerge } from './fix-merge-run.ts'
+import { loadDiffReadView } from '../../_shared/diff-read-db.ts'
 import { runFixDispatch } from './fix-dispatch.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -152,7 +154,15 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
             ? { merged: data.merged === true || data.alreadyMerged === true, sha: data.sha ?? null }
             : { dispatchId: data.dispatchId ?? null },
         }
-      : { ok: false, code: String(error.code ?? 'FAILED'), message: String(error.message ?? 'The action was refused.') },
+      : {
+          ok: false,
+          code: String(error.code ?? 'FAILED'),
+          message: String(error.message ?? 'The action was refused.'),
+          // ADR 0132: the live gate found the diff unread; the row says where to read it.
+          next: row.kind === 'fix_merge' && DIFF_READ_CODES.has(String(error.code ?? ''))
+            ? await diffReadNextStep(db, (row.target as unknown as FixMergeTarget).fixAttemptId).catch(() => null)
+            : null,
+        },
   ).catch((err) => log.warn('approval outcome not stored', { approvalId: row.id, err: String(err) }))
   return { status, body }
 }
@@ -162,6 +172,42 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
  * approve): claim the row once, audit it, run the action as that person, and
  * answer as the console approve route does.
  */
+/** The two refusals a person clears by reading the diff (ADR 0132). */
+const DIFF_READ_CODES = new Set(['DIFF_NOT_READ', 'DIFF_READ_UNAVAILABLE'])
+
+/** "Open the diff to review", pointing at the bug whose page holds the fix's merge dialog. */
+async function diffReadNextStep(db: ReturnType<typeof getServiceClient>, fixAttemptId: string): Promise<ApprovalNextStep | null> {
+  const { data } = await db.from('fix_attempts').select('report_id').eq('id', fixAttemptId).maybeSingle()
+  const reportId = (data as { report_id?: string | null } | null)?.report_id
+  return reportId ? { label: 'Open the diff to review', reportId, fixAttemptId } : null
+}
+
+/**
+ * ADR 0132, before the one-time claim: a merge whose diff needs a person's read and has none
+ * is answered 409 and the request stays waiting, so the person can read the diff and approve
+ * it again. Read from the fix's stored contract; the live gate still runs on approve.
+ */
+async function diffReadBeforeApprove(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow): Promise<Response | null> {
+  // A request no longer waiting gets the usual answer from the claim.
+  if (row.kind !== 'fix_merge' || approvalView(row).status !== 'pending') return null
+  const t = row.target as unknown as FixMergeTarget
+  if (!t?.fixAttemptId) return null
+  const view = await loadDiffReadView(db, { projectId: row.project_id, attemptIds: [t.fixAttemptId], headSha: t.headSha ?? null }).catch(() => null)
+  if (!view?.required || view.read) return null
+  const next = await diffReadNextStep(db, t.fixAttemptId)
+  return c.json(
+    {
+      ok: false,
+      error: {
+        code: view.status === 'unavailable' ? 'DIFF_READ_UNAVAILABLE' : 'DIFF_NOT_READ',
+        message: `${view.reason ?? 'Open the diff and read it before merging this change.'} This request still waits for your OK.`,
+      },
+      data: { approval: toPublicApproval(approvalView(row)), next },
+    },
+    409,
+  )
+}
+
 async function approveAs(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
@@ -170,6 +216,8 @@ async function approveAs(
   decidedVia: 'console' | 'slack',
   reason: string | null,
 ): Promise<Response> {
+  const unread = await diffReadBeforeApprove(c, db, row)
+  if (unread) return unread
   let claimed: ApprovalRow | null
   try {
     claimed = await claimApproval(db, row.id, { approverUserId: userId, decidedVia, reason })

@@ -29,6 +29,7 @@ export type NotificationType =
   | 'reviewing'
   | 'confirmed'
   | 'fix_started'
+  | 'merged'
   | 'fixed'
   | 'released'
   | 'verified'
@@ -43,14 +44,16 @@ export type NotificationType =
 
 /**
  * Every type a server writer emits. `reporter_notifications_type_check`
- * (migration 20261002120100) must list each of these, or that writer's insert
- * fails; a contract test pins the two lists together.
+ * (migration 20261002120100, widened for `merged` by 20261213200000) must list
+ * each of these, or that writer's insert fails; a contract test pins the two
+ * lists together.
  */
 export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'classified',
   'reviewing',
   'confirmed',
   'fix_started',
+  'merged',
   'fixed',
   'released',
   'verified',
@@ -72,6 +75,9 @@ const IN_APP_ONLY_TYPES: ReadonlySet<NotificationType> = new Set([
   'reviewing',
   'confirmed',
   'fix_started',
+  // The fix is merged, not in the app yet: the email / push goes with `fixed`
+  // once it is live (ADR 0131 N4), and this one must not use up the email cap.
+  'merged',
   'duplicate_linked',
   'points_awarded',
   'admin_message_seen',
@@ -89,6 +95,11 @@ export interface NotificationPayload {
   canonicalReportId?: string
   /** For `released`: how many reports the release fixed (the `{n}` template placeholder). */
   fixedCount?: number
+  /**
+   * For `fixed` after a merge (reporter-fix-notice.ts): 'live' = seen in the app,
+   * 'unproven' = 7 days on with no deploy signal. Picks an honest email subject.
+   */
+  fixReason?: 'live' | 'unproven'
   /**
    * Accepted for older callers but never stored: internal triage labels must
    * not reach a reporter (Plan 018 §3 copy rule).
@@ -149,6 +160,10 @@ export function buildNotificationMessage(type: NotificationType, context: {
       return `Your bug report was confirmed! +${context.points ?? 50} points`
     case 'fix_started':
       return 'A fix is in progress'
+    case 'merged':
+      return "We merged a fix for your report. We'll tell you once it's in the app."
+    // A person marking it fixed by hand. A merged fix says `merged`, then
+    // `fixed` with the wording of reporter-fix-notice.ts (ADR 0131 N4).
     case 'fixed':
       return `The bug you reported has been fixed! Tap to confirm it works for you.`
     case 'released':
@@ -532,6 +547,7 @@ async function deliverEmail(
     reportTitle: reportTitle.title,
     reportTitleByAi: titleByAi,
     message: target.message,
+    fixReason: target.payload.fixReason === 'unproven' || target.payload.fixReason === 'live' ? target.payload.fixReason : null,
     unsubscribeUrl: unsubscribeUrl(reporterEmailApiBase(), token),
     unsubscribePageUrl: emailPageUrl(reporterEmailPageBase(), 'unsubscribe', token),
   })
@@ -803,13 +819,36 @@ export async function createNotification(
   }
 
   const prefs = await loadReporterPrefs(db, projectId, reporterTokenHash)
-  return deliverChannels(
+  const target: DeliveryTarget = { projectId, reportId, reporterTokenHash, type, payload: fullPayload, message, dedupeKey }
+  const result = await deliverChannels(db, target, channelsFor(type, prefs), { prefs, settings }, false)
+  if (!prefs.channels.in_app) await recordInAppOff(db, target, result)
+  return result
+}
+
+/**
+ * The reporter turned in-app updates off: the ledger still records the
+ * notification (`in_app` skipped "in_app_off"), so a later step that asks
+ * "was this reporter sent X?" gets yes. Without it, the in-app-only `merged`
+ * left no trace for such a reporter, and their `fixed` was never sent
+ * (reporter-fix-notice.ts gates on `merged`; ADR 0131 N4).
+ */
+async function recordInAppOff(db: SupabaseClient, target: DeliveryTarget, result: NotificationResult): Promise<void> {
+  const claim = await claimDeliverySlot(
     db,
-    { projectId, reportId, reporterTokenHash, type, payload: fullPayload, message, dedupeKey },
-    channelsFor(type, prefs),
-    { prefs, settings },
-    false,
+    target.projectId,
+    target.reportId,
+    target.reporterTokenHash,
+    target.type,
+    'in_app',
+    target.payload,
+    target.dedupeKey,
   )
+  if (claim.state === 'claimed') {
+    await markDelivery(db, claim.id, 'skipped', 'in_app_off')
+    result.skipped.push('in_app')
+  } else if (claim.state === 'done') {
+    result.duplicate.push('in_app')
+  }
 }
 
 /**

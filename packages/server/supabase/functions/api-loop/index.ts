@@ -85,6 +85,8 @@ import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
 import { registerLessonsRoutes } from '../api/routes/lessons.ts'
+import { registerExperienceHeatRoutes } from '../api/routes/experience-heat.ts'
+import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
 
 ensureSentry('api-loop')
 
@@ -164,6 +166,8 @@ registerCursorPayerRoutes(app)
 registerUxCloudRoutes(app)
 // Lessons and clusters (+ /v1/sync/lessons), from api-more (its upload budget, 2026-12-07).
 registerLessonsRoutes(app)
+registerExperienceHeatRoutes(app)
+registerAccountsRegisterRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

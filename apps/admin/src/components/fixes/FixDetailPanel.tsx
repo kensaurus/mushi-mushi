@@ -26,6 +26,7 @@ import { describeCiRefresh, type CiRefreshResult } from '../../lib/fixRetry'
 import { canLinkShippedIn } from '../../lib/shippedIn'
 import { ShippedInForm, ShippedInLink } from './ShippedInForm'
 import { AskForChanges } from './AskForChanges'
+import { fixAgentName } from '../../lib/fixAgentName'
 import * as Sentry from '@sentry/react'
 
 interface InventoryActionSummary {
@@ -199,7 +200,7 @@ export function FixDetailPanel({
             branchName={fix.branch}
             baseBranch={baseBranch}
             commitSha={fix.commit_sha}
-            agentModel={fix.llm_model ?? fix.agent}
+            agentModel={fixAgentName(fix)}
             filesChanged={fix.files_changed}
             linesChanged={fix.lines_changed}
           />

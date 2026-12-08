@@ -104,11 +104,11 @@ describe('PR list: every PR and its CI', () => {
     expect(onCounts).toHaveBeenLastCalledWith({ open: 2, mergeable: 1, ciFailing: 1 })
   })
 
-  it('the failing tile counts the listed PRs when known, else the fix PRs', () => {
-    expect(failingTile({ ciFailed: 0 }, 6)).toMatchObject({ label: 'PRs failing CI', value: 6 })
-    expect(failingTile({ ciFailed: 2 }, null)).toMatchObject({ label: 'Failing CI', value: 2, to: '/repo?tab=branches&status=ci_failed' })
-    // Counting the list below, it links nowhere else (the fix-attempt filter is another list).
-    expect(failingTile({ ciFailed: 0 }, 6).to).toBeUndefined()
+  // ADR 0131 N4: one number, one source. The tile counts fix PRs (the server's count), like the
+  // sentence, the banner and the sidebar; each listed PR shows its own CI chip.
+  it('the failing tile counts fix PRs failing CI, from the server', () => {
+    expect(failingTile({ ciFailed: 2 })).toMatchObject({ label: 'Fix PRs failing CI', value: 2, to: '/repo?tab=branches&status=ci_failed' })
+    expect(failingTile({ ciFailed: 0 }).value).toBe(0)
   })
 
   it('asks for 30 per repo, shows each row’s CI, and reads more on "Show more"', () => {

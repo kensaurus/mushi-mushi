@@ -86,6 +86,18 @@ export const ja: MushiLocale = {
     reportTitle: 'あなたの報告',
     notifyMe: '通知を受け取る',
     notifyOn: '通知をオンにしました。',
+    feeling: {
+      question: '何が起きましたか？（任意）',
+      choices: {
+        nothing_happened: '反応しない・ずっと待たされる',
+        lost_or_reverted: '消えた・戻った・2回起きた',
+        not_expected: '思っていたのと違う',
+        stuck_after_error: 'エラーで先に進めない',
+        dont_know_what_to_do: '何をすればいいか分からない',
+        changed_on_its_own: '勝手に変わった',
+        numbers_dont_add_up: '表示や数字が合わない',
+      },
+    },
   },
   assistant: {
     defaultLabel: '質問',

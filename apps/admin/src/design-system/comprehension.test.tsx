@@ -118,6 +118,21 @@ const COVERED_PAGE_TESTS = [
   'pages/firstScreens.render.test.tsx',
   'pages/McpAuthPage.test.tsx',
   'components/ops/OpsAlertRules.test.tsx',
+  // ADR 0131 N4 (2026-12-08): the Fixes queue, Pull requests and Settings › AI keys.
+  'pages/FixesPage.test.tsx',
+  'pages/RepoPage.reload.test.tsx',
+  'pages/SettingsPage.controls.test.tsx',
+  // ADR 0131 (2026-12-08): Home's "Where flow breaks", the bug page's Felt · Broke · Saw and the Fixes andon.
+  'components/home/FlowBreaksCard.test.tsx',
+  'components/report-detail/FeltBrokeSawStrip.test.tsx',
+  'components/fixes/FixStopsAndon.test.tsx',
+  // ADR 0131 live walk finding 2: the bug page's manual workflow step and retries flag, not a second status.
+  'components/report-detail/WorkflowStepOverride.test.tsx',
+  // ADR 0131 N3/N4 live walk findings 1 and 5: the failed-fix reason and repo-check block, one agent name.
+  'components/report-detail/BugStateBar.test.tsx',
+  'components/fixes/RepoCheckBlockNote.test.tsx',
+  'components/report-detail/AgentTracePanel.test.tsx',
+  'pages/FixesQueuePage.repoCheck.test.tsx',
 ] as const
 
 describe('comprehension ratchet', () => {

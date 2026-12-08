@@ -153,6 +153,8 @@ import {
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
 import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, failingCheckNames, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
+import { sweepReporterFixNotices, type FixNoticeAttempt, type FixNoticeDeps, type FixNoticeSummary } from '../_shared/reporter-fix-notice.ts'
+import { notifyReporterFixReached } from '../_shared/report-status-notify.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
 import { recordRecentRecurrences, recordShippedGuards } from '../_shared/bug-guards-db.ts'
@@ -312,7 +314,8 @@ async function defaultCallJudge(input: JudgeCallInput): Promise<JudgeCallResult>
   // The key's own base URL: an OpenRouter key is never sent to api.openai.com.
   const openai = openAiProvider({ apiKey: input.key.key, ...(input.key.baseUrl ? { baseURL: input.key.baseUrl } : {}) })
   const result = await generateObject({
-    model: openai(input.model),
+    // structuredOutputs:false: agentPrReviewSchema has optional fields (ADR 0131), which strict mode rejects.
+    model: openai(input.model, { structuredOutputs: false }),
     schema: agentPrReviewSchema,
     system: input.system,
     prompt: input.prompt,
@@ -1351,6 +1354,67 @@ async function runFixLive(db: SupabaseClient): Promise<FixLiveSummary | { error:
   }
 }
 
+/** Attempts read per tick for each reporter notice window. */
+const FIX_NOTICE_SCAN = 200
+const FIX_NOTICE_COLUMNS = 'id, project_id, report_id, shipped_at, live_at'
+
+function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
+  return {
+    now,
+    // No combined_into filter: a combined fix's children carry the lead's live_at (ADR 0111) and their own report.
+    readLiveAttempts: async (since) => {
+      const { data, error } = await db
+        .from('fix_attempts')
+        .select(FIX_NOTICE_COLUMNS)
+        .not('shipped_at', 'is', null)
+        .gte('live_at', since)
+        .order('live_at', { ascending: true })
+        .limit(FIX_NOTICE_SCAN)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as FixNoticeAttempt[]
+    },
+    readShippedAttempts: async (from, to) => {
+      const { data, error } = await db
+        .from('fix_attempts')
+        .select(FIX_NOTICE_COLUMNS)
+        .gte('shipped_at', from)
+        .lte('shipped_at', to)
+        .order('shipped_at', { ascending: true })
+        .limit(FIX_NOTICE_SCAN)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as FixNoticeAttempt[]
+    },
+    readReports: async (ids) => {
+      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id').in('id', ids)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as never
+    },
+    readPriorNotices: async (ids) => {
+      // Rows in any status (a discarded `fixed` is still a decision), and the ledger too: a reporter
+      // with in-app updates off has only an `in_app` skipped "in_app_off" ledger row for `merged`.
+      const [rows, ledger] = await Promise.all([
+        db.from('reporter_notifications').select('report_id, notification_type, reporter_token_hash, status').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
+        db.from('notification_deliveries').select('report_id, notification_type, reporter_token_hash, status').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
+      ])
+      if (rows.error) throw new Error(rows.error.message)
+      if (ledger.error) throw new Error(ledger.error.message)
+      return [...(rows.data ?? []), ...(ledger.data ?? [])] as never
+    },
+    send: (notice) => notifyReporterFixReached(db as never, notice),
+  }
+}
+
+/** Cron only: tell reporters a merged fix is in the app, or still unproven after 7 days (ADR 0131 N4). Never fails the tick. */
+async function runReporterFixNotices(db: SupabaseClient): Promise<FixNoticeSummary | { error: string }> {
+  try {
+    return await sweepReporterFixNotices(fixNoticeDeps(db, new Date()))
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err)
+    log.warn('reporter fix notices failed (retried next tick)', { err: error })
+    return { error }
+  }
+}
+
 /** The live quality gate (ADR 0102) for a verified merge: only a ship, or a head a person approved, merges on its own. */
 async function liveQualityGate(
   db: SupabaseClient,
@@ -1394,13 +1458,15 @@ export async function handler(req: Request): Promise<Response> {
     const summary = await runFixVerifier(db, body, { quality: liveQualityGate })
     // Merged → Live, on the cron tick only (a single fix's re-check skips it).
     const live = body.fixAttemptId ? null : await runFixLive(db)
+    // After Live: the reporters of fixes just proven live (or 7 days unproven) hear `fixed` (cron tick only).
+    const reporterNotices = body.fixAttemptId ? null : await runReporterFixNotices(db)
     // ADR 0129: shipped fixes that have no guard yet get the guards their proof names (cron tick only).
     const guards = body.fixAttemptId ? null : await recordShippedGuards(db as never)
     // ADR 0129 §4: bugs a Sentry issue or CloudWatch alarm brought back mark their guards lax (cron tick only).
     const recurrences = body.fixAttemptId ? null : await recordRecentRecurrences(db as never)
     await cronRun.finish({
       rowsAffected: summary.checked + summary.regressions,
-      metadata: { ...summary, results: summary.results.slice(0, 20), live, guards, recurrences },
+      metadata: { ...summary, results: summary.results.slice(0, 20), live, reporterNotices, guards, recurrences },
     })
     return new Response(JSON.stringify({ ok: true, data: { ...summary, live } }), {
       status: 200,

@@ -8,6 +8,7 @@ import { getStorageAdapter } from '../_shared/storage.ts';
 import { reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
 import { rejectionIssues, rejectionReason, rejectionSdkPackage } from '../_shared/report-rejection.ts';
 import { normalizeReportCategory } from '../_shared/report-category.ts';
+import { insertReportRow } from '../_shared/report-insert.ts';
 import { checkAntiGaming } from '../_shared/anti-gaming.ts';
 import { logAntiGamingEvent } from '../_shared/telemetry.ts';
 import { awardPoints, awardPointsForEndUser } from '../_shared/reputation.ts';
@@ -622,12 +623,14 @@ export async function ingestReport(
       })
     : report.networkLogs;
 
-  const { error: insertError } = await db.from('reports').insert({
+  const { error: insertError, droppedFeeling } = await insertReportRow(db, {
     id: reportId,
     project_id: projectId,
     description: safeDescription,
     user_category: report.userCategory ?? report.category,
     user_intent: safeUserIntent,
+    // ADR 0131: only a known choice reaches here (reportSubmissionSchema drops the rest).
+    ...(report.feeling ? { reporter_feeling: report.feeling } : {}),
     screenshot_path: screenshotPath,
     environment: report.environment ?? {},
     console_logs: safeConsoleLogs,
@@ -664,6 +667,9 @@ export async function ingestReport(
     ...(options?.testerId ? { tester_id: options.testerId } : {}),
     ...(options?.testerSubmissionId ? { tester_submission_id: options.testerSubmissionId } : {}),
   });
+  if (droppedFeeling) {
+    log.warn('reports.reporter_feeling missing; stored the report without the reporter feeling', { reportId });
+  }
 
   if (insertError) {
     const errCode = (insertError as { code?: string }).code;

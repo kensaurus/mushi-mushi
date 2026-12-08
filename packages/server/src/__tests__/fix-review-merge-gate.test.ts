@@ -1084,3 +1084,81 @@ describe('the quality gate at the shared merge gate (ADR 0102)', () => {
     expect(await serviceMerge()).toMatchObject({ ok: true })
   })
 })
+
+describe('the re-run route carries the experience findings (ADR 0131)', () => {
+  const EXPERIENCE = { restores_flow: 'partly', new_breakdowns: ['hab'], vertical_fit: 'yes', hypothesis_tested: 'unknown', hides_useful_seam: false }
+
+  /**
+   * Like PostgREST, return fix_reviews.experience only to a select that names it: the gate's
+   * columns (FIX_REVIEW_PUBLIC_COLUMNS) leave it out on purpose.
+   */
+  function projectExperience(fake: FakeDb): FakeDb {
+    const from = fake.from.bind(fake)
+    ;(fake as unknown as { from: (n: string) => unknown }).from = (n: string) => {
+      const q = from(n) as unknown as Record<string, any>
+      if (n !== 'fix_reviews') return q
+      let cols = '*'
+      const select = q.select.bind(q)
+      q.select = (c?: string, o?: unknown) => {
+        cols = c ?? '*'
+        return select(c, o)
+      }
+      const then = q.then.bind(q)
+      q.then = (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) =>
+        then((res: { data: unknown }) => {
+          if (cols === '*' || cols.includes('experience')) return ok(res)
+          const strip = (r: unknown) => {
+            if (!r || typeof r !== 'object') return r
+            const { experience: _e, ...rest } = r as Row
+            return rest
+          }
+          return ok({ ...res, data: Array.isArray(res.data) ? res.data.map(strip) : strip(res.data) })
+        }, bad)
+      return q
+    }
+    return fake
+  }
+
+  it('a review already in progress answers with its findings, not without them', async () => {
+    db = projectExperience(makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ status: 'queued', experience: EXPERIENCE })] }))
+    const res = await call('POST', RERUN)
+    expect(res.status).toBe(409)
+    expect(res.json.error.code).toBe('REVIEW_IN_PROGRESS')
+    expect(res.json.data.review.experience).toMatchObject({ restores_flow: 'partly', new_breakdowns: ['hab'] })
+  })
+
+  it('a re-run keeps showing the last findings while the new review runs', async () => {
+    db = projectExperience(makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ experience: EXPERIENCE })] }))
+    const res = await call('POST', RERUN)
+    expect(res.status).toBe(202)
+    expect(res.json.data.review).toMatchObject({ state: 'hold', rerunning: true, experience: { restores_flow: 'partly' } })
+  })
+
+  it('the merge gate never reads the column', async () => {
+    db = projectExperience(makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ experience: EXPERIENCE })] }))
+    const res = await call('POST', MERGE, {})
+    expect(res.status).toBe(409)
+    expect(res.json.error.code).toBe('REVIEW_HOLD')
+    expect(res.json.data.review.experience ?? null).toBeNull()
+  })
+
+  it('a database without the column still answers, with no findings', async () => {
+    db = makeDb(
+      { fix_attempts: [attempt()], fix_reviews: [review({ status: 'queued' })] },
+      { failRead: () => null },
+    )
+    const from = db.from.bind(db)
+    ;(db as unknown as { from: (n: string) => unknown }).from = (n: string) => {
+      const q = from(n) as unknown as Record<string, any>
+      if (n !== 'fix_reviews') return q
+      const select = q.select.bind(q)
+      q.select = (c?: string, o?: unknown) =>
+        c === 'experience' ? { eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: '42703', message: 'column fix_reviews.experience does not exist' } }) }) } : select(c, o)
+      return q
+    }
+    const res = await call('POST', RERUN)
+    expect(res.status).toBe(409)
+    expect(res.json.error.code).toBe('REVIEW_IN_PROGRESS')
+    expect(res.json.data.review.experience).toBeNull()
+  })
+})

@@ -1,5 +1,30 @@
 [
   {
+    "majorMinor": "next",
+    "headline": "Unreleased",
+    "pending": true,
+    "versions": [],
+    "highlights": [
+      {
+        "title": "`get_recent_reports`",
+        "description": "returns `eb_primary`, `eb_secondary` and `reporter_feeling` on each report, and takes a new optional `breakdown` filter: one code (`ack` nothing happened, `wait` kept waiting, `con` lost my place, `reg` it went back, `dup` happened twice, `exp` not expected, `mis` numbers or status disagree, `dead` stuck, `void` empty, `lang` wrong words, `hab` moved what I knew, `body` hard to use, `other` acted behind my back, `none`) or a family letter for every code in it (`T` time, `R` reality, `F` failure, `W` words, `B` body and habit, `O` others, `N` no impact). Any other value is refused before a request is sent."
+      },
+      {
+        "title": "`get_report_detail`",
+        "description": "also returns `experience` (what the user was trying to do, and the diagnosis layer by layer, each hypothesis with what it predicts and the test that would rule it out) and `reporter_kind` (end user, operator, agent or machine)."
+      },
+      {
+        "title": "\"What happened?\" on the report screen.",
+        "description": "Under the description the widget now offers seven optional choices, such as \"Nothing happens or it takes forever\", \"Stuck after an error\" and \"The numbers or status don't add up\", as one keyboard and screen reader radio group, in English and Japanese (other locales show English). The reporter can skip it: Send never waits on it, and a second tap clears a pick. It is not shown for an Idea. Only the chosen value is sent, as the new optional `MushiReport.feeling` (`MushiReportFeeling`; the list is exported as `MUSHI_REPORT_FEELINGS`), and the server keeps it as evidence for triage. On by default; `widget: { feelingStep: false }` turns it off, and `widget: { feelingStep: { labels: { not_expected: '…' } } }` changes the wording of any choice."
+      },
+      {
+        "title": "\"Fix merged · checking it's live\" in My reports.",
+        "description": "A report whose fix is merged but not yet seen in the app now says so, instead of \"Fixed — coming in the next update\", and the reporter is not asked to confirm the fix until it is live. The status comes from the new optional `fix_rollout` field (`'checking' | 'live' | 'unproven' | null`) on `MushiReporterReport` from `GET /v1/reporter/reports`; older servers do not send it and the old wording stays. The report timeline gains a `merged` event (\"Fix merged — we'll tell you once it's in the app\"), and the `fixed` event now reads \"Fixed — does it work for you now?\". All five locales (English, Japanese, Spanish, Thai, Chinese) are updated."
+      }
+    ],
+    "packages": []
+  },
+  {
     "majorMinor": "1.44",
     "headline": null,
     "pending": false,

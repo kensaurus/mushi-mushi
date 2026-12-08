@@ -27,6 +27,11 @@ export interface ReportRow {
   title?: string | null
   /** Coarse product-area label from Stage 2 (e.g. "Checkout", "Auth"). */
   area_tag?: string | null
+  /** How the experience broke (ADR 0131): a code for tools; show ebLabel(), never the code. */
+  eb_primary?: string | null
+  eb_secondary?: string | null
+  /** The reporter's own "What happened?" choice, if they picked one. */
+  reporter_feeling?: string | null
   status: string
   created_at: string
   user_category: string

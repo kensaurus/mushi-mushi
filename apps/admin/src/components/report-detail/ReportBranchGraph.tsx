@@ -19,6 +19,7 @@ import type { ReportFixAttempt } from './types'
 import { InsideCardContext } from '../../lib/insideCard'
 import { CHIP_TONE, prStateTone } from '../../lib/chipTone'
 import { MIN_BACKGROUND_REFRESH_MS } from '../../lib/useFocusRefresh'
+import { fixAgentName } from '../../lib/fixAgentName'
 
 interface Props {
   fix: ReportFixAttempt
@@ -271,14 +272,11 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
           ),
         }
       : null,
+    // One agent name from the attempt's kind and model (ADR 0131 N3/N4, lib/fixAgentName.ts).
     fix.agent || fix.llm_model
       ? {
           label: 'Agent',
-          value: (
-            <code className="font-mono text-2xs text-fg-secondary">
-              {fix.llm_model ?? fix.agent}
-            </code>
-          ),
+          value: <span className="text-2xs text-fg-secondary" data-testid="branch-graph-agent">{fixAgentName(fix)}</span>,
         }
       : null,
   ].filter(Boolean) as Array<{ label: string; value: ReactNode; wrap?: boolean }>
@@ -376,7 +374,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
                     branchName={fix.branch}
                     baseBranch={baseBranch}
                     commitSha={fix.commit_sha}
-                    agentModel={fix.llm_model ?? fix.agent}
+                    agentModel={fixAgentName(fix)}
                     filesChanged={fix.files_changed}
                     linesChanged={fix.lines_changed}
                   />

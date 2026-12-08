@@ -236,4 +236,14 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-07',
     removeBy: '2027-01-05',
   },
+  {
+    name: 'ebt_v1',
+    description: 'Each diagnosis also says how the experience broke for the person (for example "Nothing happened" or "Numbers don\'t agree"), and Signals such as rage clicks get one by a fixed rule (ADR 0131).',
+    // experience-writeback.ts. It lengthens every Stage 2 prompt, which can spend Mushi's money on apps
+    // using Mushi's AI keys, hence owner only in ring 0.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-08',
+    removeBy: '2027-01-07',
+  },
 ]

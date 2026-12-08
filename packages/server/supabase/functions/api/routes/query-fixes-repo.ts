@@ -50,12 +50,15 @@ import { isFixCountedFailed } from '../../_shared/fix-loop-status.ts';
 import { REVIEW_RERUNS_PER_HOUR, REVIEW_RUN_STALE_MS, toPublicReview } from '../../_shared/fix-review.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
-import { enqueueFixReview, loadFixReview, loadFixReviewRow } from '../../_shared/fix-review-db.ts';
+import { enqueueFixReview, loadFixReview, loadFixReviewRow, withReviewExperience } from '../../_shared/fix-review-db.ts';
 import { attachCombinedAttempts, leadAttemptId, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
 import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
 import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
+import { loadDiffReadView } from '../../_shared/diff-read-db.ts';
+import { loadFixSupervision } from '../../_shared/fix-supervision.ts';
+import { loadOpenStopsByCause } from '../../_shared/fix-queue-stops.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
@@ -855,8 +858,14 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const limit = Math.min(Math.max(Number(c.req.query('limit')) || 50, 1), 200)
     // `counts=1`: the sidebar badge reads only the numbers (no proposed-fix columns).
     const countsOnly = c.req.query('counts') === '1'
-    const queue = await loadFixQueue(db, pid, { limit: countsOnly ? 1 : limit, countsOnly })
-    return c.json({ ok: true, data: { projectId: pid, ...queue } })
+    // ADR 0132: the supervision strip (show only), never on the sidebar's counts read.
+    // ADR 0092: open safety stops by cause, the queue's andon (same rule: not on counts).
+    const [queue, supervision, stops] = await Promise.all([
+      loadFixQueue(db, pid, { limit: countsOnly ? 1 : limit, countsOnly }),
+      countsOnly ? Promise.resolve(null) : loadFixSupervision(db, pid).catch(() => null),
+      countsOnly ? Promise.resolve(null) : loadOpenStopsByCause(db, pid).catch(() => null),
+    ])
+    return c.json({ ok: true, data: { projectId: pid, ...queue, ...(countsOnly ? {} : { supervision, stops }) } })
   })
 
   // Aggregate KPIs for the Fixes page header — last 30 days.
@@ -1196,7 +1205,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         {
           ok: false,
           error: { code: 'REVIEW_IN_PROGRESS', message: 'A review of this pull request is already queued or running.' },
-          data: { review: toPublicReview(current.row) },
+          // ADR 0131: with its experience findings, read apart from the gate's columns.
+          data: { review: toPublicReview(await withReviewExperience(db, current.row)) },
         },
         409,
       );
@@ -1335,9 +1345,25 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // so a verdict about an older commit shows as stale here.
     // ADR 0035: the merge gates for the current head, the automatic-merge
     // outcome and any regression after a Mushi merge.
-    const [review, verification] = await Promise.all([
+    // ADR 0132: whether this change needs a person to read its diff before it merges, and whether one did.
+    const [review, verification, diff_read] = await Promise.all([
       loadFixReview(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
       loadFixVerification(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
+      loadDiffReadView(db, {
+        projectId: fix.project_id as string,
+        attemptIds: [...new Set([fix.id as string, prAttemptId])],
+        headSha: (fix.commit_sha as string | null) ?? null,
+        // GitHub's reviews only for a person in the console (an MCP client polls this route), never via the platform token.
+        github: c.get('authMethod') === 'jwt' ? async () => {
+          const pr = parsePullRequestUrl(canonicalPrUrl(fix.pr_url as string | null) ?? '');
+          if (!pr) return null;
+          const token = await resolveProjectGithubToken(db, fix.project_id as string, await installationIdForAttempt(db, fix as never), {
+            scope: githubJobScope('read', `${pr.owner}/${pr.repo}`),
+            allowEnvFallback: false,
+          });
+          return token ? { token, repo: `${pr.owner}/${pr.repo}`, prNumber: pr.number } : null;
+        } : undefined,
+      }).catch(() => null),
     ]);
 
     if (storedEvents && storedEvents.length > 0) {
@@ -1352,11 +1378,11 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           status: (e.status ?? undefined) as FixTimelineEvent['status'],
         })),
       );
-      return c.json({ ok: true, data: { fix, dispatch, events, review, verification, base_branch: baseBranch, source: 'fix_events' } });
+      return c.json({ ok: true, data: { fix, dispatch, events, review, verification, diff_read, base_branch: baseBranch, source: 'fix_events' } });
     }
 
     const events = synthesizeFixTimeline(dispatch ?? null, fix);
-    return c.json({ ok: true, data: { fix, dispatch, events, review, verification, base_branch: baseBranch, source: 'synthesized' } });
+    return c.json({ ok: true, data: { fix, dispatch, events, review, verification, diff_read, base_branch: baseBranch, source: 'synthesized' } });
   });
 
   // ─────────────────────────────────────────────────────────────────────────

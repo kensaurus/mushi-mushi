@@ -1,7 +1,7 @@
 {
   "id": "judge-golden",
   "stage": "judge",
-  "revision": 1,
+  "revision": 2,
   "synthetic": true,
   "description": "Synthetic reports with a classification to grade. The expected verdict is a person's label, never another model's, so the judge is measured against people and never against itself. Every URL is on example.test.",
   "minScore": 0.75,
@@ -149,6 +149,58 @@
         "reproduction_steps": []
       },
       "expected": { "agreed": false }
+    },
+    {
+      "id": "j-bd-agree-dead-far-banner",
+      "input": {
+        "description": "I change my notification settings and press Save. Nothing on the form changes. A red banner at the very top of the page says Save failed, with no reason and no retry, and the form keeps my edits but I cannot save them anywhere.",
+        "user_category": "bug",
+        "console_logs": [{ "level": "error", "message": "PATCH https://app.example.test/api/settings 422" }],
+        "category": "bug", "severity": "high", "summary": "Settings save fails with 422 and the only error is a far-off banner with no next step", "component": "NotificationSettingsForm", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The settings endpoint rejects the new digest field; the form shows the error only in the page banner" },
+        "reproduction_steps": ["Open Settings, Notifications", "Change the digest time", "Press Save"],
+        "eb_primary": "dead"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": true }
+    },
+    {
+      "id": "j-bd-disagree-false-sent-as-wait",
+      "input": {
+        "description": "The feedback widget said Sent with a green tick. Support never got it. Their inbox shows nothing from me, and the network tab shows the request was blocked.",
+        "user_category": "bug",
+        "console_logs": [{ "level": "error", "message": "POST https://feedback.example.test/v1/messages net::ERR_BLOCKED_BY_CLIENT" }],
+        "category": "bug", "severity": "high", "summary": "Widget shows Sent when the send request was blocked", "component": "FeedbackWidget", "confidence": 0.9,
+        "stage2_analysis": { "rootCause": "The success state is set before the request resolves and is never undone on failure" },
+        "reproduction_steps": ["Block feedback.example.test", "Open the widget", "Send a message"],
+        "eb_primary": "wait"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": false }
+    },
+    {
+      "id": "j-bd-disagree-retry-as-dead",
+      "input": {
+        "description": "Checkout said Payment did not go through, try again, with a Try again button. I pressed it and the payment went through the second time. Confusing but I got my order.",
+        "user_category": "bug",
+        "console_logs": [{ "level": "warn", "message": "payment intent retry after 409" }],
+        "category": "bug", "severity": "medium", "summary": "First payment attempt fails with a 409 and succeeds on retry", "component": "CheckoutPayment", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "A stale payment intent is reused on the first try" },
+        "reproduction_steps": ["Add an item", "Open checkout", "Pay", "Press Try again"],
+        "eb_primary": "dead"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": false }
+    },
+    {
+      "id": "j-bd-agree-double-charge-dup",
+      "input": {
+        "description": "I pressed Pay once. My bank shows two charges of the same amount for the same order, a second apart.",
+        "user_category": "bug",
+        "console_logs": [],
+        "category": "bug", "severity": "critical", "summary": "One checkout creates two charges", "component": "CheckoutPayment", "confidence": 0.9,
+        "stage2_analysis": { "rootCause": "The charge request is sent without an idempotency key and the client retries on a slow response" },
+        "reproduction_steps": ["Throttle the network", "Pay once", "Check the payment provider's charges"],
+        "eb_primary": "dup"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": true }
     }
   ]
 }

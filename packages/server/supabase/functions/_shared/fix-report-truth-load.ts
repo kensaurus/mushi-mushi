@@ -21,6 +21,7 @@ import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 import { bugTitle, plainTitle } from './plain-title.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { loadAskStatuses } from './person-changes-db.ts'
+import { isHookRefusal, repoCheckBlocks, REPO_CHECK_WINDOW_DAYS, type HookFailureRow, type RepoCheckBlock } from './repo-hook-check.ts'
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
@@ -58,6 +59,16 @@ interface TruthDb {
       }
     }
   }
+}
+
+function groupByReport<A extends { report_id: string }>(attempts: readonly A[]): Map<string, A[]> {
+  const out = new Map<string, A[]>()
+  for (const a of attempts) {
+    const list = out.get(a.report_id)
+    if (list) list.push(a)
+    else out.set(a.report_id, [a])
+  }
+  return out
 }
 
 function chunk<T>(list: T[], size: number): T[][] {
@@ -111,6 +122,65 @@ export interface LoadedFixTruths {
   scopeNotes?: Map<string, string>
   /** The newest "Ask for changes" per attempt that owns an open PR (`asks: true` only, MB-007). */
   asks?: Map<string, AskStatus>
+  /**
+   * With `reviews` (the bug_state callers): per report whose newest attempt the repo's own git hook
+   * refused, the evidence that the same checks refused other bugs' fixes too (ADR 0131 N3/N4).
+   */
+  repoChecks?: Map<string, RepoCheckBlock>
+}
+
+/** Recent hook-refused runs read per call: bounded, newest first. */
+const REPO_CHECK_ROWS = 500
+
+// deno-lint-ignore no-explicit-any
+type LooseDb = { from(table: string): any }
+
+/**
+ * The repo-check evidence for these reports (repo-hook-check.ts): one bounded read of the last
+ * REPO_CHECK_WINDOW_DAYS of failed, hook-refused runs in their projects, only when a report's
+ * newest attempt is one. Empty on any error: the bug then keeps Try again, as before.
+ *
+ * @internal Exported for tests only.
+ */
+export async function loadRepoCheckBlocks(
+  db: LooseDb,
+  attemptsByReport: ReadonlyMap<string, ReadonlyArray<TruthAttempt & { project_id?: string }>>,
+  now: Date = new Date(),
+): Promise<Map<string, RepoCheckBlock>> {
+  const latestByReport = new Map<string, TruthAttempt & { project_id?: string }>()
+  for (const [rid, list] of attemptsByReport) {
+    const newest = [...list].sort((a, b) => Date.parse(b.created_at ?? b.started_at ?? '') - Date.parse(a.created_at ?? a.started_at ?? ''))[0]
+    if (newest && (newest.status ?? '').toLowerCase() === 'failed' && isHookRefusal(newest.error)) latestByReport.set(rid, newest)
+  }
+  const projectIds = [...new Set([...latestByReport.values()].map((a) => a.project_id).filter((v): v is string => Boolean(v)))]
+  if (projectIds.length === 0) return new Map()
+  const since = new Date(now.getTime() - REPO_CHECK_WINDOW_DAYS * 86_400_000).toISOString()
+  try {
+    const { data, error } = await db
+      .from('fix_attempts')
+      .select('report_id, project_id, error, created_at')
+      .in('project_id', projectIds)
+      .eq('status', 'failed')
+      .gte('created_at', since)
+      .ilike('error', '%hook steps failed%')
+      .order('created_at', { ascending: false })
+      .limit(REPO_CHECK_ROWS)
+    if (error) return new Map()
+    const rowsByProject = new Map<string, HookFailureRow[]>()
+    for (const r of (data ?? []) as Array<HookFailureRow & { project_id: string }>) {
+      const list = rowsByProject.get(r.project_id)
+      if (list) list.push(r)
+      else rowsByProject.set(r.project_id, [r])
+    }
+    const out = new Map<string, RepoCheckBlock>()
+    for (const pid of projectIds) {
+      const mine = new Map([...latestByReport].filter(([, a]) => a.project_id === pid))
+      for (const [rid, block] of repoCheckBlocks(mine, rowsByProject.get(pid) ?? [])) out.set(rid, block)
+    }
+    return out
+  } catch {
+    return new Map()
+  }
 }
 
 /** Attempts whose PR is still open: the only ones a review verdict changes the status of. */
@@ -237,6 +307,8 @@ export async function loadReportFixTruths(
   const askIds = open ? attempts.filter((a) => open.has(a.id)).map((a) => a.combined_into ?? a.id) : []
   const asksRead = askIds.length ? loadAskStatuses(db as never, askIds) : Promise.resolve(new Map<string, AskStatus>())
   // A failed review read leaves the verdicts out: the PR then reads as before, never as an error.
+  // ADR 0131 N3/N4: does the repo's own check refuse every fix? Read beside the review verdicts.
+  const repoChecksRead = opts.reviews ? loadRepoCheckBlocks(db as unknown as LooseDb, groupByReport(attempts)) : Promise.resolve(new Map<string, RepoCheckBlock>())
   const reviewsRead = openIds.length
     ? loadReviewVerdicts(db, openIds).catch(() => ({ verdicts: new Map<string, string | null>(), notes: new Map<string, string>() }))
     : Promise.resolve({ verdicts: new Map<string, string | null>(), notes: new Map<string, string>() })
@@ -281,6 +353,7 @@ export async function loadReportFixTruths(
     attemptsByReport,
     ...(opts.reviews ? await reviewsRead.then((r) => ({ reviewVerdicts: r.verdicts, scopeNotes: r.notes })) : {}),
     ...(opts.asks ? { asks: await asksRead } : {}),
+    ...(opts.reviews ? { repoChecks: await repoChecksRead } : {}),
   }
 }
 

@@ -51,6 +51,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { API_ERROR_CODES } from '../../_shared/error-codes.ts'
 import { REPORT_CATEGORY_UNION } from '../../_shared/report-category.ts'
+import { REPORTER_FEELINGS } from '../../_shared/experience-breakdown.ts'
 
 /**
  * A request body that passes both report validators — the same minimal body
@@ -414,6 +415,11 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             severity: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] },
             userCategory: { type: 'string', maxLength: 128 },
             userIntent: { type: 'string', description: 'What the user was trying to do.' },
+            feeling: {
+              type: 'string',
+              enum: [...REPORTER_FEELINGS],
+              description: 'Optional. The reporter\'s "What happened?" choice. An unknown value is dropped; the report is still accepted.',
+            },
             sessionId: { type: 'string' },
             metadata: { type: 'object', additionalProperties: true, description: 'Free-form host data. Reporter identity may ride under `user`.' },
             consoleLogs: {
@@ -934,9 +940,16 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             { name: 'status', in: 'query', schema: { type: 'string' } },
             { name: 'category', in: 'query', schema: { type: 'string' } },
             { name: 'severity', in: 'query', schema: { type: 'string' } },
+            {
+              name: 'breakdown',
+              in: 'query',
+              description: 'How the experience broke (ADR 0131): a code (ack, wait, con, reg, dup, exp, mis, dead, void, lang, hab, body, other, none) or a family letter (T, R, F, W, B, O, N).',
+              schema: { type: 'string' },
+            },
+            { name: 'reporter_kind', in: 'query', schema: { type: 'string', enum: ['end_user', 'operator', 'agent', 'machine'] } },
             { name: 'limit', in: 'query', schema: { type: 'integer', maximum: 100 } },
           ],
-          responses: { '200': { description: 'Report list' } },
+          responses: { '200': { description: 'Report list' }, '409': { description: 'Breakdown filter before its database update (MIGRATION_PENDING)' } },
         },
       },
       '/v1/admin/reports/{id}': {

@@ -1,0 +1,153 @@
+/**
+ * FILE: approvals-diff-read.test.ts
+ * PURPOSE: ADR 0132 on "Waiting for your OK": a key's merge request for a
+ *          high-risk fix nobody read never leaves the person stuck.
+ *            - Approving before a read answers 409 DIFF_NOT_READ with the
+ *              plain reason and "Open the diff to review" (the bug's page),
+ *              and the request keeps waiting, so it can be approved after the
+ *              read;
+ *            - after a read the approval runs the merge;
+ *            - when the live gate still refuses after the claim (the stored
+ *              contract said low risk, or none was stored), the row turns
+ *              failed with the reason AND the next step stored on it.
+ */
+
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+
+const P = '1000000a-0000-4000-8000-0000000000f1'
+const FIX = '3000000a-0000-4000-8000-0000000000f1'
+const REPORT = '2000000a-0000-4000-8000-0000000000f1'
+const APPROVAL = '6000000a-0000-4000-8000-0000000000f1'
+const HEAD = 'head-1'
+
+const state = vi.hoisted(() => ({
+  db: null as unknown,
+  merge: vi.fn(),
+}))
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+    c.set('userId', 'user-approver')
+    c.set('authMethod', 'jwt')
+    await next()
+  }
+  return { adminOrApiKey: () => pass, apiKeyAuth: pass, jwtAuth: pass, requireServiceRoleAuth: () => null }
+})
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: () => {}, reportMessage: () => {} }))
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop: Record<string, unknown> = {}
+  for (const l of ['debug', 'info', 'warn', 'error', 'fatal', 'audit']) noop[l] = () => {}
+  noop.child = () => noop
+  return { log: noop, createLogger: () => noop }
+})
+vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
+vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  callerProjectIds: async () => [P],
+  callerCanAccessProject: async () => ({ allowed: true, role: 'member' }),
+}))
+// The merge itself (the gate on the live diff) is fix-merge-run's; here it answers as the test says.
+vi.mock('../../supabase/functions/api/routes/fix-merge-run.ts', () => ({ runFixMerge: (...a: unknown[]) => state.merge(...a) }))
+
+let app: Hono
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+  const approvals = await import('../../supabase/functions/api/routes/approvals.ts')
+  app = new Hono()
+  approvals.registerApprovalsRoutes(app as never)
+})
+
+let db: FakeDb
+function seed(expectation: Row | null, attention: Row[] = []) {
+  db = makeFakeDb({
+    approvals: [{
+      id: APPROVAL,
+      project_id: P,
+      kind: 'fix_merge',
+      target: { fixAttemptId: FIX, prNumber: 7, repo: 'acme/app', headSha: HEAD, mergeMethod: 'squash' },
+      target_key: `fix_merge:${FIX}`,
+      summary: 'Merge PR #7 in acme/app',
+      requested_by_key_id: 'k1',
+      requested_by_user_id: 'u1',
+      requested_by_key_prefix: 'mushi_test01',
+      requested_via: 'mcp',
+      status: 'pending',
+      approver_user_id: null,
+      decided_via: null,
+      reason: null,
+      result: null,
+      created_at: new Date(Date.now() - 60_000).toISOString(),
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      decided_at: null,
+    }],
+    fix_attempts: [{ id: FIX, project_id: P, report_id: REPORT, commit_sha: HEAD, combined_into: null, expectation }],
+    fix_attention_events: attention,
+    fix_merge_queue: [],
+  })
+  state.db = db
+}
+
+const approve = async () => {
+  const res = await app.request(`/v1/admin/approvals/${APPROVAL}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  return { status: res.status, json: (await res.json()) as Record<string, any> }
+}
+const HIGH = { version: 1, risk: 'high', riskAreas: ['sign-in'] }
+const read: Row = { project_id: P, fix_attempt_id: FIX, source: 'console_view', actor_kind: 'person', state: null, dwell_bucket: 'lt5m', head_sha: HEAD, at: new Date().toISOString(), external_id: 'view:abcdefgh' }
+
+beforeEach(() => {
+  state.merge.mockReset().mockResolvedValue({ status: 200, body: { ok: true, data: { merged: true, sha: 'm1' } } })
+})
+
+describe('approving a merge whose diff nobody read (ADR 0132)', () => {
+  it('answers with the reason and "Open the diff to review", and the request keeps waiting', async () => {
+    seed(HIGH)
+    const res = await approve()
+    expect(res.status).toBe(409)
+    expect(res.json.error).toEqual({
+      code: 'DIFF_NOT_READ',
+      message: 'Open the diff and read it before merging this change: it touches sign-in. This request still waits for your OK.',
+    })
+    expect(res.json.data.next).toEqual({ label: 'Open the diff to review', reportId: REPORT, fixAttemptId: FIX })
+    expect(res.json.data.approval.status).toBe('pending')
+    expect(db.table('approvals')[0]).toMatchObject({ status: 'pending', decided_at: null })
+    expect(state.merge).not.toHaveBeenCalled()
+  })
+
+  it('runs the merge once a person read the diff', async () => {
+    seed(HIGH, [read])
+    const res = await approve()
+    expect(res.status).toBe(200)
+    expect(state.merge).toHaveBeenCalledTimes(1)
+    expect(db.table('approvals')[0]).toMatchObject({ status: 'approved', result: { merged: true } })
+  })
+
+  it('when the live gate still refuses after the claim, the row keeps the reason and the next step', async () => {
+    seed({ version: 1, risk: 'medium', riskAreas: [] })
+    state.merge.mockResolvedValue({
+      status: 409,
+      body: { ok: false, error: { code: 'DIFF_NOT_READ', message: 'Open the diff and read it before merging this change: it touches deleting data. A review on GitHub counts too.' } },
+    })
+    const res = await approve()
+    expect(res.status).toBe(409)
+    expect(db.table('approvals')[0]).toMatchObject({
+      status: 'failed',
+      result: {
+        code: 'DIFF_NOT_READ',
+        message: 'Open the diff and read it before merging this change: it touches deleting data. A review on GitHub counts too.',
+        next: { label: 'Open the diff to review', reportId: REPORT, fixAttemptId: FIX },
+      },
+    })
+  })
+
+  it('another refusal keeps its own reason and offers no diff link', async () => {
+    seed(null)
+    state.merge.mockResolvedValue({ status: 409, body: { ok: false, error: { code: 'CI_FAILED', message: 'CI failed on this commit.' } } })
+    await approve()
+    const row = db.table('approvals')[0]!
+    expect(row).toMatchObject({ status: 'failed', result: { code: 'CI_FAILED', message: 'CI failed on this commit.' } })
+    expect((row.result as Record<string, unknown>).next).toBeUndefined()
+  })
+})

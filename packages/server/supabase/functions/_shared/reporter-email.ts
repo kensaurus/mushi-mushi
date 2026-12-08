@@ -187,6 +187,16 @@ interface UnsubscribeLinks {
   unsubscribePageUrl: string
 }
 
+/**
+ * The subject line. A `fixed` sent 7 days after a merge that was never seen in
+ * the app asks instead of claiming (ADR 0131 N4); a fix seen live, or marked
+ * fixed by a person, keeps "Your report is fixed".
+ */
+export function reporterUpdateSubject(type: NotificationType, fixReason?: 'live' | 'unproven' | null): string {
+  if (type === 'fixed' && fixReason === 'unproven') return 'Is your report fixed?'
+  return SUBJECTS[type] ?? 'An update on your report'
+}
+
 /** One status update about one report. */
 export function buildReporterUpdateEmail(input: {
   type: NotificationType
@@ -195,9 +205,11 @@ export function buildReporterUpdateEmail(input: {
   /** True when the title is the classifier's words, not the reporter's (EU AI Act Art. 50(2)). */
   reportTitleByAi?: boolean
   message: string
+  /** For `fixed` after a merge: why it is sent (reporter-fix-notice.ts). */
+  fixReason?: 'live' | 'unproven' | null
 } & UnsubscribeLinks): BuiltEmail {
   const app = appLabel(input.appName)
-  const subject = `${app}: ${SUBJECTS[input.type] ?? 'An update on your report'}`
+  const subject = `${app}: ${reporterUpdateSubject(input.type, input.fixReason)}`
   const title = input.reportTitle
     ? `Your report: "${clip(input.reportTitle, 120)}"\n${input.reportTitleByAi ? `${aiNotice(AI_PART.title)}\n` : ''}\n`
     : ''

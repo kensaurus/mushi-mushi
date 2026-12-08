@@ -22,6 +22,8 @@ export function fixesStageOverlay(
     inProgress: number
     prsOpen: number
     prsCiPassing: number
+    /** Open fix PRs failing CI (lib/ciFailingCount.ts). A PR whose CI still runs is not failing. */
+    prsCiFailed: number
     topPriority: string
     topPriorityLabel: string | null
     topPriorityTo: string | null
@@ -53,11 +55,12 @@ export function fixesStageOverlay(
       }
       return { posture: 'clear', metric: 'None' }
     case 'ci':
-      if (stats.prsOpen > 0 && stats.prsCiPassing < stats.prsOpen) {
-        const failing = stats.prsOpen - stats.prsCiPassing
+      // ADR 0131 N4: the failing count, not open minus passing (that counted
+      // PRs whose CI was still running as failing).
+      if (stats.prsCiFailed > 0) {
         return {
           posture: 'warn',
-          metric: `${failing} failing`,
+          metric: `${stats.prsCiFailed} failing`,
           actionLine: stats.topPriority === 'waiting' ? stats.topPriorityLabel ?? undefined : undefined,
           actionHref: stats.topPriority === 'waiting' ? stats.topPriorityTo ?? undefined : undefined,
         }

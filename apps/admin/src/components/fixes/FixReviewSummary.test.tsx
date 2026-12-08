@@ -9,7 +9,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FixReviewSummary } from './FixReviewSummary'
-import type { FixReview } from '../../lib/fixReview'
+import type { FixReview, FixReviewExperience } from '../../lib/fixReview'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -73,5 +73,38 @@ describe('FixReviewSummary', () => {
     expect(severities.map((s) => s.getAttribute('data-severity'))).toEqual(['blocker', 'major'])
     expect(severities.every((s) => s.querySelector('svg'))).toBe(true)
     expect(host.querySelector('[data-testid="vital-LCP"]')).not.toBeNull()
+  })
+})
+
+// ADR 0131: experience findings, show-only until 2027-01-05.
+describe('FixReviewSummary experience findings', () => {
+  const experience: FixReviewExperience = { restores_flow: 'partly', new_breakdowns: ['hab', 'dead', 'nonsense'], vertical_fit: 'yes', hypothesis_tested: 'unknown', hides_useful_seam: true }
+  const rows = () => [...host.querySelectorAll('[data-testid="review-experience"] li')]
+
+  it('shows one row per finding with a shared status word and plain labels, never codes', () => {
+    render({ ...base, experience })
+    const section = host.querySelector('[data-testid="review-experience"]')!
+    expect(section.textContent).toContain('not part of the verdict')
+    expect(rows()).toHaveLength(5)
+    const text = section.textContent ?? ''
+    expect(text).toContain('Moved what I knew · Stuck, no way forward')
+    expect(text).not.toMatch(/(hab|dead|nonsense)/)
+    const word = (key: string) => host.querySelector(`[data-row="${key}"] [data-status-word]`)?.getAttribute('data-status-word')
+    expect(word('restores_flow')).toBe('needs_you')
+    expect(word('vertical_fit')).toBe('ok')
+    expect(word('hypothesis_tested')).toBe('not_checked')
+    expect(word('hides_useful_seam')).toBe('needs_you')
+  })
+
+  it('leaves the verdict pill as it was', () => {
+    render({ ...base, experience })
+    expect(pillStatus()).toBe('passed')
+  })
+
+  it('shows nothing for an older review or before a verdict', () => {
+    render(base)
+    expect(host.querySelector('[data-testid="review-experience"]')).toBeNull()
+    render({ ...base, state: 'queued', label: 'Reviewing', verdict: null, experience })
+    expect(host.querySelector('[data-testid="review-experience"]')).toBeNull()
   })
 })

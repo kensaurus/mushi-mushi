@@ -77,6 +77,7 @@ import {
   mayReadyDraft,
   READY_WITHOUT_REVIEW_LABEL,
   readiesOnVerdict,
+  missingReviewColumn,
   readReviewSettings,
   resolveReviewKey,
   REVIEW_MAX_TRIES,
@@ -150,12 +151,16 @@ interface Script {
   /** A combined fix (ADR 0111): the member attempts and their reports. */
   members?: Array<{ report_id: string }>
   memberReports?: unknown[]
+  /** Optional fix_reviews columns this database does not have (a completed save naming one fails, PGRST204). */
+  missingColumns?: string[]
 }
 
 function scripted(s: Script = {}) {
   return createFakeDb((q: FakeQuery): FakeResult => {
     if (q.table === 'fix_reviews') {
       const payload = (q.payload ?? {}) as { status?: string }
+      const absent = (s.missingColumns ?? []).find((c) => q.op === 'update' && c in (payload as Record<string, unknown>))
+      if (absent) return { data: null, error: { code: 'PGRST204', message: `Could not find the '${absent}' column of 'fix_reviews' in the schema cache` } }
       if (q.op === 'update' && hasFilter(q, 'lt', 'started_at')) {
         return { data: payload.status === 'failed' ? (s.gaveUp ?? []) : [] }
       }
@@ -903,5 +908,74 @@ describe('the reviewer model is a setting (owner yardstick: better models, bette
     const settings = await readReviewSettings(fake as never, 'p1')
     expect(settings).toEqual({ enabled: false, model: null })
     expect(calls).toEqual(['agent_pr_review_enabled, agent_pr_review_model', 'agent_pr_review_enabled'])
+  })
+})
+
+describe('experience findings (ADR 0131): show-only until 2027-01-05', () => {
+  const BREAKDOWN_REPORT = {
+    id: REPORT,
+    eb_primary: 'dead',
+    eb_secondary: 'body',
+    experience: { layer_trace: [{ layer: 'be', hypothesis: 'The level is never set for new accounts', test: 'Sign up and read the level from the API' }] },
+  }
+  const EXPERIENCE = { restores_flow: 'partly', new_breakdowns: ['hab', 'hab', 'none'], vertical_fit: 'no', hypothesis_tested: 'unknown', hides_useful_seam: true }
+
+  it('sends the breakdown and layer trace, stores the findings, and keeps the verdict', async () => {
+    const { db, queries } = scripted({ memberReports: [BREAKDOWN_REPORT] })
+    let prompt = ''
+    const summary = await runAgentPrReview(db, {}, deps({
+      callModel: async (input) => {
+        prompt = input.prompt
+        return { object: { ...HOLD, ...EXPERIENCE } as AgentPrReviewRaw, usage: { promptTokens: 1, completionTokens: 1 } }
+      },
+    }))
+    const plain = scripted()
+    const without = await runAgentPrReview(plain.db, {}, deps())
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: (without.results[0] as { verdict?: string }).verdict })
+    const body = prompt.slice(prompt.indexOf('<bug_report'), prompt.indexOf('</bug_report>'))
+    expect(body).toContain("How the person's experience broke (Mushi's diagnosis): dead (Stuck, no way forward), then body (Hard to use)")
+    expect(body).toContain('- be: The level is never set for new accounts Test: Sign up and read the level from the API')
+    const done = payloads(queries).find((u) => u.status === 'completed')!
+    const plainDone = payloads(plain.queries).find((u) => u.status === 'completed')!
+    expect(done.verdict).toBe(plainDone.verdict)
+    expect(done.rules_applied).toEqual(plainDone.rules_applied)
+    expect(done.experience).toEqual({ restores_flow: 'partly', new_breakdowns: ['hab'], vertical_fit: 'no', hypothesis_tested: 'unknown', hides_useful_seam: true })
+    expect(plainDone.experience).toBeNull()
+  })
+
+  it('a report with no breakdown sends none', async () => {
+    const { db } = scripted()
+    let prompt = ''
+    await runAgentPrReview(db, {}, deps({ callModel: async (input) => { prompt = input.prompt; return { object: HOLD, usage: { promptTokens: 1, completionTokens: 1 } } } }))
+    expect(prompt).not.toContain("How the person's experience broke")
+  })
+
+  it('a database without fix_reviews.experience still stores the verdict', async () => {
+    const { db, queries } = scripted({ missingColumns: ['experience'] })
+    const summary = await runAgentPrReview(db, {}, deps({ callModel: async () => ({ object: { ...HOLD, ...EXPERIENCE } as AgentPrReviewRaw, usage: { promptTokens: 1, completionTokens: 1 } }) }))
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed' })
+    const saves = payloads(queries).filter((u) => u.status === 'completed')
+    expect(saves).toHaveLength(2)
+    expect(saves[1]).not.toHaveProperty('experience')
+    expect(saves[1]).toHaveProperty('members')
+    expect(saves[1].verdict).toBe(saves[0].verdict)
+  })
+
+  it('drops members and experience in turn when neither column exists', async () => {
+    const { db, queries } = scripted({ missingColumns: ['experience', 'members'] })
+    const summary = await runAgentPrReview(db, {}, deps())
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed' })
+    const last = payloads(queries).filter((u) => u.status === 'completed').at(-1)!
+    expect(last).not.toHaveProperty('experience')
+    expect(last).not.toHaveProperty('members')
+    expect(last.verdict).toBeTruthy()
+  })
+
+  it('missingReviewColumn names only an optional column the error names', () => {
+    expect(missingReviewColumn({ code: 'PGRST204', message: "Could not find the 'experience' column of 'fix_reviews'" })).toBe('experience')
+    expect(missingReviewColumn({ code: '42703', message: 'column fix_reviews.members does not exist' })).toBe('members')
+    expect(missingReviewColumn({ code: '42703', message: 'column fix_reviews.verdict does not exist' })).toBeNull()
+    expect(missingReviewColumn({ code: '23505', message: 'experience duplicate' })).toBeNull()
+    expect(missingReviewColumn(null)).toBeNull()
   })
 })

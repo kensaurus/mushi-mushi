@@ -10,6 +10,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ReportDetail } from './types'
 import { AgentTracePanel, agentTraceTotalCost, groupTraceRuns } from './AgentTracePanel'
+import { comprehensionProblems } from '../../lib/comprehension'
 
 let container: HTMLDivElement
 let root: Root
@@ -58,5 +59,20 @@ describe('AgentTracePanel', () => {
     expect(container.querySelector('.overflow-x-auto')).toBeNull()
     expect(container.textContent).toContain('1,281 tokens')
     expect(container.textContent).not.toContain('\u2014')
+  })
+})
+
+// ADR 0131 N3/N4, live walk 2026-12-08 finding 5: the footer said "latest agent mcp" while the
+// timeline said "grok-4.7-xhigh" for the same attempt.
+describe('AgentTracePanel footer names the agent once', () => {
+  it('says the kind and model of the attempt, never the raw "mcp"', () => {
+    const report = {
+      llm_invocations: [{ id: 'i1', function_name: 'fast-filter', stage: 'stage1', used_model: 'm', status: 'success', latency_ms: 1, input_tokens: 1, output_tokens: 1, cost_usd: null, created_at: '2026-11-18T00:00:00Z' }],
+      fix_attempts: [{ id: 'f1', agent: 'mcp', llm_model: 'grok-4.7-xhigh', branch: 'kenji/MUSHI-2c2c9046-local-cursor' }],
+    } as unknown as ReportDetail
+    act(() => root.render(createElement(AgentTracePanel, { report })))
+    expect(container.textContent).toContain('1 fix attempt · latest by Cursor (local) · grok-4.7-xhigh')
+    expect(container.textContent).not.toMatch(/latest agent mcp/)
+    expect(comprehensionProblems(container)).toEqual([])
   })
 })

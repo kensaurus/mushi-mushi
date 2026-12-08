@@ -6,9 +6,19 @@
  */
 
 import { apiFetch } from './supabase'
+import type { DiffReadView } from './diffRead'
 
 /** `stale`: the verdict is about an older commit than the PR's head. */
 export type FixReviewState = 'not_reviewed' | 'queued' | 'merge' | 'fix_first' | 'hold' | 'stale' | 'skipped' | 'failed'
+
+/** Server `ReviewExperience` (fix-review.ts). Codes are shown through ebLabel, never raw. */
+export interface FixReviewExperience {
+  restores_flow: 'yes' | 'partly' | 'no' | 'unknown'
+  new_breakdowns: string[]
+  vertical_fit: 'yes' | 'no' | 'unknown'
+  hypothesis_tested: 'yes' | 'no' | 'unknown'
+  hides_useful_seam: boolean
+}
 
 interface FixReviewFinding {
   severity: 'blocker' | 'major' | 'minor'
@@ -37,6 +47,8 @@ export interface FixReview {
   needsHumanDecision: string | null
   /** A combined fix: the review's result for each report, lead first (server 2026-12-06+). */
   members?: Array<{ reportId: string; outcome: 'fixed' | 'not_fixed' | 'regressed'; note: string }>
+  /** ADR 0131: what the review says about the person's flow. Show-only until 2027-01-05; absent on an older server. */
+  experience?: FixReviewExperience | null
   summary: string | null
   rulesApplied: string[]
   reason: string | null
@@ -91,10 +103,11 @@ export function canRerunReview(review: Pick<FixReview, 'state' | 'rerunning'> | 
   return review?.state !== 'queued' && review?.rerunning !== true
 }
 
-export async function fetchFixReview(fixId: string): Promise<{ ok: true; review: FixReview } | { ok: false; error: string }> {
-  const res = await apiFetch<{ review?: FixReview }>(`/v1/admin/fixes/${fixId}/timeline`)
+/** The review, and (ADR 0132) whether the change needs a person to read its diff before it merges. */
+export async function fetchFixReview(fixId: string): Promise<{ ok: true; review: FixReview; diffRead: DiffReadView | null } | { ok: false; error: string }> {
+  const res = await apiFetch<{ review?: FixReview; diff_read?: DiffReadView | null }>(`/v1/admin/fixes/${fixId}/timeline`)
   if (!res.ok) return { ok: false, error: res.error?.message ?? 'Could not load the review' }
-  return { ok: true, review: res.data?.review ?? NOT_REVIEWED }
+  return { ok: true, review: res.data?.review ?? NOT_REVIEWED, diffRead: res.data?.diff_read ?? null }
 }
 
 export async function rerunFixReview(fixId: string): Promise<{ ok: true; review: FixReview } | { ok: false; error: string }> {

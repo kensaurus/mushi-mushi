@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from '../components/judge/JudgeStatsTypes'
-import { agreementSummary, disagreementPositions, firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
+import { agreementSummary, breakdownAgreement, disagreementPositions, firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
 import { unreviewedFirst } from '../components/judge/JudgeReviewRows'
 
 const stats = (over: Partial<JudgeStats>): JudgeStats => ({
@@ -127,5 +127,19 @@ describe('agreementSummary', () => {
     expect(agreementSummary(stats({ recentEvaluations: null, recentDisagreements: null }))).toBe('78% agreed · so far (31 of 40)')
     expect(agreementSummary(stats({ totalEvaluations: 0, recentEvaluations: 0, recentDisagreements: 0 }))).toBe('Nothing graded yet')
     expect(agreementSummary(stats({ recentEvaluations: 0, recentDisagreements: 0 }))).toBe('Nothing graded in the last 14 days')
+  })
+})
+
+// ADR 0131 (N7): agreement on how the experience broke, over grades that graded one.
+describe('breakdownAgreement', () => {
+  it('is null until a grade in the window graded a breakdown (an older server sends nothing)', () => {
+    expect(breakdownAgreement(stats({}))).toBeNull()
+    expect(breakdownAgreement(stats({ recentBreakdownGraded: 0, recentBreakdownAgreed: 0 }))).toBeNull()
+    expect(breakdownAgreement(stats({ recentBreakdownGraded: null, recentBreakdownAgreed: null }))).toBeNull()
+  })
+
+  it('rounds the share and never exceeds the graded count', () => {
+    expect(breakdownAgreement(stats({ recentBreakdownGraded: 8, recentBreakdownAgreed: 6 }))).toEqual({ pct: 75, agreed: 6, graded: 8 })
+    expect(breakdownAgreement(stats({ recentBreakdownGraded: 3, recentBreakdownAgreed: 9 }))).toEqual({ pct: 100, agreed: 3, graded: 3 })
   })
 })

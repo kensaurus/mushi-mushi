@@ -131,6 +131,19 @@ first-class, and no other page gets to answer the question differently.
    are identical across npm, repo, and landing — enforced by the pre-release
    consistency checklist.
 
+### 1.8 How we build: the experience promise
+
+> **Never take the user's flow away from their intent. When it happens, make it
+> visible and recoverable.**
+
+§1.3 says what we sell; this says how every page, check, worker and message is
+built ([ADR 0131](./adr/0131-the-experience-promise-and-seven-promises.md)). It
+holds for the apps we diagnose and for Mushi itself. Seven promises (intent first,
+keep the time span, useful seams and a way back, displays that agree with reality,
+body and habit, visible and undoable AI with people keeping their judgement, user
+report joined to system evidence) are traced to rules, checks and metrics in
+[`docs/experience/promise-map.md`](./experience/promise-map.md).
+
 ---
 
 ## 2.1 The three buckets

@@ -32,7 +32,7 @@ import {
 } from '../components/charts'
 import { useToast } from '../lib/toast'
 import { useEntitlements } from '../lib/useEntitlements'
-import { agreementSummary, type GraderPatch } from '../lib/judgeReview'
+import { agreementSummary, breakdownAgreement, type GraderPatch } from '../lib/judgeReview'
 import { JudgeReviewRows } from '../components/judge/JudgeReviewRows'
 import { describeJudgeRun, useJudgeRunPrefill, type JudgeRunResponse } from '../lib/judgeRun'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -778,6 +778,7 @@ export function JudgePage() {
           capped={stats.agreementCapped}
           canEdit={canEditProject}
           onChanged={loadAll}
+          breakdown={breakdownAgreement(stats)}
         />
       ) : null}
 

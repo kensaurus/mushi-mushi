@@ -1,0 +1,200 @@
+/**
+ * ADR 0131 N4: a reporter hears `fixed` when the fix is in the app (fix-live
+ * proved it), or 7 days after ship when no deploy signal ever proves it, and
+ * exactly once. The merge itself says `merged` (reporter-loop-notifications.test.ts).
+ */
+import { describe, it, expect, vi } from 'vitest'
+import {
+  fixNoticeReason,
+  fixRollout,
+  planFixNotices,
+  sweepReporterFixNotices,
+  type FixNoticeAttempt,
+  type FixNoticeDeps,
+  type FixNoticeReport,
+  type PriorNoticeRow,
+} from '../../supabase/functions/_shared/reporter-fix-notice.ts'
+
+const NOW = new Date('2026-12-08T12:00:00Z')
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
+
+const attempt = (over: Partial<FixNoticeAttempt> = {}): FixNoticeAttempt => ({
+  id: 'a1',
+  project_id: 'p1',
+  report_id: 'r1',
+  shipped_at: ago(2 * HOUR),
+  live_at: null,
+  ...over,
+})
+const report = (over: Partial<FixNoticeReport> = {}): FixNoticeReport => ({
+  id: 'r1',
+  project_id: 'p1',
+  status: 'fixed',
+  reporter_token_hash: 'rk1_owner',
+  fixed_release_id: null,
+  ...over,
+})
+const toldMerged: PriorNoticeRow[] = [{ report_id: 'r1', notification_type: 'merged', reporter_token_hash: 'rk1_owner' }]
+
+describe('fixNoticeReason', () => {
+  it('live within 24 h of the deploy that proved it', () => {
+    expect(fixNoticeReason({ shipped_at: ago(3 * HOUR), live_at: ago(10 * 60_000) }, NOW)).toBe('live')
+    expect(fixNoticeReason({ shipped_at: ago(3 * HOUR), live_at: ago(23 * HOUR) }, NOW)).toBe('live')
+  })
+
+  it('a live sighting more than 24 h old is not announced on its own', () => {
+    expect(fixNoticeReason({ shipped_at: ago(3 * DAY), live_at: ago(25 * HOUR) }, NOW)).toBeNull()
+  })
+
+  it('a late live sighting still gets its one `fixed` at 7 days, worded "in the app"', () => {
+    expect(fixNoticeReason({ shipped_at: ago(7.5 * DAY), live_at: ago(5 * DAY) }, NOW)).toBe('live')
+  })
+
+  it('unproven only between 7 and 8 days after ship', () => {
+    expect(fixNoticeReason({ shipped_at: ago(6.9 * DAY), live_at: null }, NOW)).toBeNull()
+    expect(fixNoticeReason({ shipped_at: ago(7 * DAY), live_at: null }, NOW)).toBe('unproven')
+    expect(fixNoticeReason({ shipped_at: ago(7.9 * DAY), live_at: null }, NOW)).toBe('unproven')
+    // A sweep that was down that whole day sends nothing rather than a stale message.
+    expect(fixNoticeReason({ shipped_at: ago(8.1 * DAY), live_at: null }, NOW)).toBeNull()
+  })
+})
+
+describe('planFixNotices', () => {
+  const plan = (over: { attempts?: FixNoticeAttempt[]; reports?: FixNoticeReport[]; prior?: PriorNoticeRow[] } = {}) =>
+    planFixNotices({
+      attempts: over.attempts ?? [attempt({ live_at: ago(HOUR) })],
+      reports: over.reports ?? [report()],
+      prior: over.prior ?? toldMerged,
+      now: NOW,
+    })
+
+  it('first live sighting: one `fixed` for the reporter told `merged`', () => {
+    expect(plan()).toEqual([{ projectId: 'p1', reportId: 'r1', reporterTokenHash: 'rk1_owner', reason: 'live' }])
+  })
+
+  it('no `merged` notice, no `fixed`: late-silenced merges, left-open findings, pre-change reports', () => {
+    expect(plan({ prior: [] })).toEqual([])
+  })
+
+  it("the owner's `fixed` already written (any key, any status) is not sent again", () => {
+    expect(plan({ prior: [...toldMerged, { report_id: 'r1', notification_type: 'fixed', reporter_token_hash: 'rk1_owner', status: 'sent' }] })).toEqual([])
+  })
+
+  it('a `fixed` that did not reach the owner (pending, failed, skipped) is retried', () => {
+    for (const status of ['pending', 'failed', 'skipped']) {
+      expect(plan({ prior: [...toldMerged, { report_id: 'r1', notification_type: 'fixed', reporter_token_hash: 'rk1_owner', status }] })).toHaveLength(1)
+    }
+    for (const status of ['sent', 'held', 'discarded', 'deferred']) {
+      expect(plan({ prior: [...toldMerged, { report_id: 'r1', notification_type: 'fixed', reporter_token_hash: 'rk1_owner', status }] })).toEqual([])
+    }
+  })
+
+  it('a `merged` seen only in the ledger (in-app off) opens the gate', () => {
+    expect(plan({ prior: [{ report_id: 'r1', notification_type: 'merged', reporter_token_hash: 'rk1_owner', status: 'skipped' }] })).toHaveLength(1)
+  })
+
+  it("a follower's `fixed` copy does not stop the owner's retry", () => {
+    expect(plan({ prior: [...toldMerged, { report_id: 'r1', notification_type: 'fixed', reporter_token_hash: 'rk1_follower' }] })).toHaveLength(1)
+  })
+
+  it('only while the report is still fixed, has a reporter and no release told them', () => {
+    for (const status of ['verified', 'reopened', 'dismissed', 'fixing']) expect(plan({ reports: [report({ status })] })).toEqual([])
+    expect(plan({ reports: [report({ status: 'resolved' })] })).toHaveLength(1)
+    expect(plan({ reports: [report({ reporter_token_hash: null })] })).toEqual([])
+    expect(plan({ reports: [report({ fixed_release_id: 'rel-1' })] })).toEqual([])
+  })
+
+  it('never crosses projects', () => {
+    expect(plan({ reports: [report({ project_id: 'p2' })] })).toEqual([])
+  })
+
+  it('one notice per report; live wins over unproven', () => {
+    const out = plan({
+      attempts: [attempt({ id: 'old', shipped_at: ago(7.5 * DAY) }), attempt({ id: 'new', live_at: ago(HOUR) })],
+    })
+    expect(out).toEqual([expect.objectContaining({ reportId: 'r1', reason: 'live' })])
+  })
+
+  it('a combined fix: the lead and each child report are told', () => {
+    const out = plan({
+      attempts: [attempt({ live_at: ago(HOUR) }), attempt({ id: 'child', report_id: 'r2', live_at: ago(HOUR) })],
+      reports: [report(), report({ id: 'r2', reporter_token_hash: 'rk1_child' })],
+      prior: [...toldMerged, { report_id: 'r2', notification_type: 'merged', reporter_token_hash: 'rk1_child' }],
+    })
+    expect(out.map((n) => n.reportId)).toEqual(['r1', 'r2'])
+  })
+})
+
+describe('sweepReporterFixNotices', () => {
+  const deps = (over: Partial<FixNoticeDeps> = {}): FixNoticeDeps => ({
+    now: NOW,
+    readLiveAttempts: vi.fn(async () => [attempt({ live_at: ago(HOUR) })]),
+    readShippedAttempts: vi.fn(async () => []),
+    readReports: vi.fn(async () => [report()]),
+    readPriorNotices: vi.fn(async () => toldMerged),
+    send: vi.fn(async () => {}),
+    ...over,
+  })
+
+  it('reads the right windows and sends the live notice', async () => {
+    const d = deps()
+    const out = await sweepReporterFixNotices(d)
+    expect(out).toMatchObject({ candidates: 1, sent: 1, live: 1, unproven: 0, failed: 0 })
+    expect(d.readLiveAttempts).toHaveBeenCalledWith(ago(DAY))
+    expect(d.readShippedAttempts).toHaveBeenCalledWith(ago(8 * DAY), ago(7 * DAY))
+    expect(d.send).toHaveBeenCalledWith({ projectId: 'p1', reportId: 'r1', reporterTokenHash: 'rk1_owner', reason: 'live' })
+  })
+
+  it('an app with no deploy signal: the 7-day notice, once the `fixed` row exists it stops', async () => {
+    const prior: PriorNoticeRow[] = [...toldMerged]
+    const send = vi.fn(async () => {
+      prior.push({ report_id: 'r1', notification_type: 'fixed', reporter_token_hash: 'rk1_owner', status: 'sent' })
+    })
+    const d = deps({
+      readLiveAttempts: vi.fn(async () => []),
+      readShippedAttempts: vi.fn(async () => [attempt({ shipped_at: ago(7.2 * DAY) })]),
+      readPriorNotices: vi.fn(async () => [...prior]),
+      send,
+    })
+    expect(await sweepReporterFixNotices(d)).toMatchObject({ sent: 1, unproven: 1 })
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ reason: 'unproven' }))
+    expect(await sweepReporterFixNotices(d)).toMatchObject({ sent: 0 })
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed send is counted and retried next tick, never thrown', async () => {
+    const d = deps({ send: vi.fn(async () => { throw new Error('in-app write failed') }) })
+    expect(await sweepReporterFixNotices(d)).toMatchObject({ sent: 0, failed: 1 })
+  })
+
+  it('nothing to read: no report or notice reads', async () => {
+    const d = deps({ readLiveAttempts: vi.fn(async () => []) })
+    expect(await sweepReporterFixNotices(d)).toMatchObject({ candidates: 0, sent: 0 })
+    expect(d.readReports).not.toHaveBeenCalled()
+  })
+})
+
+describe('fixRollout (the widget state)', () => {
+  it('live once the newest shipped attempt was seen live', () => {
+    expect(fixRollout([{ shipped_at: ago(2 * DAY), live_at: null }, { shipped_at: ago(DAY), live_at: ago(HOUR) }], NOW)).toBe('live')
+  })
+
+  it('fixed again by a new merge: checking, whatever the old fix did', () => {
+    expect(fixRollout([{ shipped_at: ago(20 * DAY), live_at: ago(19 * DAY) }, { shipped_at: ago(HOUR), live_at: null }], NOW)).toBe('checking')
+  })
+
+  it('checking while shipped less than 7 days ago and not seen live', () => {
+    expect(fixRollout([{ shipped_at: ago(2 * DAY), live_at: null }], NOW)).toBe('checking')
+  })
+
+  it('unproven after 7 days, matching the 7-day notice', () => {
+    expect(fixRollout([{ shipped_at: ago(7 * DAY), live_at: null }], NOW)).toBe('unproven')
+  })
+
+  it('null without a shipped attempt (fixed by hand or by a release)', () => {
+    expect(fixRollout([], NOW)).toBeNull()
+    expect(fixRollout([{ shipped_at: null, live_at: null }], NOW)).toBeNull()
+  })
+})

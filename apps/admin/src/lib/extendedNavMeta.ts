@@ -41,6 +41,8 @@ import type {
 } from './remainingNavSliceTypes'
 import type { HealthTone } from './useNavCounts'
 import type { WorkspaceNavBadge } from './workspaceNavMeta'
+import { ciFailingCount } from './ciFailingCount'
+import { failingCiTitle } from './countDefinitions'
 
 interface AuditNavSlice {
   warnCount24h: number
@@ -719,13 +721,9 @@ function fixesStatsNavBadge(stats: NavStatSlices['fixes']): WorkspaceNavBadge | 
 
 export function repoStatsNavBadge(stats: NavStatSlices['repo']): WorkspaceNavBadge | null {
   if (!stats) return null
-  if (stats.ciFailed > 0) {
-    return attentionBadge(
-      stats.ciFailed,
-      'danger',
-      `${stats.ciFailed} repo CI failure${stats.ciFailed === 1 ? '' : 's'}`,
-    )
-  }
+  // The Repo page's number and words (lib/ciFailingCount.ts, ADR 0131 N4).
+  const failing = ciFailingCount(stats)
+  if (failing > 0) return attentionBadge(failing, 'danger', failingCiTitle(failing))
   if (stats.prOpen > 0) {
     return attentionBadge(
       stats.prOpen,

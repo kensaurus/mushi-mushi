@@ -35,6 +35,9 @@ export interface JudgeStats {
   recentDisagreements?: number | null
   /** Recent disagreements a person has not reviewed yet (Accept / Keep); absent on an older server. */
   recentToReview?: number | null
+  /** Recent grades that graded how the experience broke (ADR 0131) and how many agreed; absent on an older server. */
+  recentBreakdownGraded?: number | null
+  recentBreakdownAgreed?: number | null
   /** Grades per week and how many agreed with the diagnosis, oldest first (12 weeks). */
   agreementWeeks?: Array<{ weekStart: string; graded: number; agreed: number }>
   agreementCapped?: boolean

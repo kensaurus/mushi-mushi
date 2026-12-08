@@ -1,6 +1,8 @@
 /**
  * "Waiting on the owner" on a report (lost-bugs gap 12): set with an optional reason after a
  * confirm, cleared with one press; each sends the report PATCH's `waiting_on_owner`.
+ * Its words are an action and a flag about Mushi's retries, never a status (ADR 0075 §4,
+ * ADR 0131 live walk 2026-12-08 finding 2).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -39,6 +41,7 @@ describe('WaitingOnOwnerControl', () => {
   it('sets the hold with a reason, after a confirm', async () => {
     const onChanged = vi.fn()
     act(() => root.render(createElement(WaitingOnOwnerControl, { reportId: 'r1', customMetadata: {}, onChanged })))
+    expect(q('waiting-on-owner-set')!.textContent).toBe('Stop automatic retries')
     act(() => q('waiting-on-owner-set')!.click())
     expect(apiFetch).not.toHaveBeenCalled()
     const box = q('waiting-on-owner-reason') as HTMLTextAreaElement
@@ -46,7 +49,7 @@ describe('WaitingOnOwnerControl', () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'Only the owner can do the account step')
       box.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Wait for the owner')!
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Stop automatic retries' && b !== q('waiting-on-owner-set'))!
     await act(async () => confirm.click())
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH' }))
     expect(sent()).toEqual({ waiting_on_owner: { reason: 'Only the owner can do the account step' } })
@@ -57,8 +60,21 @@ describe('WaitingOnOwnerControl', () => {
     const onChanged = vi.fn()
     act(() => root.render(createElement(WaitingOnOwnerControl, { reportId: 'r1', customMetadata: { waiting_on_owner: { since: 's', reason: 'store setting' } }, onChanged })))
     expect(q('waiting-on-owner')?.textContent).toContain('store setting')
+    expect(q('waiting-on-owner')?.textContent).toContain('Automatic retries are off')
+    expect(q('waiting-on-owner')?.textContent).not.toContain('Waiting on the owner')
+    expect(q('waiting-on-owner-clear')!.textContent).toBe('Turn automatic retries back on')
     await act(async () => q('waiting-on-owner-clear')!.click())
     expect(sent()).toEqual({ waiting_on_owner: null })
     expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('splits into the flag (only when set) and the action (only when not set)', () => {
+    const held = { waiting_on_owner: { since: 's', reason: null } }
+    act(() => root.render(createElement(WaitingOnOwnerControl, { reportId: 'r1', customMetadata: {}, onChanged: vi.fn(), show: 'flag' })))
+    expect(container.textContent).toBe('')
+    act(() => root.render(createElement(WaitingOnOwnerControl, { reportId: 'r1', customMetadata: held, onChanged: vi.fn(), show: 'action' })))
+    expect(container.textContent).toBe('')
+    act(() => root.render(createElement(WaitingOnOwnerControl, { reportId: 'r1', customMetadata: held, onChanged: vi.fn(), show: 'flag' })))
+    expect(q('waiting-on-owner')).not.toBeNull()
   })
 })

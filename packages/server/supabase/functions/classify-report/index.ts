@@ -16,7 +16,21 @@ import { log as rootLog } from '../_shared/logger.ts';
 import { getAvailableTags, formatTagsForPrompt, applyTags } from '../_shared/ontology.ts';
 import { getRelevantCodeWithReason, formatCodeContext, rerankCodeContext } from '../_shared/rag.ts';
 import { getPromptForStage } from '../_shared/prompt-ab.ts';
-import { buildStage2UserPrompt, stage2SentryContext, STAGE2_DEFAULT_PROMPT as SYSTEM_PROMPT } from '../_shared/stage2-prompt.ts';
+import {
+  buildStage2UserPrompt,
+  stage2ExperienceUserSection,
+  stage2SentryContext,
+  STAGE2_DEFAULT_PROMPT as SYSTEM_PROMPT,
+  withExperienceBreakdown,
+} from '../_shared/stage2-prompt.ts';
+import {
+  copyExperienceFromHead,
+  experienceColumns,
+  experienceFlagOn,
+  personSetBreakdown,
+  stage2ExperienceInput,
+  writeExperience,
+} from '../_shared/experience-writeback.ts';
 import { logLlmInvocation } from '../_shared/telemetry.ts';
 import { withLlmUsage } from '../_shared/llm-usage.ts';
 import { enqueueShadowRun } from '../_shared/local-infer.ts';
@@ -74,6 +88,8 @@ import { lookupKnownIssues } from '../_shared/known-issues.ts';
 import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts';
 import {
   stage2Schema,
+  stage2SchemaWithExperience,
+  type Stage2WithExperience,
   STAGE2_AREA_MAX,
   STAGE2_LENGTH_BUDGET_LINE,
   STAGE2_SUMMARY_MAX,
@@ -234,6 +250,11 @@ Deno.serve(
               reportId, err: cloneErr.message,
             });
           } else {
+            // ADR 0131: the repeat gets the head's experience breakdown too
+            // (release flag ebt_v1). Best effort: never blocks the clone.
+            if (await experienceFlagOn(db, projectId)) {
+              await copyExperienceFromHead(db, groupHead.id, report, (m, meta) => log.warn(m, meta));
+            }
             // This is the only place that knows "a repeat of an existing
             // group just arrived", so escalation posts belong here. The
             // first sighting was already announced further down; this
@@ -368,7 +389,15 @@ Deno.serve(
       const promptSelection = await getPromptForStage(db, projectId, 'stage2');
       // The writing rules are appended in code, so a managed or auto-tuned
       // prompt row cannot drop them (_shared/plain-writing.ts).
-      const activeSystemPrompt = withPlainWriting(promptSelection.promptTemplate ?? SYSTEM_PROMPT);
+      // ADR 0131, release flag ebt_v1: the experience breakdown block goes
+      // after the writing rules, so an A/B or managed prompt row keeps it too,
+      // and the schema gains the optional `experience` object. With the flag
+      // off the prompt and schema are exactly today's.
+      const ebtOn = await experienceFlagOn(db, projectId);
+      const basePrompt = withPlainWriting(promptSelection.promptTemplate ?? SYSTEM_PROMPT);
+      const activeSystemPrompt = ebtOn ? withExperienceBreakdown(basePrompt) : basePrompt;
+      // The output of either schema fits Stage2WithExperience (experience is optional).
+      const activeSchema = (ebtOn ? stage2SchemaWithExperience : stage2Schema) as unknown as z.ZodType<Stage2WithExperience>;
 
       const scrubbedReport = reportForModel(report);
       const extraction =
@@ -440,12 +469,14 @@ Deno.serve(
       // section quotes nothing from the report), so the air gap holds.
       const nativePlaybook = await nativePlaybookForReport(db, { ...scrubbedReport, project_id: projectId }, { quoteEvidence: false });
 
-      const prompt = buildStage2UserPrompt({ extraction, scrubbedReport, env, evidence, sentryContext, nativePlaybook, codeContext, ragResult, ontologyContext, inventoryContext, mcpContextSection });
+      const prompt = buildStage2UserPrompt({ extraction, scrubbedReport, env, evidence, sentryContext, nativePlaybook, codeContext, ragResult, ontologyContext, inventoryContext, mcpContextSection })
+        // The reporter's "What happened?" choice: a fixed vocabulary, so the air gap holds.
+        + (ebtOn ? stage2ExperienceUserSection((report as { reporter_feeling?: unknown }).reporter_feeling) : '');
 
       const startTime = Date.now();
       const modelId = resolveClaudeModel(settings?.stage2_model, STAGE2_MODEL);
       const FALLBACK_MODEL = STAGE2_FALLBACK;
-      let classification: z.infer<typeof stage2Schema>;
+      let classification: Stage2WithExperience;
       const llmSpan = trace.span('stage2.analyze');
       let usedModel = modelId;
       let fallbackUsed = false;
@@ -466,7 +497,7 @@ Deno.serve(
       // stops here: the report says why, and an expected owner state sends no
       // Sentry event and burns no retry.
       let keySource: 'byok' | 'env' = 'env';
-      let routed: Awaited<ReturnType<typeof withAnthropicOrOpenAi<z.infer<typeof stage2Schema>>>>;
+      let routed: Awaited<ReturnType<typeof withAnthropicOrOpenAi<Stage2WithExperience>>>;
       try {
         routed = await withAnthropicOrOpenAi(
           db,
@@ -482,7 +513,7 @@ Deno.serve(
             const stream = claudeStreamObject({
               apiKey: key.key,
               model: claudeModel,
-              schema: stage2Schema,
+              schema: activeSchema,
               effort: STAGE2_EFFORT,
               // Stage 2 streams to the console; give medium-effort thinking plus
               // the object room to finish before the edge wall clock.
@@ -531,7 +562,7 @@ Deno.serve(
             // The SDK types the object from the schema's input side, where
             // contentClaim's .catch() reads as unknown; the value it returns has
             // already passed stage2Schema, so it is the parsed output.
-            return object as z.infer<typeof stage2Schema>;
+            return object as Stage2WithExperience;
           },
           async (key) => {
             keySource = key.source;
@@ -546,14 +577,14 @@ Deno.serve(
             // tool-mode JSON is still schema-validated by the AI SDK on return.
             const { object, usage } = await generateObject({
               model: openai(key.model ?? FALLBACK_MODEL, { structuredOutputs: false }),
-              schema: stage2Schema,
+              schema: activeSchema,
               system: activeSystemPrompt,
               prompt,
             });
             tokenUsage = usage ?? {};
             cacheCreationInputTokens = null;
             cacheReadInputTokens = null;
-            return object as z.infer<typeof stage2Schema>;
+            return object as Stage2WithExperience;
           },
           { feature: 'classify-report', tier: 'standard' },
         );
@@ -586,7 +617,9 @@ Deno.serve(
         });
         throw llmErr;
       }
-      classification = routed.result;
+      // The breakdown goes to its own columns below, not into stage2_analysis.
+      const { experience: rawExperience, ...classificationOnly } = routed.result;
+      classification = classificationOnly;
       usedModel = routed.model ?? (routed.usedProvider === 'openai' ? FALLBACK_MODEL : modelId);
       fallbackUsed = routed.fallbackUsed;
       fallbackReason = routed.fallbackUsed ? `primary_unavailable (answered on ${routed.vendor ?? routed.usedProvider})` : null;
@@ -661,7 +694,7 @@ Deno.serve(
         promptVersion: promptSelection.promptVersion,
         systemPrompt: activeSystemPrompt,
         userPrompt: prompt,
-        outputSchema: zodSchema(stage2Schema).jsonSchema as Record<string, unknown>,
+        outputSchema: zodSchema(activeSchema).jsonSchema as Record<string, unknown>,
       });
       const edgeRt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
       if (edgeRt && typeof edgeRt.waitUntil === 'function') edgeRt.waitUntil(shadow);
@@ -709,6 +742,16 @@ Deno.serve(
         // Throw loudly: a silent UPDATE here means the customer paid for the
         // Sonnet call but sees status='new'. See dogfood-glotit-2026-04-17.md.
         throw new Error(`Stage 2 writeback failed: ${updateError.message}`);
+      }
+
+      // ADR 0131 (release flag ebt_v1): the experience breakdown, in its own
+      // best-effort write so a pending migration never costs the diagnosis.
+      // A breakdown a person set is kept.
+      if (ebtOn && !personSetBreakdown((report as { experience?: unknown }).experience)) {
+        // intent from Stage 1's action and expected; the model is not asked for it.
+        const ebCols = experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2');
+        if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta));
+        else log.info('Stage 2 returned no experience breakdown', { reportId });
       }
 
       // METERED DIAGNOSIS (Phase 2 — charged unit): record one 'diagnoses'

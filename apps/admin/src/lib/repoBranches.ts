@@ -32,19 +32,32 @@ export interface RepoBranchLike {
   pr_state?: string | null
   merged_at?: string | null
   check_run_conclusion?: string | null
+  /** The head's CI verdict: `{ infra: true }` when the test machine stopped. */
+  ci_infra?: unknown
 }
 
 const FAILING = new Set(['failure', 'timed_out', 'startup_failure', 'action_required'])
 
-/** The server's bucket, or the same rule for a row from an older server. */
+function isInfraStop(value: unknown): boolean {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && (value as { infra?: unknown }).infra === true
+}
+
+/**
+ * The server's bucket, or the same rule (`_shared/repo-branch-counts.ts`
+ * classifyRepoBranch) for a row without one, such as a fix attempt from
+ * GET /v1/admin/fixes. A draft and a stopped test machine are not "CI
+ * failing" (ADR 0131 N4: the Fixes guide counted them, the server did not).
+ */
 function branchBucket(b: RepoBranchLike): RepoServerBucket {
   if (b.bucket) return b.bucket
   const status = (b.status ?? '').toLowerCase()
-  if (b.merged_at || (b.pr_state ?? '').toLowerCase() === 'merged') return 'merged'
+  const state = (b.pr_state ?? '').toLowerCase()
+  if (b.merged_at || state === 'merged') return 'merged'
   if (!b.pr_url) return status === 'failed' ? 'failed' : 'other'
-  if ((b.pr_state ?? '').toLowerCase() === 'closed') return 'closed'
+  if (state === 'closed') return 'closed'
+  if (state === 'draft') return 'open'
   const c = (b.check_run_conclusion ?? '').toLowerCase()
-  if (FAILING.has(c)) return 'ci_failed'
+  if (FAILING.has(c)) return isInfraStop(b.ci_infra) ? 'open' : 'ci_failed'
   if (c === 'success') return 'ci_passing'
   return 'open'
 }

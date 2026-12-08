@@ -22,6 +22,7 @@ export type ReporterTimelineKind =
   | 'comment'
   | 'reporter_comment'
   | 'fix_started'
+  | 'merged'
   | 'fixed'
   | 'released'
   | 'verified'
@@ -37,7 +38,9 @@ export const REPORTER_COPY_EN = {
     info_requested: 'The developer asked: {text}',
     reporter_comment: 'You',
     fix_started: 'A fix is in progress',
-    fixed: 'Fixed — coming in the next update',
+    // ADR 0131 N4: `merged` is the merge; `fixed` comes once it is in the app (or 7 days on).
+    merged: "Fix merged — we'll tell you once it's in the app",
+    fixed: 'Fixed — does it work for you now?',
     released: 'Shipped in v{version} — update to get it',
     verified: "You confirmed it's fixed",
     reopened: 'Reopened',
@@ -84,6 +87,8 @@ export function timelineKindForNotification(type: string): ReporterTimelineKind 
     case 'confirmed':
     case 'fix_started':
       return 'fix_started'
+    case 'merged':
+      return 'merged'
     case 'fixed':
       return 'fixed'
     case 'released':

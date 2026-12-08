@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-07 · **1079** routes.
+> Generated: 2026-12-08 · **1081** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 563 |
+| `jwtAuth` | 565 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -208,6 +208,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PATCH | `/v1/admin/fixes/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | POST | `/v1/admin/fixes/:id/attention` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-attention.ts` |
 | POST | `/v1/admin/fixes/:id/ci/rerun` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
+| GET | `/v1/admin/fixes/:id/diff` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-attention.ts` |
 | GET | `/v1/admin/fixes/:id/expectation` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-attention.ts` |
 | POST | `/v1/admin/fixes/:id/local-followup` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/fixes/:id/local-followup/done` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
@@ -502,6 +503,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/design/tokens` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
+| GET | `/v1/admin/projects/:id/experience/heat` | `jwtAuth` | `packages/server/supabase/functions/api/routes/experience-heat.ts` |
 | GET | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
 | PUT | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
 | GET | `/v1/admin/projects/:id/fixes/:fixId/ask-options` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-ask.ts` |

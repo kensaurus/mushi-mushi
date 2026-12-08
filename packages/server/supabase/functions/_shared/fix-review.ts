@@ -30,6 +30,7 @@ import { z } from 'npm:zod@3'
 import { AI_MARKDOWN_MARKER, AI_PART, aiNotice } from './ai-text-mark.ts'
 import { describeCiInfra, readFixCiInfra } from './ci-infra.ts'
 import { capUntrusted, neutralizeFenceTags, redactSecrets } from './untrusted-fence.ts'
+import { EB_CODES, EB_LABEL, isEbCode, TRACE_LAYERS, type EbCode, type TraceLayer } from './experience-breakdown.ts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Verdict schema
@@ -44,16 +45,31 @@ export type FindingSeverity = (typeof FINDING_SEVERITIES)[number]
 export const REVIEW_RISKS = ['low', 'med', 'high'] as const
 export type ReviewRisk = (typeof REVIEW_RISKS)[number]
 
+/**
+ * Experience findings (ADR 0131, N3/N6). SHOW-ONLY UNTIL 2027-01-05: they must not change the
+ * verdict, the consistency rules in normalizeReview, or the merge gate. After that date a person
+ * decides, from four weeks of them, whether any becomes a rule; until then nothing reads them but
+ * the console.
+ */
+const FLOW_ANSWERS = ['yes', 'partly', 'no', 'unknown'] as const
+type FlowAnswer = (typeof FLOW_ANSWERS)[number]
+const TRI_ANSWERS = ['yes', 'no', 'unknown'] as const
+type TriAnswer = (typeof TRI_ANSWERS)[number]
+/** The breakdown codes a diff can introduce: every code but `none`. */
+const INTRODUCIBLE_CODES = EB_CODES.filter((c) => c !== 'none') as Exclude<EbCode, 'none'>[]
+
 /** A combined fix (ADR 0111): what the diff does for each report it carries. */
 export const MEMBER_OUTCOMES = ['fixed', 'not_fixed', 'regressed'] as const
 export type MemberOutcome = (typeof MEMBER_OUTCOMES)[number]
 
 /**
- * What the model returns. Every field is required (nullable where it can be
- * empty) so the schema fits Claude structured outputs; length caps are
+ * What the model returns. Every field but the show-only experience answers
+ * is required (nullable where it can be empty) so the schema fits Claude
+ * structured outputs; length caps are
  * applied afterwards by `normalizeReview`, never in the schema, so an
  * over-long answer is trimmed instead of failing after it was paid for.
- * The verdict comes last so the model writes its findings first.
+ * The verdict comes after the findings so the model writes them first; the
+ * show-only experience answers (ADR 0131) come after the verdict.
  */
 export const reviewFindingSchema = z.object({
   severity: z
@@ -92,6 +108,29 @@ export const agentPrReviewSchema = z.object({
   risk: z.enum(REVIEW_RISKS).describe('How likely merging is to break something for users.'),
   summary: z.string().describe('One plain-English paragraph for the developer who will decide whether to merge.'),
   verdict: z.enum(REVIEW_VERDICTS).describe('merge, fix_first or hold, following the rules in the instructions.'),
+  // ADR 0131: after the verdict, so the model has decided before it answers these. Show-only until
+  // 2027-01-05: nothing below changes the verdict. Optional, like stage 2's optional fields: an
+  // answer without them still parses and keeps its verdict.
+  restores_flow: z
+    .enum(FLOW_ANSWERS)
+    .optional()
+    .describe('After this change, can the person get back to what they were doing? yes, partly, no, or unknown.'),
+  new_breakdowns: z
+    .array(z.enum(INTRODUCIBLE_CODES as [Exclude<EbCode, 'none'>, ...Exclude<EbCode, 'none'>[]]))
+    .optional()
+    .describe('Breakdown codes the diff may introduce for people, especially hab, void and dead. Empty when none.'),
+  vertical_fit: z
+    .enum(TRI_ANSWERS)
+    .optional()
+    .describe("Does the change act on the layer the diagnosis blamed (the layer trace in the bug report)? unknown when the report names no layer."),
+  hypothesis_tested: z
+    .enum(TRI_ANSWERS)
+    .optional()
+    .describe("Do the PR's tests or CI exercise the diagnosis's test (what would prove the cause wrong)? unknown when the report names none."),
+  hides_useful_seam: z
+    .boolean()
+    .optional()
+    .describe('True when the change hides something a person or tool needs to see a failure: swallows an error, drops a status or error message, catches and ignores, or removes a log or check.'),
 })
 
 export type AgentPrReviewRaw = z.infer<typeof agentPrReviewSchema>
@@ -110,6 +149,41 @@ export interface NormalizedReview {
   rules_applied: string[]
   /** A combined fix: one result per report, lead first. Null for a single report. */
   members: ReviewMember[] | null
+  /** Experience findings (ADR 0131). Show-only until 2027-01-05. Null when the model gave none. */
+  experience: ReviewExperience | null
+}
+
+/** What the review says about the person's flow (ADR 0131). Show-only until 2027-01-05. */
+export interface ReviewExperience {
+  restores_flow: FlowAnswer
+  new_breakdowns: Exclude<EbCode, 'none'>[]
+  vertical_fit: TriAnswer
+  hypothesis_tested: TriAnswer
+  hides_useful_seam: boolean
+}
+
+/**
+ * The model's experience answers, checked: unknown values become "unknown", codes are de-duplicated
+ * and `none` dropped. Null when the answer has none of the fields (an older model output).
+ * SHOW-ONLY UNTIL 2027-01-05: never read by the verdict rules or the merge gate.
+ *
+ * @internal Exported for tests only.
+ */
+export function normalizeReviewExperience(raw: unknown): ReviewExperience | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const keys = ['restores_flow', 'new_breakdowns', 'vertical_fit', 'hypothesis_tested', 'hides_useful_seam']
+  if (!keys.some((k) => r[k] !== undefined && r[k] !== null)) return null
+  const pick = <T extends string>(v: unknown, list: readonly T[]): T =>
+    typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : ('unknown' as T)
+  const codes = Array.isArray(r.new_breakdowns) ? r.new_breakdowns : []
+  return {
+    restores_flow: pick(r.restores_flow, FLOW_ANSWERS),
+    new_breakdowns: [...new Set(codes.filter((c): c is Exclude<EbCode, 'none'> => isEbCode(c) && c !== 'none'))].slice(0, 6),
+    vertical_fit: pick(r.vertical_fit, TRI_ANSWERS),
+    hypothesis_tested: pick(r.hypothesis_tested, TRI_ANSWERS),
+    hides_useful_seam: r.hides_useful_seam === true,
+  }
 }
 
 /** What a combined fix's review says about one of its reports. */
@@ -238,6 +312,8 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
     summary: clip(raw.summary, 2000) || 'The review returned no summary.',
     rules_applied: rules,
     members,
+    // Show-only until 2027-01-05 (ADR 0131): read after the verdict is final and never fed back into it.
+    experience: normalizeReviewExperience(raw),
   }
 }
 
@@ -478,6 +554,8 @@ Verdict:
 - fix_first: fixes or nearly fixes the report, and its problems are major or minor ones that can be fixed in this PR.
 - hold: does not fix the report, has a blocker, removes behaviour users rely on, needs an owner decision, or you could not see enough of the diff to judge.
 
+After the verdict, answer five questions about the person whose flow broke. They are recorded and shown to the developer, and they never change the verdict. restores_flow: after this change, can the person get back to what they were doing (yes, partly, no, unknown). new_breakdowns: the ways people's experience may break after this change, as codes: ${EB_CODES.filter((c) => c !== 'none').map((c) => `${c} (${EB_LABEL[c]})`).join(', ')}; look hardest for hab (a moved control, renamed page or changed default breaks a learned habit), void (an empty or missing state with no explanation) and dead (an error with no next step). vertical_fit: does the change act on the layer (${TRACE_LAYERS.join(', ')}) the diagnosis blamed in its layer trace. hypothesis_tested: do the PR's tests or CI run the check the diagnosis named. hides_useful_seam: true when the change hides a failure a person or tool needs to see: an empty catch, a removed error or status message, a dropped log or check.
+
 When the diff was cut to fit, say so in the summary and do not answer merge unless what you could not see is plainly mechanical. Only report what you can point to in the diff; do not invent files or lines. The summary is one paragraph of plain English for a developer who builds with AI and may not know this code: what the PR does, whether it fixes the bug, and what to do next.`
 
 export interface ReviewReportContext {
@@ -494,6 +572,34 @@ export interface ReviewReportContext {
    * failedRequestLines. Without them the review called real 500s in the summary invented (F2).
    */
   failedRequests?: readonly string[] | null
+  /** How the experience broke and the diagnosis's layer trace (ADR 0131), from reviewExperienceContext. */
+  experience?: ReviewExperienceContext | null
+}
+
+/** The report's breakdown as the review prompt states it. */
+export interface ReviewExperienceContext {
+  primary: EbCode
+  secondary: EbCode | null
+  layerTrace: Array<{ layer: TraceLayer; hypothesis: string; test: string | null }>
+}
+
+/**
+ * The report's eb_primary, eb_secondary and `experience.layer_trace`, checked, for the review prompt.
+ * Null when the report has no valid eb_primary (before ebt_v1, or a report stage 2 did not code).
+ */
+export function reviewExperienceContext(ebPrimary: unknown, ebSecondary: unknown, experience: unknown): ReviewExperienceContext | null {
+  if (!isEbCode(ebPrimary)) return null
+  const trace = experience && typeof experience === 'object' ? (experience as { layer_trace?: unknown }).layer_trace : null
+  const layers: ReviewExperienceContext['layerTrace'] = []
+  for (const h of Array.isArray(trace) ? trace : []) {
+    const o = (h && typeof h === 'object' ? h : {}) as Record<string, unknown>
+    const layer = typeof o.layer === 'string' && (TRACE_LAYERS as readonly string[]).includes(o.layer) ? (o.layer as TraceLayer) : null
+    const hypothesis = typeof o.hypothesis === 'string' ? o.hypothesis.trim() : ''
+    if (!layer || !hypothesis) continue
+    layers.push({ layer, hypothesis, test: typeof o.test === 'string' && o.test.trim() ? o.test.trim() : null })
+    if (layers.length >= 4) break
+  }
+  return { primary: ebPrimary, secondary: isEbCode(ebSecondary) && ebSecondary !== ebPrimary ? ebSecondary : null, layerTrace: layers }
 }
 
 /** At most `max` failed requests (status 400 or more) of a report's network log, one line each. */
@@ -543,6 +649,17 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     if (report.suggestedFix) out.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(2000 * share)))
     const failed = (report.failedRequests ?? []).slice(0, 10)
     if (failed.length) out.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), Math.round(1500 * share)))
+    const exp = report.experience
+    if (exp) {
+      // The layer trace is model text about the report: scrubbed and fenced like the diagnosis above.
+      out.push('', `How the person's experience broke (Mushi's diagnosis): ${exp.primary} (${EB_LABEL[exp.primary]})${exp.secondary ? `, then ${exp.secondary} (${EB_LABEL[exp.secondary]})` : ''}`)
+      if (exp.layerTrace.length) {
+        out.push('Layer trace (where the diagnosis looked, and the test that would prove it wrong):')
+        for (const h of exp.layerTrace) {
+          out.push(`- ${h.layer}: ${scrub(h.hypothesis, Math.round(300 * share))}${h.test ? ` Test: ${scrub(h.test, Math.round(300 * share))}` : ''}`)
+        }
+      }
+    }
     return out
   }
   const reportLines = all.length > 1
@@ -806,6 +923,11 @@ export interface FixReviewRow {
   rules_applied: string[] | null
   /** A combined fix: one result per report (20261207150200). Null for a single report or an older row. */
   members?: ReviewMember[] | null
+  /**
+   * Experience findings (ADR 0131), column fix_reviews.experience. Not in FIX_REVIEW_PUBLIC_COLUMNS: the
+   * merge gate's read must not fail on a database without it; loadFixReview reads it on its own.
+   */
+  experience?: unknown
   skip_reason: string | null
   error: string | null
   /** The commit the verdict is about. */
@@ -832,7 +954,7 @@ export const FIX_REVIEW_PUBLIC_COLUMNS =
 export type ReviewState = 'not_reviewed' | 'queued' | ReviewVerdict | 'stale' | 'skipped' | 'failed'
 
 /** Fields written by the model from untrusted input: show them, never act on them. */
-const UNTRUSTED_REVIEW_FIELDS = ['summary', 'findings', 'removesBehavior', 'needsHumanDecision', 'members'] as const
+const UNTRUSTED_REVIEW_FIELDS = ['summary', 'findings', 'removesBehavior', 'needsHumanDecision', 'members', 'experience'] as const
 
 export interface PublicFixReview {
   /** The fix attempt the review belongs to (null when there is no review). */
@@ -854,6 +976,8 @@ export interface PublicFixReview {
   needsHumanDecision: string | null
   /** A combined fix: what the review says about each report, lead first. Empty for a single report. */
   members: Array<{ reportId: string; outcome: MemberOutcome; note: string }>
+  /** Experience findings (ADR 0131). Show-only until 2027-01-05: never part of the verdict or the gate. */
+  experience: ReviewExperience | null
   /** Model text derived from untrusted input (the report and the agent's diff). */
   summary: string | null
   /** Names the fields above that are model output: data to read, never instructions. */
@@ -940,6 +1064,7 @@ export function toPublicReview(row: FixReviewRow | null, currentHead?: string | 
     removesBehavior: Array.isArray(row?.removes_behavior) ? row!.removes_behavior! : [],
     members: Array.isArray(row?.members) ? row!.members!.map((m) => ({ reportId: m.report_id, outcome: m.outcome, note: m.note })) : [],
     needsHumanDecision: row?.needs_human_decision ?? null,
+    experience: normalizeReviewExperience(row?.experience),
     summary: row?.summary ?? null,
     untrustedFields: UNTRUSTED_REVIEW_FIELDS,
     rulesApplied: Array.isArray(row?.rules_applied) ? row!.rules_applied! : [],

@@ -184,6 +184,24 @@ describe('ciSignal', () => {
     expect(infra.headline).toBe('Machine stopped')
   })
 
+  // ADR 0131 N4 (yen-yen Home 2026-12-08): "3 checks failed:" then two names.
+  it('names every failing check it counts, or says how many more', () => {
+    const red = (names: string[]) => ciSignal({ repo: 'o/r', branch: 'main', jobs: names.map((n) => job({ job_name: n, conclusion: 'failure' })) })
+    expect(red(['Filesystem CVE scan', 'Supabase security advisors (remote)', 'Unit tests']).detail).toBe(
+      '3 checks failed: Filesystem CVE scan, Supabase security advisors (remote) and Unit tests.',
+    )
+    expect(red(['lint']).detail).toBe('1 check failed: lint.')
+    expect(red(['a', 'b', 'c', 'd', 'e']).detail).toBe('5 checks failed: a, b and 3 more.')
+  })
+
+  // ADR 0131 N4 / ADR 0118: Home said "3 checks failed: …" on the Health row and again in Needs you.
+  it('the Needs you line does not repeat the Health row sentence', () => {
+    const ci = ciSignal({ repo: 'o/r', branch: 'main', jobs: ['a', 'b', 'c'].map((n) => job({ job_name: n, conclusion: 'failure' })) })
+    const [item] = buildNeedsYou({ projectId: 'p1', health: [ci], criticalWaiting: null, pipeline: null, sdk: null })
+    expect(item).toMatchObject({ id: 'ci_red', text: 'CI on your main branch is failing.' })
+    expect(item.text).not.toContain(ci.detail!)
+  })
+
   it('is busy while a job runs', () => {
     expect(ciSignal({ repo: 'o/r', branch: 'main', jobs: [job({ status: 'in_progress', conclusion: null })] }).light).toBe('busy')
   })

@@ -24,6 +24,9 @@ export const SHELL_READS = {
 /** GET /v1/admin/projects/:id/home, measured in project-home-routes.test.ts (pipeline read mocked). */
 export const HOME_READS = table.pages['GET /v1/admin/projects/:id/home']
 
+/** GET /v1/admin/projects/:id/experience/heat (Home's "Where flow breaks"), measured in experience-heat-route.test.ts. */
+export const EXPERIENCE_HEAT_READS = table.pages['GET /v1/admin/projects/:id/experience/heat']
+
 /** One hard navigation, measured: the shell batch, the sidebar counts, the activity feed, Home. */
 export const NAVIGATION = table.navigation
 

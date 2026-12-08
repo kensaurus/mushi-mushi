@@ -20,6 +20,10 @@
 
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
+import { hookCheckNames, isHookFailure } from './repo-hook-check.ts'
+
+// The hook regex and its check-name parser live in repo-hook-check.ts (one copy, ADR 0131 N3/N4).
+export { hookCheckNames }
 
 /** The agent's own no-PR verdicts (fix-report-truth.ts AGENT_VERDICT_CATEGORIES). */
 const VERDICTS: ReadonlySet<string> = new Set(['needs_human', 'already_fixed', 'not_actionable', 'wrong_repo'])
@@ -60,7 +64,6 @@ export type WaitingCause =
   /** Merged, or still running: not waiting at all (the caller skips it). */
   | 'none'
 
-const HOOK_RE = /hook steps failed:|husky - pre-(?:commit|push)|pre-(?:commit|push) hook|git (?:commit|push) failed/i
 const REAPED_RE = /^Reaped:/i
 const STOPPED_RE = /timed out|SIGTERM|SIGKILL|stopped by|index file open failed|Input\/output error|mushi work infra:|could not run/i
 
@@ -76,19 +79,9 @@ export function waitingCause(h: ReportHistory | null | undefined): WaitingCause 
   if (VERDICTS.has((a.failure_category ?? '').toLowerCase())) return 'verdict'
   const err = a.error ?? ''
   if (isAgentOutOfUsageError(err)) return 'agent_usage'
-  if (HOOK_RE.test(err)) return 'repo_check'
+  if (isHookFailure(err)) return 'repo_check'
   if (REAPED_RE.test(err) || STOPPED_RE.test(err)) return 'run_stopped'
   return 'run_failed'
-}
-
-/**
- * The checks a git hook failure names: "hook steps failed: readme-counts, lint. …"
- * → ['readme-counts', 'lint']. Empty when the message names none.
- */
-export function hookCheckNames(error: string | null | undefined): string[] {
-  const m = /hook steps failed:\s*([^.\n]+)/i.exec(error ?? '')
-  if (!m) return []
-  return [...new Set(m[1]!.split(',').map((s) => s.trim()).filter((s) => s.length > 0 && s.length <= 60))]
 }
 
 /** When the report last moved: its newest attempt's end (or start). */

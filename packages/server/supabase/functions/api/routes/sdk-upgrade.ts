@@ -604,6 +604,8 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
         authMethod: c.get('authMethod') as string | undefined,
         role: access.role,
         merge: { mergeMethod },
+        // ADR 0132: Mushi wrote this PR's description; it folds in no fix.
+        listsNoFixes: true,
       })
     } catch (err) {
       await db.from('sdk_upgrade_jobs')

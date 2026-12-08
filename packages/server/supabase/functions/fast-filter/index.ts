@@ -26,6 +26,7 @@ import { isLlmAccountState } from '../_shared/llm-account-state.ts'
 import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_shared/stage1-heuristic.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
+import { experienceFlagOn, signalExperienceColumns, writeExperience } from '../_shared/experience-writeback.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
@@ -467,6 +468,16 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // A promoted guess always gets the full diagnosis: a person asked for it.
     const signalDeferred = deferDiagnosisForSignal(report as Record<string, string | null>)
     const promoted = Boolean((report as { signal_promoted_at?: string | null }).signal_promoted_at)
+    // ADR 0131 (release flag ebt_v1): a Signal gets its experience breakdown
+    // from a fixed rule (rage or dead clicks: ack, slow web vital: wait, layout
+    // shift: body), no model. Only when the report has none yet; promotion
+    // keeps it and Stage 2 may refine it. Best effort, never blocks Stage 1.
+    if (signalDeferred && !(report as { eb_primary?: string | null }).eb_primary) {
+      const ebCols = signalExperienceColumns(report as { signal_kind?: string | null; title?: string | null; description?: string | null })
+      if (ebCols && (await experienceFlagOn(db, projectId))) {
+        await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta), { onlyIfEmpty: true })
+      }
+    }
     let forceStage2 = promoted
     if (!forceStage2 && !signalDeferred && classification.confidence > confidenceThreshold && !usedHeuristic) {
       const { data: oldest, error: oldestErr } = await db

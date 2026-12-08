@@ -3,6 +3,8 @@
  * FILE: packages/server/supabase/functions/_shared/classify-stage2-schema.ts
  * PURPOSE: The Stage 2 classification schema, extracted from
  *          `classify-report/index.ts` so its length handling is unit-testable.
+ *          Also the optional experience breakdown (ADR 0131) sent while release
+ *          flag ebt_v1 is on: `stage2SchemaWithExperience`.
  *
  * WHY THIS EXISTS (2026-09-20 — Sentry MUSHI-MUSHI-SERVER-20)
  *   `summary` was `z.string().max(200)`. A model returned ~290 characters and
@@ -120,6 +122,53 @@ export const stage2Schema = z.object({
 });
 
 export type Stage2Classification = z.infer<typeof stage2Schema>;
+
+/**
+ * The experience breakdown (ADR 0131, docs/experience/breakdowns.md), sent only
+ * when release flag ebt_v1 is on for the project. One nested optional object,
+ * so the OpenAI fallback stays in non-strict tool mode (ADR 0002). The object
+ * as a whole has `.catch(undefined)`: anything wrong inside it drops the
+ * breakdown, never the paid classification.
+ *
+ * Kept small on purpose, measured on Sonnet 5.5 on 2026-12-08:
+ *   - Claude structured outputs allow at most 24 optional parameters across
+ *     the whole schema, and refuse a large grammar with "Schema is too
+ *     complex" (a first version with every field optional got that 400). Only
+ *     three fields here are optional; experience-stage2.test.ts counts them.
+ *   - Schema fields cost far more input tokens than their characters suggest:
+ *     an enum for `primary` alone cost about 90 tokens, reversibility, harmed
+ *     and per-hypothesis confidence about 120 together. The flag-on prompt
+ *     should grow Stage 2's input by at most 15% (lead, 2026-12-08), so the
+ *     model is asked only for the codes, its confidence, the evidence and the
+ *     layer trace. The write-back takes `intent` from Stage 1's action and
+ *     expected result; journey_stage, relation, reversibility and harmed stay
+ *     empty. Codes and layers are plain strings: normalizeExperience
+ *     (experience-breakdown.ts) drops unknown values, clamps the confidence,
+ *     clips text and caps untested hypotheses.
+ */
+const experienceHypothesis = z.object({
+  layer: z.string(),
+  hypothesis: z.string(),
+  predicts: z.string(),
+  test: z.string(),
+});
+export const stage2ExperienceSchema = z
+  .object({
+    primary: z.string(),
+    secondary: z.string().optional(),
+    confidence: z.number(),
+    evidence: z.array(z.string()),
+    // Required for reg, dup and wait (the prompt says so). No .max(): an over-long
+    // list would drop the breakdown; the write-back keeps the first 3.
+    layer_trace: z.array(experienceHypothesis).optional(),
+  })
+  .optional()
+  .catch(undefined);
+
+/** Stage 2 with the breakdown: the schema sent while ebt_v1 is on. */
+export const stage2SchemaWithExperience = stage2Schema.extend({ experience: stage2ExperienceSchema });
+
+export type Stage2WithExperience = z.infer<typeof stage2SchemaWithExperience>;
 
 /** The caps, as a line the system prompt can state to the model verbatim. */
 export const STAGE2_LENGTH_BUDGET_LINE =

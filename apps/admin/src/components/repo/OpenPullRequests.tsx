@@ -97,7 +97,11 @@ export function prCiChip(checks: OpenPullRequest['checks']): { label: string; to
   return { label: 'CI passing', tone: 'ok', optionalFailing: false }
 }
 
-/** How many listed PRs show "CI failing": the page's failing tile counts these (W10). @internal Exported for tests. */
+/**
+ * How many listed PRs show "CI failing", reported through `onCounts`. The page's tile no longer
+ * counts these: it counts fix PRs from the server (lib/ciFailingCount.ts, ADR 0131 N4).
+ * @internal Exported for tests.
+ */
 export function countCiFailing(prs: ReadonlyArray<Pick<OpenPullRequest, 'checks'>>): number {
   return prs.filter((pr) => prCiChip(pr.checks).label === 'CI failing').length
 }

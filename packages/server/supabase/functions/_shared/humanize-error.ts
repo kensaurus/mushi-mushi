@@ -111,6 +111,23 @@ export function humanizeFixError(
       raw,
     };
   }
+  // The repo's own git hook refused the change (ADR 0131 N3/N4, report 2c2c9046, 2026-12-08): the
+  // local worker ran the repo's pre-push or pre-commit hook and one of its checks failed
+  // ("git push failed: the repo's pre-push hook refused the change: hook steps failed: knip-all.").
+  // Before this rule it matched the push rule below and blamed GitHub sign-in. Names the checks;
+  // never quotes their output.
+  if (m.includes('hook steps failed:') || m.includes('pre-push hook refused') || m.includes('pre-commit hook refused')) {
+    const named = /hook steps failed:\s*([^.\n|]+)/i.exec(raw)?.[1] ?? '';
+    const checks = [...new Set(named.split(',').map((s) => s.trim()).filter((s) => s.length > 0 && s.length <= 60))];
+    const which = checks.length === 0 ? '' : checks.length <= 2 ? `: ${checks.join(', ')}` : `: ${checks.slice(0, 2).join(', ')} and ${checks.length - 2} more`;
+    const hook = m.includes('pre-commit') || (m.includes('git commit failed') && !m.includes('git push failed')) ? 'commit' : 'push';
+    return {
+      title: `Your repo's own ${hook} check stopped the fix${which}.`,
+      hint: `The change never reached GitHub: a check in your repo's own git hook failed. If it fails on code this fix did not touch, fix that check in your repo first, then send the fix again.`,
+      severity: 'hard',
+      raw,
+    };
+  }
   if (m.includes('git commit failed')) {
     return {
       title: "The local worker couldn't commit: a pre-commit check failed.",

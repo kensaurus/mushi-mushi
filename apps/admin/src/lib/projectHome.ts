@@ -97,6 +97,8 @@ interface Station {
   label: string
   count: number
   stuck: number
+  /** Of `count`, fix runs that failed (J8b), shown apart as "N failed". Absent from an older API. */
+  failed?: number
 }
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'unrated'] as const
@@ -210,6 +212,15 @@ export function initialsOf(name: string | null): string {
   if (!name) return '?'
   const parts = name.trim().split(/[\s._-]+/).filter(Boolean)
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?'
+}
+
+/**
+ * An app version as words: "Version 36", "Version 1.117.0". A bare "36" beside the platform chips
+ * read as an unexplained count (ADR 0131, live walk 2026-12-08, finding 7). A leading "v" is dropped
+ * so it does not read "Version v1.2".
+ */
+export function appVersionLabel(value: string): string {
+  return `Version ${value.trim().replace(/^v(?=\d)/i, '')}`
 }
 
 /**

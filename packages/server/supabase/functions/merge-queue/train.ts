@@ -82,8 +82,9 @@ export interface TrainDeps {
   /**
    * ADR 0102: the quality gate on a member's head before it rides. A head with
    * no verdict is checked now; one the gate stops does not ride. Absent → no gate.
+   * `detail`: the whole line the row shows instead (ADR 0132: a diff no person read yet).
    */
-  quality?: (db: SupabaseClient, m: { fixAttemptId: string; prNumber: number; headSha: string; title: string | null }, token: string, ref: GithubRepoRef) => Promise<{ allowed: boolean; reason: string | null }>
+  quality?: (db: SupabaseClient, m: { fixAttemptId: string; prNumber: number; headSha: string; title: string | null }, token: string, ref: GithubRepoRef) => Promise<{ allowed: boolean; reason: string | null; detail?: string }>
   finalize: typeof finalizeFixMerge
   requeueReview: typeof requeueReviewForNewHead
 }
@@ -592,7 +593,7 @@ export async function runTrainTick(
       const q = await deps.quality(db, { fixAttemptId: m.fixAttemptId, prNumber: m.prNumber, headSha: m.headSha!, title: titles.get(m.rowId) ?? null }, args.token, ref)
         .catch((err: unknown) => ({ allowed: false, reason: `the quality gate could not run (${(err instanceof Error ? err.message : String(err)).slice(0, 120)})` }))
       if (q.allowed) kept.push(m)
-      else notes.set(m.rowId, { state: 'blocked', detail: `Approved by the AI review, but ${q.reason ?? 'the quality gate stopped it'}. Approve it on the fix to let it ride.`.slice(0, 500) })
+      else notes.set(m.rowId, { state: 'blocked', detail: ('detail' in q && q.detail ? q.detail : `Approved by the AI review, but ${q.reason ?? 'the quality gate stopped it'}. Approve it on the fix to let it ride.`).slice(0, 500) })
     }
     members = kept
   }

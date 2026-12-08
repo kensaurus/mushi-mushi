@@ -11,7 +11,11 @@
 // the rendered Stage 2 prompt.
 // ============================================================
 import { describe, expect, it } from 'vitest'
-import { buildStage2UserPrompt } from '../../supabase/functions/_shared/stage2-prompt.ts'
+import {
+  buildStage2UserPrompt,
+  stage2ExperienceUserSection,
+  STAGE2_EXPERIENCE_BLOCK,
+} from '../../supabase/functions/_shared/stage2-prompt.ts'
 
 interface Stage1Extraction {
   symptom?: string
@@ -200,5 +204,29 @@ describe('Stage 2 air-gap (V5.3 contract)', () => {
 
     expect(prompt).toContain('## Sanitized Evidence: not yet computed')
     expect(prompt).not.toContain(HOSTILE_TOKENS[1])
+  })
+
+  // ADR 0131 (release flag ebt_v1): the experience breakdown keeps the air gap.
+  // Its system block is fixed text, and the only thing it adds to the user
+  // prompt is the reporter's "What happened?" choice, and only when that is
+  // one of REPORTER_FEELINGS. It labels from Stage 1's fenced symptom, action,
+  // expected and actual; it never reads the description.
+  it('the experience breakdown adds no report text: fixed block, feeling only from the fixed list', () => {
+    const scrubbedReport = {
+      user_category: 'bug',
+      environment: baseEnv,
+      description: HOSTILE_TOKENS[0],
+      console_logs: [{ level: 'error', message: HOSTILE_TOKENS[1] }],
+    }
+    const prompt =
+      buildStage2Prompt({ extraction: { symptom: 'Delete does nothing' }, scrubbedReport, callerEvidence: null, airGap: true }) +
+      stage2ExperienceUserSection(HOSTILE_TOKENS[2]) +
+      stage2ExperienceUserSection('nothing_happened')
+    for (const token of HOSTILE_TOKENS) {
+      expect(prompt).not.toContain(token)
+      expect(STAGE2_EXPERIENCE_BLOCK).not.toContain(token)
+    }
+    expect(prompt).toContain("## Reporter's choice")
+    expect(stage2ExperienceUserSection(HOSTILE_TOKENS[2])).toBe('')
   })
 })

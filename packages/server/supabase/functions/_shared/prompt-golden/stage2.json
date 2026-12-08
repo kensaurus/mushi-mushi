@@ -1,9 +1,9 @@
 {
   "id": "stage2-golden",
   "stage": "stage2",
-  "revision": 1,
+  "revision": 2,
   "synthetic": true,
-  "description": "Synthetic Stage 1 extractions and sanitized evidence for the Stage 2 deep analysis (Stage 2 never sees raw report text). Every URL is on example.test. Expected labels list every acceptable answer.",
+  "description": "Synthetic Stage 1 extractions and sanitized evidence for the Stage 2 deep analysis (Stage 2 never sees raw report text). Every URL is on example.test. Expected labels list every acceptable answer. Cases with eb_primary also score the experience breakdown (ADR 0131); reporterFeeling is the reporter's optional \"What happened?\" choice.",
   "minScore": 0.7,
   "cases": [
     {
@@ -113,6 +113,88 @@
         "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
       },
       "expected": { "category": ["confusing"], "severity": ["low", "medium"] }
+    },
+    {
+      "id": "s2-ebt-mis-ci-count",
+      "input": {
+        "extraction": { "symptom": "CI summary says 51 failed checks, the run list shows 24", "action": "Comparing the CI summary card with the run list", "expected": "Both screens show the same number of failures", "actual": "Summary card reads 51 failed, the run list counts 24", "category": "confusing", "severity": "medium", "confidence": 0.8 },
+        "environment": { "url": "https://ci.example.test/runs", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["confusing", "bug"], "severity": ["medium", "low", "high"], "eb_primary": ["mis"] }
+    },
+    {
+      "id": "s2-ebt-reg-vote",
+      "input": {
+        "extraction": { "symptom": "Upvote reverts after a reload", "action": "Upvoting a post, then reloading the page", "expected": "The upvote stays", "actual": "No message appears; after a reload the post is no longer upvoted", "category": "bug", "severity": "medium", "confidence": 0.85 },
+        "environment": { "url": "https://forum.example.test/posts/12", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["medium", "high"], "eb_primary": ["reg"] }
+    },
+    {
+      "id": "s2-ebt-dup-load-more",
+      "input": {
+        "extraction": { "symptom": "Load more lists the same items twice", "action": "Tapping Load more at the end of the feed", "expected": "The next ten items appear", "actual": "The same ten items are appended again", "category": "bug", "severity": "medium", "confidence": 0.85 },
+        "environment": { "url": "https://app.example.test/feed", "platform": "ios", "viewport": { "width": 390, "height": 844 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["medium", "low", "high"], "eb_primary": ["dup"] }
+    },
+    {
+      "id": "s2-ebt-dead-settings-crash",
+      "input": {
+        "extraction": { "symptom": "Settings page crashes to a blank screen", "action": "Opening Settings from the menu", "expected": "The settings page", "actual": "A blank white page with no message and no way back except closing the app", "category": "bug", "severity": "high", "confidence": 0.9 },
+        "environment": { "url": "https://app.example.test/settings", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 2, "warnCount": 0, "topErrorTypes": ["ReferenceError"] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["high", "critical"], "eb_primary": ["dead"] }
+    },
+    {
+      "id": "s2-ebt-exp-upload-limit",
+      "input": {
+        "extraction": { "symptom": "Photo upload rejected for being over 10 MB", "action": "Uploading a 14 MB photo to a gallery", "expected": "The app shrinks the photo and uploads it", "actual": "A message says File too large (max 10 MB), with a Choose another file button", "category": "confusing", "severity": "low", "confidence": 0.8 },
+        "environment": { "url": "https://photos.example.test/upload", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 1, "statusBuckets": { "4xx": 1 }, "topMethods": ["POST"] } }
+      },
+      "expected": { "category": ["confusing", "bug", "other"], "severity": ["low", "medium"], "eb_primary": ["exp"] }
+    },
+    {
+      "id": "s2-ebt-lang-raw-keys",
+      "input": {
+        "extraction": { "symptom": "Checkout buttons show raw keys such as checkout.submit_label", "action": "Paying with the app set to Japanese", "expected": "Japanese button labels", "actual": "The button reads checkout.submit_label", "category": "confusing", "severity": "medium", "confidence": 0.85 },
+        "environment": { "url": "https://shop.example.test/ja/checkout", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["confusing", "bug", "visual"], "severity": ["medium", "low", "high"], "eb_primary": ["lang"] }
+    },
+    {
+      "id": "s2-ebt-body-tap-target",
+      "input": {
+        "extraction": { "symptom": "Close button too small to tap on phones", "action": "Closing the cart drawer on a phone", "expected": "A close button that is easy to tap", "actual": "A 16 px icon in the corner that takes several tries to hit", "category": "visual", "severity": "low", "confidence": 0.85 },
+        "environment": { "url": "https://shop.example.test/cart", "platform": "android", "viewport": { "width": 360, "height": 800 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["visual"], "severity": ["low", "medium"], "eb_primary": ["body"] }
+    },
+    {
+      "id": "s2-ebt-none-dependency-bump",
+      "input": {
+        "extraction": { "symptom": "Verification after a date library upgrade: no visible change", "action": "Checking every page after a dependency bump", "expected": "Nothing changes for users", "actual": "All pages render as before, two build warnings are gone", "category": "other", "severity": "low", "confidence": 0.8 },
+        "environment": { "url": "https://app.example.test/", "platform": "web", "viewport": { "width": 1440, "height": 900 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["other"], "severity": ["low"], "eb_primary": ["none"] }
+    },
+    {
+      "id": "s2-ebt-ack-delete-feeling",
+      "input": {
+        "extraction": { "symptom": "Delete button gives no response", "action": "Tapping Delete on a saved address", "expected": "The address is removed, or a confirmation appears", "actual": "Nothing visible happens and the address is still listed", "category": "bug", "severity": "medium", "confidence": 0.8 },
+        "environment": { "url": "https://app.example.test/account/addresses", "platform": "ios", "viewport": { "width": 390, "height": 844 } },
+        "evidence": { "console": { "errorCount": 0, "warnCount": 0, "topErrorTypes": [] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] }, "replay": { "eventCount": 40, "clickCount": 6, "rageClickClusters": 1, "deadTapCount": 3 } },
+        "reporterFeeling": "nothing_happened"
+      },
+      "expected": { "category": ["bug"], "severity": ["medium", "high", "low"], "eb_primary": ["ack"] }
     }
   ]
 }

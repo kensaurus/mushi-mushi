@@ -38,6 +38,9 @@ const GATE_TITLES: Record<string, string> = {
   TESTS_WEAKENED: 'Tests were weakened',
   GITHUB_READ_FAILED: 'Mushi could not read GitHub',
   GITHUB_APP_SCOPE: 'The GitHub App lacks a permission',
+  // ADR 0132: a high-risk change waits for a person's read of its diff; no override.
+  DIFF_NOT_READ: 'Nobody read the diff yet',
+  DIFF_READ_UNAVAILABLE: 'Mushi could not tell whether the diff was read',
 }
 
 export function mergeGateTitle(code: string): string | null {

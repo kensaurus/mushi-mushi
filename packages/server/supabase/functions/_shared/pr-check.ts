@@ -29,6 +29,7 @@ import { expectationMarkdown, type Expectation } from './expectation-contract.ts
 import { migrationSafetyItem } from './migration-safety.ts'
 import { testWeakeningItem } from './test-weakening.ts'
 import { guardsItem, type LiveGuard } from './bug-guards.ts'
+import { areaWords, type DiffReadNeed, type DiffReadStatus } from './diff-read-gate.ts'
 import { apiContractItem, type ApiContractState } from './api-contract-item.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
@@ -63,6 +64,11 @@ export interface FoldedFix {
    * Absent = the flag is off (today's behaviour); null = no quality verdict was stored.
    */
   quality?: { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean } | null
+  /**
+   * ADR 0132: whether this member needs a person to read its diff (from its stored expectation
+   * contract) and whether one did, on the member's own head. Absent or null = not known.
+   */
+  diffRead?: { need: DiffReadNeed; status: DiffReadStatus } | null
 }
 
 export interface PrCheckInput {
@@ -276,6 +282,17 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
   const open = folded.filter((f) => (f.verdict === 'hold' || f.verdict === 'fix_first') && !f.explained)
   const unread = folded.filter((f) => f.verdict === null)
   const short = (id: string) => id.slice(0, 8)
+  // ADR 0132: a high-risk member merges only after a person read its diff, folded or not.
+  const unreadHigh = folded.filter((f) => f.diffRead?.need.required && f.diffRead.status !== 'read')
+  if (unreadHigh.length > 0) {
+    const first = unreadHigh[0]!
+    return {
+      id: 'folded_fixes',
+      status: 'fail',
+      label: `Folded fixes: ${unreadHigh.length} of ${folded.length} not read by a person`,
+      detail: `Open the diff and read it before merging this change: the fix for report ${short(first.reportId)} touches ${areaWords(first.diffRead!.need.areas)}${unreadHigh.length > 1 ? `, and ${unreadHigh.length - 1} more high-risk fix${unreadHigh.length === 2 ? '' : 'es'} wait too` : ''}. Open it in Mushi, or review its pull request on GitHub.`,
+    }
+  }
   // S-D: a fold carries its members past Mushi's quality gate unless the fold itself checks them.
   // A member the gate held needs an owner's approval (ADR 0102); a "Resolved" line is not enough.
   const qualityHeld = folded.filter((f) => f.quality && f.quality.verdict !== 'ship' && !f.quality.approved)

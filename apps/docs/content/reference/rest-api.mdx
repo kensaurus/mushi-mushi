@@ -341,11 +341,11 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/orgs/{orgId}/accounts` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/orgs/{orgId}/accounts` | API key or console session | `contract-debt` | api-ext |
-| DELETE | `/v1/admin/orgs/{orgId}/accounts/{id}` | API key or console session | `contract-debt` | api-ext |
-| PATCH | `/v1/admin/orgs/{orgId}/accounts/{id}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/orgs/{orgId}/accounts/export` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/orgs/{orgId}/accounts` | API key or console session | `contract-debt` | api-loop |
+| POST | `/v1/admin/orgs/{orgId}/accounts` | API key or console session | `contract-debt` | api-loop |
+| DELETE | `/v1/admin/orgs/{orgId}/accounts/{id}` | API key or console session | `contract-debt` | api-loop |
+| PATCH | `/v1/admin/orgs/{orgId}/accounts/{id}` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/orgs/{orgId}/accounts/export` | API key or console session | `contract-debt` | api-loop |
 | PUT | `/v1/admin/orgs/{orgId}/break-even/apps/{projectId}` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/orgs/{orgId}/break-even/lines` | API key or console session | `contract-debt` | api-loop |
 | PUT | `/v1/admin/orgs/{orgId}/break-even/overrides` | API key or console session | `contract-debt` | api-loop |
@@ -355,7 +355,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/orgs/{orgId}/connector-actions` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/connectors` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-ext |
-| PATCH | `/v1/admin/orgs/{orgId}/domains/{id}` | API key or console session | `contract-debt` | api-ext |
+| PATCH | `/v1/admin/orgs/{orgId}/domains/{id}` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/monetization` | API key or console session | `contract-debt` | api-loop |

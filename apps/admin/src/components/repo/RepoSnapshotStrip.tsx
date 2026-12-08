@@ -1,14 +1,19 @@
 /**
- * REPO STATUS — one sentence and three numbers (PageStatus, P1), from
- * /v1/admin/repo/stats. Six tiles (branches, PRs open, CI passing, CI
- * failing, merged, stuck) used to sit above the list; the words are the
- * ones lib/countDefinitions.ts defines, so "failing CI" is the same count
- * here and on Home.
+ * FILE: apps/admin/src/components/repo/RepoSnapshotStrip.tsx
+ * PURPOSE: REPO STATUS — one sentence and three numbers (PageStatus, P1), from
+ *          /v1/admin/repo/stats. The words are the ones lib/countDefinitions.ts
+ *          defines, and the failing number is lib/ciFailingCount.ts, so "fix PRs
+ *          failing CI" is the same count here, in the banner and in the sidebar.
+ * REGRESSION (ADR 0131 N4): the tile used to count every open PR in the list
+ *          below (other people's PRs and drafts too) while the sentence beside
+ *          it counted fix PRs: "2 fix PRs failing CI" next to "PRs failing CI 6".
+ *          Each listed PR shows its own CI chip; the tile counts fix PRs only.
  */
 
 import { PageStatus } from '../ui'
 import type { RepoStats } from './RepoStatsTypes'
 import { COUNT_HINTS, failingCiTitle } from '../../lib/countDefinitions'
+import { ciFailingCount } from '../../lib/ciFailingCount'
 import { pluralizeWithCount } from '../../lib/format'
 import { repoLinks } from '../../lib/statCardLinks'
 
@@ -19,12 +24,6 @@ interface Props {
   statLabels?: Record<string, string>
   /** Open PRs (fix or not) whose checks passed, from the open-PR list; null until it loads. */
   readyToMerge?: number | null
-  /**
-   * Open PRs in the list below whose chip says "CI failing" (OpenPullRequests'
-   * prCiChip); null until it loads. The tile counts these when known: it said
-   * "Failing CI 0" above six "CI failing" rows (live walk 2026-12-01).
-   */
-  listCiFailing?: number | null
 }
 
 /**
@@ -37,24 +36,21 @@ export function repoSentence(stats: RepoStats, readyToMerge: number | null = nul
     if (ready) return `${ready}.`
     return stats.merged > 0 ? `No fix PRs open; ${pluralizeWithCount(stats.merged, 'fix', 'fixes')} merged.` : 'No fix PRs open.'
   }
+  const failing = ciFailingCount(stats)
   const fixes =
-    stats.ciFailed > 0
-      ? `${failingCiTitle(stats.ciFailed)}, of ${pluralizeWithCount(stats.prOpen, 'open fix PR')}`
+    failing > 0
+      ? `${failingCiTitle(failing)}, of ${pluralizeWithCount(stats.prOpen, 'open fix PR')}`
       : `${pluralizeWithCount(stats.prOpen, 'fix PR')} open, CI green on ${stats.ciPassing}`
   return ready ? `${ready}; ${fixes}.` : `${fixes.charAt(0).toUpperCase()}${fixes.slice(1)}.`
 }
 
-/** @internal Exported for tests. The failing tile: the listed PRs when known, else the fix PRs from stats. */
-export function failingTile(stats: Pick<RepoStats, 'ciFailed'>, listCiFailing: number | null, statLabel?: string): { label: string; value: number; hint: string; to?: string } {
-  if (listCiFailing != null) {
-    // No link: the PRs it counts are the list right below (the old link opened the fix-attempt filter, another list).
-    return { label: 'PRs failing CI', value: listCiFailing, hint: 'Open pull requests listed below whose required checks fail (every check, when none are required).' }
-  }
-  return { label: statLabel ?? 'Failing CI', value: stats.ciFailed, hint: COUNT_HINTS.failingCi, to: repoLinks.ciFailed }
+/** @internal Exported for tests. The failing tile: open fix PRs failing CI, from the one selector. */
+export function failingTile(stats: Pick<RepoStats, 'ciFailed'>, statLabel?: string): { label: string; value: number; hint: string; to?: string } {
+  return { label: statLabel ?? 'Fix PRs failing CI', value: ciFailingCount(stats), hint: COUNT_HINTS.failingCi, to: repoLinks.ciFailed }
 }
 
-export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, readyToMerge = null, listCiFailing = null }: Props) {
-  const failing = failingTile(stats, listCiFailing, statLabels?.ciFailed)
+export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, readyToMerge = null }: Props) {
+  const failing = failingTile(stats, statLabels?.ciFailed)
   return (
     <PageStatus
       ariaLabel="Pull requests status"

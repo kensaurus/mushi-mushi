@@ -79,6 +79,43 @@ describe('reporterStatus', () => {
     }
   });
 
+  // ADR 0131 N4: "Fixed" only once the fix is in the app.
+  it('a merged fix not seen live reads "Fix merged · checking it\'s live" and can not be confirmed yet', () => {
+    for (const status of ['fixed', 'resolved']) {
+      const view = reporterStatus({ status, fix_rollout: 'checking' });
+      expect(view.key).toBe('fixed_merged');
+      expect(view.label).toBe("Fix merged · checking it's live");
+      expect(view.detail).toBe("We'll tell you once it's in the app.");
+      expect(view.canVerify).toBe(false);
+    }
+    for (const locale of REPORTER_LOCALES) {
+      expect(reporterStatus({ status: 'fixed', fix_rollout: 'checking' }, locale).label).toBe(reporterCopy(locale).status.fixed_merged);
+    }
+    // An idea that merged is still being built, not shipped.
+    expect(reporterStatus({ status: 'fixed', fix_rollout: 'checking', user_category: 'feature' }).label).toBe('Being built');
+  });
+
+  it('a fix seen live (or 7 days unproven) reads plain "Fixed" and asks', () => {
+    for (const fix_rollout of ['live', 'unproven'] as const) {
+      const view = reporterStatus({ status: 'fixed', fix_rollout });
+      expect(view.key).toBe('fixed');
+      expect(view.label).toBe('Fixed');
+      expect(view.canVerify).toBe(true);
+    }
+  });
+
+  it('a release version still wins, and no rollout keeps the old wording', () => {
+    expect(reporterStatus({ status: 'fixed', fixed_in_version: '2.0', fix_rollout: 'checking' }).key).toBe('fixed_version');
+    expect(reporterStatus({ status: 'fixed', fix_rollout: null }).key).toBe('fixed_next');
+    // Only fixed reports: a reopened report with an old merged fix is not "merged".
+    expect(reporterStatus({ status: 'reopened', fix_rollout: 'checking' }).key).toBe('reviewing_again');
+  });
+
+  it('renders the merged timeline entry', () => {
+    expect(reporterTimelineText('merged')).toBe("Fix merged — we'll tell you once it's in the app");
+    expect(reporterTimelineText('fixed')).toBe('Fixed — does it work for you now?');
+  });
+
   it('only offers verification on fixed states', () => {
     for (const status of REPORTER_CANONICAL_STATUSES) {
       const view = reporterStatus({ status });

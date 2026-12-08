@@ -21,6 +21,7 @@ vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: 
 import { BugStateBar } from './BugStateBar'
 import { apiFetch } from '../../lib/supabase'
 import type { BugState } from '../../lib/bugState'
+import { comprehensionProblems } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -70,7 +71,9 @@ describe('BugStateBar', () => {
     expect(q('bug-state-chip')?.textContent).toBe('Fix failed')
     expect(q('bug-state-line')?.textContent).toBe(FAILED.line)
     expect(container.textContent).not.toMatch(/not started|CI/i)
-    expect(buttons()).toHaveLength(1)
+    // One main button, plus the quiet way to the full output (ADR 0131 N3/N4).
+    expect(buttons()).toHaveLength(2)
+    expect(q('bug-state-see-details')?.textContent).toBe('See the details')
     const btn = q('bug-state-action') as HTMLButtonElement
     expect(btn.textContent).toBe('Try again')
     act(() => btn.click())
@@ -331,5 +334,46 @@ describe('BugStateBar', () => {
   it('no Close as fixed when the server does not offer it', () => {
     render(FAILED, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
     expect(q('bug-state-close-fixed')).toBeNull()
+  })
+})
+
+// ADR 0131 N3/N4, live walk 2026-12-08 (yen-yen 2c2c9046): "The details are below." pointed at a
+// closed disclosure, and Try again led while the repo's own check refused every fix.
+describe('BugStateBar: a failed fix says why and where', () => {
+  it('"See the details" opens the closed Details with the full output', () => {
+    const details = document.createElement('details')
+    details.id = 'report-next-step'
+    details.scrollIntoView = vi.fn()
+    document.body.appendChild(details)
+    render({ ...FAILED, line: "Your repo's own push check (knip-all) stopped this fix before it opened a pull request." })
+    act(() => (q('bug-state-see-details') as HTMLButtonElement).click())
+    expect(details.open).toBe(true)
+    expect(details.scrollIntoView).toHaveBeenCalled()
+    details.remove()
+  })
+
+  it('a repo check that blocks every fix leads with the check and keeps Try again second', () => {
+    const blocked: BugState = {
+      ...FAILED,
+      line: "Your repo's own push check (knip-all) stopped this fix, and the fixes of 6 other bugs. Trying again stops the same way until that check passes in your repo: fix it there first.",
+      action: { kind: 'triage', label: 'See the failing check' },
+      repo_check: { checks: ['knip-all'], others: 6, since: '2026-11-30T12:00:00Z' },
+    }
+    const onDispatch = render(blocked)
+    expect(q('bug-state-action')?.textContent).toBe('See the failing check')
+    const retry = q('bug-state-retry-secondary') as HTMLButtonElement
+    expect(retry.textContent).toBe('Try again')
+    act(() => retry.click())
+    expect(onDispatch).toHaveBeenCalledTimes(1)
+    expect(q('bug-state-repo-check-since')?.textContent).toMatch(/^Stopping fixes since 30 Nov or earlier/)
+    // The main button already opens the details: no second link to them.
+    expect(q('bug-state-see-details')).toBeNull()
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('a state that is not a failed fix gets neither extra', () => {
+    render({ state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'fix', label: 'Copy fix prompt' }, fix_offered: true })
+    expect(q('bug-state-see-details')).toBeNull()
+    expect(q('bug-state-retry-secondary')).toBeNull()
   })
 })

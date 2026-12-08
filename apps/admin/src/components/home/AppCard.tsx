@@ -14,7 +14,7 @@ import { Badge, Btn, Card, RelativeTime, Skeleton } from '../ui'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
+import { appVersionLabel, siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { imageLooksBlank } from '../../lib/blankImage'
 import { consoleDate } from '../../lib/format'
@@ -127,9 +127,11 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
               {PLATFORM_LABEL[p]}
             </Badge>
           ))}
+          {/* Named, not a bare number: "36" beside the platforms read as a count (ADR 0131, finding 7).
+              The newest version a deploy check or a bug report saw, so not "seen live". */}
           {app.version && (
-            <Badge tone="info" title={`Seen live ${consoleDate(app.version.at, { time: true })}`}>
-              {app.version.value}
+            <Badge tone="neutral" title={`Newest version seen ${consoleDate(app.version.at, { time: true })}`} data-testid="home-app-version">
+              {appVersionLabel(app.version.value)}
             </Badge>
           )}
         </div>

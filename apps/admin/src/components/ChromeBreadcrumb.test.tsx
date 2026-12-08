@@ -11,10 +11,10 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { usePublishPageContext } from '../lib/pageContext'
-import { ChromeBreadcrumb } from './ChromeBreadcrumb'
+import { ChromeBreadcrumb, resetBugPageOrigin } from './ChromeBreadcrumb'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -27,6 +27,7 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  resetBugPageOrigin()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -83,5 +84,46 @@ describe('ChromeBreadcrumb', () => {
       root.render(createElement(MemoryRouter, { initialEntries: ['/users'] }, createElement(NamedCrumb, { title: 'All users' })))
     })
     expect((container.querySelector('nav')?.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe('All users')
+  })
+
+  // ADR 0131, live walk 2026-12-08 finding 6: a bug opened from the Fixes queue read
+  // "Find & sort bugs › Bug report", a section name with no link, so the way back went nowhere.
+  describe('a bug page goes back where the person came from', () => {
+    function Go({ to }: { to: string }) {
+      const navigate = useNavigate()
+      return createElement('button', { type: 'button', onClick: () => navigate(to) }, 'go')
+    }
+    async function openFrom(start: string, ...steps: string[]): Promise<{ text: string; href: string | null }> {
+      await act(async () => {
+        root.render(createElement(MemoryRouter, { key: [start, ...steps].join('>'), initialEntries: [start] }, createElement(ChromeBreadcrumb), ...steps.map((to) => createElement(Go, { key: to, to }))))
+      })
+      for (let i = 0; i < steps.length; i++) {
+        await act(async () => (container.querySelectorAll('button')[i] as HTMLButtonElement).click())
+      }
+      const nav = container.querySelector('nav')!
+      return { text: (nav.textContent ?? '').replace(/\s+/g, ' ').trim(), href: nav.querySelector('a')?.getAttribute('href') ?? null }
+    }
+
+    it('to Bugs by default, as a link', async () => {
+      expect(await trailAt('/reports/r1')).toBe('Bugs›Bug report')
+      expect(container.querySelector('nav a')!.getAttribute('href')).toBe('/reports')
+    })
+
+    it('to the Fixes queue from a link that says so, even after a reload', async () => {
+      expect(await trailAt('/reports/r1?from=fixes&project=p1')).toBe('Fixes›Bug report')
+      expect(container.querySelector('nav a')!.getAttribute('href')).toBe('/fixes')
+    })
+
+    it('to the Fixes view the person left, and it stays while they open a related bug', async () => {
+      expect(await openFrom('/fixes?view=attempts', '/reports/r1')).toEqual({ text: 'Fixes›Bug report', href: '/fixes?view=attempts' })
+      resetBugPageOrigin()
+      expect(await openFrom('/fixes', '/reports/r1', '/reports/r2')).toEqual({ text: 'Fixes›Bug report', href: '/fixes' })
+    })
+
+    it('to Bugs from anywhere else', async () => {
+      expect(await openFrom('/reports', '/reports/r1')).toEqual({ text: 'Bugs›Bug report', href: '/reports' })
+      resetBugPageOrigin()
+      expect(await openFrom('/fixes', '/dashboard', '/reports/r1')).toEqual({ text: 'Bugs›Bug report', href: '/reports' })
+    })
   })
 })

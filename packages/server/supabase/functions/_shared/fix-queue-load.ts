@@ -101,6 +101,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
     }
     if (more.scopeNotes) loaded.scopeNotes = new Map([...(loaded.scopeNotes ?? []), ...more.scopeNotes])
     loaded.asks = new Map([...(loaded.asks ?? []), ...(more.asks ?? [])])
+    if (more.repoChecks) loaded.repoChecks = new Map([...(loaded.repoChecks ?? []), ...more.repoChecks])
   }
 
   const ids = [...new Set([...loaded.truths.keys(), ...((diagRes.data ?? []) as Array<{ id: string }>).map((r) => r.id)])]
@@ -151,6 +152,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       reviewVerdicts: loaded.reviewVerdicts ?? null,
       scopeNotes: loaded.scopeNotes ?? null,
       asks: loaded.asks ?? null,
+      repoCheck: loaded.repoChecks?.get(rid) ?? null,
     })
     const row: FixQueueRow = {
       report_id: rid,

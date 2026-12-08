@@ -38,6 +38,8 @@ import { reportLane } from './report-signal.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { clipAtBoundary } from './clip-text.ts'
+import { humanizeFixError } from './humanize-error.ts'
+import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 
 type BugStateName =
   | 'new'
@@ -130,6 +132,12 @@ interface BugState {
    * (re-check 2026-12-01, R19).
    */
   agent_reason?: string | null
+  /**
+   * ADR 0131 N3/N4: the repo's own git hook check refused this fix AND the fixes of other bugs in the
+   * last 14 days (repo-hook-check.ts). The console says "since <date>" in the viewer's day, keeps
+   * Try again as a second control, and the Fixes queue groups the rows that share `checks`.
+   */
+  repo_check?: RepoCheckBlock
 }
 
 // ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts) ────────────────────
@@ -465,6 +473,8 @@ interface DeriveBugStateInput {
   scopeNotes?: ReadonlyMap<string, string> | null
   /** The newest "Ask for changes" per attempt that owns a PR (MB-007), from loadReportFixTruths. */
   asks?: ReadonlyMap<string, AskStatus> | null
+  /** This report's repo-check evidence (loadReportFixTruths `repoChecks`, ADR 0131 N3/N4). */
+  repoCheck?: RepoCheckBlock | null
 }
 
 /** A line on the bug stays short; the fix row has the whole reason. */
@@ -579,7 +589,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       fixOffered,
     )
   }
-  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered, input.now ?? Date.now(), attempts)
+  if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, fixOffered, input.now ?? Date.now(), attempts, input.repoCheck ?? null)
 
   // A person set 'fixing' by hand, with no attempt behind it.
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
@@ -612,7 +622,15 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   return make('diagnosed', line, COPY_PROMPT, true)
 }
 
-function failedState(report: BugStateReport, truth: ReportFixTruth, latest: TruthAttempt, fixOffered: boolean, now: number, attempts: readonly TruthAttempt[]): BugState {
+function failedState(
+  report: BugStateReport,
+  truth: ReportFixTruth,
+  latest: TruthAttempt,
+  fixOffered: boolean,
+  now: number,
+  attempts: readonly TruthAttempt[],
+  repoCheck: RepoCheckBlock | null = null,
+): BugState {
   // A refused key is cleared by a working key, not by running again.
   if (truth.credential && truth.credential.keyHealthy !== true) {
     const name = PROVIDER_NAME[truth.credential.provider]
@@ -724,15 +742,50 @@ function failedState(report: BugStateReport, truth: ReportFixTruth, latest: Trut
       true,
     )
   }
-  if (truth.retryable) {
+  // ADR 0131 N3/N4 (live walk 2026-12-08): the repo's own git hook refused the push. When the same
+  // check refused other bugs' fixes too, Try again fails the same way: the main action is the check.
+  const status = (latest.status ?? '').toLowerCase()
+  if (truth.retryable && status === 'failed' && isHookRefusal(latest.error)) {
+    const checks = hookCheckNames(latest.error)
+    const named = checks.length ? ` (${checks.slice(0, 3).join(', ')})` : ''
+    const hook = /pre-commit|git commit failed/i.test(latest.error ?? '') && !/git push failed|pre-push/i.test(latest.error ?? '') ? 'commit' : 'push'
+    if (repoCheck && repoCheck.others > 0) {
+      return {
+        ...make(
+          'fix_failed',
+          `Your repo's own ${hook} check${named} stopped this fix, and the fixes of ${repoCheck.others} other bug${repoCheck.others === 1 ? '' : 's'}. Trying again stops the same way until that check passes in your repo: fix it there first.`,
+          { kind: 'triage', label: 'See the failing check' },
+          true,
+        ),
+        repo_check: repoCheck,
+      }
+    }
     return make(
       'fix_failed',
-      latest.pr_url
-        ? `The last fix attempt failed after it opened ${prName(latest)}. The details are below.`
-        : 'The last fix attempt failed before it opened a pull request. The details are below.',
+      `Your repo's own ${hook} check${named} stopped this fix before it opened a pull request.`,
       { kind: 'retry', label: 'Try again' },
       true,
     )
   }
-  return make('fix_failed', 'The last fix attempt failed. The details are below.', { kind: 'triage', label: 'See what happened' }, true)
+  // The reason in one plain sentence beside the status (ADR 0131 N3: "details are below" pointed at
+  // a closed disclosure). Never the raw log; nothing when no rule knows the error.
+  const reason = failureReason(latest)
+  if (truth.retryable) {
+    return make(
+      'fix_failed',
+      latest.pr_url
+        ? `The last fix attempt failed after it opened ${prName(latest)}.${reason}`
+        : `The last fix attempt failed before it opened a pull request.${reason}`,
+      { kind: 'retry', label: 'Try again' },
+      true,
+    )
+  }
+  return make('fix_failed', `The last fix attempt failed.${reason}`, { kind: 'triage', label: 'See what happened' }, true)
+}
+
+/** " " + the humanized title of a failed attempt's error, or "" when no rule knows it. */
+function failureReason(a: TruthAttempt): string {
+  const h = humanizeFixError(a.error, { category: a.failure_category ?? null })
+  if (!h || h.known === false) return ''
+  return ` ${clipAtBoundary(h.title, 160)}`
 }

@@ -77,6 +77,7 @@ function Harness(props: {
   offerFix?: boolean
   showDispatch?: boolean
   dispatchState?: DispatchState
+  reasonInHeader?: boolean
 }) {
   const report = props.report ?? REPORT
   const confirmed = useConfirmedDispatch({
@@ -102,6 +103,7 @@ function Harness(props: {
       hasCodeLocation: props.hasCodeLocation,
       offerFix: props.offerFix,
       showDispatch: props.showDispatch,
+      reasonInHeader: props.reasonInHeader,
     }),
     confirmed.dialog,
   )
@@ -110,7 +112,7 @@ function Harness(props: {
 async function render(
   repoChoice: DispatchTargetRepo,
   onDispatch = vi.fn(),
-  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; offerFix?: boolean; showDispatch?: boolean; dispatchState?: DispatchState } = {},
+  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; offerFix?: boolean; showDispatch?: boolean; dispatchState?: DispatchState; reasonInHeader?: boolean } = {},
 ): Promise<void> {
   await act(async () => {
     root.render(createElement(Harness, { repoChoice, onDispatch, ...extra }))
@@ -556,5 +558,27 @@ describe('ReportTriageBar before GitHub is connected', () => {
   it('still shows a dispatch that is already under way', async () => {
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { showDispatch: false, dispatchState: { status: 'running' } as DispatchState })
     expect(buttonByText('Agent running…')).toBeDefined()
+  })
+})
+
+// ADR 0075 §4, ADR 0131 live walk 2026-12-08 finding 2: the bug page showed "Fix failed" at the
+// top and a "Status: Classified" select here, two statuses for one bug.
+describe('ReportTriageBar with the status bar on the page', () => {
+  const statusLabel = () => Array.from(container.querySelectorAll('label')).find((l) => l.textContent?.startsWith('Status'))
+
+  it('shows no second status: the workflow step is not a select here', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { reasonInHeader: true })
+    expect(statusLabel()).toBeUndefined()
+    expect(container.textContent).not.toContain('Classified')
+    // The real moves stay: close, severity, category.
+    expect(buttonByText('Not a code bug')).toBeDefined()
+    const labels = Array.from(container.querySelectorAll('label')).map((l) => l.textContent ?? '')
+    expect(labels.some((t) => t.startsWith('Severity'))).toBe(true)
+    expect(labels.some((t) => t.startsWith('Category'))).toBe(true)
+  })
+
+  it('keeps the Status select on a server too old to send bug_state', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { reasonInHeader: false })
+    expect(statusLabel()).toBeDefined()
   })
 })

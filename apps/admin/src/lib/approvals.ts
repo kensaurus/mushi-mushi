@@ -65,22 +65,39 @@ export function approvalOutcomeText(a: Approval): string {
   }
 }
 
+/** What to do next when a merge was refused for a reason a person clears (ADR 0132: read the diff). */
+export interface ApprovalNextStep {
+  label: string
+  reportId: string
+}
+
+function nextStepOf(raw: unknown): ApprovalNextStep | null {
+  const n = raw as { label?: unknown; reportId?: unknown } | null | undefined
+  return n && typeof n.label === 'string' && typeof n.reportId === 'string' ? { label: n.label, reportId: n.reportId } : null
+}
+
+/** The next step stored on a request the gate refused after it was approved. */
+export function approvalNextStep(a: Approval): ApprovalNextStep | null {
+  return a.status === 'failed' ? nextStepOf(a.result?.next) : null
+}
+
 export async function decideApproval(
   id: string,
   decision: 'approve' | 'decline',
   reason: string,
-): Promise<{ ok: true; approval: Approval | null } | { ok: false; message: string; approval: Approval | null }> {
+): Promise<{ ok: true; approval: Approval | null } | { ok: false; message: string; approval: Approval | null; next: ApprovalNextStep | null }> {
   // Each path written out, so the route map (check:surface-parity) sees both.
   const path =
     decision === 'approve'
       ? `/v1/admin/approvals/${encodeURIComponent(id)}/approve`
       : `/v1/admin/approvals/${encodeURIComponent(id)}/decline`
-  const res = await apiFetchMutate<{ approval?: Approval }>(path, {
+  const res = await apiFetchMutate<{ approval?: Approval; next?: unknown }>(path, {
     method: 'POST',
     body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
   })
-  const approval = (res.data as { approval?: Approval } | undefined)?.approval ?? null
+  const data = res.data as { approval?: Approval; next?: unknown } | undefined
+  const approval = data?.approval ?? null
   if (res.ok) return { ok: true, approval }
-  return { ok: false, message: res.error?.message ?? 'Mushi could not save your answer. Try again.', approval }
+  return { ok: false, message: res.error?.message ?? 'Mushi could not save your answer. Try again.', approval, next: nextStepOf(data?.next) }
 }
 

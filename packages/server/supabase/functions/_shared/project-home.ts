@@ -268,6 +268,18 @@ export interface CiInput {
 
 const CI_FAIL = new Set(['failure', 'timed_out', 'startup_failure', 'action_required'])
 
+/**
+ * "3 checks failed: A, B and C." The count and the names agree (ADR 0131 N4): every name up to
+ * three, else the first two and how many more. yen-yen Home 2026-12-08 read "3 checks failed:
+ * Filesystem CVE scan, Supabase security advisors (remote)." (two names, slice(0, 2)).
+ */
+export function ciFailedDetail(names: readonly string[]): string {
+  const n = names.length
+  const listed = n <= 3 ? names : [...names.slice(0, 2), `${n - 2} more`]
+  const list = listed.length > 1 ? `${listed.slice(0, -1).join(', ')} and ${listed.at(-1)}` : (listed[0] ?? '')
+  return `${plural(n, 'check')} failed: ${list}.`
+}
+
 export function ciSignal(input: CiInput): HealthSignal {
   const base = { id: 'ci' as const, label: `CI on ${input.branch ?? 'main'}`, href: '/ci' }
   if (!input.repo) {
@@ -289,7 +301,7 @@ export function ciSignal(input: CiInput): HealthSignal {
   // ADR 0033: a lost runner or expired queue is not a code failure.
   const codeRed = red.filter((j) => !j.infra)
   if (codeRed.length > 0) {
-    return { ...base, status: 'ok', light: 'bad', headline: 'Failing', detail: `${plural(codeRed.length, 'check')} failed: ${codeRed.slice(0, 2).map((j) => j.job_name).join(', ')}.`, at, connect: null }
+    return { ...base, status: 'ok', light: 'bad', headline: 'Failing', detail: ciFailedDetail(codeRed.map((j) => j.job_name)), at, connect: null }
   }
   if (red.length > 0) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Machine stopped', detail: 'The test machine stopped; the code was not tested.', at, connect: null }
@@ -557,7 +569,9 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     items.push({ id: 'critical_waiting', impact: 90, text: `${plural(input.criticalWaiting, 'critical bug')} ${input.criticalWaiting === 1 ? 'is' : 'are'} open.`, action: { label: 'Open', to: '/reports?status=open&severity=critical' } })
   }
   const ci = sig('ci')
-  if (ci?.light === 'bad') items.push({ id: 'ci_red', impact: 72, text: `CI on your main branch is failing. ${ci.detail ?? ''}`.trim(), action: { label: 'Open CI', to: '/ci' } })
+  // The failing checks are named once, on Home's Health row (ciSignal detail). This line said the
+  // same "3 checks failed: …" sentence a second time (ADR 0131 N4, comprehension guard ADR 0118).
+  if (ci?.light === 'bad') items.push({ id: 'ci_red', impact: 72, text: 'CI on your main branch is failing.', action: { label: 'Open CI', to: '/ci' } })
   const sdk = input.health.find((h) => h.id === 'sdk')
   if (sdk && (sdk.light === 'bad' || sdk.status === 'not_connected')) {
     // Never set up is a step to take, not a fault to fix.

@@ -44,7 +44,8 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { mergeGithubPullRequest, type MergeMethod } from './fix-merge.ts'
-import { commitWasTested, fetchPullRequest, fetchPullRequestFiles, readCommitChecks, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { commitWasTested, fetchPullRequest, fetchPullRequestDetails, fetchPullRequestFiles, readCommitChecks, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
+import { diffReadGateForFold, diffReadGateForPr } from './diff-read-db.ts'
 import { analyzeDiff, lockfileAllowance, protectedGate, verifySettingsFromRow, type DependencyReportLike, type PrFile } from './fix-verify.ts'
 import { NO_CI_DETAIL, checkNameList, checksView, nothingTested } from './merge-queue.ts'
 import { connectedRepoRefs, requiredChecks, sameRepo } from './github-pr-checks.ts'
@@ -81,6 +82,12 @@ export interface GatedMergeInput extends GateCaller {
    * waits for a person. The answer carries `checkedOnly: true`.
    */
   checkOnly?: boolean
+  /**
+   * The caller wrote this PR's description and it folds in no Mushi fix (an
+   * SDK upgrade, a UX run's PR), so the fold read is skipped (ADR 0132). The
+   * Pull requests page never sets it: a person's PR may be a fold.
+   */
+  listsNoFixes?: boolean
 }
 
 /**
@@ -443,6 +450,22 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
         service,
       })))
     }
+    // ADR 0132: a high-risk AI fix merges only after a person read its diff, on every
+    // path and for every caller; never overridable. An API key's request is checked
+    // without it (`checkOnly`): the person who approves it runs this gate as themselves.
+    if (!input.checkOnly) {
+      const unread = agentPr
+        ? await diffReadGateForPr(db, {
+          projectId: input.projectId,
+          token: input.token,
+          ref,
+          prNumber: input.number,
+          attemptIds: [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds],
+          headSha: currentHead,
+        })
+        : input.listsNoFixes ? null : await foldDiffReadRefusal(db, input, ref)
+      if (unread) failures.push(unread)
+    }
   } else {
     failures.push({ code: 'GITHUB_READ_FAILED', message: 'GitHub did not say which commit this pull request is on, so Mushi cannot check it; it tries again.', overridable: false })
   }
@@ -491,6 +514,23 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     ...(gateOverrides.length > 0 ? { gate_overrides: gateOverrides, override_reason: input.overrideReason } : {}),
   }
   return { ok: true, result, gate, audit }
+}
+
+/**
+ * A fold or release PR merged through Mushi (the Pull requests page): each
+ * Mushi fix it lists that needs a read needs its own (ADR 0132). A PR whose
+ * description GitHub cannot give is refused: Mushi cannot tell what it carries.
+ */
+async function foldDiffReadRefusal(db: SupabaseClient, input: GatedMergeInput, ref: GithubRepoRef): Promise<GateFailure | null> {
+  let body: string | null = null
+  try {
+    const details = await fetchPullRequestDetails(input.token, ref, input.number)
+    if (!details) return { code: 'GITHUB_READ_FAILED', message: 'GitHub did not return this pull request, so Mushi cannot tell which fixes it carries; it tries again.', overridable: false }
+    body = details.body ?? null
+  } catch {
+    return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read this pull request\'s description, so it cannot tell which fixes it carries; it tries again.', overridable: false }
+  }
+  return diffReadGateForFold(db, { projectId: input.projectId, token: input.token, ref, prNumber: input.number, body })
 }
 
 /** recordMergedHead for each linked attempt. Never throws: the merge already happened. */
@@ -585,7 +625,20 @@ export async function gatedTrainMerge(
     const frozen = quality.find((f) => f.code === 'RELEASE_FROZEN')
     if (frozen) return { ok: false, code: 'RELEASE_FROZEN', message: frozen.message, refused: [] }
     const held = quality.find((f) => f.code === 'QUALITY_HOLD' || f.code === 'QUALITY_NEEDS_YOU' || f.code === 'QUALITY_NOT_CHECKED')
-    if (held) refused.push({ prNumber: m.prNumber, reason: held.message, blocked: true })
+    if (held) {
+      refused.push({ prNumber: m.prNumber, reason: held.message, blocked: true })
+      continue
+    }
+    // ADR 0132: a high-risk member rides only after a person read its diff at the head the train carries.
+    const unread = await diffReadGateForPr(db, {
+      projectId: input.projectId,
+      token: input.token,
+      ref: input.ref,
+      prNumber: m.prNumber,
+      attemptIds: [m.fixAttemptId],
+      headSha: m.headSha,
+    })
+    if (unread) refused.push({ prNumber: m.prNumber, reason: unread.message, blocked: true })
   }
   if (refused.length) {
     return { ok: false, code: 'MEMBER_REFUSED', message: `${refused.length} pull request${refused.length === 1 ? '' : 's'} in the train no longer pass the review gate.`, refused }

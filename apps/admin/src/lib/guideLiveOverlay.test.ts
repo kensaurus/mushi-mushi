@@ -20,6 +20,7 @@ describe('guideLiveOverlay', () => {
       inProgress: 0,
       prsOpen: 0,
       prsCiPassing: 0,
+      prsCiFailed: 0,
       topPriority: 'failed',
       topPriorityLabel: 'Retry failed fixes',
       topPriorityTo: '/fixes',

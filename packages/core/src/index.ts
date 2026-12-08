@@ -114,6 +114,8 @@ export {
 /** @public */
 export { resolveRegionEndpoint, REGION_ENDPOINTS, type MushiRegion } from './region';
 /** @public */
+export { MUSHI_REPORT_FEELINGS, isMushiReportFeeling, type MushiReportFeeling } from './report-feeling';
+/** @public */
 export {
   resolveEnvConfig,
   diagnoseEnvConfig,

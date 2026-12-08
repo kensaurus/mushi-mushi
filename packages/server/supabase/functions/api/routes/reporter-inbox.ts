@@ -18,6 +18,10 @@
  * - Only `status = 'sent'` notifications count: held Outbox rows are invisible.
  * - `GET /v1/reporter/updates` keeps a stable URL when called without `since`,
  *   so the browser's preflight cache (Access-Control-Max-Age) keeps working.
+ * - `fix_rollout` on a fixed row says where its merged fix is ('checking' =
+ *   merged, not seen in the app yet), so the widget reads "Fix merged ·
+ *   checking it's live" instead of "Fixed" (ADR 0131 N4). One extra read of
+ *   fix_attempts per list; no PR, branch or commit is returned.
  */
 
 import type { Context, Hono } from 'npm:hono@4';
@@ -39,6 +43,7 @@ import {
 import { dbError, jsonError } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts';
+import { fixRollout, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -212,12 +217,44 @@ async function groupSizes(db: Db, groupIds: string[]): Promise<Map<string, numbe
   return sizes;
 }
 
+const FIXED_STATUSES = new Set(['fixed', 'resolved']);
+
+/**
+ * Where each fixed report's merged fix is, from its shipped attempts (a combined
+ * fix's children carry the lead's live_at). A read error leaves every row null:
+ * the widget then shows its old "Fixed" wording, never a wrong "live".
+ */
+async function fixRollouts(db: Db, entries: InboxEntry[]): Promise<Map<string, FixRollout | null>> {
+  const out = new Map<string, FixRollout | null>();
+  const ids = [...new Set(entries.map((e) => e.canonical ?? e.own).filter((r) => FIXED_STATUSES.has(r.status)).map((r) => r.id))];
+  if (ids.length === 0) return out;
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('report_id, shipped_at, live_at')
+    .in('report_id', ids)
+    .not('shipped_at', 'is', null);
+  if (error) {
+    inboxLog.warn('fix_rollout_read_failed', { error: error.message });
+    return out;
+  }
+  const byReport = new Map<string, Array<{ shipped_at: string | null; live_at: string | null }>>();
+  for (const a of (data ?? []) as Array<{ report_id: string; shipped_at: string | null; live_at: string | null }>) {
+    const list = byReport.get(a.report_id) ?? [];
+    list.push(a);
+    byReport.set(a.report_id, list);
+  }
+  const now = new Date();
+  for (const id of ids) out.set(id, fixRollout(byReport.get(id) ?? [], now));
+  return out;
+}
+
 /** Shape one row for the SDK. `status` is the effective status (canonical when followed). */
 async function shapeRow(
   entry: InboxEntry,
   notifications: ReporterNotificationRow[],
   sizes: Map<string, number>,
   projectId: string,
+  rollouts: Map<string, FixRollout | null>,
 ): Promise<Record<string, unknown>> {
   const { own, canonical } = entry;
   const effective = canonical ?? own;
@@ -243,6 +280,7 @@ async function shapeRow(
     group_bucket: groupBucket(groupId ? sizes.get(groupId) : 0),
     closed_reason: canonical ? canonical.closed_reason : own.closed_reason,
     fixed_in_version: effective.fixed_in_version,
+    fix_rollout: rollouts.get(effective.id) ?? null,
     awaiting_reporter: Boolean(own.awaiting_reporter_at),
     followed: Boolean(canonical),
     created_at: own.created_at,
@@ -300,9 +338,9 @@ export function registerReporterInboxRoutes(
     if (notifErr) return dbError(c, notifErr);
 
     const groupIds = [...new Set(entries.map((e) => (e.canonical ?? e.own).report_group_id).filter((g): g is string => Boolean(g)))];
-    const sizes = await groupSizes(db, groupIds);
+    const [sizes, rollouts] = await Promise.all([groupSizes(db, groupIds), fixRollouts(db, entries)]);
 
-    let reports = await Promise.all(entries.map((e) => shapeRow(e, notifications, sizes, projectId)));
+    let reports = await Promise.all(entries.map((e) => shapeRow(e, notifications, sizes, projectId, rollouts)));
     if (onlyOpen) reports = reports.filter((r) => !CLOSED_STATUSES.has(r.status as string));
     // Unread first, then most recent activity.
     reports.sort((a, b) => {
@@ -351,7 +389,7 @@ export function registerReporterInboxRoutes(
       db,
       [(entry.canonical ?? entry.own).report_group_id].filter((g): g is string => Boolean(g)),
     );
-    const report = await shapeRow(entry, notifications, sizes, projectId);
+    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, [entry]));
     const timeline = buildReporterTimeline({
       reportCreatedAt: entry.own.created_at,
       notifications: [...notifications].reverse(),
@@ -362,7 +400,8 @@ export function registerReporterInboxRoutes(
     c.header('Cache-Control', 'no-store');
     return c.json({
       ok: true,
-      data: { report, timeline, can_verify: status === 'fixed' || status === 'resolved' },
+      // A fix not seen in the app yet can not be confirmed by the reporter.
+      data: { report, timeline, can_verify: (status === 'fixed' || status === 'resolved') && report.fix_rollout !== 'checking' },
     });
   });
 

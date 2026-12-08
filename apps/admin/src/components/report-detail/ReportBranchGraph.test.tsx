@@ -159,3 +159,13 @@ describe('DetailRows', () => {
     expect(boxed.getAttribute('data-detail-rows')).toBe('box')
   })
 })
+
+// ADR 0131 N3/N4, live walk 2026-12-08 finding 5: the Agent row said "grok-4.7-xhigh" (the model)
+// while the trace footer said "mcp" and the branch "-local-cursor".
+describe('ReportBranchGraph names the agent once', () => {
+  it('the Agent row is the attempt kind and its model; the branch stays a branch', () => {
+    const host = render({ ...fix, llm_model: 'claude-sonnet-5-5' } as unknown as ReportFixAttempt)
+    expect(host.querySelector('[data-testid="branch-graph-agent"]')?.textContent).toBe('Claude Code (local) · claude-sonnet-5-5')
+    expect(host.querySelector('[data-detail-rows]')!.textContent).not.toMatch(/Agentmcp/)
+  })
+})

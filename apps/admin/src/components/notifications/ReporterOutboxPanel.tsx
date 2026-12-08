@@ -38,6 +38,8 @@ type Mode = 'auto' | 'review'
 const TYPE_LABEL: Record<string, string> = {
   confirmed: 'Fix in progress',
   fix_started: 'Fix in progress',
+  // ADR 0131 N4: the merge; `fixed` follows once the fix is in the app.
+  merged: 'Fix merged',
   fixed: 'Fixed',
   released: 'Shipped',
   dismissed: 'Closed',

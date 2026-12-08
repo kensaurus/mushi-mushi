@@ -45,6 +45,7 @@ import {
   type GithubRepoRef,
 } from '../_shared/github.ts'
 import { gatedMergePullRequest, gatedTrainMerge, mergeWithoutCiAllowed } from '../_shared/gated-merge.ts'
+import { diffReadGateForPr, REVIEW_RECHECK_MS } from '../_shared/diff-read-db.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { cursorKeyForNewWork, markCursorKeyExhausted } from '../_shared/agent-adapters.ts'
@@ -278,8 +279,14 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
     const { data } = await db.from('fix_attempts').select('id, project_id, branch, llm_model').eq('id', m.fixAttemptId).maybeSingle()
     const attempt = data as { id: string; project_id: string; branch: string | null; llm_model: string | null } | null
     if (!attempt) return { allowed: false, reason: 'its fix was not found' }
-    const q = await qualityDecision(db, { attempt, headSha: m.headSha, files: () => fetchPullRequestFiles(token, ref, m.prNumber), now: new Date(), title: m.title })
-    return { allowed: q.allowed, reason: q.reason }
+    // One read of the PR's files per member per tick, shared by both gates.
+    let files: ReturnType<typeof fetchPullRequestFiles> | null = null
+    const filesOnce = () => (files ??= fetchPullRequestFiles(token, ref, m.prNumber))
+    const q = await qualityDecision(db, { attempt, headSha: m.headSha, files: filesOnce, now: new Date(), title: m.title })
+    if (!q.allowed) return { allowed: q.allowed, reason: q.reason }
+    // ADR 0132: a high-risk member waits here for a person's read, so no train is built around it.
+    const unread = await diffReadGateForPr(db, { projectId: attempt.project_id, token, ref, prNumber: m.prNumber, attemptIds: [attempt.id], headSha: m.headSha, files: filesOnce, recheckMs: REVIEW_RECHECK_MS })
+    return unread ? { allowed: false, reason: null, detail: unread.message } : { allowed: true, reason: null }
   },
 }
 

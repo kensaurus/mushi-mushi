@@ -114,7 +114,28 @@ export async function loadFixReviewRow(db: SupabaseClient, fixAttemptId: string)
  */
 export async function loadFixReview(db: SupabaseClient, fixAttemptId: string, currentHead?: string | null): Promise<PublicFixReview> {
   const { row } = await loadFixReviewRow(db, fixAttemptId)
-  return toPublicReview(row, currentHead)
+  return toPublicReview(await withReviewExperience(db, row), currentHead)
+}
+
+/** A row from loadFixReviewRow with its experience findings added, for display (never for the gate). */
+export async function withReviewExperience(db: SupabaseClient, row: FixReviewRow | null): Promise<FixReviewRow | null> {
+  if (row && row.experience === undefined) row.experience = await loadReviewExperience(db, row.id)
+  return row
+}
+
+/**
+ * The review's experience findings (ADR 0131, show-only until 2027-01-05), read on their own: the
+ * column is not in FIX_REVIEW_PUBLIC_COLUMNS, so a database without it never fails the merge gate's
+ * read. Null on any error.
+ */
+async function loadReviewExperience(db: SupabaseClient, reviewId: string): Promise<unknown> {
+  try {
+    const { data, error } = await db.from('fix_reviews').select('experience').eq('id', reviewId).maybeSingle()
+    if (error) return null
+    return (data as { experience?: unknown } | null)?.experience ?? null
+  } catch {
+    return null
+  }
 }
 
 /** Reviews whose new run waits this long after a push, so a burst of pushes is reviewed once. */

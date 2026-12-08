@@ -288,6 +288,14 @@ const REPORT_STATUSES = [
 ] as const;
 const REPORT_CATEGORIES = ['bug', 'slow', 'visual', 'confusing', 'other'] as const;
 const REPORT_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
+/**
+ * How the experience broke (ADR 0131): a code, or a family letter for every code in it.
+ * Same list as the server's _shared/experience-breakdown.ts (the list route refuses others).
+ */
+const REPORT_BREAKDOWNS = [
+  'ack', 'wait', 'con', 'reg', 'dup', 'exp', 'mis', 'dead', 'void', 'lang', 'hab', 'body', 'other', 'none',
+  'T', 'R', 'F', 'W', 'B', 'O', 'N',
+] as const;
 
 /**
  * gate_runs.gate CHECK constraint (migrations 20260612061520,
@@ -1047,6 +1055,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .describe('Filter by status. "new" also matches queued rows; "classified" and "fixed" include legacy aliases.'),
         category: z.enum(REPORT_CATEGORIES).optional().describe('Filter by category.'),
         severity: z.enum(REPORT_SEVERITIES).optional().describe('Filter by severity.'),
+        breakdown: z
+          .enum(REPORT_BREAKDOWNS)
+          .optional()
+          .describe(
+            'Filter by how the experience broke: a code (ack nothing happened, wait kept waiting, con lost my place, reg it went back, dup happened twice, exp not expected, mis numbers disagree, dead stuck, void empty, lang wrong words, hab moved what I knew, body hard to use, other acted behind my back, none) or a family letter (T time, R reality, F failure, W words, B body and habit, O others, N no impact).',
+          ),
         limit: z.number().optional().describe('Max reports to return (default 20, max 100)'),
         includeRaw: z
           .boolean()
@@ -1072,6 +1086,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             summary: z.string().nullable().optional(),
             component: z.string().nullable().optional(),
             created_at: z.string().nullable().optional(),
+            eb_primary: z.string().nullable().optional(),
+            eb_secondary: z.string().nullable().optional(),
+            reporter_feeling: z.string().nullable().optional(),
           }),
         ),
         total: z.number(),
@@ -1082,6 +1099,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       if (args.status) params.set('status', args.status);
       if (args.category) params.set('category', args.category);
       if (args.severity) params.set('severity', args.severity);
+      if (args.breakdown) params.set('breakdown', args.breakdown);
       params.set('limit', String(Math.min(args.limit ?? 20, 100)));
       const pid = await resolveProjectId(args.projectId);
       const extraHeaders: Record<string, string> =

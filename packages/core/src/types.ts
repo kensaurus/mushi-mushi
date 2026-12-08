@@ -3,6 +3,7 @@ import type {
   MushiReporterPrefsUpdate,
   MushiReporterUpdates,
 } from './reporter-channels';
+import type { MushiReportFeeling } from './report-feeling';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -356,6 +357,13 @@ export interface MushiWidgetConfig {
   featureRequestCard?: boolean;
   /** Override the localised label of the Idea chip. */
   featureRequestLabel?: string;
+  /**
+   * The optional "What happened?" choices on the report screen (on by
+   * default). The reporter may pick one or skip it; Send never waits on it,
+   * and only the chosen value is sent (`MushiReport.feeling`). Not shown for
+   * an Idea. `false` hides it; `{ labels }` overrides the wording per choice.
+   */
+  feelingStep?: boolean | { labels?: Partial<Record<MushiReportFeeling, string>> };
   /**
    * @deprecated The one-screen report (Plan 018) has no helper text under the
    * Idea chip; the web widget ignores this.
@@ -980,6 +988,12 @@ export interface MushiReport {
   userCategory?: string;
   description: string;
   userIntent?: string;
+  /**
+   * The reporter's optional "What happened?" choice from the widget. Only the
+   * chosen value is sent. Stored as `reports.reporter_feeling`; servers that
+   * do not know it ignore it.
+   */
+  feeling?: MushiReportFeeling;
 
   environment: MushiEnvironment;
   consoleLogs?: MushiConsoleEntry[];
@@ -2136,6 +2150,12 @@ export interface MushiReporterReport {
   group_bucket?: 'none' | 'few' | 'many';
   closed_reason?: string | null;
   fixed_in_version?: string | null;
+  /**
+   * Where a fixed report's fix is: 'checking' (merged, not in the app yet),
+   * 'live', 'unproven' (merged 7+ days ago, never seen live), or null when no
+   * merged fix is known. Absent from older servers. ADR 0131 N4.
+   */
+  fix_rollout?: 'live' | 'checking' | 'unproven' | null;
   /** The developer asked a question and is waiting on the reporter. */
   awaiting_reporter?: boolean;
   /** True when this row is a report the reporter follows (theirs was a duplicate of it). */

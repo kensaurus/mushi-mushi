@@ -24,11 +24,14 @@ import { useToast } from '../lib/toast'
 import {
   APPROVALS_PATH,
   approvalKindLabel,
+  approvalNextStep,
   approvalOutcomeText,
   approvalRequester,
   decideApproval,
   type Approval,
+  type ApprovalNextStep,
 } from '../lib/approvals'
+import { reportDetailPath } from '../lib/reportUrl'
 
 export function ApprovalsPage() {
   const [params, setParams] = useSearchParams()
@@ -143,10 +146,13 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
   const [busy, setBusy] = useState<'approve' | 'decline' | null>(null)
   const [answer, setAnswer] = useState<Approval | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  // ADR 0132: a merge waiting for a person's read of the diff says where to read it.
+  const [failureNext, setFailureNext] = useState<ApprovalNextStep | null>(null)
   const ref = useRef<HTMLLIElement | null>(null)
   const toast = useToast()
   const shown = answer ?? approval
   const waiting = shown.status === 'pending'
+  const next = failureNext ?? approvalNextStep(shown)
 
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView?.({ block: 'center' })
@@ -155,6 +161,7 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
   async function decide(decision: 'approve' | 'decline') {
     setBusy(decision)
     setFailure(null)
+    setFailureNext(null)
     const res = await decideApproval(approval.id, decision, reason)
     setBusy(null)
     if (res.approval) setAnswer(res.approval)
@@ -163,6 +170,7 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
     } else if (!res.approval || res.approval.status === 'pending') {
       // A refused action comes back on the row ("Approved, but not done: …"); say anything else here.
       setFailure(res.message)
+      setFailureNext(res.next)
     }
     onDecided()
   }
@@ -199,6 +207,13 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
           <p className="text-xs text-fg-secondary" data-testid="approval-outcome">{approvalOutcomeText(shown)}</p>
         )}
         {failure && <Callout tone="danger">{failure}</Callout>}
+        {next && (
+          <div>
+            <Btn kind="open" size="sm" variant="ghost" to={reportDetailPath(next.reportId, shown.projectId)} data-testid="approval-next-step">
+              {next.label}
+            </Btn>
+          </div>
+        )}
         {waiting && shown.kind === 'fix_merge' && (
           <p className="text-2xs text-fg-muted">Approving merges it as you, after every merge check passes on the commit the key asked about.</p>
         )}

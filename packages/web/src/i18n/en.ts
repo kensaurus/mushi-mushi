@@ -86,6 +86,18 @@ export const en: MushiLocale = {
     reportTitle: 'Your report',
     notifyMe: 'Notify me',
     notifyOn: 'Notifications are on.',
+    feeling: {
+      question: 'What happened? (optional)',
+      choices: {
+        nothing_happened: 'Nothing happens or it takes forever',
+        lost_or_reverted: 'Something disappeared, went back, or happened twice',
+        not_expected: 'Not what I expected',
+        stuck_after_error: 'Stuck after an error',
+        dont_know_what_to_do: "I don't know what to do",
+        changed_on_its_own: 'Something changed on its own',
+        numbers_dont_add_up: "The numbers or status don't add up",
+      },
+    },
   },
   assistant: {
     defaultLabel: 'Ask',

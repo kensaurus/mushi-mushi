@@ -104,12 +104,14 @@ import {
   failedRequestLines,
   formatReviewComment,
   normalizeReview,
+  reviewExperienceContext,
   REVIEW_RUN_STALE_MS,
   REVIEW_SKIP_REASONS,
   VERDICT_LABEL,
   type AgentPrReviewRaw,
   type NormalizedReview,
   type ReviewSkipReason,
+  type ReviewExperienceContext,
   type ReviewVerdict,
 } from '../_shared/fix-review.ts'
 
@@ -361,7 +363,9 @@ async function defaultCallModel(input: ModelCallInput): Promise<ModelCallResult>
     ])
     const openai = openAiProvider({ apiKey: input.apiKey, ...(input.baseUrl ? { baseURL: input.baseUrl } : {}) })
     const result = await generateObject({
-      model: openai(input.model),
+      // structuredOutputs:false: the schema's show-only experience fields are .optional() (ADR 0131),
+      // which OpenAI's strict mode rejects (MUSHI-MUSHI-SERVER-1V guard).
+      model: openai(input.model, { structuredOutputs: false }),
       schema: agentPrReviewSchema,
       system: input.system,
       prompt: input.prompt,
@@ -715,7 +719,43 @@ async function readyWithoutReview(
   }
 }
 
-function reportContext(report: Record<string, unknown> | null) {
+/**
+ * ADR 0131: each report's breakdown and layer trace, read apart from REPORT_COLUMNS so a database
+ * without reports.eb_primary (before 20261213300000) still reviews. Empty on any error.
+ *
+ * @internal Exported for tests only.
+ */
+export async function readReportExperience(db: SupabaseClient, ids: readonly string[]): Promise<Map<string, ReviewExperienceContext>> {
+  const out = new Map<string, ReviewExperienceContext>()
+  if (ids.length === 0) return out
+  try {
+    const { data, error } = await db.from('reports').select('id, eb_primary, eb_secondary, experience').in('id', [...ids]).is('restricted_at', null)
+    if (error) return out
+    for (const r of (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>) {
+      const ctx = reviewExperienceContext(r.eb_primary, r.eb_secondary, r.experience)
+      if (ctx) out.set(String(r.id), ctx)
+    }
+  } catch {
+    return out
+  }
+  return out
+}
+
+/** Review columns a database may not have yet; a save drops the one it names and keeps the verdict. */
+const OPTIONAL_REVIEW_COLUMNS = ['members', 'experience'] as const
+type OptionalReviewColumn = (typeof OPTIONAL_REVIEW_COLUMNS)[number]
+
+/**
+ * The optional column a failed save names as missing (42703 / PGRST204), or null.
+ *
+ * @internal Exported for tests only.
+ */
+export function missingReviewColumn(e: { code?: string; message?: string } | null | undefined): OptionalReviewColumn | null {
+  if (!e || !/42703|PGRST204|column/.test(`${e.code ?? ''} ${e.message ?? ''}`)) return null
+  return OPTIONAL_REVIEW_COLUMNS.find((c) => new RegExp(`\\b${c}\\b`).test(e.message ?? '')) ?? null
+}
+
+function reportContext(report: Record<string, unknown> | null, experience: ReviewExperienceContext | null = null) {
   const s2 = ((report?.stage2_analysis ?? null) as Record<string, unknown> | null) ?? {}
   const steps = (s2.reproductionSteps ?? report?.reproduction_steps ?? null) as unknown
   return {
@@ -728,6 +768,7 @@ function reportContext(report: Record<string, unknown> | null) {
     rootCause: typeof s2.rootCause === 'string' ? s2.rootCause : null,
     suggestedFix: typeof s2.suggestedFix === 'string' ? s2.suggestedFix : null,
     failedRequests: failedRequestLines(report?.network_logs),
+    experience,
   }
 }
 
@@ -844,9 +885,10 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   }
   // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.
   const members = await memberReports(db, attempt.id)
+  const experienceById = await readReportExperience(db, [...(attempt.report_id ? [attempt.report_id] : []), ...members.map((m) => m.id)])
   const prompt = buildReviewPrompt({
-    report: reportContext(report),
-    otherReports: members.map((m) => reportContext(m.report)),
+    report: reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null),
+    otherReports: members.map((m) => reportContext(m.report, experienceById.get(m.id) ?? null)),
     pr: {
       title: details.title ?? null,
       body: details.body ?? null,
@@ -966,10 +1008,17 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     reviewed_at: nowIso,
     completed_at: nowIso,
   }
-  let write = await ownWrite({ ...savedFields, members: review.members })
-  // A database before 20261207150200 has no members column: keep the verdict, drop the detail.
-  const missingMembers = (e: { code?: string; message?: string } | null) => !!e && /members/.test(e.message ?? '') && /42703|PGRST204|column/.test(`${e.code ?? ''} ${e.message ?? ''}`)
-  if (missingMembers(write.error)) write = await ownWrite(savedFields)
+  // A database before 20261207150200 has no members column, one before the ADR 0131 column no
+  // experience column: keep the verdict, drop the detail the error names, once per column.
+  // experience is show-only until 2027-01-05 (fix-review.ts): it is stored and shown, nothing else.
+  const fields: Record<string, unknown> = { ...savedFields, members: review.members, experience: review.experience }
+  let write = await ownWrite(fields)
+  for (let i = 0; i < OPTIONAL_REVIEW_COLUMNS.length; i++) {
+    const missing = missingReviewColumn(write.error)
+    if (!missing || !(missing in fields)) break
+    delete fields[missing]
+    write = await ownWrite(fields)
+  }
   const { data: saved, error: saveErr } = write
   if (saveErr) throw new Error(`review save failed: ${saveErr.message}`)
   // A re-queue (new push, re-run) or a newer run took the row: this verdict is

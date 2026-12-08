@@ -26,6 +26,7 @@
 import type {
   MushiAssistantReply,
   MushiReportCategory,
+  MushiReportFeeling,
   MushiReporterComment,
   MushiReporterReport,
   MushiReporterTimelineItem,
@@ -353,6 +354,8 @@ export interface WidgetCallbacks {
       userCategory?: string;
       description: string;
       intent?: string;
+      /** The optional "What happened?" choice; absent when skipped. */
+      feeling?: MushiReportFeeling;
     },
   ): void | Promise<WidgetSubmitOutcome | void>;
   /**

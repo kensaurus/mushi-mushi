@@ -22,6 +22,10 @@
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
+ *   - a failed fix (ADR 0131 N3/N4, live walk 2026-12-08): the server's line says the reason in
+ *     plain words; "See the details" opens the closed Details with the full output. When the repo's
+ *     own check refused other bugs' fixes too (`repo_check`), the main button opens that check and
+ *     Try again stays beside it as the second control.
  */
 
 import { useState } from 'react'
@@ -32,6 +36,7 @@ import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   bugState: BugState
@@ -68,6 +73,8 @@ interface Props {
 }
 
 const EVIDENCE_ID = 'report-why-fold'
+/** The closed "Details" under the fix (RecommendationDetails): the failed run's whole output. */
+const DETAILS_ID = 'report-next-step'
 
 const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`
 
@@ -110,15 +117,17 @@ export function BugStateBar(props: Props) {
       data-state={live ? 'drafting' : bugState.state}
     >
       <Badge
-        className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-xs font-semibold ${tone}`}
+        // Below sm the mark pushes the main button to the row's end; the line takes its own row (finding 8).
+        className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-xs font-semibold max-sm:mr-auto ${tone}`}
         data-testid="bug-state-chip"
       >
         {label}
       </Badge>
-      <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty" data-testid="bug-state-line">
+      <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
         {line}
       </p>
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
+      {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
       {/* An agent's answer to "Ask for changes" longer than the line: the whole of it, on request (live test run 3). */}
       {!live && bugState.answer ? <AgentAnswer text={bugState.answer} /> : null}
       {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
@@ -126,7 +135,7 @@ export function BugStateBar(props: Props) {
       {verdict ? (
         // "Your decision" carries the decision itself, the same three buttons as the Queue row (R19),
         // with the agent's reason quoted when the line above does not already quote it.
-        <div className="basis-full space-y-2" data-testid="bug-state-decide">
+        <div className="basis-full space-y-2 max-sm:order-last" data-testid="bug-state-decide">
           {reason ? (
             <blockquote className="border-l-2 border-edge pl-2 text-xs text-fg-secondary" data-testid="bug-state-agent-reason">
               The coding agent: “{reason}”
@@ -139,11 +148,45 @@ export function BugStateBar(props: Props) {
   )
 }
 
+/**
+ * A failed fix's quiet extras (ADR 0131 N3/N4): the way to the full output, and, when the repo's own
+ * check blocks every fix, Try again as the second control and when the check first stopped a fix.
+ */
+function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedReason }: Props) {
+  const block = bugState.repo_check
+  return (
+    <>
+      {block ? (
+        <Btn
+          size="sm"
+          className="shrink-0"
+          intent="fix"
+          variant="ghost"
+          onClick={onDispatch}
+          disabled={!githubConnected || Boolean(dispatchBlockedReason)}
+          title={dispatchBlockedReason ?? (githubConnected ? 'It stops the same way until the check passes in your repo.' : 'Connect GitHub so Mushi Mushi can open a pull request.')}
+          data-testid="bug-state-retry-secondary"
+        >
+          Try again
+        </Btn>
+      ) : null}
+      <span className="basis-full flex flex-wrap items-center gap-x-3 text-2xs text-fg-muted max-sm:order-last">
+        {block?.since ? <span data-testid="bug-state-repo-check-since">Stopping fixes since {consoleDate(block.since)} or earlier.</span> : null}
+        {bugState.action.kind === 'triage' ? null : (
+          <Btn kind="quiet" size="sm" variant="link" onClick={() => jumpTo(DETAILS_ID)} data-testid="bug-state-see-details">
+            See the details
+          </Btn>
+        )}
+      </span>
+    </>
+  )
+}
+
 /** The agent's whole answer, closed until asked for: the line above already says the gist. */
 function AgentAnswer({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="basis-full space-y-1">
+    <div className="basis-full space-y-1 max-sm:order-last">
       <Btn kind="quiet" size="sm" variant="link" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="bug-state-answer-toggle">
         {open ? 'Hide the answer' : "Read the agent's whole answer"}
       </Btn>
