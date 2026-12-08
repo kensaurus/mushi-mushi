@@ -54,9 +54,9 @@ export function FixDiffReader({ fixId, prUrl, onRead }: { fixId: string; prUrl: 
               </p>
               {f.patch ? (
                 <div className="px-2 py-1">
-                  {/* The diff is the point of this view (ADR 0132), so it opens by default; CodeBlock
+                  {/* The diff is the point of this view (ADR 0132); it starts closed like all code (check:disclosure-defaults) and
                       still caps long patches behind "Show all N lines" (IA rule 6, check:long-code). */}
-                  <CodeBlock title={`Diff · ${f.filename}`} code={f.patch} language="diff" defaultOpen maxLines={80} />
+                  <CodeBlock title={`Diff · ${f.filename}`} code={f.patch} language="diff" maxLines={80} />
                 </div>
               ) : (
                 <p className="px-2 py-1 text-2xs text-fg-muted">No diff from GitHub (binary or too large).</p>
