@@ -80,7 +80,6 @@ import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
 import { registerProjectHomeRoutes } from '../api/routes/project-home.ts'
-import { registerExperienceHeatRoutes } from '../api/routes/experience-heat.ts'
 import { registerSetupGapsRoutes } from '../api/routes/setup-gaps.ts'
 import { registerHealthCheckRoutes } from '../api/routes/health-checks.ts'
 import { registerDoctorRoutes } from '../api/routes/doctor.ts'
@@ -94,7 +93,6 @@ import { registerPublicScoreboardRoutes } from '../api/routes/public-scoreboard.
 import { registerLandingVisitRoutes } from '../api/routes/landing-visits.ts'
 import { registerBillingChangePlanRoutes } from '../api/routes/billing-change-plan.ts'
 import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
-import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
 import { registerKensaurusOpsRoutes } from '../api/routes/kensaurus-ops.ts'
 import { registerMcpConnectionRoutes } from '../api/routes/mcp-connections.ts'
 
@@ -134,7 +132,6 @@ registerPublishedAppsRoutes(app)
 registerDigestRoutes(app)
 registerTesterMarketplaceRoutes(app)
 registerProjectHomeRoutes(app)
-registerExperienceHeatRoutes(app)
 registerSetupGapsRoutes(app)
 registerHealthCheckRoutes(app)
 registerDoctorRoutes(app)
@@ -150,7 +147,6 @@ registerLandingVisitRoutes(app)
 registerBillingChangePlanRoutes(app)
 registerSpendLedgerRoutes(app)
 // The org's accounts and domains (accounts-register.ts), moved 2026-11-18 for the api size budget.
-registerAccountsRegisterRoutes(app)
 // The Ops hub moved to api-more on 2026-12-05 (ADR 0120 took api-ext past its upload budget).
 // Providers & AI routes (operator only): proxy to the kensaurus-ops API on kenji.
 registerKensaurusOpsRoutes(app)

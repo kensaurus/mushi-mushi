@@ -8,16 +8,10 @@
 import { useEffect, useState } from 'react'
 import { fetchFixDiff, type FixDiff } from '../../lib/diffRead'
 import { useViewAttention } from '../../lib/fixViewAttention'
+import { CodeBlock } from '../ui/CodeBlock'
 
 /** A minute and a second: the server counts a view of a minute or more. */
 const DIFF_READ_MS = 61_000
-
-function lineTone(line: string): string {
-  if (line.startsWith('+') && !line.startsWith('+++')) return 'text-ok'
-  if (line.startsWith('-') && !line.startsWith('---')) return 'text-danger'
-  if (line.startsWith('@@')) return 'text-fg-faint'
-  return 'text-fg-secondary'
-}
 
 export function FixDiffReader({ fixId, prUrl, onRead }: { fixId: string; prUrl: string; onRead?: () => void }) {
   const [diff, setDiff] = useState<FixDiff | null>(null)
@@ -59,11 +53,11 @@ export function FixDiffReader({ fixId, prUrl, onRead }: { fixId: string; prUrl: 
                 </span>
               </p>
               {f.patch ? (
-                <pre className="px-2 py-1 text-2xs leading-snug whitespace-pre-wrap break-all">
-                  {f.patch.split('\n').map((line, i) => (
-                    <span key={i} className={`block ${lineTone(line)}`}>{line || ' '}</span>
-                  ))}
-                </pre>
+                <div className="px-2 py-1">
+                  {/* The diff is the point of this view (ADR 0132), so it opens by default; CodeBlock
+                      still caps long patches behind "Show all N lines" (IA rule 6, check:long-code). */}
+                  <CodeBlock title={`Diff · ${f.filename}`} code={f.patch} language="diff" defaultOpen maxLines={80} />
+                </div>
               ) : (
                 <p className="px-2 py-1 text-2xs text-fg-muted">No diff from GitHub (binary or too large).</p>
               )}
