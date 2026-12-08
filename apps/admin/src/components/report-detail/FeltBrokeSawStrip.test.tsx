@@ -5,13 +5,20 @@
 /**
  * The bug page's "Felt · Broke · Saw" strip (ADR 0131, N7): what the person felt, the layer
  * trace with a mark per hypothesis, and links to the evidence. Hidden without a breakdown.
+ * ADR 0133: the evidence in words and kinds of sign, never a model's number; a person corrects
+ * the breakdown with "Not how it broke?".
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
+vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
+
 import { FeltBrokeSawStrip, type FeltBrokeSawReport } from './FeltBrokeSawStrip'
 import { comprehensionProblems } from '../../lib/comprehension'
+import { apiFetch } from '../../lib/supabase'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -27,8 +34,8 @@ afterEach(() => {
   container.remove()
 })
 
-function render(report: FeltBrokeSawReport) {
-  act(() => root.render(createElement(FeltBrokeSawStrip, { report })))
+function render(report: FeltBrokeSawReport, onChanged?: () => void) {
+  act(() => root.render(createElement(FeltBrokeSawStrip, { report, onChanged })))
 }
 const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`)
 
@@ -70,9 +77,63 @@ describe('FeltBrokeSawStrip', () => {
       ['Replay', '#report-replay'],
       ['Network and trace', '#report-network'],
     ])
+    // Words (the feeling), a picture (the replay) and a trace (the Sentry event): two kinds agree.
+    expect(byTestId('fbs-evidence')!.getAttribute('data-level')).toBe('E2')
+    expect(byTestId('fbs-evidence')!.textContent).toBe('Two kinds of evidence agree · provisional')
+    const signs = Array.from(byTestId('fbs-signs')!.querySelectorAll('[data-sign]')).map((e) => [e.getAttribute('data-sign'), e.getAttribute('data-present')])
+    expect(signs).toEqual([['symbol', 'true'], ['icon', 'true'], ['index', 'true']])
+
     // Codes never show.
     expect(container.textContent).not.toMatch(/\b(reg|mis|fe|db)\b/)
     expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it("never shows a model's own number, in text or in attributes (ADR 0133)", () => {
+    render({ ...REPORT, experience: { ...REPORT.experience, p: null, layer_trace: [{ layer: 'db', hypothesis: 'replica lag', confidence: 0.95, test_result: 'supports' }] } })
+    expect(container.innerHTML).not.toMatch(/\d+(\.\d+)?\s?%/)
+    expect(container.innerHTML).not.toMatch(/aria-valuenow/)
+  })
+
+  it('counts only failures in the logs, keeps a stored reproduction, and shows the probability word only when calibrated', () => {
+    render({ eb_primary: 'ack', user_intent: 'pay', console_logs: [{ level: 'log' }], network_logs: [{ status: 200 }] })
+    expect(byTestId('fbs-evidence')!.textContent).toBe('One sign · provisional')
+    expect(byTestId('fbs-signs')!.querySelector('[data-sign="index"]')!.getAttribute('data-present')).toBe('false')
+
+    render({ eb_primary: 'ack', user_intent: 'pay', experience: { grade: { level: 'E3', signs: ['symbol'] }, p: 0.9 } })
+    expect(byTestId('fbs-evidence')!.textContent).toBe('Likely, reproduced')
+  })
+
+  it("\"Not how it broke?\" sends the person's label and reason, and marks it as theirs", async () => {
+    const onChanged = vi.fn()
+    render({ ...REPORT, id: 'r1' }, onChanged)
+    expect(byTestId('fbs-by-person')).toBeNull()
+    expect(comprehensionProblems(container)).toEqual([])
+    act(() => (byTestId('fbs-correct') as HTMLElement).click())
+    const select = document.body.querySelector('[data-testid="fbs-correct-code"]') as HTMLSelectElement
+    // "No experience impact" is not offered (it would hide this strip and the way back).
+    expect(Array.from(select.options).map((o) => o.textContent)).not.toContain('No experience impact')
+    expect(Array.from(select.options).find((o) => o.value === 'reg')!.disabled).toBe(true)
+    act(() => {
+      select.value = 'mis'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const box = document.body.querySelector('[data-testid="fbs-correct-reason"]') as HTMLInputElement
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'the total is wrong')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const save = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!
+    await act(async () => save.click())
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH' }))
+    expect(JSON.parse(String((vi.mocked(apiFetch).mock.calls[0]![1] as { body: string }).body))).toEqual({
+      breakdown: { primary: 'mis', reason: 'the total is wrong' },
+    })
+    expect(onChanged).toHaveBeenCalled()
+
+    render({ ...REPORT, eb_primary: 'mis', experience: { ...REPORT.experience, source: 'person' } })
+    expect(byTestId('fbs-by-person')!.textContent).toContain('set by a person')
+    // No reload handler, no control.
+    expect(byTestId('fbs-correct')).toBeNull()
   })
 
   it('falls back to the reporter intent and says when nothing is traced', () => {

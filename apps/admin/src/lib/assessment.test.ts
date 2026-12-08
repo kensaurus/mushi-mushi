@@ -1,0 +1,35 @@
+/**
+ * The console's evidence words (ADR 0133). The sign rules themselves are checked against the
+ * server in packages/server/src/__tests__/assessment.test.ts; this covers what only the console
+ * does: recount from the row, keep a stored reproduction, read a list row's stored grade, and the
+ * sentence with a calibrated probability word.
+ */
+import { describe, expect, it } from 'vitest'
+import { evidenceSentence, reportEvidence, storedEvidence } from './assessment'
+
+describe('reportEvidence', () => {
+  it('recounts the signs from the row, so evidence joined later (backend spans) counts', () => {
+    const r = { source: 'widget', description: 'it went back', experience: { grade: { level: 'E1', signs: ['symbol'] } } }
+    expect(reportEvidence(r).level).toBe('E1')
+    expect(reportEvidence({ ...r, backend_spans: [{ span_json: { status: 'error' } }] })).toMatchObject({ level: 'E2', signs: ['symbol', 'index'], provisional: true })
+  })
+
+  it('keeps a stored reproduction or live confirmation, and a stored contradiction', () => {
+    expect(reportEvidence({ experience: { grade: { level: 'E4', signs: [] } } })).toMatchObject({ level: 'E4', label: 'Confirmed live', provisional: false })
+    const c = reportEvidence({ source: 'widget', description: 'x', sentry_event_id: 'e', experience: { grade: { level: 'E2', signs: [], contradiction: 'screen said saved' } } })
+    expect(c).toMatchObject({ level: 'E1', contradiction: 'screen said saved' })
+  })
+
+  it('has no probability word until p is calibrated; a model\'s own number never becomes one', () => {
+    expect(reportEvidence({ source: 'widget', description: 'x', experience: { p_raw: 0.97, confidence: 0.97 } }).qualifier).toBeNull()
+    expect(evidenceSentence(reportEvidence({ source: 'widget', description: 'x', experience: { p: 0.85 } }))).toBe('Likely, one sign')
+  })
+})
+
+describe('storedEvidence (a list row)', () => {
+  it('reads the stored grade, or nothing for a row written before ADR 0133', () => {
+    expect(storedEvidence({ grade: { level: 'E0', signs: ['smell'] } })).toMatchObject({ label: 'Guess', signs: [] })
+    expect(storedEvidence({ confidence: 0.95 })).toBeNull()
+    expect(storedEvidence(null)).toBeNull()
+  })
+})

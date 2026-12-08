@@ -17,7 +17,20 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { releaseFlagOn } from './rollout.ts'
-import { breakdownForSignal, EB_SOURCES, normalizeExperience, type EbCode, type EbSource, type Experience } from './experience-breakdown.ts'
+import {
+  breakdownForSignal,
+  EB_SOURCES,
+  isEbCode,
+  isProvisional,
+  normalizeExperience,
+  normalizeRelabels,
+  type EbCode,
+  type EbSource,
+  type Experience,
+  type PMethod,
+  type Relabel,
+} from './experience-breakdown.ts'
+import { gradeOf, statusFor, type AssessableReport } from './assessment.ts'
 
 /** The release flag that turns the breakdown on for an app. */
 export const EBT_FLAG = 'ebt_v1'
@@ -34,14 +47,68 @@ export interface ExperienceColumns {
   experience: Experience
 }
 
+/** The report a breakdown is written to: its evidence, and the breakdown it has now. */
+export type ExperienceTarget = AssessableReport & { eb_primary?: unknown; experience?: unknown }
+
+const P_METHOD_OF: Partial<Record<EbSource, PMethod>> = { stage2: 'self_report', signal_rule: 'rule' }
+
+/**
+ * The honest-confidence envelope (ADR 0133) for a breakdown about to be written to `report`:
+ *   - p_raw: the writer's own number before any cap, never shown; p stays null (not calibrated);
+ *   - grade: the kinds of sign on the report and the evidence level they reach (E0 to E2 here:
+ *     nothing is reproduced or confirmed live at write time);
+ *   - status: known (a person's report), likely (Signals), predicted (a check);
+ *   - relabels: carried over from the breakdown it replaces, plus one `by: 'stage2'` entry when
+ *     stage 2 changes the code. A person-set breakdown never reaches here.
+ */
+function envelopeFor(raw: unknown, source: EbSource, report: ExperienceTarget, primary: EbCode): Record<string, unknown> {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const own = r.confidence ?? r.eb_confidence
+  const grade = gradeOf(report)
+  const prevExp = (report.experience && typeof report.experience === 'object' ? report.experience : {}) as Record<string, unknown>
+  const relabels: Relabel[] = normalizeRelabels(prevExp.relabels)
+  const from = isEbCode(report.eb_primary) ? report.eb_primary : null
+  if (source === 'stage2' && from && from !== primary) {
+    relabels.push({ from, to: primary, by: 'stage2', reason: null, at: new Date().toISOString() })
+  }
+  // A copy (the dedup clone) keeps the number and method it was written with.
+  return {
+    p_raw: 'p_raw' in r ? r.p_raw : typeof own === 'number' && Number.isFinite(own) ? own : null,
+    p_method: 'p_method' in r ? r.p_method : P_METHOD_OF[source] ?? null,
+    p: null,
+    grade,
+    status: statusFor(report),
+    provisional: isProvisional(grade.level),
+    ...(relabels.length ? { relabels } : {}),
+  }
+}
+
+/**
+ * Keys of the report's stored experience that this writer does not own, such as `sys1`, the
+ * System One shadow answer that report_experience_set_sys1 writes on its own. A rewrite merges
+ * them back in, so it never drops them. The relabels are carried over by envelopeFor.
+ */
+function keptStoredKeys(report: ExperienceTarget, written: Experience): Record<string, unknown> {
+  const stored = report.experience && typeof report.experience === 'object' && !Array.isArray(report.experience)
+    ? (report.experience as Record<string, unknown>)
+    : {}
+  const kept: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(stored)) if (!(k in written)) kept[k] = v
+  return kept
+}
+
 /**
  * Normalised columns for a raw breakdown, or null when it has no primary code
- * (nothing is written then: an empty breakdown is not "none").
+ * (nothing is written then: an empty breakdown is not "none"). With the target
+ * report, the envelope (evidence level, status, the model's own number) is filled in,
+ * and the keys of the stored experience this writer does not own are kept.
  */
-export function experienceColumns(raw: unknown, source: EbSource): ExperienceColumns | null {
-  const n = normalizeExperience(raw, source)
-  if (!n.primary) return null
-  return { eb_primary: n.primary, eb_secondary: n.secondary, experience: n.experience }
+export function experienceColumns(raw: unknown, source: EbSource, report?: ExperienceTarget): ExperienceColumns | null {
+  const first = normalizeExperience(raw, source)
+  if (!first.primary) return null
+  if (!report) return { eb_primary: first.primary, eb_secondary: first.secondary, experience: first.experience }
+  const n = normalizeExperience({ ...(raw as Record<string, unknown>), ...envelopeFor(raw, source, report, first.primary) }, source)
+  return { eb_primary: first.primary, eb_secondary: n.secondary, experience: { ...keptStoredKeys(report, n.experience), ...n.experience } as Experience }
 }
 
 /** At most this many layer hypotheses are kept from Stage 2 (the prompt asks for up to 3). */
@@ -61,8 +128,11 @@ export function stage2ExperienceInput(raw: unknown, extraction: unknown): Record
   const action = known(x.action)
   const expected = known(x.expected)
   const intent = action ? (expected ? `${action} (expected: ${expected})` : action) : expected
+  // The envelope (ADR 0133) is Mushi's to fill, never the model's.
+  const model: Record<string, unknown> = { ...r }
+  for (const k of ['p_raw', 'p_method', 'p', 'grade', 'status', 'provisional', 'relabels']) delete model[k]
   return {
-    ...r,
+    ...model,
     intent,
     journey_stage: null,
     relation: null,
@@ -84,7 +154,7 @@ export const SIGNAL_RULE_CONFIDENCE = 0.6
  * The breakdown of a Signal from its kind and title, with no model, or null
  * when no rule applies (stage 2 may classify it once a person promotes it).
  */
-export function signalExperienceColumns(row: {
+export function signalExperienceColumns(row: ExperienceTarget & {
   signal_kind?: string | null
   title?: string | null
   description?: string | null
@@ -94,6 +164,7 @@ export function signalExperienceColumns(row: {
   return experienceColumns(
     { primary: code, confidence: SIGNAL_RULE_CONFIDENCE, evidence: [SIGNAL_RULE_EVIDENCE[code] ?? 'Signals rule'] },
     'signal_rule',
+    row,
   )
 }
 
@@ -134,12 +205,13 @@ export async function writeExperience(
 /**
  * The dedup clone: copy the group head's breakdown to the repeat, as the rest
  * of the classification is copied. Best effort; skips a head with no code and
- * a repeat a person already labelled.
+ * a repeat a person already labelled. The head's relabels and sys1 stay on the head (one
+ * correction must not count once per repeat); the repeat keeps its own, and its grade is its own.
  */
 export async function copyExperienceFromHead(
   db: SupabaseClient,
   headId: string,
-  report: { id: string; experience?: unknown },
+  report: ExperienceTarget & { id: string },
   warn: Warn,
 ): Promise<boolean> {
   if (personSetBreakdown(report.experience)) return false
@@ -156,9 +228,13 @@ export async function copyExperienceFromHead(
     const head = data as { eb_primary?: unknown; eb_secondary?: unknown; experience?: unknown } | null
     if (!head?.eb_primary) return false
     const source = (head.experience as { source?: unknown } | null)?.source
+    const headExp: Record<string, unknown> = { ...((head.experience as Record<string, unknown> | null) ?? {}) }
+    delete headExp.relabels
     const cols = experienceColumns(
-      { ...(head.experience as Record<string, unknown> | null ?? {}), primary: head.eb_primary, secondary: head.eb_secondary },
+      { ...headExp, primary: head.eb_primary, secondary: head.eb_secondary },
       (EB_SOURCES as readonly unknown[]).includes(source) ? (source as EbSource) : 'stage2',
+      // The repeat's own stored keys (its sys1, its relabels) stay; no relabel is added for the copy.
+      { ...report, eb_primary: null },
     )
     return cols ? await writeExperience(db, report.id, cols, warn) : false
   } catch (e) {

@@ -21,6 +21,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { MushiWidget, type WidgetCallbacks } from './widget';
 import { formatReceiptTime, shouldShowSdkFreshness, submitShortcutKey } from './widget-helpers';
+import { ja } from './i18n/ja';
 
 const DEFAULT_TRIGGER = '\uD83D\uDC1B'; // 🐛
 
@@ -1074,12 +1075,13 @@ describe('MushiWidget — live-QA polish', () => {
     w.mount();
     w.open();
     q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
-    // Optional sub-chips appear once a type is picked.
-    q<HTMLButtonElement>(w, '[data-intent="Crash"]')!.click();
+    // A Bug asks "What happened?" instead of its own quick picks; the pick follows from the answer.
+    expect(q(w, '[data-intent]')).toBeNull();
+    q<HTMLButtonElement>(w, '[data-action="feeling"][data-value="stuck_after_error"]')!.click();
     expect(q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!.placeholder).toBe('What did you do, and what happened?');
     typeDescription(w, LONG);
     submit(w);
-    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: LONG, intent: 'Crash' });
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: LONG, intent: 'Crash', feeling: 'stuck_after_error' });
     w.destroy();
 
     const onSubmit2 = vi.fn();
@@ -2263,6 +2265,52 @@ describe('What happened? step', () => {
     submit(w);
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('feeling');
     w.destroy();
+  });
+
+  it('asks one follow-up question per type: Bug gets "What happened?", Slow keeps its own picks', () => {
+    const { w, onSubmit } = open();
+    q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
+    expect(q(w, '.mushi-intents')).toBeNull();
+    expect(q(w, '[data-role="feeling-step"]')).not.toBeNull();
+    q<HTMLButtonElement>(w, '[data-value="nothing_happened"]')!.click();
+    q<HTMLButtonElement>(w, '[data-category="slow"]')!.click();
+    expect(q(w, '[data-intent="Page load"]')).not.toBeNull();
+    expect(q(w, '[data-role="feeling-step"]')).toBeNull();
+    typeDescription(w, LONG);
+    submit(w);
+    // The answer given under Bug is off screen now, so it does not ride along with a Slow report.
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'slow', description: LONG });
+    w.destroy();
+  });
+
+  it('derives the Bug pick only from answers that imply one, in the reporter language', () => {
+    const sendBug = (value: string, config: ConstructorParameters<typeof MushiWidget>[0] = {}) => {
+      const { w, onSubmit } = open(config);
+      q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
+      q<HTMLButtonElement>(w, `[data-value="${value}"]`)!.click();
+      typeDescription(w, LONG);
+      submit(w);
+      w.destroy();
+      return onSubmit.mock.calls[0][0] as Record<string, unknown>;
+    };
+    expect(sendBug('lost_or_reverted').intent).toBe('Data loss');
+    expect(sendBug('nothing_happened').intent).toBe('Unresponsive');
+    expect(sendBug('numbers_dont_add_up').intent).toBe('Wrong result');
+    expect(sendBug('dont_know_what_to_do')).not.toHaveProperty('intent');
+    expect(sendBug('lost_or_reverted', { locale: 'ja' }).intent).toBe(ja.step2.intents.bug[3]);
+  });
+
+  it('keeps the Bug quick picks when the host turns the step off or defines its own Bug type', () => {
+    const off = open({ feelingStep: false });
+    q<HTMLButtonElement>(off.w, '[data-category="bug"]')!.click();
+    expect(q(off.w, '[data-intent="Crash"]')).not.toBeNull();
+    off.w.destroy();
+
+    const custom = open({ categories: [{ id: 'bug', label: 'Problem', baseCategory: 'bug', intents: ['Checkout', 'Login'] }] } as never);
+    q<HTMLButtonElement>(custom.w, '[data-category="bug"]')!.click();
+    expect(q(custom.w, '[data-intent="Checkout"]')).not.toBeNull();
+    expect(q(custom.w, '[data-role="feeling-step"]')).toBeNull();
+    custom.w.destroy();
   });
 
   it('takes the host label overrides, and falls back to English for the rest', () => {

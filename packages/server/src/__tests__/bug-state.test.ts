@@ -138,8 +138,9 @@ describe('every state', () => {
   it('Diagnosed: a machine guess leads with the evidence, not Fix, and stays out of Needs you', () => {
     const s = stateOf(GUESS)
     expect(s).toMatchObject({ state: 'diagnosed', action: { kind: 'triage' }, fix_offered: false })
-    expect(s.line).toBe(machineGuessReason(0.55))
-    expect(s.line).toMatch(/55%/)
+    expect(s.line).toBe(machineGuessReason())
+    // ADR 0133: the model's own number is never in the words.
+    expect(s.line).not.toMatch(/\d+%/)
   })
 
   it('Diagnosed: a reopened bug says it came back', () => {
@@ -280,7 +281,7 @@ describe('every state', () => {
   it('Needs you: a low-confidence bug stops after its first failed attempt (ADR 0075 §6)', () => {
     const s = stateOf(GUESS, [attempt({ error: 'Agent exited 1' })])
     expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'triage' }, fix_offered: false })
-    expect(s.line).toMatch(/55% sure/)
+    expect(s.line).toBe('The fix failed, and no person reported this bug. Check the evidence before you try again.')
   })
 
   it('Merged: a merged PR not seen in production', () => {

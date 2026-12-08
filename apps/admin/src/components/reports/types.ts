@@ -30,6 +30,8 @@ export interface ReportRow {
   /** How the experience broke (ADR 0131): a code for tools; show ebLabel(), never the code. */
   eb_primary?: string | null
   eb_secondary?: string | null
+  /** The stored breakdown (list follow-up read): its `grade` is the evidence the row can show (ADR 0133). */
+  experience?: unknown
   /** The reporter's own "What happened?" choice, if they picked one. */
   reporter_feeling?: string | null
   status: string

@@ -864,7 +864,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         reasonInHeader={Boolean(bugState)}
       />
       {/* How the experience broke, joined with the evidence (ADR 0131, N7). Hidden without a breakdown. */}
-      <FeltBrokeSawStrip report={report} />
+      <FeltBrokeSawStrip report={report} onChanged={onReload} />
       {/* Lost-bugs gap 12: stop automatic retries of one bug while it waits on the owner. */}
       {/* Retries off is a flag on the bug, shown only when set; turning them off is under More actions (ADR 0131 finding 2). */}
       {!closed ? <WaitingOnOwnerControl reportId={report.id} customMetadata={report.custom_metadata} onChanged={onReload} show={bugState ? 'flag' : 'both'} /> : null}

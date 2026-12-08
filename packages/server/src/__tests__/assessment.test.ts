@@ -1,0 +1,245 @@
+/**
+ * FILE: packages/server/src/__tests__/assessment.test.ts
+ * PURPOSE: Honest confidence (ADR 0133): which kinds of sign a report carries, the evidence
+ *          ladder, the probability words, the envelope stored on `reports.experience` (backward
+ *          compatible), a person's correction, and the console mirror in step with the server.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  EVIDENCE_LABEL,
+  evidenceLevel,
+  gradeOf,
+  parseBreakdownUpdate,
+  personRelabel,
+  qualifierFor,
+  signsOf,
+  statusFor,
+  type AssessableReport,
+} from '../../supabase/functions/_shared/assessment.ts'
+import { EVIDENCE_LEVELS, normalizeExperience, SIGN_KINDS } from '../../supabase/functions/_shared/experience-breakdown.ts'
+import { experienceColumns, signalExperienceColumns, stage2ExperienceInput } from '../../supabase/functions/_shared/experience-writeback.ts'
+import * as admin from '../../../../apps/admin/src/lib/assessment.ts'
+
+const PERSON_TEXT: AssessableReport = { source: 'widget', description: 'My expense vanished after I saved it' }
+
+describe('signsOf: kinds of sign (Peirce)', () => {
+  it('a person’s words are a symbol; a check’s or a Signal’s generated text is not', () => {
+    expect(signsOf(PERSON_TEXT)).toEqual(['symbol'])
+    expect(signsOf({ source: 'widget', reporter_feeling: 'lost_or_reverted' })).toEqual(['symbol'])
+    expect(signsOf({ source: 'code_audit', description: 'Unused export in util.ts' })).toEqual([])
+    expect(signsOf({ source: 'sentry', signal_kind: 'behaviour', description: 'Rage click: 3x on button' })).toEqual([])
+    expect(signsOf({ source: 'widget', proactive_trigger: 'window-error', description: 'TypeError' })).toEqual([])
+  })
+
+  it('a screenshot or a replay is an icon', () => {
+    expect(signsOf({ ...PERSON_TEXT, screenshot_url: 'https://x/s.png' })).toEqual(['symbol', 'icon'])
+    expect(signsOf({ custom_metadata: { replayPath: 'replays/1.json' }, source: 'sentry' })).toEqual(['icon'])
+  })
+
+  it('logs are an index only when they show a failure (the SDK attaches them to nearly every report)', () => {
+    const quiet = { ...PERSON_TEXT, console_logs: [{ level: 'log', message: 'hi' }, { level: 'warn', message: 'dev' }], network_logs: [{ status: 200 }] }
+    expect(signsOf(quiet)).toEqual(['symbol'])
+    expect(signsOf({ ...PERSON_TEXT, console_logs: [{ level: 'error', message: 'boom' }] })).toEqual(['symbol', 'index'])
+    expect(signsOf({ ...PERSON_TEXT, network_logs: [{ status: 500 }] })).toEqual(['symbol', 'index'])
+    expect(signsOf({ ...PERSON_TEXT, network_logs: [{ status: 0, error: 'Failed to fetch' }] })).toEqual(['symbol', 'index'])
+    expect(signsOf({ ...PERSON_TEXT, sentry_event_id: 'abc' })).toEqual(['symbol', 'index'])
+    expect(signsOf({ ...PERSON_TEXT, breadcrumbs: [{ level: 'error', category: 'fetch' }] })).toEqual(['symbol', 'index'])
+    expect(signsOf({ ...PERSON_TEXT, backend_spans: [{ span_json: { status: 'ERROR' } }] })).toEqual(['symbol', 'index'])
+  })
+})
+
+describe('evidenceLevel: the ladder', () => {
+  it('counts different kinds; two reports are still one kind', () => {
+    expect(evidenceLevel({ signs: [] })).toBe('E0')
+    expect(evidenceLevel({ signs: ['symbol'] })).toBe('E1')
+    expect(evidenceLevel({ signs: ['symbol', 'symbol'] })).toBe('E1')
+    expect(evidenceLevel({ signs: ['symbol', 'index'] })).toBe('E2')
+    expect(evidenceLevel({ signs: ['symbol', 'icon', 'index'] })).toBe('E2')
+  })
+
+  it('E3 only when reproduced, E4 only when confirmed live; a contradiction lowers it by one', () => {
+    expect(evidenceLevel({ signs: [], reproduced: true })).toBe('E3')
+    expect(evidenceLevel({ signs: ['symbol'], reproduced: true, liveConfirmed: true })).toBe('E4')
+    expect(evidenceLevel({ signs: ['symbol', 'index'], contradiction: 'screen said saved, log says the write failed' })).toBe('E1')
+    expect(evidenceLevel({ signs: [], contradiction: 'x' })).toBe('E0')
+    const g = gradeOf({ ...PERSON_TEXT, sentry_event_id: 'e' }, { contradiction: '  the screen said saved  ' })
+    expect(g).toEqual({ level: 'E1', signs: ['symbol', 'index'], contradiction: 'the screen said saved' })
+  })
+
+  it('has the words people read', () => {
+    expect(EVIDENCE_LABEL).toEqual({ E0: 'Guess', E1: 'One sign', E2: 'Two kinds of evidence agree', E3: 'Reproduced', E4: 'Confirmed live' })
+  })
+})
+
+describe('qualifierFor: words for a calibrated probability', () => {
+  it('maps the bands, and says nothing without a number', () => {
+    expect([0.99, 0.95, 0.9, 0.8, 0.6, 0.5, 0.3, 0.2, 0.1].map(qualifierFor)).toEqual([
+      'almost certain', 'almost certain', 'likely', 'likely', 'more likely than not', 'more likely than not', 'unlikely', 'unlikely', 'very unlikely',
+    ])
+    expect(qualifierFor(null)).toBeNull()
+    expect(qualifierFor(Number.NaN)).toBeNull()
+  })
+})
+
+describe('statusFor: known, likely, predicted', () => {
+  it('a person → known; Signals and captured errors → likely; a check → predicted', () => {
+    expect(statusFor(PERSON_TEXT)).toBe('known')
+    expect(statusFor({ custom_metadata: { source: 'admin_test_report' }, source: 'sentry' })).toBe('known')
+    expect(statusFor({ source: 'sentry', signal_kind: 'web_vital' })).toBe('likely')
+    expect(statusFor({ source: 'sentry' })).toBe('likely')
+    expect(statusFor({ source: 'code_audit' })).toBe('predicted')
+    expect(statusFor({ source: 'widget', environment: { platform: 'audit' } })).toBe('predicted')
+  })
+})
+
+describe('the stored envelope', () => {
+  it('a row written before ADR 0133 reads back with no new keys', () => {
+    const n = normalizeExperience({ primary: 'reg', confidence: 0.9, evidence: ['row gone after save'] }, 'stage2')
+    for (const k of ['p_raw', 'p_method', 'p', 'grade', 'status', 'provisional', 'relabels']) expect(n.experience).not.toHaveProperty(k)
+  })
+
+  it('p is always null (nothing is calibrated yet); grade and relabels are cleaned', () => {
+    const n = normalizeExperience({
+      primary: 'reg',
+      p: 0.97,
+      p_raw: 1.4,
+      p_method: 'guess',
+      grade: { level: 'E2', signs: ['index', 'symbol', 'smell'] },
+      status: 'certain',
+      relabels: [{ from: 'ack', to: 'reg', by: 'person', reason: 'x', at: '2026-12-08T00:00:00Z' }, { to: 'crash', by: 'person', at: '2026-12-08T00:00:00Z' }],
+    }, 'stage2').experience
+    expect(n.p).toBeNull()
+    expect(n.p_raw).toBe(1)
+    expect(n.p_method).toBeNull()
+    expect(n.grade).toEqual({ level: 'E2', signs: ['symbol', 'index'] })
+    expect(n.provisional).toBe(true)
+    expect(n.status).toBeNull()
+    expect(n.relabels).toEqual([{ from: 'ack', to: 'reg', by: 'person', reason: 'x', at: '2026-12-08T00:00:00Z' }])
+  })
+})
+
+describe('write-back fills the envelope from the report', () => {
+  it('stage 2: the model’s own number before any cap, never a probability', () => {
+    // No evidence lines: confidence is capped at 0.3, p_raw keeps what the model said.
+    const cols = experienceColumns({ primary: 'mis', confidence: 0.97 }, 'stage2', { ...PERSON_TEXT, screenshot_url: 's.png' })!
+    expect(cols.experience.confidence).toBe(0.3)
+    expect(cols.experience.p_raw).toBe(0.97)
+    expect(cols.experience.p_method).toBe('self_report')
+    expect(cols.experience.p).toBeNull()
+    expect(cols.experience.grade).toEqual({ level: 'E2', signs: ['symbol', 'icon'] })
+    expect(cols.experience.status).toBe('known')
+    expect(cols.experience.provisional).toBe(true)
+    expect(cols.experience).not.toHaveProperty('relabels')
+  })
+
+  it('stage 2 changing a Signals rule code records a relabel and keeps the earlier ones', () => {
+    const earlier = { from: null, to: 'ack', by: 'stage2', reason: null, at: '2026-12-01T00:00:00Z' }
+    const cols = experienceColumns({ primary: 'wait', confidence: 0.8, evidence: ['spinner for 20s'] }, 'stage2', {
+      ...PERSON_TEXT, eb_primary: 'ack', experience: { source: 'signal_rule', relabels: [earlier] },
+    })!
+    expect(cols.experience.relabels).toHaveLength(2)
+    expect(cols.experience.relabels![1]).toMatchObject({ from: 'ack', to: 'wait', by: 'stage2' })
+  })
+
+  it('a stage 2 re-run merges with the stored experience: the System One answer and the relabels stay', () => {
+    const sys1 = { choice: 'mis', p_top: 0.71, probabilities: { mis: 0.71, reg: 0.2 }, model: 'jev', cost: 0.0001, at: '2026-12-08T00:00:00Z' }
+    const earlier = { from: 'ack', to: 'wait', by: 'stage2', reason: null, at: '2026-12-01T00:00:00Z' }
+    const cols = experienceColumns({ primary: 'mis', confidence: 0.9, evidence: ['total differs'] }, 'stage2', {
+      ...PERSON_TEXT, eb_primary: 'wait', experience: { source: 'stage2', confidence: 0.5, sys1, relabels: [earlier], intent: 'old' },
+    })!
+    const exp = cols.experience as unknown as Record<string, unknown>
+    expect(exp.sys1).toEqual(sys1)
+    expect(exp.relabels).toEqual([earlier, expect.objectContaining({ from: 'wait', to: 'mis', by: 'stage2' })])
+    // What the writer owns is rewritten, not merged.
+    expect(exp.confidence).toBe(0.9)
+    expect(exp.intent).toBeNull()
+  })
+
+  it('the model cannot write the envelope itself', () => {
+    const input = stage2ExperienceInput({ primary: 'reg', grade: { level: 'E4', signs: [] }, p: 0.99, relabels: [{ to: 'reg', by: 'person', at: '2026-12-08T00:00:00Z' }] }, {})!
+    for (const k of ['grade', 'p', 'relabels']) expect(input).not.toHaveProperty(k)
+  })
+
+  it('a Signals rule: likely, a rule’s number, a guess', () => {
+    const cols = signalExperienceColumns({ source: 'sentry', signal_kind: 'behaviour', description: 'Rage click: 3x on button[Play]' })!
+    expect(cols.experience).toMatchObject({ status: 'likely', p_method: 'rule', p_raw: 0.6, p: null, grade: { level: 'E0', signs: [] }, provisional: true })
+  })
+
+  it('without the report (older callers) nothing new is written', () => {
+    expect(experienceColumns({ primary: 'reg' }, 'stage2')!.experience).not.toHaveProperty('grade')
+  })
+})
+
+describe('a person’s correction', () => {
+  it('parses { primary, secondary?, reason? } strictly', () => {
+    expect(parseBreakdownUpdate({ primary: 'mis', secondary: 'reg', reason: '  totals  differ\n on the receipt ' })).toEqual({
+      ok: true, value: { primary: 'mis', secondary: 'reg', reason: 'totals differ on the receipt' },
+    })
+    expect(parseBreakdownUpdate({ primary: 'mis', secondary: 'mis' })).toEqual({ ok: true, value: { primary: 'mis', secondary: null, reason: null } })
+    expect(parseBreakdownUpdate({ primary: 'crash' }).ok).toBe(false)
+    expect(parseBreakdownUpdate({ primary: 'mis', secondary: 'none' }).ok).toBe(false)
+    expect(parseBreakdownUpdate({ primary: 'none', secondary: 'reg' }).ok).toBe(false)
+    expect(parseBreakdownUpdate({ primary: 'mis', reason: 'x'.repeat(201) }).ok).toBe(false)
+    expect(parseBreakdownUpdate({ primary: 'mis', reason: 5 }).ok).toBe(false)
+    expect(parseBreakdownUpdate('mis').ok).toBe(false)
+    expect(parseBreakdownUpdate(null).ok).toBe(false)
+  })
+
+  it('sets the person as the source, keeps the model’s number on the relabel, and keeps the rest', () => {
+    const prev = {
+      eb_primary: 'exp',
+      experience: {
+        version: 'ebt-v1', source: 'stage2', intent: 'save', journey_stage: null, reversibility: null, harmed: [], relation: null,
+        confidence: 0.9, evidence: ['said saved'], layer_trace: [], p_raw: 0.95, p_method: 'self_report', p: null,
+        grade: { level: 'E2', signs: ['symbol', 'index'] }, status: 'known', provisional: true,
+        sys1: { code: 'mis', p: 0.7 },
+      },
+    }
+    const out = personRelabel(prev, { primary: 'mis', secondary: null, reason: 'the total is wrong' }, '2026-12-08T10:00:00.000Z')
+    expect(out.eb_primary).toBe('mis')
+    expect(out.eb_secondary).toBeNull()
+    expect(out.experience.source).toBe('person')
+    expect(out.experience.p_raw).toBeNull()
+    expect(out.experience.p_method).toBeNull()
+    expect(out.experience.intent).toBe('save')
+    expect(out.experience.grade).toEqual({ level: 'E2', signs: ['symbol', 'index'] })
+    expect(out.experience.relabels).toEqual([
+      { from: 'exp', to: 'mis', by: 'person', reason: 'the total is wrong', at: '2026-12-08T10:00:00.000Z', from_p_raw: 0.95 },
+    ])
+    // The System One shadow answer is not this module's to drop.
+    expect((out.experience as unknown as { sys1: unknown }).sys1).toEqual({ code: 'mis', p: 0.7 })
+  })
+
+  it('works on a report with no breakdown yet', () => {
+    const out = personRelabel({ eb_primary: null, experience: null }, { primary: 'ack', secondary: 'wait', reason: null }, '2026-12-08T10:00:00.000Z')
+    expect(out).toMatchObject({ eb_primary: 'ack', eb_secondary: 'wait', experience: { source: 'person', relabels: [{ from: null, to: 'ack', by: 'person' }] } })
+  })
+})
+
+describe('the console mirror (apps/admin/src/lib/assessment.ts)', () => {
+  const FIXTURES: AssessableReport[] = [
+    PERSON_TEXT,
+    { source: 'widget', reporter_feeling: 'nothing_happened' },
+    { ...PERSON_TEXT, screenshot_path: 'a/b.png', console_logs: [{ level: 'error' }] },
+    { source: 'code_audit', description: 'x', sentry_issue_url: 'https://sentry/x' },
+    { source: 'sentry', signal_kind: 'behaviour', custom_metadata: { replayEvents: [] } },
+    { source: 'widget', proactive_trigger: 'unhandled-rejection', description: 'x', network_logs: [{ status: 503 }] },
+    { source: 'widget', environment: { platform: 'audit' }, description: 'x', breadcrumbs: [{ level: 'error' }] },
+    { custom_metadata: { source: 'audit-loop-7' }, description: 'x', backend_spans: [{ span_json: { status: 'ok' } }] },
+  ]
+
+  it('has the same levels, kinds and words', () => {
+    expect([...admin.EVIDENCE_LEVELS]).toEqual([...EVIDENCE_LEVELS])
+    expect([...admin.SIGN_KINDS]).toEqual([...SIGN_KINDS])
+    expect(admin.EVIDENCE_LABEL).toEqual(EVIDENCE_LABEL)
+  })
+
+  it('counts the same signs and reaches the same level', () => {
+    for (const r of FIXTURES) {
+      expect(admin.signsOf(r)).toEqual(signsOf(r))
+      expect(admin.writtenByPerson(r)).toEqual(statusFor(r) === 'known')
+      expect(admin.evidenceLevel({ signs: signsOf(r) })).toBe(evidenceLevel({ signs: signsOf(r) }))
+    }
+    for (const p of [null, 0.1, 0.2, 0.5, 0.8, 0.95, 1]) expect(admin.qualifierFor(p)).toBe(qualifierFor(p))
+  })
+})

@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-08-evidence-not-confidence",
+      "date": "2026-12-08",
+      "title": "Bugs say what the evidence is, not how sure the model felt",
+      "summary": "A bug page no longer shows a model's own confidence as a percentage. It says how much evidence there is: Guess, One sign, Two kinds of evidence agree, Reproduced, or Confirmed live. You can correct how a bug broke in one click, and your label is kept. In the widget, a Bug now asks one question, \"What happened?\", instead of two.",
+      "upgrade": {
+        "change": "Only words change: the Fix offer, the autofix brakes and every other gate still read the same diagnosis number as before, so nothing Mushi Mushi does to your app or repo changes. A brake now says \"Mushi is not sure of the cause\" instead of a percentage. Separately, on the owner's own apps only, a second model (Jev, through OpenRouter) labels each breakdown in shadow mode and never acts on it.",
+        "default": "unchanged",
+        "turnOff": "Nothing to turn off for the console. To keep the widget's old Bug quick picks, set widget: { feelingStep: false } in Mushi.init."
+      }
+    },
+    {
       "id": "2026-12-08-high-risk-fixes-wait-for-a-read",
       "date": "2026-12-08",
       "title": "A high-risk AI fix waits until a person reads its diff",

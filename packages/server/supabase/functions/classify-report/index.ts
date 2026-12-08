@@ -30,10 +30,12 @@ import {
   personSetBreakdown,
   stage2ExperienceInput,
   writeExperience,
+  type ExperienceTarget,
 } from '../_shared/experience-writeback.ts';
 import { logLlmInvocation } from '../_shared/telemetry.ts';
 import { withLlmUsage } from '../_shared/llm-usage.ts';
 import { enqueueShadowRun } from '../_shared/local-infer.ts';
+import { sys1Shadow } from '../_shared/system-one-shadow.ts';
 import { withSentry, tagLangfuseTrace, reportError } from '../_shared/sentry.ts';
 import { GENERIC_ERROR_MESSAGE } from '../_shared/safe-error.ts';
 import { projectHasOwnLlmKey } from '../_shared/byok.ts';
@@ -749,9 +751,22 @@ Deno.serve(
       // A breakdown a person set is kept.
       if (ebtOn && !personSetBreakdown((report as { experience?: unknown }).experience)) {
         // intent from Stage 1's action and expected; the model is not asked for it.
-        const ebCols = experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2');
+        // With the report: its evidence level, status and the model's own number (ADR 0133).
+        const ebCols = experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2', report as ExperienceTarget);
         if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta));
         else log.info('Stage 2 returned no experience breakdown', { reportId });
+      }
+      // Release flag ebt_sys1_shadow: a decision model's view of the breakdown,
+      // stored only in experience.sys1 to compare. Not awaited; never throws.
+      if (ebtOn) {
+        const sys1 = sys1Shadow(db, { projectId, reportId, langfuseTraceId: trace.id }, {
+          app: project?.name ?? null,
+          description: scrubbedReport.description ?? null,
+          expected: (extraction as { expected?: string | null } | null)?.expected ?? null,
+          actual: (extraction as { actual?: string | null } | null)?.actual ?? null,
+          feeling: (report as { reporter_feeling?: string | null }).reporter_feeling ?? null,
+        }, (m, meta) => log.warn(m, meta));
+        if (edgeRt && typeof edgeRt.waitUntil === 'function') edgeRt.waitUntil(sys1);
       }
 
       // METERED DIAGNOSIS (Phase 2 — charged unit): record one 'diagnoses'

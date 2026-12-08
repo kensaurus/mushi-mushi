@@ -1,0 +1,5 @@
+---
+'@mushi-mushi/web': patch
+---
+
+The report screen asks one follow-up question per report type. A Bug used to show its quick picks (Crash, Wrong result, Unresponsive, Data loss) above the new "What happened?" choices, so the reporter answered nearly the same question twice. Now a Bug asks only "What happened?", and `intent` is filled from the answer in the reporter's language: "Stuck after an error" sends Crash, "Not what I expected" and "The numbers or status don't add up" send Wrong result, "Nothing happens or it takes forever" sends Unresponsive, and "Something disappeared, went back, or happened twice" sends Data loss. Slow, Looks wrong and Confusing keep their own quick picks, which say where or what, and no longer show "What happened?": the type already says how it felt. No type, Other, and a host type without quick picks still show it. With `widget: { feelingStep: false }`, or a host type that replaces Bug with its own quick picks, the Bug quick picks stay as before. The bundle budget is 97.5 KB gzipped.

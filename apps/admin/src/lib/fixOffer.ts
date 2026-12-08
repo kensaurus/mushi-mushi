@@ -94,10 +94,10 @@ export function reportPageFixOffer(report: ReportPageFixOfferSource): FixOfferSo
   }
 }
 
-/** The one sentence a bug page shows when a machine guess does not lead with Fix. */
-export function machineGuessReason(confidence: number | null | undefined): string {
-  const pct = typeof confidence === 'number' && !Number.isNaN(confidence) ? Math.round(confidence * 100) : null
-  return pct == null
-    ? 'No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.'
-    : `No person reported this, and Mushi Mushi is only ${pct}% sure. Read the evidence before you send a fix.`
+/**
+ * The one sentence a bug page shows when a machine guess does not lead with Fix. It never says
+ * how sure Mushi Mushi is: a model's own number is not a probability (ADR 0133).
+ */
+export function machineGuessReason(): string {
+  return 'No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.'
 }

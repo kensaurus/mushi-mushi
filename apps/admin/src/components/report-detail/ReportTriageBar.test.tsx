@@ -532,13 +532,13 @@ describe('ReportTriageBar with no code location', () => {
 
 // Review B1 (2026-11-30): a machine guess under 80% does not offer "Start a fix".
 describe('ReportTriageBar on a machine guess', () => {
-  it('offers "Dispatch anyway" and says how sure Mushi Mushi is', async () => {
+  it('offers "Dispatch anyway" and says why, without a model\'s number (ADR 0133)', async () => {
     const report = { ...REPORT, source: 'sentry', confidence: 0.6 } as ReportDetail
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { report, hasCodeLocation: true, offerFix: false })
     expect(buttonByText('Start a fix')).toBeUndefined()
     expect(buttonByText('Start a fix anyway')).toBeDefined()
     expect(container.querySelector('[data-testid="triage-machine-guess"]')?.textContent).toBe(
-      'No person reported this, and Mushi Mushi is only 60% sure. Read the evidence before you send a fix.',
+      'No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.',
     )
   })
 })

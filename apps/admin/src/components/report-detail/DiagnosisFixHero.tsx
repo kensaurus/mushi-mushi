@@ -38,6 +38,7 @@ import { FixWithAgentPanel } from './FixWithAgentPanel'
 import { modelLine } from '../../lib/reportInternals'
 import type { ReportDetail } from './types'
 import { VitalText } from '../signal/VitalText'
+import { evidenceSentence, reportEvidence } from '../../lib/assessment'
 
 /** Below this, we hedge instead of asserting a root cause. */
 const LOW_CONFIDENCE = 0.7
@@ -74,14 +75,16 @@ export function DiagnosisFixHero({
 
   // Only where an agent has somewhere to start (see "Likely in" below).
   const likelyIn = !stage2 && isConfident && Boolean(report.component) && reportHasCodeLocation(report)
-  // The Bugs list preview shows the component and confidence for the same
-  // report; after the quick check alone this card showed neither (review D2,
-  // 2026-11-30). The hedge list below already names the component.
+  // How much evidence there is, in words (ADR 0133). It replaced "95% confidence": a model's
+  // own number is not a probability, and two in three reports claimed 95% or more.
+  const evidence = evidenceSentence(reportEvidence(report))
+  // After the quick check alone this card named neither the component nor the evidence
+  // (review D2, 2026-11-30). The hedge list below already names the component.
   const quickMeta = view.kind !== 'stage1_only'
     ? []
     : [
         report.component && isConfident && !likelyIn ? `Component: ${report.component}` : null,
-        conf != null ? `${Math.round(conf * 100)}% confidence` : null,
+        `Evidence: ${evidence}`,
       ].filter((x): x is string => Boolean(x))
 
   // What to check first, when we hedge — the most concrete signals we have.
@@ -111,7 +114,7 @@ export function DiagnosisFixHero({
         </div>
 
         {stage2 ? (
-          <Stage2DiagnosisBody diagnosis={stage2} summary={summary ?? null} streaming={view.kind === 'streaming'} showInternals={showInternals} />
+          <Stage2DiagnosisBody diagnosis={stage2} summary={summary ?? null} streaming={view.kind === 'streaming'} showInternals={showInternals} evidence={evidence} />
         ) : isConfident ? (
           summaryInHeading ? null : <p className="text-sm leading-relaxed text-fg-secondary"><VitalText text={summary ?? ''} /></p>
         ) : (
@@ -175,15 +178,18 @@ function Stage2DiagnosisBody({
   summary,
   streaming,
   showInternals,
+  evidence,
 }: {
   diagnosis: Stage2Diagnosis
   summary: string | null
   streaming: boolean
   showInternals: boolean
+  /** The evidence words for the report (ADR 0133), never the model's own confidence. */
+  evidence: string
 }) {
   const meta = [
     diagnosis.component ? `Component: ${diagnosis.component}` : null,
-    diagnosis.confidence != null ? `${Math.round(diagnosis.confidence * 100)}% confidence` : null,
+    `Evidence: ${evidence}`,
     modelLine(diagnosis.model, showInternals),
   ].filter((x): x is string => Boolean(x))
 

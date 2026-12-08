@@ -18,6 +18,7 @@ import type { ReportDetail } from './types'
 vi.mock('./FixWithAgentPanel', () => ({ FixWithAgentPanel: () => null }))
 
 import { DiagnosisFixHero, Stage2AbsentNote, inlineMarkdown } from './DiagnosisFixHero'
+import { comprehensionProblems } from '../../lib/comprehension'
 
 let container: HTMLDivElement
 let root: Root
@@ -74,7 +75,10 @@ describe('DiagnosisFixHero', () => {
     expect(text).toContain('Read lesson.estimatedMinutes.')
     expect(container.querySelectorAll('ol li')).toHaveLength(2)
     expect(text).toContain('Model: claude-sonnet-4-6')
-    expect(text).toContain('82% confidence')
+    // ADR 0133: evidence words, never the model's own number.
+    expect(text).not.toMatch(/\d+% confidence/)
+    expect(text).toContain('Evidence: ')
+    expect(comprehensionProblems(container)).toEqual([])
   })
 
   // Re-audit 2026-11-11: "Model: precomputed" on a builder's first sample report.
@@ -125,12 +129,13 @@ describe('DiagnosisFixHero', () => {
     expect(text).toContain('Why it broke')
     expect(text).toContain('Lesson card shows the wrong duration')
     expect(text).toContain('Component: src/settings/SaveBar.tsx')
-    expect(text).toContain('95% confidence')
+    expect(text).not.toContain('95%')
   })
 
-  it('without stage 2 still shows the component and confidence the list preview shows', () => {
+  it('without stage 2 still shows the component, and the evidence in words instead of a confidence (ADR 0133)', () => {
     render(report({ stage2_analysis: null, component: 'app/words page', confidence: 0.95 }))
-    expect(container.querySelector('[data-testid="quick-diagnosis-meta"]')?.textContent).toBe('Component: app/words page · 95% confidence')
+    expect(container.querySelector('[data-testid="quick-diagnosis-meta"]')?.textContent).toMatch(/^Component: app\/words page · Evidence: (Guess|One sign|Two kinds of evidence agree)$/)
+    expect(container.innerHTML).not.toContain('95%')
   })
 
   // Journey walk 2026-11-28: "Likely in <x>" sat beside "no stack trace or file to change".

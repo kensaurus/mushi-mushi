@@ -80,7 +80,9 @@ describe('buildReportBlocks', () => {
     const blocks = slack.buildReportBlocks(SAMPLE)
     const meta = (blocks[2] as { elements: Array<{ text: string }> }).elements[0].text
     expect(meta).toContain(':file_folder:')
-    expect(meta).toContain(':brain: 78%')
+    // ADR 0133: no model's own confidence as a number.
+    expect(meta).not.toContain(':brain:')
+    expect(meta).not.toContain('78%')
     expect(meta).toContain('financial-reports')
   })
 

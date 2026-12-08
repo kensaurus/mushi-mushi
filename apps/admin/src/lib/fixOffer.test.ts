@@ -56,8 +56,8 @@ describe('reportPageFixOffer', () => {
 })
 
 describe('machineGuessReason', () => {
-  it('says how sure Mushi Mushi is, in plain words', () => {
-    expect(machineGuessReason(0.62)).toBe('No person reported this, and Mushi Mushi is only 62% sure. Read the evidence before you send a fix.')
-    expect(machineGuessReason(null)).toContain('No person reported this.')
+  it('says why to read first, never how sure the model said it was (ADR 0133)', () => {
+    expect(machineGuessReason()).toBe('No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.')
+    expect(machineGuessReason()).not.toMatch(/\d/)
   })
 })

@@ -30,6 +30,9 @@ export function sanitizeBreakdown(raw: string | null | undefined): string {
 }
 
 /** The plain words for a `breakdown` filter value, for its context chip. */
+/** The day breakdowns started being recorded (release 1 of ADR 0131): older reports have none. */
+export const BREAKDOWNS_RECORDED_FROM = '8 Dec 2026'
+
 export function breakdownFilterLabel(value: string): string | null {
   if (isEbCode(value)) return ebLabel(value)
   return (EB_FAMILY_LABEL as Record<string, string>)[value] ?? null
@@ -158,6 +161,12 @@ export interface LayerHypothesisView {
 export interface ExperienceView {
   intent?: string | null
   layer_trace?: LayerHypothesisView[]
+  /** Who set the breakdown; `person` is never overwritten by a model or a rule. */
+  source?: string | null
+  /** The evidence stored at write-back (ADR 0133); the strip counts the signs again from the row. */
+  grade?: { level?: string; signs?: string[]; contradiction?: string } | null
+  /** A calibrated probability; null until calibration exists. A model's own number is never here. */
+  p?: number | null
 }
 
 export const LAYER_LABEL: Readonly<Record<string, string>> = {

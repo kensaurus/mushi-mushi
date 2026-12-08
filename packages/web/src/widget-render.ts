@@ -336,13 +336,45 @@ function renderMeter(ctx: WidgetRenderCtx): string {
   return `<span class="mushi-count${ctx.lengthNudge ? ' nudge' : ''}${ctx.nudgeShake ? ' shake' : ''}" id="mushi-hint" data-role="hint"><svg class="mushi-ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="mushi-ring-track" cx="10" cy="10" r="8"/><circle class="mushi-ring-fill" cx="10" cy="10" r="8" stroke-dasharray="${RING}" stroke-dashoffset="${offset}"/></svg><span>${esc(left)}</span>${max}</span>`;
 }
 
+/**
+ * One follow-up question per report type. A built-in Bug asks "What happened?"
+ * instead of its own quick picks (Crash, Wrong result, Unresponsive, Data loss),
+ * which asked the same thing twice; the pick is derived from the answer so
+ * `intent` keeps its meaning. Slow, Looks wrong and Confusing keep their picks,
+ * which say where or what, and the type already says how it felt.
+ */
+function feelingReplacesIntents(ctx: WidgetRenderCtx): boolean {
+  return ctx.chip === 'bug' && ctx.config.feelingStep !== false && !ctx.resolveCustomCategory('bug');
+}
+
+/** Bug's old quick picks by index (Crash, Wrong result, Unresponsive, Data loss) for each answer that implies one. */
+const BUG_INTENT_FOR_FEELING: Partial<Record<MushiReportFeeling, number>> = {
+  stuck_after_error: 0,
+  not_expected: 1,
+  numbers_dont_add_up: 1,
+  nothing_happened: 2,
+  lost_or_reverted: 3,
+};
+
 function intentOptions(ctx: WidgetRenderCtx): string[] {
   const id = ctx.chip;
   if (!id || id === 'idea' || id === 'other') return [];
   const custom = ctx.resolveCustomCategory(id);
   if (custom) return custom.intents ?? [];
+  if (feelingReplacesIntents(ctx)) return [];
   const list = (ctx.locale.step2.intents as Record<string, string[] | undefined>)[id] ?? [];
   return list.slice(0, -1).slice(0, 4);
+}
+
+/** "What happened?" shows when the picked type has no quick picks of its own, never for an Idea. */
+export function feelingShown(ctx: WidgetRenderCtx): boolean {
+  return ctx.config.feelingStep !== false && ctx.chip !== 'idea' && intentOptions(ctx).length === 0;
+}
+
+/** The Bug quick pick an answer implies, in the reporter's language; undefined when none does. */
+export function intentFromFeeling(ctx: WidgetRenderCtx, feeling: MushiReportFeeling | null): string | undefined {
+  const index = feeling && feelingReplacesIntents(ctx) ? BUG_INTENT_FOR_FEELING[feeling] : undefined;
+  return index === undefined ? undefined : ctx.locale.step2.intents.bug[index];
 }
 
 /**
@@ -370,11 +402,12 @@ function reportTypeIds(config: WidgetRenderCtx['config']): { primary: string[]; 
 /**
  * The optional "What happened?" choices (ADR 0131): one roving radio group
  * under a visible question. Skippable: Send never waits on it, and a second
- * tap clears the pick. Not shown for an Idea, which is not a breakdown.
+ * tap clears the pick. Not shown for an Idea, which is not a breakdown, nor
+ * for a type that has its own quick picks (see feelingShown).
  */
 function renderFeeling(ctx: WidgetRenderCtx): string {
+  if (!feelingShown(ctx)) return '';
   const step = ctx.config.feelingStep;
-  if (step === false || ctx.chip === 'idea') return '';
   const copy = ctx.locale.panel.feeling ?? en.panel.feeling!;
   const labels: Partial<Record<MushiReportFeeling, string>> = (typeof step === 'object' && step?.labels) || {};
   const radios = MUSHI_REPORT_FEELINGS.map((id, i) => {

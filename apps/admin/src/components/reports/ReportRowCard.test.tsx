@@ -152,13 +152,15 @@ describe('Bugs list on a phone', () => {
 // Console UX pass 2026-11-22: "Conf." read 95–100% on nearly every row, and
 // the hint "scroll for status & actions" hid the row's actions behind a scroll.
 describe('Bugs list confidence and actions', () => {
-  it('has no confidence column; only a score under 80% shows, as a worded chip', async () => {
-    await render([row('hi', { confidence: 0.97 }), row('edge', { confidence: 0.8 }), row('lo', { confidence: 0.62 }), row('none', { confidence: null })])
+  it('has no confidence column; only a score under 80% shows, as an action and evidence words, never a number (ADR 0133)', async () => {
+    await render([row('hi', { confidence: 0.97 }), row('edge', { confidence: 0.8 }), row('lo', { confidence: 0.62, experience: { grade: { level: 'E0', signs: [] } } }), row('none', { confidence: null })])
     const head = container.querySelector('thead')!.textContent ?? ''
     expect(head).not.toContain('Conf')
     expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
-    expect(container.querySelectorAll('tbody tr')[2].querySelector('[data-testid="low-confidence-chip"]')?.textContent).toBe('Low confidence · 62%')
-    expect(container.querySelector('[data-testid="report-card-lo"] [data-testid="low-confidence-chip"]')?.textContent).toBe('Low confidence · 62%')
+    const chip = container.querySelectorAll('tbody tr')[2].querySelector('[data-testid="low-confidence-chip"]')!
+    expect(chip.textContent).toBe('Check the evidence · Guess')
+    expect(chip.outerHTML).not.toMatch(/62|%|aria-valuenow/)
+    expect(container.querySelector('[data-testid="report-card-lo"] [data-testid="low-confidence-chip"]')?.textContent).toBe('Check the evidence · Guess')
     for (const id of ['hi', 'edge', 'none']) {
       expect(container.querySelector(`[data-testid="report-card-${id}"] [data-testid="low-confidence-chip"]`)).toBeNull()
     }

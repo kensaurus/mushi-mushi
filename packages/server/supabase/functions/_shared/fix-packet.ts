@@ -117,7 +117,7 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
     ctx.severity ? `Severity: ${ctx.severity}` : null,
     ctx.category ? `Category: ${ctx.category}` : null,
     ctx.component ? `Likely component: ${ctx.component}` : null,
-    conf != null ? `Diagnosis confidence: ${(conf * 100).toFixed(0)}%` : null,
+    // ADR 0133: the model's own confidence is not a probability; it is never written out.
   ].filter((x): x is string => Boolean(x))
   if (meta.length > 0) diag.push(meta.join('\n'))
 

@@ -11,21 +11,20 @@ import {
   CATEGORY_LABELS,
   severityLabel,
 } from '../../lib/tokens'
-import { confidenceChipTone } from './categoryTone'
-import { confidenceBarTone } from '../reports/reportMetricViz'
+import { SIGN_LABEL, evidenceSentence, reportEvidence } from '../../lib/assessment'
 import { IconCamera, IconIntelligence } from '../icons'
 import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 import { summaryPlace } from './summaryPlace'
 import type { ReportDetail } from './types'
 import { isSampleModel, SAMPLE_EXPLANATION_LABEL } from '../../lib/reportInternals'
-import { chipToneKeyOf, severityTone } from '../../lib/chipTone'
+import { severityTone } from '../../lib/chipTone'
 
 export function ClassificationFields({ report, showInternals = false }: { report: ReportDetail; showInternals?: boolean }) {
   const reproductionHint = (report.stage1_classification as { reproductionHint?: string } | null)?.reproductionHint
   const categoryLabel = CATEGORY_LABELS[report.category] ?? report.category
   const severityText = report.severity ? severityLabel(report.severity) : 'Unset'
-  const conf = report.confidence
-  const confLabel = conf != null ? `${(conf * 100).toFixed(0)}%` : 'n/a'
+  // ADR 0133: how much evidence there is, in words. The model's own confidence is never shown.
+  const evidence = reportEvidence(report)
 
   // One level of card (sweep 2026-11-18): the section is the card, so its
   // facts are plain rows, not boxes inside it. The summary shows here only
@@ -48,25 +47,11 @@ export function ClassificationFields({ report, showInternals = false }: { report
             <span className="text-fg-muted">Unset</span>
           )}
         </ClassRow>
-        <ClassRow label="Confidence" hint="LLM self-reported confidence. Below 70% usually warrants human review.">
-          <span className="inline-flex items-center gap-2">
-            <Badge tone={chipToneKeyOf(confidenceChipTone(conf))} title={conf != null ? `${(conf * 100).toFixed(1)}%` : undefined}>
-              {confLabel}
-            </Badge>
-            {conf != null && (
-              <span
-                className="h-1 w-24 overflow-hidden rounded-full bg-surface-overlay/80"
-                role="progressbar"
-                aria-valuenow={Math.round(conf * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Classification confidence"
-              >
-                <span
-                  className={`block h-full rounded-full transition-[width] ${confidenceBarTone(conf)}`}
-                  style={{ width: `${Math.min(100, Math.max(0, conf * 100))}%` }}
-                />
-              </span>
+        <ClassRow label="Evidence" hint="How much Mushi Mushi saw: a guess, one kind of sign, two kinds that agree, reproduced, or confirmed live. Below reproduced, read it as provisional.">
+          <span className="text-fg" data-testid="classification-evidence" data-level={evidence.level}>
+            {evidenceSentence(evidence)}
+            {evidence.signs.length > 0 && (
+              <span className="text-fg-secondary"> ({evidence.signs.map((k) => SIGN_LABEL[k].toLowerCase()).join(', ')})</span>
             )}
           </span>
         </ClassRow>

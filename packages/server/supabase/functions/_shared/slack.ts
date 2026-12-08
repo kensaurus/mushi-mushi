@@ -220,9 +220,7 @@ function buildMetaContextLine(payload: SlackReportPayload): string {
   if (payload.component && payload.component !== payload.area) {
     parts.push(`:file_folder: ${payload.component}`)
   }
-  if (payload.confidence != null) {
-    parts.push(`:brain: ${Math.round(payload.confidence * 100)}%`)
-  }
+  // ADR 0133: the model's own confidence is never shown as a number, here either.
   parts.push(`:bust_in_silhouette: Reporter: ${reporterLabel(payload)}`)
   parts.push(inferEnvironmentLabel(payload.pageUrl))
 

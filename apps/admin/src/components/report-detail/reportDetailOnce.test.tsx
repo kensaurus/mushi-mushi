@@ -74,7 +74,7 @@ describe('summaryPlace', () => {
     act(() => root.render(createElement(ClassificationFields, { report: r({ component: 'retention-sweep' }) })))
     const rows = container.querySelector('[data-testid="classification-rows"]')!
     expect(rows.tagName).toBe('DL')
-    expect(Array.from(rows.querySelectorAll('dt')).map((d) => d.textContent)).toEqual(['Category', 'Severity', 'Confidence', 'Component'])
+    expect(Array.from(rows.querySelectorAll('dt')).map((d) => d.textContent)).toEqual(['Category', 'Severity', 'Evidence', 'Component'])
   })
 })
 

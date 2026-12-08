@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-08T04:29:06.530Z",
+  "recordedAt": "2026-12-08T06:19:57.375Z",
   "recordedBy": "pnpm prompts:eval",
   "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
   "inputs": {
@@ -17,7 +17,7 @@
       "packages/server/supabase/functions/_shared/pii-scrubber.ts": "19f038f0a26c3b673e32c60e4454889ebaf0d64036ba8535d6ff2d9f476b4a6b",
       "packages/server/supabase/functions/_shared/prompt-golden.ts": "579bd9c7df42063bdbadac3e4f000398a909728b89f7214702f4e75591aa13d1",
       "packages/server/supabase/functions/_shared/prompt-eval.ts": "bc2dc71d304f02ca55d46f27a0a1755b98e7f7e4456553dbfbcff054b74f4cdc",
-      "packages/server/supabase/functions/_shared/experience-breakdown.ts": "98840ade288cee390bf3b7f474caf28d4dbbe49d8cc3dbf57e96e5196038aee5"
+      "packages/server/supabase/functions/_shared/experience-breakdown.ts": "56ecaff70f9dc5f184942647cbc787009f983352af691915fc36e506ae089944"
     },
     "models": {
       "STAGE1_MODEL": "claude-haiku-4-5",
@@ -62,6 +62,7 @@
       "score": 1,
       "minScore": 0.7,
       "passed": true,
+      "previousScore": 1,
       "misses": []
     },
     "judge": {

@@ -324,6 +324,7 @@ describe('every direct OpenAI/OpenRouter key lookup is reviewed for the privacy 
     '_shared/fine-tune-vendor.ts': 'openAiOnly: never an OpenRouter key',
     '_shared/fix-verify-db.ts': 'second judge; fix-verifier wraps the call in runWithKeyPrivacy',
     '_shared/integration-probes.ts': 'probe only',
+    '_shared/system-one-shadow.ts': 'sends the privacy fields itself (sys1ProviderFields: always data_collection deny, zdr for zero retention; Mushi key never on a zero-retention app)',
   }
 
   it('the list of callers matches the reviewed list', async () => {

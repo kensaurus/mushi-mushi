@@ -85,6 +85,21 @@ describe('ReportPreviewDrawer onSeen', () => {
     expect(onSeen).toHaveBeenCalledWith(REPORT_ID)
   })
 
+  it('shows the evidence in words, never the model\'s own confidence (ADR 0133)', async () => {
+    apiFetch.mockResolvedValue({
+      ok: true,
+      data: {
+        id: REPORT_ID, project_id: 'p1', summary: 'Total is NaN', description: 'The total shows NaN', status: 'classified',
+        severity: 'high', category: 'bug', component: null, confidence: 0.97, created_at: '2026-10-02T10:00:00Z',
+        source: 'widget', console_logs: [{ level: 'error', message: 'TypeError' }],
+      },
+    })
+    await renderDrawer(vi.fn())
+    expect(document.body.querySelector('[data-testid="preview-evidence"]')?.textContent).toBe('Two kinds of evidence agree')
+    expect(document.body.innerHTML).not.toContain('97%')
+    expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')
+  })
+
   it('does not report a failed load as seen', async () => {
     apiFetch.mockResolvedValue({ ok: false, error: { message: 'Report not found' } })
     const onSeen = vi.fn()

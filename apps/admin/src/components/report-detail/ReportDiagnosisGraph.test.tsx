@@ -82,6 +82,12 @@ describe('ReportDiagnosisGraph', () => {
     expect(text).toMatch(/\d+ things? to check/)
   })
 
+  it("never shows the model's own confidence as a number; a weak claim says what to do (ADR 0133)", () => {
+    render()
+    expect(container.querySelector('[data-node-id="cause"]')?.textContent).toContain('check this')
+    expect(container.innerHTML).not.toContain('62%')
+  })
+
   it('renders every lane and every node as a button', () => {
     render()
     for (const lane of ['Evidence', 'Signals', 'Diagnosis', 'Checks', 'Fix']) {

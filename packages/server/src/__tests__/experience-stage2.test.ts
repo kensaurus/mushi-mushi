@@ -324,6 +324,29 @@ describe('the dedup clone copies the head', () => {
     expect(calls).toContainEqual(['eq', ['id', 'repeat']])
   })
 
+  it("keeps the head's relabels on the head and grades the repeat on its own evidence (ADR 0133)", async () => {
+    const head = experienceColumns(MODEL_EXPERIENCE, 'stage2', { source: 'widget', description: 'gone', screenshot_url: 's.png' })!
+    head.experience.relabels = [{ from: 'exp', to: 'mis', by: 'person', reason: 'totals', at: '2026-12-08T00:00:00Z' }]
+    const { db, calls } = fakeDb({ data: head, error: null })
+    expect(await copyExperienceFromHead(db, 'head', { id: 'repeat', source: 'sentry', experience: {} }, vi.fn())).toBe(true)
+    const exp = (calls.find(([m]) => m === 'update')![1][0] as { experience: Record<string, unknown> }).experience
+    expect(exp).not.toHaveProperty('relabels')
+    expect(exp.grade).toEqual({ level: 'E0', signs: [] })
+    expect(exp.status).toBe('likely')
+    expect(exp.p_raw).toBe(head.experience.p_raw)
+  })
+
+  it("keeps the repeat's own sys1 and relabels, never the head's", async () => {
+    const head = experienceColumns(MODEL_EXPERIENCE, 'stage2', { source: 'widget', description: 'gone' })!
+    ;(head.experience as unknown as Record<string, unknown>).sys1 = { choice: 'reg', p_top: 0.4 }
+    const { db, calls } = fakeDb({ data: head, error: null })
+    const own = { from: null, to: 'ack', by: 'stage2', reason: null, at: '2026-12-01T00:00:00Z' }
+    expect(await copyExperienceFromHead(db, 'head', { id: 'repeat', experience: { source: 'signal_rule', sys1: { choice: 'ack', p_top: 0.9 }, relabels: [own] } }, vi.fn())).toBe(true)
+    const exp = (calls.find(([m]) => m === 'update')![1][0] as { experience: Record<string, unknown> }).experience
+    expect(exp.sys1).toEqual({ choice: 'ack', p_top: 0.9 })
+    expect(exp.relabels).toEqual([own])
+  })
+
   it('skips a head with no code, and a repeat a person labelled', async () => {
     const none = fakeDb({ data: { eb_primary: null, eb_secondary: null, experience: {} }, error: null })
     expect(await copyExperienceFromHead(none.db, 'head', { id: 'repeat' }, vi.fn())).toBe(false)

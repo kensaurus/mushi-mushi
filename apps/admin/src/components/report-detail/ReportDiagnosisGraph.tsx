@@ -56,14 +56,14 @@ const VERDICT_TONE: Record<DiagnosisGraph['verdict']['tone'], string> = {
 
 function stateChip(node: DiagnosisNode): { label: string; tone: string } | null {
   if (node.state === 'failed') return { label: 'failed', tone: CHIP_TONE.danger }
-  if (node.needsLook) return { label: node.confidence != null ? `check · ${Math.round(node.confidence * 100)}%` : 'check this', tone: CHIP_TONE.warn }
+  // ADR 0133: a model's own number is never shown; the mark says what to do.
+  if (node.needsLook) return { label: 'check this', tone: CHIP_TONE.warn }
   if (node.state === 'pending') return { label: 'in progress', tone: CHIP_TONE.info }
   // Unchecked: the title says it ("Not graded yet"); a "not checked" chip
   // under it said it twice (round-3 sweep 2026-11-19).
   if (node.state === 'unchecked') return null
   if (node.state === 'open') return { label: 'your move', tone: CHIP_TONE.info }
   if (node.state === 'done') return { label: 'done', tone: CHIP_TONE.ok }
-  if (node.confidence != null) return { label: `${Math.round(node.confidence * 100)}%`, tone: CHIP_TONE.ok }
   return null
 }
 

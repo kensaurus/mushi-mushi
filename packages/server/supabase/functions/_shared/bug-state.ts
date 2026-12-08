@@ -199,19 +199,13 @@ export function offersFix(r: FixOfferInput): boolean {
   return typeof c === 'number' && !Number.isNaN(c) && c >= FIX_OFFER_MIN_CONFIDENCE
 }
 
-function pct(confidence: number | null | undefined): number | null {
-  return typeof confidence === 'number' && !Number.isNaN(confidence) ? Math.round(confidence * 100) : null
-}
-
 /**
- * The sentence a machine guess shows instead of a Fix button.
+ * The sentence a machine guess shows instead of a Fix button. It never says how sure Mushi Mushi
+ * is: a model's own number is not a probability (ADR 0133). Mirrors apps/admin/src/lib/fixOffer.ts.
  * @internal Exported for unit tests only.
  */
-export function machineGuessReason(confidence: number | null | undefined): string {
-  const p = pct(confidence)
-  return p == null
-    ? 'No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.'
-    : `No person reported this, and Mushi Mushi is only ${p}% sure. Read the evidence before you send a fix.`
+export function machineGuessReason(): string {
+  return 'No person reported this. Mushi Mushi found it on its own, so read the evidence before you send a fix.'
 }
 
 // ── Report input: one adapter for the list row and the detail row ────────────
@@ -613,7 +607,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   }
   if (!fixOffered) {
     // A machine guess stays out of "Needs you": that count is for bugs a person must act on.
-    return make('diagnosed', machineGuessReason(report.confidence), { kind: 'triage', label: 'Check the evidence' }, false)
+    return make('diagnosed', machineGuessReason(), { kind: 'triage', label: 'Check the evidence' }, false)
   }
   const line =
     status === 'reopened'
@@ -724,12 +718,10 @@ function failedState(
   }
   // ADR 0075 §6: on a low-confidence bug, stop after a failed attempt and ask.
   if (!fixOffered) {
-    const p = pct(report.confidence)
+    // ADR 0133: no model's own number in the words.
     return make(
       'needs_you',
-      p == null
-        ? 'The fix failed, and no person reported this bug. Check the evidence before you try again.'
-        : `The fix failed, and Mushi Mushi is only ${p}% sure of the cause. Check the evidence before you try again.`,
+      'The fix failed, and no person reported this bug. Check the evidence before you try again.',
       { kind: 'triage', label: 'Check the evidence' },
       false,
     )

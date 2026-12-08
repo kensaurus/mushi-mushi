@@ -6,14 +6,22 @@
  *                   experience broke, in plain words;
  *            Broke  the diagnosis layer by layer (screen, API, server, database, hosting), each
  *                   hypothesis with a mark: tested and it held, tested and ruled out, or not tested;
- *            Saw    links to the evidence panels further down (Sentry, replay, network, console).
+ *            Saw    how much evidence there is, in words (ADR 0133: Guess, One sign, Two kinds of
+ *                   evidence agree, Reproduced, Confirmed live), which kinds of sign the report
+ *                   has (words, a picture, a trace), "provisional" below Reproduced, and links to
+ *                   the evidence panels further down (Sentry, replay, network, console).
+ *          A model's own confidence is never shown as a number. "Not how it broke?" lets a person
+ *          correct the breakdown (BreakdownCorrection); a person's label is marked as theirs.
  *          Hidden when the report has no breakdown. Codes never show.
  */
 
 import { EB_FAMILY, EB_FAMILY_LABEL, REPORTER_FEELING_LABEL, ebLabel, isEbCode } from '../../lib/experienceBreakdown'
 import { HYPOTHESIS_MARK, LAYER_LABEL, hasBreakdown, hypothesisMark, type ExperienceView } from '../../lib/experienceView'
+import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, evidenceSentence, reportEvidence, type AssessableReport } from '../../lib/assessment'
+import { BreakdownCorrection } from './BreakdownCorrection'
 
-export interface FeltBrokeSawReport {
+export interface FeltBrokeSawReport extends AssessableReport {
+  id?: string
   eb_primary?: string | null
   eb_secondary?: string | null
   experience?: ExperienceView | null
@@ -43,7 +51,7 @@ function evidenceLinks(r: FeltBrokeSawReport): Array<{ href: string; label: stri
   return links
 }
 
-export function FeltBrokeSawStrip({ report }: { report: FeltBrokeSawReport }) {
+export function FeltBrokeSawStrip({ report, onChanged }: { report: FeltBrokeSawReport; onChanged?: () => void }) {
   if (!hasBreakdown(report)) return null
   const primary = ebLabel(report.eb_primary)!
   const secondary = report.eb_secondary && report.eb_secondary !== report.eb_primary ? ebLabel(report.eb_secondary) : null
@@ -52,6 +60,8 @@ export function FeltBrokeSawStrip({ report }: { report: FeltBrokeSawReport }) {
   const feeling = report.reporter_feeling ? (REPORTER_FEELING_LABEL[report.reporter_feeling] ?? null) : null
   const trace = report.experience?.layer_trace ?? []
   const links = evidenceLinks(report)
+  const evidence = reportEvidence(report)
+  const byPerson = report.experience?.source === 'person'
 
   return (
     <section aria-label="Felt, broke, saw" className="layout-section mb-3" data-testid="felt-broke-saw">
@@ -72,7 +82,13 @@ export function FeltBrokeSawStrip({ report }: { report: FeltBrokeSawReport }) {
           <dd className="font-semibold text-fg" title={family ? `${family}${secondary ? `, also: ${secondary}` : ''}` : undefined}>
             {primary}
             {secondary && <span className="font-normal text-fg-secondary"> · {secondary}</span>}
+            {byPerson && <span className="font-normal text-fg-secondary" data-testid="fbs-by-person"> · set by a person</span>}
           </dd>
+          {report.id && onChanged ? (
+            <dd>
+              <BreakdownCorrection reportId={report.id} current={report.eb_primary} onChanged={onChanged} />
+            </dd>
+          ) : null}
         </div>
 
         <div data-testid="fbs-broke">
@@ -104,6 +120,32 @@ export function FeltBrokeSawStrip({ report }: { report: FeltBrokeSawReport }) {
 
         <div data-testid="fbs-saw">
           <dt className="text-2xs font-semibold text-fg-secondary">Saw</dt>
+          <dd className="text-fg" data-testid="fbs-evidence" data-level={evidence.level}>
+            <span className="font-semibold">{evidenceSentence(evidence)}</span>
+            {evidence.provisional && (
+              <span className="text-fg-secondary" title="Provisional until a test or an agent reproduces it."> · provisional</span>
+            )}
+          </dd>
+          {evidence.contradiction && (
+            <dd className="text-fg-secondary" data-testid="fbs-contradiction">The signs disagree: {evidence.contradiction}</dd>
+          )}
+          <dd className="flex flex-wrap gap-x-2" data-testid="fbs-signs">
+            {SIGN_KINDS.map((k) => {
+              const present = evidence.signs.includes(k)
+              return (
+                <span
+                  key={k}
+                  data-sign={k}
+                  data-present={present}
+                  title={`${SIGN_HINT[k]}: ${present ? 'on this report' : 'none on this report'}`}
+                  className={present ? 'text-fg' : 'text-fg-muted'}
+                >
+                  <span aria-hidden="true">{present ? '●' : '○'}</span> {SIGN_LABEL[k]}
+                  <span className="sr-only">{present ? ', on this report' : ', none'}</span>
+                </span>
+              )
+            })}
+          </dd>
           {links.length === 0 ? (
             <dd className="text-fg-secondary">Only the report itself.</dd>
           ) : (

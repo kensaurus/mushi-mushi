@@ -36,7 +36,7 @@ import { HelpOverlay } from '../components/reports/HelpOverlay'
 import { ReportsFilterBar, type ContextChip } from '../components/reports/ReportsFilterBar'
 import { ReportsQuickFilters } from '../components/reports/ReportsQuickFilters'
 import { BreakdownFilterChips } from '../components/reports/BreakdownFilterChips'
-import { sanitizeBreakdown } from '../lib/experienceView'
+import { BREAKDOWNS_RECORDED_FROM, breakdownFilterLabel, sanitizeBreakdown } from '../lib/experienceView'
 import { ReportPreviewDrawer } from '../components/reports/ReportPreviewDrawer'
 import { SavedViewsRow } from '../components/SavedViewsRow'
 import { ReportsKpiStrip } from '../components/reports/ReportsKpiStrip'
@@ -964,6 +964,17 @@ export function ReportsPage() {
         action={
           <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('status', '')}>
             Show all bugs
+          </Btn>
+        }
+      />
+    ) : reports.length === 0 && breakdown && !otherTabs ? (
+      // A breakdown filter on older bugs finds nothing by design: say why, not just "no match".
+      <EmptyState
+        title={`No bugs here broke as "${breakdownFilterLabel(breakdown) ?? breakdown}".`}
+        description={`How a bug broke is recorded from ${BREAKDOWNS_RECORDED_FROM}, as each new report is diagnosed. Bugs reported before then have none.`}
+        action={
+          <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('breakdown', '')} data-testid="reports-empty-clear-breakdown">
+            Clear this filter
           </Btn>
         }
       />
