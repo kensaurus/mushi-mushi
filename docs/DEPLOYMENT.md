@@ -97,6 +97,18 @@ before anyone else gets it.
    `npm dist-tag add @mushi-mushi/<package>@<previous> latest`
    (`npm view @mushi-mushi/<package> dist-tags` shows both). A bad `-next`
    build needs no rollback; the next soak build replaces it.
+6. **No changeset merges while a merged version waits for its soak.** `release.yml`
+   publishes `latest` only when `.changeset/` holds no pending `.md` file. If the
+   version PR was merged before its 48 h (the publish step refuses, as it should),
+   and any changeset then lands on `master`, even an empty one, the next run
+   refreshes the version PR to the following version instead, and the waiting
+   version never reaches `latest`. Users who were promised that version (an
+   upgrade note that names it) never get it. Until `npm view mushi-mushi
+   dist-tags` shows it as `latest`, merge only changes that need no changeset,
+   and keep the rest on a branch. At the end of the soak, dispatch
+   `gh workflow run release.yml --ref master` and check `latest`. Do not set
+   `NPM_SOAK_OVERRIDE` to get around this (2026-12-08: 1.43.0, whose note
+   promises a 1.43.x before 1.44.0 drops the Experiments tables).
 
 > **Post-release incident log (Jun 2026):** Critical SDK fixes shipped after the
 > pipeline release (`cli@0.22.1`, `web@1.21.1`, `react-native@0.20.1`) — env merge,
@@ -168,6 +180,14 @@ that imports a changed `_shared/` file directly or through other local imports.
 A change it cannot trace (`config.toml`, `deno.json`, a non-code `_shared/`
 file, the deploy script or workflow) deploys all of them, and so does the
 nightly run at 03:17 JST, the backstop for anything the diff missed.
+
+A push or a dispatch without `ref` deploys only while its commit is still
+master's tip (`scripts/edge-deploy-current.mjs`). A run that starts after master
+moved on, because it sat queued or was re-run by hand, deploys nothing and says
+so: it would put older functions over a newer release. The newer commit's own
+push deploys it. The nightly run and a rollback dispatch with `ref` are not
+affected. The diff base is the last run whose "Deploy each function" step ran,
+so a skipped run never hides a change.
 
 ### Required secrets (edge functions)
 
