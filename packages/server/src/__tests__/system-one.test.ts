@@ -146,7 +146,7 @@ describe('mergeSys1 (mirrors the SQL merge)', () => {
     expect(mergeSys1('x', SYS1)).toEqual({ sys1: SYS1 })
   })
   it('the migration uses the same jsonb merge, service role only, and never touches eb_primary', () => {
-    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261213300200_report_experience_set_sys1.sql'), 'utf8')
+    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261214200000_report_experience_set_sys1.sql'), 'utf8')
     const body = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n')
     expect(body).toMatch(/coalesce\(experience, '\{\}'::jsonb\) \|\| jsonb_build_object\('sys1', p_sys1\)/)
     expect(body).not.toMatch(/eb_primary|eb_secondary/)

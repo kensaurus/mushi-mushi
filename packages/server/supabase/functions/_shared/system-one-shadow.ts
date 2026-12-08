@@ -14,7 +14,7 @@
  *          shadow is Mushi's measurement and the person never sees its answer. llm_invocations has
  *          no provider column; the served model id (typesafe/…) and key_source say where it ran.
  *
- *          Store: report_experience_set_sys1 (migration 20261213300200), an atomic jsonb merge that
+ *          Store: report_experience_set_sys1 (migration 20261214200000), an atomic jsonb merge that
  *          sets only `experience.sys1`. Until that migration is applied the store fails, is logged
  *          and changes nothing.
  */
