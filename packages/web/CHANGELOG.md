@@ -1,5 +1,21 @@
 # @mushi-mushi/web
 
+## 1.45.0
+
+### Minor Changes
+
+- 36e218b: Experience promise (ADR 0131): a "What happened?" choice on the report screen, and an honest "fix merged" status in My reports.
+
+  - **"What happened?" on the report screen.** Under the description the widget now offers seven optional choices, such as "Nothing happens or it takes forever", "Stuck after an error" and "The numbers or status don't add up", as one keyboard and screen reader radio group, in English and Japanese (other locales show English). The reporter can skip it: Send never waits on it, and a second tap clears a pick. It is not shown for an Idea. Only the chosen value is sent, as the new optional `MushiReport.feeling` (`MushiReportFeeling`; the list is exported as `MUSHI_REPORT_FEELINGS`), and the server keeps it as evidence for triage. On by default; `widget: { feelingStep: false }` turns it off, and `widget: { feelingStep: { labels: { not_expected: '…' } } }` changes the wording of any choice.
+  - **"Fix merged · checking it's live" in My reports.** A report whose fix is merged but not yet seen in the app now says so, instead of "Fixed — coming in the next update", and the reporter is not asked to confirm the fix until it is live. The status comes from the new optional `fix_rollout` field (`'checking' | 'live' | 'unproven' | null`) on `MushiReporterReport` from `GET /v1/reporter/reports`; older servers do not send it and the old wording stays. The report timeline gains a `merged` event ("Fix merged — we'll tell you once it's in the app"), and the `fixed` event now reads "Fixed — does it work for you now?". All five locales (English, Japanese, Spanish, Thai, Chinese) are updated.
+
+### Patch Changes
+
+- 47c2c33: The report screen asks one follow-up question per report type. A Bug used to show its quick picks (Crash, Wrong result, Unresponsive, Data loss) above the new "What happened?" choices, so the reporter answered nearly the same question twice. Now a Bug asks only "What happened?", and `intent` is filled from the answer in the reporter's language: "Stuck after an error" sends Crash, "Not what I expected" and "The numbers or status don't add up" send Wrong result, "Nothing happens or it takes forever" sends Unresponsive, and "Something disappeared, went back, or happened twice" sends Data loss. Slow, Looks wrong and Confusing keep their own quick picks, which say where or what, and no longer show "What happened?": the type already says how it felt. No type, Other, and a host type without quick picks still show it. With `widget: { feelingStep: false }`, or a host type that replaces Bug with its own quick picks, the Bug quick picks stay as before. The bundle budget is 97.5 KB gzipped.
+- Updated dependencies [699733e]
+- Updated dependencies [36e218b]
+  - @mushi-mushi/core@1.45.0
+
 ## 1.43.0
 
 ### Patch Changes
