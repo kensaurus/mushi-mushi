@@ -1,5 +1,16 @@
 # @mushi-mushi/mcp
 
+## 0.35.2
+
+### Patch Changes
+
+- bc8b169: The docs search knows the Data Processing Addendum and the page on what the AI features do and where they stop.
+- 503350a: The docs search knows that screenshot links now work for an hour and are made when you open a report.
+- f2c3edb: The registry entry also lists the read-only hosted server at its own plain address, `https://kensaur.us/mushi-mushi/hosted-mcp/read-only`.
+- f2c3edb: `get_qa_story_run` no longer says it returns screenshot URLs. It never did: it returns the run's result, and QA runs do not keep screenshots.
+- Updated dependencies [f2c3edb]
+  - @mushi-mushi/core@1.43.0
+
 ## 0.35.1
 
 ### Patch Changes

@@ -1,5 +1,27 @@
 # mushi-mushi
 
+## 1.43.0
+
+### Minor Changes
+
+- c7b990e: From this release (1.43.0), self-hosted servers deployed with `mushi-mushi selfhost up` no longer include the Experiments API. No published Mushi Mushi SDK, CLI or MCP called it, and no hosted app had assigned a visitor.
+
+  - Removed routes (they answer 404): `GET` and `POST /v1/admin/experiments`, `GET /v1/admin/experiments/stats`, `GET`, `PATCH` and `DELETE /v1/admin/experiments/:id`, `POST /v1/admin/experiments/:id/variants`, `PATCH` and `DELETE /v1/admin/experiments/:id/variants/:vid`, `POST /v1/admin/experiments/:id/analyze`, `/launch` and `/stop`, and `POST /v1/sdk/experiment/assign` and `/v1/sdk/experiment/convert`.
+  - Removed function: `experiment-analyzer`. `selfhost up` no longer deploys it; one already deployed stays until you run `supabase functions delete experiment-analyzer`.
+  - The tables `experiments`, `experiment_variants` and `experiment_assignments` stay through 1.43.x, unread, and 1.44.0 drops them. Export their rows before you upgrade to 1.44.0 or later if you want to keep them: [Upgrade notes](https://kensaur.us/mushi-mushi/docs/self-hosting/operate#upgrade-notes).
+
+### Patch Changes
+
+- bc8b169: A shorter npm page: what it does in one picture, a before and after table, which start fits you, and a comparison with Sentry, Jam, Marker.io, BugHerd and Userback. No code change.
+- Updated dependencies [bc8b169]
+- Updated dependencies [bc8b169]
+- Updated dependencies [f2c3edb]
+- Updated dependencies [bc8b169]
+- Updated dependencies [f2c3edb]
+  - @mushi-mushi/cli@0.48.0
+  - @mushi-mushi/core@1.43.0
+  - @mushi-mushi/web@1.43.0
+
 ## 1.42.0
 
 ### Patch Changes

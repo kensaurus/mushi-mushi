@@ -1,5 +1,11 @@
 # @mushi-mushi/core
 
+## 1.43.0
+
+### Patch Changes
+
+- f2c3edb: Sentry user feedback now carries a `noreply@kensaur.us` address. The Spanish email placeholder uses `example.com`.
+
 ## 1.42.0
 
 ### Minor Changes

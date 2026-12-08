@@ -1,5 +1,13 @@
 # @mushi-mushi/web
 
+## 1.43.0
+
+### Patch Changes
+
+- bc8b169: On a device that has sent reports, a page load reads the "Your reports" list once. The toast about unread updates used to read it a second time.
+- Updated dependencies [f2c3edb]
+  - @mushi-mushi/core@1.43.0
+
 ## 1.42.0
 
 ### Minor Changes
