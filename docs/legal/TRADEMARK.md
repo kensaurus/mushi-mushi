@@ -1,6 +1,6 @@
 # Mushi Mushi Trademark Policy
 
-> _Last updated: October 2026 — version 1.1_
+> _Last updated: December 2026 — version 1.2_
 
 ## TL;DR
 
@@ -11,6 +11,9 @@ AGPL-3.0-only for the server (`packages/server`, `packages/agents`,
 Enterprise Edition license for `packages/server/ee/`. The root
 [`LICENSE`](../../LICENSE) states the split. The **brand** is not open source:
 no license in this repository covers the Mushi Mushi name, logo or marks.
+
+The **written framework** (the experience promise and the Experience Breakdown
+Taxonomy) is CC BY 4.0; see [Framework names](#framework-names).
 
 If you fork this project, build a derivative product, or run a public
 service from it, you **must rename it** and remove the Mushi Mushi name,
@@ -24,7 +27,8 @@ permission for the few cases where you might want to use the marks.
 The following are trademarks of kensaurus LLC
 ("the Trademark Owner"). **They are not registered.** No registration has
 issued in any country; the Trademark Owner plans to apply in Japan first
-and then extend abroad. When an application or registration exists, this
+and then extend abroad. The planned Japanese application for "Mushi Mushi"
+covers classes 9 (software) and 42 (software provided as a service). When an application or registration exists, this
 page will list its number. Until then they are unregistered marks, protected
 only as far as the law protects unregistered marks where you are.
 
@@ -46,6 +50,27 @@ art in `docs/mascot/` and every `assets/mascot/` folder under `apps/`) are
 also not licensed for copying beyond what this
 policy allows: they are all rights reserved. This is normal — Mozilla, Apache, Linux, Postgres,
 Redis, Elasticsearch and most other major projects do the same.
+
+## Framework names
+
+The text of the experience framework (`docs/experience/`, ADRs 0131, 0133 and
+0134, and the docs pages on the experience promise, how an experience broke
+and evidence, not confidence) is licensed under
+[CC BY 4.0](../../LICENSES/CC-BY-4.0.txt) (ADR 0135). You may copy and adapt
+it as long as you give credit; [`NOTICE`](NOTICE) has the attribution to use.
+
+You may use the names "experience promise" and "Experience Breakdown
+Taxonomy":
+
+- to refer to the framework;
+- to say your work is "based on" or "compatible with" it.
+
+You may not:
+
+- present a modified version under the same names, as if it were the
+  original framework (CC BY 4.0 also asks you to say what you changed);
+- claim that your work is certified or endorsed by Mushi Mushi or
+  kensaurus LLC (CC BY 4.0 grants no endorsement either).
 
 ## What you may do without asking
 

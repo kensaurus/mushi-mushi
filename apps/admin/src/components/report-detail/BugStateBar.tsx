@@ -37,7 +37,7 @@ import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
-import { AgentQuestion, agentQuestionParts } from '../fixes/AgentQuestion'
+import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
 
 interface Props {
   bugState: BugState
@@ -130,7 +130,7 @@ export function BugStateBar(props: Props) {
         </span>
       ) : (
         <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
-          {line}
+          {!live && !noCode && repeatedAnswerText(bugState) ? <RepeatedAnswer text={repeatedAnswerText(bugState)!} fullLine={line} /> : line}
         </p>
       )}
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}

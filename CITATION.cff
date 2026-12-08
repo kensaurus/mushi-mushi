@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: >-
+  If you use Mushi Mushi, or the experience promise and the Experience
+  Breakdown Taxonomy, please cite them as below. The framework text is
+  CC BY 4.0 (see LICENSE and docs/legal/NOTICE).
+title: Mushi Mushi
+type: software
+authors:
+  - name: kensaurus LLC
+repository-code: "https://github.com/kensaurus/mushi-mushi"
+url: "https://kensaur.us/mushi-mushi"
+license:
+  - MIT
+  - AGPL-3.0-only
+  - CC-BY-4.0
+preferred-citation:
+  type: generic
+  title: The experience promise and the Experience Breakdown Taxonomy
+  authors:
+    - name: kensaurus LLC
+  date-released: "2026-12-08"
+  url: "https://kensaur.us/mushi-mushi/docs/concepts/experience-promise"
+  repository-code: "https://github.com/kensaurus/mushi-mushi"
+  license: CC-BY-4.0

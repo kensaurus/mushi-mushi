@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Experience contract (for host apps)
 
 A contract promises what one key user action feels like, and derives what each layer must do to

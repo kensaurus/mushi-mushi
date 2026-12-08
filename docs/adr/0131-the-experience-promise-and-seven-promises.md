@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0131. The experience promise: never take a user's flow away from their intent
 
 Status: Accepted (2026-12-08). The owner said Mushi Mushi had become "haphazard and not

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # The experience promise
 
 > **Never take the user's flow away from their intent. When it happens, make it visible and

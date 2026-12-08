@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0134. Fix offers and automatic fixes follow what shipped, not what a model said
 
 Status: Accepted (2026-12-08). The owner asked to "enhance the threshold based on research and

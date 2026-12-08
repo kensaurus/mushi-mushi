@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # How an experience breaks (EBT v1)
 
 The Experience Breakdown Taxonomy names *how* a person's flow broke, as opposed to which code

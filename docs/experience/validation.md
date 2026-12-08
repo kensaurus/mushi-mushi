@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Validation: is the taxonomy applied the same way?
 
 A taxonomy is only useful if different raters put the same report in the same place. Before
