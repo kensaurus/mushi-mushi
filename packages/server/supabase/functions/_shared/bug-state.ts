@@ -129,8 +129,9 @@ interface BugState {
    * was fixed (P-SBC2, live walk 2026-12-04: the only close was the Status
    * select further down, with no place for the evidence). A pull request
    * closed without merging, or a batch that has already merged and left the
-   * report in Fixing. An open batch does not: closing before that pull request
-   * merges marks the bug fixed before the change is live (ADR 0139).
+   * report in Fixing. The original pull request may still be open or draft.
+   * An open batch does not: closing before that pull request merges marks the
+   * bug fixed before the change is live (ADR 0139).
    */
   close_offered?: boolean
   /**
@@ -632,37 +633,44 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   }
   if (truth?.state === 'pr_open') {
     const pr = attempts.find((a) => a.pr_url && !isAttemptMerged(a) && a.pr_state !== 'closed') ?? null
+    // The recorded batch has merged and the report is still Fixing. Close as fixed
+    // is offered while the original pull request is still open or draft. An open
+    // batch does not offer it: closing then would mark the bug fixed before the
+    // change is on the default branch (ADR 0139).
+    const batchMerged =
+      (report.status ?? '').toLowerCase() === 'fixing' && report.folded_into_pr != null && report.folded_into_merged === true
+    const withClose = (state: BugState): BugState => (batchMerged ? { ...state, close_offered: true } : state)
     // A person asked for changes: an agent is making them, or it could not and the person decides.
     // Either says more than a review of the commit they asked to change.
     const ask = pr ? input.asks?.get(pr.combined_into ?? pr.id) : null
     // Shortened at a sentence or a word, never mid-word or inside a code span (live test run 3, 2026-12-07).
     const askLine = ask ? clipAtBoundary(ask.line, ASK_LINE_MAX) : undefined
-    if (ask?.state === 'making') return { ...make('drafting', askLine!, NONE, fixOffered), label: 'Changing' }
+    if (ask?.state === 'making') return withClose({ ...make('drafting', askLine!, NONE, fixOffered), label: 'Changing' })
     if (ask?.state === 'needs_person') {
       const state = make('needs_you', askLine!, { kind: 'review_pr', label: prLabel('Open', pr), url: pr?.pr_url ?? null }, fixOffered)
       // The agent's whole answer (up to 1000 characters, as stored) when the line had to be shortened.
-      return askLine !== ask.line ? { ...state, answer: ask.line } : state
+      return withClose(askLine !== ask.line ? { ...state, answer: ask.line } : state)
     }
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
     const scope = pr && verdict === 'fix_first' ? input.scopeNotes?.get(pr.id) : null
-    if (pr && scope) return make('needs_you', `${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered)
+    if (pr && scope) return withClose(make('needs_you', `${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered))
     if (pr && REVIEW_BLOCKS.has(verdict)) {
-      return make(
+      return withClose(make(
         'needs_you',
         verdict === 'hold'
           ? `The review says not to merge ${prName(pr)}. Read why, then decide.`
           : `The review asked for changes to ${prName(pr)}. Read them, then decide.`,
         { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null },
         fixOffered,
-      )
+      ))
     }
-    return make(
+    return withClose(make(
       'ready_to_review',
       ask?.state === 'changed' ? ask.line : `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
       { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
       fixOffered,
-    )
+    ))
   }
   if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, offeredWithoutCounts, input.now ?? Date.now(), attempts, input.repoCheck ?? null)
 

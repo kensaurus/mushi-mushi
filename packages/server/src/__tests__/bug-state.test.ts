@@ -267,6 +267,27 @@ describe('every state', () => {
     expect(bugStateReportInput({ status: 'fixing', folded_into_pr: '1698' }).folded_into_merged).toBe(false)
   })
 
+  // The batch is known to have merged while the original pull request is still open or draft.
+  // Close as fixed does not wait for that pull request to close. It stays hidden while the batch is open.
+  it('Close as fixed: the recorded batch has merged and the original pull request is still open or draft', () => {
+    const open = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'open' })
+    const draft = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'draft' })
+    const fixing = { ...PERSON, status: 'fixing', folded_into_pr: 1698, folded_into_merged: true }
+    expect(stateOf(fixing, [open])).toMatchObject({ state: 'ready_to_review', close_offered: true })
+    expect(stateOf(fixing, [draft])).toMatchObject({ state: 'ready_to_review', close_offered: true })
+    // The report left Fixing: the open pull request reads as before.
+    expect(stateOf({ ...PERSON, status: 'classified', folded_into_pr: 1698, folded_into_merged: true }, [open]).close_offered).toBeFalsy()
+  })
+
+  it('Close as fixed stays hidden while the recorded batch is still open', () => {
+    const open = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'open' })
+    const draft = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'draft' })
+    const waiting = { ...PERSON, status: 'fixing', folded_into_pr: 1698 }
+    expect(stateOf(waiting, [open]).close_offered).toBeFalsy()
+    expect(stateOf(waiting, [draft]).close_offered).toBeFalsy()
+    expect(stateOf(waiting, [open]).state).toBe('ready_to_review')
+  })
+
   // R11 (2026-12-07): the batch merged, and Mushi found no proof it carried this fix (a reworked fix
   // needs its lines; lead's content rule). Waiting 14 days in Fixing taught nobody anything: ask.
   it('Needs you: the batch merged without this fix\'s lines, so a person says whether it shipped', () => {
