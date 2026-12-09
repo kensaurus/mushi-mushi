@@ -34,7 +34,7 @@ import type { CaptureRequest } from './capture-request.js'
 import { discover, newDiscoverRecord } from './discover.js'
 import { captureOrder, coverageFile, EXPLORE_TRIGGERS_PER_STATE, isDynamicRoute, stateUploadKey, underBase } from './explore-plan.js'
 import { redact } from './fresh-eyes.js'
-import { routePatternsFromSource, routesFromSource, trimTrailingSlashes } from './routes.js'
+import { sourceRoutes, trimTrailingSlashes } from './routes.js'
 import { capturePage, readWebBuild, writeCapture } from './scorecard.js'
 import { SignInError, signIn } from './sign-in.js'
 import { webBuild, type UploadBuild } from './build-info.js'
@@ -67,14 +67,16 @@ async function exploreAndCapture(req: CaptureRequest, out: string, session: Brow
   const total = req.budget.minutes * 60_000
   const base = trimTrailingSlashes(new URL(req.url).pathname)
   const record = newDiscoverRecord()
-  const codeRoutes = req.sourceDir ? routePatternsFromSource(req.sourceDir) : []
+  // One app of the clone: the one whose routes match the pages asked for and the routes visitors reached (a monorepo's docs app is not this app).
+  const fromCode: { routes: string[]; patterns: string[] } = req.sourceDir ? sourceRoutes(req.sourceDir, { knownPaths: [...req.pages.map((p) => p.path), ...req.visitorRoutes] }) : { routes: [], patterns: [] }
+  const codeRoutes = fromCode.patterns
   progress(`exploring${req.persona ? ` as ${req.persona.label}` : ''}: at most ${req.budget.maxStates} states, ${req.budget.maxDepth} clicks deep, ${req.budget.minutes} minutes`)
   const surfaces = await discover(session, {
     baseUrl: req.url,
     startPaths: req.pages.map((p) => underBase(base, p.path)),
     // Code routes are app-relative (`/me`); the app may be served under a base path (`/glot-it`), so they are seeded under it.
     seeds: [
-      ...(req.sourceDir ? routesFromSource(req.sourceDir) : []).map((p) => ({ path: underBase(base, p), origin: 'code' as const })),
+      ...fromCode.routes.map((p) => ({ path: underBase(base, p), origin: 'code' as const })),
       ...req.visitorRoutes.map((p) => ({ path: underBase(base, p), origin: 'visitor' as const })),
     ],
     scopePath: base || undefined,

@@ -469,7 +469,7 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
   if (record) record.sitemap = sitemap
   const seeded = [
     ...seedAs(opts.startPaths?.length ? opts.startPaths : ['/'], 'start'),
-    ...(only ? [] : seedAs((opts.sourceDir ? routesFromSource(opts.sourceDir) : []).filter(isWorthVisiting), 'code')),
+    ...(only ? [] : seedAs((opts.sourceDir ? routesFromSource(opts.sourceDir, { knownPaths: [...(opts.startPaths ?? ['/']), ...sitemap] }) : []).filter(isWorthVisiting), 'code')),
     ...(only ? [] : seedAs(sitemap.filter(isWorthVisiting), 'sitemap')),
     ...(only ? [] : (opts.seeds ?? []).filter((s) => isWorthVisiting(s.path)).map((s) => seedAs([s.path], s.origin)[0]!)),
   ]
