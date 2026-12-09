@@ -9,7 +9,7 @@ import { humanizeFixError } from './humanizeFixError'
 import { CLOSE_REASONS } from './closeReasons'
 import { verdictFromError } from './pdcaAct'
 import { DIAGNOSIS_ANCHORS, STAGE1_ONLY_DETAIL, causeNeedsLook, headline, symptomNeedsLook, type DiagnosisNode } from './reportDiagnosisModel'
-import { storedEvidence } from './assessment'
+import { gradedHappenedEvidence } from './assessment'
 import type { ReportDetail, ReportFixAttempt } from '../components/report-detail/types'
 
 function text(value: unknown): string | null {
@@ -333,7 +333,7 @@ export function diagnosisNodes(report: ReportDetail, now: number = Date.now()): 
   if (view.kind === 'full' || view.kind === 'streaming') {
     const d = view.diagnosis
     const pending = view.kind === 'streaming'
-    const weak = causeNeedsLook(d.confidence, storedEvidence(report.experience)?.level)
+    const weak = causeNeedsLook(d.confidence, gradedHappenedEvidence(report as Parameters<typeof gradedHappenedEvidence>[0])?.level)
     const nodes: DiagnosisNode[] = []
     nodes.push({
       id: 'cause',
