@@ -13,9 +13,11 @@
  * on every visit, and it is the same number the list counts (the header
  * pill). The GitHub and Sentry lines come from the probes' last answers
  * (integration_health_history, the last 7 days). The fix-agent line also
- * reads who writes the fixes and, per app, whether an active Cursor key
- * serves it. A failed key read leaves the other rows and marks only that
- * fix-agent line unknown.
+ * reads who writes the fixes. Cursor keys are one query for the apps whose
+ * line can still change because of a key, with no shared row cap. A failed
+ * key read leaves the other rows and marks only that fix-agent line unknown.
+ * A failed health or worker read does the same for the rows that needed it,
+ * and still checks the Cursor key.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -25,8 +27,8 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { loadIntegrationHealth } from '../../_shared/integration-health-rollup.ts'
 import { hostOnline } from '../../_shared/work-lanes.ts'
 import { SCREENS_KEY_LABEL, SCREENS_LANDED_STATUSES, SCREENS_WORKFLOW_SOURCES } from '../../_shared/screens-setup.ts'
-import { buildConnections } from '../../_shared/connections-health.ts'
-import { readEligibleCursorKeys } from '../../_shared/fix-availability.ts'
+import { buildConnections, fixAgentStatusNeedsCursorKey, workingFixAgentProbes } from '../../_shared/connections-health.ts'
+import { readEligibleCursorKeysForApps } from '../../_shared/fix-availability.ts'
 import { callerCanAccessProjects, enumerateAccessibleProjectIds, jsonError } from '../shared.ts'
 
 const MAX_APPS = 50
@@ -42,7 +44,8 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
     if (ids.length === 0) return c.json({ ok: true, data: { apps: [], needsAttention: 0, truncated: false } })
 
     const roles = await callerCanAccessProjects(c, db, userId, ids)
-    const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes] = await Promise.all([
+    // Health runs with the other reads. A failure is unknown for the probe rows, not a reason to skip the key.
+    const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes, healthRows] = await Promise.all([
       db.from('projects').select('id, name, organization_id, owner_id').in('id', ids),
       db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled, autofix_agent').in('project_id', ids),
       db.from('project_repos').select('project_id, repo_url, is_primary, github_app_installation_id').in('project_id', ids),
@@ -50,33 +53,44 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       db.from('project_api_keys').select('project_id, is_active').in('project_id', ids).eq('label', SCREENS_KEY_LABEL),
       db.from('audit_logs').select('project_id').in('project_id', ids).eq('resource_type', 'project_repo').not('metadata->>screensCapturePr', 'is', null).limit(500),
       db.from('ux_runs').select('project_id, started_at').in('project_id', ids).in('capture_source', [...SCREENS_WORKFLOW_SOURCES]).in('status', [...SCREENS_LANDED_STATUSES]).order('started_at', { ascending: false }).limit(500),
+      loadIntegrationHealth(db as never, ids, new Date(now.getTime() - HEALTH_WINDOW_MS).toISOString()).then((h) => h.rows).catch(() => null),
     ])
     for (const r of [projectsRes, settingsRes, reposRes]) {
       if (r.error) return jsonError(c, 'DB_ERROR', 'Mushi could not read your apps. Try again.', 500)
     }
+    const healthUnknown = healthRows === null
+    const health = healthRows ?? []
     const projectRows = (projectsRes.data ?? []) as Array<{ id: string; name: string | null; organization_id: string | null; owner_id: string | null }>
-    // One eligible-key read per app (active only). A failure marks that app's fix agent unknown.
-    const keyReads = await Promise.all(projectRows.map(async (p) => ({
-      id: p.id,
-      rows: await readEligibleCursorKeys(db, { id: p.id, organization_id: p.organization_id, owner_id: p.owner_id }),
-    })))
-    const cursorKeysUnknown = new Set(keyReads.filter((r) => r.rows === undefined).map((r) => r.id))
-    const cursorKeys = keyReads.flatMap((r) => r.rows ?? [])
-    let health
-    try {
-      health = (await loadIntegrationHealth(db as never, ids, new Date(now.getTime() - HEALTH_WINDOW_MS).toISOString())).rows
-    } catch {
-      return jsonError(c, 'DB_ERROR', 'Mushi could not read the connection checks. Try again.', 500)
-    }
+    const settingsRows = (settingsRes.data ?? []) as Array<{ project_id: string; autofix_enabled?: boolean | null; autofix_agent?: string | null }>
 
     // A lane counts when its computer sent a heartbeat in the last few minutes.
-    const lanes = (lanesRes.data ?? []) as Array<{ project_id: string; host_id: string }>
-    const hostIds = [...new Set(lanes.map((l) => l.host_id))]
-    const { data: hosts } = hostIds.length
-      ? await db.from('work_hosts').select('id, last_heartbeat_at, revoked_at').in('id', hostIds)
-      : { data: [] }
-    const online = new Set(((hosts ?? []) as Array<{ id: string; last_heartbeat_at: string | null; revoked_at: string | null }>).filter((h) => !h.revoked_at && hostOnline(h.last_heartbeat_at, now)).map((h) => h.id))
-    const workersOnline = new Set(lanes.filter((l) => online.has(l.host_id)).map((l) => l.project_id))
+    // A failed lane or host read is unknown, not "no worker is online".
+    const lanes = (lanesRes.data ?? []) as Array<{ project_id: string; host_id: string | null }>
+    let workersUnknown = !!lanesRes.error
+    const hostIds = [...new Set(lanes.map((l) => l.host_id).filter((id): id is string => !!id))]
+    let online = new Set<string>()
+    if (!workersUnknown && hostIds.length > 0) {
+      const hostsRes = await db.from('work_hosts').select('id, last_heartbeat_at, revoked_at').in('id', hostIds)
+      if (hostsRes.error) workersUnknown = true
+      else {
+        online = new Set(((hostsRes.data ?? []) as Array<{ id: string; last_heartbeat_at: string | null; revoked_at: string | null }>).filter((h) => !h.revoked_at && hostOnline(h.last_heartbeat_at, now)).map((h) => h.id))
+      }
+    }
+    const workersOnline = new Set(workersUnknown ? [] : lanes.filter((l) => l.host_id && online.has(l.host_id)).map((l) => l.project_id))
+
+    // One key query for the apps whose fix-agent line can still change because of a key. No row cap.
+    const needingKeys = projectRows.filter((p) => {
+      const s = settingsRows.find((row) => row.project_id === p.id)
+      return fixAgentStatusNeedsCursorKey({
+        autofixEnabled: s?.autofix_enabled ?? null,
+        autofixAgent: s?.autofix_agent ?? null,
+        workerOnline: workersOnline.has(p.id),
+        workingProbeKinds: healthUnknown ? [] : workingFixAgentProbes(health, p.id),
+      })
+    })
+    const keyRows = await readEligibleCursorKeysForApps(db, needingKeys.map((p) => ({ id: p.id, organization_id: p.organization_id, owner_id: p.owner_id })))
+    const cursorKeysUnknown = keyRows === undefined ? new Set(needingKeys.map((p) => p.id)) : new Set<string>()
+    const cursorKeys = keyRows ?? []
 
     const lastCaptures = new Map<string, string>()
     for (const r of (capturesRes.data ?? []) as Array<{ project_id: string; started_at: string }>) if (!lastCaptures.has(r.project_id)) lastCaptures.set(r.project_id, r.started_at)
@@ -90,7 +104,9 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       settings: (settingsRes.data ?? []) as never,
       repos: (reposRes.data ?? []) as never,
       health,
+      healthUnknown,
       workersOnline,
+      workersUnknown,
       screensKeys: (keysRes.data ?? []) as Array<{ project_id: string; is_active: boolean }>,
       screensPrs: new Set(((prsRes.data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)),
       lastCaptures,

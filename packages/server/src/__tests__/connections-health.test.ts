@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { buildConnections, shareSourceOrder, type ConnectionsInput } from '../../supabase/functions/_shared/connections-health.ts'
+import { buildConnections, fixAgentStatusNeedsCursorKey, shareSourceOrder, type ConnectionsInput } from '../../supabase/functions/_shared/connections-health.ts'
 
 const A = 'aaaaaaaa-0000-4000-8000-000000000000'
 const B = 'bbbbbbbb-0000-4000-8000-000000000000'
@@ -146,6 +146,63 @@ describe('Connections', () => {
     expect(r.apps.find((a) => a.projectId === A)!.github.state).toBe('ok')
     expect(r.apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('ok')
     expect(r.apps.find((a) => a.projectId === A)!.needsAttention).toBe(false)
+  })
+
+  it('an expired or cooling-down key does not say Cursor can fix bugs', () => {
+    const projects = [{ id: A, name: 'Alpha', canManage: true, organizationId: 'org-1', ownerId: 'owner-1' }]
+    const settings = [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    const health = [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }]
+    const base = { project_id: A, status: 'active', test_status: 'ok', exhausted_until: null, organization_id: null, owner_user_id: null }
+    const expired = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }] }))
+    expect(expired.apps[0]!.fixAgent.state).toBe('problem')
+    expect(expired.needsAttention).toBe(1)
+    // Unchecked keys used to count on the serving-key branch and skip expiry and cooldown.
+    const expiredUnchecked = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, test_status: null, expires_at: '2020-01-01T00:00:00Z' }] }))
+    expect(expiredUnchecked.apps[0]!.fixAgent.state).toBe('problem')
+    const cooling = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, cooldown_until: '2999-01-01T00:00:00Z', expires_at: null }] }))
+    expect(cooling.apps[0]!.fixAgent).toMatchObject({ state: 'problem' })
+    const coolingUnchecked = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, test_status: null, cooldown_until: '2999-01-01T00:00:00Z' }] }))
+    expect(coolingUnchecked.apps[0]!.fixAgent.state).toBe('problem')
+    const cooled = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, cooldown_until: '2020-01-01T00:00:00Z', expires_at: null }] }))
+    expect(cooled.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    const teamExpired = buildConnections(input({
+      projects, health, settings,
+      cursorKeys: [{ project_id: null, organization_id: 'org-1', owner_user_id: null, status: 'active', test_status: 'ok', expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }],
+    }))
+    expect(teamExpired.apps[0]!.fixAgent.state).toBe('problem')
+  })
+
+  it('a failed worker or health read is unknown, and a Cursor key still answers', () => {
+    const projects = [{ id: A, name: 'Alpha', canManage: true }]
+    const settings = [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    const health = [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }]
+    const noKey = buildConnections(input({ projects, health, settings, workersUnknown: true }))
+    expect(noKey.apps[0]!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Mushi could not check the fix agent.' })
+    expect(noKey.needsAttention).toBe(0)
+    const key = { project_id: A, status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null }
+    const withKey = buildConnections(input({ projects, health, settings, workersUnknown: true, cursorKeys: [key] }))
+    expect(withKey.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    const healthDown = buildConnections(input({
+      projects,
+      settings,
+      health: [],
+      healthUnknown: true,
+      cursorKeys: [key],
+      repos: [{ project_id: A, repo_url: 'https://github.com/acme/alpha', is_primary: true, github_app_installation_id: 5 }],
+    }))
+    expect(healthDown.apps[0]!.github).toMatchObject({ state: 'unknown' })
+    expect(healthDown.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    expect(healthDown.needsAttention).toBe(0)
+    const healthDownNoKey = buildConnections(input({ projects, settings, health: [], healthUnknown: true }))
+    expect(healthDownNoKey.apps[0]!.fixAgent.state).toBe('unknown')
+  })
+
+  it('a Cursor key is loaded only when the fix-agent line can still change because of it', () => {
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'cursor_cloud', workerOnline: false, workingProbeKinds: [] })).toBe(true)
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'cursor_cloud', workerOnline: true, workingProbeKinds: [] })).toBe(false)
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'cursor_cloud', workerOnline: false, workingProbeKinds: ['claude_code_agent'] })).toBe(false)
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: false, autofixAgent: 'cursor_cloud', workerOnline: false, workingProbeKinds: [] })).toBe(false)
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'claude_code', workerOnline: false, workingProbeKinds: [] })).toBe(false)
   })
 
   it('Sentry: refused credentials are a problem with a reconnect button', () => {

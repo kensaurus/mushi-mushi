@@ -170,10 +170,14 @@ function setup(opts: {
   /** ADR 0128: the starting_point flag for this app, and the goal steps' signal read. */
   startingPointOn?: boolean
   goalSignals?: (...args: unknown[]) => Promise<unknown>
+  rpc?: (fn: string, args: Record<string, unknown>) => unknown
+  rpcError?: (fn: string) => { code: string; message: string } | null
 } = {}) {
   const db: FakeDb = makeFakeDb(seed(), {
     failRead: (t) => (opts.noThumbTable && t === 'project_home_thumbnails' ? { code: '42P01', message: 'relation "project_home_thumbnails" does not exist' } : opts.failRead?.(t) ?? null),
     ...(opts.readDelayMs ? { readDelayMs: opts.readDelayMs } : {}),
+    ...(opts.rpc ? { rpc: opts.rpc } : {}),
+    ...(opts.rpcError ? { rpcError: opts.rpcError } : {}),
   })
   ;(db as unknown as { storage: unknown }).storage = {
     from: () => ({ createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://x.supabase.co/sign/${path}?token=t` }, error: null }) }),
@@ -777,6 +781,122 @@ describe('Home readiness and Connections', () => {
     const r = await homeAndConnections([...inactive, active])
     expect(r.needs).not.toContain('pipeline_autofix_no_agent')
     expect(r.fixAgent.state).toBe('ok')
+  })
+
+  it('an online worker or a Claude Code probe does not clear Home\'s missing Cursor key', async () => {
+    const noAgent = {
+      id: 'autofix_no_agent', stage: 'review', tone: 'stuck', label: '1 app: auto-fix is on but has no Cursor key to start fixes', count: 1, oldestAt: null, actions: [], settings: null,
+      items: [{ id: P, projectId: P, reportId: null, title: 'glot.it', repo: null, prNumber: null, prUrl: null, queueId: null, since: ago(48), lastError: 'Automatic fixes are stopped. No Cursor key can start fixes.', lastEventAt: null, lastEventLabel: null, failingChecks: [], review: null, blocked: {}, repairs: ['Add a Cursor key that can open the repo.'] }],
+    }
+    const readPipeline = async () => ({
+      stages: [{ id: 'review', label: 'Reviewed', count: 1, stuck: 1, oldestAt: null, groups: [noAgent] }],
+      trains: [],
+    })
+    const { app, db } = setup({
+      readPipeline,
+      rpc: (fn) => (fn === 'integration_health_rollup'
+        ? [{ project_id: P, kind: 'claude_code_agent', last_status: 'ok', last_at: '2026-12-09T00:00:00Z', ok_count: 1, total_count: 1 }]
+        : null),
+    })
+    db.tables.project_settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
+    ;(db.tables.project_repos as Array<Record<string, unknown>>)[0].github_app_installation_id = 5
+    db.tables.byok_keys = []
+    db.tables.work_lanes = [{ project_id: P, host_id: 'h1' }]
+    db.tables.work_hosts = [{ id: 'h1', last_heartbeat_at: new Date().toISOString(), revoked_at: null }]
+    connections.registerConnectionsRoutes(app as never)
+    const home = await app.call('GET', '/v1/admin/projects/:id/home')
+    const from = vi.spyOn(db, 'from')
+    const conn = await app.call('GET', '/v1/admin/connections')
+    const needs = (home.body.data!.needsYou.data as Array<{ id: string }>).map((n) => n.id)
+    const row = (conn.body.data!.apps as Array<{ fixAgent: { state: string; reason: string } }>)[0]
+    expect(needs).toContain('pipeline_autofix_no_agent')
+    // The header is the status line: the worker is online. It is not a Cursor key.
+    expect(row!.fixAgent).toMatchObject({ state: 'ok', reason: 'Your own worker is online.' })
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(0)
+  })
+
+  it('the header reads Cursor keys once for every app whose line depends on them', async () => {
+    const B = '4000000b-0000-4000-8000-000000000000'
+    const C = '5000000b-0000-4000-8000-000000000000'
+    const orgB = '6000000c-0000-4000-8000-000000000000'
+    const { app, db } = setup()
+    const projects = db.tables.projects as Array<Record<string, unknown>>
+    projects.push(
+      { id: B, name: 'Beta', organization_id: orgB, owner_id: 'u1' },
+      { id: C, name: 'Gamma', organization_id: null, owner_id: 'u1' },
+    )
+    db.tables.project_settings = [
+      { project_id: P, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+      { project_id: B, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+      { project_id: C, autofix_enabled: true, autofix_agent: 'claude_code' },
+    ]
+    db.tables.byok_keys = [
+      ...Array.from({ length: 500 }, (_, i) => ({
+        provider_slug: 'cursor', project_id: `other-${i}`, organization_id: null, owner_user_id: null,
+        status: 'active', test_status: 'ok', exhausted_until: null,
+      })),
+      { provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null },
+      { provider_slug: 'cursor', project_id: null, organization_id: orgB, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null },
+    ]
+    state.accessible = [P, B, C]
+    connections.registerConnectionsRoutes(app as never)
+    const from = vi.spyOn(db, 'from')
+    const res = await app.call('GET', '/v1/admin/connections')
+    expect(res.status).toBe(200)
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(1)
+    const apps = res.body.data!.apps as Array<{ projectId: string; fixAgent: { state: string } }>
+    expect(apps.find((a) => a.projectId === P)!.fixAgent.state).toBe('ok')
+    expect(apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('ok')
+    expect(apps.find((a) => a.projectId === C)!.fixAgent.state).toBe('problem')
+
+    from.mockClear()
+    db.tables.project_settings = [
+      { project_id: P, autofix_enabled: true, autofix_agent: 'claude_code' },
+      { project_id: B, autofix_enabled: false, autofix_agent: 'cursor_cloud' },
+      { project_id: C, autofix_enabled: true, autofix_agent: 'github_cloud_agent' },
+    ]
+    const skipped = await app.call('GET', '/v1/admin/connections')
+    expect(skipped.status).toBe(200)
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(0)
+  })
+
+  it('a failed integration-health read still checks the Cursor key', async () => {
+    const { app, db } = setup({ rpcError: (fn) => (fn === 'integration_health_rollup' ? { code: 'XX000', message: 'timeout' } : null) })
+    db.tables.project_settings = [{ project_id: P, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    ;(db.tables.project_repos as Array<Record<string, unknown>>)[0].github_app_installation_id = 5
+    db.tables.byok_keys = [{
+      provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
+      status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null,
+    }]
+    connections.registerConnectionsRoutes(app as never)
+    const from = vi.spyOn(db, 'from')
+    const res = await app.call('GET', '/v1/admin/connections')
+    expect(res.status).toBe(200)
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(1)
+    const row = (res.body.data!.apps as Array<{ github: { state: string }; fixAgent: { state: string; reason: string } }>)[0]
+    expect(row!.github.state).toBe('unknown')
+    expect(row!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+  })
+
+  it('a failed worker read is not proof that no worker is online', async () => {
+    const { app, db } = setup({ failRead: (t) => (t === 'work_hosts' ? 'timeout' : null) })
+    db.tables.project_settings = [{ project_id: P, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    ;(db.tables.project_repos as Array<Record<string, unknown>>)[0].github_app_installation_id = 5
+    db.tables.work_lanes = [{ project_id: P, host_id: 'h1' }]
+    db.tables.byok_keys = []
+    connections.registerConnectionsRoutes(app as never)
+    const missing = await app.call('GET', '/v1/admin/connections')
+    expect(missing.status).toBe(200)
+    const missingRow = (missing.body.data!.apps as Array<{ github: { state: string }; fixAgent: { state: string } }>)[0]
+    expect(missingRow!.github.state).toBe('ok')
+    expect(missingRow!.fixAgent.state).toBe('unknown')
+
+    db.tables.byok_keys = [{
+      provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
+      status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null,
+    }]
+    const withKey = await app.call('GET', '/v1/admin/connections')
+    expect((withKey.body.data!.apps as Array<{ fixAgent: { state: string; reason: string } }>)[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
   })
 
   it('a failed Cursor key read keeps the other connection rows and marks the fix agent unknown', async () => {

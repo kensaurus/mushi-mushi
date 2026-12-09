@@ -2,7 +2,7 @@
  * J5 (user-walk 2026-12-06): one rule for "a fix still runs when someone presses Fix it", shared by
  * Home's Needs you, the setup gap and Spend credits (who-fixes).
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fixerRunsOnRequest, projectCursorKeyWorking, readFixerOnRequest, workingFixAgent } from '../../supabase/functions/_shared/fix-availability.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
@@ -70,22 +70,74 @@ describe('readFixerOnRequest', () => {
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, false, serves)).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'diagnose_only', autofix_agent: 'cursor_cloud' }, true, serves)).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, serves)).toBe(true)
-    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: true, workingProbeKinds: [], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(true)
+    // The status line may show a worker or a probe. Starting a Cursor fix still needs the key.
+    expect(workingFixAgent({ workerOnline: true, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: false }).ready).toBe(true)
+    expect(workingFixAgent({ workerOnline: false, workingProbeKinds: ['claude_code_agent'], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: false }).ready).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: true, workingProbeKinds: [], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: false, workingProbeKinds: ['claude_code_agent'], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: false, workingProbeKinds: ['cursor_cloud'], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
+    const blockedAt = new Date('2026-12-01T12:00:00Z')
+    const expired = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }] })
+    expect(await readFixerOnRequest(expired as never, P, blockedAt)).toBe(false)
+    const cooling = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, expires_at: null, cooldown_until: '2999-01-01T00:00:00Z' }] })
+    expect(await readFixerOnRequest(cooling as never, P, blockedAt)).toBe(false)
+    expect(projectCursorKeyWorking([{ project_id: P, status: 'active', test_status: 'ok', cooldown_until: '2999-01-01T00:00:00Z', expires_at: null }], P, blockedAt.getTime())).toBe(false)
   })
 
-  it('a local worker is available with no Cursor key, the same check Connections uses', async () => {
+  it('a worker or an unrelated probe does not stand in for a Cursor key', async () => {
     const settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
     const repos = [{ project_id: P, repo_url: 'https://github.com/example/app' }]
     const projects = [{ id: P, organization_id: null, owner_id: 'owner-1' }]
-    const db = makeFakeDb({
+    const worker = makeFakeDb({
       project_settings: settings,
       project_repos: repos,
       projects,
       byok_keys: [],
       work_lanes: [{ project_id: P, host_id: 'h1' }],
       work_hosts: [{ id: 'h1', last_heartbeat_at: new Date().toISOString(), revoked_at: null }],
+    }, {
+      rpc: (fn) => (fn === 'integration_health_rollup'
+        ? [{ project_id: P, kind: 'claude_code_agent', last_status: 'ok', last_at: '2026-12-01T10:00:00Z', ok_count: 1, total_count: 1 }]
+        : null),
     })
+    expect(await readFixerOnRequest(worker as never, P)).toBe(false)
+    const from = vi.spyOn(worker, 'from')
+    expect(await readFixerOnRequest(worker as never, P)).toBe(false)
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(1)
+    expect(worker.rpcCalls.map((c) => c.fn)).not.toContain('integration_health_rollup')
+    expect(from.mock.calls.map((c) => c[0])).not.toContain('work_lanes')
+  })
+
+  it('a failed probe read and a failed worker read still answer from the Cursor key', async () => {
+    const settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
+    const repos = [{ project_id: P, repo_url: 'https://github.com/example/app' }]
+    const projects = [{ id: P, organization_id: 'org-1', owner_id: 'owner-1' }]
+    const db = makeFakeDb({
+      project_settings: settings,
+      project_repos: repos,
+      projects,
+      byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null }],
+      work_lanes: [{ project_id: P, host_id: 'h1' }],
+    }, {
+      rpcError: (fn) => (fn === 'integration_health_rollup' ? { code: 'XX000', message: 'timeout' } : null),
+      failRead: (t) => (t === 'work_lanes' || t === 'work_hosts' ? 'timeout' : null),
+    })
+    const from = vi.spyOn(db, 'from')
     expect(await readFixerOnRequest(db as never, P)).toBe(true)
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(1)
+  })
+
+  it('a failed key read is unknown even when a worker is online', async () => {
+    const settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
+    const db = makeFakeDb({
+      project_settings: settings,
+      project_repos: [{ project_id: P, repo_url: 'https://github.com/example/app' }],
+      projects: [{ id: P, organization_id: null, owner_id: 'owner-1' }],
+      byok_keys: [],
+      work_lanes: [{ project_id: P, host_id: 'h1' }],
+      work_hosts: [{ id: 'h1', last_heartbeat_at: new Date().toISOString(), revoked_at: null }],
+    }, { failRead: (t) => (t === 'byok_keys' ? 'timeout' : null) })
+    expect(await readFixerOnRequest(db as never, P)).toBeUndefined()
   })
 
   it('a failed read is unknown (undefined), never a guess', async () => {

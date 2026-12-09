@@ -12,11 +12,13 @@
  * up: neutral, it never counts), `unknown` (not checked yet: its own state,
  * never "fine" and never a problem).
  *
- * The fix-agent row uses `workingFixAgent` (fix-availability.ts) with the same
- * facts as Home readiness: a worker, a working probe, this app's Working
- * Cursor key, or an active Cursor key that serves the app. A key does not
- * replace "Auto-fix is off." A failed key read marks only that key-dependent
- * row unknown and leaves the other rows.
+ * The fix-agent row uses `workingFixAgent` (fix-availability.ts) for the status
+ * line: a worker, a working probe, or an eligible Cursor key. That check does
+ * not decide that Home can start a Cursor fix; starting one still needs the
+ * key. A key does not replace "Auto-fix is off." A failed key read marks only
+ * that key-dependent row unknown. A failed worker or probe read is unknown
+ * for that source and does not count as "nothing is online". A key that
+ * answers still does.
  *
  * Also the source order for "Use the same GitHub access as <app>"
  * (api/routes/github-share.ts).
@@ -128,6 +130,39 @@ export interface ConnectionsInput {
   cursorKeys?: readonly CursorKeyRow[]
   /** Apps whose Cursor key read failed. Only a key-dependent fix-agent row becomes unknown. */
   cursorKeysUnknown?: ReadonlySet<string>
+  /** The worker read failed. An empty `workersOnline` is then not "no worker". */
+  workersUnknown?: boolean
+  /** The integration-health read failed. Probe rows are then not "no probe". */
+  healthUnknown?: boolean
+}
+
+/**
+ * Healthy fix-agent probes for one app. Callers pass an empty list when the
+ * health read failed, and say so with `healthUnknown` rather than treating
+ * the empty list as "no probe".
+ */
+export function workingFixAgentProbes(health: readonly HealthRollupRow[], projectId: string): string[] {
+  return FIX_AGENT_PROBE_KINDS.filter((k) => {
+    const row = health.find((h) => h.project_id === projectId && h.kind === k)
+    return !!row && healthSeverity(row.last_status) === 'ok'
+  })
+}
+
+/**
+ * The fix-agent line can still change because of a Cursor key. A confirmed
+ * online worker or a healthy probe already answered. Auto-fix off does not
+ * become ok from a key. Any other agent does not either.
+ */
+export function fixAgentStatusNeedsCursorKey(input: {
+  autofixEnabled: boolean | null | undefined
+  autofixAgent: unknown
+  workerOnline: boolean
+  workingProbeKinds: readonly string[]
+}): boolean {
+  if (input.workerOnline) return false
+  if (input.workingProbeKinds.length > 0) return false
+  if (input.autofixEnabled !== true) return false
+  return input.autofixAgent === 'cursor_cloud'
 }
 
 /** A capture this recent says the setup works, whatever else is known. */
@@ -152,6 +187,7 @@ const appHref = (path: string, projectId: string, hash = '') => `${path}?project
 function githubConnection(input: ConnectionsInput, projectId: string, repo: string | null): Connection {
   const reconnect: ConnectionFix = { kind: 'open', href: appHref('/integrations', projectId, '#platform-card-github'), label: 'Reconnect GitHub' }
   if (!repo) return { state: 'off', reason: 'No GitHub repo linked yet.', fix: { kind: 'open', href: appHref('/integrations', projectId, '#platform-card-github'), label: 'Connect GitHub' } }
+  if (input.healthUnknown) return { state: 'unknown', reason: `Mushi could not check GitHub for ${repo}.`, fix: null }
   const probe = latest(input, projectId, 'github')
   const settings = input.settings.find((s) => s.project_id === projectId)
   const hasApp = input.repos.some((r) => r.project_id === projectId && Number(r.github_app_installation_id) > 0)
@@ -171,6 +207,7 @@ function sentryConnection(input: ConnectionsInput, projectId: string): Connectio
   const s = input.settings.find((x) => x.project_id === projectId)
   const fix: ConnectionFix = { kind: 'open', href: appHref('/integrations', projectId, '#platform-card-sentry'), label: 'Reconnect Sentry' }
   if (!s?.sentry_org_slug || !s.sentry_auth_token_ref) return { state: 'off', reason: 'Not connected.', fix: null }
+  if (input.healthUnknown) return { state: 'unknown', reason: 'Mushi could not check Sentry.', fix: null }
   const probe = latest(input, projectId, 'sentry')
   if (!probe) return { state: 'unknown', reason: 'Connected. Not checked yet.', fix: null }
   const sev = healthSeverity(probe.last_status)
@@ -181,10 +218,7 @@ function sentryConnection(input: ConnectionsInput, projectId: string): Connectio
 
 function fixAgentConnection(input: ConnectionsInput, projectId: string): Connection {
   const settings = input.settings.find((s) => s.project_id === projectId)
-  const workingProbes = FIX_AGENT_PROBE_KINDS.filter((k) => {
-    const row = latest(input, projectId, k)
-    return !!row && healthSeverity(row.last_status) === 'ok'
-  })
+  const workingProbes = input.healthUnknown ? [] : workingFixAgentProbes(input.health, projectId)
   const unknown = input.cursorKeysUnknown?.has(projectId) ?? false
   const project = input.projects.find((p) => p.id === projectId)
   const facts = cursorFactsForApp(unknown ? [] : (input.cursorKeys ?? []), {
@@ -192,8 +226,9 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
     organizationId: project?.organizationId ?? null,
     ownerId: project?.ownerId ?? null,
   }, input.now.getTime())
+  const workerOnline = input.workersUnknown ? false : input.workersOnline.has(projectId)
   const agent = workingFixAgent({
-    workerOnline: input.workersOnline.has(projectId),
+    workerOnline,
     workingProbeKinds: workingProbes,
     autofixAgent: settings?.autofix_agent ?? null,
     projectCursorKeyWorking: facts.projectKeyWorking,
@@ -201,6 +236,7 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
   })
   if (agent.via === 'worker') return { state: 'ok', reason: 'Your own worker is online.', fix: null }
   // A healthy probe is a fix agent on its own. A Cursor key is not, while auto-fix is off.
+  // A failed health read is not "no probe".
   const probes = workingFixAgent({
     workerOnline: false,
     workingProbeKinds: workingProbes,
@@ -208,12 +244,18 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
     projectCursorKeyWorking: false,
     cursorKeyServes: false,
   })
-  if (probes.ready) return { state: 'ok', reason: `${probes.names.join(' and ')} can fix bugs.`, fix: null }
-  if (settings?.autofix_enabled !== true) return { state: 'off', reason: 'Auto-fix is off.', fix: null }
+  if (!input.healthUnknown && probes.ready) return { state: 'ok', reason: `${probes.names.join(' and ')} can fix bugs.`, fix: null }
+  if (settings?.autofix_enabled !== true) {
+    if (input.workersUnknown) return { state: 'unknown', reason: 'Mushi could not check whether a worker is online.', fix: null }
+    return { state: 'off', reason: 'Auto-fix is off.', fix: null }
+  }
   if (unknown && settings?.autofix_agent === 'cursor_cloud') {
     return { state: 'unknown', reason: 'Mushi could not read the Cursor key.', fix: null }
   }
   if (agent.ready) return { state: 'ok', reason: `${agent.names.join(' and ')} can fix bugs.`, fix: null }
+  if (input.workersUnknown || input.healthUnknown) {
+    return { state: 'unknown', reason: 'Mushi could not check the fix agent.', fix: null }
+  }
   const checked = FIX_AGENT_PROBE_KINDS.some((k) => latest(input, projectId, k))
   return {
     state: 'problem',
