@@ -8,7 +8,7 @@
  * entitlements decide the name and the lock together. A stored plan id cannot
  * override that flag.
  */
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -280,7 +280,9 @@ describe('team plan on the four reported views', () => {
     scenario.soc2 = false
     scenario.planId = 'free_cloud'
     scenario.planName = 'Free'
-    const render = Object.fromEntries(TEAM_HUB.views.map((v) => [v.id, () => createElement('p', null, `${v.label} content`)]))
+    const render: Record<string, () => ReactNode> = Object.fromEntries(
+      TEAM_HUB.views.map((v) => [v.id, () => createElement('p', null, `${v.label} content`)]),
+    )
     render.compliance = () => createElement(CompliancePage)
     renderAt(`/team?view=compliance&org=${ORG}`, createElement(PageHubView, { hub: TEAM_HUB, render }))
     let text = host.textContent ?? ''
@@ -302,7 +304,7 @@ describe('team plan on the four reported views', () => {
 })
 
 describe('header and Team pages agree', () => {
-  function teamRender() {
+  function teamRender(): Record<string, () => ReactNode> {
     return Object.fromEntries(TEAM_HUB.views.map((v) => [v.id, () => createElement('p', null, `${v.label} content`)]))
   }
 
