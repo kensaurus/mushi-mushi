@@ -146,3 +146,39 @@ describe('GET /v1/reporter/reports: fix_url (plan A2, §I.5)', () => {
     expect(res.json.data.report.fix_url).toBe(BATCH)
   })
 })
+
+// ADR 0139: fix-verifier moves a report an acceptance check or a quiet signal proved to `verified`.
+// The reporter confirmed nothing: they still see it fixed with Yes / Not yet, never "You confirmed".
+describe('GET /v1/reporter/reports: a report Mushi Mushi confirmed, not the reporter', () => {
+  const live = new Date(Date.now() - 48 * 3_600_000).toISOString()
+  const auto = { resolution: { kind: 'acceptance', at: live, by: 'fix-verifier' } }
+  function seedAuto() {
+    db = makeFakeDb({
+      reports: [
+        report('r-auto', 'verified', { custom_metadata: auto, verified_at: null }),
+        report('r-said-yes', 'verified', { custom_metadata: auto, verified_at: new Date().toISOString() }),
+        report('r-person', 'verified', { custom_metadata: {}, verified_at: new Date().toISOString() }),
+      ],
+      fix_attempts: ['r-auto', 'r-said-yes', 'r-person'].map((id, i) => attempt(`fa${i}`, id, { pr_state: 'merged', merged_at: live, live_at: live })),
+      project_repos: [],
+      project_settings: [],
+      reporter_report_follows: [],
+      reporter_notifications: [],
+    })
+  }
+
+  it('reads fixed and live, and can still be confirmed, until the reporter says it works', async () => {
+    seedAuto()
+    const list = await get('/v1/reporter/reports')
+    const byId = new Map((list.json.data.reports as Array<Record<string, unknown>>).map((r) => [r.id, r]))
+    expect(byId.get('r-auto')).toMatchObject({ status: 'fixed', fix_rollout: 'live' })
+    expect(byId.get('r-said-yes')!.status).toBe('verified')
+    expect(byId.get('r-person')!.status).toBe('verified')
+    for (const row of byId.values()) expect(row).not.toHaveProperty('custom_metadata')
+    const one = await get('/v1/reporter/reports/r-auto')
+    expect(one.json.data.report.status).toBe('fixed')
+    expect(one.json.data.can_verify).toBe(true)
+    expect((await get('/v1/reporter/reports/r-said-yes')).json.data.can_verify).toBe(false)
+  })
+})
+

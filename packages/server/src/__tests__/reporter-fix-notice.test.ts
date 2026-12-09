@@ -5,10 +5,12 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import {
+  awaitsReporterConfirmation,
   fixNoticeReason,
   fixRollout,
   githubRepoKeys,
   planFixNotices,
+  reporterFacingStatus,
   reporterFixUrl,
   sweepReporterFixNotices,
   type FixLinkAttempt,
@@ -40,6 +42,22 @@ const report = (over: Partial<FixNoticeReport> = {}): FixNoticeReport => ({
   ...over,
 })
 const toldMerged: PriorNoticeRow[] = [{ report_id: 'r1', notification_type: 'merged', reporter_token_hash: 'rk1_owner' }]
+
+describe('awaitsReporterConfirmation / reporterFacingStatus (ADR 0139)', () => {
+  const auto = (kind: string, verified_at: string | null = null) => ({ status: 'verified', custom_metadata: { resolution: { kind } }, verified_at })
+  it('an automatic verified the reporter has not confirmed reads fixed to them', () => {
+    expect(awaitsReporterConfirmation(auto('acceptance'))).toBe(true)
+    expect(awaitsReporterConfirmation(auto('signal'))).toBe(true)
+    expect(reporterFacingStatus(auto('signal'))).toBe('fixed')
+  })
+  it('a reporter or a person or a re-check that verified it reads verified', () => {
+    expect(reporterFacingStatus(auto('acceptance', ago(HOUR)))).toBe('verified')
+    expect(reporterFacingStatus(auto('ai_rescan'))).toBe('verified')
+    expect(reporterFacingStatus({ status: 'verified', custom_metadata: null, verified_at: null })).toBe('verified')
+    expect(reporterFacingStatus({ status: 'fixed', custom_metadata: { resolution: { kind: 'acceptance' } } })).toBe('fixed')
+    expect(reporterFacingStatus({ status: 'dismissed', custom_metadata: { resolution: { kind: 'signal' } } })).toBe('dismissed')
+  })
+})
 
 describe('fixNoticeReason', () => {
   it('live within 24 h of the deploy that proved it', () => {
@@ -118,6 +136,8 @@ describe('planFixNotices', () => {
       expect(plan({ reports: [report({ status: 'verified', custom_metadata: { resolution: { kind } } })] })).toEqual([])
     }
     expect(plan({ reports: [report({ status: 'reopened', custom_metadata: { resolution: { kind: 'acceptance' } } })] })).toEqual([])
+    // The reporter already said it works (verified_at): the notice is stale.
+    expect(plan({ reports: [report({ status: 'verified', custom_metadata: { resolution: { kind: 'acceptance' } }, verified_at: ago(HOUR) })] })).toEqual([])
   })
 
   it('never crosses projects', () => {

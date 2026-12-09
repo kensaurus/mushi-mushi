@@ -105,7 +105,10 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
 - Owed, and recorded here rather than hidden:
   - Done 2026-12-09: fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal`
     through the page's own reads (`_shared/live-proof.ts`), with no "Thanks for confirming" notice
-    and no points. Fixes that went live more than 30 days earlier still need a one-off backfill.
+    and no points. Until the reporter confirms, their widget still reads it as fixed (Yes / Not yet),
+    and their "it works" stamps `verified_at` and thanks them. Owed: fixes that went live more than
+    30 days earlier need a one-off backfill, and the cross-app "My reports" RPC still returns the
+    raw status.
   - Signals with a stop signal other than Sentry (CloudWatch alarms, rage clicks) have no signal
     route yet.
   - Nothing yet creates an acceptance check from a report's acceptance criteria when the fix
