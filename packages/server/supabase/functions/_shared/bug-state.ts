@@ -761,6 +761,8 @@ function failedState(
         fixOffered,
       ),
       label: 'Fixing',
+      // The batch may already have merged. The page's decision menu can close it (report 17d139cb).
+      close_offered: true,
     }
   }
   // A closed PR is a decision someone already made (closed by hand, or by

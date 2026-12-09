@@ -250,7 +250,7 @@ describe('every state', () => {
   it('Fixing, not Diagnosed: a PR closed because it was folded into a batch that has not shipped', () => {
     const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' })
     const s = stateOf({ ...PERSON, status: 'fixing', folded_into_pr: 1698 }, [closed])
-    expect(s).toMatchObject({ state: 'drafting', label: 'Fixing', action: { kind: 'none' } })
+    expect(s).toMatchObject({ state: 'drafting', label: 'Fixing', action: { kind: 'none' }, close_offered: true })
     expect(s.line).toBe('PR #1692 closed, folded into PR #1698. The bug stays in Fixing until #1698 ships.')
     // Not folded, or no longer in Fixing: the closed PR reads as before.
     expect(stateOf({ ...PERSON, status: 'classified', folded_into_pr: 1698 }, [closed]).state).toBe('diagnosed')

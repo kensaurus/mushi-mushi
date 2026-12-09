@@ -318,6 +318,24 @@ describe('BugStateBar', () => {
     expect(onReopen).toHaveBeenCalledWith('Closed by a batch that did not list it')
   })
 
+  // mushi-report: 17d139cb-8262-4eae-8036-d9e8100c3248
+  it('a report in Fixing offers It is fixed: close in its decision menu', () => {
+    render(
+      {
+        state: 'drafting',
+        label: 'Fixing',
+        line: 'PR #1348 closed, folded into PR #1354. The bug stays in Fixing until #1354 ships.',
+        action: { kind: 'none', label: '' },
+        fix_offered: true,
+        close_offered: true,
+      },
+      { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } },
+    )
+    expect(q('bug-state-close-fixed')).toBeNull()
+    act(() => (q('bug-state-fixing-menu') as HTMLButtonElement).click())
+    expect(q('bug-state-it-is-fixed')?.textContent).toBe('It is fixed: close')
+  })
+
   // P-SBC2 (live walk 2026-12-04): the line said "or close the bug" with no button beside it.
   it('a PR closed without merging offers Close as fixed beside the main button, asking how it was fixed', async () => {
     const closedPr: BugState = {

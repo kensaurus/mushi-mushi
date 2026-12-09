@@ -487,6 +487,30 @@ describe('shipScanMergedPr', () => {
       expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ merged_via_pr_number: 1354, shipped_as_is: false })
     })
 
+    // mushi-report: 17d139cb-8262-4eae-8036-d9e8100c3248
+    it('a recorded fold missing from the closed-PR list still marks the report fixed when the batch carries the lines', async () => {
+      const missed = new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === base) return json({ default_branch: 'master' })
+        if (u.pathname === `${base}/pulls`) return json([])
+        if (u.pathname === `${base}/pulls/1348`) return json(rawPull(1348, { created_at: '2026-12-03T09:00:00Z', closed_at: '2026-12-04T07:04:08Z' }))
+        if (u.pathname === `${base}/pulls/1354`) return json(batch())
+        if (u.pathname === `${base}/pulls/1354/commits`) return json([{ sha: 'b'.repeat(40) }])
+        if (u.pathname === `${base}/pulls/1348/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1354/files`) return json(files(LINES))
+        if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 40)
+      const { db, queries } = fakeDb(fold(1354))
+      expect(await shipCheckClosedFix(db as never, missed, closedFix as never, { now: new Date('2026-12-04T07:05:00Z') })).toMatchObject({
+        promoted: true,
+        match: { release: { number: 1354 } },
+      })
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(true)
+    })
+
     it('the batch body lists the report on a "Mushi report:" line, and the fix landed', async () => {
       const { db } = fakeDb({})
       expect(await check(db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).toMatchObject({ promoted: true, match: { release: { number: 1354 } } })
@@ -502,6 +526,40 @@ describe('shipScanMergedPr', () => {
     })
 
     // With every line in the batch: only the naming and the guards decide here.
+    // mushi-report: 17d139cb-8262-4eae-8036-d9e8100c3248
+    it('a batch that merges while the fix PR is still open marks the report fixed when it carries the lines', async () => {
+      const openFix = { ...closedFix, pr_state: 'open' }
+      const { db, queries } = createFakeDb((q: FakeQuery) => {
+        if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) {
+          const closedOnly = q.filters.some((f) => f.method === 'eq' && f.args[0] === 'pr_state' && f.args[1] === 'closed')
+          const includesOpen = q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open'))
+          if (closedOnly) return { data: [] }
+          if (includesOpen) return { data: [openFix] }
+          return { data: [] }
+        }
+        if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+        if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: openFix.id } }
+        if (q.table === 'reports' && q.op === 'select' && q.columns === 'id, custom_metadata') return { data: [{ id: RID, custom_metadata: {} }] }
+        if (q.table === 'reports' && q.op === 'select') return { data: { id: RID, status: 'fixing', reporter_token_hash: null, custom_metadata: {} } }
+        if (q.table === 'reports' && q.op === 'update') return { data: { id: RID } }
+        return { data: null }
+      })
+      const openGh = new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === `${base}/pulls/1348`) return json(rawPull(1348, { state: 'open', merged_at: null, closed_at: null, created_at: '2026-12-03T09:00:00Z' }))
+        if (u.pathname === `${base}/pulls/1348/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1354/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1354/commits`) return json([{ sha: 'b'.repeat(40) }])
+        if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 40)
+      const release = toPullFacts(batch({ body: `Reviewed fixes.\n\nMushi report: ${RID}` }))!
+      expect(await shipScanMergedPr(db as never, openGh, { repo: REPO, release, projectIds: ['proj-1'], now: new Date('2026-12-04T07:05:00Z'), defaultBranch: 'master' })).toBe(1)
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(true)
+    })
+
     it('a fold into another PR, a batch that names nothing, or one merged before the fix opened ships nothing', async () => {
       expect((await check(fakeDb(fold(1499)).db, batch())).match).toBeNull()
       expect((await check(fakeDb({}).db, batch())).match).toBeNull()
