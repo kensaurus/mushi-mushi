@@ -179,6 +179,28 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     })
   }
 
+  it('the team list is one membership read, and entitlements name that team', async () => {
+    const org = await warmReadsFor('/v1/org', { Authorization: 'Bearer t' })
+    expect(org.status).toBe(200)
+    expect(org.raw).toBe(SHELL_READS.org)
+    const orgBody = JSON.parse(org.text) as { ok: boolean; data: { organizations: unknown[] } }
+    expect(orgBody.ok).toBe(true)
+    expect(orgBody.data.organizations).toHaveLength(1)
+
+    const ent = await warmReadsFor('/v1/admin/entitlements', HEADERS)
+    expect(ent.status).toBe(200)
+    expect(ent.raw).toBe(SHELL_READS.entitlements)
+    const entBody = JSON.parse(ent.text) as {
+      ok: boolean
+      data: { organizationId: string; planId: string; planName: string; hasProject: boolean }
+    }
+    expect(entBody.ok).toBe(true)
+    expect(entBody.data.organizationId).toBe(O)
+    expect(entBody.data.hasProject).toBe(true)
+    expect(entBody.data.planId).toBe('free_cloud')
+    expect(entBody.data.planName).toBe('Free')
+  })
+
   it('without the batch RPCs (a database before 20261016100100) the fallbacks cost more but still answer', async () => {
     rpcMode = 'none'
     const [projects, setup] = [await warmReadsFor(PARTS[1].path, PARTS[1].headers), await warmReadsFor(PARTS[2].path, PARTS[2].headers)]
