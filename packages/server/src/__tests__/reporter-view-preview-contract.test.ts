@@ -20,7 +20,7 @@ describe('Reporter view preview matches the widget', () => {
   it('uses the reporter-facing status and the fix rollout, like the inbox', () => {
     expect(inbox).toMatch(/status: reporterFacingStatus\(effective\)/)
     expect(inbox).toMatch(/fix_rollout: rollouts\.get/)
-    expect(preview).toMatch(/status: reporterFacingStatus\(r as/)
+    expect(preview).toMatch(/status: reporterFacingStatus\(\{ status: String\(r\.status\), custom_metadata: r\.custom_metadata, verified_at:/)
     expect(preview).toMatch(/fix_rollout: shippedRes\.error \? null : fixRollout\(/)
     // The two inputs those rules read are selected.
     expect(preview).toMatch(/custom_metadata, verified_at/)
