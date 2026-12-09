@@ -319,7 +319,8 @@ describe('BugStateBar', () => {
   })
 
   // mushi-report: 17d139cb-8262-4eae-8036-d9e8100c3248
-  it('a report in Fixing offers It is fixed: close in its decision menu', () => {
+  it('a report in Fixing offers Close as fixed, and confirming it closes the report', async () => {
+    const onDone = vi.fn()
     render(
       {
         state: 'drafting',
@@ -329,11 +330,22 @@ describe('BugStateBar', () => {
         fix_offered: true,
         close_offered: true,
       },
-      { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } },
+      { decide: { reportId: 'r1', projectId: 'p1', onDone } },
     )
-    expect(q('bug-state-close-fixed')).toBeNull()
-    act(() => (q('bug-state-fixing-menu') as HTMLButtonElement).click())
-    expect(q('bug-state-it-is-fixed')?.textContent).toBe('It is fixed: close')
+    expect(q('bug-state-fixing-menu')).toBeNull()
+    expect(q('bug-state-close-fixed')?.textContent).toBe('Close as fixed')
+    act(() => (q('bug-state-close-fixed') as HTMLButtonElement).click())
+    const field = document.body.querySelector('[data-testid="fixed-how"]') as HTMLInputElement
+    expect(field).not.toBeNull()
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(field, 'shipped in #1354')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close as fixed' && b !== q('bug-state-close-fixed'))!
+    await act(async () => confirm.click())
+    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'fixed', fixed_how: 'shipped in #1354' }) }))
+    expect(onDone).toHaveBeenCalledTimes(1)
   })
 
   // P-SBC2 (live walk 2026-12-04): the line said "or close the bug" with no button beside it.

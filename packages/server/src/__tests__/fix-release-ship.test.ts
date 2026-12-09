@@ -10,8 +10,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
+const { logWarn } = vi.hoisted(() => ({ logWarn: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
-  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  const noop = { info: () => {}, warn: logWarn, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/github.ts', () => ({
@@ -138,9 +139,13 @@ const MATCH = {
   overlap: null,
 }
 
-function scripted(opts: { siblingMerged?: number; report?: Record<string, unknown> | null; closed?: unknown[]; members?: unknown[] } = {}) {
+function scripted(opts: { siblingMerged?: number; report?: Record<string, unknown> | null; closed?: unknown[]; members?: unknown[]; openError?: string } = {}) {
   return createFakeDb((q: FakeQuery) => {
-    if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) return { data: opts.closed ?? [ATTEMPT] }
+    if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) {
+      const openLookup = q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open'))
+      if (openLookup && opts.openError) return { data: null, error: { message: opts.openError } }
+      return { data: opts.closed ?? [ATTEMPT] }
+    }
     if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, report_id')) return { data: opts.members ?? [] }
     if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: opts.siblingMerged ?? 0 } as never
     if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
@@ -329,6 +334,34 @@ describe('shipScanMergedPr', () => {
     const n = await shipScanMergedPr(db as never, gh, { repo: REPO, release: toPullFacts(RELEASE)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })
     expect(n).toBe(1)
     expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ label: 'Shipped in #1217' })
+  })
+
+  // A row still marked closed can be open again on GitHub. It is not on the listed open/draft path, so the live closed check still applies.
+  it('a stale closed row whose pull request was reopened is not shipped', async () => {
+    const { db, queries } = scripted()
+    const { fetchImpl } = github()
+    const gh = new ShipGithub((async (url: string) => {
+      const u = new URL(url)
+      if (u.pathname === `/repos/${REPO}/pulls/1214`) {
+        return new Response(JSON.stringify(rawPull(1214, { state: 'open', merged_at: null, closed_at: null })), { status: 200, headers: { 'x-ratelimit-remaining': '4000' } })
+      }
+      return fetchImpl(url)
+    }) as never, 'ghs_token', 40)
+    const n = await shipScanMergedPr(db as never, gh, { repo: REPO, release: toPullFacts(RELEASE)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })
+    expect(n).toBe(0)
+    expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(false)
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(0)
+  })
+
+  it('a failed lookup of open fixes is logged, and the closed fixes are still scanned', async () => {
+    logWarn.mockClear()
+    const { db, queries } = scripted({ openError: 'statement timeout' })
+    const { gh } = github()
+    const release = toPullFacts({ ...RELEASE, body: 'Mushi report: 11111111-1111-4111-8111-111111111111' })!
+    const n = await shipScanMergedPr(db as never, gh, { repo: REPO, release, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })
+    expect(n).toBe(1)
+    expect(logWarn).toHaveBeenCalledWith('open fix lookup for a merged batch failed', { repo: REPO, pr: 1217, err: 'statement timeout' })
+    expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(true)
   })
 
   // SBC 2957ac2e / d3b01d56 (2026-12-05): fix #1403 closed, a person rewrote it in #1423 whose body lists

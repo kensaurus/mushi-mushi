@@ -6,19 +6,18 @@
  *          further down, which had no place for the evidence, so a second step
  *          (a team note) carried it. This asks "How was it fixed?" in the same
  *          dialog, through the same PATCH as "It is fixed: close" (ADR 0104).
- *          While the chip says Fixing (a fold waiting on its batch), the same
- *          close sits in the decision menu as "It is fixed: close".
+ *          The same button is shown while the chip says Fixing (a fold waiting
+ *          on its batch, report 17d139cb).
  */
 
 import { useState } from 'react'
 import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FixedHowField } from '../reports/FixedHowField'
 import { closeReport } from '../fixes/AgentVerdictChoices'
 import { useToast } from '../../lib/toast'
 
-export function CloseAsFixedButton({ reportId, onDone, menu = false }: { reportId: string; onDone: () => void; menu?: boolean }) {
+export function CloseAsFixedButton({ reportId, onDone }: { reportId: string; onDone: () => void }) {
   const toast = useToast()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -37,17 +36,9 @@ export function CloseAsFixedButton({ reportId, onDone, menu = false }: { reportI
 
   return (
     <>
-      {menu ? (
-        <MoreActionsMenu
-          label="This bug"
-          testId="bug-state-fixing-menu"
-          actions={[{ key: 'fixed', label: 'It is fixed: close', onSelect: () => setAsking(true), testId: 'bug-state-it-is-fixed' }]}
-        />
-      ) : (
-        <Btn kind="send" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-close-fixed">
-          Close as fixed
-        </Btn>
-      )}
+      <Btn kind="send" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-close-fixed">
+        Close as fixed
+      </Btn>
       {asking ? (
         <ConfirmDialog confirmKind="send"
           title="It is fixed: close"

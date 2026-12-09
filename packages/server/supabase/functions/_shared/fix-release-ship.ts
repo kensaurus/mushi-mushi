@@ -513,8 +513,15 @@ export async function shipScanMergedPr(
         .is('combined_into', null)
         .order('created_at', { ascending: false })
         .limit(20)
-      if (!openRes.error) openNamed = (openRes.data ?? []) as ShipAttemptRow[]
+      if (openRes.error) {
+        // Logged, then the closed attempts below are still scanned.
+        log.warn('open fix lookup for a merged batch failed', { repo, pr: release.number, err: openRes.error.message })
+      } else {
+        openNamed = (openRes.data ?? []) as ShipAttemptRow[]
+      }
     }
+    // Only these rows may still be open on GitHub. They are the attempts the batch lists, stored as open or draft.
+    const listedOpenIds = new Set(openNamed.map((a) => a.id))
     const seen = new Set<string>()
     const attempts = [...((data ?? []) as ShipAttemptRow[]), ...openNamed].filter((a) => {
       if (seen.has(a.id) || repoOfPrUrl(a.pr_url) !== repo || prNumberOfAttempt(a) === release.number) return false
@@ -538,8 +545,9 @@ export async function shipScanMergedPr(
       if (!carried && ref !== 'listed' && ref !== 'closed' && !confirmed) continue
       if (reads++ >= MAX_FIX_READS || gh.exhausted) break
       const pull = await gh.pull(repo, n)
-      // Open is in: the batch can carry the lines before this PR is closed.
-      if (!pull || pull.merged) continue
+      // A listed open or draft attempt may still be open: the batch often merges first.
+      // Every other attempt must be closed on GitHub, so a stale closed row whose pull request was reopened is not shipped.
+      if (!pull || pull.merged || (!listedOpenIds.has(a.id) && pull.state !== 'closed')) continue
       const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt, reportId: a.report_id }
       let match = findShippingRelease(fix, [facts], { defaultBranch: base })
       // 'closed' reads the lines too, but findShippingRelease ships it only at 90% (content), never as listed.

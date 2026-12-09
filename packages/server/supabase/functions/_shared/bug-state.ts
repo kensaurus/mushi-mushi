@@ -761,7 +761,7 @@ function failedState(
         fixOffered,
       ),
       label: 'Fixing',
-      // The batch may already have merged. The page's decision menu can close it (report 17d139cb).
+      // The batch may already have merged. The page offers Close as fixed (report 17d139cb).
       close_offered: true,
     }
   }

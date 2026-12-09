@@ -22,8 +22,8 @@
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
- *   - while the chip says Fixing (a fix folded into a batch), the decision
- *     menu offers "It is fixed: close" (report 17d139cb).
+ *   - while the chip says Fixing (a fix folded into a batch), Close as fixed
+ *     is the same button as a pull request closed without merging (report 17d139cb).
  *   - a failed fix (ADR 0131 N3/N4, live walk 2026-12-08): the server's line says the reason in
  *     plain words; "See the details" opens the closed Details with the full output. When the repo's
  *     own check refused other bugs' fixes too (`repo_check`), the main button opens that check and
@@ -142,7 +142,7 @@ export function BugStateBar(props: Props) {
       {!live && bugState.answer ? <AgentAnswer text={bugState.answer} /> : null}
       {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
       {!live && !verdict && bugState.close_offered && props.decide ? (
-        <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} menu={bugState.label === 'Fixing'} />
+        <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} />
       ) : null}
       {verdict ? (
         // "Your decision" carries the decision itself, the same three buttons as the Queue row (R19),
