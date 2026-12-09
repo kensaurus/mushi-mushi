@@ -63,6 +63,7 @@ import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
 import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.ts'
 import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
+import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
@@ -150,6 +151,8 @@ registerGrowthRoutes(app)
 // 2026-12-09: api and api-loop at their upload budgets.
 registerBreakdownLabelRoutes(app)
 registerAcceptanceCheckRoutes(app)
+// Promise health on the Judge page (review 2026-12-09 P1-8), moved from api-loop at its upload budget (review r2).
+registerPromiseHealthRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
 // Which Cursor accounts take turns (cursor-turns); it shares settings-research's key guards, already here.
 registerCursorTurnsRoutes(app)
