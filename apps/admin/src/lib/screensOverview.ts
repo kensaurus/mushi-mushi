@@ -54,7 +54,11 @@ function groupTone(worst: number | null): GroupTone {
   return 'ok'
 }
 
-/** Unscored groups start closed so the tall tiles do not fill the page. */
+/**
+ * Small tiles, not tall pictures. Every group starts closed in ScreensGrid;
+ * this only picks the tile. A group with no score of its own stays small
+ * once opened, so a check that left most screens unscored does not fill the page.
+ */
 function groupCollapsed(id: ScreenGroupId): boolean {
   return id === 'same' || id === 'launch' || id === 'unreached' || id === 'unscored'
 }

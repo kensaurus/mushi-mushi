@@ -45,6 +45,19 @@ const screens: MapScreen[] = [
 ]
 
 describe('Screens overview order', () => {
+  // mushi-report: 24622a75-10f5-44b0-b14b-3490d99012d6
+  it('starts every group closed, scored screens included', () => {
+    act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
+    for (const id of ['needsWork', 'ok', 'good', 'same']) {
+      const folder = host.querySelector(`[data-testid="screens-group-section-${id}"]`) as HTMLDetailsElement | null
+      expect(folder).toBeTruthy()
+      expect(folder!.open).toBe(false)
+    }
+    const needs = host.querySelector('[data-testid="screens-group-section-needsWork"]') as HTMLDetailsElement
+    act(() => needs.querySelector('summary')!.click())
+    expect(needs.open).toBe(true)
+  })
+
   // mushi-report: 88d27919-692f-4fa8-bd0a-f07d4f940756
   it('lists screens worst first, in groups whose counts filter the grid, with a list mode', () => {
     act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
