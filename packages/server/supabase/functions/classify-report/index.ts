@@ -57,6 +57,7 @@ import { childTraceparent } from '../_shared/trace.ts';
 import { otlpSpan, setGenAiAttributes } from '../_shared/otlp-exporter.ts';
 import { priceLlmCall } from '../_shared/llm-cost.ts';
 import { byokLiftsFreeCap, checkDiagnosisQuota, invalidateDiagnosisCache } from '../_shared/quota.ts';
+import { diagnosisUsageMetadata, isFirstReadCheckRun } from '../_shared/first-read-check.ts';
 import { emitProductEvent } from '../_shared/product-events.ts';
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts';
 import { keepAlive } from '../_shared/background.ts';
@@ -310,12 +311,18 @@ Deno.serve(
       // Must run BEFORE the Sonnet call so we never spend LLM budget over cap.
       // On deny we mark the report `quota_exceeded` (caller sees HTTP 402 from
       // the API layer; the report is preserved and can be promoted on upgrade).
+      // P1-B.3: fast-filter's forced check of a first read of mis, reg or dup is Mushi Mushi's
+      // quality cost: it runs outside the quota and spend cap and is recorded as a shadow row
+      // below (_shared/first-read-check.ts). Only while the stored breakdown is that first read.
+      const firstReadCheck = isFirstReadCheckRun(parsedBody.data as { reason?: unknown }, report as { eb_primary?: unknown; experience?: unknown });
       let diagnosisVerdict = await checkDiagnosisQuota(db, projectId);
       if (diagnosisVerdict.reason === 'NO_SUBSCRIPTION_OVER_FREE') {
         diagnosisVerdict = byokLiftsFreeCap(diagnosisVerdict, await projectHasOwnLlmKey(db, projectId));
         if (diagnosisVerdict.allowed) log.info('Free diagnosis cap lifted: the project brings its own LLM key', { projectId });
       }
-      if (!diagnosisVerdict.allowed) {
+      if (!diagnosisVerdict.allowed && firstReadCheck) {
+        log.info('First-read check runs outside the diagnosis quota: Mushi Mushi pays for it', { reportId, reason: diagnosisVerdict.reason });
+      } else if (!diagnosisVerdict.allowed) {
         // Transient quota-check failure (DB count error) is NOT a billing quota
         // breach: never mark the report quota_exceeded and never call the LLM.
         // Throw so the report is preserved for retry via the catch (HTTP 503,
@@ -795,12 +802,13 @@ Deno.serve(
           project_id: projectId,
           event_name: 'diagnoses',
           quantity: 1,
-          metadata: {
+          // A first-read check is a shadow row: no count, cap, alert or Stripe meter reads it.
+          metadata: diagnosisUsageMetadata({
             report_id: reportId,
             model: usedModel,
             latency_ms: latencyMs,
             overage: diagnosisVerdict.overage,
-          },
+          }, firstReadCheck),
         })
         .then(({ error: usageErr }) => {
           if (usageErr) {

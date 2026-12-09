@@ -39,6 +39,7 @@ import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, wri
 import { firstReadNeedsCheck } from '../_shared/experience-breakdown.ts'
 import { byokLiftsFreeCap, checkDiagnosisQuota } from '../_shared/quota.ts'
 import { projectHasOwnLlmKey } from '../_shared/byok.ts'
+import { FIRST_READ_CHECK_REASON } from '../_shared/first-read-check.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
@@ -145,13 +146,16 @@ function buildEvidence(report: Record<string, any>): EvidenceSummary {
 
 
 /**
- * Whether the app may get a diagnosis now: classify-report's own gate (quota, spend cap, a free
- * plan lifted by the app's own key). A failed check answers no, so the report keeps the old path.
+ * Whether a first read may be checked now (P1-B.3). Mushi Mushi's own key: always, the check is
+ * ours. The app's own AI key: only within the app's own verdict (classify-report's gate: quota,
+ * spend cap, a free plan lifted by the key). A failed read answers no, so the report keeps the
+ * old path.
  */
-async function diagnosisAllowed(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean> {
+async function firstReadCheckAllowed(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean> {
   try {
+    if (!(await projectHasOwnLlmKey(db, projectId))) return true
     let verdict = await checkDiagnosisQuota(db, projectId)
-    if (verdict.reason === 'NO_SUBSCRIPTION_OVER_FREE') verdict = byokLiftsFreeCap(verdict, await projectHasOwnLlmKey(db, projectId))
+    if (verdict.reason === 'NO_SUBSCRIPTION_OVER_FREE') verdict = byokLiftsFreeCap(verdict, true)
     return verdict.allowed
   } catch {
     return false
@@ -559,16 +563,19 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // confidence (that number is about how clear the report was, not the breakdown). Only where
     // Stage 1 was asked for a breakdown (stage1Breakdown: flag on, not a Signal, not promoted).
     // The quota gate in classify-report stays authoritative.
-    // Only while the app may get a diagnosis (the same verdict classify-report applies): over its
-    // quota or spend cap, a confident report keeps stopping at Stage 1 as before, classified with
-    // its summary and team card, never left at quota_exceeded by this check.
+    // The check is Mushi Mushi's quality cost: it never counts toward the app's diagnoses, spend
+    // cap or bill (reason first_read_check, _shared/first-read-check.ts). When the app pays the AI
+    // provider with its own key, that key runs the check, so it waits on the app's own verdict
+    // (quota, spend cap): over it, a confident report keeps stopping at Stage 1 as before.
+    let firstReadCheck = false
     if (!forceStage2 && stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification, report as ExperienceTarget)) {
       const code = (classification as { eb_primary?: string }).eb_primary
-      if (await diagnosisAllowed(db, projectId)) {
+      if (await firstReadCheckAllowed(db, projectId)) {
         forceStage2 = true
+        firstReadCheck = true
         log.info('First read moves the bug up Fix first: forwarding to Stage 2 to check it', { code, confidence: classification.confidence })
       } else {
-        log.info('First read moves the bug up Fix first, but no diagnosis is left this period: it stays a first read', { code })
+        log.info('First read moves the bug up Fix first, but the app\'s own key is over its limit: it stays a first read', { code })
       }
     }
     if (!forceStage2 && !signalDeferred && classification.confidence > confidenceThreshold && !usedHeuristic) {
@@ -786,6 +793,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           stage1Extraction: classification,
           evidence,
           airGap: true,
+          ...(firstReadCheck ? { reason: FIRST_READ_CHECK_REASON } : {}),
         }),
       })
 
