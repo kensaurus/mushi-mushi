@@ -104,7 +104,7 @@ export function ChartFrame({
             style={{ height: `${height}px` }}
             aria-hidden="true"
           >
-            <span className="invisible block h-0 leading-none whitespace-nowrap">
+            <span className="invisible block h-0 whitespace-nowrap">
               {widestTick}
             </span>
             {ticks.map((label, i) => (
