@@ -1,0 +1,136 @@
+/**
+ * FILE: packages/server/supabase/functions/api/routes/breakdown-labels.ts
+ * PURPOSE: The Judge page's "Label blind" queue (ADR 0138): the labels a person makes without
+ *          seeing Jev's or Stage 2's answer, toward the 200 that promoting Jev needs.
+ *   GET  /v1/admin/projects/:id/breakdown-labels/next  one report: Stage 1's extract and the
+ *        reporter's choice only, plus the counts
+ *   POST /v1/admin/projects/:id/breakdown-labels       { report_id, code }: the caller's label
+ *
+ *   Never returns a code, a summary, a title, or anyone else's label. The labeller is the session
+ *   user, never a body field; one label per person per report (a unique constraint).
+ *   Served by api-loop (api's upload budget); `api` forwards the paths.
+ */
+
+import type { Context, Hono } from 'npm:hono@4'
+import type { Variables } from '../types.ts'
+import { getServiceClient } from '../../_shared/db.ts'
+import { jwtAuth } from '../../_shared/auth.ts'
+import { accessibleProjectIds, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import {
+  isPersonLabelCode,
+  labelEligible,
+  labelExtract,
+  labelQueue,
+  PERSON_LABEL_TARGET,
+  PERSON_LABELS_PER_WEEK,
+  queueReasonOf,
+  type LabelCandidate,
+} from '../../_shared/person-labels.ts'
+
+type Ctx = Context<{ Variables: Variables }>
+type Db = ReturnType<typeof getServiceClient>
+
+/** Newest diagnosed reports read to build the queue. */
+const CANDIDATES_MAX = 500
+/** Labels read for the counts. */
+const LABELS_MAX = 5000
+const CANDIDATE_COLUMNS = 'id, created_at, eb_primary, stage1_classification, experience'
+
+/** The table is missing until its migration is applied (Postgres 42P01, PostgREST PGRST205). */
+const missingTable = (e: { code?: string } | null | undefined) => e?.code === '42P01' || e?.code === 'PGRST205'
+
+const err = (c: Ctx, code: string, message: string, status: 400 | 404 | 409 | 500 | 503) => c.json({ ok: false, error: { code, message } }, status)
+
+async function member(c: Ctx, db: Db): Promise<{ projectId: string; userId: string } | Response> {
+  const parsed = parseUuidParam(c)
+  if (!parsed.ok) return parsed.error
+  const userId = c.get('userId') as string
+  const a = await userCanAccessProject(db, userId, parsed.value)
+  if (!a.allowed) return err(c, 'NOT_FOUND', 'Project not found.', 404)
+  return { projectId: parsed.value, userId }
+}
+
+/** Reports diagnosed by Stage 2 (or relabelled after it), newest first, with a Jev answer. */
+function candidates(db: Db, projectId: string) {
+  return db
+    .from('reports')
+    .select(CANDIDATE_COLUMNS)
+    .eq('project_id', projectId)
+    .is('restricted_at', null)
+    .in('experience->>source', ['stage2', 'person'])
+    .not('experience->sys1->>choice', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(CANDIDATES_MAX)
+}
+
+export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>): void {
+  app.get('/v1/admin/projects/:id/breakdown-labels/next', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const m = await member(c, db)
+    if (m instanceof Response) return m
+    const projects = await accessibleProjectIds(db, m.userId)
+    const [rows, mine, all] = await Promise.all([
+      candidates(db, m.projectId),
+      db.from('breakdown_person_labels').select('report_id, created_at').eq('labeller_id', m.userId).eq('project_id', m.projectId).limit(LABELS_MAX),
+      db.from('breakdown_person_labels').select('report_id, code').in('project_id', projects.length ? projects : [m.projectId]).limit(LABELS_MAX),
+    ])
+    if (missingTable(mine.error) || missingTable(all.error)) return err(c, 'NOT_READY', 'Blind labels are not set up on this server yet.', 503)
+    if (rows.error || mine.error || all.error) return err(c, 'DB_ERROR', 'Could not read the queue.', 500)
+
+    const myIds = new Set(((mine.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))
+    const queue = labelQueue((rows.data ?? []) as LabelCandidate[], myIds)
+    const weekAgo = Date.now() - 7 * 86_400_000
+    const mineThisWeek = ((mine.data ?? []) as Array<{ created_at: string }>).filter((r) => Date.parse(r.created_at) >= weekAgo).length
+    // Distinct reports with a real label, across every app the caller can open: "Can't tell" is not one.
+    const labelled = new Set(((all.data ?? []) as Array<{ report_id: string; code: string }>).filter((r) => r.code !== 'cant_tell').map((r) => r.report_id)).size
+
+    let item: Record<string, unknown> | null = null
+    const next = queue[0]
+    if (next) {
+      const { data: extra } = await db.from('reports').select('reporter_feeling').eq('id', next.row.id).maybeSingle()
+      item = {
+        reportId: next.row.id,
+        extract: labelExtract(next.row.stage1_classification, (extra as { reporter_feeling?: unknown } | null)?.reporter_feeling),
+      }
+    }
+    return c.json({
+      ok: true,
+      data: {
+        item,
+        remaining: queue.length,
+        counts: { labelled, target: PERSON_LABEL_TARGET, mineThisWeek, perWeek: PERSON_LABELS_PER_WEEK },
+      },
+    })
+  })
+
+  app.post('/v1/admin/projects/:id/breakdown-labels', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const m = await member(c, db)
+    if (m instanceof Response) return m
+    const body = (await c.req.json().catch(() => ({}))) as { report_id?: unknown; code?: unknown }
+    if (typeof body.report_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.report_id)) return err(c, 'VALIDATION_ERROR', 'report_id must be a UUID', 400)
+    if (!isPersonLabelCode(body.code)) return err(c, 'VALIDATION_ERROR', 'code is not a breakdown label', 400)
+
+    const { data: report, error: readErr } = await db
+      .from('reports')
+      .select(CANDIDATE_COLUMNS)
+      .eq('id', body.report_id)
+      .eq('project_id', m.projectId)
+      .is('restricted_at', null)
+      .maybeSingle()
+    if (readErr) return err(c, 'DB_ERROR', 'Could not read the report.', 500)
+    if (!report || !labelEligible(report as LabelCandidate)) return err(c, 'NOT_FOUND', 'That report is not in the queue.', 404)
+
+    const { error } = await db.from('breakdown_person_labels').insert({
+      project_id: m.projectId,
+      report_id: body.report_id,
+      labeller_id: m.userId,
+      code: body.code,
+      queue_reason: queueReasonOf(report as LabelCandidate),
+    })
+    if (error?.code === '23505') return err(c, 'ALREADY_LABELLED', 'You already labelled this report.', 409)
+    if (missingTable(error)) return err(c, 'NOT_READY', 'Blind labels are not set up on this server yet.', 503)
+    if (error) return err(c, 'DB_ERROR', 'Could not save the label.', 500)
+    return c.json({ ok: true, data: { saved: true } })
+  })
+}

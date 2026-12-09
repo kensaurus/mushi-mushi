@@ -88,6 +88,8 @@ import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
 import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerExperienceHeatRoutes } from '../api/routes/experience-heat.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
+import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.ts'
+import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
 
 ensureSentry('api-loop')
@@ -173,6 +175,9 @@ registerLessonsRoutes(app)
 registerExperienceHeatRoutes(app)
 // Promise health on the Judge page (owner's review 2026-12-09, P1-8): api and api-ext at their upload budgets.
 registerPromiseHealthRoutes(app)
+// Blind breakdown labels on the Judge page (ADR 0138) and the bug page's acceptance check (D20), 2026-12-09.
+registerBreakdownLabelRoutes(app)
+registerAcceptanceCheckRoutes(app)
 registerAccountsRegisterRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
