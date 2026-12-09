@@ -28,7 +28,7 @@ describe('fix-worker wiring for "no cause found"', () => {
   it('records a needs_human verdict before any validation, GitHub read or PR', () => {
     const firstCheck = src.indexOf('if (fix.files.length === 0) {')
     expect(firstCheck).toBeGreaterThan(src.indexOf('await generateFix(null)'))
-    expect(firstCheck).toBeLessThan(src.indexOf('validateFixProposal(fix, repo.pathGlobs, scanFlaggedPath(report))'))
+    expect(firstCheck).toBeLessThan(src.indexOf('validateFixProposal(fix, repo.pathGlobs, ownFixPaths(report))'))
     // After the edit retry too, before the comment-only stop would call it "comments".
     const retryCheck = src.indexOf('if (fix.files.length === 0) return await noChange(fix);')
     expect(retryCheck).toBeGreaterThan(src.indexOf('const retried = await generateFix('))

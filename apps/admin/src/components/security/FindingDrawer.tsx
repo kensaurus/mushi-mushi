@@ -102,7 +102,7 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
         <Details className="mt-1" summary={`See the ${advisorTargetsWord(f.advisorTargets.total)} the advisor named`} testId="security-advisor-targets">
           <ul className="flex flex-col">
             {f.advisorTargets.names.map((name) => (
-              <li key={name} className="min-w-0 wrap-break-word py-0.5 font-mono text-xs">{name}</li>
+              <li key={name} className="min-w-0 wrap-break-word py-0.5"><code className="text-xs">{name}</code></li>
             ))}
           </ul>
           {f.advisorTargets.total > f.advisorTargets.names.length && (

@@ -227,7 +227,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const header = (actions?: ReactNode) => (
     <PageHeaderBar
       title="Screens"
-      purpose="Your app's screens with Claude's review: what is wrong, and what to fix first. Each check says what it covered."
+      purpose="Your app's screens and what to fix first. Each check says what it covered."
       helpTitle="What is this page?"
       helpWhatIsIt="The screens each check took, in one place, laid out like a site map, each with Claude's review beside it: what is confusing, broken or inconsistent, and how to fix it. Each check says what it covered: your app signed out, your app signed in, or public pages. Each check is kept, so you can see whether a release made things better."
       helpHowToUse="Add screens: drop a folder of screenshots (from a phone, an emulator or a capture script). Claude reviews each one. Click a screen to read its review. Download them all as a zip. After a fix, add the new screens again and compare."
