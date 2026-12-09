@@ -139,6 +139,20 @@ export function experienceColumns(raw: unknown, source: EbSource, report?: Exper
   return { eb_primary: first.primary, eb_secondary: n.secondary, experience: { ...keptStoredKeys(report, n.experience), ...n.experience } as Experience }
 }
 
+/**
+ * What the person was trying to do, from Stage 1's extraction (`extracted_symptoms`): its action,
+ * then its expected result, as "<action> (expected: <expected>)"; either alone when the other is
+ * missing or "unknown"; null when both are. Stage 1 and Stage 2 store it the same way, so promise
+ * health's N1 intent share counts one thing (owner's review 2026-12-09).
+ */
+export function intentFromExtraction(extraction: unknown): string | null {
+  const x = (extraction && typeof extraction === 'object' ? extraction : {}) as Record<string, unknown>
+  const known = (v: unknown) => (typeof v === 'string' && v.trim() && v.trim().toLowerCase() !== 'unknown' ? v.trim() : null)
+  const action = known(x.action)
+  const expected = known(x.expected)
+  return action ? (expected ? `${action} (expected: ${expected})` : action) : expected
+}
+
 /** At most this many layer hypotheses are kept from Stage 2 (the prompt asks for up to 3). */
 export const STAGE2_TRACE_MAX = 3
 
@@ -151,11 +165,7 @@ export const STAGE2_TRACE_MAX = 3
 export function stage2ExperienceInput(raw: unknown, extraction: unknown): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  const x = (extraction && typeof extraction === 'object' ? extraction : {}) as Record<string, unknown>
-  const known = (v: unknown) => (typeof v === 'string' && v.trim() && v.trim().toLowerCase() !== 'unknown' ? v.trim() : null)
-  const action = known(x.action)
-  const expected = known(x.expected)
-  const intent = action ? (expected ? `${action} (expected: ${expected})` : action) : expected
+  const intent = intentFromExtraction(extraction)
   // The envelope (ADR 0133) is Mushi's to fill, never the model's.
   const model: Record<string, unknown> = { ...r }
   for (const k of ['p_raw', 'p_method', 'p', 'grade', 'status', 'provisional', 'relabels']) delete model[k]
@@ -207,8 +217,13 @@ export function signalExperienceColumns(row: ExperienceTarget & {
  * clear the report was, not about the breakdown, so it is neither the breakdown's confidence nor
  * its `p_raw`. The grade is held at E1 (stage1Grade). The family is derived from the code
  * (EB_FAMILY), never asked of the model. Written only when the report has no breakdown yet.
+ *
+ * The intent comes from Stage 1's extraction (intentFromExtraction), as Stage 2 stores it: the
+ * live quick sort carries `action` and `expected` itself, so `extraction` defaults to it; the
+ * backfill's breakdown-only answer does not, so it passes the report's `extracted_symptoms`.
+ * Before 2026-12-09 this path stored no intent, so N1 read 0% on reports that had one.
  */
-export function stage1ExperienceColumns(classification: unknown, report: ExperienceTarget): ExperienceColumns | null {
+export function stage1ExperienceColumns(classification: unknown, report: ExperienceTarget, extraction: unknown = classification): ExperienceColumns | null {
   const c = (classification && typeof classification === 'object' ? classification : {}) as Record<string, unknown>
   if (!isEbCode(c.eb_primary)) return null
   // One short clause: the prompt asks for one; anything longer is cut at 160 characters.
@@ -217,6 +232,7 @@ export function stage1ExperienceColumns(classification: unknown, report: Experie
     {
       primary: c.eb_primary,
       secondary: isEbCode(c.eb_secondary) && c.eb_primary !== 'none' ? c.eb_secondary : null,
+      intent: intentFromExtraction(extraction),
       evidence,
       p_raw: null,
       p_method: null,

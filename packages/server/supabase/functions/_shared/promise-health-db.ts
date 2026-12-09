@@ -15,7 +15,10 @@
  *   fix supervision     loadFixSupervision (fix-supervision.ts), the Fixes queue's own numbers,
  *                       plus which shipped fixes were high risk (`fix_attempts.expectation->>risk`)
  *                       and whether a person read each first (the same rule, summarizeSupervision)
- *   judge grades        classification_evaluations, last 7 days, the breakdown grade
+ *   judge grades        classification_evaluations, last 7 days, the breakdown grade; and last 14
+ *                       days, every grade's classification_agreed (the Judge page's header)
+ *   user closes         end users' reports dismissed in the last 30 days, and whether a close
+ *                       message was sent (reporter_notifications)
  *   nightly fit         fix_outcome_strata (all apps) and its newest cron_runs row
  */
 
@@ -26,12 +29,14 @@ import { laneForKind } from './report-signal.ts'
 import { loadFixSupervision, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
-import type { HealthRepairRow, HealthReportRow, PromiseHealthInputs } from './promise-health.ts'
+import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
+import type { HealthCloseRow, HealthRepairRow, HealthReportRow, PromiseHealthInputs } from './promise-health.ts'
 
 const DAY_MS = 86_400_000
 const REPORT_DAYS = 7
 const REPAIR_DAYS = 30
 const SUPERVISION_DAYS = 30
+const CLOSE_DAYS = 30
 const PAGE = 1000
 /** At most this many reports are read; past it the shares are over the newest MAX_REPORTS. */
 const MAX_REPORTS = 5000
@@ -48,7 +53,7 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('reports')
-      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, created_at')
+      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, created_at')
       .eq('project_id', projectId)
       .eq('lane', laneForKind('bugs'))
       .neq('status', 'dismissed')
@@ -130,6 +135,74 @@ async function readGrades(db: SupabaseClient, projectId: string, since: string):
   return out
 }
 
+/**
+ * Every grade since `since`, newest first, in pages (PostgREST answers at most 1,000 rows a
+ * request): the rows the Judge page's header counts (api/routes/judge.ts readAgreementRows).
+ */
+async function readJudgeGrades(db: SupabaseClient, projectId: string, since: string): Promise<JudgeGradeRow[] | null> {
+  const rows: JudgeGradeRow[] = []
+  for (let from = 0; from < MAX_REPORTS; from += PAGE) {
+    const { data, error } = await db
+      .from('classification_evaluations')
+      .select('created_at, classification_agreed')
+      .eq('project_id', projectId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .range(from, from + PAGE - 1)
+    if (error) return null
+    const page = (data ?? []) as JudgeGradeRow[]
+    rows.push(...page)
+    if (page.length < PAGE) break
+  }
+  return rows
+}
+
+/** Reporter messages that tell the reporter their report was closed without a fix. */
+const CLOSE_NOTICE_TYPES = ['dismissed', 'closed', 'duplicate_linked'] as const
+
+/**
+ * End users' reports (`reporter_kind = 'end_user'`, reporter-kind.ts) closed without a fix
+ * (`dismissed`; `resolved` and `fixed` are fixes) since `since`, and whether the reporter was sent
+ * a message about it. `closed_at` is stamped by reports_stamp_close since 2026-12-02; an older
+ * close falls back to its expiry's time (custom_metadata.expired.at), then its last update.
+ * Told: a `sent` reporter_notifications row of type dismissed or closed, or duplicate_linked for a
+ * duplicate close. A held or discarded message was not seen. (reporter_notifications_archive holds
+ * only messages addressed to no reachable reporter, moved out once on 2026-12-02: not read.)
+ */
+async function readUserCloses(db: SupabaseClient, projectId: string, since: string): Promise<HealthCloseRow[] | null> {
+  const { data, error } = await db
+    .from('reports')
+    .select('id, closed_reason, closed_at, updated_at, expired_at:custom_metadata->expired->>at')
+    .eq('project_id', projectId)
+    .eq('reporter_kind', 'end_user')
+    .eq('status', 'dismissed')
+    .or(`closed_at.gte.${since},and(closed_at.is.null,updated_at.gte.${since})`)
+    .limit(PAGE)
+  if (error) return null
+  const rows = (data ?? []) as Array<{ id: string; closed_reason: string | null; closed_at: string | null; updated_at: string | null; expired_at: string | null }>
+  if (rows.length === 0) return []
+  const notices = await Promise.all(chunk(rows.map((r) => r.id), ID_CHUNK).map((part) =>
+    db.from('reporter_notifications')
+      .select('report_id, notification_type')
+      .eq('project_id', projectId)
+      .eq('status', 'sent')
+      .in('notification_type', [...CLOSE_NOTICE_TYPES])
+      .in('report_id', part)
+      .limit(5000)))
+  if (notices.some((n) => n.error)) return null
+  const told = new Map<string, Set<string>>()
+  for (const n of notices.flatMap((x) => (x.data ?? []) as Array<{ report_id: string; notification_type: string }>)) {
+    const set = told.get(n.report_id) ?? new Set<string>()
+    set.add(n.notification_type)
+    told.set(n.report_id, set)
+  }
+  return rows.map((r) => {
+    const types = told.get(r.id)
+    const toldIt = !!types && (types.has('dismissed') || types.has('closed') || (r.closed_reason === 'duplicate' && types.has('duplicate_linked')))
+    return { closed_reason: r.closed_reason, closed_at: r.closed_at ?? r.expired_at ?? r.updated_at, told: toldIt }
+  })
+}
+
 async function readStrata(db: SupabaseClient): Promise<PromiseHealthInputs['strata']> {
   const { data, error } = await db.from('fix_outcome_strata').select('fitted_at')
   if (error) return null
@@ -157,12 +230,14 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, strata, ambiguousRefusal] = await Promise.all([
+  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, strata, ambiguousRefusal] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
     safe(readHighRisk(db, projectId, iso(SUPERVISION_DAYS), t), { high: null, lastAt: null }),
     safe(readGrades(db, projectId, iso(REPORT_DAYS)), null),
+    safe(readJudgeGrades(db, projectId, iso(JUDGE_AGREEMENT_DAYS)), null),
+    safe(readUserCloses(db, projectId, iso(CLOSE_DAYS)), null),
     safe(readStrata(db), null),
     safe(readAmbiguousRefusal(db), null),
   ])
@@ -175,6 +250,10 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     highRisk: high.high,
     decisionsLastAt: high.lastAt,
     breakdownGrades: grades,
+    judgeGrades,
+    judgeWindowDays: JUDGE_AGREEMENT_DAYS,
+    userCloses,
+    closeWindowDays: CLOSE_DAYS,
     strata,
     ambiguousRefusal,
   }

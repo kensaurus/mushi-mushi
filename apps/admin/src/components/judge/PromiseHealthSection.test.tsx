@@ -42,12 +42,12 @@ const DATA: PromiseHealthData = {
   freshDays: 7,
   promises: [
     { promise: 'N1', state: 'needs_you', measured: 1, total: 2, metrics: [m('intent_share', { unit: 'share', value: 0.054, of: 56, state: 'needs_you' }), none('journey_completion')] },
-    { promise: 'N2', state: 'ok', measured: 1, total: 3, metrics: [none('rage_clicks_per_1000_sessions'), none('inp_p95'), m('lost_input_reports')] },
-    { promise: 'N3', state: 'ok', measured: 2, total: 5, metrics: [m('repair_paths', { value: 4, of: null, windowDays: 30, detail: { agent_fix: 3, owner_fix: 1, none: 0 } }), m('reporter_told', { unit: 'share', value: 0.5, of: 2, windowDays: 30 }), m('dead_control_reports', { value: 2 }), none('recovery_after_error'), none('self_repair_rate')] },
+    { promise: 'N2', state: 'partly_checked', measured: 2, total: 3, metrics: [none('rage_clicks_per_1000_sessions'), m('inp_p95', { unit: 'ms', value: 184, of: 8 }), m('lost_input_reports')] },
+    { promise: 'N3', state: 'needs_you', measured: 4, total: 6, metrics: [m('repair_paths', { value: 4, of: null, windowDays: 30, detail: { agent_fix: 3, owner_fix: 1, none: 0 } }), m('reporter_told', { unit: 'share', value: 0.5, of: 2, windowDays: 30 }), m('closed_untold', { value: 20, of: 32, windowDays: 30, state: 'needs_you', detail: { expired: 17, false_alarm: 3, other: 0 } }), m('dead_control_reports', { value: 2 }), none('recovery_after_error'), none('self_repair_rate')] },
     { promise: 'N4', state: 'needs_you', measured: 2, total: 4, metrics: [m('told_fixed_before_live', { value: 1, of: 2, windowDays: 30, state: 'needs_you' }), m('mismatch_reports', { value: 1 }), none('not_fixed_replies'), none('comprehension_pages')] },
     { promise: 'N5', state: 'ok', measured: 2, total: 3, metrics: [m('body_reports'), m('habit_reports'), none('task_time')] },
     { promise: 'N6', state: 'not_checked', measured: 0, total: 5, metrics: [m('high_risk_unread', { value: null, of: null, producedLately: false, state: 'not_checked', windowDays: 30 }), m('decisions_by_person', { unit: 'share', value: 0.25, of: 4, windowDays: 30, producedLately: false, state: 'not_checked' }), m('ai_vs_hand_regression', { unit: 'rate', value: 0.2, of: 20, windowDays: 30, detail: { hand_rate: null }, state: 'not_checked' }), m('shipped_clean_by_kind', { unit: 'kinds', value: 9, of: null, windowDays: null, allApps: true }), m('ambiguous_veto', { unit: 'rate', value: 0.312, of: 25, windowDays: 60, allApps: true, detail: { confident_rate: 0.41 } })] },
-    { promise: 'N7', state: 'needs_you', measured: 2, total: 4, metrics: [m('breakdown_coverage', { unit: 'share', value: 0.054, of: 56, state: 'needs_you' }), m('breakdown_agreement', { unit: 'share', value: 0.5, of: 2 }), none('both_sides_evidence'), none('layer_trace_agreement')] },
+    { promise: 'N7', state: 'needs_you', measured: 3, total: 5, metrics: [m('breakdown_coverage', { unit: 'share', value: 0.054, of: 56, state: 'needs_you' }), m('diagnosis_agreement', { unit: 'share', value: 0, of: 15, windowDays: 14, state: 'needs_you' }), m('breakdown_agreement', { unit: 'share', value: 0.5, of: 2 }), none('both_sides_evidence'), none('layer_trace_agreement')] },
   ],
 }
 
@@ -74,7 +74,7 @@ describe('PromiseHealthView', () => {
   it('marks every number nothing computes as "Not computed yet", and never gives it a value', () => {
     render(DATA)
     const notComputed = Array.from(container.querySelectorAll('[data-computed="no"]'))
-    expect(notComputed.length).toBe(10)
+    expect(notComputed.length).toBe(9)
     for (const li of notComputed) expect(li.querySelector('[data-testid="promise-health-not-computed"]')!.textContent).toBe('Not computed yet')
     // A computed number with no value lately says so, never "0".
     const hr = container.querySelector('[data-metric="high_risk_unread"]')!
@@ -89,6 +89,28 @@ describe('PromiseHealthView', () => {
     expect(text.match(new RegExp(CODES.source, "g")) ?? []).toEqual([])
     expect(text).toContain('AI 20% of 20 · hand no fixes watched')
     expect(text).toContain('at most 31% of 25, against 41% when clear')
+  })
+
+  it('N7 reads the grader\'s diagnosis agreement; N3 counts closes nobody was told about; N2 says its slowest tap is from reports', () => {
+    render(DATA)
+    const text = visibleText(container)
+    const agreement = container.querySelector('[data-metric="diagnosis_agreement"]')!
+    expect(agreement.textContent).toContain('Diagnoses the grader agreed with')
+    expect(agreement.textContent).toContain('0% of 15')
+    expect(agreement.textContent).toContain('last 14 days')
+    expect(agreement.querySelector('.text-danger')).not.toBeNull()
+    expect(text).toContain('User reports closed without a fix and without telling the reporter')
+    expect(container.querySelector('[data-metric="closed_untold"]')!.textContent).toContain('20 of 32')
+    expect(container.querySelector('[data-metric="inp_p95"]')!.textContent).toContain('184 ms, from 8 reports')
+  })
+
+  it('a partly checked promise keeps the shared words: Not checked, with how many numbers were measured', () => {
+    render(DATA)
+    const n2 = rows()[1]
+    expect(n2.getAttribute('data-state')).toBe('partly_checked')
+    expect(n2.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('not_checked')
+    expect(n2.textContent).toContain('2 of 3 measured lately')
+    expect(n2.textContent).not.toContain('OK')
   })
 
   it('passes the comprehension check', () => {

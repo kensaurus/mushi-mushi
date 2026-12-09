@@ -26,7 +26,9 @@ import {
   CHECK_RULE_EVIDENCE,
   checkFindingExperienceColumns,
   experienceColumns,
+  intentFromExtraction,
   stage1ExperienceColumns,
+  stage2ExperienceInput,
   STAGE1_MAX_LEVEL,
   stampCheckFindingBreakdown,
 } from '../../supabase/functions/_shared/experience-writeback.ts'
@@ -139,6 +141,24 @@ describe('Stage 1 write-back', () => {
     expect(stage1ExperienceColumns({ ...QUICK_SORT }, WIDGET_REPORT)).toBeNull()
     expect(stage1ExperienceColumns({ eb_primary: 'oops' }, WIDGET_REPORT)).toBeNull()
     expect(stage1ExperienceColumns({ eb_primary: 'none', eb_secondary: 'body' }, WIDGET_REPORT)!.eb_secondary).toBeNull()
+  })
+
+  it("stores the intent from the quick sort's action and expected result, as Stage 2 does (N1, 2026-12-09)", () => {
+    const cols = stage1ExperienceColumns({ ...QUICK_SORT, eb_primary: 'mis' }, WIDGET_REPORT)!
+    expect(cols.experience.intent).toBe('Saving a note (expected: The note stays saved)')
+    // One helper for both stages: the same extract gives the same intent.
+    expect(stage2ExperienceInput({ primary: 'mis' }, QUICK_SORT)!.intent).toBe(cols.experience.intent)
+    expect(intentFromExtraction({ action: ' Paying ', expected: 'unknown' })).toBe('Paying')
+    expect(intentFromExtraction({ action: 'Unknown', expected: 'A receipt' })).toBe('A receipt')
+    expect(intentFromExtraction({ action: '', expected: '  ' })).toBeNull()
+    expect(intentFromExtraction(null)).toBeNull()
+  })
+
+  it("the backfill's breakdown-only answer takes the intent from the stored extract", () => {
+    const cols = stage1ExperienceColumns({ eb_primary: 'mis', eb_evidence: 'said Saved' }, WIDGET_REPORT, { action: 'Saving a note', expected: 'The note stays saved', symptom: 'x' })!
+    expect(cols.experience.intent).toBe('Saving a note (expected: The note stays saved)')
+    // No extract: no intent, never an invented one.
+    expect(stage1ExperienceColumns({ eb_primary: 'mis' }, WIDGET_REPORT)!.experience.intent).toBeNull()
   })
 
   it('keeps an evidence line short', () => {
