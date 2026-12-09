@@ -15,6 +15,12 @@ const MIGRATION = readFileSync(
   'utf8',
 )
 
+// A merge counts once (2026-12-09): the live body, applied over the first one.
+const MERGES_ONCE = readFileSync(
+  resolve(__dirname, '../../supabase/migrations/20261216100000_safety_stop_counts_merges.sql'),
+  'utf8',
+)
+
 const P1 = '10000000-0000-4000-8000-000000000001'
 const P2 = '10000000-0000-4000-8000-000000000002'
 const LANE_A = '30000000-0000-4000-8000-00000000000a'
@@ -36,7 +42,7 @@ const STUB = `
     created_at timestamptz not null default now());
   create table public.fix_attempts (id uuid primary key default gen_random_uuid(), project_id uuid, merged_at timestamptz);
   create table public.fix_regressions (id uuid primary key default gen_random_uuid(), fix_attempt_id uuid, project_id uuid,
-    signal text, created_at timestamptz not null default now());
+    signal text, merge_sha text, created_at timestamptz not null default now());
   create table public.llm_invocations (id uuid primary key default gen_random_uuid(), project_id uuid, function_name text,
     cost_usd numeric, created_at timestamptz not null default now());
   create table public.fix_dispatch_jobs (id uuid primary key default gen_random_uuid(), project_id uuid not null, report_id uuid,
@@ -92,6 +98,7 @@ beforeAll(async () => {
   await db.exec(`insert into public.projects values ('${P1}', 'one'), ('${P2}', 'two');
                  insert into public.project_settings (project_id) values ('${P1}'), ('${P2}');`)
   await db.exec(MIGRATION)
+  await db.exec(MERGES_ONCE)
 })
 
 afterAll(async () => {
@@ -119,12 +126,30 @@ describe('regression and revert stop', () => {
     expect(v.allowed).toBe(false)
     expect(v.code).toBe('SAFETY_STOP')
     expect(v.tripped).toEqual([expect.objectContaining({ scope: 'project', cause: 'regressions' })])
-    expect(v.reason).toContain('5 merged fixes broke something in the last 24 hours')
+    expect(v.reason).toContain('5 merges of fixes broke something in the last 24 hours')
     expect(v.reason).toContain('reset it in Health > Safety stops')
     // The second call reports the open stop but trips nothing new.
     expect((await check(P1, 'dispatch')).tripped).toEqual([])
     // The other app is untouched.
     expect((await check(P2, 'dispatch')).allowed).toBe(true)
+  })
+
+  it('counts a merge once: five fixes shipped in one combined PR are one bad merge, not five', async () => {
+    // glot.it 2026-12-07: PR #1710 carried five fixes; its merge raised five regression rows.
+    for (let i = 0; i < 5; i++) {
+      await q(`insert into public.fix_regressions (fix_attempt_id, project_id, signal, merge_sha, created_at)
+               values (gen_random_uuid(), $1, 'report_reopened', '592404d5b', now() - interval '1 hour')`, [P1])
+    }
+    expect((await check(P1, 'dispatch')).allowed).toBe(true)
+    // Four more distinct bad merges make five: then it trips.
+    for (let i = 0; i < 4; i++) {
+      await q(`insert into public.fix_regressions (fix_attempt_id, project_id, signal, merge_sha, created_at)
+               values (gen_random_uuid(), $1, 'ci_failed_on_merge', $2, now() - interval '1 hour')`, [P1, `sha${i}`])
+    }
+    const v = await check(P1, 'dispatch')
+    expect(v.allowed).toBe(false)
+    expect(v.reason).toContain('5 merges of fixes broke something')
+    expect(v.reason).toContain('Mushi Mushi paused')
   })
 
   it('pauses fixes, lanes and automatic merges, never a person\'s merge or AI calls', async () => {
@@ -265,7 +290,7 @@ describe('the database refuses work while a stop or switch says no', () => {
     await regressions(P1, 5)
     await check(P1, 'dispatch')
     const msg = await err(`insert into public.fix_dispatch_jobs (project_id, status) values ($1, 'queued')`, [P1])
-    expect(msg).toContain('safety_stop: 5 merged fixes broke something')
+    expect(msg).toContain('safety_stop: 5 merges of fixes broke something')
     expect(await err(`insert into public.fix_dispatch_jobs (project_id, status) values ($1, 'queued')`, [P2])).toBe('')
   })
 
