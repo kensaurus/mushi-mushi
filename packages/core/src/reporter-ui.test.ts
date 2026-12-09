@@ -8,6 +8,7 @@ import {
   REPORTER_CLOSED_REASONS,
   reporterStatus,
   reporterTimelineText,
+  reporterTimelineEntryText,
   reporterCopy,
   reporterFixLink,
   resolveReporterLocale,
@@ -131,7 +132,12 @@ describe('reporterStatus', () => {
 
   it('renders the merged timeline entry', () => {
     expect(reporterTimelineText('merged')).toBe("Fix merged — we'll tell you once it's in the app");
-    expect(reporterTimelineText('fixed')).toBe('A fix is ready — does it work for you now?');
+    // ADR 0139 / D14: the `fixed` event says why its notice went, never "Fixed".
+    expect(reporterTimelineText('fixed')).toBe('The developer made a fix for your report. Does it work for you now?');
+    expect(reporterTimelineText('fixed', { fix_reason: 'live' })).toBe('A fix is now in the app — does it work for you?');
+    expect(reporterTimelineText('fixed', { fix_reason: 'unproven' })).toBe('A fix for your report was merged 7 days ago. Tap to tell us if it works for you.');
+    expect(reporterTimelineText('fixed', { fix_reason: 'live' }, 'ja')).toBe('修正がアプリに入りました。直っているか確かめてもらえますか？');
+    expect(reporterTimelineEntryText({ kind: 'fixed', text: 'x', fix_reason: 'live' }, 'es')).toBe('Ya hay una corrección en la app. ¿Te funciona?');
   });
 
   it('only offers verification on fixed states', () => {

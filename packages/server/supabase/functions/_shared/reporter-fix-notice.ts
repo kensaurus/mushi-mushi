@@ -72,6 +72,7 @@ type FixNoticeReason = 'live' | 'unproven'
 
 /** The reporter-facing words of the `fixed` notice, per reason. */
 export function fixNoticeMessage(reason: FixNoticeReason): string {
+  // The same words as the reporter's timeline entry for it (reporter-copy.ts fixed_live / fixed_unproven).
   return reason === 'live'
     ? 'A fix is now in the app — does it work for you?'
     : 'A fix for your report was merged 7 days ago. Tap to tell us if it works for you.'

@@ -38,10 +38,13 @@ export const REPORTER_COPY_EN = {
     info_requested: 'The developer asked: {text}',
     reporter_comment: 'You',
     fix_started: 'A fix is in progress',
-    // ADR 0131 N4: `merged` is the merge; `fixed` comes once it is in the app (or 7 days on, or a
-    // person marked it done). Not "Fixed": only the reporter's "it works" confirms it (ADR 0139, D14).
+    // ADR 0131 N4: `merged` is the merge; `fixed` comes once it is in the app (fixed_live), 7 days
+    // on (fixed_unproven), or when a person marked it done (fixed). Never "Fixed": only the
+    // reporter's "it works" confirms it (ADR 0139, D14). The notices send the same words.
     merged: "Fix merged — we'll tell you once it's in the app",
-    fixed: 'A fix is ready — does it work for you now?',
+    fixed: 'The developer made a fix for your report. Does it work for you now?',
+    fixed_live: 'A fix is now in the app — does it work for you?',
+    fixed_unproven: 'A fix for your report was merged 7 days ago. Tap to tell us if it works for you.',
     released: 'Shipped in v{version} — update to get it',
     verified: "You confirmed it's fixed",
     reopened: 'Reopened',
@@ -113,8 +116,10 @@ export function timelineKindForNotification(type: string): ReporterTimelineKind 
 /** Render one event. `text` is the developer's verbatim words where the kind carries them. */
 export function renderReporterEventText(
   kind: ReporterTimelineKind,
-  params: { text?: string | null; version?: string | null; closedReason?: string | null } = {},
+  params: { text?: string | null; version?: string | null; closedReason?: string | null; fixReason?: string | null } = {},
 ): string {
+  if (kind === 'fixed' && params.fixReason === 'live') return REPORTER_COPY_EN.timeline.fixed_live
+  if (kind === 'fixed' && params.fixReason === 'unproven') return REPORTER_COPY_EN.timeline.fixed_unproven
   if (kind === 'comment') return params.text ?? ''
   if (kind === 'reporter_comment') return params.text ?? REPORTER_COPY_EN.timeline.reporter_comment
   if (kind === 'closed') return closedReasonText(params.closedReason)
@@ -143,6 +148,8 @@ export function reporterSafePayload(row: ReporterNotificationRow): Record<string
   const reportId = typeof p.reportId === 'string' ? p.reportId : (row.report_id ?? null)
   const version = typeof p.version === 'string' ? p.version : null
   const closedReason = typeof p.closedReason === 'string' ? p.closedReason : null
+  // Why a `fixed` notice went (reporter-fix-notice.ts): picks the words, never "fixed".
+  const fixReason = p.fixReason === 'live' || p.fixReason === 'unproven' ? p.fixReason : null
   const verbatim = typeof p.message === 'string' ? p.message : ''
   const kind = timelineKindForNotification(row.notification_type)
   let message: string
@@ -153,11 +160,12 @@ export function reporterSafePayload(row: ReporterNotificationRow): Record<string
   else if (p.templated === true && verbatim) message = verbatim
   else if (row.notification_type === 'comment_reply' || row.notification_type === 'info_requested') message = verbatim
   else if (row.notification_type === 'points_awarded') message = verbatim
-  else if (kind) message = renderReporterEventText(kind, { version, closedReason })
+  else if (kind) message = renderReporterEventText(kind, { version, closedReason, fixReason })
   else message = 'Your report has been updated'
   const safe: Record<string, unknown> = { reportId, message }
   if (version) safe.version = version
   if (closedReason) safe.closedReason = closedReason
+  if (fixReason) safe.fixReason = fixReason
   if (typeof p.points === 'number') safe.points = p.points
   if (typeof p.commentId === 'number' || typeof p.commentId === 'string') safe.commentId = p.commentId
   if (typeof p.canonicalReportId === 'string') safe.canonicalReportId = p.canonicalReportId
@@ -226,6 +234,8 @@ export interface ReporterTimelineItem {
   body?: string
   version?: string
   closed_reason?: string
+  /** For `fixed`: 'live' or 'unproven'; SDKs pick the matching words. */
+  fix_reason?: string
   comment_id?: number | string
   /** `text` was written by the developer (Outbox edit) or the project (template): show it as is. */
   custom?: boolean
@@ -259,15 +269,17 @@ export function buildReporterTimeline(input: {
     const safe = reporterSafePayload(n)
     const version = typeof safe.version === 'string' ? safe.version : undefined
     const closed = typeof safe.closedReason === 'string' ? safe.closedReason : undefined
+    const fixReason = typeof safe.fixReason === 'string' ? safe.fixReason : undefined
     items.push({
       kind,
       at: n.created_at,
-      text: safe.custom ? (safe.message as string) : renderReporterEventText(kind, { version, closedReason: closed }),
+      text: safe.custom ? (safe.message as string) : renderReporterEventText(kind, { version, closedReason: closed, fixReason }),
       // Developer- or project-written text: SDKs show `text` as is instead of
       // re-rendering the kind in the reporter's locale.
       ...(safe.custom ? { custom: true } : {}),
       ...(version ? { version } : {}),
       ...(closed ? { closed_reason: closed } : {}),
+      ...(fixReason ? { fix_reason: fixReason } : {}),
     })
   }
   for (const c of input.comments) {

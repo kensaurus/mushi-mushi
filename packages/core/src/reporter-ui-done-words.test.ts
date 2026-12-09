@@ -73,6 +73,9 @@ describe('reporter copy: no "fixed" before confirmation', () => {
         if (kind === 'verified' || kind === 'comment' || kind === 'reporter_comment') continue;
         expect(reporterTimelineText(kind, { version: '1.4.0' }, locale), `${locale} timeline.${kind}`).not.toMatch(done);
       }
+      for (const fix_reason of ['live', 'unproven', null]) {
+        expect(reporterTimelineText('fixed', { fix_reason }, locale), `${locale} fixed/${fix_reason}`).not.toMatch(done);
+      }
       for (const kind of ['fixed', 'released']) {
         expect(reporterToastMessage({ unread_total: 1, latest: [{ kind }] }, locale)).not.toMatch(done);
       }

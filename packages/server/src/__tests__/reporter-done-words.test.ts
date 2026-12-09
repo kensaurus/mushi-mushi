@@ -24,7 +24,7 @@ vi.mock('../../supabase/functions/_shared/web-push.ts', () => ({ getVapidConfig:
 
 import { fixNoticeMessage } from '../../supabase/functions/_shared/reporter-fix-notice.ts'
 import { reporterUpdateSubject } from '../../supabase/functions/_shared/reporter-email.ts'
-import { REPORTER_COPY_EN, renderReporterEventText, type ReporterTimelineKind } from '../../supabase/functions/_shared/reporter-copy.ts'
+import { REPORTER_COPY_EN, buildReporterTimeline, renderReporterEventText, reporterSafePayload, type ReporterTimelineKind } from '../../supabase/functions/_shared/reporter-copy.ts'
 
 type Notifications = typeof import('../../supabase/functions/_shared/notifications.ts')
 let n: Notifications
@@ -61,10 +61,28 @@ describe('no reporter message says "fixed" before it is confirmed', () => {
     }
   })
 
-  it('every timeline event but verified', () => {
+  it('every timeline event but verified, for each reason a fix notice went', () => {
     for (const kind of Object.keys(REPORTER_COPY_EN.timeline) as ReporterTimelineKind[]) {
       if (kind === 'verified') continue
-      expect(renderReporterEventText(kind, { version: '1.4.0' }), kind).not.toMatch(DONE)
+      for (const fixReason of [null, 'live', 'unproven']) {
+        expect(renderReporterEventText(kind, { version: '1.4.0', fixReason }), `${kind}/${fixReason}`).not.toMatch(DONE)
+      }
     }
+  })
+
+  // Lead 2026-12-09: the timeline's `fixed` entry carries why its notice went, with the notice's own words.
+  it('the fixed timeline entry says what its notice said, per case', () => {
+    const row = (payload: Record<string, unknown>) => ({ id: 'n1', report_id: 'r1', notification_type: 'fixed', payload: { reportId: 'r1', message: 'stored', ...payload }, created_at: '2026-12-09T00:00:00Z' })
+    const timeline = buildReporterTimeline({
+      reportCreatedAt: '2026-12-01T00:00:00Z',
+      notifications: [row({ fixReason: 'live' }), row({ fixReason: 'unproven' }), row({})],
+      comments: [],
+    }).filter((t) => t.kind === 'fixed')
+    expect(timeline.map((t) => [t.text, t.fix_reason])).toEqual([
+      [fixNoticeMessage('live'), 'live'],
+      [fixNoticeMessage('unproven'), 'unproven'],
+      [n.buildNotificationMessage('fixed', {}), undefined],
+    ])
+    expect(reporterSafePayload(row({ fixReason: 'live' }))).toMatchObject({ message: fixNoticeMessage('live'), fixReason: 'live' })
   })
 })

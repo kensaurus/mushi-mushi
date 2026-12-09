@@ -156,7 +156,12 @@ export interface ReporterCopy {
    */
   closedReason: Record<Exclude<ReporterClosedReason, 'spam'>, string> & { expired_no_progress: string; none: string };
   others: { few: string; many: string };
-  timeline: Record<Exclude<ReporterTimelineKind, 'comment' | 'closed'>, string>;
+  /**
+   * `fixed` is the fix a person marked done; `fixed_live` and `fixed_unproven` are the same event
+   * when its notice said why (`fix_reason`): seen in the app, or merged 7 days ago and never seen
+   * live. None says "fixed": only the reporter's answer confirms it (ADR 0139, D14).
+   */
+  timeline: Record<Exclude<ReporterTimelineKind, 'comment' | 'closed'>, string> & { fixed_live: string; fixed_unproven: string };
   categories: Record<ReporterCategory, string>;
   ui: {
     yes: string;
@@ -249,7 +254,9 @@ const EN: ReporterCopy = {
     reporter_comment: 'You',
     fix_started: 'A fix is in progress',
     merged: "Fix merged — we'll tell you once it's in the app",
-    fixed: 'A fix is ready — does it work for you now?',
+    fixed: 'The developer made a fix for your report. Does it work for you now?',
+    fixed_live: 'A fix is now in the app — does it work for you?',
+    fixed_unproven: 'A fix for your report was merged 7 days ago. Tap to tell us if it works for you.',
     released: 'Shipped in v{version} — update to get it',
     verified: "You confirmed it's fixed",
     reopened: 'Reopened',
@@ -348,7 +355,9 @@ const JA: ReporterCopy = {
     reporter_comment: 'あなた',
     fix_started: '修正中です',
     merged: '修正をマージしました — アプリに反映されたらお知らせします',
-    fixed: '修正の準備ができました。直っているか確かめてもらえますか？',
+    fixed: '開発者が修正を用意しました。直っているか確かめてもらえますか？',
+    fixed_live: '修正がアプリに入りました。直っているか確かめてもらえますか？',
+    fixed_unproven: '修正は7日前にマージされました。直っているか教えてください。',
     released: 'v{version} でリリース — アップデートしてください',
     verified: '修正を確認しました',
     reopened: '再オープンしました',
@@ -447,7 +456,9 @@ const ES: ReporterCopy = {
     reporter_comment: 'Tú',
     fix_started: 'Hay una corrección en curso',
     merged: 'Corrección integrada: te avisaremos cuando esté en la app',
-    fixed: 'Hay una corrección lista: ¿ya te funciona?',
+    fixed: 'El desarrollador preparó una corrección. ¿Ya te funciona?',
+    fixed_live: 'Ya hay una corrección en la app. ¿Te funciona?',
+    fixed_unproven: 'La corrección se integró hace 7 días. Cuéntanos si ya te funciona.',
     released: 'Publicado en v{version}: actualiza para tenerlo',
     verified: 'Confirmaste que está corregido',
     reopened: 'Reabierto',
@@ -546,7 +557,9 @@ const TH: ReporterCopy = {
     reporter_comment: 'คุณ',
     fix_started: 'กำลังแก้ไข',
     merged: 'รวมการแก้ไขเข้าไปแล้ว — เราจะแจ้งเมื่ออยู่ในแอปแล้ว',
-    fixed: 'การแก้ไขพร้อมแล้ว — ตอนนี้ใช้ได้หรือยัง?',
+    fixed: 'นักพัฒนาเตรียมการแก้ไขไว้ให้ ตอนนี้ใช้ได้หรือยัง?',
+    fixed_live: 'การแก้ไขอยู่ในแอปแล้ว ตอนนี้ใช้ได้หรือยัง?',
+    fixed_unproven: 'รวมการแก้ไขเข้าไปเมื่อ 7 วันก่อน บอกเราได้ไหมว่าใช้ได้หรือยัง',
     released: 'เปิดใช้ใน v{version} — อัปเดตเพื่อรับการแก้ไข',
     verified: 'คุณยืนยันว่าแก้แล้ว',
     reopened: 'เปิดอีกครั้ง',
@@ -645,7 +658,9 @@ const ZH: ReporterCopy = {
     reporter_comment: '你',
     fix_started: '正在修复',
     merged: '修复已合并 — 上线到应用后会通知你',
-    fixed: '修复已就绪——现在正常了吗？',
+    fixed: '开发者准备了修复，现在正常了吗？',
+    fixed_live: '修复已进入应用，现在正常了吗？',
+    fixed_unproven: '修复已在 7 天前合并，请告诉我们现在是否正常。',
     released: '已在 v{version} 发布 — 请更新',
     verified: '已确认修复',
     reopened: '已重新打开',
@@ -834,6 +849,8 @@ export interface ReporterTimelineParams {
   text?: string | null;
   version?: string | null;
   closed_reason?: string | null;
+  /** For `fixed`: why its notice went ('live', 'unproven'); absent for a fix a person marked done. */
+  fix_reason?: string | null;
 }
 
 /**
@@ -855,6 +872,8 @@ export function reporterTimelineText(
       : copy.closedReason.none;
   }
   if (kind === 'reporter_comment') return params.text ?? copy.timeline.reporter_comment;
+  if (kind === 'fixed' && params.fix_reason === 'live') return copy.timeline.fixed_live;
+  if (kind === 'fixed' && params.fix_reason === 'unproven') return copy.timeline.fixed_unproven;
   return fillReporterTemplate(copy.timeline[kind], { text: params.text, version: params.version });
 }
 
@@ -901,6 +920,8 @@ export interface ReporterTimelineEntry {
   body?: string;
   version?: string;
   closed_reason?: string;
+  /** For `fixed`: 'live' or 'unproven' (why its notice went); absent from older servers. */
+  fix_reason?: string;
 }
 
 /** True for the people talking (developer / reporter), false for pipeline events. */
@@ -913,7 +934,7 @@ export function reporterTimelineEntryText(entry: ReporterTimelineEntry, locale: 
   if (entry.custom || !(REPORTER_TIMELINE_KINDS as readonly string[]).includes(entry.kind)) return entry.text;
   return reporterTimelineText(
     entry.kind as ReporterTimelineKind,
-    { text: entry.body ?? null, version: entry.version ?? null, closed_reason: entry.closed_reason ?? null },
+    { text: entry.body ?? null, version: entry.version ?? null, closed_reason: entry.closed_reason ?? null, fix_reason: entry.fix_reason ?? null },
     locale,
   );
 }
