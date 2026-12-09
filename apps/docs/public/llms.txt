@@ -48,6 +48,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 
 - [Mushi Mushi: the bug button for apps built with AI](https://kensaur.us/mushi-mushi/docs): The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 - [Mushi Mushi admin console](https://kensaur.us/mushi-mushi/docs/admin): Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.
+- [Acceptance checks and blind labels](https://kensaur.us/mushi-mushi/docs/admin/acceptance-checks): How Mushi Mushi turns a bug report's acceptance criteria into a check that must fail before the fix and pass after, why a person approves it once, and how the blind label queue on Triage grading works.
 - [User activity](https://kensaur.us/mushi-mushi/docs/admin/activity): The User activity view on Home in the Mushi Mushi console shows an app's end-user sessions, top pages, and signed-in vs anonymous users over the last 30 days.
 - [Unusual spikes](https://kensaur.us/mushi-mushi/docs/admin/anomalies): The Unusual spikes view in the Mushi Mushi console runs statistical detectors on your metrics and files a bug report when a spike starts right after a release.
 - [Spam & abuse](https://kensaur.us/mushi-mushi/docs/admin/anti-gaming): The Spam & abuse page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.

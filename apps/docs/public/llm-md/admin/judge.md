@@ -87,6 +87,12 @@ When the grader agrees with fewer than 80% of at least 10 diagnoses in 14 days, 
 `GET /v1/admin/projects/:id/promise-health` returns the same rows (console session of a
 project member).
 
+## Label blind
+
+Also on **Overview**: one report at a time, you pick how the experience broke without seeing
+any AI's answer. See [blind labels](/admin/acceptance-checks#blind-labels) for what you see
+and why it is blind.
+
 ---
 
 ## Tabs

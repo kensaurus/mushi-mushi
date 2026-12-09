@@ -21,7 +21,7 @@ export const SETTINGS_TAB_DESCRIPTIONS: Record<SettingsTabId, string> = {
   general: 'Bug alerts, error tracking, your database link, how bugs are sorted, and limits',
   byok: 'Your Anthropic, OpenAI, OpenRouter, Cursor, Firecrawl, Browserbase and Supabase keys',
   tools:
-    'Firecrawl reads public web pages while diagnosing; Browserbase runs scheduled tests in a cloud browser',
+    'Firecrawl reads public web pages while diagnosing; Browserbase runs scheduled tests in a cloud browser; triage can make acceptance checks',
   voice: 'Report bugs by voice from your phone, Telegram or Slack',
   sdk: 'Install the bug widget, check it can reach Mushi Mushi, send a test bug, and turn on debug logging',
   security: 'Set up the Security check: endpoint probes, the live-test key and the test logins',

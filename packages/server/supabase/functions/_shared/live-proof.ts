@@ -24,7 +24,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { CONFIRMED_BY_LINE, liveConfirmation, SIGNAL_QUIET_MS, type LiveConfirmation, type LiveProofInput } from './assessment.ts'
+import { CONFIRMED_BY_LINE, liveConfirmation, SIGNAL_QUIET_MS, type AcceptanceProofRun, type LiveConfirmation, type LiveProofInput } from './assessment.ts'
 
 const DAY = 24 * 3_600_000
 
@@ -56,7 +56,34 @@ export interface AcceptanceRun {
   finished_at: string | null
   provider: string | null
   target_url: string | null
+  /**
+   * Only for a check made at triage (`acceptance_check`): its first result and when a person
+   * approved it (assessment.ts baselineFalsifies). The same shape as AcceptanceProofRun's.
+   */
+  baseline?: AcceptanceProofRun['baseline']
 }
+
+interface AcceptanceStoryRow {
+  id: string
+  browser_provider: string | null
+  target_url: string | null
+  acceptance_check?: boolean | null
+  acceptance_baseline_status?: string | null
+  acceptance_baseline_at?: string | null
+  acceptance_approved_at?: string | null
+}
+
+/** The first result a run of this story is judged by; undefined for a story not made at triage. */
+export function storyBaseline(s: AcceptanceStoryRow): AcceptanceRun['baseline'] {
+  if (s.acceptance_check !== true) return undefined
+  return s.acceptance_baseline_status
+    ? { status: s.acceptance_baseline_status, at: s.acceptance_baseline_at ?? null, approved_at: s.acceptance_approved_at ?? null }
+    : null
+}
+
+const STORY_COLUMNS = 'id, browser_provider, target_url'
+/** D20's columns (migration 20261216123700). While it is pending, the read falls back and no story is a triage check. */
+const ACCEPTANCE_COLUMNS = 'acceptance_check, acceptance_baseline_status, acceptance_baseline_at, acceptance_approved_at'
 
 /** The report fields the proof reads. */
 export interface LiveProofReport {
@@ -74,18 +101,32 @@ export function earliestLiveAt(attempts: ReadonlyArray<{ live_at?: string | null
   return attempts.map((a) => a.live_at).filter((v): v is string => !!v).sort()[0] ?? null
 }
 
+/** The acceptance checks made from this report, with D20's columns when their migration is applied. */
+export async function readAcceptanceStories(db: Db, projectId: string, reportId: string): Promise<AcceptanceStoryRow[]> {
+  const read = (cols: string) => db.from('qa_stories').select(cols).eq('project_id', projectId).eq('origin_report_id', reportId).limit(ACCEPTANCE_STORIES_MAX)
+  let res = await read(`${STORY_COLUMNS}, ${ACCEPTANCE_COLUMNS}`)
+  if (res.error?.code === '42703') res = await read(STORY_COLUMNS)
+  return (res.data ?? []) as unknown as AcceptanceStoryRow[]
+}
+
 /**
  * Runs of the acceptance checks made from this report (`qa_stories.origin_report_id`) that finished
- * at or after `liveAt`, each with its story's runner and address.
+ * at or after `liveAt`, each with its story's runner and address, and for a check made at triage
+ * its first result (stamped on the story, so the run cap below can never drop it).
  */
 export async function readAcceptanceRuns(db: Db, projectId: string, reportId: string, liveAt: string): Promise<AcceptanceRun[]> {
-  const { data: stories } = await db.from('qa_stories').select('id, browser_provider, target_url').eq('project_id', projectId).eq('origin_report_id', reportId).limit(ACCEPTANCE_STORIES_MAX)
-  const byStory = new Map(((stories ?? []) as Array<{ id: string; browser_provider: string | null; target_url: string | null }>).map((s) => [s.id, s]))
+  const stories = await readAcceptanceStories(db, projectId, reportId)
+  const byStory = new Map(stories.map((s) => [s.id, s]))
   if (!byStory.size) return []
   const { data: runs } = await db.from('qa_story_runs').select('story_id, status, finished_at').in('story_id', [...byStory.keys()]).gte('finished_at', liveAt).order('finished_at', { ascending: false }).limit(ACCEPTANCE_RUNS_MAX)
-  return ((runs ?? []) as Array<{ story_id: string; status: string | null; finished_at: string | null }>).map((r) => ({
-    status: r.status, finished_at: r.finished_at, provider: byStory.get(r.story_id)?.browser_provider ?? null, target_url: byStory.get(r.story_id)?.target_url ?? null,
-  }))
+  return ((runs ?? []) as Array<{ story_id: string; status: string | null; finished_at: string | null }>).map((r) => {
+    const story = byStory.get(r.story_id)
+    const baseline = story ? storyBaseline(story) : undefined
+    return {
+      status: r.status, finished_at: r.finished_at, provider: story?.browser_provider ?? null, target_url: story?.target_url ?? null,
+      ...(baseline !== undefined ? { baseline } : {}),
+    }
+  })
 }
 
 /**

@@ -103,6 +103,7 @@ import { projectOrgRow } from '../_shared/project-org.ts';
 import { readIndexedFiles } from '../_shared/diagnose-again.ts';
 import { isRestricted } from '../_shared/restricted-reports.ts';
 import { readStoredImage } from '../_shared/report-objects.ts';
+import { requestAcceptanceCheck } from '../_shared/acceptance-trigger.ts';
 
 // Stage 2's output shape lives in _shared/classify-stage2-schema.ts. Its
 // length-capped fields CLAMP instead of throwing: a single over-long string
@@ -1448,6 +1449,18 @@ CRITICAL SECURITY RULES (immutable):
       // Triage points on reaching a classified state; no model output decides
       // them (_shared/triage-points.ts). Fire-and-forget: never blocks triage.
       void awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: String(e) }));
+
+      // D20: an acceptance check from the reporter's own criteria, only when the project chose it
+      // (project_settings.acceptance_check_mode, default off). Its first run must fail before the
+      // fix ships to count, so it is made now, at triage. Never blocks or fails triage.
+      if (!isNonRealReport(report.custom_metadata as Record<string, unknown> | null)) {
+        const acceptance = requestAcceptanceCheck(db as never, { id: reportId, project_id: report.project_id as string, description: report.description as string | null }, {
+          supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+          serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+        }).catch(() => 'failed' as const);
+        const edgeRtAcc = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+        if (edgeRtAcc && typeof edgeRtAcc.waitUntil === 'function') edgeRtAcc.waitUntil(acceptance);
+      }
 
       // "Has anyone hit this?": one web search for a real error message,
       // results attached to the report. Opt-in per project (default off,

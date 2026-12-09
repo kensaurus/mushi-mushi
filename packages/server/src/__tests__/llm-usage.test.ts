@@ -353,6 +353,7 @@ describe('hosted billing stays where it was before recording', () => {
       '_shared/nl-query.ts',
       'inventory-propose/index.ts',
       'story-mapper/index.ts',
+      'test-gen-from-report/acceptance.ts',
       'test-gen-from-report/index.ts',
       'test-gen-from-story/index.ts',
     ]
@@ -367,7 +368,7 @@ describe('hosted billing stays where it was before recording', () => {
 
 describe('every opted-in path checks the wallet before calling the provider', () => {
   it('goes through withAnthropicOrOpenAi / withLlmFailover or calls hostedLlmPreflight', () => {
-    for (const f of ['_shared/nl-query.ts', 'inventory-propose/index.ts', 'story-mapper/index.ts', 'test-gen-from-report/index.ts', 'test-gen-from-story/index.ts']) {
+    for (const f of ['_shared/nl-query.ts', 'inventory-propose/index.ts', 'story-mapper/index.ts', 'test-gen-from-report/acceptance.ts', 'test-gen-from-report/index.ts', 'test-gen-from-story/index.ts']) {
       const src = readFileSync(resolve(FUNCTIONS_ROOT, f), 'utf8')
       expect(/withAnthropicOrOpenAi|withLlmFailover|hostedLlmPreflight/.test(src), f).toBe(true)
     }

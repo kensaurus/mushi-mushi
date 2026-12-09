@@ -36,6 +36,7 @@ import { SETTINGS_TAB_DESCRIPTIONS, SETTINGS_TAB_LABELS } from '../lib/settingsT
 import { ByokPanel } from '../components/settings/ByokPanel';
 import { FirecrawlPanel } from '../components/settings/FirecrawlPanel';
 import { KnownIssuesSearchCard } from '../components/settings/KnownIssuesSearchCard';
+import { AcceptanceCheckSettingsCard } from '../components/settings/AcceptanceCheckSettingsCard';
 import { BrowserbasePanel } from '../components/settings/BrowserbasePanel';
 import { VoiceIntakePanel } from '../components/settings/VoiceIntakePanel';
 import { SecuritySettingsPanel } from '../components/settings/SecuritySettingsPanel';
@@ -390,6 +391,7 @@ function SettingsPageBody({
               <FirecrawlPanel />
             </div>
             <KnownIssuesSearchCard projectId={activeProjectId} id={SETTINGS_SECTION_IDS.knownIssuesSearch} />
+            <AcceptanceCheckSettingsCard projectId={activeProjectId} id={SETTINGS_SECTION_IDS.acceptanceChecks} />
             <div id={SETTINGS_SECTION_IDS.browserbase} className="scroll-mt-6 space-y-4">
               <BrowserbasePanel />
             </div>

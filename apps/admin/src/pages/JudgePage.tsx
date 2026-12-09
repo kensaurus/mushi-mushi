@@ -11,6 +11,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { JudgeStatusBanner, isJudgeStatusBannerCritical } from '../components/judge/JudgeStatusBanner'
 import { JudgeAgreementOverview } from '../components/judge/JudgeAgreementOverview'
 import { PromiseHealthSection } from '../components/judge/PromiseHealthSection'
+import { BlindLabelSection } from '../components/judge/BlindLabelSection'
 import { JudgeSnapshotStrip } from '../components/judge/JudgeSnapshotStrip'
 import { JudgePipelineGuide } from '../components/judge/JudgePipelineGuide'
 import {
@@ -786,6 +787,9 @@ export function JudgePage() {
 
       {/* Promise health (owner's review 2026-12-09, P1-8): each promise's numbers and whether they ran lately. */}
       {activeTab === 'overview' ? <PromiseHealthSection projectId={activeProjectId} /> : null}
+
+      {/* ADR 0138: labels made blind to the System One model and Stage 2, toward the 200 its promotion needs. */}
+      {activeTab === 'overview' ? <BlindLabelSection projectId={activeProjectId} /> : null}
 
       {/* Said once, on Overview: it repeated under every tab (round-2 review, 2026-11-18). */}
       {activeTab === 'overview' && (
