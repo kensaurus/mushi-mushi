@@ -21,11 +21,12 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { clampPlotTopPercent } from './ChartSeriesSummary'
+import type * as ChartSeriesInteractionModule from './ChartSeriesInteraction'
 
 const hover = vi.hoisted(() => ({ idx: 0 }))
 
 vi.mock('./ChartSeriesInteraction', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./ChartSeriesInteraction')>()
+  const actual = await importOriginal<typeof ChartSeriesInteractionModule>()
   return {
     ...actual,
     useSeriesHover: () => ({
