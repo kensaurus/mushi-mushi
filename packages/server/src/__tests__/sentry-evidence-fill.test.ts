@@ -214,6 +214,15 @@ describe('enrichFromLatestEvent and classifyAfterEnrich', () => {
     expect(classified).toBe('r9')
   })
 
+  it('a Sentry read that never answers still lets the report be classified', async () => {
+    const d = reportsDb({ id: 'r1', description: issueOnlyDescription, console_logs: null, custom_metadata: {}, sentry_event_id: null })
+    const hung = deps({ latestEvent: vi.fn(() => new Promise<never>(() => {})), timeoutMs: 20 })
+    expect(await enrich.enrichFromLatestEvent(d.db as never, { projectId: 'p1', reportId: 'r1', issue: ISSUE_4P }, hung)).toBe('error')
+    const classified = await new Promise<string>((done) => enrich.classifyAfterEnrich(d.db as never, ISSUE_4P, (id) => done(id), hung)('r7', 'p1'))
+    expect(classified).toBe('r7')
+    expect(findQueries(d.queries, 'reports', 'update')).toHaveLength(0)
+  })
+
   it('only an issue with no event is an issue-only delivery', () => {
     expect(enrich.isIssueOnlyDelivery(null, ISSUE_4P)).toBe(true)
     expect(enrich.isIssueOnlyDelivery({ event_id: 'x' }, ISSUE_4P)).toBe(false)

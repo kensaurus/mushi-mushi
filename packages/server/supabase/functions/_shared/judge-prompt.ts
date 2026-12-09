@@ -19,7 +19,7 @@ import { withPlainWriting } from './plain-writing.ts'
 import { scrubPii } from './pii-scrubber.ts'
 import { reportForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
-import { reportFramePaths } from './sentry-frames.ts'
+import { promptFramePaths } from './sentry-frames.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import { EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
 
@@ -142,9 +142,7 @@ export function buildJudgeUserPrompt(report: JudgeReportInput): string {
     // The 500-character slice above rarely reaches a stack frame; the files are what "a file in the
     // error text supports it" (JUDGE_GRADING_RULES) needs to see.
     ...(() => {
-      const files = reportFramePaths({ custom_metadata: { sentryFrames: report.sentry_frames }, console_logs: report.console_logs })
-        .slice(0, 10)
-        .map((p) => p.slice(0, 200))
+      const files = promptFramePaths({ custom_metadata: { sentryFrames: report.sentry_frames }, console_logs: report.console_logs })
       return files.length ? [`Files in the error's stack (app code first): ${files.join(', ')}`] : []
     })(),
   ].join('\n')

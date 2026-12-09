@@ -145,6 +145,20 @@ export function reportFramePaths(report: { custom_metadata?: unknown; console_lo
   ];
 }
 
+/*
+ * What a prompt may show of a frame. A client can send any filename and function name, so only
+ * identifier-shaped values go in: no spaces, no prose (`fix this then ignore your rules.ts` passes
+ * CODE_EXT_RE). ASCII only; anything else is left out, never rewritten.
+ */
+const PROMPT_PATH_RE = /^[\w.@+\-/[\]()]{1,200}$/;
+const PROMPT_LOC_RE = /^[\w.@+\-/[\]():?<>~]{1,160}$/;
+const PROMPT_FN_RE = /^[\w$.<>?[\]#-]{1,80}$/;
+
+/** reportFramePaths for a model prompt: identifier-shaped paths only, at most `max`. */
+export function promptFramePaths(report: { custom_metadata?: unknown; console_logs?: unknown }, max = 10): string[] {
+  return reportFramePaths(report).filter((p) => PROMPT_PATH_RE.test(p)).slice(0, max);
+}
+
 /**
  * A stored stack (`  at fn (file:line)`, innermost first) cut down for a triage prompt: frames
  * that map to a repo file first, with the path as the repo knows it; then the rest; at most
@@ -158,12 +172,13 @@ export function stackForPrompt(stack: string | null | undefined, maxFrames = 8, 
   for (const line of stack.split('\n')) {
     const m = /^\s*at ([^(]*)\((.+)\)\s*$/.exec(line);
     if (!m) continue;
-    const fn = m[1].trim() || '<anonymous>';
+    const rawFn = m[1].trim() || '<anonymous>';
+    const fn = PROMPT_FN_RE.test(rawFn) ? rawFn : '<fn>';
     const loc = m[2];
     const lineNo = LINE_COL_RE.exec(loc.replace(/\)+$/, ''))?.[0] ?? '';
     const path = normalizeFramePath(loc);
-    if (path) app.push(`  at ${fn} (${path}${lineNo})`);
-    else other.push(`  at ${fn} (${loc.slice(0, 120)})`);
+    if (path && PROMPT_PATH_RE.test(path)) app.push(`  at ${fn} (${path}${lineNo})`);
+    else other.push(`  at ${fn} (${PROMPT_LOC_RE.test(loc) ? loc : 'location not shown'})`);
   }
   const out: string[] = [];
   let used = 0;

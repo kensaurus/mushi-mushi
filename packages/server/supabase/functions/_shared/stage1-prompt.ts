@@ -18,7 +18,7 @@ import { appDiagnosticsSection } from './host-diagnostics.ts'
 import { stage2ExperienceUserSection } from './stage2-prompt.ts'
 import { reporterCategoryHint } from './report-category.ts'
 import { sanitizeForLLM } from './sanitize.ts'
-import { reportFramePaths, stackForPrompt } from './sentry-frames.ts'
+import { promptFramePaths, stackForPrompt } from './sentry-frames.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 
 export const stage1Schema = z.object({
@@ -138,7 +138,7 @@ export function buildStage1UserPrompt(scrubbedReport: any, nativePlaybook: strin
       return stack ? `${head}\n${stack}` : head
     })
     .join('\n')
-  const stackFiles = reportFramePaths(scrubbedReport).slice(0, 10)
+  const stackFiles = promptFramePaths(scrubbedReport)
 
   const failedRequests = (scrubbedReport.network_logs ?? [])
     .filter((l: any) => l.status >= 400 || l.error)

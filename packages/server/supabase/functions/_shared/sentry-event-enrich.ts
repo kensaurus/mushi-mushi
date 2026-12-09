@@ -37,6 +37,19 @@ export interface EnrichDeps {
   loadAllowedSlugs: (db: SupabaseClient, projectId: string) => Promise<string[]>;
   latestEvent?: (token: string, org: string, issueId: string, fetchImpl?: FetchLike) => Promise<SentryRestEvent>;
   fetchImpl?: FetchLike;
+  /** How long the read may take before the report is classified without it (default 10 s). */
+  timeoutMs?: number;
+}
+
+const READ_TIMEOUT_MS = 10_000;
+
+/** `work`, or a rejection after `ms`: a hung Sentry read must never hold a report unclassified. */
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Sentry latest-event read took over ${ms} ms`)), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -58,7 +71,10 @@ export async function enrichFromLatestEvent(
     if (!slug || !allowed.includes(slug)) return 'other_project';
     const creds = await deps.loadCredentials(db, projectId);
     if (!creds) return 'no_credentials';
-    const rest = await (deps.latestEvent ?? getLatestSentryEvent)(creds.token, creds.orgSlug, issueId, deps.fetchImpl);
+    const rest = await withDeadline(
+      (deps.latestEvent ?? getLatestSentryEvent)(creds.token, creds.orgSlug, issueId, deps.fetchImpl),
+      deps.timeoutMs ?? READ_TIMEOUT_MS,
+    );
     if (!rest || !(rest.eventID ?? rest.id)) return 'no_event';
     const restIssue: SentryRestIssue = {
       id: issueId,
