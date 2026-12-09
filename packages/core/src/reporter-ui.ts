@@ -14,6 +14,11 @@
  * - `reporterTimelineText(kind, params, locale)` renders pipeline events from
  *   a fixed template per kind. Stored notification payload text is never
  *   shown, so internal category / severity can not leak to a reporter.
+ * - No state before confirmation says "fixed" (ADR 0139, D14): a report the
+ *   reporter can still answer Yes / Not yet (`canVerify`) reads "Fix in the
+ *   app", "Fix in v1.4" or "Fix coming in the next update". Only `verified`
+ *   (the reporter said it works, or another E4 route) says "Confirmed fixed".
+ *   reporter-ui-done-words.test.ts checks every locale.
  *
  * USAGE:
  * - `import { reporterStatus } from '@mushi-mushi/core/reporter-ui'`
@@ -145,7 +150,11 @@ export interface ReporterCopy {
   status: Record<ReporterStatusKey, string>;
   detail: Record<ReporterStatusKey, string>;
   idea: { received: string; reviewing: string; fixing: string; shipped: string; shippedVersion: string };
-  closedReason: Record<Exclude<ReporterClosedReason, 'spam'>, string> & { none: string };
+  /**
+   * `expired_no_progress`: set aside after 30 days with no progress. Its reporter is told since
+   * 2026-12-09 (no end user's report closes in silence).
+   */
+  closedReason: Record<Exclude<ReporterClosedReason, 'spam'>, string> & { expired_no_progress: string; none: string };
   others: { few: string; many: string };
   timeline: Record<Exclude<ReporterTimelineKind, 'comment' | 'closed'>, string>;
   categories: Record<ReporterCategory, string>;
@@ -191,11 +200,11 @@ const EN: ReporterCopy = {
     reviewing_again: 'Looking into it again',
     fixing: 'Fix in progress',
     verified: 'Confirmed fixed',
-    fixed_next: 'Fixed — coming in the next update',
+    fixed_next: 'Fix coming in the next update',
     fixed_merged: "Fix merged · checking it's live",
     fixed_unconfirmed: 'Fix merged · not seen live yet',
-    fixed_version: 'Fixed in v{version}',
-    fixed: 'Fixed',
+    fixed_version: 'Fix in v{version}',
+    fixed: 'Fix in the app',
     closed: 'Closed',
     waiting: 'Waiting on you',
   },
@@ -209,7 +218,7 @@ const EN: ReporterCopy = {
     fixed_merged: "We'll tell you once it's in the app.",
     fixed_unconfirmed: 'Does it work for you now? Tell us either way.',
     fixed_version: 'Update to v{version}. Does it work for you now?',
-    fixed: 'Does it work for you now?',
+    fixed: 'A fix is now in the app — does it work for you?',
     closed: 'Closed.',
     waiting: 'The developer asked a question — reply below.',
   },
@@ -225,6 +234,7 @@ const EN: ReporterCopy = {
     not_reproducible: "We couldn't reproduce it. Reply if it happens again.",
     wont_fix: 'We decided not to change this.',
     working_as_intended: 'This is expected behaviour.',
+    expired_no_progress: "We couldn't get to it for now and closed it. Reply if it still happens.",
     none: 'Closed.',
   },
   others: {
@@ -239,7 +249,7 @@ const EN: ReporterCopy = {
     reporter_comment: 'You',
     fix_started: 'A fix is in progress',
     merged: "Fix merged — we'll tell you once it's in the app",
-    fixed: 'Fixed — does it work for you now?',
+    fixed: 'A fix is ready — does it work for you now?',
     released: 'Shipped in v{version} — update to get it',
     verified: "You confirmed it's fixed",
     reopened: 'Reopened',
@@ -276,7 +286,7 @@ const EN: ReporterCopy = {
     emailInvalid: 'That does not look like an email address.',
     emailFailed: "Couldn't set up email updates. Try again later.",
     toastReplied: 'The developer replied to your report',
-    toastFixed: 'Your bug is fixed',
+    toastFixed: 'A fix for your bug is ready',
     view: 'View',
     seeFix: 'See the fix',
   },
@@ -289,11 +299,11 @@ const JA: ReporterCopy = {
     reviewing_again: '再確認中',
     fixing: '修正中',
     verified: '修正を確認済み',
-    fixed_next: '修正済み — 次のアップデートで反映',
+    fixed_next: '次のアップデートで修正予定',
     fixed_merged: '修正をマージ済み · 反映を確認中',
     fixed_unconfirmed: '修正をマージ済み · アプリへの反映は未確認',
-    fixed_version: 'v{version} で修正済み',
-    fixed: '修正済み',
+    fixed_version: 'v{version} に修正が入りました',
+    fixed: '修正がアプリに反映',
     closed: '終了',
     waiting: 'あなたの返信待ち',
   },
@@ -307,7 +317,7 @@ const JA: ReporterCopy = {
     fixed_merged: 'アプリに反映されたらお知らせします。',
     fixed_unconfirmed: '解決しましたか？どちらでも教えてください。',
     fixed_version: 'v{version} にアップデートしてください。解決しましたか？',
-    fixed: '解決しましたか？',
+    fixed: '修正がアプリに入りました。直っているか確かめてもらえますか？',
     closed: '終了しました。',
     waiting: '開発者から質問があります。下から返信してください。',
   },
@@ -323,6 +333,7 @@ const JA: ReporterCopy = {
     not_reproducible: '再現できませんでした。再発したら返信してください。',
     wont_fix: 'この点は変更しないことにしました。',
     working_as_intended: 'これは想定どおりの動作です。',
+    expired_no_progress: '今は対応できず、いったん閉じました。まだ起きる場合は返信してください。',
     none: '終了しました。',
   },
   others: {
@@ -337,7 +348,7 @@ const JA: ReporterCopy = {
     reporter_comment: 'あなた',
     fix_started: '修正中です',
     merged: '修正をマージしました — アプリに反映されたらお知らせします',
-    fixed: '修正済み — 解決しましたか？',
+    fixed: '修正の準備ができました。直っているか確かめてもらえますか？',
     released: 'v{version} でリリース — アップデートしてください',
     verified: '修正を確認しました',
     reopened: '再オープンしました',
@@ -374,7 +385,7 @@ const JA: ReporterCopy = {
     emailInvalid: 'メールアドレスの形式が正しくありません。',
     emailFailed: 'メール通知を設定できませんでした。後でもう一度お試しください。',
     toastReplied: '開発者があなたの報告に返信しました',
-    toastFixed: 'あなたが報告した不具合が修正されました',
+    toastFixed: '報告した不具合の修正が届きました',
     view: '見る',
     seeFix: '修正内容を見る',
   },
@@ -387,11 +398,11 @@ const ES: ReporterCopy = {
     reviewing_again: 'Lo revisamos de nuevo',
     fixing: 'Corrección en curso',
     verified: 'Corrección confirmada',
-    fixed_next: 'Corregido — llega en la próxima actualización',
+    fixed_next: 'La corrección llega en la próxima actualización',
     fixed_merged: 'Corrección integrada · comprobando que ya está publicada',
     fixed_unconfirmed: 'Corrección integrada · aún sin confirmar en la app',
-    fixed_version: 'Corregido en v{version}',
-    fixed: 'Corregido',
+    fixed_version: 'Corrección en v{version}',
+    fixed: 'Corrección en la app',
     closed: 'Cerrado',
     waiting: 'Esperando tu respuesta',
   },
@@ -405,7 +416,7 @@ const ES: ReporterCopy = {
     fixed_merged: 'Te avisaremos cuando esté en la app.',
     fixed_unconfirmed: '¿Ya funciona? Cuéntanos en cualquier caso.',
     fixed_version: 'Actualiza a v{version}. ¿Ya funciona?',
-    fixed: '¿Ya funciona?',
+    fixed: 'Ya hay una corrección en la app. ¿Te funciona?',
     closed: 'Cerrado.',
     waiting: 'El desarrollador hizo una pregunta: responde abajo.',
   },
@@ -421,6 +432,7 @@ const ES: ReporterCopy = {
     not_reproducible: 'No pudimos reproducirlo. Responde si vuelve a pasar.',
     wont_fix: 'Decidimos no cambiar esto.',
     working_as_intended: 'Este es el comportamiento esperado.',
+    expired_no_progress: 'Por ahora no pudimos atenderlo y lo cerramos. Responde si vuelve a pasar.',
     none: 'Cerrado.',
   },
   others: {
@@ -435,7 +447,7 @@ const ES: ReporterCopy = {
     reporter_comment: 'Tú',
     fix_started: 'Hay una corrección en curso',
     merged: 'Corrección integrada: te avisaremos cuando esté en la app',
-    fixed: 'Corregido: ¿ya funciona?',
+    fixed: 'Hay una corrección lista: ¿ya te funciona?',
     released: 'Publicado en v{version}: actualiza para tenerlo',
     verified: 'Confirmaste que está corregido',
     reopened: 'Reabierto',
@@ -472,7 +484,7 @@ const ES: ReporterCopy = {
     emailInvalid: 'Eso no parece un correo electrónico.',
     emailFailed: 'No pudimos activar las novedades por correo. Inténtalo más tarde.',
     toastReplied: 'El desarrollador respondió a tu reporte',
-    toastFixed: 'Tu error está corregido',
+    toastFixed: 'Hay una corrección para tu error',
     view: 'Ver',
     seeFix: 'Ver la corrección',
   },
@@ -485,11 +497,11 @@ const TH: ReporterCopy = {
     reviewing_again: 'กำลังตรวจสอบอีกครั้ง',
     fixing: 'กำลังแก้ไข',
     verified: 'ยืนยันว่าแก้แล้ว',
-    fixed_next: 'แก้แล้ว — จะมาในอัปเดตถัดไป',
-    fixed_merged: 'รวมการแก้ไขแล้ว · กำลังตรวจว่าอยู่ในแอปแล้ว',
-    fixed_unconfirmed: 'รวมการแก้ไขแล้ว · ยังไม่ยืนยันว่าอยู่ในแอป',
-    fixed_version: 'แก้แล้วใน v{version}',
-    fixed: 'แก้แล้ว',
+    fixed_next: 'การแก้ไขจะมาในอัปเดตถัดไป',
+    fixed_merged: 'รวมการแก้ไขเข้าไปแล้ว · กำลังตรวจว่าอยู่ในแอปหรือยัง',
+    fixed_unconfirmed: 'รวมการแก้ไขเข้าไปแล้ว · ยังไม่ยืนยันว่าอยู่ในแอป',
+    fixed_version: 'มีการแก้ไขใน v{version}',
+    fixed: 'การแก้ไขอยู่ในแอปแล้ว',
     closed: 'ปิดแล้ว',
     waiting: 'รอคำตอบจากคุณ',
   },
@@ -503,7 +515,7 @@ const TH: ReporterCopy = {
     fixed_merged: 'เราจะแจ้งเมื่อการแก้ไขอยู่ในแอปแล้ว',
     fixed_unconfirmed: 'ใช้งานได้แล้วหรือยัง? บอกเราได้ทั้งสองกรณี',
     fixed_version: 'อัปเดตเป็น v{version} ตอนนี้ใช้ได้หรือยัง?',
-    fixed: 'ตอนนี้ใช้ได้หรือยัง?',
+    fixed: 'การแก้ไขอยู่ในแอปแล้ว ตอนนี้ใช้ได้หรือยัง?',
     closed: 'ปิดแล้ว',
     waiting: 'นักพัฒนามีคำถาม — ตอบด้านล่าง',
   },
@@ -519,6 +531,7 @@ const TH: ReporterCopy = {
     not_reproducible: 'เราทำให้เกิดซ้ำไม่ได้ ตอบกลับหากเกิดขึ้นอีก',
     wont_fix: 'เราตัดสินใจไม่เปลี่ยนส่วนนี้',
     working_as_intended: 'นี่เป็นการทำงานตามที่ตั้งใจไว้',
+    expired_no_progress: 'ตอนนี้เรายังดูเรื่องนี้ไม่ทัน จึงปิดไว้ก่อน ตอบกลับได้ถ้ายังเกิดอยู่',
     none: 'ปิดแล้ว',
   },
   others: {
@@ -533,7 +546,7 @@ const TH: ReporterCopy = {
     reporter_comment: 'คุณ',
     fix_started: 'กำลังแก้ไข',
     merged: 'รวมการแก้ไขแล้ว — เราจะแจ้งเมื่ออยู่ในแอปแล้ว',
-    fixed: 'แก้แล้ว — ตอนนี้ใช้ได้หรือยัง?',
+    fixed: 'การแก้ไขพร้อมแล้ว — ตอนนี้ใช้ได้หรือยัง?',
     released: 'เปิดใช้ใน v{version} — อัปเดตเพื่อรับการแก้ไข',
     verified: 'คุณยืนยันว่าแก้แล้ว',
     reopened: 'เปิดอีกครั้ง',
@@ -570,7 +583,7 @@ const TH: ReporterCopy = {
     emailInvalid: 'ดูเหมือนจะไม่ใช่อีเมลที่ถูกต้อง',
     emailFailed: 'ตั้งค่าการแจ้งทางอีเมลไม่สำเร็จ ลองใหม่ภายหลัง',
     toastReplied: 'นักพัฒนาตอบกลับรายงานของคุณแล้ว',
-    toastFixed: 'บั๊กที่คุณรายงานได้รับการแก้ไขแล้ว',
+    toastFixed: 'มีการแก้ไขบั๊กที่คุณรายงานมาให้แล้ว',
     view: 'ดู',
     seeFix: 'ดูการแก้ไข',
   },
@@ -583,11 +596,11 @@ const ZH: ReporterCopy = {
     reviewing_again: '重新查看中',
     fixing: '修复中',
     verified: '已确认修复',
-    fixed_next: '已修复 — 下次更新上线',
+    fixed_next: '修复将在下次更新上线',
     fixed_merged: '修复已合并 · 正在确认上线',
     fixed_unconfirmed: '修复已合并 · 尚未确认上线',
-    fixed_version: '已在 v{version} 修复',
-    fixed: '已修复',
+    fixed_version: 'v{version} 包含修复',
+    fixed: '修复已进入应用',
     closed: '已关闭',
     waiting: '等待你的回复',
   },
@@ -601,7 +614,7 @@ const ZH: ReporterCopy = {
     fixed_merged: '上线到应用后我们会通知你。',
     fixed_unconfirmed: '现在可以正常使用了吗？无论结果如何都请告诉我们。',
     fixed_version: '请更新到 v{version}。问题解决了吗？',
-    fixed: '问题解决了吗？',
+    fixed: '修复已进入应用，现在正常了吗？',
     closed: '已关闭。',
     waiting: '开发者有问题想问你，请在下方回复。',
   },
@@ -617,6 +630,7 @@ const ZH: ReporterCopy = {
     not_reproducible: '我们没能复现。如果再次发生，请回复。',
     wont_fix: '我们决定不修改这一点。',
     working_as_intended: '这是预期的行为。',
+    expired_no_progress: '我们暂时没能处理，先关闭了。如果问题仍然出现，请回复。',
     none: '已关闭。',
   },
   others: {
@@ -631,7 +645,7 @@ const ZH: ReporterCopy = {
     reporter_comment: '你',
     fix_started: '正在修复',
     merged: '修复已合并 — 上线到应用后会通知你',
-    fixed: '已修复 — 问题解决了吗？',
+    fixed: '修复已就绪——现在正常了吗？',
     released: '已在 v{version} 发布 — 请更新',
     verified: '已确认修复',
     reopened: '已重新打开',
@@ -668,7 +682,7 @@ const ZH: ReporterCopy = {
     emailInvalid: '邮箱地址格式不正确。',
     emailFailed: '无法设置邮件通知，请稍后再试。',
     toastReplied: '开发者回复了你的反馈',
-    toastFixed: '你反馈的问题已修复',
+    toastFixed: '你反馈的问题有修复了',
     view: '查看',
     seeFix: '查看修复',
   },
@@ -918,7 +932,7 @@ export function reporterShouldShowToast(input: {
   return input.lastShownAt === null || input.now - input.lastShownAt >= REPORTER_TOAST_INTERVAL_MS;
 }
 
-/** "The developer replied…", "Your bug is fixed", or "3 updates on your reports". */
+/** "The developer replied…", "A fix for your bug is ready", or "3 updates on your reports". */
 export function reporterToastMessage(
   updates: { unread_total: number; latest: Array<{ kind: string | null }> },
   locale: string = 'en',

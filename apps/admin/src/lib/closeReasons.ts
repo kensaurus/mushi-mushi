@@ -101,6 +101,62 @@ export function closeReasonSentryNotice(reason: string): string {
     : 'Sentry: the linked issue stays open. Pick "Works as intended" or "Won\'t fix" to archive it there too.'
 }
 
+/**
+ * Reasons whose close tells nobody (server `silentClosedReason`) and "Same as another report",
+ * whose notice is fixed ("we'll update you there"): no line to write for these.
+ */
+const NO_LINE_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'sample_data', 'accepted_risk', 'duplicate'])
+
+/** Whether the close dialog asks what the reporter reads (close-notice.ts on the server). */
+export function closeTakesReporterLine(reason: string): boolean {
+  return !NO_LINE_REASONS.has(reason)
+}
+
+/**
+ * The line the reporter reads by default for a reason, word for word what the widget shows in
+ * English. A line left as it is goes out in the reporter's own language; an edited one, as written.
+ */
+export function defaultReporterLine(reason: string): string {
+  return REPORTER_SEES[reason] ?? 'Closed.'
+}
+
+/** The longest reporter line (server CLOSE_LINE_MAX) and "Don't tell them, because …" (CLOSE_SILENT_WHY_MAX). */
+export const REPORTER_LINE_MAX = 280
+export const REPORTER_SILENT_WHY_MAX = 500
+
+/**
+ * What a person decided the reporter hears when closing without a fix (owner's review 2026-12-09,
+ * P1-E: no end user's report closes in silence). Tell them one line, or say why not.
+ */
+export interface ReporterNoticeChoice {
+  tell: boolean
+  /** The line, prefilled with `defaultReporterLine` and editable. */
+  line: string
+  /** "Don't tell them, because …": required when `tell` is false. */
+  why: string
+}
+
+export function reporterNoticeChoice(reason: string): ReporterNoticeChoice {
+  return { tell: true, line: defaultReporterLine(reason), why: '' }
+}
+
+/** Ready to close: a line to send, or a reason not to. */
+export function reporterNoticeReady(choice: ReporterNoticeChoice, reason: string): boolean {
+  if (!closeTakesReporterLine(reason)) return true
+  return choice.tell ? choice.line.trim().length > 0 : choice.why.trim().length > 0
+}
+
+/**
+ * The PATCH / bulk fields: `reporter_line` only when the person changed the default (the default
+ * goes out translated), `reporter_silent_why` when they chose not to tell.
+ */
+export function reporterNoticeFields(choice: ReporterNoticeChoice, reason: string): Record<string, string> {
+  if (!closeTakesReporterLine(reason)) return {}
+  if (!choice.tell) return { reporter_silent_why: choice.why.trim() }
+  const line = choice.line.replace(/\s+/g, ' ').trim()
+  return line && line !== defaultReporterLine(reason) ? { reporter_line: line } : {}
+}
+
 /** What closing tells the reporter(s), for the confirm dialog. */
 export function closeReasonNotice(reason: string, count = 1): string {
   if (reason === 'spam') return count === 1 ? 'Closed as spam: the reporter is not told.' : 'Closed as spam: reporters are not told.'

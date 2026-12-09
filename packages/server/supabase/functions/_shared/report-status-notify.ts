@@ -25,7 +25,9 @@ import {
 } from './notifications.ts';
 import { isReporterFixedStatus, toStoredStatus } from './report-status.ts';
 import { silentClosedReason } from './report-close-reasons.ts';
-import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, type FixNotice } from './reporter-fix-notice.ts';
+import { closeNoticeLine, closeNoticeTells, type CloseNoticeRecord } from './close-notice.ts';
+import { closedReasonText } from './reporter-copy.ts';
+import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, fixRollout, type FixNotice, type FixRollout } from './reporter-fix-notice.ts';
 import { log } from './logger.ts';
 
 const notifyLog = log.child('report-status-notify');
@@ -53,12 +55,49 @@ export interface ReportStatusTransitionNotifyInput {
   /** For `dismissed`: why it was closed. 'spam' and 'false_alarm' send nothing. */
   closedReason?: string | null;
   /**
+   * For `dismissed`: what the close decided (close-notice.ts, stored as
+   * custom_metadata.close_notice). Not told → nothing is sent; a person's line
+   * → sent word for word. Absent: the default line for the reason.
+   */
+  closeNotice?: CloseNoticeRecord | null;
+  /**
    * 'fix_merge': a fix PR merged or shipped (fix-merge.ts). The reporter hears
    * `merged`, not `fixed`: the fix is not in the app yet. `fixed` follows from
    * fix-verifier once it is live, or 7 days after ship (reporter-fix-notice.ts,
-   * ADR 0131 N4). A person marking a report fixed by hand still sends `fixed`.
+   * ADR 0131 N4). A person marking a report fixed by hand sends `fixed`, worded
+   * as a fix to try, not as fixed (ADR 0139, D14) — or `merged`, when a fix of
+   * Mushi Mushi's shipped and is not in the app yet (`fixedNoticeType`).
    */
   via?: 'fix_merge';
+}
+
+/**
+ * Which notice a move to fixed sends. A fix merge says `merged`. So does a
+ * person closing it as fixed while the report's newest shipped fix is not
+ * seen in the app yet (`checking`): "fixed" then would be told before the fix
+ * is live (promise health N4), and the live notice follows from fix-verifier
+ * as for any merge. Otherwise `fixed`.
+ * @internal Exported for unit tests.
+ */
+export function fixedNoticeType(via: 'fix_merge' | undefined, rollout: FixRollout | null): 'merged' | 'fixed' {
+  return via === 'fix_merge' || rollout === 'checking' ? 'merged' : 'fixed';
+}
+
+/** Where the report's newest shipped fix is (null: none shipped, or the read failed). */
+async function reportFixRollout(db: SupabaseClient, reportId: string): Promise<FixRollout | null> {
+  try {
+    const { data, error } = await db
+      .from('fix_attempts')
+      .select('shipped_at, live_at')
+      .eq('report_id', reportId)
+      .not('shipped_at', 'is', null);
+    if (error) throw new Error(error.message);
+    return fixRollout((data ?? []) as Array<{ shipped_at: string | null; live_at: string | null }>, new Date());
+  } catch (e) {
+    // The notice still goes, worded for a fix to try (`fixed`), never "fixed".
+    notifyLog.warn('fix_rollout_read_failed', { reportId, err: String(e) });
+    return null;
+  }
 }
 
 /**
@@ -72,8 +111,10 @@ async function notifyOwnerAndFollowers(
   type: NotificationType,
   payload: NotificationPayload,
   reviewable: boolean,
+  /** `payload.message` is a person's own words: every copy keeps them (close-notice.ts). */
+  verbatim = false,
 ): Promise<void> {
-  await createNotification(db, input.projectId, input.reportId, input.reporterTokenHash, type, payload, { reviewable });
+  await createNotification(db, input.projectId, input.reportId, input.reporterTokenHash, type, payload, { reviewable, verbatim });
   const followerType: NotificationType = type === 'confirmed' ? 'fix_started' : type;
   const { points: _points, ...followerPayload } = payload;
   await notifyFollowers(
@@ -81,9 +122,20 @@ async function notifyOwnerAndFollowers(
     input.projectId,
     input.reportId,
     followerType,
-    { ...followerPayload, message: buildNotificationMessage(followerType, {}) },
-    { reviewable },
+    { ...followerPayload, message: verbatim ? payload.message : buildNotificationMessage(followerType, {}) },
+    { reviewable, verbatim },
   );
+}
+
+/**
+ * The words a close sends: the person's line, else the line for the reason
+ * (the one the widget shows), else the plain "reviewed and closed".
+ * @internal Exported for unit tests.
+ */
+export function dismissedMessage(closedReason: string | null | undefined, line: string | null): string {
+  if (line) return line;
+  const text = closedReasonText(closedReason);
+  return closedReason && text !== closedReasonText(null) ? text : buildNotificationMessage('dismissed', {});
 }
 
 /** The canonical report a duplicate was grouped under, or null. */
@@ -163,7 +215,10 @@ export async function notifyReportStatusTransition(
       await awardPoints(db, projectId, reporterTokenHash, { action: 'fixed' }).catch((e) =>
         notifyLog.warn('Reputation award failed', { action: 'fixed', err: String(e) }),
       );
-      const type: NotificationType = input.via === 'fix_merge' ? 'merged' : 'fixed';
+      const type: NotificationType = fixedNoticeType(
+        input.via,
+        input.via === 'fix_merge' ? null : await reportFixRollout(db, reportId),
+      );
       await notifyOwnerAndFollowers(db, owner, type, {
         message: buildNotificationMessage(type, { points: 25 }),
         points: 25,
@@ -190,6 +245,8 @@ export async function notifyReportStatusTransition(
 
     if (newStatus === 'dismissed' && previousStatus !== 'dismissed') {
       if (silentClosedReason(input.closedReason)) return;
+      // A person chose not to tell them, with a reason kept on the report (close-notice.ts).
+      if (!closeNoticeTells(input.closeNotice)) return;
       await awardPoints(db, projectId, reporterTokenHash, { action: 'dismissed' }).catch((e) =>
         notifyLog.warn('Reputation award failed', { action: 'dismissed', err: String(e) }),
       );
@@ -203,11 +260,12 @@ export async function notifyReportStatusTransition(
         await notifyDuplicateClose(db, projectId, reportId, reporterTokenHash);
         return;
       }
+      const line = closeNoticeLine(input.closeNotice);
       await notifyOwnerAndFollowers(db, owner, 'dismissed', {
-        message: buildNotificationMessage('dismissed', {}),
+        message: dismissedMessage(input.closedReason, line),
         reportId,
         closedReason: input.closedReason ?? null,
-      }, true);
+      }, true, Boolean(line));
     }
   } catch (e) {
     notifyLog.warn('notifyReportStatusTransition failed', {

@@ -78,7 +78,7 @@ describe('next-visit toast', () => {
   it('says what happened, or collapses several updates', () => {
     const one = (kind: string) => ({ unread_total: 1, latest: [{ kind }] });
     expect(reporterToastMessage(one('comment'))).toBe('The developer replied to your report');
-    expect(reporterToastMessage(one('released'))).toBe('Your bug is fixed');
+    expect(reporterToastMessage(one('released'))).toBe('A fix for your bug is ready');
     expect(reporterToastMessage({ unread_total: 3, latest: [{ kind: 'comment' }] })).toBe('3 updates on your reports');
     expect(reporterToastMessage(one('comment'), 'ja')).toBe('開発者があなたの報告に返信しました');
   });

@@ -38,9 +38,10 @@ export const REPORTER_COPY_EN = {
     info_requested: 'The developer asked: {text}',
     reporter_comment: 'You',
     fix_started: 'A fix is in progress',
-    // ADR 0131 N4: `merged` is the merge; `fixed` comes once it is in the app (or 7 days on).
+    // ADR 0131 N4: `merged` is the merge; `fixed` comes once it is in the app (or 7 days on, or a
+    // person marked it done). Not "Fixed": only the reporter's "it works" confirms it (ADR 0139, D14).
     merged: "Fix merged — we'll tell you once it's in the app",
-    fixed: 'Fixed — does it work for you now?',
+    fixed: 'A fix is ready — does it work for you now?',
     released: 'Shipped in v{version} — update to get it',
     verified: "You confirmed it's fixed",
     reopened: 'Reopened',
@@ -50,6 +51,8 @@ export const REPORTER_COPY_EN = {
     not_reproducible: "We couldn't reproduce it. Reply if it happens again.",
     wont_fix: 'We decided not to change this.',
     working_as_intended: 'This is expected behaviour.',
+    // The 30-day expiry (stuck-causes.ts); told since 2026-12-09 (close-notice.ts).
+    expired_no_progress: "We couldn't get to it for now and closed it. Reply if it still happens.",
     none: 'Closed.',
   },
   ui: {

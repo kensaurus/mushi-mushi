@@ -1,7 +1,7 @@
 /**
  * FILE: MushiUpdateToast.tsx
  * PURPOSE: The next-visit toast (Plan 018 §4.2): "The developer replied to
- *          your report" / "Your bug is fixed" with View, shown by
+ *          your report" / "A fix for your bug is ready" with View, shown by
  *          MushiProvider when the app returns to the foreground. Rules for
  *          when it shows live in core's reporter-ui (reporterShouldShowToast).
  *

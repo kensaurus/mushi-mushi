@@ -1,7 +1,9 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/reporter-fix-notice.ts
- * PURPOSE: A reporter is told "fixed" when the fix is in the app, not when its
- *          PR merged (ADR 0131 N4: displays agree with reality).
+ * PURPOSE: A reporter hears about a fix when it is in the app, not when its
+ *          PR merged (ADR 0131 N4: displays agree with reality). Neither
+ *          notice says "fixed": only the reporter's "it works" (or another
+ *          E4 route) confirms that (ADR 0139, D14). The type stays `fixed`.
  *
  * REGRESSION: until 8 Dec 2026 a merged fix told its reporter "The bug you
  * reported has been fixed! Tap to confirm it works for you." the moment the PR
@@ -15,7 +17,7 @@
  *      `fixed_at`, the fixes_succeeded meter (`shipped_at`, ADR 0119), the
  *      24 h late-ship silence and the plugin events are unchanged.
  *   2. When fix-live records the fix live, fix-verifier's next tick sends
- *      `fixed` ("... is fixed in the app ...").
+ *      `fixed` ("A fix is now in the app — does it work for you?").
  *   3. An app that never reports a deploy never proves Live. A fix shipped
  *      7 days ago and still not seen live sends `fixed` worded for that
  *      ("A fix for your report was merged 7 days ago ...").
@@ -71,7 +73,7 @@ type FixNoticeReason = 'live' | 'unproven'
 /** The reporter-facing words of the `fixed` notice, per reason. */
 export function fixNoticeMessage(reason: FixNoticeReason): string {
   return reason === 'live'
-    ? 'The bug you reported is fixed in the app. Tap to confirm it works for you.'
+    ? 'A fix is now in the app — does it work for you?'
     : 'A fix for your report was merged 7 days ago. Tap to tell us if it works for you.'
 }
 

@@ -27,6 +27,8 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
 import { callerCanAccessProject } from '../shared.ts'
 import { notifyReportStatusTransition } from '../../_shared/report-status-notify.ts'
+import { withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts'
+import { CLOSE_NOTICE_COLUMNS, closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
 import {
   CANONICAL_REPORT_STATUSES,
   normalizeSyncStatus,
@@ -360,7 +362,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     // Verify the report belongs to this project before mutating.
     const { data: existing, error: fetchErr } = await db
       .from('reports')
-      .select('id, status, severity')
+      .select(`id, status, severity, closed_reason, ${CLOSE_NOTICE_COLUMNS}`)
       .eq('id', id)
       .eq('project_id', projectId)
       .maybeSingle()
@@ -379,6 +381,21 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       updates['status'] = canonical === 'resolved' ? 'fixed' : canonical
     }
     if (severity !== undefined) updates['severity'] = severity
+    // A dismiss from the CLI or MCP tells an end user's reporter the default line for the reason,
+    // and records it with the close (close-notice.ts): no end user's report closes in silence.
+    let closeNotice: CloseNoticeRecord | null = null
+    if (updates['status'] === 'dismissed' && toStoredStatus(existing.status) !== 'dismissed') {
+      const row = existing as unknown as { closed_reason?: string | null; custom_metadata?: unknown }
+      closeNotice = closeNoticeFor({
+        row: existing as never,
+        closedReason: row.closed_reason ?? null,
+        settings: await readReporterUpdateSettings(db, projectId),
+        by: 'agent',
+        now: new Date(),
+      })
+      const meta = withCloseNotice(row.custom_metadata, closeNotice)
+      if (meta) updates['custom_metadata'] = meta
+    }
 
     const { data: updated, error: updateErr } = await db
       .from('reports')
@@ -437,6 +454,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
             previousStatus: existing.status,
             newStatus: updates['status'] as string,
             closedReason: (r as { closed_reason?: string | null }).closed_reason ?? null,
+            closeNotice,
           })
         })
         .then(() => null, () => null)

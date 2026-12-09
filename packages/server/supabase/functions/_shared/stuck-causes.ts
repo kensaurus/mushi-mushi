@@ -93,7 +93,7 @@ function lastProgressAt(h: ReportHistory): string {
 
 /** Days with no fix activity after which waiting work may be set aside. */
 export const STALE_EXPIRE_DAYS = 30
-/** The close reason an expiry stores (reports_closed_reason_check); silent, and undone by "Undo". */
+/** The close reason an expiry stores (reports_closed_reason_check); an end user's reporter is told (close-notice.ts), and "Undo" puts it back. */
 export const EXPIRED_CLOSED_REASON = 'expired_no_progress'
 /** Causes Mushi itself gave up on: these expire on their own after STALE_EXPIRE_DAYS (merge-queue tick). */
 const AUTO_EXPIRE_CAUSES: ReadonlySet<WaitingCause> = new Set(['parked', 'pr_closed'])
