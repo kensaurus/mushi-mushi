@@ -8,8 +8,8 @@
  *   PUT  /v1/admin/projects/:id/acceptance-checks/settings           { mode: off | review | auto }:
  *        whether triage makes one for reports with criteria (default off)
  *
- *   Console session of a project member; viewers read only. Served by api-loop (api's upload
- *   budget); `api` forwards the paths.
+ *   Console session of a project member; viewers read only. Served by api-more (api's and
+ *   api-loop's upload budgets); `api` forwards the paths.
  */
 
 import type { Context, Hono } from 'npm:hono@4'

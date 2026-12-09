@@ -8,7 +8,7 @@
  *
  *   Never returns a code, a summary, a title, or anyone else's label. The labeller is the session
  *   user, never a body field; one label per person per report (a unique constraint).
- *   Served by api-loop (api's upload budget); `api` forwards the paths.
+ *   Served by api-more (api's and api-loop's upload budgets); `api` forwards the paths.
  */
 
 import type { Context, Hono } from 'npm:hono@4'
