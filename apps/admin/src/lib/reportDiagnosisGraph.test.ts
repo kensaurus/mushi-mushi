@@ -157,6 +157,7 @@ describe('buildDiagnosisGraph evidence', () => {
   it('counts console errors and failed requests instead of "no browser evidence"', () => {
     const g = buildDiagnosisGraph(
       report({
+        source: null,
         environment: { url: 'https://app.test/checkout', userAgent: 'Mozilla/5.0' } as ReportDetail['environment'],
         console_logs: [
           { level: 'error', message: 'TypeError: cannot read total of undefined', timestamp: 1 },
