@@ -263,6 +263,7 @@ interface ExploredState {
   depth: number
 }
 
+/** @internal What walkStates returns; exported with its signature. */
 export interface WalkResult {
   states: ExploredState[]
   /** Paths a "tab" or button navigated to instead of opening a state: crawl them as pages. */
@@ -273,6 +274,7 @@ export interface WalkResult {
   stoppedBy: 'states' | 'time' | null
 }
 
+/** @internal What walkStates takes; exported with its signature. */
 export interface WalkOptions {
   maxDepth: number
   /** States this walk may still add (the run's budget minus what it holds). */
@@ -503,6 +505,8 @@ const TIER_RANK: Record<RouteTier, number> = { next: 0, seed: 1, example: 2, lin
  * Phase 1's queue. Seeds keep their order; a link joins only when no path of
  * its route (ids collapsed: `/reports/<uuid>` is `/reports/:id`) is queued or
  * loaded, so a list of 50 reports costs one load, not 50.
+ *
+ * @internal Exported for tests.
  */
 export class RouteQueue {
   private items: Array<{ path: string; rank: number }> = []
