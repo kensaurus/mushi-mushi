@@ -50,10 +50,22 @@ const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOStri
 let n = 0
 const grade = (agreed: boolean | null, extra: Row = {}): Row => ({ id: `e${++n}`, project_id: P, report_id: `r${n}`, judge_score: 0.4, classification_agreed: agreed, created_at: ago(2), ...extra })
 
-async function judgeHeader(): Promise<{ graded: number; agreed: number }> {
+type JudgeStats = { recentEvaluations: number; recentDisagreements: number; disagreementCount: number; recentToReview: number | null; agreementWeeks: Array<{ weekStart: string; graded: number; agreed: number }> }
+
+async function judgeStats(): Promise<JudgeStats> {
   const res = await judge.request('/v1/admin/judge/stats')
-  const d = ((await res.json()) as { data: { recentEvaluations: number; recentDisagreements: number } }).data
+  return ((await res.json()) as { data: JudgeStats }).data
+}
+
+async function judgeHeader(): Promise<{ graded: number; agreed: number }> {
+  const d = await judgeStats()
   return { graded: d.recentEvaluations, agreed: d.recentEvaluations - d.recentDisagreements }
+}
+
+/** The sidebar's badge (nav-meta asks /judge/stats?counts=1). */
+async function judgeBadge(): Promise<number> {
+  const res = await judge.request('/v1/admin/judge/stats?counts=1')
+  return ((await res.json()) as { data: { disagreementCount: number } }).data.disagreementCount
 }
 
 async function n7(): Promise<{ value: number | null; of: number | null; state: string }> {
@@ -96,33 +108,62 @@ describe("the grader's agreement: one number on the Judge page, in promise healt
     expect(buildNeedsYou({ projectId: P, health: [], criticalWaiting: 0, pipeline: [], sdk: null, judgeAgreement: header }).some((i) => i.id === 'judge_agreement')).toBe(false)
   })
 
-  it('a re-graded report counts once, by its latest grade, on the Judge page, in N7 and on Home', async () => {
+  it('a re-graded report counts once, by its latest grade: badge, header, N7 and Home agree', async () => {
+    const wrong = { disagreement_reason: 'wrong_category' }
     const grades = [
-      // r-a: disagreed, then agreed on a re-grade. Counts once, as agreed.
-      grade(false, { report_id: 'r-a', created_at: ago(6) }),
+      // r-a: disagreed, then agreed on a re-grade. Counts once, as agreed, and leaves the badge.
+      grade(false, { report_id: 'r-a', created_at: ago(6), ...wrong }),
       grade(true, { report_id: 'r-a', created_at: ago(1) }),
       // r-b: agreed, then disagreed. Counts once, as disagreed.
       grade(true, { report_id: 'r-b', created_at: ago(5) }),
-      grade(false, { report_id: 'r-b', created_at: ago(2) }),
+      grade(false, { report_id: 'r-b', created_at: ago(2), ...wrong }),
       // r-c: graded three times, all disagreeing. Counts once.
-      grade(false, { report_id: 'r-c', created_at: ago(9) }),
-      grade(false, { report_id: 'r-c', created_at: ago(4) }),
-      grade(false, { report_id: 'r-c', created_at: ago(3) }),
+      grade(false, { report_id: 'r-c', created_at: ago(9), ...wrong }),
+      grade(false, { report_id: 'r-c', created_at: ago(4), ...wrong }),
+      grade(false, { report_id: 'r-c', created_at: ago(3), ...wrong }),
+      // r-e: a wrong category, then a nit on the re-grade: its latest grade is no longer one for the badge.
+      grade(false, { report_id: 'r-e', created_at: ago(7), ...wrong }),
+      grade(false, { report_id: 'r-e', created_at: ago(2), disagreement_reason: 'vague_repro' }),
       // r-d: a grade older than the 14 days neither replaces nor adds to the recent one.
-      grade(false, { report_id: 'r-d', created_at: ago(30) }),
+      grade(false, { report_id: 'r-d', created_at: ago(30), ...wrong }),
       grade(true, { report_id: 'r-d', created_at: ago(2) }),
       ...Array.from({ length: 8 }, (_, i) => grade(true, { report_id: `r-x${i}` })),
     ]
-    db = makeFakeDb({ classification_evaluations: grades, reports: [], prompt_versions: [] }, { rpc: () => [] })
+    db = makeFakeDb({ classification_evaluations: grades, reports: [{ id: 'r-b', category_confirmed_at: null }, { id: 'r-c', category_confirmed_at: null }], prompt_versions: [] }, { rpc: () => [] })
+    const stats = await judgeStats()
     const header = await judgeHeader()
-    // 12 reports: r-a, r-b, r-c, r-d and 8 more; r-b and r-c disagree.
-    expect(header).toEqual({ graded: 12, agreed: 10 })
-    expect(await n7()).toEqual({ value: 0.833, of: 12, state: 'ok' })
+    // 13 reports: r-a, r-b, r-c, r-d, r-e and 8 more; r-b, r-c and r-e disagree.
+    expect(header).toEqual({ graded: 13, agreed: 10 })
+    // The badge, the page's disagreement count and "Review N": r-b and r-c only (r-e's latest is a nit).
+    expect(await judgeBadge()).toBe(2)
+    expect(stats.disagreementCount).toBe(2)
+    expect(stats.recentToReview).toBe(2)
+    expect(await n7()).toEqual({ value: 0.769, of: 13, state: 'needs_you' })
     // Home reads the 14 days' rows (project-home.ts) and counts them with the same rule.
     const homeRead = grades
       .filter((g) => Date.parse(String(g.created_at)) >= Date.now() - 14 * 86_400_000)
       .map((g) => ({ created_at: String(g.created_at), classification_agreed: g.classification_agreed as boolean | null, report_id: String(g.report_id) }))
     expect(diagnosisAgreement(homeRead)).toMatchObject(header)
+  })
+
+  it("the 12-week trend counts each report once a week, by that week's latest grade", async () => {
+    // Two weeks ago, Monday 00:00 UTC: both re-grades fall inside one past week.
+    const now = new Date()
+    const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7) - 14)
+    const at = (h: number) => new Date(monday + h * 3_600_000).toISOString()
+    db = makeFakeDb({
+      classification_evaluations: [
+        grade(false, { report_id: 'w-a', created_at: at(1) }),
+        grade(true, { report_id: 'w-a', created_at: at(5) }),
+        grade(true, { report_id: 'w-b', created_at: at(2) }),
+        grade(false, { report_id: 'w-b', created_at: at(30) }),
+        grade(true, { report_id: 'w-c', created_at: at(3) }),
+      ],
+      reports: [],
+      prompt_versions: [],
+    }, { rpc: () => [] })
+    const week = (await judgeStats()).agreementWeeks.find((w) => w.weekStart === new Date(monday).toISOString().slice(0, 10))
+    expect(week).toEqual({ weekStart: new Date(monday).toISOString().slice(0, 10), graded: 3, agreed: 2 })
   })
 
   it("latestGradePerReport keeps each report's newest row, in order, and every row with no report", () => {

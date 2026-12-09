@@ -88,9 +88,9 @@ function weekStartUtc(ms: number): string {
 
 /**
  * Agreement per week (oldest first) and over the last RECENT_DAYS, from
- * (created_at, classification_agreed) rows. The recent window counts each
- * report by its latest grade; the weekly trend counts every grade in its week.
- * `capped` is true when the read hit AGREEMENT_ROW_CAP, so the oldest weeks
+ * (created_at, classification_agreed) rows. Every number counts reports, not
+ * grade rows: the recent window counts each report by its latest grade, and
+ * each week by its latest grade that week. `capped` is true when the read hit AGREEMENT_ROW_CAP, so the oldest weeks
  * may be partial.
  */
 function agreementSummary(rows: AgreementRow[], now: number) {
@@ -102,14 +102,19 @@ function agreementSummary(rows: AgreementRow[], now: number) {
   let recentBreakdownGraded = 0;
   let recentBreakdownAgreed = 0;
   const recentDisagreementRows: Array<{ reportId: string; gradedAt: string }> = [];
+  // Each week counts each report once, by its latest grade that week (the same rule as below).
+  const byWeek = new Map<string, AgreementRow[]>();
   for (const r of rows) {
     const t = Date.parse(r.created_at);
     if (!Number.isFinite(t)) continue;
     const key = weekStartUtc(t);
-    const w = weeks.get(key) ?? { weekStart: key, graded: 0, agreed: 0 };
-    w.graded += 1;
-    if (r.classification_agreed !== false) w.agreed += 1;
-    weeks.set(key, w);
+    const list = byWeek.get(key) ?? [];
+    list.push(r);
+    byWeek.set(key, list);
+  }
+  for (const [key, list] of byWeek) {
+    const counted = latestGradePerReport(list);
+    weeks.set(key, { weekStart: key, graded: counted.length, agreed: counted.filter((r) => r.classification_agreed !== false).length });
   }
   // The recent window counts each report once, by its latest grade (judge-agreement.ts): a
   // re-grade adds a row, and counting both said one report twice. Promise health's N7 and Home's
