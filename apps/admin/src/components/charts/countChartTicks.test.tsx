@@ -19,9 +19,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { LineSparkline } from '../charts'
 
-/** The y tick labels: whole-number text in the axis' `leading-none` spans. */
+/** Visible y tick labels. The axis also renders an invisible copy of the widest tick to size the column. */
 function yTickLabels(html: string): string[] {
-  return [...html.matchAll(/<span[^>]*class="[^"]*leading-none[^"]*"[^>]*>(-?[\d.]+)<\/span>/g)].map((m) => m[1]!)
+  return [...html.matchAll(/<span[^>]*class="[^"]*text-right[^"]*"[^>]*>(-?[\d.]+)<\/span>/g)].map((m) => m[1]!)
 }
 
 describe('count chart tick labels', () => {
