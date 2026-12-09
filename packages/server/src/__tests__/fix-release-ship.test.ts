@@ -687,7 +687,7 @@ describe('shipScanMergedPr', () => {
         created_at: stamp('2026-12-04T06:30:00Z', i),
         commit_sha: null,
       }))
-      const closed = Array.from({ length: 20 }, (_, i) => ({
+      const closed = Array.from({ length: 21 }, (_, i) => ({
         ...closedFix,
         id: `fa-closed-${i}`,
         pr_state: 'closed',

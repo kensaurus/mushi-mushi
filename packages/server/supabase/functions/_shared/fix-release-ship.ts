@@ -575,10 +575,14 @@ export async function shipScanMergedPr(
       const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
       const confirmed = named.has(a.report_id)
       if (!carried && ref !== 'listed' && ref !== 'closed' && !confirmed) continue
-      // Closed fixes share MAX_FIX_READS. Listed open fixes do not: they were
-      // ordered ahead of that cap and are read until GitHub has no calls left.
+      // Closed fixes share MAX_FIX_READS and are visited first. Spending that
+      // cap skips the rest of them. It does not end the scan: listed open
+      // fixes are still read while GitHub has calls left.
       if (gh.exhausted) break
-      if (!listedOpenIds.has(a.id) && reads++ >= MAX_FIX_READS) break
+      if (!listedOpenIds.has(a.id)) {
+        if (reads >= MAX_FIX_READS) continue
+        reads++
+      }
       const pull = await gh.pull(repo, n)
       // A listed open or draft attempt may still be open: the batch often merges first.
       // Every other attempt must be closed on GitHub, so a stale closed row whose pull request was reopened is not shipped.
