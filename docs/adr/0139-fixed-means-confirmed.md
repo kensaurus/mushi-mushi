@@ -108,8 +108,8 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
     and no points. Until the reporter confirms, their widget still reads it as fixed (Yes / Not yet),
     and their "it works" stamps `verified_at` and thanks them. The cross-app "My reports" RPC reads
     such a report as fixed too (migration `20261216110000_my_reports_auto_confirm_reads_fixed.sql`).
-    Owed: fixes that went live more than 30 days earlier need a one-off backfill, which changes
-    production rows and waits for the owner.
+    No backfill is needed: `live_at` was first written on 2026-11-11, so on 2026-12-09 every fix
+    that ever went live is inside the sweep's 30-day window.
   - Signals with a stop signal other than Sentry (CloudWatch alarms, rage clicks) have no signal
     route yet (delegated decision D20).
   - Nothing yet creates an acceptance check from a report's acceptance criteria when the fix

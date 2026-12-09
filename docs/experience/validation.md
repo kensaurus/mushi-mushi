@@ -162,6 +162,13 @@ stage 1 already chose, and these 6 items are where that framing decides the labe
 two is right needs a person's ruling, not more models. On raw text the family κ (0.68) is just
 under the 0.7 bar.
 
+**Ruling (2026-12-09, on the owner's delegation): `dead`.** All 6 are one shape: a page throws a
+ReferenceError while it loads, so the person never sees it. The decision order asks Q6 ("after a
+failure, was there no next step at all?") before Q12 (`exp`), and `exp` is the code for what no
+more specific one fits. Reaching that page's goal has no other way (R1), so it is `dead`, and the
+extract's reading stands. The raw text says "not what I expected" because a stack trace is all the
+person had to describe it with.
+
 ### The four kinds never measured (P2-10)
 
 20 synthetic items (5 each of `ack`, `con`, `dup`, `hab`), two runs per model, the second

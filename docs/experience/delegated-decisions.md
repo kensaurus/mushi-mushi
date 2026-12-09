@@ -215,7 +215,7 @@ or amended ADR.
   Home "Where flow breaks" grid and the one-source checks (ADR 0118) catch a display that
   disagrees. Build the reader when the first app commits a contract.
 - **Written in:** [experience-contract.md](experience-contract.md); review answer P2-15.
-- **Owner:** confirm / change
+- **Owner:** confirmed on delegation 2026-12-09 ("decide for me please")
 
 ### D20. E4 by a stop signal is Sentry-only, and acceptance checks are not generated (2026-12-09)
 
@@ -227,6 +227,18 @@ or amended ADR.
   never run once before the fix would prove nothing. Both fall back to Live, which says less, never
   more.
 - **Written in:** ADR 0139 (owed list); `packages/server/supabase/functions/_shared/live-proof.ts`.
+- **Owner:** confirmed on delegation 2026-12-09 ("decide for me please")
+
+### D21. The Stage 2 EBT prompt of #1435 is approved under ADR 0089 (2026-12-09)
+
+- **Decision:** The lead signs as the approver ADR 0089 names, on the owner's delegation ("decide
+  for me please", 2026-12-09), for the Stage 2 prompt and schema, golden set rev 2 and the judge
+  prompt as shipped in #1435.
+- **Why:** The evidence ADR 0089 asks for is recorded: `_shared/prompt-golden/eval-record.json`
+  (2026-12-08, stage 2 score 1.0), the agreement test in [validation.md](validation.md) (κ above
+  every bar on the extract) and 4 weeks of show-only output before any verdict changes. No version
+  changes with this approval.
+- **Written in:** ADR 0089; `packages/server/supabase/functions/_shared/prompt-golden/eval-record.json`.
 - **Owner:** confirm / change
 
 ## Text and publishing

@@ -164,3 +164,9 @@ Code routes are page routes of the checked app only (`sourceRoutes` in `routes.t
 route folder only in a Next app, non-page literals (templates, `{param}`, API, `/repos/`, files,
 component names) are dropped, and a monorepo gives one app, picked by the known paths it matches; the
 same run counted 97 `/XPage` rows and 5 API or docs paths as missing routes.
+On Mushi Mushi's own sign-in (`mushi` test accounts) a persona that is not new to the app
+(`traitsFromPersona` → `returning`) signs in with a minted account that is a viewer of the app it
+tests: a new account with no app is sent to setup, so the Power user explore of 2026-12-09 met
+/onboarding on `/`, `/dashboard`, `/console` and `/reports`. The membership is read only and goes
+with the account in the daily sweep. Under a base path (`scopePath`), `discover` matches its hints
+to code routes without the base path and visits the code routes under it.
