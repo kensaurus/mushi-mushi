@@ -200,7 +200,9 @@ export async function runAutoExpire(db: SupabaseClient, opts: { now: Date; proje
   const cutoff = new Date(opts.now.getTime() - STALE_EXPIRE_DAYS * DAY).toISOString()
   const { data, error } = await db
     .from('reports')
-    .select('id, project_id, status, created_at, closed_reason, custom_metadata')
+    // The reporter columns decide who is told (close-notice.ts): without them an end user's report
+    // read as a machine's and the automatic expiry stayed silent.
+    .select('id, project_id, status, created_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
     .in('project_id', projectIds)
     .eq('lane', 'bug')
     .in('status', [...EXPIRABLE_STATUSES])
