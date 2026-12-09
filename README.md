@@ -73,7 +73,7 @@ Nothing gets ripped out: Sentry, Linear, Jira, GitHub Issues and Slack stay.
 
 ## Built on the experience promise
 
-*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So, as it rolls out, each bug says how your user's experience broke and how much evidence its diagnosis has, and "fixed" means live. [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme) · [How it broke](https://kensaur.us/mushi-mushi/docs/concepts/how-it-broke?src=github-readme) · [Evidence, not confidence](https://kensaur.us/mushi-mushi/docs/concepts/evidence-not-confidence?src=github-readme)
+*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So each bug says how much evidence its diagnosis has and, as it rolls out, how your user's experience broke. A fix reads **Live** once it is in production and **Confirmed** only once something proves it works: the reporter, a check that passes again, or a signal that stopped. [After the fix: Live, then Confirmed](https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed?src=github-readme) · [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme) · [How it broke](https://kensaur.us/mushi-mushi/docs/concepts/how-it-broke?src=github-readme) · [Evidence, not confidence](https://kensaur.us/mushi-mushi/docs/concepts/evidence-not-confidence?src=github-readme)
 
 ## How it compares
 
@@ -163,7 +163,7 @@ Questions: [Discussions](https://github.com/kensaurus/mushi-mushi/discussions). 
 
 SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md) · [Vision](./docs/VISION.md)
 
-<sub>Repo at a glance (run `pnpm docs-stats`): ~840K TS lines · ~3,600 source files · 45 workspace / 37 npm packages · 83 edge functions · 735 SQL migrations · 19 pipeline agents.</sub>
+<sub>Repo at a glance (run `pnpm docs-stats`): ~840K TS lines · ~3,600 source files · 45 workspace / 37 npm packages · 83 edge functions · 736 SQL migrations · 19 pipeline agents.</sub>
 
 ### More apps from the same maker
 

@@ -38,7 +38,7 @@ A pull request with no review merges as it always has. The dialog says
 **Not reviewed** so you know to read the diff yourself.
 
 When the agent pushes new commits, Mushi Mushi reviews the new version a few
-minutes later. Until that review finishes, the old verdict still applies: a
+minutes later (see [What a re-review reads](#what-a-re-review-reads)). Until that review finishes, the old verdict still applies: a
 hold keeps blocking, and a "merge" about an older commit reads **older
 commit** and counts as not reviewed. Mushi Mushi always merges exactly the commit it
 checked; if the pull request changes in between, nothing is merged.
@@ -70,7 +70,7 @@ After the agent (or you) pushes fixes, press **Re-run review** in the merge
 dialog, or run:
 
 ```bash
-mushi fixes review <fixId>          # start a new review
+mushi fixes review <fixId>          # review the newest commits, or show the kept review
 mushi fixes review <fixId> --show   # read the current one
 ```
 
@@ -78,6 +78,30 @@ The last verdict stays in force until the new review finishes, so re-running
 never unlocks a hold by itself. A fix can be re-reviewed at most three times
 an hour, and not while a review is already running. Asking again about a hold
 on the same commit needs a person in the console.
+
+### What a re-review reads
+
+The review runs on your own AI key, so Mushi Mushi reads only what it has to:
+
+- **A commit is never reviewed twice.** **Re-run review** on a commit that was already
+  reviewed, with the same CI result, shows that review again for free (the CLI says so
+  instead of "Review queued"). **Review it again anyway** pays for a fresh full review of
+  the same commit.
+- **New commits are read on their own.** A later commit is reviewed from the changes since the
+  reviewed one, with the pull request's file list, the report's summary and diagnosis, and
+  the earlier findings to check off. A serious earlier finding on a file the new commits did
+  not touch stays open. A new commit that only merges in the base branch keeps the verdict,
+  unless CI's result changed.
+- **Some changes get a full review again:** a fix of several reports, a force-push or rebase,
+  new commits that change more than half the pull request, an earlier review that was cut
+  short or said **hold**, or a person asking for one.
+- **At most 3 automatic reviews per pull request.** After that, Mushi Mushi waits: "Mushi
+  Mushi reviewed this pull request 3 times on its own, which is the limit. Press Re-run
+  review to have the newest commits reviewed." A person's **Re-run review** or **Ask for
+  changes** is never capped. Until then the last verdict stays: a hold still blocks, and a
+  merge verdict about an older commit does not merge the newer one.
+
+The verdicts mean what they meant before.
 
 ## When the review says "fix first"
 
