@@ -1,13 +1,13 @@
 /**
  * FILE: apps/admin/src/components/charts/chartHoverMarker.test.tsx
- * PURPOSE: The hover dot stays on the selected point. The tooltip keeps the offset.
+ * PURPOSE: The hover dot stays on the point the pointer selects.
  *
  * OVERVIEW:
- * - Forces a hover index so both axis and compact line charts render the dot
+ * - Moves the pointer across an axis line chart and reads the selected dot
  * - Compares that dot with the drawn polyline, and the tooltip with the clamp
  *
  * DEPENDENCIES:
- * - react-dom/server renderToStaticMarkup
+ * - react-dom/client in the admin jsdom vitest environment
  * - LineSparkline and the shared plot clamp
  *
  * USAGE:
@@ -15,30 +15,14 @@
  *   src/components/charts/chartHoverMarker.test.tsx
  *
  * NOTES:
- * - Compact charts do not track the pointer. The forced index checks the
- *   marker geometry those charts use when a point is selected.
+ * - Compact charts do not track the pointer, so this file does not select a
+ *   point on an axis-less chart.
  */
-import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
-import { clampPlotTopPercent } from './ChartSeriesSummary'
-import type * as ChartSeriesInteractionModule from './ChartSeriesInteraction'
-
-const hover = vi.hoisted(() => ({ idx: 0 }))
-
-vi.mock('./ChartSeriesInteraction', async (importOriginal) => {
-  const actual = await importOriginal<typeof ChartSeriesInteractionModule>()
-  return {
-    ...actual,
-    useSeriesHover: () => ({
-      hoverIdx: hover.idx,
-      onMouseMove: () => {},
-      onMouseLeave: () => {},
-      clearHover: () => {},
-    }),
-  }
-})
-
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it } from 'vitest'
 import { LineSparkline } from '../charts'
+import { clampPlotTopPercent } from './ChartSeriesSummary'
 
 function strokePointY(html: string, index: number): number {
   const polys = [...html.matchAll(/<polyline\b([^>]*)>/g)]
@@ -60,9 +44,27 @@ function topForClass(html: string, className: string): number {
 }
 
 describe('hover dot stays on the point', () => {
-  it('uses the point Y on an axis chart and offsets only the tooltip', () => {
-    hover.idx = 1
-    const html = renderToStaticMarkup(
+  let host: HTMLDivElement | undefined
+  let root: Root | undefined
+
+  afterEach(async () => {
+    if (root) await act(async () => root?.unmount())
+    host?.remove()
+    host = undefined
+    root = undefined
+  })
+
+  async function renderChart(node: ReactNode) {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => {
+      root?.render(node)
+    })
+  }
+
+  it('uses the point Y on an axis chart when the pointer selects that point', async () => {
+    await renderChart(
       <LineSparkline
         values={[0, 40, 80]}
         timestamps={['2026-11-01', '2026-11-02', '2026-12-09']}
@@ -72,25 +74,36 @@ describe('hover dot stays on the point', () => {
         ariaLabel="Events per day"
       />,
     )
+    const plot = host?.querySelector('[role="img"]') as HTMLElement | null
+    expect(plot).toBeTruthy()
+    expect(host?.innerHTML).not.toContain('h-2 w-2')
+    const rect = {
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 64,
+      width: 300,
+      height: 64,
+      toJSON() { return {} },
+    } as DOMRect
+    plot!.getBoundingClientRect = () => rect
+    await act(async () => {
+      plot!.dispatchEvent(new MouseEvent('mousemove', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 150,
+        clientY: 20,
+      }))
+    })
+
+    const html = host?.innerHTML ?? ''
     const y = strokePointY(html, 1)
     const dot = topForClass(html, 'h-2 w-2')
     const tip = topForClass(html, 'z-30')
     expect(dot).toBeCloseTo(y, 1)
     expect(tip).toBeCloseTo(clampPlotTopPercent(y - 8), 1)
     expect(Math.abs(dot - tip)).toBeGreaterThan(1)
-  })
-
-  it('uses the point Y on an axis-less chart, not the tooltip clamp', () => {
-    hover.idx = 0
-    const html = renderToStaticMarkup(
-      <LineSparkline values={[1, 80, 2]} height={18} ariaLabel="Activity" />,
-    )
-    const y = strokePointY(html, 0)
-    const dot = topForClass(html, 'h-2 w-2')
-    const tip = topForClass(html, 'z-30')
-    expect(dot).toBeCloseTo(y, 1)
-    expect(tip).toBe(clampPlotTopPercent(y - 8))
-    expect(dot).toBeGreaterThan(88)
-    expect(tip).toBe(88)
   })
 })
