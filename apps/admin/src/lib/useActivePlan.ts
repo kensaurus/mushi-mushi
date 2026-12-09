@@ -54,6 +54,8 @@ interface ActivePlanSummary {
   cancelAtPeriodEnd: boolean
   /** Quick flag consumers can pass to `PlanBadge` without parsing `planId`. */
   isPaid: boolean
+  /** Team that owns this app. The header chip uses it to stay on the same plan. */
+  organizationId: string | null
   /** `true` when the project is blocked from ingesting new reports. */
   overQuota: boolean
   /**
@@ -71,6 +73,7 @@ interface ActivePlanSummary {
 
 interface BillingProject {
   project_id: string
+  organization_id?: string | null
   project_name: string
   plan: string
   tier?: {
@@ -149,6 +152,7 @@ export function useActivePlan(): UseActivePlanResult {
       // stays gated on actual revenue so paywall/CTA logic doesn't accidentally
       // start prompting Mushi staff to "upgrade" their own comp account.
       isPaid: PAID_PLAN_IDS.has(tier.id) && billingMode !== 'complimentary',
+      organizationId: project.organization_id ?? null,
       overQuota: Boolean(project.over_quota),
       billingMode,
       isComplimentary: billingMode === 'complimentary',

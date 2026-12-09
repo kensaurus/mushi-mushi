@@ -16,6 +16,7 @@ import {
 } from '../components/ui';
 import { TableSkeleton } from '../components/skeletons/TableSkeleton';
 import { useToast } from '../lib/toast';
+import { useActivePlan } from '../lib/useActivePlan';
 import { useEntitlements } from '../lib/useEntitlements';
 import { UpgradePrompt } from '../components/billing/UpgradePrompt';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -85,7 +86,10 @@ export function SsoPage() {
   const [pendingDisconnect, setPendingDisconnect] = useState<SsoConfig | null>(null);
   const toast = useToast();
   const entitlements = useEntitlements();
+  const { plan: activePlan } = useActivePlan();
   const ssoUnlocked = entitlements.has('sso');
+  const currentPlan = activePlan?.displayName
+    ?? (stats.projectId ? stats.planDisplayName : entitlements.planName);
 
   const addProvider = async () => {
     if (!form.providerName.trim()) {
@@ -238,7 +242,7 @@ export function SsoPage() {
       />
 
       {!ssoUnlocked && !entitlements.loading && (
-        <UpgradePrompt flag="sso" currentPlan={entitlements.planName} />
+        <UpgradePrompt flag="sso" currentPlan={currentPlan} />
       )}
 
       {ssoUnlocked && (

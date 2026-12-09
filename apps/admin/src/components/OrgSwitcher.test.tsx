@@ -26,4 +26,10 @@ describe('orgPillLabel', () => {
     expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'cloud')).toBe('Studio · free')
     expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'self-hosted')).toBe('Studio · free')
   })
+
+  // mushi-report: 9db915d0-769f-4c33-9751-728515022d02
+  it('names the resolved plan when the stored id still says Free', () => {
+    expect(orgPillLabel(team({ plan_id: 'free_cloud', plan_display_name: 'Studio' }), 'cloud')).toBe('Studio')
+    expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'free_cloud', plan_display_name: 'Studio' }), 'cloud')).toBe('Studio · free')
+  })
 })

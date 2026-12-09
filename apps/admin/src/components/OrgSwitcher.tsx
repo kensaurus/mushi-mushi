@@ -19,7 +19,9 @@ import {
   getActiveProjectIdFromUrl,
 } from '../lib/activeProject'
 import { knownProjectTeam } from '../lib/crossTeamProject'
+import { accountPlanChipLabel } from '../lib/accountPlan'
 import { checkEnv, type InstanceMode } from '../lib/env'
+import { useActivePlan } from '../lib/useActivePlan'
 import { useCreateOrganization } from '../lib/useCreateOrganization'
 import { headerDropdownPanelClass } from '../lib/appChrome'
 import { HeaderContextChip, HeaderContextChipSkeleton } from './ui/chrome'
@@ -31,6 +33,8 @@ export interface OrganizationSummary {
   slug: string
   name: string
   plan_id: string
+  /** Catalog name from the team plan resolver. Wins over the stored id. */
+  plan_display_name?: string | null
   role: string
   is_personal?: boolean
   /**
@@ -67,11 +71,14 @@ const PLAN_NAMES: Record<string, string> = {
  * @internal Exported for tests only.
  */
 export function orgPillLabel(org: OrganizationSummary, mode: InstanceMode = checkEnv().mode): string {
+  // plan_display_name is the billing read (resolveOrgPlan). The stored
+  // plan_id lags a new subscription and used to say Free beside Studio.
+  const name = org.plan_display_name || PLAN_NAMES[org.plan_id] || org.plan_id
   // "Studio · free", not "comp": the abbreviation read as a code (journey
   // walk, 2026-11-28). "free" keeps a comp team from reading as paid.
-  if (org.billing_mode === 'complimentary') return `${PLAN_NAMES[org.plan_id] ?? org.plan_id} · free`
+  if (org.billing_mode === 'complimentary') return accountPlanChipLabel(name, true)
   if (mode === 'self-hosted') return 'Self-hosted'
-  return PLAN_NAMES[org.plan_id] ?? org.plan_id
+  return accountPlanChipLabel(name, false)
 }
 
 /** "owner" → "Owner": a role is a word in a sentence, not a code. */
@@ -81,6 +88,7 @@ function roleWord(role: string): string {
 }
 
 export function OrgSwitcher() {
+  const { plan: activePlan } = useActivePlan()
   const orgsQuery = usePageData<{ organizations: OrganizationSummary[] }>('/v1/org', {
     scope: 'none',
   })
@@ -254,6 +262,17 @@ export function OrgSwitcher() {
     getActiveOrgIdSnapshot() ??
     orgs[0].id
   const active = orgs.find((o) => o.id === activeId) ?? orgs[0]
+  const teamLabel = orgPillLabel(active)
+  // The sidebar card names the active app's billing plan. When that app is
+  // in this team, the header chip uses the same name. A different team is
+  // named in the tooltip so the two chips are not one fact.
+  const billingForThisTeam = Boolean(activePlan?.organizationId && activePlan.organizationId === active.id)
+  const badge = billingForThisTeam && activePlan
+    ? accountPlanChipLabel(activePlan.displayName, active.billing_mode === 'complimentary' || activePlan.isComplimentary)
+    : teamLabel
+  const scopeTitle = activePlan?.organizationId && activePlan.organizationId !== active.id
+    ? `This app is on ${accountPlanChipLabel(activePlan.displayName, activePlan.isComplimentary)}. This team is on ${teamLabel}.`
+    : null
 
   function pick(id: string) {
     setActiveOrgIdSnapshot(id)
@@ -281,12 +300,13 @@ export function OrgSwitcher() {
         icon={<IconMembers />}
         badgeHiddenBelowXl
         label={active.name}
-        badge={orgPillLabel(active)}
+        badge={badge}
         badgeTone={active.billing_mode === 'complimentary' ? 'brand' : 'neutral'}
         title={
-          active.billing_mode === 'complimentary'
-            ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_id} tier)`
-            : `Team: ${active.name}`
+          scopeTitle
+            ?? (active.billing_mode === 'complimentary'
+              ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_display_name ?? active.plan_id} tier)`
+              : `Team: ${active.name}`)
         }
         aria-label={`Team: ${active.name} — switch team`}
         trailing={
