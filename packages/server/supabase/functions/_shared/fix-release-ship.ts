@@ -7,17 +7,20 @@
  *
  * Three ways in, one decision (release-ship.ts findShippingRelease):
  *   - a fix PR just closed unmerged (ci-sync, the pull_request.closed webhook):
- *     shipCheckClosedFix reads the PRs merged into the default branch in the
- *     last 30 days that list it or look like a release;
+ *     shipCheckClosedFix checks a batch the report already records, by number
+ *     and by its shipping evidence, before the paginated list of PRs merged
+ *     into the default branch in the last 30 days;
  *   - a PR merged into the default branch (webhook): shipScanMergedPr checks
- *     the closed fixes it lists or whose commit it carries, and fix PRs still
- *     open whose report the batch lists (the batch often merges first);
+ *     fix PRs still open whose report the batch lists or that record a fold
+ *     into it (the batch often merges first, and the body can omit the id),
+ *     then the closed fixes it lists or whose commit it carries;
  *   - ci-sync's sweep, every tick: reconcileReleaseShips revisits closed
  *     fixes of the last 30 days, oldest visit first, every 6 hours, because
  *     the release usually merges after the fix PRs close and PR webhooks do
  *     not reach Mushi today. Its 60-day backfill is a dry run unless asked.
- * Merged-PR scans keyset-page listed open attempts and inspect closed attempts
- * first, so page movement and a shared GitHub budget cannot hide a closed fix.
+ * Merged-PR scans keyset-page those open attempts and read them before closed
+ * fixes spend the shared GitHub budget. One call stays for a closed fix when
+ * both groups have candidates.
  *
  * A match runs finalizeFixMerge with source 'release_train': the attempt is
  * shipped (shipped_at = the release's merge time, merged_via_pr_*; its own
@@ -58,6 +61,13 @@ export const RECENT_FIX_MS = 48 * 3600_000
 const MAX_RELEASES_READ = 6
 /** Closed fixes the merged-PR scan reads from GitHub. */
 const MAX_FIX_READS = 20
+/**
+ * Calls left for a closed fix when the merged-PR scan also has listed open
+ * fixes. Open fixes are read first and stop at this last call, so a closed
+ * fix is still checked under a tight budget and closed fixes cannot spend
+ * the whole budget before a listed open fix is reached.
+ */
+const CLOSED_FIX_CALL_HOLD = 1
 
 export const SHIP_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, shipped_at, pr_state, repo_id, created_at, updated_at'
 
@@ -81,6 +91,33 @@ export function prNumberOfAttempt(a: { pr_url: string | null; pr_number: number 
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+/** Commit, line, or at-merge evidence that `release` shipped `fix`. `named` is a fold or a listing. */
+async function matchFixInRelease(
+  gh: ShipGithub,
+  repo: string,
+  fix: Pick<PullFacts, 'number' | 'headSha' | 'createdAt'> & { reportId?: string | null },
+  release: MergedPrFacts,
+  base: string,
+  named: boolean,
+  fixLinesBox: { value: AddedLines | null | undefined },
+): Promise<ShipMatch | null> {
+  const facts: MergedPrFacts = { ...release, commitShas: await gh.commitShas(repo, release.number) }
+  const byCommit = findShippingRelease(fix, [facts], { defaultBranch: base })
+  if (byCommit) return byCommit
+  if (fixLinesBox.value === undefined) fixLinesBox.value = await gh.addedLines(repo, fix.number)
+  const fixLines = fixLinesBox.value
+  if (!fixLines) return null
+  const byLines = findShippingRelease({ ...fix, addedLines: fixLines }, [{ ...facts, addedLines: await gh.addedLines(repo, release.number) }], { defaultBranch: base })
+  if (byLines) return byLines
+  // A PR that names the fix: its diff may be cut off (GitHub lists 300 files at most here) or the
+  // fix was re-applied by hand, so read the fix's own files as they are at the merge commit.
+  if (named && release.mergeSha) {
+    const ov = await overlapAtMerge(gh, repo, fixLines, release.mergeSha)
+    if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release, evidence: 'listed_content', overlap: ov.ratio }
+  }
+  return null
+}
+
 /** The merged PR that shipped one closed fix PR, from the PRs merged into the default branch since `windowDays`. */
 export async function findReleaseForClosedFix(
   gh: ShipGithub,
@@ -96,7 +133,22 @@ export async function findReleaseForClosedFix(
   const windowStart = now.getTime() - windowDays * DAY_MS
   const created = fix.createdAt ? Date.parse(fix.createdAt) : NaN
   const since = Math.max(windowStart, Number.isFinite(created) ? created : 0)
-  // A failed list is empty here: a recorded or comment fold is still read by number below.
+  const fixLinesBox: { value: AddedLines | null | undefined } = { value: undefined }
+  const qualifies = (p: { merged: boolean; mergedAt: string | null; fromFork?: boolean; baseRef: string }) => {
+    const mergedAt = p.mergedAt ? Date.parse(p.mergedAt) : NaN
+    return p.merged && !!p.mergedAt && !p.fromFork && p.baseRef === base && mergedAt >= since
+  }
+  // The report already names this batch. Read it, and whether it carried the fix, before the
+  // paginated merged-PR list. That list is up to three calls, and a spent budget must not hide
+  // a batch whose number is already known.
+  if (recordedFold != null && recordedFold !== fix.number) {
+    const direct = await gh.pull(repo, recordedFold)
+    if (direct && qualifies(direct)) {
+      const early = await matchFixInRelease(gh, repo, fix, toMerged(direct), base, true, fixLinesBox)
+      if (early) return early
+    }
+  }
+  // A failed list is empty here: a comment fold is still read by number below.
   const merged = (await gh.mergedInto(repo, base, new Date(windowStart).toISOString())) ?? []
   // Read the trusted fold comment before direct lookups. The target may be absent from the
   // bounded closed-PR list, just like a fold recorded on the report.
@@ -108,9 +160,7 @@ export async function findReleaseForClosedFix(
   for (const foldNumber of new Set([recordedFold, foldedInto].filter((n): n is number => n != null && n !== fix.number))) {
     if (pool.some((r) => r.number === foldNumber)) continue
     const direct = await gh.pull(repo, foldNumber)
-    if (direct?.merged && direct.mergedAt && !direct.fromFork && direct.baseRef === base && Date.parse(direct.mergedAt) >= since) {
-      pool = [toMerged(direct), ...pool]
-    }
+    if (direct && qualifies(direct)) pool = [toMerged(direct), ...pool]
   }
   const refOf = (r: (typeof pool)[number]) => prReference(r.title, r.body, fix.number, fix.reportId)
   const listed = pool.filter((r) => r.number === foldedInto || r.number === recordedFold || refOf(r) === 'listed')
@@ -118,21 +168,9 @@ export async function findReleaseForClosedFix(
   const closing = pool.filter((r) => !listed.includes(r) && refOf(r) === 'closed')
   const releaseLike = pool.filter((r) => !listed.includes(r) && !closing.includes(r) && looksLikeRelease(r) && refOf(r) !== 'replaced')
   const pick = [...listed, ...closing, ...releaseLike].slice(0, MAX_RELEASES_READ)
-  let fixLines: AddedLines | null | undefined
   for (const r of pick) {
-    const facts: MergedPrFacts = { ...r, commitShas: await gh.commitShas(repo, r.number) }
-    const byCommit = findShippingRelease(fix, [facts], { defaultBranch: base })
-    if (byCommit) return byCommit
-    if (fixLines === undefined) fixLines = await gh.addedLines(repo, fix.number)
-    if (!fixLines) continue
-    const m = findShippingRelease({ ...fix, addedLines: fixLines }, [{ ...facts, addedLines: await gh.addedLines(repo, r.number) }], { defaultBranch: base })
-    if (m) return m
-    // A PR that names the fix: its diff may be cut off (GitHub lists 300 files at most here) or the
-    // fix was re-applied by hand, so read the fix's own files as they are at the merge commit.
-    if (listed.includes(r) && r.mergeSha) {
-      const ov = await overlapAtMerge(gh, repo, fixLines, r.mergeSha)
-      if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release: r, evidence: 'listed_content', overlap: ov.ratio }
-    }
+    const match = await matchFixInRelease(gh, repo, fix, r, base, listed.includes(r), fixLinesBox)
+    if (match) return match
   }
   // A PR named on purpose (the recorded fold, a "Mushi report:" line) still needs the fix's content:
   // a reworked fix waits for a person ("It shipped in PR #N", linkShippedIn). Lead, R11 2026-12-07.
@@ -455,6 +493,33 @@ export async function reconcileReleaseShips(
 }
 
 /**
+ * Reports in these projects that record a fold into PR #n of `repo`
+ * (custom_metadata.folded_into), even when the batch body omits the id.
+ * Empty on a read error: a body listing is still used.
+ */
+async function reportIdsFoldedInto(db: Db, projectIds: string[], repo: string, prNumber: number): Promise<string[]> {
+  if (projectIds.length === 0) return []
+  const { data, error } = await db
+    .from('reports')
+    .select('id, custom_metadata')
+    .in('project_id', projectIds)
+    .eq('custom_metadata->folded_into->>pr_number', String(prNumber))
+    .limit(200)
+  if (error) {
+    log.warn('recorded-fold lookup for a merged batch failed', { repo, pr: prNumber, err: error.message })
+    return []
+  }
+  if (!Array.isArray(data)) return []
+  const ids: string[] = []
+  for (const r of data as Array<{ id?: unknown; custom_metadata?: unknown }>) {
+    if (typeof r.id !== 'string') continue
+    const fold = foldedIntoOf(r.custom_metadata)
+    if (fold && fold.pr_number === prNumber && repoOfPrUrl(fold.pr_url) === repo) ids.push(r.id)
+  }
+  return ids
+}
+
+/**
  * The reports (of these) a merged PR names on purpose: listed as "Mushi report: <id>" in its body,
  * or recorded as folded into it (reports.custom_metadata.folded_into, same repo and number).
  * Empty on a read error: the content and commit checks still run.
@@ -474,9 +539,10 @@ async function reportsNamedBy(db: Db, release: PullFacts, repo: string, reportId
 
 /**
  * A PR merged into the default branch (webhook): promote the fixes it
- * shipped. Closed fixes it lists or whose commit it carries, and open fixes
- * it lists in this repository, are read from GitHub. Returns how many were
- * promoted. Never throws.
+ * shipped. Open fixes whose report the batch lists, or that record a fold
+ * into it, are read before closed fixes spend the shared GitHub budget.
+ * Closed fixes it lists or whose commit it carries are read with what remains.
+ * Returns how many were promoted. Never throws.
  */
 export async function shipScanMergedPr(
   db: Db,
@@ -507,8 +573,11 @@ export async function shipScanMergedPr(
     // attempts for one report, or attempts in another repo, must not fill the
     // page and hide a listed fix in this one. A full page is another read.
     const listedIds = mushiReportIds(release.body)
+    // A report can record the fold (custom_metadata.folded_into) while the batch body omits its id.
+    const foldedIds = await reportIdsFoldedInto(db, input.projectIds, repo, release.number)
+    const openReportIds = [...new Set([...listedIds, ...foldedIds])]
     let openNamed: ShipAttemptRow[] = []
-    if (listedIds.length > 0) {
+    if (openReportIds.length > 0) {
       const pageSize = 20
       const prLike = `%github.com/${repo.replace(/[\\%_]/g, (c) => `\\${c}`)}/pull/%`
       const seenOpen = new Set<string>()
@@ -518,7 +587,7 @@ export async function shipScanMergedPr(
           .from('fix_attempts')
           .select(SHIP_ATTEMPT_COLUMNS)
           .in('project_id', input.projectIds)
-          .in('report_id', listedIds)
+          .in('report_id', openReportIds)
           .in('pr_state', ['open', 'draft'])
           .is('merged_at', null)
           .is('shipped_at', null)
@@ -557,9 +626,13 @@ export async function shipScanMergedPr(
       seen.add(a.id)
       return true
     }
-    // Closed fixes go first because they share the GitHub client's finite call budget.
-    // Listed open fixes remain exempt from MAX_FIX_READS and use any calls left.
-    const attempts = [...((data ?? []) as ShipAttemptRow[]).filter(keepAttempt), ...openNamed.filter(keepAttempt)]
+    const closedRows = ((data ?? []) as ShipAttemptRow[]).filter(keepAttempt)
+    const openRows = openNamed.filter(keepAttempt)
+    // Listed open fixes first, so closed fixes cannot spend the shared GitHub budget
+    // before one is reached. One call stays for a closed fix when both groups have
+    // candidates. Listed open fixes stay exempt from MAX_FIX_READS.
+    const holdForClosed = openRows.length > 0 && closedRows.length > 0 ? CLOSED_FIX_CALL_HOLD : 0
+    const attempts = [...openRows, ...closedRows]
     if (attempts.length === 0) return 0
     const facts: MergedPrFacts = { ...toMerged(release), commitShas: await gh.commitShas(repo, release.number) }
     // Reports this merged PR names on purpose: a "Mushi report: <id>" line in its body, or the
@@ -575,14 +648,14 @@ export async function shipScanMergedPr(
       const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
       const confirmed = named.has(a.report_id)
       if (!carried && ref !== 'listed' && ref !== 'closed' && !confirmed) continue
-      // Closed fixes share MAX_FIX_READS and are visited first. Spending that
-      // cap skips the rest of them. It does not end the scan: listed open
-      // fixes are still read while GitHub has calls left.
+      const listedOpen = listedOpenIds.has(a.id)
+      // Closed fixes share MAX_FIX_READS. Spending that cap skips the rest of them.
+      // It does not end the scan. A listed open fix stops one call early when a
+      // closed fix is also waiting, and that last call is the closed fix's.
       if (gh.exhausted) break
-      if (!listedOpenIds.has(a.id)) {
-        if (reads >= MAX_FIX_READS) continue
-        reads++
-      }
+      if (!listedOpen && reads >= MAX_FIX_READS) continue
+      if (listedOpen && holdForClosed > 0 && gh.calls >= gh.budget - holdForClosed) continue
+      if (!listedOpen) reads++
       const pull = await gh.pull(repo, n)
       // A listed open or draft attempt may still be open: the batch often merges first.
       // Every other attempt must be closed on GitHub, so a stale closed row whose pull request was reopened is not shipped.
@@ -592,9 +665,13 @@ export async function shipScanMergedPr(
       // 'closed' reads the lines too, but findShippingRelease ships it only at 90% (content), never as listed.
       let fixLines: AddedLines | null = null
       if (!match && (ref === 'listed' || ref === 'closed' || confirmed)) {
-        fixLines = await gh.addedLines(repo, n)
-        if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
-        match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
+        const held = listedOpen && holdForClosed > 0 && gh.calls >= gh.budget - holdForClosed
+        if (!gh.exhausted && !held) {
+          fixLines = await gh.addedLines(repo, n)
+          const releaseHeld = listedOpen && holdForClosed > 0 && gh.calls >= gh.budget - holdForClosed
+          if (facts.addedLines === undefined && !gh.exhausted && !releaseHeld) facts.addedLines = await gh.addedLines(repo, release.number)
+          match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
+        }
       }
       // Named on purpose (recorded fold, "Mushi report:" line) ships it only with its content: 90% of
       // its lines, however few. A reworked fix waits for a person (lead, R11 2026-12-07; it shipped
