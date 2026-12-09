@@ -109,6 +109,11 @@ in, on Personas → Test accounts (`project_settings.fresh_eyes_accounts`):
   password, name?, id? }`. When the run ends Mushi POSTs `mushi.test_account.expire`
   with `{ accounts: [id or email] }`; the hook deletes them by `expires_at` itself too.
   The secret is shown once; redirects are refused; at most 12 accounts an hour per app.
+  `persona` is `{ name, locale, traits? }` or null. `traits` (ADR 0137, optional) says
+  what kind of account the persona would have, `{ role?, plan?, state?: "new" |
+  "returning" }`; a Screens explore run sends it. The hook decides whether to honour it
+  (Mushi Mushi cannot make a paid or admin account in your app); a hook that ignores it
+  keeps working. Today only `state` is sent, from the persona's experience.
 - **This Mushi's own sign-in** (`mushi`, operators only): the mint above, for an app that
   signs in on this Mushi.
 

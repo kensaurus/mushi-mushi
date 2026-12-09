@@ -1435,6 +1435,46 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
+  // Plan A2, §I.5: a report closed through another PR links to the change that fixed it.
+  it('a fixed report links to the fix in a new tab, and an open one does not', async () => {
+    const FIX = 'https://github.com/acme/app/pull/1392';
+    const open = async (row: Record<string, unknown>) => {
+      const w = new MushiWidget({}, {
+        ...noopCallbacks,
+        onReporterReportsRequest: () => Promise.resolve([{ id: REPORT_ID, summary: 'Save does nothing', created_at: '', ...row }] as never),
+        onReporterCommentsRequest: () => Promise.resolve([]),
+      });
+      w.mount();
+      w.open();
+      await w.refreshReporterInboxQuiet();
+      await (w as unknown as { openThread(id: string): Promise<void> }).openThread(REPORT_ID);
+      return w;
+    };
+
+    const fixed = await open({ status: 'fixed', fix_rollout: 'live', fix_url: FIX });
+    const link = q<HTMLAnchorElement>(fixed, '.mushi-thread-summary a.mushi-fix-link')!;
+    expect(link.getAttribute('href')).toBe(FIX);
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('See the fix ↗');
+    // The arrow is decoration; the accessible name is the words.
+    expect(link.querySelector('[aria-hidden="true"]')!.textContent).toBe(' ↗');
+    // Never inside the list row's <button>.
+    expect(link.closest('button')).toBeNull();
+    fixed.destroy();
+
+    for (const row of [
+      { status: 'fixing', fix_url: FIX },
+      { status: 'fixed', fix_url: null },
+      { status: 'fixed', fix_url: 'javascript:alert(1)' },
+    ]) {
+      const w = await open(row);
+      expect(q(w, '.mushi-thread-summary .mushi-pill')).not.toBeNull();
+      expect(q(w, '.mushi-fix-link')).toBeNull();
+      w.destroy();
+    }
+  });
+
   // Item 12: user-consented tab share fallback
   it('offers "Share this tab instead" after a failed capture when the host supports it', () => {
     const onScreenshotShareTabRequest = vi.fn();

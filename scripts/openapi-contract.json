@@ -1233,6 +1233,9 @@
     "POST /v1/ux/captures/build-ready": {
       "reason": "contract-debt"
     },
+    "POST /v1/ux/captures/{runId}/coverage": {
+      "reason": "worker"
+    },
     "POST /v1/webhooks/fine-tuning/openai": {
       "reason": "webhook-receiver"
     },

@@ -25,7 +25,7 @@ import { failureTail, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
 import type { WebCaptureTarget } from './capture-protocol.js'
 
-/** 25 pages, each loading and settling, finish well within this; a hung browser does not. */
+/** 25 pages, each loading and settling, finish well within this; a hung browser does not. An explore run's own time box is at most 18 minutes (ADR 0137). */
 const CAPTURE_TIMEOUT_MS = 20 * 60_000
 const UPLOAD_TIMEOUT_MS = 20 * 60_000
 const NO_UX = "npm's npx was not found next to Node on this computer. Install @mushi-mushi/ux (npm i -g @mushi-mushi/ux) and set MUSHI_UX_BIN to its cli.js."
@@ -36,9 +36,25 @@ interface WebCaptureOutcome {
   detail: string
 }
 
-/** @internal Exported for tests only. What `mushi-ux capture` reads on stdin; its own parser checks it again. */
-export function webCaptureStdin(t: WebCaptureTarget): string {
-  return JSON.stringify({ url: t.url, viewport: t.viewport, pages: t.pages, account: t.account ? { email: t.account.email, password: t.account.password, name: t.account.name } : null })
+/**
+ * @internal Exported for tests only. What `mushi-ux capture` reads on stdin;
+ * its own parser checks it again. An explore claim (ADR 0137) adds its
+ * budget, persona and lists, and `sourceDir`: this computer's clone of the
+ * app, so the code's routes are read here and never leave the machine.
+ */
+export function webCaptureStdin(t: WebCaptureTarget, repoDir: string | null = null): string {
+  const base = { url: t.url, viewport: t.viewport, pages: t.pages, account: t.account ? { email: t.account.email, password: t.account.password, name: t.account.name } : null }
+  if (!t.explore) return JSON.stringify(base)
+  const e = t.explore
+  return JSON.stringify({ ...base, mode: 'explore', budget: e.budget, sourceDir: repoDir, visitorRoutes: e.visitorRoutes, persona: e.persona, allowRead: e.allowRead, dontClick: e.dontClick })
+}
+
+/** The line `mushi-ux capture` prints when it explored; an older mushi-ux never does. */
+const EXPLORED_RE = /^Explored \d+ state\(s\)/
+
+/** @internal Exported for tests only. Pure: an explore claim whose mushi-ux did not explore (an older one under MUSHI_UX_BIN). */
+export function exploreNotUnderstood(t: WebCaptureTarget, stdout: string): boolean {
+  return !!t.explore && !stdout.split('\n').some((l) => EXPLORED_RE.test(l.trim()))
 }
 
 /** @internal Exported for tests only. The capture step's environment: the machine's, minus every Mushi credential (it uploads nothing). */
@@ -73,7 +89,7 @@ export function webCaptureOutcome(step: 'capture' | 'upload', r: Proc | null, o:
 /** Take the claim's pages in this computer's browser and upload them into its run. */
 export async function runWebCaptureClaim(
   t: WebCaptureTarget,
-  opts: { projectId: string; apiKey: string; endpoint: string; signal: AbortSignal; log: (line: string) => void; run?: typeof runProc; env?: NodeJS.ProcessEnv; workDir?: string },
+  opts: { projectId: string; apiKey: string; endpoint: string; signal: AbortSignal; log: (line: string) => void; run?: typeof runProc; env?: NodeJS.ProcessEnv; workDir?: string; repoDir?: string | null },
 ): Promise<WebCaptureOutcome> {
   const base = opts.env ?? process.env
   const run = opts.run ?? runProc
@@ -83,10 +99,18 @@ export async function runWebCaptureClaim(
     const cap = uxCommandLine(['capture', '--request-stdin', '--out', out], base)
     if (cap.shell) return { result: 'failed', failureKind: 'infra', detail: NO_UX }
     // The page count and whether it signs in; never the address's account or the password.
-    opts.log(`signed-in pages ${t.runId}: ${t.pages.length} page(s) of ${new URL(t.url).host}${t.account ? ', with a test account' : ', signed out'}`)
-    const r = await run(cap.cmd, cap.argv, { env: webCaptureEnv(base), input: webCaptureStdin(t), timeoutMs: CAPTURE_TIMEOUT_MS, signal: opts.signal })
+    opts.log(
+      t.explore
+        ? `exploring ${t.runId}: ${new URL(t.url).host}${t.explore.persona ? ` as ${t.explore.persona.label}` : ''}, at most ${t.explore.budget.maxStates} states${t.account ? ', with a test account' : ', signed out'}${opts.repoDir ? ', code routes from this computer' : ''}`
+        : `signed-in pages ${t.runId}: ${t.pages.length} page(s) of ${new URL(t.url).host}${t.account ? ', with a test account' : ', signed out'}`,
+    )
+    const r = await run(cap.cmd, cap.argv, { env: webCaptureEnv(base), input: webCaptureStdin(t, opts.repoDir ?? null), timeoutMs: CAPTURE_TIMEOUT_MS, signal: opts.signal })
     if (opts.signal.aborted) return webCaptureOutcome('capture', null, { aborted: true })
     if (r.timedOut || r.code !== 0) return webCaptureOutcome('capture', r)
+    if (exploreNotUnderstood(t, r.stdout)) {
+      // Never upload a plain page capture as if it had explored: the coverage map would claim what was not tried.
+      return { result: 'failed', failureKind: 'infra', detail: 'The mushi-ux on this computer is too old to explore (it took the pages only). Update @mushi-mushi/ux, or unset MUSHI_UX_BIN, then check again.' }
+    }
     const taken = r.stdout.split('\n').map((l) => l.trim()).find((l) => /^Captured \d+ of \d+ page\(s\)/.test(l))
     if (taken) opts.log(`  ${taken.replace(/ to .*$/, '')}; sending them to Mushi`)
 

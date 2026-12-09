@@ -44,8 +44,8 @@ function collectSources(dir: string): string[] {
 
 const rel = (p: string) => relative(FUNCTIONS_DIR, p).split(sep).join('/')
 
-/** Calls Firecrawl directly, or through the shared client (a static or a dynamic import). */
-const TALKS_TO_FIRECRAWL = /api\.firecrawl\.dev|(?:from\s+|import\(\s*)['"][./]*(?:_shared\/)?firecrawl\.ts['"]/
+/** Calls Firecrawl directly, or through the shared client or the provider module (a static or a dynamic import). */
+const TALKS_TO_FIRECRAWL = /api\.firecrawl\.dev|(?:from\s+|import\(\s*)['"][./]*(?:_shared\/)?(?:firecrawl|web-fetch-provider)\.ts['"]/
 
 /** Files that load a page of the customer's app through Firecrawl, and the job kind they mark it with. */
 const PAGE_LOADERS: Record<string, 'watch' | 'audit' | 'qa'> = {
@@ -75,7 +75,9 @@ const NO_CUSTOMER_PAGE_LOAD: Record<string, string> = {
   'story-mapper/index.ts': 'pages only through firecrawlScrapeOwnSite (marked in _shared/firecrawl.ts) and the map',
   'api/routes/journeys.ts': 'the Journey optimizer scan: pages only through firecrawlScrapeOwnSite (marked in _shared/firecrawl.ts) and the map',
   'api/routes/ux-site-check.ts': 'Check my website: pages only through firecrawlScreenshotOwnSite (marked in _shared/firecrawl.ts) and the map',
-  '_shared/byok-validation.ts': 'key check on the credit-usage endpoint',
+  '_shared/byok-validation.ts': 'key check on the credit-usage endpoint (a self-hosted server: a one-link map of example.com)',
+  '_shared/byok.ts': 'resolves keys; checks a self-hosted Firecrawl server address, loads nothing',
+  '_shared/web-fetch-provider.ts': 'the provider table and its guarded fetch; each caller builds (and marks) its own request',
   '_shared/provider-credits.ts': 'reads the credit-usage endpoint',
 }
 

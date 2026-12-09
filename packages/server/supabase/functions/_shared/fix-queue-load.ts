@@ -13,7 +13,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { BUG_STATE_LIST_COLUMNS, bugStateReportInput, deriveBugState } from './bug-state.ts'
 import { isAttemptMerged } from './fix-report-truth.ts'
 import { fixTruthWindowStart, loadRecentFixTruths, loadReportFixTruths, reportTitle } from './fix-report-truth-load.ts'
-import { buildFixQueue, type FixQueue, type FixQueueAttempt, type FixQueueRow } from './fix-queue.ts'
+import { buildFixQueue, sentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
 import { reportedByPerson } from './reporter-kind.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
@@ -179,8 +179,39 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
     if (list) list.push(row)
     else rowsByProject.set(pid, [row])
   }
+  if (!opts.countsOnly) await markSentryQuiet(db, [...rowsByProject.values()].flat())
   for (const pid of projectIds) {
     out.set(pid, buildFixQueue(rowsByProject.get(pid) ?? [], { doneSince: since, limit: opts.limit, oneRowPerPr: oneRowPerPr.get(pid) ?? false }))
   }
   return out
+}
+
+/**
+ * The agent answered without a PR and every linked Sentry issue is archived or resolved, not seen
+ * since (fix-queue.ts sentryQuiet, F8): the row says so and leads with the close. Optional: a failed
+ * read leaves the rows as they were.
+ */
+async function markSentryQuiet(db: SupabaseClient, rows: FixQueueRow[]): Promise<void> {
+  const asked = rows.filter((r) => r.bug_state.state === 'needs_you' && r.bug_state.agent_verdict)
+  if (asked.length === 0) return
+  const links = new Map<string, SentryLinkState[]>()
+  try {
+    await Promise.all(
+      chunk(asked.map((r) => r.report_id), ID_CHUNK).map(async (part) => {
+        const { data, error } = await db.from('report_external_issues').select('report_id, archived_at, resolved_at, last_seen_at').eq('system', 'sentry').in('report_id', part)
+        if (error) throw new Error(error.message)
+        for (const l of (data ?? []) as Array<SentryLinkState & { report_id: string }>) {
+          const list = links.get(l.report_id)
+          if (list) list.push(l)
+          else links.set(l.report_id, [l])
+        }
+      }),
+    )
+  } catch {
+    return
+  }
+  for (const r of asked) {
+    const quiet = sentryQuiet(links.get(r.report_id) ?? [])
+    if (quiet) r.bug_state = { ...r.bug_state, sentry_quiet: quiet }
+  }
 }

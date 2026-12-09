@@ -36,7 +36,7 @@ the useful split here:
 | E1 | One sign | one kind of sign |
 | E2 | Two kinds of evidence agree | two *different* kinds agree; two reports are still one kind |
 | E3 | Reproduced | a test or an agent reproduced it |
-| E4 | Confirmed live | a production deploy contains the fix and the signal stopped |
+| E4 | Confirmed live | a person confirmed it works (`verified`), a re-check passed, an acceptance check made from the report passed after the fix went live, or (kinds with a stop signal) Sentry has not seen it for 72 h since the fix went live ([ADR 0139](../adr/0139-fixed-means-confirmed.md)) |
 
 - What counts as a sign is strict, so the ladder cannot be climbed with noise:
   - words count only when a person wrote them (their report, their "what happened?" choice); a
@@ -50,11 +50,19 @@ the useful split here:
   recomputed when shown, because some traces (backend spans) arrive later.
 - A disagreement between kinds lowers the level by one and is recorded. The screen saying "saved"
   (a symbol) while the log says the write failed (an index) is exactly how `mis` shows up.
+- The console says **Confirmed** only at E4 and **Live** below it, never "Fixed". A kind with no
+  stop signal (`lang`, `void`, `body`, `hab`, most `exp`) reaches E4 only through a person or an
+  acceptance check: silence from a page that cannot alarm is not evidence.
 - Intent (N1) has only symbolic evidence. No amount of logging says what the person wanted, which is
   why the report's own words and the optional "what happened?" choice matter.
 - Below E3 a breakdown is **provisional**. Relabels are kept: who changed it, from what, to what,
   and why. Meaning often settles only once the cause is known ("it doesn't work" turns out to be a
   write that silently failed).
+- Every report gets a **first read** from Stage 1's quick sort (source `stage1`), because most
+  reports never reach Stage 2. It is held at E1 at most, whatever the report carries, and never
+  counts a picture: Stage 1 reads text only. When Stage 2 runs it grades the report afresh and a
+  changed code is kept as a relabel. Home's "Where flow breaks" says how many of the week's reports
+  have a diagnosis, a first read only, or nothing.
 
 ## Probabilities that are allowed on screen
 
@@ -71,6 +79,9 @@ the useful split here:
 - **The model's own number gates nothing** ([ADR 0134](../adr/0134-fix-offers-follow-what-shipped.md)).
   It did not rank which fixes shipped (rolling AUC 0.51), and most of it was Stage 1's. It stays
   stored as `p_raw` for calibration. See "What the Fix offer reads" below.
+- **Screens scores follow the same rule.** A check is never summed up as one "typical score": Screens
+  and Home say how its screens spread over the bands ("0 need work · 14 OK with problems · 56
+  good") with the number of screens. A number out of 10 appears only on each screen's own tile.
 - **Rare and costly beats frequent and cheap.** `reg` and `dup` that touch money or data are at least
   "fix next" whatever their probability: a lost save or a double charge is the tail, and averages
   hide tails.

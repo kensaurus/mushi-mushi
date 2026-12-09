@@ -9,6 +9,7 @@
 
 import { REPORT_SOURCE_FILTER_OPTIONS } from './reportSourceKind'
 import { ORIGIN_FILTER_OPTIONS } from './reportOrigin'
+import { DONE_STATUS_HINT, DONE_STATUS_WORDS } from './doneWords'
 
 /** Stats shape from GET /v1/admin/stats that the quick-filter chips read. */
 export interface ReportStatusStats {
@@ -65,10 +66,10 @@ export function bugsSourceLine(bySourceKind: Record<string, number> | null | und
  */
 export function bugsPurpose(bySourceKind: Record<string, number> | null | undefined): string {
   const line = bugsSourceLine(bySourceKind)
-  // Fix first ranks bugs people ran into before check findings, then by severity
-  // (lib/fixFirst.ts). "Worst first" alone sent readers looking for the one High
-  // check finding at the top (scorecard 2026-12-02).
-  const lead = 'Fix first lists bugs people ran into before check findings, worst first. Open one to see the proof and fix it.'
+  // Fix first ranks bugs people ran into before check findings, then by how the experience
+  // broke and how many people it reached (lib/fixFirst.ts, ADR 0139 §5). "Worst first" alone
+  // sent readers looking for the one High check finding at the top (scorecard 2026-12-02).
+  const lead = "Fix first lists bugs people ran into before check findings, numbers that don't agree and lost money or data first. Open one to see the proof and fix it."
   return line ? lead : `Bugs in your app. ${lead}`
 }
 
@@ -166,6 +167,8 @@ export const STATUS_CHIPS: ReadonlyArray<{
   value: string
   label: string
   tone: 'default' | 'warn' | 'info' | 'brand' | 'ok'
+  /** Hover text when the word cannot carry the rule (ADR 0139: Live is not Confirmed). */
+  hint?: string
 }> = [
   { value: '', label: 'All', tone: 'default' },
   // Everything still waiting on a decision — what the dashboard's Bug queue
@@ -176,8 +179,9 @@ export const STATUS_CHIPS: ReadonlyArray<{
   { value: 'new', label: 'New', tone: 'default' },
   { value: 'classified', label: 'Classified', tone: 'default' },
   { value: 'fixing', label: 'Fixing', tone: 'info' },
-  { value: 'fixed', label: 'Fixed', tone: 'ok' },
-  { value: 'verified', label: 'Verified', tone: 'ok' },
+  // ADR 0139: "Live N / Confirmed M", never "Fixed": only a verified bug is proved to work.
+  { value: 'fixed', label: DONE_STATUS_WORDS.fixed, tone: 'ok', hint: DONE_STATUS_HINT.fixed },
+  { value: 'verified', label: DONE_STATUS_WORDS.verified, tone: 'ok', hint: DONE_STATUS_HINT.verified },
   { value: 'reopened', label: 'Reopened', tone: 'warn' },
   { value: 'dismissed', label: 'Dismissed', tone: 'default' },
 ]
@@ -234,8 +238,8 @@ const STATUS_FILTER_LABELS: Record<string, string> = {
   queued: 'Queued',
   classified: 'Classified',
   fixing: 'Fixing',
-  fixed: 'Fixed',
-  verified: 'Verified',
+  fixed: DONE_STATUS_WORDS.fixed,
+  verified: DONE_STATUS_WORDS.verified,
   reopened: 'Reopened',
   dismissed: 'Dismissed',
 }

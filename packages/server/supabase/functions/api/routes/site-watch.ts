@@ -21,6 +21,10 @@ import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { firecrawlMapOwnSite, resolveFirecrawl } from '../../_shared/firecrawl.ts';
+import { canDo, providerCannotMessage } from '../../_shared/web-fetch-provider.ts';
+
+/** A Firecrawl the person hosts has no monitors: the watch says so, and the key never goes to the cloud. */
+const CANNOT_WATCH = { ok: false, error: { code: 'PROVIDER_CANNOT', message: providerCannotMessage('monitor') } } as const;
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts';
 import {
   createMonitor,
@@ -195,6 +199,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
 
     const fc = await resolveFirecrawl(db, a.projectId);
     if (!fc) return c.json(NO_KEY, 412);
+    if (fc.provider && !canDo(fc.provider, 'monitor')) return c.json(CANNOT_WATCH, 409);
 
     const { data: project } = await db.from('projects').select('name').eq('id', a.projectId).maybeSingle();
     const { data: existing, error: readErr } = await db
@@ -315,6 +320,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
     }
     const fc = await resolveFirecrawl(db, a.projectId);
     if (!fc) return c.json(NO_KEY, 412);
+    if (fc.provider && !canDo(fc.provider, 'monitor')) return c.json(CANNOT_WATCH, 409);
 
     // Each run spends up to page_limit Firecrawl credits on the owner's key,
     // and any member may press the button: cap runs per app. A limiter error
@@ -381,6 +387,10 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
           },
           412,
         );
+      }
+      // The key now in use belongs to the person's own server: it never goes to the cloud's monitor.
+      if (fc.provider && !canDo(fc.provider, 'monitor')) {
+        return c.json({ ok: false, error: { code: 'PROVIDER_CANNOT', message: `Your Firecrawl key now points to your own server, which has no monitors. Delete monitor ${watch.firecrawl_monitor_id} in your Firecrawl cloud dashboard.` } }, 409);
       }
       try {
         await deleteMonitor(fc.key, watch.firecrawl_monitor_id as string);

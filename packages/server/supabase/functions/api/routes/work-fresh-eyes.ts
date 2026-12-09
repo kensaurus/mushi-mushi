@@ -33,7 +33,7 @@ import {
 } from '../../_shared/fresh-eyes-queue.ts'
 import { claimPersona, personaFromRow, type ClaimPersona, type PersonaRow } from '../../_shared/personas.ts'
 import type { MintResult } from '../../_shared/synthetic-accounts.ts'
-import { accountRefs, HOOK_ACCOUNT_RATE_SCOPE, HOOK_ACCOUNT_TTL_HOURS, HOOK_ACCOUNTS_PER_HOUR, type HookAccount } from '../../_shared/test-account-hook.ts'
+import { accountRefs, HOOK_ACCOUNT_RATE_SCOPE, HOOK_ACCOUNT_TTL_HOURS, HOOK_ACCOUNTS_PER_HOUR, traitsFromPersona, type HookAccount, type HookPersonaTraits } from '../../_shared/test-account-hook.ts'
 import { settleFreshEyesRun, type HookAccountInput } from '../../_shared/test-account-hook-io.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -75,6 +75,17 @@ async function runPersona(db: Db, row: QueuedFreshEyesRow): Promise<ClaimPersona
   return claimPersona(personaFromRow(data as PersonaRow))
 }
 
+/** An explore run's persona and the traits it implies, or null (archived, gone or unreadable: a plain account). */
+async function explorePersona(db: Db, projectId: string, personaId: string, runId: string): Promise<{ persona: ClaimPersona; traits: HookPersonaTraits } | null> {
+  const { data, error } = await db.from('project_personas').select(PERSONA_COLUMNS).eq('id', personaId).eq('project_id', projectId).maybeSingle()
+  if (error || !data) {
+    flog.warn('explore persona unreadable; the account is a plain one', { runId, err: error?.message })
+    return null
+  }
+  const row = data as PersonaRow
+  return { persona: claimPersona(personaFromRow(row)), traits: traitsFromPersona(row) }
+}
+
 /**
  * Accounts for the run's visitors, one each, from where the app's setting
  * says. Stops at the first refusal; the note says how many were made.
@@ -82,7 +93,7 @@ async function runPersona(db: Db, row: QueuedFreshEyesRow): Promise<ClaimPersona
 async function makeAccounts(
   db: Db,
   row: QueuedFreshEyesRow,
-  ctx: { mode: 'mushi' | 'hook'; grantedBy: string; persona: ClaimPersona | null; now: Date },
+  ctx: { mode: 'mushi' | 'hook'; grantedBy: string; persona: ClaimPersona | null; now: Date; traits?: HookPersonaTraits | null },
   deps: FreshEyesClaimDeps,
 ): Promise<{ accounts: ClaimAccount[]; refs: string[]; note: string | null }> {
   const sessions = row.sessions_requested ?? 3
@@ -103,7 +114,7 @@ async function makeAccounts(
     // The app's own hook: at most HOOK_ACCOUNTS_PER_HOUR asks an hour per app, whoever granted them.
     const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', { p_user_id: row.project_id, p_scope: HOOK_ACCOUNT_RATE_SCOPE, p_max_per_window: HOOK_ACCOUNTS_PER_HOUR, p_window: '1 hour' })
     if (rateErr) return stop((rateErr.message ?? '').includes('rate_limit_exceeded') ? `at most ${HOOK_ACCOUNTS_PER_HOUR} test accounts an hour per app.` : 'the hourly limit could not be checked.')
-    const got = await deps.hookAccount(db, { projectId: row.project_id, runId: row.local_run_id, visitor: i + 1, expiresAt, persona: ctx.persona ? { name: ctx.persona.name, locale: ctx.persona.locale } : null })
+    const got = await deps.hookAccount(db, { projectId: row.project_id, runId: row.local_run_id, visitor: i + 1, expiresAt, persona: ctx.persona ? { name: ctx.persona.name, locale: ctx.persona.locale, ...(ctx.traits ? { traits: ctx.traits } : {}) } : null })
     if (!got.ok) {
       flog.warn('hook gave no test account; the run goes on without one', { runId: row.local_run_id, why: got.message })
       return stop(got.message)
@@ -121,7 +132,8 @@ async function makeAccounts(
  * (and Mushi's own sign-in still has an operator's grant). Null with the
  * reason otherwise: the check goes on signed out and the run row says why.
  * The account is made here and goes in the claim answer once; nothing stores
- * its password.
+ * its password. An explore run (ADR 0137) names its persona: the app's hook
+ * gets the persona's name, language and traits, and decides what to make.
  */
 export async function webCaptureAccount(
   db: Db,
@@ -129,6 +141,7 @@ export async function webCaptureAccount(
   host: { owner_user_id: string },
   now: Date,
   deps: FreshEyesClaimDeps,
+  opts: { personaId: string | null } = { personaId: null },
 ): Promise<{ account: ClaimAccount | null; refs: string[]; note: string | null }> {
   if (!row.account_granted_by) return { account: null, refs: [], note: null }
   const { data: settings } = await db.from('project_settings').select('fresh_eyes_accounts').eq('project_id', row.project_id).maybeSingle()
@@ -137,7 +150,8 @@ export async function webCaptureAccount(
     return { account: null, refs: [], note: 'The pages were taken signed out: only a computer of the person who started the check, within 2 hours, while the app has test accounts on, may sign in with one.' }
   }
   const one = { id: '', local_run_id: row.local_run_id, project_id: row.project_id, start_url: null, goal: null, sessions_requested: 1, success_text: null, dry_run: false, started_at: now.toISOString(), account_granted_by: row.account_granted_by, account_grant_until: row.account_grant_until }
-  const made = await makeAccounts(db, one, { mode, grantedBy: row.account_granted_by, persona: null, now }, deps)
+  const played = opts.personaId ? await explorePersona(db, row.project_id, opts.personaId, row.local_run_id) : null
+  const made = await makeAccounts(db, one, { mode, grantedBy: row.account_granted_by, persona: played?.persona ?? null, traits: played?.traits ?? null, now }, deps)
   return { account: made.accounts[0] ?? null, refs: made.refs, note: made.accounts.length ? null : (made.note ?? 'No test account could be made, so the pages were taken signed out.').replace(/^It ran with 0 test account\(s\) of 1: /, 'The pages were taken signed out: ') }
 }
 

@@ -624,9 +624,137 @@ export const LANDING_PRICING_STRIP = {
   lead: 'A plan is the number of apps Mushi Mushi watches for you. Each includes plain-English diagnoses (one bug that Mushi Mushi explains), not a charge for every error: duplicates and noise are filtered out for free, and every paid plan has a spending cap you set.',
   // The solo builder's tiers only (ADR 0052); self-hosting is one click away on /pricing.
   tierIds: ['free', 'indie', 'pro'] as const,
+  /** The mark on the first plan: where a new reader starts. */
+  startHere: 'Start here',
+  /** Bar labels; the numbers themselves come from PRICING_TIERS. */
+  diagnosesLabel: 'Diagnoses a month',
+  appsLabel: 'Apps',
+  perMonth: '/ mo',
   cta: 'Full pricing and the estimator →',
   href: '/pricing',
   ctaId: 'landing-pricing',
+} as const
+
+/**
+ * "Built on one promise" (ADR 0131, owner 2026-12-08), drawn as the loop the
+ * promise protects. `promise` is the experience promise word for word
+ * (content/concepts/experience-promise.mdx); lib/landing-sections.test.ts pins it.
+ * Each of the seven promises sits on the station it protects (PROMISE_STATION
+ * in components/landing/LandingPromise.tsx).
+ */
+export const LANDING_PROMISE = {
+  heading: 'Built on one promise',
+  promise: 'Never take the user’s flow away from their intent. When it happens, make it visible and recoverable.',
+  why: 'That is why a diagnosis starts from what your user was trying to do, and why Mushi Mushi tells them “fixed” only once the fix is live.',
+  loopLabel: 'The loop the promise protects',
+  loop: [
+    { step: 'In flow', line: 'Your user is doing what they meant to do.' },
+    { step: 'Breakdown', line: 'Something stops them.' },
+    { step: 'Visible', line: 'They can see what happened.' },
+    { step: 'Repair', line: 'Retry, undo, a guided step or a fix. Then back in flow.' },
+  ],
+  loopBack: 'Back in flow',
+  promisesLabel: 'Promises kept at this step',
+  promises: [
+    { id: 'N1', name: 'Intent first', line: 'Start from what the person was trying to do.' },
+    { id: 'N2', name: 'Keep the time span', line: 'A sign at once, progress when it’s slow, nothing typed is lost.' },
+    { id: 'N3', name: 'Tools disappear, seams show, breakage hands control back', line: 'Every error says what happened and the next step.' },
+    { id: 'N4', name: 'Displays agree with each other and with reality', line: '“Fixed” only once it’s live for them.' },
+    { id: 'N5', name: 'Respect body and habit', line: 'Easy to reach and read. Learned spots don’t move.' },
+    { id: 'N6', name: 'Others stay visible and undoable', line: 'Every AI change can be seen, explained and undone.' },
+    { id: 'N7', name: 'Join what the user felt with what the system saw', line: 'Their words next to the logs and the code.' },
+  ],
+  readPromise: 'Read the experience promise →',
+  readBroke: 'How an experience broke →',
+} as const
+
+/**
+ * One bug report, with and without Mushi Mushi, on one clock (replaced the
+ * readme-before-after.png raster on the landing, 2026-12-09). The time labels
+ * are deliberately loose: they show the order of magnitude, not a promise.
+ */
+export const LANDING_BEFORE_AFTER = {
+  caption: 'One bug report, two ways, on the same clock.',
+  axisLabel: 'Time since the report',
+  axis: {
+    report: 'The report',
+    seconds: 'Seconds',
+    minutes: 'Minutes',
+    hours: 'Hours',
+    days: 'Days',
+    week: 'A week',
+  },
+  without: {
+    title: 'Without it',
+    outcome: 'Days go by, and they leave.',
+    steps: {
+      broken: '“It’s broken”',
+      whichPage: '“Which page?”',
+      daysLost: 'Days lost',
+      guess: 'Guess a fix',
+      leave: 'They leave',
+    },
+  },
+  with: {
+    title: 'With Mushi Mushi',
+    outcome: 'Fixed, and they hear about it.',
+    steps: {
+      tap: 'They tap the button',
+      evidence: 'Screenshot and logs come with it',
+      cause: 'Cause:',
+      fix: 'Your AI fixes it',
+      tell: 'You tell them it’s fixed',
+    },
+  },
+} as const
+
+/**
+ * What it takes, as a flow (replaced the readme-plug-in.png raster,
+ * 2026-12-09): where reports come from, the one list, where the fix goes.
+ */
+export const LANDING_PLUG_IN = {
+  label: 'Where bugs come from, and where the fix goes',
+  inHeading: 'Bugs come in from',
+  outHeading: 'The fix goes to',
+  optional: 'optional',
+  inputs: [
+    { id: 'users', label: 'Your users', detail: 'One tap on the report button' },
+    { id: 'sentry', label: 'Sentry', detail: 'Errors Sentry already records' },
+    { id: 'slack', label: 'Slack', detail: 'Bugs you send in from Slack' },
+  ],
+  core: { name: 'Mushi Mushi', line: 'One list, each bug with its cause' },
+  outputs: [
+    { id: 'editor', label: 'Your AI editor', detail: 'Cursor, Claude Code, Lovable or Bolt' },
+    { id: 'pr', label: 'A draft pull request on GitHub', detail: 'You read it before it goes in' },
+    { id: 'released', label: 'Released, and the user is told', detail: '“Fixed” once it is live' },
+  ],
+} as const
+
+/**
+ * The small product pictures on the three extra checks (LandingFeatures),
+ * keyed by FeatureTour id. Each is an example, and says so.
+ */
+export const LANDING_FEATURE_MOCKS = {
+  example: 'Example',
+  // lodash 4.17.15: High per OSV (CVE-2020-8203 among others), checked 2026-12-09.
+  vulnerabilities: {
+    aria: 'Example: lodash 4.17.15 has a known high-severity vulnerability',
+    cols: { pkg: 'Package', version: 'Version', severity: 'Severity' },
+    rows: [
+      { pkg: 'lodash', version: '4.17.15', severity: 'High', level: 'high' },
+    ],
+  },
+  'site-watch': {
+    aria: 'Example: over the last 24 hours the site was up, except one outage at 03:12 at night',
+    range: 'Last 24 hours',
+    incident: 'Down at 03:12',
+    ticks: ['12:00', '18:00', '00:00', '06:00', '12:00'],
+  },
+  'first-user-test': {
+    aria: 'Example: a test user taps around a shop page and writes “Where is checkout?”',
+    screen: 'Shop',
+    note: '“Where is checkout?”',
+  },
 } as const
 
 /** Community line under the closing CTA. */

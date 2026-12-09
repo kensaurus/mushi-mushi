@@ -13,14 +13,15 @@ function shortSha(sha: string): string {
   return sha.trim().slice(0, 7)
 }
 
+/** ADR 0139: a merged fix is Live once production runs it, never "Fixed": that word needs E4, and the bug state says Confirmed then. */
 export function deployLiveLabel(d: ReportDeployLive): string {
   switch (d.state) {
     case 'live':
-      return 'Fixed and live'
+      return 'Live'
     case 'not_live':
-      return d.prod_commit ? `Fixed — not live yet (prod is on ${shortSha(d.prod_commit)})` : 'Fixed — not live yet'
+      return d.prod_commit ? `Merged — not live yet (prod is on ${shortSha(d.prod_commit)})` : 'Merged — not live yet'
     case 'unknown':
-      return 'Fixed — live status unknown'
+      return 'Merged — live status unknown'
   }
 }
 

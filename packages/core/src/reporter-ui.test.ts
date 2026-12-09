@@ -9,6 +9,7 @@ import {
   reporterStatus,
   reporterTimelineText,
   reporterCopy,
+  reporterFixLink,
   resolveReporterLocale,
   type ReporterCopy,
 } from './reporter-ui';
@@ -224,5 +225,34 @@ describe('copy tables', () => {
     expect(resolveReporterLocale('es_419')).toBe('es');
     expect(resolveReporterLocale('fr')).toBe('en');
     expect(resolveReporterLocale(undefined)).toBe('en');
+  });
+});
+
+// Plan A2, §I.5: a report closed through another PR links to the change that fixed it.
+describe('reporterFixLink ("See the fix")', () => {
+  const URL = 'https://github.com/acme/app/pull/1392';
+
+  it('links a fixed or resolved report to its GitHub PR (the statuses the server sends it for)', () => {
+    for (const status of ['fixed', 'resolved']) {
+      expect(reporterFixLink({ status, fix_url: URL })).toBe(URL);
+    }
+  });
+
+  it('no link for an open report, a missing URL, or anything but a GitHub PR page', () => {
+    expect(reporterFixLink({ status: 'fixing', fix_url: URL })).toBeNull();
+    expect(reporterFixLink({ status: 'reopened', fix_url: URL })).toBeNull();
+    expect(reporterFixLink({ status: 'fixed' })).toBeNull();
+    expect(reporterFixLink({ status: 'fixed', fix_url: null })).toBeNull();
+    for (const bad of ['javascript:alert(1)', 'http://github.com/acme/app/pull/1', 'https://github.com/acme/app/pull/1?x', 'https://example.com/acme/app/pull/1', 'https://github.com/acme/app/commit/abc']) {
+      expect(reporterFixLink({ status: 'fixed', fix_url: bad })).toBeNull();
+    }
+  });
+
+  it('every locale names the link', () => {
+    expect(reporterCopy('en').ui.seeFix).toBe('See the fix');
+    expect(reporterCopy('ja').ui.seeFix).toBe('修正内容を見る');
+    for (const locale of REPORTER_LOCALES) {
+      expect(reporterCopy(locale).ui.seeFix.trim().length).toBeGreaterThan(0);
+    }
   });
 });

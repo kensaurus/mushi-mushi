@@ -89,7 +89,8 @@ const TILES: Array<{
   { key: 'medium', label: 'Medium', accent: null,
     meaning: 'Annoyance or polish issues — batch-review at end of week.' },
   { key: 'low', label: 'Low', accent: null,
-    meaning: 'Visual nits or confusion — low urgency individually.' },
+    // Confusion is not low by default: it is `lang`, `void` or `exp` (ADR 0139 §5).
+    meaning: 'Visual nits — low urgency individually.' },
 ]
 
 export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, windowDays = 14 }: Props) {

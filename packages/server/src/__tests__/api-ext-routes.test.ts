@@ -16,6 +16,7 @@ const api = fn('api/index.ts')
 const ext = fn('api-ext/index.ts')
 const loop = fn('api-loop/index.ts')
 const more = fn('api-more/index.ts')
+const repo = fn('api-repo/index.ts')
 
 const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'modernization-health-super', register: 'registerModernizationHealthSuperRoutes', count: 9 },
@@ -48,6 +49,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // and Home's "Where flow breaks" grid).
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'experience-heat', register: 'registerExperienceHeatRoutes', count: 1 },
+  // 2026-12-09 (owner's review P1-8): the Judge page's Promise health, api and api-ext at their budgets.
+  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 1 },
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
@@ -94,6 +97,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'who-fixes', register: 'registerWhoFixesRoutes', count: 1 },
   // 2026-12-04: Screens "Check signed-in pages" (ADR 0110).
   { file: 'ux-capture-signed-in', register: 'registerUxCaptureSignedInRoutes', count: 1 },
+  // ADR 0137: Screens' coverage map (an explore run's upload, the console's read); api-more was over its budget.
+  { file: 'ux-capture-coverage', register: 'registerUxCaptureCoverageRoutes', count: 2 },
   // 2026-12-07 (MB-007, r15): Fix together and Start over (ADR 0111) and Ask for changes, from api-more,
   // so api-more keeps more than 20 KB of upload headroom.
   { file: 'fix-together', register: 'registerFixTogetherRoutes', count: 2 },
@@ -129,13 +134,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'byok-usage-meter', register: 'registerByokUsageMeterRoutes', count: 1 },
   // ADR 0115: use the Supabase token saved for another app (list the candidates, reuse one).
   { file: 'supabase-token-reuse', register: 'registerSupabaseTokenReuseRoutes', count: 1 },
-  // 2026-12-01 api over budget -> api-loop; 2026-12-05 api-loop at its budget -> api-more.
-  { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
-  { file: 'repo-digest', register: 'registerRepoDigestRoutes', count: 1 },
   // The Ops hub, from api-ext on 2026-12-05 (ADR 0120 took api-ext past its budget); + …/test-incident.
   { file: 'ops', register: 'registerOpsRoutes', count: 11 },
-  // 2026-12-05: api-ext at its upload budget; the Codebase Atlas joins the codebase diagram here.
-  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
   // 2026-12-05 api-ext at its budget -> api-more: the design CI push, portfolio resources, recipe drift.
   { file: 'recipe-ingest', register: 'registerRecipeIngestRoutes', count: 5 },
   // 2026-12-05 api over its budget with release 5 -> api-more: MCP usage and org keys, the in-app assistant.
@@ -174,12 +174,24 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'backend', register: 'registerBackendRoutes', count: 4 },
 ]
 
+// 2026-12-09: api-ext and api-more over their upload budgets, api-loop about 35 KB from its own.
+// The groups that read or change an app's connected repo run in api-repo.
+const REPO: Array<{ file: string; register: string; count: number }> = [
+  // From api-more: the Codebase Atlas (api-ext before 2026-12-05).
+  { file: 'codebase-understand', register: 'registerCodebaseUnderstandRoutes', count: 15 },
+  // From api-more: the codebase diagram and its public page (api-loop before 2026-12-05), and the digest.
+  { file: 'repo-diagram', register: 'registerRepoDiagramRoutes', count: 5 },
+  { file: 'repo-digest', register: 'registerRepoDigestRoutes', count: 1 },
+  // From api-ext: SDK upgrade PRs (start, in flight, lockfile helper, read, stream, merge, sync).
+  { file: 'sdk-upgrade', register: 'registerSdkUpgradeRoutes', count: 7 },
+]
+
 describe('route groups that run in api-more', () => {
   const patternsOf = (name: string) =>
     [...[...api.matchAll(new RegExp(`${name}\\(\\[([\\s\\S]*?)\\]\\)`, 'g'))].map((m) => m[1]).join(' ').matchAll(/'([^']+)'/g)].map((m) => m[1])
   const covers = (patterns: string[], p: string) => patterns.some((f) => f === p || (f.endsWith('/*') && p.startsWith(f.slice(0, -1))))
   const morePatterns = patternsOf('forwardToApiMore')
-  const otherPatterns = [...patternsOf('forwardToApiExt'), ...patternsOf('forwardToApiLoop')]
+  const otherPatterns = [...patternsOf('forwardToApiExt'), ...patternsOf('forwardToApiLoop'), ...patternsOf('forwardToApiRepo')]
   for (const g of MORE) {
     it(`api forwards every ${g.file} path to api-more, and only api-more registers the group`, () => {
       const src = fn(`api/routes/${g.file}.ts`)
@@ -191,6 +203,7 @@ describe('route groups that run in api-more', () => {
       expect(api).not.toContain(`${g.register}(app)`)
       expect(ext).not.toContain(`${g.register}(app)`)
       expect(loop).not.toContain(`${g.register}(app)`)
+      expect(repo).not.toContain(`${g.register}(app)`)
       expect(more).toContain(`${g.register}(app)`)
     })
   }
@@ -208,7 +221,7 @@ describe('route groups that run in api-more', () => {
   })
 
   it('the forward to api-more signs the caller IP like the other forwards', () => {
-    expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more'/)
+    expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more' \| 'api-repo'/)
     expect(api).toMatch(/function forwardToApiMore\(paths: string\[\]\): void \{\s*forwardTo\('api-more', paths\);/)
     expect(api).toContain("clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,")
   })
@@ -216,6 +229,53 @@ describe('route groups that run in api-more', () => {
   it('api-more is declared like its siblings (no gateway JWT check; each route runs its own auth)', () => {
     const config = readFileSync(resolve(__dirname, '../../supabase/config.toml'), 'utf8')
     expect(config).toMatch(/\[functions\.api-more\]\s*\nverify_jwt = false/)
+  })
+})
+
+describe('route groups that run in api-repo', () => {
+  const patternsOf = (name: string) =>
+    [...[...api.matchAll(new RegExp(`${name}\\(\\[([\\s\\S]*?)\\]\\)`, 'g'))].map((m) => m[1]).join(' ').matchAll(/'([^']+)'/g)].map((m) => m[1])
+  const covers = (patterns: string[], p: string) => patterns.some((f) => f === p || (f.endsWith('/*') && p.startsWith(f.slice(0, -1))))
+  const repoPatterns = patternsOf('forwardToApiRepo')
+  const otherPatterns = [...patternsOf('forwardToApiExt'), ...patternsOf('forwardToApiLoop'), ...patternsOf('forwardToApiMore')]
+  for (const g of REPO) {
+    it(`api forwards every ${g.file} path to api-repo, and only api-repo registers the group`, () => {
+      const src = fn(`api/routes/${g.file}.ts`)
+      const paths = [...new Set([...src.matchAll(/(?:app|parent)\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)].map((m) => m[1]))]
+      expect(paths).toHaveLength(g.count)
+      for (const p of paths) expect(covers(repoPatterns, p), p).toBe(true)
+      // A leftover forward to another overflow function would catch the path first.
+      for (const p of paths) expect(covers(otherPatterns, p), p).toBe(false)
+      expect(api).not.toContain(`${g.register}(app)`)
+      expect(ext).not.toContain(`${g.register}(app)`)
+      expect(loop).not.toContain(`${g.register}(app)`)
+      expect(more).not.toContain(`${g.register}(app)`)
+      expect(repo).toContain(`${g.register}(app)`)
+    })
+  }
+
+  // For one release, callers still on the previous `api` reach the moved groups through the function
+  // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
+  it('api-more and api-ext pass every moved path on to api-repo', () => {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest']], [ext, ['sdk-upgrade']]] as const) {
+      expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
+      const passed = [...from.matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
+      for (const f of files) {
+        const src = fn(`api/routes/${f}.ts`)
+        for (const [, p] of src.matchAll(/(?:app|parent)\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)) {
+          expect(covers(passed, p), `${f}: ${p}`).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('the forward to api-repo signs the caller IP like the other forwards', () => {
+    expect(api).toMatch(/function forwardToApiRepo\(paths: string\[\]\): void \{\s*forwardTo\('api-repo', paths\);/)
+  })
+
+  it('api-repo is declared like its siblings (no gateway JWT check; each route runs its own auth)', () => {
+    const config = readFileSync(resolve(__dirname, '../../supabase/config.toml'), 'utf8')
+    expect(config).toMatch(/\[functions\.api-repo\]\s*\nverify_jwt = false/)
   })
 })
 
@@ -237,6 +297,7 @@ describe('route groups that run in api-loop', () => {
       for (const p of paths) expect(forwardedToExt(p), p).toBe(false)
       expect(api).not.toContain(`${g.register}(app)`)
       expect(ext).not.toContain(`${g.register}(app)`)
+      expect(repo).not.toContain(`${g.register}(app)`)
       expect(loop).toContain(`${g.register}(app)`)
     })
   }

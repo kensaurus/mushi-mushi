@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { signedInView, type SignedInState } from './ScreensSignedInCheck'
+import { signedInBody, signedInView, type SignedInState } from './ScreensSignedInCheck'
 
 const base: SignedInState = {
   address: 'https://app.example.com/',
@@ -39,7 +39,20 @@ describe('signedInView', () => {
     const n = { runId: '20261204-080000-ab12', status: 'queued', step: 'waiting' as const, startedAt: '2026-12-04T08:00:00Z', pages: 12, why: null }
     expect(signedInView({ ...base, newest: n }, 'p1')).toMatchObject({ running: true, status: { tone: 'busy', text: 'Waiting for k to start it.' } })
     expect(signedInView({ ...base, newest: { ...n, step: 'capturing' } }, 'p1').status?.text).toBe('Taking 12 pages now. The scores show on Overview when it finishes.')
+    expect(signedInView({ ...base, newest: { ...n, step: 'capturing', explore: true } }, 'p1').status?.text).toMatch(/^Exploring your app now/)
     expect(signedInView({ ...base, newest: { ...n, step: 'done' } }, 'p1')).toMatchObject({ running: false, status: { tone: 'ok', open: '20261204-080000-ab12' } })
     expect(signedInView({ ...base, newest: { ...n, step: 'failed', why: 'Could not sign in: the password field was still there after signing in' } }, 'p1').status).toEqual({ tone: 'bad', text: 'Could not sign in: the password field was still there after signing in', open: null })
+  })
+})
+
+// ADR 0137: explore the app as a persona, only while the release flag is on.
+describe('signedInBody', () => {
+  it('sends the planned pages as before, and explore with its persona (never a password)', () => {
+    expect(signedInBody('desktop', 'pages', 'p-1')).toEqual({ size: 'desktop' })
+    expect(signedInBody('phone', 'explore', null)).toEqual({ size: 'phone', mode: 'explore' })
+    expect(signedInBody('desktop', 'explore', '6f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f')).toEqual({ size: 'desktop', mode: 'explore', personaId: '6f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f' })
+    // Size left as it was: the persona's device decides on the server (a phone persona at phone size).
+    expect(signedInBody('desktop', 'explore', '6f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f', false)).toEqual({ mode: 'explore', personaId: '6f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f' })
+    expect(signedInBody('desktop', 'explore', null, false)).toEqual({ size: 'desktop', mode: 'explore' })
   })
 })

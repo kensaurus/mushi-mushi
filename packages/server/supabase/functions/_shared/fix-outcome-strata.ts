@@ -394,3 +394,57 @@ export function certifyStrata(
 function round3(v: number): number {
   return Math.round(v * 1000) / 1000
 }
+
+// ── Stage 2's "ambiguous" veto, re-measured (ADR 0134, 2026-12-09) ────────────
+
+/** One side of the veto's evidence: fixes tried for stage 2 reports on that side of 0.5. */
+interface VetoSide {
+  n: number
+  shippedOk: number
+  /** shippedOk / n; null when nothing was tried. */
+  rate: number | null
+}
+
+/** What the nightly fit stores (cron_runs.metadata.ambiguousRefusal) for the monthly re-measure. */
+export interface AmbiguousRefusalEvidence {
+  windowDays: number
+  /** Stage 2 at 0.5 or more, with the two-sided 95% exact lower bound on its shipped-clean rate. */
+  confident: VetoSide & { lower95: number | null }
+  /** Stage 2 below 0.5 ("ambiguous"), with the two-sided 95% exact upper bound. */
+  ambiguous: VetoSide & { upper95: number | null }
+  /**
+   * The veto keeps its place while the ambiguous side's upper bound stays below the confident
+   * rate; false means drop it (ADR 0134). Null when either side has no fixes tried.
+   */
+  holds: boolean | null
+}
+
+/**
+ * The evidence for Stage 2's ambiguous veto, from the same grouped counts the nightly fit reads
+ * (fix_outcome_strata_counts): stage 2 rows only, split at 0.5 on `p_raw`. Outcome is the counts'
+ * `shipped_ok` (shipped clean: merged or shipped and its signal did not come back), not "merged".
+ * `p_raw` is the report's number rounded to two places, so a raw 0.495 counts as 0.50.
+ */
+export function ambiguousRefusalEvidence(counts: readonly StrataCountRow[], windowDays: number): AmbiguousRefusalEvidence {
+  const confident = { n: 0, k: 0 }
+  const ambiguous = { n: 0, k: 0 }
+  for (const c of counts) {
+    if (c.method !== 'stage2') continue
+    const p = finite(c.p_raw)
+    if (p == null) continue
+    const n = Math.max(0, Math.trunc(Number(c.n) || 0))
+    const k = Math.min(n, Math.max(0, Math.trunc(Number(c.shipped_ok) || 0)))
+    const side = p < AMBIGUOUS_BELOW ? ambiguous : confident
+    side.n += n
+    side.k += k
+  }
+  const rate = (s: { n: number; k: number }) => (s.n > 0 ? round3(s.k / s.n) : null)
+  const confidentRate = rate(confident)
+  const upper95 = ambiguous.n > 0 ? round3(cpUpper(ambiguous.k, ambiguous.n, 0.025)) : null
+  return {
+    windowDays,
+    confident: { n: confident.n, shippedOk: confident.k, rate: confidentRate, lower95: confident.n > 0 ? round3(cpLower(confident.k, confident.n, 0.025)) : null },
+    ambiguous: { n: ambiguous.n, shippedOk: ambiguous.k, rate: rate(ambiguous), upper95 },
+    holds: confidentRate == null || upper95 == null ? null : upper95 < confidentRate,
+  }
+}

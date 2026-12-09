@@ -28,7 +28,21 @@ export interface SignedInState {
   address: string | null
   runner: { state: RunnerState; hostname: string | null; line: string; update?: { platform: string | null } | null } | null
   account: { signsIn: boolean; why: string | null }
-  newest: { runId: string; status: string; step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped'; startedAt: string; pages: number; why: string | null } | null
+  newest: { runId: string; status: string; step: 'building' | 'waiting' | 'capturing' | 'done' | 'failed' | 'stopped'; startedAt: string; pages: number; why: string | null; explore?: boolean } | null
+  /** ADR 0137: explore the app as a persona; present (available) only while the release flag is on for the app. */
+  explore?: { available: boolean; line: string | null; personas: Array<{ id: string; name: string; locale: string; device: string }> }
+}
+
+/**
+ * @internal Exported for tests only. Pure: what the start button sends. The
+ * planned pages as before; with explore, the persona too (none = a plain
+ * visitor), and the size only when the person picked one: otherwise the
+ * persona's device decides (a phone persona is explored at phone size).
+ * Never a password: the claim makes the account (ADR 0110).
+ */
+export function signedInBody(size: 'desktop' | 'phone', how: 'pages' | 'explore', personaId: string | null, sizePicked = true): Record<string, string> {
+  if (how !== 'explore') return { size }
+  return { ...(sizePicked || !personaId ? { size } : {}), mode: 'explore', ...(personaId ? { personaId } : {}) }
 }
 
 interface SignedInView {
@@ -68,7 +82,9 @@ export function signedInView(s: SignedInState, projectId: string): SignedInView 
     : n.step === 'waiting'
       ? { tone: 'busy', text: `Waiting for ${s.runner?.hostname ?? 'your computer'} to start it.`, open: null }
       : n.step === 'capturing'
-        ? { tone: 'busy', text: `Taking ${n.pages} page${n.pages === 1 ? '' : 's'} now. The scores show on Overview when it finishes.`, open: null }
+        ? n.explore
+          ? { tone: 'busy', text: 'Exploring your app now: every page, tab and dialog it can reach. The map and scores show here when it finishes.', open: null }
+          : { tone: 'busy', text: `Taking ${n.pages} page${n.pages === 1 ? '' : 's'} now. The scores show on Overview when it finishes.`, open: null }
         : n.step === 'done'
           ? { tone: 'ok', text: 'The last check finished.', open: n.runId }
           : { tone: 'bad', text: n.why ?? (n.step === 'stopped' ? 'The last check was stopped.' : 'The last check failed.'), open: null }
@@ -83,6 +99,9 @@ const SIZES = [
 export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string; onOpen: (runId: string) => void }) {
   const q = usePageData<SignedInState>(`/v1/admin/projects/${projectId}/ux-captures/signed-in`)
   const [size, setSize] = useState<(typeof SIZES)[number]['id']>('desktop')
+  const [how, setHow] = useState<'pages' | 'explore'>('pages')
+  const [personaId, setPersonaId] = useState<string>('')
+  const [sizePicked, setSizePicked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const s = q.data ?? null
@@ -100,7 +119,7 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
   const start = async () => {
     setBusy(true)
     setError(null)
-    const r = await apiFetchMutate<{ runId: string; on: string | null; signsIn: boolean; already?: boolean }>(`/v1/admin/projects/${projectId}/ux-captures/signed-in`, { method: 'POST', body: JSON.stringify({ size }) })
+    const r = await apiFetchMutate<{ runId: string; on: string | null; signsIn: boolean; already?: boolean }>(`/v1/admin/projects/${projectId}/ux-captures/signed-in`, { method: 'POST', body: JSON.stringify(signedInBody(size, how, personaId || null, sizePicked)) })
     setBusy(false)
     if (!r.ok || !r.data) return setError(r.error?.message ?? 'The check did not start.')
     q.reload()
@@ -150,9 +169,29 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
             </p>
           ) : (
             <div className="flex flex-wrap items-end gap-3">
+              {s.explore?.available ? (
+                <>
+                  <label className="flex flex-col gap-1.5 text-sm font-medium text-fg">
+                    What to check
+                    <select value={how} onChange={(e) => setHow(e.target.value as typeof how)} disabled={busy || running} className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg" data-testid="screens-signed-in-how">
+                      <option value="pages">The most visited pages</option>
+                      <option value="explore">Every page, tab and dialog it can reach</option>
+                    </select>
+                  </label>
+                  {how === 'explore' ? (
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-fg">
+                      As
+                      <select value={personaId} onChange={(e) => setPersonaId(e.target.value)} disabled={busy || running} className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg" data-testid="screens-signed-in-persona">
+                        <option value="">A plain visitor</option>
+                        {s.explore.personas.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </label>
+                  ) : null}
+                </>
+              ) : null}
               <label className="flex flex-col gap-1.5 text-sm font-medium text-fg">
                 Screen size
-                <select value={size} onChange={(e) => setSize(e.target.value as typeof size)} disabled={busy || running} className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg">
+                <select value={size} onChange={(e) => { setSize(e.target.value as typeof size); setSizePicked(true) }} disabled={busy || running} className="min-h-10 rounded-md border border-edge bg-surface-raised px-3 py-2 text-sm font-normal text-fg">
                   {SIZES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                 </select>
               </label>

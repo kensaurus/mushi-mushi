@@ -217,3 +217,31 @@ describe('readyToShip', () => {
     expect(row(readyToShip(all({ proof: { data: { ...proof(), lanes: [{ ...proof().lanes[0]!, runs: [] }] } } })), 'proof').state).toBe('not_checked')
   })
 })
+
+describe('a finding waiting only on its re-test does not need you (F12, owner walk 2026-12-09)', () => {
+  const f = (state: string, severity = 'high') => ({ reportId: `r-${state}`, title: 't', severity, state }) as never
+
+  it('reads Not checked with a waiting reason, never Needs you and never OK', () => {
+    const v = readyToShip(all({ supabase: { data: sec({ findings: [f('merged_retest_pending')] }) } }))
+    const r = row(v, 'supabase')
+    expect(r.state).toBe('not_checked')
+    expect(shipRowWord(r)).toBe('not_checked')
+    expect(r.detail).toBe('1 fix merged, waiting for its re-test.')
+    expect(v.headline).toBe('Not proven ready: 1 not checked, 4 OK.')
+  })
+
+  it('reads Running while a check runs', () => {
+    const r = row(readyToShip(all({ supabase: { data: sec({ running: true, findings: [f('merged_retest_pending'), f('merged_retest_pending', 'low')] }) } })), 'supabase')
+    expect(shipRowWord(r)).toBe('running')
+    expect(r.detail).toBe('2 fixes merged, waiting for their re-test. A check is running now.')
+  })
+
+  it('an open finding beside it still needs you, and the waiting one is not counted with it', () => {
+    const r = row(readyToShip(all({ supabase: { data: sec({ findings: [f('merged_retest_pending'), f('open', 'medium')] }) } })), 'supabase')
+    expect(r).toMatchObject({ state: 'to_fix', findings: 1 })
+  })
+
+  it('merged but not live yet still needs you: the live test still reproduces it', () => {
+    expect(row(readyToShip(all({ supabase: { data: sec({ findings: [f('merged_not_live')] }) } })), 'supabase').state).toBe('blocks')
+  })
+})

@@ -1,0 +1,119 @@
+/**
+ * FILE: apps/admin/src/components/security/EncryptionSection.tsx
+ * PURPOSE: Security › Encryption (ADR 0136): is this app ready for post-quantum encryption, layer
+ *          by layer. Each row: one status word, the layer, one sentence, "Copy fix prompt" when
+ *          there is something to do, and "Check it yourself". Mushi Mushi checks and explains; it
+ *          never encrypts, proxies, rotates keys or changes a setting. Not part of "Ready to ship?".
+ *
+ * Data: GET  /v1/admin/projects/:id/pq-readiness       (release flag pq_readiness; { available: false } when off)
+ *       POST /v1/admin/projects/:id/pq-readiness/run   (owner or admin, 6/h)
+ */
+
+import { useEffect, useState } from 'react'
+import { Btn, Section } from '../ui'
+import { Details } from '../ui/Details'
+import { StatusWord } from '../ui/StatusWord'
+import { CopyPromptButton } from '../gates/CopyFixPromptButton'
+import { apiFetchMutate } from '../../lib/supabase'
+import { useToast } from '../../lib/toast'
+import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { pqRows, pqSummary, type PqReadinessResponse } from '../../lib/pqReadinessView'
+
+/** After Check now, refresh until the new result lands, at most this long. */
+const RUN_WATCH_MS = 120_000
+
+/** "2026-12-09 05:40 UTC". */
+function whenChecked(iso: string): string {
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+}
+
+export function EncryptionSection({ projectId, data, reload, now = () => new Date() }: { projectId: string | null; data: PqReadinessResponse | null; reload: () => void; now?: () => Date }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  // The checkedAt shown when Check now was pressed: a different one is the new result (no clock compare).
+  const [runningFrom, setRunningFrom] = useState<{ checkedAt: string | null } | null>(null)
+  const checkedAt = data && data.available ? data.checkedAt : null
+  const landed = runningFrom != null && checkedAt !== runningFrom.checkedAt
+
+  useEffect(() => {
+    if (runningFrom == null) return
+    if (landed) {
+      setRunningFrom(null)
+      return
+    }
+    const poll = setInterval(() => {
+      if (document.visibilityState !== 'hidden') reload()
+    }, LIVE_RUN_POLL_MS)
+    const stop = setTimeout(() => setRunningFrom(null), RUN_WATCH_MS)
+    return () => {
+      clearInterval(poll)
+      clearTimeout(stop)
+    }
+  }, [runningFrom, landed, reload])
+
+  if (!projectId || !data || !data.available) return null
+  const running = runningFrom != null && !landed
+  const rows = pqRows(data, { now: now(), running })
+
+  const checkNow = async () => {
+    setBusy(true)
+    // The route is a literal so check:surface-parity can follow it.
+    const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/pq-readiness/run`, { method: 'POST', body: '{}' })
+    setBusy(false)
+    if (res.ok) {
+      setRunningFrom({ checkedAt })
+      toast.success('Checking each layer now', 'The result appears here in a minute.')
+    } else toast.error(res.error?.message ?? 'The check could not start.')
+    reload()
+  }
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="encryption-section">
+      <Section
+        title="Encryption"
+        action={
+          <Btn kind="run" size="sm" variant={checkedAt ? 'ghost' : 'primary'} onClick={() => void checkNow()} disabled={busy || running} aria-busy={busy || running || undefined} data-testid="encryption-check-now">
+            Check now
+          </Btn>
+        }
+      >
+        <p className="text-sm text-fg-secondary">
+          Mushi Mushi checks each layer of this app for the move to post-quantum encryption and says what to do. It changes nothing in your app or your accounts.
+        </p>
+        <p className="mt-1 text-sm text-fg-secondary">
+          Nothing here is urgent: US agencies said on 2 December 2026 that recent reports are no immediate threat, and NIST retires today&apos;s key exchange and signatures after 2030.
+        </p>
+        <p className="mt-3 text-sm font-medium text-fg" data-testid="encryption-summary">
+          {pqSummary(rows)}
+          {checkedAt ? <span className="font-normal text-fg-secondary"> Last checked {whenChecked(checkedAt)}.</span> : null}
+        </p>
+        <ul className="mt-2 divide-y divide-rule-subtle" data-testid="encryption-rows">
+          {rows.map((r) => (
+            <li key={r.ids.join('|')} className="py-2.5 first:pt-1 last:pb-0" data-testid="encryption-row" data-layer={r.ids.join(' ')}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <StatusWord state={r.word} />
+                <span className="text-sm font-medium text-fg">{r.label}</span>
+              </div>
+              <p className="mt-0.5 text-sm text-fg-secondary wrap-anywhere" data-testid="encryption-sentence">{r.sentence}</p>
+              <div className="mt-1.5 flex flex-wrap items-start gap-x-4 gap-y-1">
+                {r.prompt && <CopyPromptButton text={r.prompt} testId="encryption-copy-prompt" />}
+                {r.places.length > 0 && (
+                  <Details summary={r.places.length === 1 ? 'Where: 1 place' : `Where: ${r.places.length} places`} testId="encryption-places">
+                    <ul className="list-disc pl-5 text-fg-secondary">
+                      {r.places.map((p, i) => <li key={i} className="wrap-anywhere">{p}</li>)}
+                    </ul>
+                  </Details>
+                )}
+                <Details summary="Check it yourself" testId="encryption-manual">
+                  <ol className="list-decimal pl-5 text-fg-secondary">
+                    {r.steps.map((s, i) => <li key={i} className="wrap-anywhere">{s}</li>)}
+                  </ol>
+                </Details>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </div>
+  )
+}

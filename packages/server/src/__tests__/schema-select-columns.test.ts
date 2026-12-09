@@ -53,8 +53,13 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     columns: ['revoked_seen_at', 'created_by'],
   },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
-  project_settings: { migration: '20261209300100_local_model_shadow and 20261212400000_cursor_accounts_take_turns', columns: ['ai_task_policies', 'cursor_turn_key_ids'] },
+  project_settings: {
+    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting',
+    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link'],
+  },
   project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
+  // F4: the report page reads them in their own query, so a database without them still serves it.
+  fix_attempts: { migration: '20261215130100_fix_attempts_pr_mergeable_state', columns: ['pr_mergeable_state', 'pr_base_ref'] },
   ai_probe_targets: { migration: '20261212600100_probe_consent_company', columns: ['consent_company'] },
 }
 
@@ -372,8 +377,6 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   // classification_evaluations.classification_agreed, but every agreed id through .in() outgrows
   // the URL: it needs a project filter and a join or RPC, not a rename.
   judge_results: 'missing table; labelled_judge_only needs a designed read',
-  // Local models P0 (migration 20261209300100): created by this branch; drop once the snapshot is refreshed after its deploy.
-  ai_infer_jobs: 'new table in 20261209300100_local_model_shadow',
 }
 
 describe('Edge Function selects name columns that exist', () => {

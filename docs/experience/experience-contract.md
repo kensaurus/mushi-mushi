@@ -34,6 +34,11 @@ reality:                           # N4
   read_your_writes: true
   conflict_policy: "keep both versions and let the person choose"
   idempotency: "client-generated UUID as the key"
+  displays:                        # every number, status or success word this action changes (N4)
+    - shows: "This month's total and the balance on the list header and the home screen"
+      source_of_truth: "One function over the rows on the device (synced and unsynced alike), so both screens show the same sum"
+    - shows: "The syncing mark on a row"
+      source_of_truth: "The row's sync state in the device database, cleared only when the server confirms the UUID"
 side_effects: ["budget alert when the remainder drops below the threshold (if enabled)"]
 
 failures:                          # N3

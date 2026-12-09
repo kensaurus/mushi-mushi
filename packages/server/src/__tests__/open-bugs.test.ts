@@ -16,6 +16,7 @@ import {
   openBugsQuery,
   openCriticalByProject,
   tallyOpenBugs,
+  withOpenBugCounts,
 } from '../../supabase/functions/_shared/open-bugs.ts'
 
 function recordingDb() {
@@ -120,7 +121,7 @@ describe('every open-bug count reads the one query', () => {
     expect(read('pipeline.ts')).toMatch(/titleReports: fixReports/)
   })
 
-  it('Releases counts "Marked fixed, all time" as the Bugs Fixed chip does', () => {
+  it('Releases counts "Live, all time" as the Bugs Live chip does', () => {
     const src = read('releases.ts')
     expect(src).toMatch(/FIXED_REPORT_STATUSES/)
     expect(src).not.toMatch(/\.eq\('status', 'fixed'\)/)
@@ -130,5 +131,61 @@ describe('every open-bug count reads the one query', () => {
     const shared = readFileSync(resolve(__dirname, '../../supabase/functions/api/shared.ts'), 'utf8')
     expect(shared).toMatch(/export \{ OPEN_REPORT_STATUSES \} from '\.\.\/_shared\/open-bugs\.ts'/)
     expect(shared).not.toMatch(/export const OPEN_REPORT_STATUSES/)
+  })
+})
+
+describe('Overview counts THE open bugs (F26, owner walk 2026-12-09: 205 beside the Bugs page\'s 132)', () => {
+  // Each query records its filters; awaiting it answers the count for (project, critical or not).
+  function countingDb(counts: Record<string, { open: number; critical: number } | 'fail'>) {
+    const seen: Array<Array<[string, ...unknown[]]>> = []
+    const db = {
+      from: () => ({
+        select: () => {
+          const calls: Array<[string, ...unknown[]]> = []
+          seen.push(calls)
+          const chain: Record<string, unknown> = {}
+          for (const m of ['in', 'eq', 'or', 'is']) {
+            chain[m] = (...a: unknown[]) => {
+              calls.push([m, ...a])
+              return chain
+            }
+          }
+          chain.then = (resolve: (v: unknown) => void) => {
+            const pid = (calls.find(([m, col]) => m === 'in' && col === 'project_id')?.[2] as string[])[0]!
+            const c = counts[pid]!
+            if (c === 'fail') return resolve({ count: null, error: { message: 'boom' } })
+            const critical = calls.some(([m, col, v]) => m === 'eq' && col === 'severity' && v === 'critical')
+            resolve({ count: critical ? c.critical : c.open, error: null })
+          }
+          return chain
+        },
+      }),
+    }
+    return { db, seen }
+  }
+
+  it('replaces each card\'s open and critical counts with the open-bug counts', async () => {
+    const { db, seen } = countingDb({ yen: { open: 27, critical: 2 }, glot: { open: 105, critical: 0 } })
+    const cards = [
+      { project_id: 'yen', name: 'yen-yen', open_reports: 46, critical_reports: 5 },
+      { project_id: 'glot', name: 'glot.it', open_reports: 159, critical_reports: 1 },
+    ]
+    const out = await withOpenBugCounts(db, cards)
+    expect(out).toEqual([
+      { project_id: 'yen', name: 'yen-yen', open_reports: 27, critical_reports: 2 },
+      { project_id: 'glot', name: 'glot.it', open_reports: 105, critical_reports: 0 },
+    ])
+    // Every read is the shared definition: bugs only, open statuses, real reports.
+    for (const calls of seen) {
+      expect(calls).toContainEqual(['eq', 'lane', 'bug'])
+      expect(calls).toContainEqual(['in', 'status', OPEN_REPORT_STATUSES])
+      expect(calls).toContainEqual(['or', REAL_REPORT_OR_FILTER])
+    }
+  })
+
+  it('keeps the summary\'s numbers for a card whose counts could not be read', async () => {
+    const { db } = countingDb({ yen: 'fail' })
+    const card = { project_id: 'yen', open_reports: 46, critical_reports: 5 }
+    expect(await withOpenBugCounts(db, [card])).toEqual([card])
   })
 })

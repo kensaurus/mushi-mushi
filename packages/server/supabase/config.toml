@@ -86,6 +86,13 @@ verify_jwt = false
 [functions.api-more]
 verify_jwt = false
 
+# The fourth overflow half (api-repo/index.ts, 2026-12-09): the groups that
+# read or change an app's connected repo (Codebase Atlas, codebase diagram and
+# digest, SDK upgrade PRs). api forwards them; the public diagram page has no
+# JWT, and API-key callers bring no JWT either.
+[functions.api-repo]
+verify_jwt = false
+
 # Internal pipeline functions invoked server-to-server from `api` using the
 # service-role key. After Supabase rotated to the new sb_secret_* key format,
 # the platform gateway started rejecting these inter-function calls with

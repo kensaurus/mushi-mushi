@@ -148,7 +148,8 @@ export async function probeByokRow(
   const probe = await probeByokKey(
     key.provider_slug as ByokProvider,
     secret,
-    key.provider_slug === 'openai' ? (key.base_url ?? undefined) : undefined,
+    // A self-hosted Firecrawl is probed at its own address, never the cloud's (a cloud 401 would retire the key).
+    key.provider_slug === 'openai' || key.provider_slug === 'firecrawl' ? (key.base_url ?? undefined) : undefined,
     fetcher,
     { supabaseProjectRef: key.supabase_project_ref ?? null },
   )

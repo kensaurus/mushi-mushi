@@ -833,7 +833,8 @@ describe('review-followup worker', () => {
     expect(o).toEqual({ outcome: 'pushed', status: 'completed' })
     expect(rowOf(db)).toMatchObject({ status: 'completed', head_sha_after: NEW_HEAD, agent_result: 'Fixed both findings; added a test.', finished_at: NOW.toISOString() })
     expect(done.calls.enqueueReview).toEqual([
-      { target: { fixAttemptId: ATTEMPT, projectId: P1, reportId: REPORT, prUrl: PR_URL }, opts: { force: true, now: NOW } },
+      // The pushed head goes with it, so the review never reads a lagging GitHub head (P2-14).
+      { target: { fixAttemptId: ATTEMPT, projectId: P1, reportId: REPORT, prUrl: PR_URL }, opts: { force: true, now: NOW, headSha: NEW_HEAD } },
     ])
     expect(db.table('fix_events').map((e) => e.label)).toEqual(['Follow-up dispatched', 'Follow-up pushed'])
   })

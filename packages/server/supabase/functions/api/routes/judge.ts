@@ -6,7 +6,7 @@ import { dbError, callerProjectIds, resolveOwnedProject } from '../shared.ts';
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, judgeWeekLabel, onlyJudgeable } from '../../_shared/judge-eligibility.ts';
 import { graderPatch, readSubstantiveDisagreements, reviewedAfterGrade, SUBSTANTIVE_DISAGREEMENT_DAYS } from '../../_shared/judge-review.ts';
 import { isClassifierCategory } from '../../_shared/report-category.ts';
-import { storedBreakdownAgreed } from '../../_shared/judge-breakdown.ts';
+import { personAgreement, storedBreakdownAgreed, type CorrectedReportRow } from '../../_shared/judge-breakdown.ts';
 
 /** A valid ISO instant from a query value, or null (never a raw filter string). */
 function isoOrNull(raw: string | undefined): string | null {
@@ -57,6 +57,25 @@ async function readAgreementRows(db: ReturnType<typeof getServiceClient>, pid: s
     if (page.length < AGREEMENT_PAGE) break;
   }
   return rows;
+}
+
+/** Reports read for the agreement with people; a busier project counts its newest corrections only. */
+const PERSON_ROW_CAP = 1000;
+
+/**
+ * Reports a person relabelled (experience source `person`) and changed since `since`: a superset,
+ * personAgreement keeps those whose correction falls in the window. Null when the read fails.
+ */
+async function readPersonCorrections(db: ReturnType<typeof getServiceClient>, pid: string, since: string): Promise<CorrectedReportRow[] | null> {
+  const { data, error } = await db
+    .from('reports')
+    .select('lane, signal_promoted_at, source, signal_kind, relabels:experience->relabels')
+    .eq('project_id', pid)
+    .eq('experience->>source', 'person')
+    .gte('updated_at', since)
+    .order('updated_at', { ascending: false })
+    .limit(PERSON_ROW_CAP);
+  return error ? null : ((data ?? []) as CorrectedReportRow[]);
 }
 
 /** Monday 00:00 UTC of the week holding `ms` (the same week date_trunc('week') uses). */
@@ -140,6 +159,8 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       /** Recent grades that graded how the experience broke (ADR 0131), and how many agreed; null when the read failed. */
       recentBreakdownGraded: null as number | null,
       recentBreakdownAgreed: null as number | null,
+      /** Stage 2's breakdown against people's corrections over 12 weeks (judge-breakdown.ts personAgreement); null when the read failed. */
+      personBreakdown: null as { corrected: number; sameCode: number; sameFamily: number; windowDays: number; capped: boolean } | null,
       /** Share of grades per week where the grader agreed with the diagnosis, oldest first. */
       agreementWeeks: [] as Array<{ weekStart: string; graded: number; agreed: number }>,
       agreementCapped: false,
@@ -185,7 +206,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       const substantive = await readSubstantiveDisagreements(db, [pid], substantiveSince);
       if (substantive) return c.json({ ok: true, data: { disagreementCount: substantive.length } });
     }
-    const [weekRes, evalCountRes, disagreeRes, lastEvalRes, classifiedRes, promptCountRes, activePromptRes, ungradedRes, agreementRes, substantiveRes] =
+    const [weekRes, evalCountRes, disagreeRes, lastEvalRes, classifiedRes, promptCountRes, activePromptRes, ungradedRes, agreementRes, substantiveRes, personRes] =
       await Promise.all([
         db.rpc('weekly_judge_scores', { p_project_id: pid, p_weeks: 2 }),
         db
@@ -235,6 +256,8 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         // What the badge, the Checks card and "Review N" count: a wrong category, an overconfident
         // diagnosis or noise in the last 14 days (a severity move of 2+ ranks too). Nits stay in the grade.
         readSubstantiveDisagreements(db, [pid], substantiveSince),
+        // ADR 0133: reports a person relabelled, to check stage 2's breakdown against people.
+        readPersonCorrections(db, pid, agreementSince),
       ]);
     const agreement = agreementRes === null ? null : agreementSummary(agreementRes, Date.now());
     // Recent disagreements nobody has reviewed yet (Accept / Keep on /judge set the category):
@@ -376,6 +399,9 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         recentToReview,
         recentBreakdownGraded: agreement?.recentBreakdownGraded ?? null,
         recentBreakdownAgreed: agreement?.recentBreakdownAgreed ?? null,
+        personBreakdown: personRes
+          ? { ...personAgreement(personRes, Date.parse(agreementSince)), windowDays: AGREEMENT_WEEKS * 7, capped: personRes.length >= PERSON_ROW_CAP }
+          : null,
         agreementWeeks: agreement?.agreementWeeks ?? [],
         agreementCapped: agreement?.capped ?? false,
         classifiedReports,

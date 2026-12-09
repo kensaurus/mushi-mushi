@@ -4,7 +4,7 @@
 > **Never take the user's flow away from their intent. When it happens, make it visible and
 > recoverable.**
 
-This is how Mushi Mushi is built ([ADR 0131](../adr/0131-the-experience-promise-and-seven-promises.md)).
+This is how Mushi Mushi is built, its north star ([ADR 0131](../adr/0131-the-experience-promise-and-seven-promises.md)).
 It applies twice: to the apps our users build (what the pipeline diagnoses and fixes), and to
 Mushi itself (the console, the widget, the CLI, MCP, and every message a reporter gets). The
 product sentence in [VISION §1.3](../VISION.md) says what we sell; this says how we build it.
@@ -21,6 +21,7 @@ Public, reader-facing versions: [The experience promise](https://kensaur.us/mush
 | [repair.md](repair.md) | How it gets repaired: who noticed, who fixed it, which path, and what the person is told. |
 | [experience-contract.md](experience-contract.md) | A template for promising one user action in a host app, layer by layer. |
 | [confidence.md](confidence.md) | How sure, how much evidence, what to do: the three fields every judgement keeps apart, the E0–E4 evidence ladder, and what may be shown as a number. |
+| [delegated-decisions.md](delegated-decisions.md) | The calls the lead made on the owner's delegation, each with why and the evidence, for the owner to confirm or change. |
 | [validation.md](validation.md) | How reliably the taxonomy is applied (multi-model agreement), and how to re-run it. |
 
 ## The seven promises

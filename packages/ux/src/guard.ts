@@ -143,6 +143,96 @@ export function isFreshEyesRefusedLabel(label: string): boolean {
   return FRESH_EYES_REFUSED_RE.test(label)
 }
 
+// ── Screens explore (ADR 0137) ──────────────────────────────────────────────
+
+/**
+ * What the explorer never clicks, in English. Wider than isDestructiveLabel
+ * (which the audit, the loop and the scorecard keep as it is): anything that
+ * would pay, send, publish, invite, share, change a plan or an account, sign
+ * out, or save. The network guard already blocks the write; this keeps the
+ * click from even starting one (an app that mutates on GET, a WebSocket).
+ */
+const EXPLORE_NEVER_EN_RE =
+  /\b(delete|remove|destroy|erase|discard|revoke|disconnect|uninstall|archive|unarchive|reset|wipe|pay|purchase|buy|checkout|check out|charge|place order|order now|subscribe|unsubscribe|upgrade|downgrade|renew|cancel (?:plan|subscription|membership|order|account)|close (?:my )?account|deactivate|deactivate account|send|resend|submit|post|publish|unpublish|share(?: publicly)?|invite|transfer|merge|deploy|approve|reject|confirm|save|apply|accept invitation|leave|block|ban|follow|unfollow|like|log ?out|sign ?out|log ?off)\b/i
+
+/**
+ * The same refusals in Japanese. `\b` never matches next to Japanese
+ * characters, so these are plain substrings (ログアウト, 削除する, 送信).
+ */
+const EXPLORE_NEVER_JA_RE =
+  /(削除|消去|取り消|取消|解約|退会|購入|支払|決済|課金|購読|送信|投稿|公開|招待|共有|転送|保存|確定|注文|申し込|申込|登録|アップグレード|ダウングレード|解除|リセット|アーカイブ|承認|拒否|ログアウト|サインアウト)/
+
+/** Opening verbs: a control named so opens or reveals something and is worth a click first. */
+const EXPLORE_OPEN_EN_RE =
+  /\b(open|view|show|see|more|details?|settings|preferences|options|menu|edit|filter|sort|next|back|previous|prev|expand|help|info|about|learn more|profile|account|notifications?|tabs?)\b/i
+const EXPLORE_OPEN_JA_RE = /(開く|表示|詳細|もっと見る|もっと|設定|編集|絞り込|並べ替|次へ|戻る|メニュー|ヘルプ|一覧|プロフィール|お知らせ)/
+
+/** Pure: how the explorer treats a control with this label. `never` is checked first, so "Delete settings" is never. */
+export function exploreClickVerdict(label: string): 'never' | 'open' | 'maybe' {
+  const t = label.trim()
+  if (!t) return 'never'
+  if (EXPLORE_NEVER_EN_RE.test(t) || EXPLORE_NEVER_JA_RE.test(t)) return 'never'
+  if (EXPLORE_OPEN_EN_RE.test(t) || EXPLORE_OPEN_JA_RE.test(t)) return 'open'
+  return 'maybe'
+}
+
+/** Read-only POSTs a project may allow while exploring, at most this many. */
+export const EXPLORE_READ_RULES_MAX = 20
+const RPC_RULE_RE = /^POST (\/[A-Za-z0-9._~/-]*)?\/rest\/v1\/rpc\/[A-Za-z_][A-Za-z0-9_]{0,62}$/
+const GRAPHQL_RULE_RE = /^POST \/[A-Za-z0-9._~/-]*graphql$/
+
+/**
+ * Pure: the read-only POST rules a capture request may add (opt in per
+ * project). Only two shapes: one named Supabase function
+ * (`POST /rest/v1/rpc/get_stats`, never a `*`) or one GraphQL endpoint
+ * (`POST /graphql`), whose mutations are still refused by body
+ * (graphqlWriteRefusal). Anything else throws with the rule's position only.
+ */
+export function parseReadAllowRules(raw: unknown): AllowRule[] {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw)) throw new Error('allowRead must be a list of rules like "POST /rest/v1/rpc/get_stats".')
+  if (raw.length > EXPLORE_READ_RULES_MAX) throw new Error(`allowRead takes at most ${EXPLORE_READ_RULES_MAX} rules.`)
+  const out: AllowRule[] = []
+  for (const [i, r] of raw.entries()) {
+    const rule = typeof r === 'string' ? r.trim().replace(/\s+/g, ' ') : ''
+    if (rule.length > 200 || !(RPC_RULE_RE.test(rule) || GRAPHQL_RULE_RE.test(rule))) {
+      throw new Error(`allowRead rule ${i + 1} must be "POST /rest/v1/rpc/<function>" or "POST /graphql".`)
+    }
+    if (!out.includes(rule)) out.push(rule)
+  }
+  return out
+}
+
+/**
+ * Pure: why an allowed POST body is still refused in a read-only run, or
+ * null. A GraphQL body whose document holds a mutation or a subscription, or
+ * a persisted query with no readable document (its kind cannot be told), is
+ * a write as far as the guard knows. A body that is not GraphQL is left to
+ * the allow rule.
+ */
+export function graphqlWriteRefusal(postData: string | null): string | null {
+  if (!postData) return null
+  let body: unknown
+  try {
+    body = JSON.parse(postData)
+  } catch {
+    return null
+  }
+  const ops = Array.isArray(body) ? body : [body]
+  for (const op of ops) {
+    if (!op || typeof op !== 'object') continue
+    const o = op as { query?: unknown; extensions?: { persistedQuery?: unknown } }
+    if (typeof o.query === 'string') {
+      // Comments and string literals cannot hide or fake an operation keyword.
+      const doc = o.query.replace(/#[^\n]*/g, ' ').replace(/"""[\s\S]*?"""|"(?:[^"\\]|\\.)*"/g, '""')
+      if (/(^|[\s}])(mutation|subscription)\b/.test(doc)) return 'a GraphQL mutation'
+    } else if (o.extensions && typeof o.extensions === 'object' && o.extensions.persistedQuery) {
+      return 'a persisted GraphQL operation whose kind cannot be read'
+    }
+  }
+  return null
+}
+
 /**
  * Cancels form submission inside every page of the context, before any app
  * script runs. Covers submit events, `form.submit()` and `requestSubmit()`.
@@ -165,7 +255,10 @@ export async function installGuard(context: BrowserContext, allow: readonly Allo
   if (policy.writes !== 'same-origin') await context.addInitScript({ content: NO_SUBMIT_SCRIPT })
   await context.route('**/*', async (route) => {
     const req = route.request()
-    if (isRequestAllowed(req.method(), req.url(), allow, policy, req.isNavigationRequest())) return route.continue()
+    const allowed = isRequestAllowed(req.method(), req.url(), allow, policy, req.isNavigationRequest())
+    // A read-only run lets an allowed POST through only when its body is not a GraphQL write.
+    const bodyRefused = allowed && policy.writes !== 'same-origin' && !READ_METHODS.has(req.method().toUpperCase()) && graphqlWriteRefusal(req.postData()) !== null
+    if (allowed && !bodyRefused) return route.continue()
     log.blocked.push({ method: req.method(), url: req.url() })
     return route.abort('blockedbyclient')
   })

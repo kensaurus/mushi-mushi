@@ -503,7 +503,7 @@ export function releasesNavBadge(stats: NavStatSlices['releases']): WorkspaceNav
     )
   }
   if (stats.topPriority === 'ready_to_draft') {
-    return attentionBadge(1, 'warn', 'Fixed reports ready — draft a release')
+    return attentionBadge(1, 'warn', 'Merged fixes ready — draft a release')
   }
   if (stats.totalReleases > 0 && stats.topPriority === 'healthy') {
     return inventoryBadge(

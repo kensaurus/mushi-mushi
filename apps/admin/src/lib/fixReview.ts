@@ -52,6 +52,8 @@ export interface FixReview {
   summary: string | null
   rulesApplied: string[]
   reason: string | null
+  /** The last run's skip code; `round_cap`: automatic reviews are used up and a person asks (server 2026-12-09+). */
+  skipReason?: string | null
   headSha: string | null
   diffTruncated: boolean
   model: string | null
@@ -110,8 +112,19 @@ export async function fetchFixReview(fixId: string): Promise<{ ok: true; review:
   return { ok: true, review: res.data?.review ?? NOT_REVIEWED, diffRead: res.data?.diff_read ?? null }
 }
 
-export async function rerunFixReview(fixId: string): Promise<{ ok: true; review: FixReview } | { ok: false; error: string }> {
-  const res = await apiFetch<{ review?: FixReview }>(`/v1/admin/fixes/${fixId}/review`, { method: 'POST' })
+/**
+ * Ask for the review again. On a head the review already read with the same CI verdict the server
+ * keeps that review (`reused`, with a sentence saying so) unless `force` asks for a new, paid one.
+ */
+export async function rerunFixReview(
+  fixId: string,
+  opts: { force?: boolean } = {},
+): Promise<{ ok: true; review: FixReview; reused: string | null } | { ok: false; error: string }> {
+  const res = await apiFetch<{ review?: FixReview; reused?: boolean; message?: string }>(`/v1/admin/fixes/${fixId}/review`, {
+    method: 'POST',
+    ...(opts.force ? { body: JSON.stringify({ force: true }) } : {}),
+  })
   if (!res.ok) return { ok: false, error: res.error?.message ?? 'Could not start the review' }
-  return { ok: true, review: res.data?.review ?? { ...NOT_REVIEWED, state: 'queued', label: 'Review in progress' } }
+  const reused = res.data?.reused === true ? (res.data.message ?? 'This commit was already reviewed; nothing changed since.') : null
+  return { ok: true, review: res.data?.review ?? { ...NOT_REVIEWED, state: 'queued', label: 'Review in progress' }, reused }
 }

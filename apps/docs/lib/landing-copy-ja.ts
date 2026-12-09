@@ -17,9 +17,11 @@
  */
 import { ADMIN_DEMO_BASE } from '../data/admin-screenshots'
 import {
+  LANDING_BEFORE_AFTER,
   LANDING_CHECK,
   LANDING_COMMUNITY,
   LANDING_FAQ,
+  LANDING_FEATURE_MOCKS,
   LANDING_FAQ_GROUPS,
   LANDING_FIX_PROMPT,
   LANDING_HERO,
@@ -30,7 +32,9 @@ import {
   LANDING_INSTALL_LEAD,
   LANDING_INSTALL_LOVABLE,
   LANDING_OPERATOR,
+  LANDING_PLUG_IN,
   LANDING_PRICING_STRIP,
+  LANDING_PROMISE,
   LANDING_SAMPLE_LINK,
   LANDING_SETUP_PROMPT,
   LANDING_TRUST_HEADLINE,
@@ -41,7 +45,7 @@ import {
 export type LandingLang = 'en' | 'ja'
 
 /** Keys whose values are ids or literal unions: identical on both pages. */
-type Kept = 'id' | 'group' | 'glyph' | 'kind' | 'tierIds'
+type Kept = 'id' | 'group' | 'glyph' | 'kind' | 'tierIds' | 'level'
 
 /** The shape of an English copy constant, with its words free to change. */
 type Localized<T> = T extends string
@@ -279,6 +283,10 @@ const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
   heading: '料金',
   lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。料金は米ドル建てです。',
   tierIds: LANDING_PRICING_STRIP.tierIds,
+  startHere: 'まずはここから',
+  diagnosesLabel: '月の診断件数',
+  appsLabel: 'アプリ数',
+  perMonth: '／月',
   cta: '料金の詳細と見積もり（英語）→',
   href: LANDING_PRICING_STRIP.href,
   ctaId: LANDING_PRICING_STRIP.ctaId,
@@ -399,7 +407,7 @@ export const LANDING_FEATURES_JA = {
 } as const
 
 /** "Built on one promise" (ADR 0131), in Japanese. Widget terms from packages/web/src/i18n/ja.ts. */
-export const LANDING_PROMISE_JA = {
+export const LANDING_PROMISE_JA: Localized<typeof LANDING_PROMISE> = {
   heading: 'ひとつの約束から作っています',
   promise: 'ユーザーが「やろうとしていたこと」を途中で止めさせない。止まってしまったときは、何が起きたかを見せて、元に戻せるようにする。',
   why: 'だから診断は、ユーザーがやろうとしていたことから始まります。そして「修正済み」と伝えるのは、修正が本当にアプリに届いてからです。',
@@ -410,6 +418,8 @@ export const LANDING_PROMISE_JA = {
     { step: '見える', line: '何が起きたかがわかる。' },
     { step: '立て直す', line: 'やり直す、取り消す、案内に従う、または修正。そしてまた流れに戻る。' },
   ],
+  loopBack: 'また流れに戻る',
+  promisesLabel: 'この段階で守る約束',
   promises: [
     { id: 'N1', name: '意図から考える', line: 'その人が何をしようとしていたかから始める。' },
     { id: 'N2', name: '時間の流れを切らない', line: '押せばすぐ反応し、遅いときは進み具合を見せる。入力したものは消さない。' },
@@ -419,10 +429,87 @@ export const LANDING_PROMISE_JA = {
     { id: 'N6', name: '誰がやったことも、見えて取り消せる', line: 'AI による変更は、どれも見えて、説明できて、元に戻せる。' },
     { id: 'N7', name: '感じたことと記録を結びつける', line: '報告した人の言葉を、ログやコードと並べて見る。' },
   ],
-  practice: '詳しく知る',
   readPromise: '体験の約束（英語）→',
   readBroke: '体験の壊れ方（英語）→',
-} as const
+}
+
+/** One bug report, with and without Mushi Mushi, on one clock. */
+export const LANDING_BEFORE_AFTER_JA: Localized<typeof LANDING_BEFORE_AFTER> = {
+  caption: 'ひとつのバグ報告を、同じ時間の流れで比べると。',
+  axisLabel: '報告からの経過時間',
+  axis: {
+    report: '報告',
+    seconds: '数秒',
+    minutes: '数分',
+    hours: '数時間',
+    days: '数日',
+    week: '1 週間',
+  },
+  without: {
+    title: 'Mushi Mushi がない場合',
+    outcome: '何日もたち、ユーザーは去っていく。',
+    steps: {
+      broken: '「動かない」',
+      whichPage: '「どのページ？」',
+      daysLost: '何日も過ぎる',
+      guess: '当てずっぽうで直す',
+      leave: 'ユーザーが去る',
+    },
+  },
+  with: {
+    title: 'Mushi Mushi がある場合',
+    outcome: '直って、本人にも伝わる。',
+    steps: {
+      tap: 'ボタンを押す',
+      evidence: 'スクリーンショットとログが一緒に届く',
+      cause: '原因：',
+      fix: 'AI が直す',
+      tell: '直ったと本人に伝える',
+    },
+  },
+}
+
+/** What it takes, as a flow: in, the one list, out. */
+export const LANDING_PLUG_IN_JA: Localized<typeof LANDING_PLUG_IN> = {
+  label: 'バグがどこから届き、修正がどこへ行くか',
+  inHeading: 'バグが届くところ',
+  outHeading: '修正が向かうところ',
+  optional: '任意',
+  inputs: [
+    { id: 'users', label: 'ユーザー', detail: '報告ボタンを 1 回押すだけ' },
+    { id: 'sentry', label: 'Sentry', detail: 'Sentry が記録しているエラー' },
+    { id: 'slack', label: 'Slack', detail: 'Slack から送ったバグ' },
+  ],
+  core: { name: 'Mushi Mushi', line: 'ひとつの一覧に、バグごとの原因つきで' },
+  outputs: [
+    { id: 'editor', label: 'AI エディタ', detail: 'Cursor、Claude Code、Lovable、Bolt' },
+    { id: 'pr', label: 'GitHub のドラフトのプルリクエスト', detail: '取り込む前に中身を読めます' },
+    { id: 'released', label: 'リリースして、ユーザーに知らせる', detail: '「修正済み」は公開されてから' },
+  ],
+}
+
+/** The small product pictures on the three extra checks, in Japanese. */
+export const LANDING_FEATURE_MOCKS_JA: Localized<typeof LANDING_FEATURE_MOCKS> = {
+  example: '例',
+  vulnerabilities: {
+    aria: '例：lodash 4.17.15 には深刻度「高」の既知の脆弱性がある',
+    cols: { pkg: 'パッケージ', version: 'バージョン', severity: '深刻度' },
+    rows: [
+      { pkg: 'lodash', version: '4.17.15', severity: '高', level: 'high' },
+    ],
+  },
+  'site-watch': {
+    aria: '例：直近 24 時間、サイトは動いていたが、夜中の 03:12 に一度だけ止まった',
+    range: '直近 24 時間',
+    incident: '03:12 に停止',
+    ticks: ['12:00', '18:00', '00:00', '06:00', '12:00'],
+  },
+  'first-user-test': {
+    aria: '例：テストユーザーがショップの画面をあちこち押して「購入ボタンはどこ？」と書いている',
+    screen: 'ショップ',
+    note: '「購入ボタンはどこ？」',
+  },
+}
 
 /** The "bug-to-fix" walkthrough's chapters, in Japanese (the video's own captions stay English). */
 export const WALKTHROUGH_BUG_TO_FIX_JA = {
@@ -460,6 +547,10 @@ export function landingCopy(lang: LandingLang = 'en') {
     LANDING_TRUST_LINKS: ja ? LANDING_TRUST_LINKS_JA : (LANDING_TRUST_LINKS as Localized<typeof LANDING_TRUST_LINKS>),
     LANDING_OPERATOR: ja ? LANDING_OPERATOR_JA : (LANDING_OPERATOR as Localized<typeof LANDING_OPERATOR>),
     LANDING_COMMUNITY: ja ? LANDING_COMMUNITY_JA : (LANDING_COMMUNITY as Localized<typeof LANDING_COMMUNITY>),
+    LANDING_PROMISE: ja ? LANDING_PROMISE_JA : (LANDING_PROMISE as Localized<typeof LANDING_PROMISE>),
+    LANDING_BEFORE_AFTER: ja ? LANDING_BEFORE_AFTER_JA : (LANDING_BEFORE_AFTER as Localized<typeof LANDING_BEFORE_AFTER>),
+    LANDING_PLUG_IN: ja ? LANDING_PLUG_IN_JA : (LANDING_PLUG_IN as Localized<typeof LANDING_PLUG_IN>),
+    LANDING_FEATURE_MOCKS: ja ? LANDING_FEATURE_MOCKS_JA : (LANDING_FEATURE_MOCKS as Localized<typeof LANDING_FEATURE_MOCKS>),
     UI: LANDING_UI[lang],
   }
 }

@@ -948,3 +948,34 @@ describe('test logins (Settings › Security since r13)', () => {
     expect(button(loginInputs().details, 'Remove test logins')).toBeDefined()
   })
 })
+
+// ADR 0136: Security › Encryption shows only while release flag pq_readiness is on for the app,
+// and it is never a "Ready to ship?" row (a layer that is not checked never blocks Ready).
+describe('SecurityPage › Encryption', () => {
+  const pqData = { available: true, checkedAt: '2026-12-09T05:40:00Z', status: 'pass', layers: [{ ruleId: 'pq_https_kex', title: '', state: 'ok', reason: "Visitors' browsers already use the new key exchange.", findings: [] }] }
+  const tabs = () => [...host.querySelectorAll('nav a, [role="tablist"] a')].map((a) => a.textContent)
+
+  it('no Encryption tab when the check is off, and ?view=encryption opens Findings', () => {
+    state.data = response()
+    state.extra = { '/pq-readiness': { available: false } }
+    act(() => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/security?view=encryption'] }, createElement(SecurityPage)))
+    })
+    expect(tabs()).not.toContain('Encryption')
+    expect(host.querySelector('[data-testid="encryption-section"]')).toBeNull()
+    expect(host.querySelector('[data-testid="security-no-open"]')).not.toBeNull()
+  })
+
+  it('with the check on: an Encryption tab and its rows, and Ready to ship? does not count it', () => {
+    state.data = response()
+    state.extra = { '/pq-readiness': pqData }
+    act(() => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/security?view=encryption'] }, createElement(SecurityPage)))
+    })
+    expect(tabs()).toContain('Encryption')
+    expect(host.querySelector('[data-testid="encryption-section"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="encryption-row"]')!.textContent).toContain("Your site's key exchange")
+    expect(host.textContent).not.toMatch(/\bsecure\b|quantum-safe/i)
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+})

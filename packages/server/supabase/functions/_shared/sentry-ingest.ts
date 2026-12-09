@@ -28,6 +28,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
 import { applyReportStatusTransition } from './report-transition.ts';
 import { extractFramePaths } from './sentry-frames.ts';
+import { scrubCode } from './pii-scrubber.ts';
 import { reopenSentryLinks } from './sentry-resolve-back.ts';
 // Ops hub: forwarded to api-ext, so `api` (deploy size limit) never bundles the emitter.
 import { forwardSentryOps } from './ops-forward.ts';
@@ -221,6 +222,35 @@ export function formatSentryExtra(extra: Record<string, unknown> | null | undefi
   if (lines.length === 0) return null;
   const block = lines.join('\n');
   return block.length > max ? `${block.slice(0, max)}…` : block;
+}
+
+/** `extra` keys a message-type event keeps its error under (`log.error('x', { err })`), most specific first. */
+const EXTRA_ERROR_KEYS = ['err', 'error', 'exception', 'cause', 'reason'] as const;
+
+/**
+ * The error a message-type event carries only in `extra` (no exception, no stack): `extra.err` as
+ * a string, or an error object's "Name: message". Scrubbed with the code profile (emails, keys and
+ * tokens go; positions and line numbers stay) and capped. Null when there is none. A fix agent read
+ * "no exception message" on a report whose event said "SyntaxError: Expected property name or '}'
+ * in JSON at position 78" only in `extra.err` (owner walk 2026-12-09, F9).
+ */
+export function sentryExtraError(extra: Record<string, unknown> | null | undefined, max = 1000): string | null {
+  if (!extra || typeof extra !== 'object') return null;
+  const byKey = new Map(Object.entries(extra).map(([k, v]) => [k.toLowerCase(), v] as const));
+  for (const key of EXTRA_ERROR_KEYS) {
+    const v = byKey.get(key);
+    let text: string | null = null;
+    if (typeof v === 'string') text = v;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const o = v as Record<string, unknown>;
+      const message = typeof o.message === 'string' ? o.message : null;
+      const name = typeof o.name === 'string' ? o.name : typeof o.type === 'string' ? o.type : null;
+      text = message ? (name && !message.startsWith(name) ? `${name}: ${message}` : message) : null;
+    }
+    const clean = text?.trim();
+    if (clean) return scrubCode(clean.length > max ? `${clean.slice(0, max)}…` : clean);
+  }
+  return null;
 }
 
 /**
@@ -463,6 +493,7 @@ export async function ingestSentryError(
   }
 
   const extraText = formatSentryExtra(event?.extra);
+  const extraError = stackText ? null : sentryExtraError(event?.extra);
   const location = sentryLocationTags(event?.tags);
   const description = [
     [title, culprit ? `in ${culprit}` : null, '(captured by Sentry — no user description)']
@@ -493,9 +524,13 @@ export async function ingestSentryError(
     sentry_environment: environment,
     // Signals lane (ADR 0075 §7, ADR 0076): listed, not diagnosed or metered until promoted.
     ...(signalKind ? { signal_kind: signalKind } : {}),
+    // No exception: the error the event kept in `extra` is the evidence (F9), so the bug page and a fix
+    // agent's "Console errors" show it instead of nothing.
     console_logs: stackText
       ? [{ level: 'error', message: title, stack: stackText, timestamp: sentryEventTimeMs(event, issue) }]
-      : null,
+      : extraError
+        ? [{ level: 'error', message: extraError, timestamp: sentryEventTimeMs(event, issue) }]
+        : null,
     custom_metadata: {
       source: 'sentry_webhook',
       kind: 'error_event',

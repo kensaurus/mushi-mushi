@@ -188,7 +188,7 @@ describe('summarizeSupervision', () => {
       ],
       new Set(['f2', 'f4']),
     )
-    expect(s).toEqual({ days: 30, shipped: 4, shippedUnread: 2, byKind: { person: 2, fold_agent: 1, mushi_policy: 1, external: 1 }, regressed: 1 })
+    expect(s).toEqual({ days: 30, shipped: 4, shippedUnread: 2, byKind: { person: 2, fold_agent: 1, mushi_policy: 1, external: 1 }, regressed: 1, byAuthor: null })
   })
 
   it('says unknown, not zero, when attention or regressions cannot be read', () => {

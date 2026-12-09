@@ -40,8 +40,9 @@ beforeAll(async () => {
   // Release 16: who writes an app's fixes, and Who pays.
   ;(await import('../../supabase/functions/api/routes/fix-agent.ts')).registerFixAgentRoutes(loop as never)
   ;(await import('../../supabase/functions/api/routes/cursor-payers.ts')).registerCursorPayerRoutes(loop as never)
-  const more = (siblings['api-more'] = new Hono())
-  ;(await import('../../supabase/functions/api/routes/repo-digest.ts')).registerRepoDigestRoutes(more as never)
+  // The codebase digest: api-more in release 15, api-repo since 2026-12-09 (api-more's upload budget).
+  const repo = (siblings['api-repo'] = new Hono())
+  ;(await import('../../supabase/functions/api/routes/repo-digest.ts')).registerRepoDigestRoutes(repo as never)
 })
 
 beforeEach(() => {
@@ -83,7 +84,7 @@ async function call(fn: string, method: string, path: string, as: { user?: strin
   return `${res.status} ${json.error?.code ?? 'ok'}`
 }
 
-const digest = ['api-more', 'GET', `/v1/admin/projects/${P}/codebase/digest?report_id=x`] as const
+const digest = ['api-repo', 'GET', `/v1/admin/projects/${P}/codebase/digest?report_id=x`] as const
 const cloud = ['api-loop', 'POST', `/v1/admin/projects/${P}/ux-runs/cloud`] as const
 const summary = ['api-ext', 'GET', `/v1/admin/events/summary?project_id=${P}`] as const
 const people = ['api-ext', 'GET', `/v1/admin/events/people?project_id=${P}`] as const

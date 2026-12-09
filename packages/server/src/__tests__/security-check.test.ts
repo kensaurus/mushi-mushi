@@ -1456,3 +1456,30 @@ describe('what a fix proposes, and where an advisor finding points', () => {
     expect(row({ newSinceAccepted: ['ai_scan_runs'] }).newSinceAccepted).toBeNull()
   })
 })
+
+describe('an advisor finding shows the objects the advisor named (F13, owner walk 2026-12-09)', () => {
+  const view = async (ruleId: string, facts: Record<string, unknown>) => {
+    const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
+    return findingView({ id: 'r', summary: 's', severity: 'medium', status: 'classified', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId, probe: null, facts } } })
+  }
+
+  it('lists the stored targets and the total the advisor named', async () => {
+    const v = await view('supabase_advisor', { lint: 'rls_disabled_in_public', level: 'ERROR', targets: ['invoices', 'payouts'], targetCount: 5 })
+    expect(v.advisorTargets).toEqual({ names: ['invoices', 'payouts'], total: 5 })
+  })
+
+  it('never reports fewer in all than it lists, and nothing for another rule or no targets', async () => {
+    expect((await view('supabase_advisor', { targets: ['a', 'b'], targetCount: 1 })).advisorTargets).toEqual({ names: ['a', 'b'], total: 2 })
+    expect((await view('supabase_advisor', { targets: [] })).advisorTargets).toBeNull()
+    expect((await view('rls_off_exposed', { targets: ['a'] })).advisorTargets).toBeNull()
+  })
+
+  it('the advisor scan stores the targets the view reads (check.ts and read.ts agree)', async () => {
+    const { mergeAdvisors } = await import('../../supabase/functions/_shared/security-check/check.ts')
+    const lints = ['invoices', 'payouts'].map((t) => ({ name: 'rls_disabled_in_public', title: 'RLS disabled in public', level: 'ERROR', metadata: { schema: 'public', name: t, type: 'table' } }))
+    const out = mergeAdvisors([], lints as never)
+    const f = out.find((x) => x.ruleId === 'supabase_advisor')!
+    const v = await view('supabase_advisor', f.facts)
+    expect(v.advisorTargets?.names).toEqual(['invoices', 'payouts'])
+  })
+})

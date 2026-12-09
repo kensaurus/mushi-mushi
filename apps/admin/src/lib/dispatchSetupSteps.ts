@@ -28,11 +28,22 @@ export interface DispatchSetupSteps {
   total: number
 }
 
+/**
+ * The `autofix` check is the dial's "Diagnose only" (ADR 0075 §5): it is about fixes a person asks
+ * for, not about Mushi Mushi starting fixes on its own ("Draft fixes for confident diagnoses").
+ * "Turn on Autofix" read as the second, so the owner thought a fix by hand needed automatic fixes
+ * (live walk 2026-12-09, F29). It links to the dial itself.
+ */
+export const ALLOW_ASKED_FIXES_STEP = 'Allow fixes when you ask'
+/** The check's name in "Set up first: …", whatever an older server calls it. */
+export const ALLOW_ASKED_FIXES_CHECK = 'Fixes allowed when you ask'
+const AUTOFIX_MODE_HREF = '/settings?tab=general#autofix-mode'
+
 const STEP_LABELS: Record<string, string> = {
   github: 'Connect GitHub',
   codebase: 'Index your code',
   anthropic: 'Add an AI key',
-  autofix: 'Turn on Autofix',
+  autofix: ALLOW_ASKED_FIXES_STEP,
 }
 
 /** The agent check is named after the agent that writes the fix (server `_shared/agent-credits.ts`). */
@@ -57,13 +68,13 @@ export function dispatchSetupSteps(
   const failing = checks.filter((c) => !c.ready)
   if (failing.length === 0) return null
   return {
-    steps: failing.map((c) => ({ key: c.key, label: dispatchSetupStepLabel(c), href: c.fixHref })),
+    steps: failing.map((c) => ({ key: c.key, label: dispatchSetupStepLabel(c), href: c.key === 'autofix' ? AUTOFIX_MODE_HREF : c.fixHref })),
     done: checks.length - failing.length,
     total: checks.length,
   }
 }
 
-/** "Connect GitHub · Index your code · Turn on Autofix (1 of 4 done)", for titles and plain text. */
+/** "Connect GitHub · Index your code · Allow fixes when you ask (1 of 4 done)", for titles and plain text. */
 export function dispatchSetupSentence(setup: DispatchSetupSteps, lead = 'To start a fix:'): string {
   return `${lead} ${setup.steps.map((s) => s.label).join(' · ')} (${setup.done} of ${setup.total} done)`
 }

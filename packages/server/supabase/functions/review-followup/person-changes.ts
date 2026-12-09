@@ -221,7 +221,8 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       } catch (err) {
         log.warn('ask comment not posted', { askId: row.id, err: text(err) })
       }
-      const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now })
+      // A person asked for these changes: past the automatic round cap, and on the head just pushed (P2-14).
+      const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now, person: true, headSha: head })
       if (!res.queued) log.warn('re-review not queued after an ask', { askId: row.id, err: res.error ?? null })
       return 'pushed'
     }
@@ -289,7 +290,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     // ended when that run failed, so the console reads this commit as pushed after it.
     const done = await needsPerson(`A commit arrived after ${model(row.failed_model)} failed, so no other model was tried. Check whether it has your changes.`, { finished_at: failedAt })
     if (done === 'needs_person') {
-      const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now })
+      const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now, person: true, headSha: live.headSha })
       if (!res.queued) log.warn('late push not queued for review', { askId: row.id, err: res.error ?? null })
     }
     return done

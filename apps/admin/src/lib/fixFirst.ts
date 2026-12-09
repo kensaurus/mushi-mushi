@@ -10,9 +10,19 @@
  * the list. A check, an alarm, a setup task or a guess reached nobody: it
  * counts 0 people, says "Found by a check", and ranks below every bug a
  * person (or Sentry, on a person's device) ran into.
+ *
+ * ADR 0139 §5 (owner review 2026-12-09, P1-6): the order follows how the
+ * experience broke and what it puts at risk, then people reached; severity is
+ * shown beside it for reference and only breaks ties. "Numbers don't agree"
+ * (`mis`) goes first: a display that lies hides every other bug. "It went back"
+ * or "It happened twice" (`reg`, `dup`) that touch money or data are at least
+ * "fix next" (confidence.md: rare and costly beats frequent and cheap). A report
+ * not diagnosed yet sits in the middle, never last: most reports have no
+ * breakdown yet (P0-1). "No experience impact" (`none`) goes last.
  */
 
 import { reportSourceKind, type ReportSourceInput } from './reportSourceKind'
+import { ebLabel } from './experienceBreakdown'
 
 export interface FixFirstInput {
   id: string
@@ -29,6 +39,44 @@ export interface FixFirstInput {
   environment?: unknown
   /** 'signal' is a machine guess (ADR 0075 §7). */
   lane?: string | null
+  /** How the experience broke (ADR 0131); null when not diagnosed yet. */
+  eb_primary?: string | null
+  /** The stored breakdown; its `harmed` says whether money or data is at risk. */
+  experience?: unknown
+}
+
+/**
+ * The action gate (ADR 0139 §5), the first key after "a person ran into it":
+ *   now       — `mis`: numbers or status words that contradict reality;
+ *   next      — `reg` or `dup` that harmed money or data;
+ *   default   — every other breakdown, and a report not diagnosed yet;
+ *   no_impact — `none`: no experience impact (clean-ups, bumps).
+ */
+type FixGate = 'now' | 'next' | 'default' | 'no_impact'
+
+const GATE_ORDER: Readonly<Record<FixGate, number>> = { now: 0, next: 1, default: 2, no_impact: 3 }
+
+/** The stored breakdown says money or data was harmed. */
+function touchesMoneyOrData(experience: unknown): boolean {
+  const harmed = experience && typeof experience === 'object' ? (experience as { harmed?: unknown }).harmed : null
+  return Array.isArray(harmed) && harmed.some((h) => h === 'money' || h === 'data')
+}
+
+/** @internal Exported for tests. */
+export function fixGate(r: Pick<FixFirstInput, 'eb_primary' | 'experience'>): FixGate {
+  const code = r.eb_primary
+  if (code === 'mis') return 'now'
+  if ((code === 'reg' || code === 'dup') && touchesMoneyOrData(r.experience)) return 'next'
+  if (code === 'none') return 'no_impact'
+  return 'default'
+}
+
+/** Why a row sits above the rest, in a few words; null for the default and last gates. */
+export function fixGateReason(r: Pick<FixFirstInput, 'eb_primary' | 'experience'>): string | null {
+  const gate = fixGate(r)
+  if (gate === 'now') return ebLabel('mis')
+  if (gate === 'next') return r.eb_primary === 'dup' ? 'Money or data, twice' : 'Money or data went back'
+  return null
 }
 
 const SEVERITY_WEIGHT: Record<string, number> = { critical: 8, high: 4, medium: 2, low: 1 }
@@ -66,16 +114,19 @@ function severityWeight(r: FixFirstInput): number {
 }
 
 /**
- * Bugs people ran into first, machine findings after them. Within each:
- * worst severity first, then the most people reached. A weighted score put
- * two Mediums that reached 12 and 9 people above two Criticals (fresh-eyes
- * sweep 2026-11-18): a critical always goes before a medium.
+ * Bugs people ran into first, machine findings after them. Within each: the
+ * action gate (fixGate), then the most people reached, then severity, then the
+ * newest (ADR 0139 §5). Severity led until 2026-12-09 (fresh-eyes sweep
+ * 2026-11-18); it is a guess about the code, while the gate says what the
+ * person lost, so severity now only breaks ties and is shown beside the row.
+ * @internal Exported for tests.
  */
-function compareFixFirst(a: FixFirstInput, b: FixFirstInput): number {
+export function compareFixFirst(a: FixFirstInput, b: FixFirstInput): number {
   return (
     Number(isMachineFinding(a)) - Number(isMachineFinding(b)) ||
-    severityWeight(b) - severityWeight(a) ||
+    GATE_ORDER[fixGate(a)] - GATE_ORDER[fixGate(b)] ||
     peopleHit(b) - peopleHit(a) ||
+    severityWeight(b) - severityWeight(a) ||
     b.created_at.localeCompare(a.created_at)
   )
 }

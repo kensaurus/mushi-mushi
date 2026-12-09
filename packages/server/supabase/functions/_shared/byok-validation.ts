@@ -1,5 +1,6 @@
 import { z } from 'npm:zod@3';
 import { isSupabaseProjectRef } from './supabase-project-ref.ts';
+import { assertProviderAddress, webFetchProviderOf } from './web-fetch-provider.ts';
 
 export const BYOK_PROVIDERS = [
   'anthropic',
@@ -234,13 +235,24 @@ function probeRequest(
           },
         },
       };
-    case 'firecrawl':
+    case 'firecrawl': {
+      // A self-hosted Firecrawl (its address saved with the key) counts no
+      // credits: the smallest authenticated call (a one-link map, no page
+      // rendered) proves both the key and the address.
+      const own = webFetchProviderOf(baseUrl);
+      if (own.kind === 'firecrawl_compatible') {
+        return {
+          url: `${own.baseUrl}/v2/map`,
+          init: { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ url: 'https://example.com', limit: 1 }) },
+        };
+      }
       // Free: reads the team's remaining credits. A search here cost a credit
       // on every "Test key" click.
       return {
-        url: 'https://api.firecrawl.dev/v2/team/credit-usage',
+        url: `${own.baseUrl}/v2/team/credit-usage`,
         init: { headers: { Authorization: `Bearer ${apiKey}` } },
       };
+    }
     case 'browserbase':
       return {
         url: 'https://api.browserbase.com/v1/sessions',
@@ -316,6 +328,14 @@ export async function probeByokKey(
     };
   }
   const request = probeRequest(provider, apiKey, baseUrl, options);
+  if (provider === 'firecrawl' && baseUrl) {
+    // The person's own server: the address rules and DNS before the key is sent (web-fetch-provider.ts).
+    try {
+      await assertProviderAddress(webFetchProviderOf(baseUrl));
+    } catch (err) {
+      return { status: 'error_network', keyStatus: 'pending_validation', detail: err instanceof Error ? err.message : 'The server address was refused.', httpStatus: 0, latencyMs: Date.now() - startedAt };
+    }
+  }
 
   try {
     const response = await fetcher(request.url, {

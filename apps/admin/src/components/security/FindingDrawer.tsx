@@ -19,6 +19,7 @@ import { DriftObjectsTable } from './DriftMigration'
 import {
   ADVICE_ONLY_SHORT,
   adviceOnly,
+  advisorTargetsWord,
   canDecide,
   dayAfter,
   driftGroups,
@@ -95,6 +96,19 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
         <p className="mt-1 text-sm">
           <a href={f.remediation} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Supabase's steps for this</a>
         </p>
+      )}
+      {/* The objects the advisor named, so nobody accepts a lint without seeing what it is about (F13). */}
+      {f.advisorTargets && f.advisorTargets.names.length > 0 && (
+        <Details className="mt-1" summary={`See the ${advisorTargetsWord(f.advisorTargets.total)} the advisor named`} testId="security-advisor-targets">
+          <ul className="flex flex-col">
+            {f.advisorTargets.names.map((name) => (
+              <li key={name} className="min-w-0 wrap-break-word py-0.5 font-mono text-xs">{name}</li>
+            ))}
+          </ul>
+          {f.advisorTargets.total > f.advisorTargets.names.length && (
+            <p className="mt-1 text-xs text-fg-secondary">And {f.advisorTargets.total - f.advisorTargets.names.length} more in Supabase's advisor.</p>
+          )}
+        </Details>
       )}
       {objects.length > 0 && driftReadOnly && (
         <div className="mt-2 text-sm" data-testid="security-drift-shared">

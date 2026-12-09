@@ -13,12 +13,15 @@ import {
   EB_LABEL,
   FEELING_CODES,
   REPORTER_FEELINGS,
+  AUDIT_CATEGORY_CODE,
+  breakdownForAuditFinding,
   breakdownForSignal,
+  normalizeRelabels,
   lacksDeepLayer,
   normalizeExperience,
-  severityHint,
 } from '../../supabase/functions/_shared/experience-breakdown.ts'
 import * as admin from '../../../../apps/admin/src/lib/experienceBreakdown.ts'
+import { AUDIT_CATEGORIES } from '../../supabase/functions/_shared/audit-taxonomy.ts'
 
 describe('normalizeExperience', () => {
   it('keeps valid fields, drops unknown values and clips text', () => {
@@ -72,11 +75,39 @@ describe('rules', () => {
     expect(breakdownForSignal({ title: 'Unused export in utils.ts' })).toBeNull()
   })
 
-  it('follows the severity hint in breakdowns.md', () => {
-    expect(severityHint('dup', 2, ['money'])).toBe('critical')
-    expect(severityHint('mis', 1, [])).toBe('medium')
-    expect(severityHint('reg', 1, [])).toBe('high')
-    expect(severityHint('body', 0, [])).toBe('low')
+  it('codes a code-audit finding by its fixed category, never by its words', () => {
+    const audit = (category: string, rule = 'some-rule') => ({ source: 'code_audit', custom_metadata: { category, rule } })
+    expect(breakdownForSignal(audit('control-does-nothing'))).toBe('ack')
+    expect(breakdownForSignal(audit('loading-state', 'stuck-loading'))).toBe('wait')
+    expect(breakdownForSignal(audit('wrong-number'))).toBe('mis')
+    expect(breakdownForSignal(audit('stale-state', 'stale-list-after-delete'))).toBe('reg')
+    expect(breakdownForSignal(audit('untranslated'))).toBe('lang')
+    for (const c of ['contrast', 'overflow', 'control-hard-to-use', 'a11y-name', 'a11y-loading-silent', 'hydration-shift', 'reduced-motion']) {
+      expect(breakdownForSignal(audit(c))).toBe('body')
+    }
+    // Mixed categories get no code: stage 2 decides after a promotion.
+    for (const c of ['error-state', 'offline-state', 'date-time', 'other']) expect(breakdownForSignal(audit(c))).toBeNull()
+    // A false empty while loading is void or mis, which the rule cannot tell.
+    expect(breakdownForSignal(audit('loading-state', 'false-empty-list'))).toBeNull()
+    // stale-state's pattern also takes "stays": only a rule named stale is reg.
+    expect(breakdownForSignal(audit('stale-state', 'button-stays-disabled'))).toBeNull()
+    // A wrong plural is a word form.
+    expect(breakdownForSignal(audit('wrong-number', 'wrong-plural-count'))).toBe('lang')
+    // The words of a finding never pick the code: a rage-click title on an audit finding with no category stays null.
+    expect(breakdownForSignal({ source: 'code_audit', title: 'Rage click on #save', custom_metadata: {} })).toBeNull()
+    expect(breakdownForSignal({ source: 'code_audit', title: 'Layout shift', custom_metadata: { category: 'constructor' } })).toBeNull()
+    expect(breakdownForAuditFinding(null)).toBeNull()
+  })
+
+  it('has a decision for every audit category, and only real codes', () => {
+    expect(Object.keys(AUDIT_CATEGORY_CODE).sort()).toEqual([...AUDIT_CATEGORIES].sort())
+    for (const code of Object.values(AUDIT_CATEGORY_CODE)) if (code !== null) expect(EB_CODES).toContain(code)
+  })
+
+  it('keeps who set the replaced label on a relabel, and drops an unknown one', () => {
+    const at = '2026-12-09T00:00:00.000Z'
+    expect(normalizeRelabels([{ from: 'exp', to: 'mis', by: 'person', at, from_source: 'stage2' }])[0]!.from_source).toBe('stage2')
+    expect(normalizeRelabels([{ from: 'exp', to: 'mis', by: 'person', at, from_source: 'bogus' }])[0]).not.toHaveProperty('from_source')
   })
 
   it('maps every reporter choice to real codes', () => {

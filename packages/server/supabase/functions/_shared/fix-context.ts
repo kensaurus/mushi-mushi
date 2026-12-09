@@ -375,7 +375,16 @@ export interface CandidateSources {
    * root file like `.claude/settings.json` is the repo's even when its
    * path_globs name only source folders.
    */
-  pinnedPaths?: ReadonlyArray<{ path: string; why: string; anyScope?: boolean }>
+  pinnedPaths?: ReadonlyArray<PinnedFile>
+}
+
+/** A file the report itself names as the place to fix (CandidateSources.pinnedPaths). */
+export interface PinnedFile {
+  path: string
+  why: string
+  anyScope?: boolean
+  /** Text the file is read around when it is over the per-file cap (a lockfile: the package's name). */
+  literals?: readonly string[]
 }
 
 /**
@@ -440,6 +449,7 @@ export function rankContextCandidates(sources: CandidateSources): ContextCandida
     const c = get(p.path)
     if (pinOrder.has(c.path)) continue
     c.pinned = p.why
+    if (p.literals) addLiterals(c.path, p.literals)
     pinOrder.set(c.path, pinOrder.size)
   }
   const pinRank = (c: ContextCandidate) => pinOrder.get(c.path) ?? pinOrder.size
@@ -488,6 +498,82 @@ export function scanFlaggedPath(report: { source?: unknown; environment?: unknow
   return path
 }
 
+/** A lockfile's manifest, in the same folder (lockfiles/index.ts MANIFEST_FOR, without its parsers). */
+const LOCKFILE_MANIFEST: Readonly<Record<string, string>> = {
+  'pnpm-lock.yaml': 'package.json',
+  'package-lock.json': 'package.json',
+  'npm-shrinkwrap.json': 'package.json',
+  'yarn.lock': 'package.json',
+  'bun.lock': 'package.json',
+  'composer.lock': 'composer.json',
+  'poetry.lock': 'pyproject.toml',
+  'uv.lock': 'pyproject.toml',
+  'Pipfile.lock': 'Pipfile',
+  'Cargo.lock': 'Cargo.toml',
+  'Gemfile.lock': 'Gemfile',
+  'go.sum': 'go.mod',
+}
+/** The npm lockfiles tried at the root when an advisory names none. */
+const ROOT_NPM_LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock'] as const
+/** Most files an advisory pins: the fix model reads FULL_CONTEXT_LIMITS.maxFiles in all. */
+const MAX_DEPENDENCY_PINS = 5
+
+function safeRepoPath(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const path = raw.trim().replace(/\\/g, '/').replace(/^\.?\/+/, '')
+  if (!path || /^[a-z]:/i.test(path) || path.split('/').some((seg) => seg === '..' || seg === '')) return null
+  return path
+}
+
+/**
+ * The files a dependency advisory's fix edits (vuln-watch, source `security_advisory`): each
+ * lockfile the package was found in (`environment.sources`), the manifest beside it, and the
+ * root package.json of an npm app. Nothing else points at them: no stack frame, no literal in
+ * code, no RAG hit, so the fix model was given none and answered "The provided code does not
+ * include package.json or package-lock.json" (report a3cfe2c9, cross-spawn 7.0.6, 2026-12-09,
+ * F31). Manifests come first (small, and where the bump goes), then the lockfiles, read around the
+ * package's name when over the per-file cap. Empty for any other report.
+ */
+export function dependencyFilePins(report: { source?: unknown; environment?: unknown }): PinnedFile[] {
+  const env = (report.environment && typeof report.environment === 'object' ? report.environment : {}) as {
+    source?: unknown
+    package?: unknown
+    ecosystem?: unknown
+    sources?: unknown
+  }
+  if (report.source !== 'security_advisory' && env.source !== 'vuln-watch') return []
+  const pkg = typeof env.package === 'string' && env.package.trim() ? env.package.trim() : null
+  const literals = pkg ? [pkg] : []
+  const npm = env.ecosystem === 'npm' || env.ecosystem == null
+  const sources = (Array.isArray(env.sources) ? env.sources : []).map(safeRepoPath).filter((p): p is string => p !== null)
+  const locks = sources.length > 0 ? sources : npm ? [...ROOT_NPM_LOCKFILES] : []
+  const manifests: PinnedFile[] = []
+  const lockPins: PinnedFile[] = []
+  const name = pkg ?? 'the package'
+  for (const src of locks) {
+    const slash = src.lastIndexOf('/')
+    const dir = slash < 0 ? '' : src.slice(0, slash + 1)
+    const manifest = LOCKFILE_MANIFEST[src.slice(slash + 1)]
+    if (manifest) manifests.push({ path: `${dir}${manifest}`, why: `the manifest that pins ${name}'s version`, literals })
+    lockPins.push({ path: src, why: manifest ? `the lockfile that installs ${name}` : `the file that pins ${name}`, literals })
+  }
+  if (npm) manifests.push({ path: 'package.json', why: "the app's root manifest", literals })
+  const seen = new Set<string>()
+  return [...manifests, ...lockPins].filter((p) => (seen.has(p.path) ? false : (seen.add(p.path), true))).slice(0, MAX_DEPENDENCY_PINS)
+}
+
+/**
+ * For a cloud agent (it has the whole repo, and "Relevant Code" is only a RAG hint): the files a
+ * dependency advisory's fix edits, named so it opens them. Report a3cfe2c9 went to a cloud agent,
+ * which answered "The provided code does not include package.json or package-lock.json" (F31).
+ * Empty for any other report.
+ */
+export function dependencyFilesNote(report: { source?: unknown; environment?: unknown }): string {
+  const pins = dependencyFilePins(report)
+  if (pins.length === 0) return ''
+  return `This is a dependency advisory. The fix is a version change in the app's manifests and lockfiles, not in the code below. Open these in your checkout (skip any that do not exist): ${pins.map((p) => '`' + p.path + '`').join(', ')}. Change the manifest that pins the package, or add an override, then regenerate the lockfile with the repository's own package manager.`
+}
+
 const FIX_TEST_PATHS = [/__tests__\//, /\.test\./, /\.spec\./, /^test\//, /^tests\//]
 
 /**
@@ -497,11 +583,13 @@ const FIX_TEST_PATHS = [/__tests__\//, /\.test\./, /\.spec\./, /^test\//, /^test
  * so its fix may write it even when the globs name only source folders
  * (`.claude/settings.json`, `.mcp.json`). No other path gets that pass.
  */
-export function fixPathInScope(path: string, pathGlobs: readonly string[] | null, scanPath: string | null = null): boolean {
+export function fixPathInScope(path: string, pathGlobs: readonly string[] | null, scanPath: string | readonly string[] | null = null): boolean {
   if (!pathGlobs || pathGlobs.length === 0) return true
   const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\.?\/+/, '')
   const p = norm(path)
-  if (scanPath && p === norm(scanPath)) return true
+  // The report's own files (a scan finding's file; a dependency advisory's manifests and lockfiles).
+  const own = scanPath == null ? [] : typeof scanPath === 'string' ? [scanPath] : scanPath
+  if (own.some((o) => o && p === norm(o))) return true
   if (FIX_TEST_PATHS.some((re) => re.test(p))) return true
   return underRepoGlobs(p, pathGlobs)
 }
@@ -521,11 +609,11 @@ export function unpinnedPackage(report: { source?: unknown; environment?: unknow
  * existing candidate for it keeps its signals and moves up; otherwise a bare
  * one is added. Call after the repo map, which re-sorts by score.
  */
-export function pinContextCandidate(candidates: readonly ContextCandidate[], path: string, why: string): ContextCandidate[] {
+export function pinContextCandidate(candidates: readonly ContextCandidate[], path: string, why: string, literals: readonly string[] = []): ContextCandidate[] {
   const existing = candidates.find((c) => c.path === path)
   const pinned: ContextCandidate = existing
-    ? { ...existing, pinned: why }
-    : { path, literals: [], inStack: false, ragSimilarity: null, previews: [], pinned: why }
+    ? { ...existing, pinned: why, literals: [...new Set([...existing.literals, ...literals])] }
+    : { path, literals: [...literals], inStack: false, ragSimilarity: null, previews: [], pinned: why }
   return [pinned, ...candidates.filter((c) => c.path !== path)]
 }
 

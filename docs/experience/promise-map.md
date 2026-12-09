@@ -9,11 +9,20 @@ ADR named must exist. Gaps are named so they stay visible until closed.
 Format per promise: **Rule** (enforced in code), **Check** (a test, guard or review that catches a
 break), **Metric** (a number to watch), **Enforced by** (ADRs and files), **Gaps**.
 
+Each metric is a nested bullet under **Metric** that says "Computed:" and where (a file, a view,
+function or table a migration creates, or a route), or says "not computed yet" in words; the check
+fails a metric that does neither, or names a place that does not exist. Whether a computed metric
+produced a value in the last 7 days cannot be checked in CI, which has no database: the route
+`GET /v1/admin/projects/:id/promise-health` is that check, and the Judge page shows its answer
+under "Promise health" (`apps/admin/src/components/judge/PromiseHealthSection.tsx`).
+
 ## N1 Intent first
 
 - **Rule:** Stage 1 extracts the person's action, expectation and what actually happened before any diagnosis (`packages/server/supabase/functions/fast-filter/index.ts`); stage 2 states the intent behind a breakdown (`packages/server/supabase/functions/_shared/classify-stage2-schema.ts`).
 - **Check:** The stage 2 golden set (ADR 0089) includes intent and breakdown expectations; a report page leads with what the person tried to do.
-- **Metric:** Share of classified reports with an intent; journey completion where measured.
+- **Metric:** each number, and where it is computed:
+  - Share of the last 7 days' reports with an intent (stage 1's action and expectation; bar 80%). Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - Journey completion where measured. Not computed yet.
 - **Enforced by:** ADR 0069, ADR 0075, ADR 0089.
 - **Gaps:** Intent was not stored before EBT v1; the widget did not ask "what happened?" until this release.
 
@@ -21,7 +30,10 @@ break), **Metric** (a number to watch), **Enforced by** (ADRs and files), **Gaps
 
 - **Rule:** Rage and dead clicks become Signals, never silent (`packages/web/src/proactive-triggers.ts`, `packages/server/supabase/functions/_shared/report-signal.ts`); motion stays on transform and opacity (`scripts/check-motion-properties.mjs`).
 - **Check:** Signals map to `ack` and `wait` at intake; slow interaction (INP) signals arrive from Sentry.
-- **Metric:** Rage clicks per 1,000 sessions; interaction-to-next-paint p95; lost-input reports (`con`).
+- **Metric:** each number, and where it is computed:
+  - Rage clicks per 1,000 sessions. Not computed yet: rage and dead clicks arrive as Signals, but nothing divides them by sessions.
+  - Interaction-to-next-paint p95. Not computed yet: slow interactions arrive from Sentry as Signals, not as a stored number.
+  - Lost-input reports (`con`), out of the reports diagnosed in the last 7 days. Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
 - **Enforced by:** ADR 0075, ADR 0076.
 - **Gaps:** No rule yet that every submit control shows a pending state; reports alone under-count time breakdowns, so Signals are the main source.
 
@@ -29,23 +41,34 @@ break), **Metric** (a number to watch), **Enforced by** (ADRs and files), **Gaps
 
 - **Rule:** Every page carries its posture (state and next step) (`apps/admin/src/components/PagePosture.tsx`, `packages/eslint-plugin-mushi-mushi/src/rules/no-missing-page-posture.ts`); a status page never hosts a setup form (`scripts/check-status-forms.mjs`); disclosures start closed (`scripts/check-disclosure-defaults.mjs`); buttons show what kind of action they are (`scripts/check-button-kinds.mjs`); no button does nothing (`scripts/check-dead-buttons.mjs`); errors become plain next steps (`packages/server/supabase/functions/_shared/humanize-error.ts`).
 - **Check:** `pnpm check:design`; the one-job-per-view doctrine (`docs/design/one-job-per-view.md`); the fix review flags a change that hides a seam people use.
-- **Metric:** Recovery rate after an error; `dead` count; self-repair rate ([repair.md](repair.md)).
-- **Enforced by:** ADR 0069, ADR 0099, ADR 0107, ADR 0118, ADR 0130.
-- **Gaps:** `no-missing-page-posture` checks that the component is present, not that it names a next step.
+- **Metric:** each number, and where it is computed:
+  - Each report's repair (who noticed, path, who fixed it, when, whether the reporter was told), derived by the view `report_repair` (`packages/server/supabase/migrations/20261215100000_report_repair_view.sql`), with the same rules in `packages/server/supabase/functions/_shared/report-repair.ts` and shown on the bug page (`apps/admin/src/components/report-detail/RepairTrail.tsx`); repairs by path over 30 days. Computed: view `report_repair`, counted by `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - "Reporter told": the share of an end user's `agent_fix` and `owner_fix` repairs whose visibility is not `silent`. Computed: view `report_repair`, counted by `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - `dead` count, out of the reports diagnosed in the last 7 days. Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - Recovery rate after an error. Not computed yet.
+  - Self-repair rate ([repair.md](repair.md), paths 2 to 3). Not computed yet: a report never shows those paths (see Gaps).
+- **Enforced by:** ADR 0069, ADR 0099, ADR 0107, ADR 0118, ADR 0130, ADR 0131, ADR 0136 (Security › Encryption: each layer says what it is and what to do, with a fix prompt and the steps to check it yourself; `apps/admin/src/components/security/EncryptionSection.tsx`).
+- **Gaps:** `no-missing-page-posture` checks that the component is present, not that it names a next step. A report proves only the code repairs (an AI fix, a fix by the team, a close), so the self-repair rate (paths 2 to 3) needs Signals and journey data; `report_repair` never emits those paths. `fix_decisions` is service-role only (ADR 0124), so the view is read through the API, not by a signed-in user directly.
 
 ## N4 Displays agree with each other and with reality
 
-- **Rule:** One status per bug, computed once on the server (`packages/server/supabase/functions/_shared/bug-state.ts`); four status words only (`apps/admin/src/lib/statusWords.ts`); "shipped" means it reached the default branch, "live" means a production deploy contains it (`packages/server/supabase/functions/_shared/fix-live.ts`); a reporter hears "fixed" only once it is live (`packages/server/supabase/functions/_shared/notifications.ts`); a model's own confidence is never shown as a number and every judgement carries its evidence level (`packages/server/supabase/functions/_shared/assessment.ts`, `apps/admin/src/lib/assessment.ts`); the Fix offer follows how often fixes for the report's kind shipped and says why in words, never the model's number (`packages/server/supabase/functions/_shared/fix-outcome-strata.ts`, `packages/server/supabase/functions/_shared/bug-state.ts`).
-- **Check:** The comprehension guard reads rendered pages for repeats, raw ids and off-vocabulary status words (`apps/admin/src/lib/comprehension.ts`, `apps/admin/src/design-system/comprehension.test.tsx`); console voice (`scripts/check-console-voice.mjs`).
-- **Metric:** `mis` count by app; pages covered by the comprehension guard; reporter "not fixed" replies after a "fixed" notice.
-- **Enforced by:** ADR 0075, ADR 0082, ADR 0084, ADR 0118, ADR 0119, ADR 0133 (no unscored number on screen; Mushi's own confidence is a display too), ADR 0134 (the Fix offer reads what shipped).
-- **Gaps:** Counts shown on several pages need one selector each; this release folds CI-failing into one.
+- **Rule:** One status per bug, computed once on the server (`packages/server/supabase/functions/_shared/bug-state.ts`); four status words only (`apps/admin/src/lib/statusWords.ts`); "shipped" means it reached the default branch, "live" means a production deploy contains it (`packages/server/supabase/functions/_shared/fix-live.ts`); a reporter hears "fixed" only once it is live (`packages/server/supabase/functions/_shared/notifications.ts`); a model's own confidence is never shown as a number and every judgement carries its evidence level (`packages/server/supabase/functions/_shared/assessment.ts`, `apps/admin/src/lib/assessment.ts`); a bug reads Confirmed only at E4 (a person, a re-check, an acceptance check after the fix went live, or a stopped signal) and Live below it, never "Fixed" (`apps/admin/src/lib/doneWords.ts`, `liveConfirmation` in `packages/server/supabase/functions/_shared/assessment.ts`); Fix first ranks `mis` and money or data breakdowns before people reached and severity (`apps/admin/src/lib/fixFirst.ts`); the Fix offer follows how often fixes for the report's kind shipped and says why in words, never the model's number (`packages/server/supabase/functions/_shared/fix-outcome-strata.ts`, `packages/server/supabase/functions/_shared/bug-state.ts`).
+- **Check:** The comprehension guard reads rendered pages for repeats, raw ids and off-vocabulary status words (`apps/admin/src/lib/comprehension.ts`, `apps/admin/src/design-system/comprehension.test.tsx`); a source scan fails on any console string that says Fixed / 修正済み / 直りました about a report (`apps/admin/src/lib/doneWords.test.ts`); console voice (`scripts/check-console-voice.mjs`).
+- **Metric:** each number, and where it is computed:
+  - Reporters told "fixed" before the fix was live: an AI fix of an end user's report, told before `live_at` and before the 7-day fallback for an app with no deploy signal (bar 0, 30 days). Computed: view `report_repair` (`told_fixed_at`), counted by `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - `mis` count, out of the reports diagnosed in the last 7 days. Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`. By area: Home's grid, route `GET /v1/admin/projects/:id/experience/heat`.
+  - Pages covered by the comprehension guard. Not computed yet as a number: `apps/admin/src/design-system/comprehension.test.tsx` lists the pages, and the list only grows.
+  - Reporter "not fixed" replies after a "fixed" notice. Not computed yet.
+- **Enforced by:** ADR 0075, ADR 0082, ADR 0084, ADR 0118, ADR 0119, ADR 0133 (no unscored number on screen; Mushi's own confidence is a display too), ADR 0134 (the Fix offer reads what shipped), ADR 0139 (Confirmed only at E4, Live below; Fix first follows the breakdown), ADR 0138 (one System One threshold in code and docs, and Jev shown, never acted on, until it beats stage 2 against people; `packages/server/supabase/functions/_shared/system-one.ts`, `packages/server/src/__tests__/system-one.test.ts`), ADR 0136 (a post-quantum layer that could not look says Not checked, never OK, and Supabase's chain is never shown as yours to fix; `packages/server/supabase/functions/_shared/pq-check/rules.ts`), ADR 0137 (Screens says which of the app's routes an explore run reached and why the others were not, never calls public pages "your app", and reads Not checked when only the budget left routes; `packages/server/supabase/functions/_shared/screen-coverage.ts`, `apps/admin/src/components/screens/ScreensCoverage.tsx`).
+- **Gaps:** Counts shown on several pages need one selector each; this release folds CI-failing into one. A report confirmed by an acceptance check or a stopped signal still has status `fixed`, so the tabs count it under Live until a worker writes `verified` (ADR 0139).
 
 ## N5 Respect body and habit
 
 - **Rule:** No 3xs text on interactive elements (`packages/eslint-plugin-mushi-mushi/src/rules/no-text-3xs-on-interactive.ts`); one page width and grid (ADR 0125); the console reads at 14 px (ADR 0078).
 - **Check:** Screens captures at phone and desktop width; accessibility findings come in as `body`.
-- **Metric:** `body` and `hab` counts; task time before and after a release.
+- **Metric:** each number, and where it is computed:
+  - `body` and `hab` counts, out of the reports diagnosed in the last 7 days. Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - Task time before and after a release. Not computed yet.
 - **Enforced by:** ADR 0078, ADR 0099, ADR 0125.
 - **Gaps:** Nothing yet flags a moved primary control (`hab`) at review time.
 
@@ -53,7 +76,12 @@ break), **Metric** (a number to watch), **Enforced by** (ADRs and files), **Gaps
 
 - **Rule:** Every merge path passes the same gates and a person approves agent merges (`packages/server/supabase/functions/_shared/gated-merge.ts`); automatic safety stops (`packages/server/supabase/functions/_shared/safety-stops.ts`); a quality gate and rollback for AI fixes (`packages/server/supabase/functions/_shared/quality-gate.ts`); every fix decision records who decided (`packages/server/supabase/functions/_shared/fix-decisions.ts`); each fix shows what it asks of its reviewer (`packages/server/supabase/functions/_shared/expectation-contract.ts`); a high-risk fix needs a person to read the diff (ADR 0132); a fix starts with no person only for a kind of report whose fixes provably ship more often than not, and fails closed (`packages/server/supabase/functions/_shared/autofix-brakes.ts`, `packages/server/supabase/functions/_shared/fix-outcome-strata-db.ts`, ADR 0134).
 - **Check:** An independent review of every agent PR (`packages/server/supabase/functions/_shared/fix-review.ts`); a revert needs proof (ADR 0117).
-- **Metric:** Fixes merged without the diff opened; decisions by person, fold agent and policy; regression rate of AI fixes against hand fixes; shipped-clean rate per kind of report, nightly (`fix_outcome_strata`).
+- **Metric:** each number, and where it is computed:
+  - High-risk fixes merged with no person reading the diff first (ADR 0132; bar 0; 30 days). Computed: `packages/server/supabase/functions/_shared/promise-health-db.ts`, by the read rule of `packages/server/supabase/functions/_shared/fix-supervision.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - Decisions by person, fold agent and policy (30 days). Computed: `packages/server/supabase/functions/_shared/fix-supervision.ts`, route `GET /v1/admin/fixes/queue` (the Fixes strip) and route `GET /v1/admin/projects/:id/promise-health`.
+  - Regression rate of AI fixes against hand fixes, compared once each side has 10 fixes the regression watch followed. Computed: `packages/server/supabase/functions/_shared/fix-supervision.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - Shipped-clean rate per kind of report, nightly. Computed: function `fix_outcome_strata_counts` into table `fix_outcome_strata` by `packages/server/supabase/functions/_shared/fix-outcome-strata-db.ts` (judge-batch).
+  - Stage 2's ambiguous veto: how often fixes for unclear diagnoses shipped, against clear ones (ADR 0134). Computed: `packages/server/supabase/functions/_shared/fix-outcome-strata-db.ts` stores it nightly on its cron run; route `GET /v1/admin/projects/:id/promise-health` reads it.
 - **Enforced by:** ADR 0030, ADR 0035, ADR 0088, ADR 0092, ADR 0102, ADR 0104, ADR 0117, ADR 0124, ADR 0132, ADR 0134.
 - **Gaps:** An agent driving the owner's own browser reads as a person (ADR 0124 known gap).
 
@@ -61,6 +89,10 @@ break), **Metric** (a number to watch), **Enforced by** (ADRs and files), **Gaps
 
 - **Rule:** Evidence is graded by kinds of sign, words, pictures and traces, and "two kinds agree" needs two different kinds (`packages/server/supabase/functions/_shared/assessment.ts`); a System One model labels the breakdown in shadow mode beside stage 2 (`packages/server/supabase/functions/_shared/system-one.ts`). Every report records who wrote it, end user, operator, agent or machine (`packages/server/supabase/functions/_shared/reporter-kind.ts`), apart from where it came from (`packages/server/supabase/functions/_shared/report-source-kind.ts`); a fixed bug gets a proven test (ADR 0129); "already fixed" needs proof (ADR 0082).
 - **Check:** Each layer-trace hypothesis says what it predicts and how to test it ([breakdowns.md](breakdowns.md#layer-trace)); the judge grades breakdown agreement over time.
-- **Metric:** Share of diagnoses with evidence from both sides; layer-trace agreement with the reporter's own cause; EBT agreement rate ([validation.md](validation.md)).
-- **Enforced by:** ADR 0076, ADR 0082, ADR 0129, ADR 0131, ADR 0133 (evidence ladder E0–E4: two kinds of sign for E2, "fixed" only at E4).
-- **Gaps:** Rows stored before 2026-12-07 have no reporter kind until the backfill runs; readers fall back to the same rules. Not built yet (ADR 0133): accumulating weak Signals into a likely score over time, calibrated probabilities with conformal sets and proven auto-accept thresholds, retraining an open decision model on person corrections, mining unknown knowns (suppressed lints, skipped tests, stale known issues), and a map of where Mushi cannot see. Jev's shadow agreement (`sys1Agreement` in `system-one.ts`) has no console reader yet: it is read with SQL until two weeks of shadow answers exist, then shown on the Judge page beside the EBT agreement.
+- **Metric:** each number, and where it is computed:
+  - Share of the last 7 days' reports with a breakdown (bar 80%, the owner's review P0-1). Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
+  - EBT agreement rate: the judge's breakdown grades that agreed, last 7 days (method: [validation.md](validation.md)). Computed: `packages/server/supabase/functions/_shared/judge-breakdown.ts`, route `GET /v1/admin/judge/stats` and route `GET /v1/admin/projects/:id/promise-health`.
+  - Share of diagnoses with evidence from both sides. Not computed yet: each report's evidence level is worked out (`packages/server/supabase/functions/_shared/assessment.ts`), but nothing counts them.
+  - Layer-trace agreement with the reporter's own cause. Not computed yet.
+- **Enforced by:** ADR 0076, ADR 0082, ADR 0129, ADR 0131, ADR 0133 (evidence ladder E0–E4: two kinds of sign for E2, "fixed" only at E4), ADR 0138 (Jev reads what stage 2 reads and is promoted per kind only on a finite-sample bound against people; `packages/server/supabase/functions/_shared/system-one.ts`; Stage 1's first read gives every report a provisional breakdown at most E1, `packages/server/supabase/functions/_shared/experience-writeback.ts`), ADR 0137 (the coverage map joins the routes real visitors opened with the routes the code defines and what the explorer reached as a persona; `packages/server/supabase/functions/_shared/screen-coverage.ts`, `packages/ux/src/explore-plan.ts`).
+- **Gaps:** Rows stored before 2026-12-07 have no reporter kind until the backfill runs; readers fall back to the same rules. Not built yet (ADR 0133): accumulating weak Signals into a likely score over time, calibrated probabilities with conformal sets and proven auto-accept thresholds, retraining an open decision model on person corrections, mining unknown knowns (suppressed lints, skipped tests, stale known issues), and a map of where Mushi cannot see. ADR 0138's promotion needs a blind labelling queue (a person labels a random sample without seeing either model's answer); it does not exist yet. Jev's shadow agreement (`sys1Agreement` in `system-one.ts`) has no console reader yet: it is read with SQL until two weeks of shadow answers exist, then shown on the Judge page beside the EBT agreement.

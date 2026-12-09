@@ -103,3 +103,27 @@ Its value is elsewhere: it returns calibrated probabilities that can be scored.
   recorded and reworded before it routes anything.
 - **Changing the Fix offer threshold in this ADR.** The evidence says it should change; the change
   is the owner's, in its own ADR.
+
+## Addendum (2026-12-09): the System One judge reads what stage 2 reads
+
+The owner's review (P1-7) found that the two judges did not read the same thing: stage 2 labels the
+breakdown from stage 1's extract and the reporter's "what happened?" choice, while Jev read up to
+6,000 characters of the report's own description plus the expected and actual result. Decided on
+the owner's delegation:
+
+- **Jev gets the same input as stage 2**: the extract (symptom, action, expected, actual) and the
+  reporter's choice (only a value from the fixed list), never the raw description
+  (`buildSys1State` in `_shared/system-one.ts`; the call in `classify-report`).
+- **Why.** *Comparability:* §7 keeps Jev's answers beside stage 2's to measure agreement. With
+  different inputs a disagreement could be the input, not the model, and the number would not say
+  which. *Injection safety:* the raw description is the text a hostile reporter controls most
+  directly. A decision model can only pick from fixed options, but it can still be steered to the
+  wrong one, and the air gap stage 2 keeps for its own output is the simpler rule to hold for both.
+  *Not cost:* Jev's input costs a fraction of a cent either way.
+- **Still open: summaries may hide `mis`.** The first study found that a short summary hides "the
+  status said running" details, so reading the extract may undercount `mis` for both judges. It is
+  measured, not assumed: `tools/ebt-judge/run.mjs --input extract|raw` scores the owner's private
+  sample both ways (validation.md, "Limits"). If raw text finds clearly more `mis`, the fix is a
+  field in the extract for what the screen said, not raw text past the air gap.
+- Promotion of Jev beyond shadow, and its one threshold, are in
+  [ADR 0138](0138-promoting-the-system-one-decision-model.md).

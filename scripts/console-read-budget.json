@@ -15,7 +15,7 @@
   },
   "pages": {
     "GET /v1/admin/projects/:id/home": 42,
-    "GET /v1/admin/projects/:id/experience/heat": 2
+    "GET /v1/admin/projects/:id/experience/heat": 6
   },
   "navigation": {
     "batch": 46,

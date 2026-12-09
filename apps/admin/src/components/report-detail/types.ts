@@ -1,5 +1,6 @@
 import type { CiInfraVerdict } from '../../lib/ciTypes'
 import type { BugState } from '../../lib/bugState'
+import type { LiveConfirmation } from '../../lib/assessment'
 import type { ExperienceView } from '../../lib/experienceView'
 interface ReportEnvironment {
   url?: string
@@ -70,6 +71,11 @@ export interface ReportFixAttempt {
    *  the `webhooks-github-indexer` on pull_request events. Null when we
    *  haven't received a webhook yet. */
   pr_state: 'open' | 'closed' | 'merged' | 'draft' | null
+  /** GitHub's mergeable_state of the open PR as ci-sync last read it ('dirty' = conflicts with its base, F4).
+   *  Absent before migration 20261215130100. */
+  pr_mergeable_state?: string | null
+  /** The PR's base branch, as ci-sync last read it. */
+  pr_base_ref?: string | null
   llm_model: string | null
   /** Categorised failure reason from `categorizeFailure()` in fix-worker.
    *  Only populated when status = 'failed'. */
@@ -177,6 +183,27 @@ interface ReportJudgeEval {
   classification_agreed: boolean | null
   judge_reasoning: string | null
   created_at: string
+}
+
+/**
+ * One row of the view `report_repair` (migration 20261215100000; rules in the server's
+ * `_shared/report-repair.ts`): who noticed it, who fixed it, how, when, and what the reporter was
+ * told. Values are the codes of docs/experience/repair.md; the console shows words, never codes.
+ * `path` null means not repaired yet.
+ */
+export interface ReportRepairView {
+  initiator: string | null
+  repairer: string | null
+  path: string | null
+  timing: string | null
+  visibility: string | null
+  /** Who merged or folded the shipped fix (fix_decisions, ADR 0124). */
+  decided_by: string | null
+  shipped_at: string | null
+  live_at: string | null
+  repaired_at: string | null
+  told_merged_at: string | null
+  told_fixed_at: string | null
 }
 
 /**
@@ -289,9 +316,14 @@ export interface ReportDetail {
   /** Whether the merged fix runs in production; null when no fix merged.
    *  Server: `_shared/report-deploy-live.ts`. */
   deploy_live?: ReportDeployLive | null
+  /** E4 (ADR 0139): who proved the fix works in production, or null. Absent from an older API. */
+  live_confirmation?: LiveConfirmation | null
   /** The bug's one status, line and main action (server `_shared/bug-state.ts`, ADR 0075 §4).
    *  Absent on responses from an API older than the console. */
   bug_state?: BugState | null
+  /** How it was repaired (docs/experience/repair.md), from the view `report_repair`. null on a
+   *  failed read or before the view is applied; absent from an older API. */
+  repair?: ReportRepairView | null
   /** 'signal': a machine guess no person promoted (ADR 0075 §7). No fix is offered for it. */
   lane?: 'bug' | 'signal' | null
   /** Latest classification judge evaluation, if the judge has run. */

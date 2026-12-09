@@ -165,18 +165,49 @@ interface EvidenceView {
   contradiction: string | null
 }
 
+/** Who proved the fix works in production (server assessment.ts ConfirmedBy, ADR 0139). */
+type ConfirmedBy = 'person' | 'check' | 'acceptance' | 'signal'
+
+/** E4 on the bug page: GET /v1/admin/reports/:id `live_confirmation` (server liveConfirmation). */
+export interface LiveConfirmation {
+  by: ConfirmedBy
+  at: string | null
+}
+
+/** @internal Exported for the server parity test. Mirrors the server's CONFIRMED_BY_LINE. */
+export const CONFIRMED_BY_LINE: Readonly<Record<ConfirmedBy, string>> = {
+  person: 'A person confirmed it works.',
+  check: 'The check that found it ran again and passed.',
+  acceptance: 'Its acceptance check passed in production after the fix went live.',
+  signal: 'Sentry has not seen it since the fix went live, three days or more.',
+}
+
+/**
+ * E4 for a report: the server's proof, or a `verified` status (the reporter tapped "it works",
+ * someone on the team set it, or a re-check passed). Nothing else reaches it (ADR 0139).
+ */
+export function isConfirmedLive(report: { status?: string | null; live_confirmation?: LiveConfirmation | null }): boolean {
+  return report.live_confirmation != null || (report.status ?? '').toLowerCase() === 'verified'
+}
+
 /**
  * The evidence for a report, from the row as it is now: its signs counted again (the bug page has
  * the backend spans the write-back could not see). A stored level of E3 or E4 (a reproduction, a
- * live confirmation) and a stored contradiction are kept.
+ * live confirmation) and a stored contradiction are kept. E4 also comes from the server's proof
+ * that the fix works in production (`live_confirmation`) or a `verified` status (ADR 0139).
  */
-export function reportEvidence(report: AssessableReport & { experience?: unknown }): EvidenceView {
+export function reportEvidence(report: AssessableReport & { experience?: unknown; status?: string | null; live_confirmation?: LiveConfirmation | null }): EvidenceView {
   const exp = obj(report.experience)
   const stored = obj(exp.grade)
   const storedLevel = isLevel(stored.level) ? stored.level : null
   const contradiction = nonEmpty(stored.contradiction) ? String(stored.contradiction).trim() : null
   const signs = signsOf(report)
-  const computed = evidenceLevel({ signs, contradiction })
+  // A live confirmation is not lowered by a contradiction in the report's original evidence.
+  if (isConfirmedLive(report)) return { level: 'E4', label: EVIDENCE_LABEL.E4, qualifier: qualifierFor(typeof exp.p === 'number' ? exp.p : null), signs, provisional: false, contradiction }
+  const counted = evidenceLevel({ signs, contradiction })
+  // Stage 1's first read is held at One sign (server experience-writeback.ts STAGE1_MAX_LEVEL)
+  // until Stage 2 or a person grades the report.
+  const computed = exp.source === 'stage1' && EVIDENCE_LEVELS.indexOf(counted) > 1 ? 'E1' : counted
   const level = storedLevel && EVIDENCE_LEVELS.indexOf(storedLevel) >= 3 && EVIDENCE_LEVELS.indexOf(storedLevel) > EVIDENCE_LEVELS.indexOf(computed) ? storedLevel : computed
   const p = typeof exp.p === 'number' ? exp.p : null
   return { level, label: EVIDENCE_LABEL[level], qualifier: qualifierFor(p), signs, provisional: isProvisional(level), contradiction }

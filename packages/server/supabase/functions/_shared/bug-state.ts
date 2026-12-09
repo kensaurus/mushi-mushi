@@ -45,6 +45,7 @@ import { clipAtBoundary } from './clip-text.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
+import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
 
 type BugStateName =
   | 'new'
@@ -56,6 +57,9 @@ type BugStateName =
   | 'merged'
   | 'live'
   | 'closed'
+
+/** The chip at E4 (ADR 0139): the fix is in production and proved to work. Below E4 a done bug says Live, Shipped, Merged or Closed. */
+const CONFIRMED_LABEL = 'Confirmed'
 
 const BUG_STATE_LABEL: Readonly<Record<BugStateName, string>> = {
   new: 'New',
@@ -249,6 +253,13 @@ export interface BugStateReport extends FixOfferInput {
   /** A diagnosis exists (stage 1 or stage 2 ran, or a person classified it). */
   diagnosed: boolean
   /**
+   * Only the first check ran: it sorted the report but did not look for a cause (no Stage 2).
+   * The bug page's "Why Mushi Mushi thinks this" says "Sorted; cause not diagnosed" for the same
+   * fact (console reportDiagnosisView 'stage1_only'), so the header never says "found the likely
+   * cause" above it (owner's live walk 2026-12-09, F15). Absent = a cause was diagnosed.
+   */
+  stage1_only?: boolean
+  /**
    * custom_metadata.folded_into.pr_number: its fix PR closed because it was
    * folded into this batch PR, and the report stays in Fixing until the batch
    * ships (fix-merge.ts F8).
@@ -322,6 +333,13 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     Boolean(row.stage2_category) ||
     row.stage2_confidence != null ||
     Boolean(row.classified_at)
+  // Stage 1 only: the full row's jsonb, or the list's aliases (no Stage 2 column of any kind).
+  const stage1Only =
+    (stage1 != null || Boolean(row.stage1_category)) &&
+    stage2 == null &&
+    !row.stage2_category &&
+    row.stage2_confidence == null &&
+    !(typeof row.stage2_model === 'string' && row.stage2_model)
   return {
     status,
     source: typeof row.source === 'string' ? row.source : null,
@@ -334,6 +352,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     stage2_confidence: num(stage2?.confidence) ?? num(row.stage2_confidence),
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
+    ...(stage1Only ? { stage1_only: true } : {}),
     folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
     folded_into_merged: typeof (row.folded_into_merged_at ?? obj(meta?.folded_into)?.merged_at) === 'string',
     signal:
@@ -457,6 +476,8 @@ export function agentReasonHead(error: string | null | undefined): string | null
  * detail, plan it, or close it), so it stays in Needs you, but now says which.
  * @internal Exported for unit tests only.
  */
+const ALREADY_DONE_LINE = 'The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.'
+
 export function verdictLine(category: string, error?: string | null): string {
   switch (category) {
     case 'already_fixed':
@@ -464,11 +485,13 @@ export function verdictLine(category: string, error?: string | null): string {
     case 'wrong_repo':
       return 'The coding agent says this code lives in another repository. Pick the right one, then try again.'
     case 'not_actionable':
+      // "Nothing to change" because the default branch already handles it: a close, not a question (F10).
+      if (ALREADY_DONE.test(error ?? '')) return ALREADY_DONE_LINE
       return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
     default: {
       const head = agentReasonHead(error)
       const body = error ?? ''
-      if (ALREADY_DONE.test(body)) return 'The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.'
+      if (ALREADY_DONE.test(body)) return ALREADY_DONE_LINE
       if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
@@ -494,6 +517,11 @@ interface DeriveBugStateInput {
   deployLive?: { state: 'live' | 'not_live' | 'unknown' } | null
   /** Now, in ms (tests); defaults to Date.now(). */
   now?: number
+  /**
+   * E4 (ADR 0139): proof the fix works in production (assessment.ts liveConfirmation), read by the
+   * detail route. The chip says Confirmed only with it, or on a `verified` report; Live otherwise.
+   */
+  confirmed?: LiveConfirmation | null
   /**
    * The latest AI review verdict per attempt id (fix_reviews.verdict:
    * 'merge', 'fix_first', 'hold'), from loadReportFixTruths. An open PR the
@@ -533,16 +561,21 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (truth?.state === 'resolved' || status === 'fixed' || status === 'resolved' || status === 'verified') {
     const merged = attempts.find(isAttemptMerged) ?? null
     // Verified: a person, a rescan or a probe confirmed the fix works (report status 'verified').
+    // ADR 0139: the chip says Confirmed only at E4 (verified, or input.confirmed); below it, Live.
     const verified = status === 'verified'
-    const markedAs = verified ? 'Verified as fixed.' : 'Marked as fixed.'
+    const confirmed = input.confirmed ?? null
+    const isConfirmed = verified || confirmed != null
+    const confirmedTail = confirmed ? ` ${CONFIRMED_BY_LINE[confirmed.by]}` : ' It is confirmed working.'
+    const asConfirmed = (s: BugState): BugState => (isConfirmed ? { ...s, label: CONFIRMED_LABEL } : s)
+    const markedAs = verified ? 'Confirmed working.' : 'Closed as done, not confirmed.'
     if (!merged) {
       // Its newest PR closed unmerged: the change may have shipped in another
       // PR (a batch folded by hand), which the page can link (F1, 2026-12-04).
       const newestPr = attempts.find((a) => Boolean(a.pr_url))
       if (newestPr && newestPr.pr_state === 'closed') {
-        return make('closed', `${markedAs} Its fix ${prName(newestPr)} closed without merging. If its change shipped in another PR, link that PR.`, NONE, false)
+        return asConfirmed(make('closed', `${markedAs} Its fix ${prName(newestPr)} closed without merging. If its change shipped in another PR, link that PR.`, NONE, false))
       }
-      return make('closed', `${markedAs} No fix PR was merged from Mushi Mushi.`, NONE, false)
+      return asConfirmed(make('closed', `${markedAs} No fix PR was merged from Mushi Mushi.`, NONE, false))
     }
     // Shipped inside another merged PR (a release or a batch): name that PR,
     // never the fix's own closed one (F1, 2026-12-04).
@@ -554,15 +587,17 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     // A production deploy containing the merge commit was seen (fix-live.ts):
     // the list and the bug page say Live from the same stored column.
     const liveAt = attempts.filter((a) => isAttemptMerged(a) && a.live_at).map((a) => a.live_at as string).sort()[0]
+    // Live: in production, nobody has proved it works yet (ADR 0139). Confirmed: E4.
+    const liveOrConfirmed = isConfirmed ? `${liveLine}${confirmedTail}` : `${liveLine} Not confirmed yet.`
     if (liveAt) {
-      return { ...make('live', liveLine, NONE, false), live_since: liveAt }
+      return asConfirmed({ ...make('live', liveOrConfirmed, NONE, false), live_since: liveAt })
     }
     if (deployLive?.state === 'live') {
-      return make('live', liveLine, NONE, false)
+      return asConfirmed(make('live', liveOrConfirmed, NONE, false))
     }
     // Verified outranks "not seen in production": the fix was confirmed working (2026-12-05).
     if (verified) {
-      return make('live', shipped ? `The fix shipped in PR #${via} and is verified.` : `The fix in ${prName(merged)} is merged and verified.`, NONE, false)
+      return asConfirmed(make('live', shipped ? `The fix shipped in PR #${via}.${confirmedTail}` : `The fix in ${prName(merged)} is merged.${confirmedTail}`, NONE, false))
     }
     const tail =
       deployLive?.state === 'not_live'
@@ -649,16 +684,25 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   if (report.metadata_source === SAMPLE_REPORT_METADATA_SOURCE) {
     return make('diagnosed', 'This is a sample bug, so you can see what a diagnosis looks like. Dismiss it when you are done.', NONE, false)
   }
+  // Sorted, not diagnosed (F15): the chip and the line say what ran, as the Why section does.
+  const sorted = (b: BugState): BugState => (report.stage1_only ? { ...b, label: SORTED_LABEL } : b)
   if (!fixOffered) {
     // A report that leads with "look first" stays out of "Needs you": that count is for bugs a person must act on.
-    return { ...make('diagnosed', fixOfferWhyNot ?? machineGuessReason(), { kind: 'triage', label: 'Check the evidence' }, false), fix_offer_reason: fixOfferWhyNot ?? machineGuessReason() }
+    return sorted({ ...make('diagnosed', fixOfferWhyNot ?? machineGuessReason(), { kind: 'triage', label: 'Check the evidence' }, false), fix_offer_reason: fixOfferWhyNot ?? machineGuessReason() })
   }
   const line =
     status === 'reopened'
       ? 'This bug came back after a fix. Copy the fix prompt into your editor, or send it to a coding agent below.'
-      : 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor, or send it to a coding agent below.'
-  return make('diagnosed', line, COPY_PROMPT, true)
+      : report.stage1_only
+        ? SORTED_LINE
+        : 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor, or send it to a coding agent below.'
+  return sorted(make('diagnosed', line, COPY_PROMPT, true))
 }
+
+/** The chip and line of a report only the first check read (F15). @internal Exported for unit tests only. */
+export const SORTED_LABEL = 'Sorted'
+/** @internal Exported for unit tests only. */
+export const SORTED_LINE = 'Mushi Mushi sorted this report but has not diagnosed its cause. Read the evidence, then copy the fix prompt into your editor or send it to a coding agent below.'
 
 function failedState(
   report: BugStateReport,
@@ -684,7 +728,8 @@ function failedState(
     // The same answer twice in a row: Mushi stops retrying it (repeated-verdict.ts), and says so.
     const repeated = repeatedAgentVerdict(attempts) === category
     const line = repeated ? `${verdictLine(category, latest.error)} ${REPEATED_VERDICT_NOTE}` : verdictLine(category, latest.error)
-    const alreadyDone = category === 'needs_human' && ALREADY_DONE.test(latest.error ?? '')
+    // Its notes say the default branch already has it: the row offers "It is fixed: close" first (F10).
+    const alreadyDone = (category === 'needs_human' || category === 'not_actionable') && ALREADY_DONE.test(latest.error ?? '')
     return {
       ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
       agent_verdict: category,

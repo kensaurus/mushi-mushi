@@ -177,3 +177,24 @@ describe('the LLM fix path composes the writing rules after the output contract 
     expect(fw).toMatch(/const activeFixSystemPrompt = `\$\{withPlainWriting\(fixPromptSelection\.promptTemplate \?\? SYSTEM_PROMPT\)\}\\n\\n\$\{FIX_OUTPUT_CONTRACT\}`;/)
   })
 })
+
+// Owner walk 2026-12-09 (F10/F17): agents re-fixed bugs already fixed on master (SERVER-4E, fa5706718).
+describe('the agent checks the default branch first', () => {
+  it('step 0 asks it to search for the report id, the Sentry short id and the code path, and answer already_fixed with where', () => {
+    const step0 = FIX_AGENT_CONTRACT.split('\n').find((l) => l.startsWith('0. '))!
+    expect(step0).toMatch(/default branch already handles this/)
+    expect(step0).toMatch(/report id, the Sentry short id/)
+    expect(step0).toMatch(/answer `already_fixed`/)
+    expect(step0).toMatch(/commit and the file and line/)
+    // It comes before reproducing: a fixed bug needs no failing test.
+    expect(FIX_AGENT_CONTRACT.indexOf('0. First check')).toBeLessThan(FIX_AGENT_CONTRACT.indexOf('1. Reproduce it first'))
+  })
+
+  it('the report text names the Sentry issue, so the agent can search for it', async () => {
+    const { buildUserPrompt } = await import('../../supabase/functions/_shared/fix-worker-prompt.ts')
+    const repo = { owner: 'acme', repo: 'app', defaultBranch: 'main' }
+    const withId = buildUserPrompt({ id: R, summary: 'Crash on save', custom_metadata: { sentryShortId: 'MUSHI-MUSHI-SERVER-4E' } }, null, '', repo)
+    expect(withId).toContain('Sentry issue: MUSHI-MUSHI-SERVER-4E')
+    expect(buildUserPrompt({ id: R, summary: 'Crash on save' }, null, '', repo)).not.toContain('Sentry issue:')
+  })
+})

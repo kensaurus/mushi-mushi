@@ -6,7 +6,8 @@
  *          project's OWN Firecrawl key (own, shared or universal; never the
  *          platform env key, ADR 0024). Firecrawl answers with a short-lived
  *          hosted URL; the bytes are downloaded at once (timeout, size cap,
- *          png / jpeg / webp only) and kept in the private `app-thumbnails`
+ *          png / jpeg / webp only, and only from a public https address with
+ *          no redirect, or inline: web-fetch-provider.ts) and kept in the private `app-thumbnails`
  *          bucket at one fixed object per app, so nothing piles up. The
  *          console reads it through a signed URL. Firecrawl's URL is never
  *          stored.
@@ -28,12 +29,13 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { monitorScrapeBody } from './monitor-url.ts'
+import { guardedFetch, runtimeResolver, type DnsResolver } from './public-url-guard.ts'
+import { canDo, providerCannotMessage, providerFetch, webFetchProviderOf, type WebFetchProvider } from './web-fetch-provider.ts'
 
 export const THUMBNAIL_BUCKET = 'app-thumbnails'
 export const THUMBNAIL_TABLE = 'project_home_thumbnails'
 export const THUMBNAIL_MAX_BYTES = 5 * 1024 * 1024
 export const THUMBNAIL_URL_TTL_SEC = 3600
-const FIRECRAWL_SCRAPE = 'https://api.firecrawl.dev/v2/scrape'
 const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
 
 export interface ThumbnailRow {
@@ -179,6 +181,26 @@ export function errorPageReason(
 export interface CaptureDeps {
   fetchImpl?: typeof fetch
   now?: () => Date
+  /** Where the key goes: the cloud unless the key was saved with its own server (resolveFirecrawl's provider). */
+  provider?: WebFetchProvider
+  /** DNS for the address checks; the runtime's by default. */
+  resolver?: DnsResolver | null
+}
+
+/**
+ * The picture behind the screenshot the provider answered with: inline, or an
+ * https address that passes the public-address rules and DNS, no redirect
+ * followed (a provider could answer with http://169.254.169.254/…).
+ */
+async function fetchShot(shot: string, deps: CaptureDeps): Promise<Response> {
+  if (/^data:image\/(?:png|jpeg|webp);base64,/i.test(shot)) return await fetch(shot)
+  if (!/^https:\/\//i.test(shot)) throw new ThumbnailError('NO_SCREENSHOT', 'Firecrawl returned no screenshot.')
+  try {
+    const { response } = await guardedFetch(shot, { maxRedirects: 0, fetchImpl: deps.fetchImpl, resolver: deps.resolver === undefined ? runtimeResolver() : deps.resolver, signal: AbortSignal.timeout(15_000) })
+    return response
+  } catch {
+    throw new ThumbnailError('UNSAFE_SCREENSHOT_URL', 'The screenshot address was refused: it is not a public https address, or it redirected.')
+  }
 }
 
 /**
@@ -194,21 +216,26 @@ export async function captureThumbnail(
 ): Promise<string> {
   const fetchImpl = deps.fetchImpl ?? fetch
   const now = deps.now ?? (() => new Date())
+  const provider = deps.provider ?? webFetchProviderOf(null)
   try {
-    const res = await fetchImpl(FIRECRAWL_SCRAPE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      // The Home card's picture of the live app: a watch-kind page load.
-      body: JSON.stringify(
-        monitorScrapeBody('watch', {
+    // A self-hosted Firecrawl takes no screenshots: say so instead of failing at the provider.
+    if (!canDo(provider, 'screenshot')) throw new ThumbnailError('PROVIDER_CANNOT', providerCannotMessage('screenshot'))
+    const res = await providerFetch(
+      provider,
+      '/v2/scrape',
+      {
+        key,
+        // The Home card's picture of the live app: a watch-kind page load.
+        body: monitorScrapeBody('watch', {
           url: pageUrl,
           formats: [{ type: 'screenshot', fullPage: false, quality: 70, viewport: { width: 1280, height: 800 } }, 'markdown'],
           onlyMainContent: false,
           timeout: 30_000,
         }),
-      ),
-      signal: AbortSignal.timeout(40_000),
-    })
+        signal: AbortSignal.timeout(40_000),
+      },
+      { fetchImpl, resolver: deps.resolver },
+    )
     if (res.status === 401 || res.status === 403) throw new ThumbnailError('FIRECRAWL_AUTH_FAILED', 'Firecrawl refused the key.')
     if (res.status === 402) throw new ThumbnailError('FIRECRAWL_NO_CREDITS', 'The Firecrawl account is out of credits.')
     if (!res.ok) throw new ThumbnailError(`FIRECRAWL_HTTP_${res.status}`, `Firecrawl answered ${res.status}.`)
@@ -224,9 +251,9 @@ export async function captureThumbnail(
       throw new ThumbnailError('CRAWL_BLOCKED', 'The crawler was blocked before it could read the page. The last good picture was kept.')
     }
     const shot = json.data?.screenshot
-    if (typeof shot !== 'string' || !/^https:\/\//i.test(shot)) throw new ThumbnailError('NO_SCREENSHOT', 'Firecrawl returned no screenshot.')
+    if (typeof shot !== 'string') throw new ThumbnailError('NO_SCREENSHOT', 'Firecrawl returned no screenshot.')
 
-    const img = await fetchImpl(shot, { signal: AbortSignal.timeout(15_000), redirect: 'follow' })
+    const img = await fetchShot(shot, { ...deps, fetchImpl })
     if (!img.ok) throw new ThumbnailError('DOWNLOAD_FAILED', `The screenshot download answered ${img.status}.`)
     const type = (img.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     const ext = IMAGE_TYPES[type]

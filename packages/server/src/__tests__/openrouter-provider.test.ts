@@ -230,7 +230,8 @@ describe('validation', () => {
     const v = read('_shared/byok-validation.ts')
     expect(v).toMatch(/'openrouter',/)
     expect(v).toContain("url: 'https://openrouter.ai/api/v1/key'")
-    expect(v).toContain("url: 'https://api.firecrawl.dev/v2/team/credit-usage'")
+    // The cloud's base is built from web-fetch-provider.ts now; web-fetch-provider.test.ts checks the probed address.
+    expect(v).toContain('url: `${own.baseUrl}/v2/team/credit-usage`')
     expect(v).not.toContain("'https://api.firecrawl.dev/v1/search'")
     expect(read('_shared/firecrawl.ts')).toContain('/v2/team/credit-usage')
   })

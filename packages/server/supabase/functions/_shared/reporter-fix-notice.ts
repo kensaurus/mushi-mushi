@@ -262,7 +262,15 @@ export function fixRollout(
   attempts: ReadonlyArray<Pick<FixNoticeAttempt, 'shipped_at' | 'live_at'>>,
   now: Date,
 ): FixRollout | null {
-  let newest: Pick<FixNoticeAttempt, 'shipped_at' | 'live_at'> | null = null
+  const newest = newestShipped(attempts)
+  if (!newest) return null
+  if (Number.isFinite(ms(newest.live_at))) return 'live'
+  return now.getTime() - ms(newest.shipped_at) < UNPROVEN_NOTICE_AFTER_MS ? 'checking' : 'unproven'
+}
+
+/** The attempt with the latest `shipped_at`, or null when none shipped. */
+function newestShipped<T extends Pick<FixNoticeAttempt, 'shipped_at'>>(attempts: ReadonlyArray<T>): T | null {
+  let newest: T | null = null
   let newestShip = NaN
   for (const a of attempts) {
     const s = ms(a.shipped_at)
@@ -271,7 +279,56 @@ export function fixRollout(
       newest = a
     }
   }
+  return newest
+}
+
+/** The PR fields `reporterFixUrl` reads from a shipped attempt. */
+export interface FixLinkAttempt {
+  shipped_at: string | null
+  pr_url: string | null
+  pr_state: string | null
+  merged_at: string | null
+  merged_via_pr_url: string | null
+}
+
+/** A plain GitHub pull request page: no query, no fragment, nothing else. Captures owner and repo. */
+const GITHUB_PR_URL_RE = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})\/pull\/\d{1,9}$/
+/** A connected repo URL (project_repos.repo_url, project_settings.github_repo_url); same shape as github.ts. */
+const GITHUB_REPO_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s#?]+?)(?:\.git)?\/?$/i
+
+/**
+ * `owner/repo` (lower case) for each GitHub repo URL; the rest are skipped.
+ * The allow-list `reporterFixUrl` checks a PR against.
+ */
+export function githubRepoKeys(urls: ReadonlyArray<string | null | undefined>): Set<string> {
+  const out = new Set<string>()
+  for (const url of urls) {
+    const m = url ? GITHUB_REPO_URL_RE.exec(url.trim()) : null
+    if (m) out.add(`${m[1]}/${m[2]}`.toLowerCase())
+  }
+  return out
+}
+
+/**
+ * The link to the change that fixed a report, for the reporter's My reports
+ * (plan A2, §I.5). The newest shipped attempt decides, as in `fixRollout`:
+ *   - its own PR, when that PR merged;
+ *   - else the PR it shipped through (`merged_via_pr_url`): the fix's own PR
+ *     was closed because a batch or release PR carried the change;
+ *   - else null (fixed by hand, a URL that is not a GitHub PR page, or a PR in
+ *     a repo that is not one of the project's: `repos`, from githubRepoKeys).
+ * Only a URL matching GITHUB_PR_URL_RE is returned, never an id, branch or
+ * commit. Whether the host repo is public is not known here: on a private repo
+ * the reporter sees GitHub's sign-in or 404 page.
+ */
+export function reporterFixUrl(attempts: ReadonlyArray<FixLinkAttempt>, repos: ReadonlySet<string>): string | null {
+  const newest = newestShipped(attempts)
   if (!newest) return null
-  if (Number.isFinite(ms(newest.live_at))) return 'live'
-  return now.getTime() - newestShip < UNPROVEN_NOTICE_AFTER_MS ? 'checking' : 'unproven'
+  const ownMerged = Boolean(newest.merged_at) || newest.pr_state === 'merged'
+  const candidates = ownMerged ? [newest.pr_url, newest.merged_via_pr_url] : [newest.merged_via_pr_url]
+  for (const url of candidates) {
+    const m = typeof url === 'string' ? GITHUB_PR_URL_RE.exec(url) : null
+    if (m && repos.has(`${m[1]}/${m[2]}`.toLowerCase())) return url
+  }
+  return null
 }

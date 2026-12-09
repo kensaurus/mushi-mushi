@@ -85,7 +85,26 @@ export const RADAR_RULE_IDS = [
   'known_vulnerable_dependency',
   'runtime_end_of_life',
 ] as const
-export type RadarRuleId = (typeof RADAR_RULE_IDS)[number]
+
+/**
+ * ADR 0136 — post-quantum readiness, one rule per layer (_shared/pq-check/). Kept out of
+ * RADAR_RULE_IDS on purpose: they run behind release flag `pq_readiness` and are stored on their
+ * own gate (RADAR_PQ_GATE), so the main radar view, its status and the CI push schema never see
+ * them. Security › Encryption reads them.
+ */
+export const PQ_RULE_IDS = [
+  'pq_https_kex',
+  'pq_cert_p256_ca',
+  'pq_jwt_legacy_secret',
+  'pq_db_tls',
+  'pq_db_ssl_enforcement',
+  'pq_runtime',
+  'pq_mobile_stack',
+  'pq_pinning',
+  'pq_own_keys',
+] as const
+export type PqRuleId = (typeof PQ_RULE_IDS)[number]
+export type RadarRuleId = (typeof RADAR_RULE_IDS)[number] | PqRuleId
 
 export type RadarRuleSource = 'public_probe' | 'repo_scan' | 'host_ci' | 'connector' | 'mushi' | 'advisory_feed'
 
@@ -141,6 +160,16 @@ export const RADAR_RULES: Readonly<Record<RadarRuleId, RadarRuleMeta>> = {
   known_vulnerable_dependency: { id: 'known_vulnerable_dependency', title: 'No known holes in your dependencies', source: 'advisory_feed', prevents: 'An attacker uses a published hole in a package or runtime version your app ships, before any user reports a bug.' },
   runtime_end_of_life: { id: 'runtime_end_of_life', title: 'Runtime still gets security fixes', source: 'advisory_feed', prevents: 'The next hole in PHP, Node.js, Python or Go is never fixed for the version you run.' },
   spend_down_idle: { id: 'spend_down_idle', title: 'Spend-down is not idle', source: 'mushi', prevents: 'A Cursor key set to spend itself down sits inside its window and dispatches nothing, so the credits expire unused.' },
+  // ADR 0136. No `connector` field on any of these: connectorRadarResults would claim them.
+  pq_https_kex: { id: 'pq_https_kex', title: 'Visitors get the new key exchange', source: 'public_probe', prevents: 'Traffic recorded today is decrypted later by a quantum computer (harvest now, decrypt later).' },
+  pq_cert_p256_ca: { id: 'pq_cert_p256_ca', title: 'Certificate chain Chrome keeps trusting', source: 'public_probe', prevents: 'Chrome stops trusting the site on 15 March 2027 because a CA in its chain uses a P-256 key.' },
+  pq_jwt_legacy_secret: { id: 'pq_jwt_legacy_secret', title: 'Sign-ins use signing keys', source: 'public_probe', prevents: 'Sign-in tokens stay tied to one shared secret that cannot be rotated without signing everyone out.' },
+  pq_db_tls: { id: 'pq_db_tls', title: 'Database connections check the certificate', source: 'repo_scan', prevents: 'A database connection that skips certificate checks can be intercepted, whatever key exchange it uses.' },
+  pq_db_ssl_enforcement: { id: 'pq_db_ssl_enforcement', title: 'Database refuses unencrypted connections', source: 'connector', prevents: 'A client that forgets TLS talks to the database in the clear.' },
+  pq_runtime: { id: 'pq_runtime', title: "Server runtime offers the new key exchange", source: 'repo_scan', prevents: "Your server's own outgoing requests keep using the older key exchange." },
+  pq_mobile_stack: { id: 'pq_mobile_stack', title: "Mobile app's requests get the new key exchange", source: 'repo_scan', prevents: "The app's own requests keep using the older key exchange until a store update ships." },
+  pq_pinning: { id: 'pq_pinning', title: 'No certificate pins that break on a key change', source: 'repo_scan', prevents: 'A pinned app stops connecting when its host replaces the certificate or the CA.' },
+  pq_own_keys: { id: 'pq_own_keys', title: 'Keys your code makes itself', source: 'repo_scan', prevents: 'Signing or key-derivation code that has to move to new algorithms before 2035 is found late.' },
 }
 
 /**

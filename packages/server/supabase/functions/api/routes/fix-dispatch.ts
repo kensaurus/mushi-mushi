@@ -321,7 +321,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         ok: false,
         error: {
           code: 'AUTOFIX_DISABLED',
-          message: 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.',
+          message: 'This app is set to "Diagnose only", so Mushi Mushi drafts no fix, not even one you ask for. Choose "Draft a fix when I ask" in Settings → General; Mushi Mushi still starts no fix on its own.',
         },
       },
       400,

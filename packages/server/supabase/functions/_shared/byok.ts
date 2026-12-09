@@ -41,6 +41,7 @@ import { assertLlmNotPaused } from './safety-stops.ts';
 import { aiProviderForProject } from './ai-provider.ts';
 import { isOpenRouterBaseUrl } from './openai-model-id.ts';
 import { parseOpenRouterPrivacy, type OpenRouterPrivacy } from './openrouter-privacy.ts';
+import { checkProviderAddress } from './web-fetch-provider.ts';
 
 const log = rootLog.child('byok');
 
@@ -522,6 +523,11 @@ function sourceScopeForRow(
   const scope = keyScopeFor(row, owner);
   if (!scope) return null;
   if (provider === 'openai' && row.base_url && !openAiRowBaseUrl(row, owner.projectId, warnUnsafeUrl)) return null;
+  // A self-hosted Firecrawl key whose saved server address no longer passes is never used (and never sent to the cloud instead).
+  if (provider === 'firecrawl' && row.base_url && !checkProviderAddress(row.base_url).ok) {
+    if (warnUnsafeUrl) log.warn('Skipping Firecrawl key with an unsafe server address', { projectId: owner.projectId, keyId: row.id });
+    return null;
+  }
   return scope;
 }
 
@@ -576,6 +582,10 @@ async function byokPoolCandidates(
             : validatedPlatformOpenAiBaseUrl(projectId);
         } else if (provider === 'openrouter') {
           baseUrl = OPENROUTER_BASE_URL;
+        } else if (provider === 'firecrawl' && row.base_url) {
+          // The key's own server: the filter above already dropped an unsafe address.
+          const checked = checkProviderAddress(row.base_url);
+          baseUrl = checked.ok ? checked.value : undefined;
         }
         (scope === 'project' ? own : scope === 'organization' ? shared : universal).push({
           keyId: row.id,

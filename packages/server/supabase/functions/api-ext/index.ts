@@ -40,6 +40,8 @@
  *          fine-tuning) run in `api-loop` (2026-11-27,
  *          api-ext over the deployment size limit), and so do known holes in
  *          dependencies (ADR 0038) and repo clean-up (ADR 0051) since 2026-11-30.
+ *          SDK upgrade PRs run in `api-repo` since 2026-12-09 (api-ext over its
+ *          upload budget).
  */
 
 import { Hono } from 'npm:hono@4'
@@ -47,6 +49,7 @@ import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
+import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { registerCiRoutes } from '../api/routes/ci.ts'
 import { registerReportPipelineRoutes } from '../api/routes/report-pipeline.ts'
 import { registerCiPlacementRoutes } from '../api/routes/ci-placement.ts'
@@ -59,7 +62,6 @@ import { registerVerifyRoutes } from '../api/routes/verify.ts'
 import { registerModernizationHealthSuperRoutes } from '../api/routes/modernization-health-super.ts'
 import { registerSkillsRoutes } from '../api/routes/skills.ts'
 import { registerAnthropicModelRoutes } from '../api/routes/anthropic-models.ts'
-import { registerSdkUpgradeRoutes } from '../api/routes/sdk-upgrade.ts'
 import { registerQaCoverageRoutes } from '../api/routes/qa-coverage.ts'
 import { registerFullstackAuditRoutes } from '../api/routes/fullstack-audit.ts'
 import { registerSiteAuditRoutes } from '../api/routes/site-audit.ts'
@@ -117,7 +119,6 @@ registerVerifyRoutes(app)
 registerModernizationHealthSuperRoutes(app)
 registerSkillsRoutes(app)
 registerAnthropicModelRoutes(app)
-registerSdkUpgradeRoutes(app)
 registerQaCoverageRoutes(app)
 registerFullstackAuditRoutes(app)
 registerSiteAuditRoutes(app)
@@ -162,6 +163,18 @@ registerRecipeChangeRoutes(app)
 registerEventsAdminRoutes(app)
 registerPortfolioFunnelRoutes(app)
 registerPushRoutes(app)
+
+// SDK upgrade PRs moved to api-repo on 2026-12-09 for this function's upload budget. The previous `api`
+// still sends them here: while a deploy runs (api goes last) and after a rollback of api alone.
+// Remove after the release that follows ebt-r5.
+for (const path of ['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

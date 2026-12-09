@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/screens
 
 ---
 title: Screens
-description: Every screen of your app on one map, with Claude's review beside each. Check a website or a phone app in one click, see which build each check shows.
+description: Your app's screens on one map, with Claude's review beside each and which pages each check reached. Check a website or a phone app in one click, see which build each check shows.
 ---
 
 # Screens
@@ -28,7 +28,7 @@ description: Every screen of your app on one map, with Claude's review beside ea
 | An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. Its numbers say which day they are from |
 | A check of an old address | When the check looked where your app no longer runs (Mushi stopped hearing from it there two weeks ago, and hears from another address now), the page says where it runs now and offers **Check** that address |
 | A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
-| Numbers at the top | How many screens, the typical score with how many need work, are OK with problems or are good, the serious problems, and the problems seen on 2 or more screens |
+| Numbers at the top | How many screens, how they spread over the three bands ("0 need work · 14 OK with problems · 56 good"), the serious problems, and the problems seen on 2 or more screens |
 | Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
 | Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens. A problem you made a bug, whose fix shipped after the check, moves to **Fixed since this check** with its pull request ("Fixed in PR #1346 on 3 Dec. Check again to confirm") and is not counted. A fix that shipped before the check that still sees the problem stays open: it did not clear it |
 | The map | Every screen, grouped by section (Home, Practice, Chat…), with its score. A screen that is the same as another is greyed out |
@@ -38,7 +38,8 @@ description: Every screen of your app on one map, with Claude's review beside ea
 ## How the numbers work
 
 - **Duplicates are set aside.** Two screens with the same picture, or the same text and buttons, count once. The other one shows "Same as …" and is not in any number.
-- **Typical score** is the middle score of your screens, out of 10. 4 or less needs work, 5 or 6 is OK with problems, 7 or more is good.
+- **No single score for a check.** A check says how its screens spread over three bands: 4 or less needs work, 5 or 6 is OK with problems, 7 or more is good. A score out of 10 is shown only on each screen. One number would hide a few broken screens behind many good ones.
+- **What a website check covered** leads its line: "Your app, signed out" (the pages your code defines and visitors open), or "Public pages" (only your site map). Public pages such as marketing and blog pages are added only with **Public pages too**. A tile says when a page is a public page, showed a sign-in screen, opened another address, or stands for several pages like it. A page that shows your site's not-found page is shown, never scored.
 - **Not measured is left out.** A screenshot has no load time, so speed is not part of its score. Accessibility from the picture alone is reviewed, but not scored.
 - **Serious** means a problem that misleads people or stops the screen working, and that Claude could see on the screen. Every other problem is "other". The map, the card and the review all count them this way.
 - **Better or worse** only counts a screen whose score moved by 2 or more. Smaller changes are the same score read twice.

@@ -41,7 +41,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatLine, ScoreBadge } from '../components/ui'
+import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatLine } from '../components/ui'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -57,12 +57,13 @@ import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/S
 import { ScreensStatusLine, statusLead } from '../components/screens/ScreensStatusLine'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
+import { ScreensCoverage } from '../components/screens/ScreensCoverage'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
 import { afterDeployOf, checkAgain, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
-import {
+import { screensBandsLine,
   accuracyLabel,
   causeCounted,
   causeFixedSince,
@@ -212,6 +213,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         notFound: missed == null && !row && unscored?.notFound === true,
         notChecked: missed == null && !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null,
         budgetLeft: missed == null && !row && unscored?.budgetLeft === true,
+        // A website check's tag: a public page, signed out, a redirect, look-alikes (glot.it 2026-12-09).
+        site: data.run?.siteCheck?.pages?.[key] ?? null,
       }
     })
   }, [data])
@@ -224,9 +227,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const header = (actions?: ReactNode) => (
     <PageHeaderBar
       title="Screens"
-      purpose="Every screen of your app with Claude's review: what is wrong, and what to fix first."
+      purpose="Your app's screens with Claude's review: what is wrong, and what to fix first. Each check says what it covered."
       helpTitle="What is this page?"
-      helpWhatIsIt="Every screen of your app in one place, laid out like a site map, each with Claude's review beside it: what is confusing, broken or inconsistent, and how to fix it. Each check is kept, so you can see whether a release made things better."
+      helpWhatIsIt="The screens each check took, in one place, laid out like a site map, each with Claude's review beside it: what is confusing, broken or inconsistent, and how to fix it. Each check says what it covered: your app signed out, your app signed in, or public pages. Each check is kept, so you can see whether a release made things better."
       helpHowToUse="Add screens: drop a folder of screenshots (from a phone, an emulator or a capture script). Claude reviews each one. Click a screen to read its review. Download them all as a zip. After a fix, add the new screens again and compare."
       helpFlowPath="/screens"
     >
@@ -297,7 +300,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         {failedLine}
         {!run || run.saved === 0 ? (
           <div>
-            <h2 className="text-lg font-semibold text-fg">See every screen of your app, and what to fix</h2>
+            <h2 className="text-lg font-semibold text-fg">See your app's screens, and what to fix</h2>
             <p className="mt-1 max-w-reading text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
           </div>
         ) : (
@@ -432,6 +435,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {failedLine}
       {runningLine}
       {readyLine}
+      {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
+      {view !== 'checks' ? <ScreensCoverage projectId={projectId} /> : null}
       {view === 'checks' ? (
         <PastChecks
           projectId={projectId}
@@ -511,11 +516,12 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   value: summary.screens,
                   detail: [summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null].filter(Boolean).join(' · '),
                 },
+                // ADR 0133 / P2-12: how the screens did is the spread over the bands, never one typical number.
                 {
                   key: 'typical',
-                  label: 'Typical score',
-                  value: summary.typical != null ? `${summary.typical}/10` : '—',
-                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time) · ` : ''}${bands.needsWork} need work · ${bands.ok} OK with problems · ${bands.good} good`,
+                  label: 'How the screens did',
+                  value: screensBandsLine(bands),
+                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `${summary.screens} ${summary.screens === 1 ? 'screen' : 'screens'} scored`}`,
                 },
                 // R6: how often the review was right, from your marks on every check.
                 { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
@@ -635,7 +641,8 @@ function PastChecks({
       {comparing ? <ScreensCompareChecks key={comparing.map((r) => r.local_run_id).join('|')} projectId={projectId} runs={comparing} onClose={() => setComparing(null)} /> : null}
       <ol className="flex flex-col gap-1.5" data-testid="screens-checks">
         {data.runs.map((r) => {
-          const typical = typeof r.counts?.typical === 'number' ? r.counts.typical : null
+          // ADR 0133 / P2-12: a past check says how its screens spread over the bands, never one typical number.
+          const bands = r.counts?.bands ?? null
           const shown = r.local_run_id === current
           const canTick = comparable(r)
           const screensSaved = r.saved ?? r.counts?.pages ?? 0
@@ -665,8 +672,8 @@ function PastChecks({
                 {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
                 {r.partial ? ')' : ''}
               </span>
-              {typical != null ? (
-                <ScoreBadge score={typical} />
+              {bands ? (
+                <span className="text-xs text-fg-secondary" data-testid="screens-check-bands">{screensBandsLine(bands)}</span>
               ) : r.upload?.stalled ? (
                 <Badge tone="warn">review stopped</Badge>
               ) : r.status !== 'done' ? (

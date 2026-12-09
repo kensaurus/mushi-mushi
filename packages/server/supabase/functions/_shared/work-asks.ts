@@ -237,7 +237,7 @@ export async function settleAskClaim(db: SupabaseClient, askId: string, run: { h
   if (!done?.length || !ask.fix_attempt_id) return
   await event(db, ask, 'ok', 'Changes pushed', `Your worker pushed ${run.headAfter.slice(0, 7)} to the pull request; AI reviews it again.`, 'pushed', now)
   const { enqueueFixReview } = await import('./fix-review-db.ts')
-  const res = await enqueueFixReview(db as never, { fixAttemptId: ask.fix_attempt_id, projectId: ask.project_id, reportId: ask.report_id, prUrl: ask.pr_url }, { force: true, now })
+  const res = await enqueueFixReview(db as never, { fixAttemptId: ask.fix_attempt_id, projectId: ask.project_id, reportId: ask.report_id, prUrl: ask.pr_url }, { force: true, now, person: true, headSha: run.headAfter })
   if (!res.queued) log.warn('re-review not queued after an ask', { askId: ask.id, err: res.error ?? null })
 }
 

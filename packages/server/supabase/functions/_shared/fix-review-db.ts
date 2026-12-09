@@ -33,16 +33,33 @@ export interface EnqueueReviewTarget {
  * them until the new review completes, so a re-run cannot clear a hold.
  * `run_id` is cleared, so a run still in flight can no longer write.
  * `delayMs` pushes the run back (a burst of pushes reviews once).
+ *
+ * Re-review rounds (ADR 0030 amendment 2026-12-09): `person` marks a run a
+ * person asked for (Re-run review, Ask for changes), which the automatic
+ * round cap does not stop; `fresh` asks for a full review even when the
+ * stored one answers the same head. `headSha` is the head a caller just
+ * pushed or saw: it is written to `fix_attempts.commit_sha` so the console
+ * and the worker know the newest head even before GitHub's API shows it.
+ * Before migration 20261215171500 the round columns are missing and the
+ * enqueue retries without them.
  * Never throws: a failed enqueue must not fail the PR bookkeeping around it.
  */
 export async function enqueueFixReview(
   db: SupabaseClient,
   target: EnqueueReviewTarget,
-  opts: { force?: boolean; now?: Date; delayMs?: number } = {},
+  opts: { force?: boolean; now?: Date; delayMs?: number; person?: boolean; fresh?: boolean; headSha?: string | null } = {},
 ): Promise<{ queued: boolean; error?: string }> {
   const nowDate = opts.now ?? new Date()
   const now = nowDate.toISOString()
   const due = new Date(nowDate.getTime() + Math.max(0, opts.delayMs ?? 0)).toISOString()
+  if (opts.headSha) {
+    try {
+      // The newest head a caller knows of; a lagging GitHub read must not be taken for it.
+      await db.from('fix_attempts').update({ commit_sha: opts.headSha }).eq('id', target.fixAttemptId)
+    } catch {
+      // Best effort: the review reads GitHub's head either way.
+    }
+  }
   // repo + pr_number are the PR's identity across projects (C1): the gate
   // finds every review of a PR by them, whichever project queued it.
   const canonical = canonicalPrUrl(target.prUrl)
@@ -64,22 +81,33 @@ export async function enqueueFixReview(
         .upsert(row, { onConflict: 'fix_attempt_id', ignoreDuplicates: true })
       return error ? { queued: false, error: error.message } : { queued: true }
     }
-    const { error } = await db.from('fix_reviews').upsert(
-      {
-        ...row,
-        attempts: 0,
-        run_id: null,
-        skip_reason: null,
-        error: null,
-        started_at: null,
-        updated_at: now,
-      },
-      { onConflict: 'fix_attempt_id' },
-    )
+    const base = {
+      ...row,
+      attempts: 0,
+      run_id: null,
+      skip_reason: null,
+      error: null,
+      started_at: null,
+      updated_at: now,
+    }
+    const rounds = { person_requested: opts.person === true, fresh_requested: opts.fresh === true }
+    let { error } = await db.from('fix_reviews').upsert({ ...base, ...rounds }, { onConflict: 'fix_attempt_id' })
+    if (error && isMissingRoundColumn(error)) {
+      ;({ error } = await db.from('fix_reviews').upsert(base, { onConflict: 'fix_attempt_id' }))
+    }
     return error ? { queued: false, error: error.message } : { queued: true }
   } catch (err) {
     return { queued: false, error: err instanceof Error ? err.message : String(err) }
   }
+}
+
+/** The round columns of migration 20261215171500 (fix_reviews), written apart so an older database still queues. */
+export const REVIEW_ROUND_COLUMNS = ['auto_rounds', 'person_requested', 'fresh_requested', 'total_input_tokens', 'total_output_tokens', 'total_cost_usd'] as const
+
+/** A write failed because a round column does not exist yet (42703 / PGRST204). */
+export function isMissingRoundColumn(e: { code?: string; message?: string } | null | undefined): boolean {
+  if (!e || !/42703|PGRST204|column/.test(`${e.code ?? ''} ${e.message ?? ''}`)) return false
+  return REVIEW_ROUND_COLUMNS.some((c) => new RegExp(`\\b${c}\\b`).test(e.message ?? ''))
 }
 
 /** Codes PostgREST returns while `fix_reviews` does not exist yet (before the migration). */
@@ -146,19 +174,22 @@ export const PUSH_REVIEW_DELAY_MS = 5 * 60_000
  * of the new head, keeping the old verdict until it completes. Only PRs that
  * already have a review row (cloud-agent PRs, or one someone asked to review)
  * are re-queued; a row already queued picks the new head up when it runs.
+ * A review the automatic-round cap stopped stays stopped ('capped'): a person
+ * asks for the next one, so the merge queue cannot re-queue it every tick.
  */
 export async function requeueReviewForNewHead(
   db: SupabaseClient,
   target: EnqueueReviewTarget,
   headSha: string | null | undefined,
   now: Date = new Date(),
-): Promise<'requeued' | 'no_review' | 'same_head' | 'already_queued' | 'error'> {
+): Promise<'requeued' | 'no_review' | 'same_head' | 'already_queued' | 'capped' | 'error'> {
   const { row, error } = await loadFixReviewRow(db, target.fixAttemptId)
   if (error) return 'error'
   if (!row) return 'no_review'
   if (headSha && row.head_sha === headSha && row.status !== 'running') return 'same_head'
   if (row.status === 'queued') return 'already_queued'
-  const res = await enqueueFixReview(db, target, { force: true, now, delayMs: PUSH_REVIEW_DELAY_MS })
+  if (row.status === 'skipped' && row.skip_reason === 'round_cap') return 'capped'
+  const res = await enqueueFixReview(db, target, { force: true, now, delayMs: PUSH_REVIEW_DELAY_MS, headSha: headSha ?? null })
   return res.queued ? 'requeued' : 'error'
 }
 

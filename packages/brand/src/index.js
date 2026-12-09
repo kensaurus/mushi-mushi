@@ -97,7 +97,12 @@ export const MUSHI_TAGLINE_V2 = {
   sentence: SENTENCE,
   /** The short form: npm descriptions (`${short}. ${role}`), titles, server.json. */
   short: SHORT,
-  /** North star: the one sentence (docs/VISION.md §1.3). */
+  /** The product sentence: the one sentence (docs/VISION.md §1.3). */
+  productSentence: SENTENCE,
+  /**
+   * @deprecated Use `productSentence`. "North star" names the experience promise
+   * (ADR 0131), not this sentence; kept so an older import still resolves.
+   */
   northStar: SENTENCE,
   /**
    * One-liner for fixed-width fields: GitHub repo description, root
@@ -148,7 +153,9 @@ export const MUSHI_TAGLINE_SHORT = SHORT
  * bio so a rename propagates everywhere at once.
  */
 export const MUSHI_TAGLINE = {
-  northStar: MUSHI_TAGLINE_V2.northStar,
+  productSentence: MUSHI_TAGLINE_V2.productSentence,
+  /** @deprecated Use `productSentence` (ADR 0131: "north star" is the experience promise). */
+  northStar: MUSHI_TAGLINE_V2.productSentence,
   oneLiner: MUSHI_TAGLINE_V2.oneLiner,
   full: MUSHI_TAGLINE_V2.hero,
   short: MUSHI_TAGLINE_V2.micro,

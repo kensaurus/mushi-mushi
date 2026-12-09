@@ -86,3 +86,21 @@ describe('fix-loop surfaces with an infra verdict', () => {
     expect(deriveStatuses({ ...fix, ci_infra: null }).act).toBe('failed')
   })
 })
+
+// Owner's live walk 2026-12-09 (F4): "CI passed" showed for a PR that conflicted with its base.
+describe('readFixCi: a conflict with the base is the headline', () => {
+  it('says "Conflicts with <base>" over CI passed, and keeps the CI result in the sentence', () => {
+    const r = readFixCi({ check_run_conclusion: 'success', pr_mergeable_state: 'dirty', pr_base_ref: 'main' })
+    expect(r.state).toBe('conflict')
+    expect(r.tone).toBe('danger')
+    expect(r.label).toBe('Conflicts with main')
+    expect(r.detail).toContain('CI: CI passed.')
+  })
+
+  it('names no branch it does not know, and leaves a mergeable PR as it was', () => {
+    expect(readFixCi({ check_run_conclusion: 'success', pr_mergeable_state: 'DIRTY' }).label).toBe('Conflicts with its base branch')
+    for (const s of ['clean', 'blocked', 'behind', 'unstable', 'unknown', null, undefined]) {
+      expect(readFixCi({ check_run_conclusion: 'success', pr_mergeable_state: s }).label).toBe('CI passed')
+    }
+  })
+})

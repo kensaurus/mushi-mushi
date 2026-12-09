@@ -6,6 +6,9 @@
  *              the breakdown: bugs lane, real reports, not dismissed, `none` and empty left out;
  *            - who wrote it is the stored reporter_kind, an empty one `unknown`;
  *            - a database before the breakdown migration answers an empty grid, `pending`;
+ *            - `coverage`: of the last 7 days' Bugs-list reports, how many have a breakdown, split
+ *              into a diagnosis (Stage 2 or a person), Stage 1's first read, and none; with
+ *              release flag ebt_v1 off and nothing recorded, the zero is `flag_off`, not measured;
  *            - one load costs EXPERIENCE_HEAT_READS (scripts/console-read-budget.json), its
  *              access lookup included.
  */
@@ -55,8 +58,13 @@ class FakeApp {
 }
 
 let routes: typeof import('../../supabase/functions/api/routes/experience-heat.ts')
+let rollout: typeof import('../../supabase/functions/_shared/rollout.ts')
+const OWNER = '9000000a-0000-4000-8000-000000000000'
 beforeAll(async () => {
+  // ebt_v1 is owner only: the app must belong to an operator.
+  vi.stubGlobal('Deno', { env: { get: (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? OWNER : undefined) } })
   routes = await import('../../supabase/functions/api/routes/experience-heat.ts')
+  rollout = await import('../../supabase/functions/_shared/rollout.ts')
 })
 
 const recent = new Date(Date.now() - 2 * 86_400_000).toISOString()
@@ -75,8 +83,14 @@ const report = (over: Record<string, unknown>) => ({
   ...over,
 })
 
-function setup(seed = SEED): { app: FakeApp; db: FakeDb } {
-  const db = makeFakeDb({ reports: seed })
+function setup(seed = SEED, ring: 0 | 1 = 0): { app: FakeApp; db: FakeDb } {
+  rollout.resetRolloutCache()
+  const db = makeFakeDb({
+    reports: seed,
+    release_flags: [],
+    project_settings: [{ project_id: P, release_ring: ring }],
+    projects: [{ id: P, owner_id: OWNER }],
+  })
   state.db = db
   state.accessible = [P]
   state.params = { id: P }
@@ -138,6 +152,53 @@ describe('GET /experience/heat', () => {
   })
 })
 
+describe('GET /experience/heat: coverage of the last 7 days', () => {
+  const tenDays = new Date(Date.now() - 10 * 86_400_000).toISOString()
+  const COVER = [
+    report({ eb_primary: 'mis', experience: { source: 'stage2' } }),
+    report({ eb_primary: 'ack', experience: { source: 'person' } }),
+    report({ eb_primary: 'exp', experience: { source: 'stage1' } }),
+    report({ eb_primary: 'none', experience: { source: 'stage1' } }),
+    report({ eb_primary: 'ack', experience: { source: 'signal_rule' } }),
+    report({ eb_primary: null }),
+    report({ eb_primary: null }),
+    // Left out, as the list leaves them out: older than a week, dismissed, a signal, another app.
+    report({ eb_primary: null, created_at: tenDays }),
+    report({ eb_primary: null, status: 'dismissed' }),
+    report({ eb_primary: null, lane: 'signal' }),
+    report({ eb_primary: null, project_id: OTHER }),
+  ]
+
+  it('counts every report of the week, with or without a breakdown, by who gave it', async () => {
+    const res = await setup(COVER).app.call(HEAT)
+    expect(res.body.data!.coverage).toMatchObject({
+      days: 7, notMeasured: null, total: 7, diagnosed: 2, provisional: 2, other: 1, missing: 2, truncated: false,
+    })
+    // The grid keeps its own window and leaves `none` out; the coverage counts it as classified.
+    expect(res.body.data!.total).toBe(4)
+  })
+
+  it('a zero with the breakdown on is measured; with it off and nothing recorded it is not', async () => {
+    const none = [report({ eb_primary: null }), report({ eb_primary: null })]
+    const on = await setup(none, 0).app.call(HEAT)
+    expect(on.body.data!.coverage).toMatchObject({ notMeasured: null, total: 2, missing: 2 })
+    const off = await setup(none, 1).app.call(HEAT)
+    expect(off.body.data!.coverage).toMatchObject({ notMeasured: 'flag_off', total: 2, missing: 2 })
+  })
+
+  it('says not measured before the breakdown columns exist', async () => {
+    const { app, db } = setup()
+    vi.spyOn(db, 'from').mockImplementation(() => {
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'neq', 'gte', 'not', 'or', 'order']) q[m] = () => q
+      q.range = () => Promise.resolve({ data: null, error: { code: '42703', message: 'column reports.eb_primary does not exist' } })
+      return q as never
+    })
+    const res = await app.call(HEAT)
+    expect(res.body.data!.coverage).toMatchObject({ notMeasured: 'pending', total: 0 })
+  })
+})
+
 describe('GET /experience/heat: reads per load (budget)', () => {
   it('one load costs EXPERIENCE_HEAT_READS reads, its access lookup included', async () => {
     const { EXPERIENCE_HEAT_READS } = await import('./__fixtures__/console-read-budget.ts')
@@ -146,6 +207,8 @@ describe('GET /experience/heat: reads per load (budget)', () => {
     const rpc = vi.spyOn(db, 'rpc')
     await app.call(HEAT)
     // The access check is mocked here: one project_access_role RPC on every console request.
+    // The rest: the grid, the week's coverage, and the ebt_v1 flag (release_flags, the app's ring,
+    // its owner: the flag is owner only).
     expect(from.mock.calls.length + rpc.mock.calls.length + 1).toBe(EXPERIENCE_HEAT_READS)
   })
 })

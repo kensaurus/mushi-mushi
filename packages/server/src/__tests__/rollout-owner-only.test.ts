@@ -30,7 +30,7 @@ describe('an ownerOnly flag', () => {
   it('not another account that opted into ring 0', async () => expect(await on({ owner: 'someone-else' })).toBe(false))
   it('an early-access flag still reaches every app that opted in', async () => expect(await on({ owner: 'someone-else', flag: 'public_reports_wait' })).toBe(true))
   it('the flags that can spend our money, or merge or close by themselves, are ownerOnly', () => {
-    expect(RELEASE_FLAGS.filter((f) => f.ownerOnly).map((f) => f.name).sort()).toEqual(['ask_continues_pr', 'ebt_sys1_shadow', 'ebt_v1', 'outside_fix_pr_adopt', 'pairwise_screen_hold', 'scan_closes_advisory'])
+    expect(RELEASE_FLAGS.filter((f) => f.ownerOnly).map((f) => f.name).sort()).toEqual(['ask_continues_pr', 'ebt_sys1_shadow', 'ebt_v1', 'outside_fix_pr_adopt', 'pairwise_screen_hold', 'pq_readiness', 'scan_closes_advisory', 'screens_explore'])
   })
   it("not the owner's app outside ring 0, nor when switched off", async () => {
     expect(await on({ ring: 1 })).toBe(false)
