@@ -7,7 +7,7 @@
  *          already reviewed the disagreement.
  *
  *          - Only values PATCH would accept survive: a classifier category, one of the four
- *            severities, a non-empty component. A suggestion equal to the current value is
+ *            severities, a non-empty component that names an area (not "unknown" or a hedge). A suggestion equal to the current value is
  *            dropped (nothing to change). No valid change left → null, and the console hides
  *            "Accept".
  *          - Reviewed = a person set the report's category (reports.category_confirmed_at) at or
@@ -36,6 +36,17 @@ function clean(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim() : null
 }
 
+/**
+ * A suggested component that only doubts ("Unknown pending Sentry investigation", "Embedding
+ * storage; exact file and function unconfirmed"): the grader's doubt, not an area to write onto the
+ * report. On 2026-12-08, 4 of 15 grades offered "Accept" with text like this.
+ */
+const HEDGE_RE = /\b(?:unknown|unconfirmed|unverified|undetermined|unclear|pending|unspecified|not (?:known|confirmed|verified))\b/i
+
+function isHedge(component: string): boolean {
+  return HEDGE_RE.test(component)
+}
+
 /** The grader's correction as a PATCH body, or null when it changes nothing PATCH would accept. */
 export function graderPatch(suggested: unknown, report: ReportNow): GraderPatch | null {
   if (!suggested || typeof suggested !== 'object') return null
@@ -50,7 +61,7 @@ export function graderPatch(suggested: unknown, report: ReportNow): GraderPatch 
     out.severity = severity
   }
   const component = clean(s.component)
-  if (component && component.length <= 200 && component !== report.component) out.component = component
+  if (component && component.length <= 200 && component !== report.component && !isHedge(component)) out.component = component
   return Object.keys(out).length > 0 ? out : null
 }
 
