@@ -22,6 +22,9 @@
  * NOTES:
  * - Keep label geometry conditional on showAxes because full charts and
  *   short axis-less tiles have different overflow constraints.
+ * - The hover dot uses the selected point's Y. The tooltip keeps the offset.
+ * - An axis idle zero is 1px so it sits on the gridline. A compact chart
+ *   keeps the 4px mark.
  */
 
 import { Link } from 'react-router-dom'
@@ -514,7 +517,7 @@ export function LineSparkline({
             className={`pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-current bg-surface ${accent}`}
             style={{
               left: `${xAt(activeIdx)}%`,
-              top: `${showAxes ? yAt(values[activeIdx]) : clampPlotTopPercent(yAt(values[activeIdx]) - 8)}%`,
+              top: `${yAt(values[activeIdx])}%`,
             }}
             aria-hidden="true"
           />
@@ -524,7 +527,7 @@ export function LineSparkline({
             visible
             style={{
               left: `${xAt(activeIdx)}%`,
-              top: `${yAt(values[activeIdx])}%`,
+              top: `${clampPlotTopPercent(yAt(values[activeIdx]) - 8)}%`,
             }}
           />
         </>
@@ -567,6 +570,11 @@ export function LineSparkline({
 }
 
 /* ── BarSparkline (single colour) ───────────────────────────────────────── */
+
+/** Axis charts sit a zero on the 1px gridline. Compact charts keep the 4px mark. */
+export function idleZeroMarkerClass(showAxes: boolean): string {
+  return showAxes ? 'h-px' : 'h-1'
+}
 
 export function BarSparkline({
   values,
@@ -714,7 +722,7 @@ export function BarSparkline({
             />
             {isIdle && showIdleBaseline ? (
               <div
-                className={`h-px rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
+                className={`${idleZeroMarkerClass(showAxes)} rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
                   sparseBars ? 'w-[6px]' : 'w-full max-w-[6px]'
                 } ${
                   isToday ? 'ring-1 ring-edge-subtle ring-offset-1 ring-offset-transparent' : ''

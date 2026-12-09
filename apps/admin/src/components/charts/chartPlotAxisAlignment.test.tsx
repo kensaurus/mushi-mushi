@@ -11,21 +11,25 @@
  *
  * DEPENDENCIES:
  * - react-dom/server renderToStaticMarkup
- * - Playwright's CI-provisioned Chromium
+ * - Playwright Chromium, only when that browser is installed
  * - Vite and @tailwindcss/vite for the shipped admin stylesheet
  *
  * USAGE:
- * - MUSHI_ADMIN_BROWSER_TESTS=1 pnpm --filter @mushi-mushi/admin exec vitest
- *   run src/components/charts/chartPlotAxisAlignment.test.tsx
+ * - pnpm --filter @mushi-mushi/admin exec vitest run
+ *   src/components/charts/chartPlotAxisAlignment.test.tsx
+ * - MUSHI_ADMIN_BROWSER_TESTS=1 runs the rendered check when Chromium exists.
+ *   pnpm check:page-layout does that itself after it finds the browser.
  *
  * NOTES:
- * - Browser checks are opt-in like the other admin browser tests, while static
- *   checks keep the default unit suite browser-free.
+ * - Static checks always run. The browser check is skipped when Chromium
+ *   is not installed, so a machine without it does not fail the suite.
  */
+import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Browser } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { BarSparkline, LineSparkline } from '../charts'
+import { BarSparkline, idleZeroMarkerClass, LineSparkline } from '../charts'
 import { ChartFrame } from './ChartFrame'
 import { ChartHoverPopover } from './ChartSeriesInteraction'
 import { clampPlotTopPercent } from './ChartSeriesSummary'
@@ -115,6 +119,32 @@ describe('chart marks align with axis labels', () => {
   })
 
   // mushi-report: eac8064d-f77b-40f6-879a-e741901edf1f
+  it('aligns a users line of 1 on a 0–25 axis with that value’s tick', () => {
+    const values = [1, 20]
+    const html = renderToStaticMarkup(
+      <LineSparkline
+        values={values}
+        timestamps={['2026-11-01', '2026-12-09']}
+        height={64}
+        showAxes
+        showRangeSummary
+        valueFormat="count"
+        yAxisCaption="Users"
+        ariaLabel="Users"
+      />,
+    )
+    const ticks = yTickValues(html)
+    expect(ticks[0]).toBe(25)
+    expect(ticks[ticks.length - 1]).toBe(0)
+    const ys = polylineYs(html)
+    expect(ys[0]).toBeCloseTo(axisYPercent(1, ticks), 1)
+    const low = valueLabelTops(html).get('1')
+    expect(low).toBeDefined()
+    expect(low).toBeCloseTo(ys[0]!, 1)
+    expect(low).toBeCloseTo(axisYPercent(1, ticks), 1)
+  })
+
+  // mushi-report: eac8064d-f77b-40f6-879a-e741901edf1f
   it('places a bar zero, middle value and maximum on the gridline of that value', () => {
     const values = [0, 30, 50]
     const html = renderToStaticMarkup(
@@ -152,6 +182,21 @@ describe('chart marks align with axis labels', () => {
 })
 
 describe('axis-less bars keep their old size and label', () => {
+  it('draws a 1px idle zero when the axis baseline is on, and keeps the 4px class for a compact chart', () => {
+    expect(idleZeroMarkerClass(false)).toBe('h-1')
+    expect(idleZeroMarkerClass(true)).toBe('h-px')
+    const axis = renderToStaticMarkup(
+      <BarSparkline values={[0, 4, 8]} height={80} showAxes ariaLabel="Activity" />,
+    )
+    expect(axis).toContain('h-px rounded-full bg-fg-faint/30')
+    expect(axis).not.toContain('h-1 rounded-full bg-fg-faint/30')
+    const compact = renderToStaticMarkup(
+      <BarSparkline values={[0, 4, 8]} height={28} ariaLabel="Activity" />,
+    )
+    expect(compact).not.toContain('h-px rounded-full')
+    expect(compact).not.toContain('h-1 rounded-full')
+  })
+
   it('keeps a 4px floor on a small bar and the label above the column', () => {
     const html = renderToStaticMarkup(
       <BarSparkline values={[0, 1, 80]} height={28} showPeakLabel ariaLabel="Activity" />,
@@ -292,6 +337,11 @@ interface LayoutReport {
     gutter: Box
     widestTick: Box
   }
+  users: {
+    ticks: TickBox[]
+    points: Array<{ x: number; y: number }>
+    labels: Array<TickBox>
+  }
   empty: {
     frameTop: number
     frameBottom: number
@@ -301,7 +351,21 @@ interface LayoutReport {
   }
 }
 
-const browserEnabled = process.env.MUSHI_ADMIN_BROWSER_TESTS === '1'
+function chromiumInstalled(): boolean {
+  try {
+    const req = createRequire(import.meta.url)
+    const playwright = req('playwright') as { chromium: { executablePath(): string } }
+    return existsSync(playwright.chromium.executablePath())
+  } catch {
+    return false
+  }
+}
+
+const browserRequested = process.env.MUSHI_ADMIN_BROWSER_TESTS === '1'
+const browserEnabled = browserRequested && chromiumInstalled()
+if (browserRequested && !browserEnabled) {
+  console.warn('chart alignment: Chromium is not installed, skipping the browser check')
+}
 
 async function compileAdminCss(): Promise<string> {
   const { createServer } = await import('vite')
@@ -380,6 +444,12 @@ function columnsOf(plot) {
     return { bar: bar ? box(bar) : null, label: label ? box(label) : null }
   })
 }
+function valueLabelsOf(plot) {
+  return [...plot.querySelectorAll('span')].filter((el) => {
+    const name = String(el.className)
+    return name.includes('font-semibold') && name.includes('bg-surface')
+  }).map((el) => ({ text: el.textContent.trim(), ...box(el) }))
+}
 function chart(id) {
   const root = document.getElementById(id)
   const plot = root.querySelector('[role="img"]')
@@ -390,6 +460,7 @@ function chart(id) {
     points: plot ? pointsOf(plot) : [],
     circles: plot ? circlesOf(plot) : [],
     columns: plot ? columnsOf(plot) : [],
+    labels: plot ? valueLabelsOf(plot) : [],
     plot: plot ? box(plot) : null,
   }
 }
@@ -418,11 +489,13 @@ function emptyFrame() {
 const line = chart('line')
 const bar = chart('bar')
 const narrowBar = chart('narrow-bar')
+const users = chart('users')
 document.getElementById('layout').textContent = JSON.stringify({
   line: { paddingTop: line.paddingTop, paddingBottom: line.paddingBottom, ticks: line.ticks, grids: line.grids, points: line.points, circles: line.circles },
   bar: { paddingTop: bar.paddingTop, paddingBottom: bar.paddingBottom, ticks: bar.ticks, grids: bar.grids, columns: bar.columns },
   narrowBar: { ticks: narrowBar.ticks, columns: narrowBar.columns },
   wideAxis: wideAxis(),
+  users: { ticks: users.ticks, points: users.points, labels: users.labels },
   empty: emptyFrame(),
 })
 `
@@ -461,6 +534,18 @@ function renderLayoutFixture(): string {
       ariaLabel="Users"
     />,
   )
+  const users = renderToStaticMarkup(
+    <LineSparkline
+      values={[1, 20]}
+      timestamps={['2026-11-01', '2026-12-09']}
+      height={64}
+      showAxes
+      showRangeSummary
+      valueFormat="count"
+      yAxisCaption="Users"
+      ariaLabel="Users"
+    />,
+  )
   const wideAxis = renderToStaticMarkup(
     <ChartFrame height={80} yTickLabels={['1,000,000', '500,000', '0']}>
       <div />
@@ -478,6 +563,7 @@ function renderLayoutFixture(): string {
 <section id="line" style="width:480px">${line}</section>
 <section id="bar" style="width:480px">${bar}</section>
 <section id="narrow-bar" style="width:180px">${narrowBar}</section>
+<section id="users" style="width:480px">${users}</section>
 <section id="wide-axis" style="width:320px">${wideAxis}</section>
 <section id="empty" style="width:320px">${empty}</section>
 <pre id="layout"></pre>
@@ -582,6 +668,16 @@ describe.skipIf(!browserEnabled)('rendered axis alignment with compiled admin st
     expect(peak.bar!.top - peak.label!.bottom).toBeLessThanOrEqual(2.5)
     expect(peak.label!.left).toBeLessThan(peak.bar!.right)
     expect(peak.label!.right).toBeGreaterThan(peak.bar!.left)
+  })
+
+  it('aligns a users line of 1 on a 0–25 axis with its tick and label', () => {
+    expect(layout.users.ticks.map((tick) => tick.text)).toEqual(['25', '20', '15', '10', '5', '0'])
+    expect(layout.users.points.length).toBeGreaterThanOrEqual(1)
+    const y = renderedAxisY(1, layout.users.ticks)
+    expect(Math.abs(layout.users.points[0]!.y - y)).toBeLessThan(1.5)
+    const label = layout.users.labels.find((item) => item.text === '1')
+    expect(label).toBeDefined()
+    expect(Math.abs(label!.cy - y)).toBeLessThan(1.5)
   })
 
   it('aligns a low nonzero count in a narrow users chart', () => {

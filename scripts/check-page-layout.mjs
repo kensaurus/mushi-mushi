@@ -21,9 +21,12 @@
  * Fixtures are synthetic: shapes of the API, text written for the test, ids made up.
  *
  * Needs the built console (pnpm --filter @mushi-mushi/admin build) and Playwright's Chromium.
+ * When that Chromium is installed, the chart alignment browser check runs first.
+ * Without it, that check is skipped and this script does not fail for that reason.
  * Run: pnpm check:page-layout [--route /security] [--json] [--shots <dir>]
  */
 
+import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
@@ -342,7 +345,43 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
   return { measured, notMeasured, violations }
 }
 
+/** Playwright's Chromium binary, or null when it is not installed. */
+export async function chartAlignmentChromiumPath() {
+  try {
+    const { chromium } = await import('playwright')
+    const exe = chromium.executablePath()
+    return exe && existsSync(exe) ? exe : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The rendered chart check. It runs only when Chromium is installed, so a
+ * machine without that browser still gets the page-layout result.
+ * Returns the vitest status, or 0 when the check is skipped.
+ */
+export async function runChartBrowserCheck() {
+  const exe = await chartAlignmentChromiumPath()
+  if (!exe) {
+    console.log('chart alignment: Chromium is not installed, skipping the browser check')
+    return 0
+  }
+  const r = spawnSync(
+    process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
+    ['--filter', '@mushi-mushi/admin', 'exec', 'vitest', 'run', 'src/components/charts/chartPlotAxisAlignment.test.tsx'],
+    {
+      cwd: ROOT,
+      stdio: 'inherit',
+      env: { ...process.env, MUSHI_ADMIN_BROWSER_TESTS: '1' },
+    },
+  )
+  return r.status ?? 1
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // --json is the page-layout report. The chart check stays off that stream.
+  const chartStatus = process.argv.includes('--json') ? 0 : await runChartBrowserCheck()
   const only = process.argv.includes('--route') ? process.argv[process.argv.indexOf('--route') + 1] : null
   const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null
   const r = await checkPageLayout({ only, shots })
@@ -357,7 +396,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const v of r.violations) console.error(`✗ ${v}`)
   if (r.violations.length) {
     console.error('\nOne job per view: a default view fits 2.5 viewports at 1440 and 4 at 390, shows no long code, and loads with a small, non-repeating set of calls.')
-    process.exit(1)
   }
+  if (r.violations.length || chartStatus !== 0) process.exit(1)
   console.log(`✅ check-page-layout: ${r.measured.length} pages measured.`)
 }
