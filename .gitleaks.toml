@@ -91,6 +91,10 @@ paths = [
   '''packages/server/src/__tests__/voice-intake\.test\.ts''',
   '''packages/server/src/__tests__/voice-intent\.test\.ts''',
   '''packages/server/src/__tests__/voice-confirm-listing\.test\.ts''',
+  # The prompt eval record (scripts/prompts-eval.ts writes it): SHA-256 hashes of the guarded prompt
+  # files and the scores, nothing else. A file named sentry-frames.ts next to its 64-hex hash matches
+  # the sentry-access-token rule.
+  '''packages/server/supabase/functions/_shared/prompt-golden/eval-record\.json''',
 ]
 # One release-branch commit whose test held a made-up 'key_01…' string, to check that a pasted
 # key is refused. The file now builds it from a repeat; the commit never lands on master (squash).

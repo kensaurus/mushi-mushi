@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/acceptance-checks
 
 ---
 title: Acceptance checks and blind labels
-description: How Mushi Mushi turns a bug report's acceptance criteria into a check that must fail before the fix and pass after, why a person approves it once, and how the blind label queue on Triage grading works.
+description: Turn a report's acceptance criteria into a check that must fail before the fix and pass after, approved once by a person. Plus the blind label queue.
 ---
 
 # Acceptance checks and blind labels

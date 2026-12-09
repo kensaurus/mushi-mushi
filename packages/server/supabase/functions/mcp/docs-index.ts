@@ -58,7 +58,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/acceptance-checks.md",
     keywords: ["admin", "acceptance-checks", "acceptance", "checks", "blind", "labels"],
     headings: ["Where the criteria come from", "How a check works", "Why it must fail first", "A person approves it once", "The three modes", "Blind labels", "What you see", "Why it is blind"],
-    excerpt: "How Mushi Mushi turns a bug report's acceptance criteria into a check that must fail before the fix and pass after, why a person approves it once, and how the blind label queue on…",
+    excerpt: "Turn a report's acceptance criteria into a check that must fail before the fix and pass after, approved once by a person. Plus the blind label queue.",
   },
   {
     title: "User activity",
