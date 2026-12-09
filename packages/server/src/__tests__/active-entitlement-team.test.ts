@@ -137,10 +137,9 @@ describe('entitlements follow the team on screen', () => {
     expect(entitled?.plan.display_name).toBe('Free')
   })
 
-  it('the team list reports that same resolved plan, not only the stored plan id', () => {
+  it('the team list stays the one membership read; the chip uses the billing plan', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/organizations.ts'), 'utf8')
     const list = src.slice(src.indexOf("app.get('/v1/org'"), src.indexOf("app.post('/v1/org'"))
-    expect(list).toContain('resolveOrgPlan')
-    expect(list).toContain('plan_display_name')
+    expect(list).not.toContain('resolveOrgPlan')
   })
 })

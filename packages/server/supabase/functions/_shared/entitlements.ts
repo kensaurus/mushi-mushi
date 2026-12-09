@@ -50,9 +50,10 @@ const ACTIVE_TEAM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]
  */
 function activeTeamId(c: Context): string | null {
   if (c.get('authMethod') === 'apiKey') return null
-  const read = c.req?.header
-  if (typeof read !== 'function') return null
-  const raw = read('x-mushi-org-id') ?? read('X-Mushi-Org-Id')
+  const req = c.req
+  if (!req || typeof req.header !== 'function') return null
+  // Call on the request: pulling `header` off and calling it loses `this`.
+  const raw = req.header('x-mushi-org-id') ?? req.header('X-Mushi-Org-Id')
   return typeof raw === 'string' && ACTIVE_TEAM_ID.test(raw) ? raw : null
 }
 
