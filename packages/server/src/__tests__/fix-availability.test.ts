@@ -3,7 +3,7 @@
  * Home's Needs you, the setup gap and Spend credits (who-fixes).
  */
 import { describe, expect, it } from 'vitest'
-import { fixerRunsOnRequest, readFixerOnRequest } from '../../supabase/functions/_shared/fix-availability.ts'
+import { fixerRunsOnRequest, projectCursorKeyWorking, readFixerOnRequest, workingFixAgent } from '../../supabase/functions/_shared/fix-availability.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 const P = '2000000b-0000-4000-8000-000000000000'
@@ -58,6 +58,12 @@ describe('readFixerOnRequest', () => {
     const exhausted = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', exhausted_until: '2999-01-01T00:00:00Z' }] })
     expect(await readFixerOnRequest(exhausted as never, P)).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, true)).toBe(true)
+    // The same rule Connections uses: Cursor chosen, and this app's key tests Working.
+    const now = Date.parse('2026-12-01T12:00:00Z')
+    const key = { project_id: P, status: 'active', test_status: 'ok', exhausted_until: null }
+    expect(projectCursorKeyWorking([key], P, now)).toBe(true)
+    expect(workingFixAgent({ workerOnline: false, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: true }).ready).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, false, true)).toBe(true)
   })
 
   it('a failed read is unknown (undefined), never a guess', async () => {

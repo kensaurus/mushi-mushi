@@ -10,9 +10,10 @@
  *         problem), truncated }. Rules in _shared/connections-health.ts.
  *
  * Database reads only, never GitHub: Home reads `needsAttention` from here
- * on every visit, and it is the same number the list counts. The GitHub and
- * Sentry lines come from the probes' last answers (integration_health_history,
- * the last 7 days).
+ * on every visit, and it is the same number the list counts (the header
+ * pill). The GitHub and Sentry lines come from the probes' last answers
+ * (integration_health_history, the last 7 days). The fix-agent line also
+ * reads who writes the fixes and this app's own Cursor keys.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -38,16 +39,17 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
     if (ids.length === 0) return c.json({ ok: true, data: { apps: [], needsAttention: 0, truncated: false } })
 
     const roles = await callerCanAccessProjects(c, db, userId, ids)
-    const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes] = await Promise.all([
+    const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes, cursorKeysRes] = await Promise.all([
       db.from('projects').select('id, name').in('id', ids),
-      db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled').in('project_id', ids),
+      db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled, autofix_agent').in('project_id', ids),
       db.from('project_repos').select('project_id, repo_url, is_primary, github_app_installation_id').in('project_id', ids),
       db.from('work_lanes').select('project_id, host_id').in('project_id', ids),
       db.from('project_api_keys').select('project_id, is_active').in('project_id', ids).eq('label', SCREENS_KEY_LABEL),
       db.from('audit_logs').select('project_id').in('project_id', ids).eq('resource_type', 'project_repo').not('metadata->>screensCapturePr', 'is', null).limit(500),
       db.from('ux_runs').select('project_id, started_at').in('project_id', ids).in('capture_source', [...SCREENS_WORKFLOW_SOURCES]).in('status', [...SCREENS_LANDED_STATUSES]).order('started_at', { ascending: false }).limit(500),
+      db.from('byok_keys').select('project_id, status, test_status, exhausted_until, cooldown_until, expires_at').eq('provider_slug', 'cursor').in('project_id', ids).limit(500),
     ])
-    for (const r of [projectsRes, settingsRes, reposRes]) {
+    for (const r of [projectsRes, settingsRes, reposRes, cursorKeysRes]) {
       if (r.error) return jsonError(c, 'DB_ERROR', 'Mushi could not read your apps. Try again.', 500)
     }
     let health
@@ -82,6 +84,7 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       screensKeys: (keysRes.data ?? []) as Array<{ project_id: string; is_active: boolean }>,
       screensPrs: new Set(((prsRes.data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)),
       lastCaptures,
+      cursorKeys: (cursorKeysRes.data ?? []) as Array<{ project_id: string | null; status: string; test_status: string | null; exhausted_until: string | null; cooldown_until: string | null; expires_at: string | null }>,
     })
     return c.json({ ok: true, data: { ...result, truncated: all.length > ids.length } })
   })

@@ -12,6 +12,9 @@
  * up: neutral, it never counts), `unknown` (not checked yet: its own state,
  * never "fine" and never a problem).
  *
+ * The fix-agent row uses `workingFixAgent` (fix-availability.ts), the same
+ * rule as Home's Needs you and this page's "N apps need attention" pill.
+ *
  * Also the source order for "Use the same GitHub access as <app>"
  * (api/routes/github-share.ts).
  *
@@ -19,6 +22,7 @@
  */
 
 import { healthSeverity, type HealthRollupRow } from './integration-health-rollup.ts'
+import { projectCursorKeyWorking, workingFixAgent, type ProjectCursorKey } from './fix-availability.ts'
 
 /** The same parse as github.ts parseGithubRepoUrl (that module needs Deno; this one stays pure). */
 const GITHUB_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([^\/\s]+)\/([^\/\s#?]+?)(?:\.git)?\/?$/i
@@ -100,6 +104,8 @@ export interface ConnectionsInput {
     sentry_org_slug?: string | null
     sentry_auth_token_ref?: string | null
     autofix_enabled?: boolean | null
+    /** Who writes the fixes (`cursor_cloud` is Cursor). */
+    autofix_agent?: string | null
   }>
   repos: Array<{ project_id: string; repo_url: string | null; is_primary?: boolean | null; github_app_installation_id: number | null }>
   /** Latest probe per (project, kind). */
@@ -112,6 +118,8 @@ export interface ConnectionsInput {
   screensPrs: ReadonlySet<string>
   /** The newest capture the workflow sent, per app. */
   lastCaptures: ReadonlyMap<string, string>
+  /** This app's own Cursor keys (AI keys). Absent on callers that have not loaded them yet. */
+  cursorKeys?: readonly ProjectCursorKey[]
 }
 
 /** A capture this recent says the setup works, whatever else is known. */
@@ -163,15 +171,24 @@ function sentryConnection(input: ConnectionsInput, projectId: string): Connectio
   return { state: 'problem', reason: `Sentry answered with an error (checked ${day(probe.last_at ?? '')}).`, fix }
 }
 
-const AGENT_NAMES: Record<string, string> = { cursor_cloud: 'Cursor', claude_code_agent: 'Claude Code' }
+const PROBE_KINDS = ['cursor_cloud', 'claude_code_agent'] as const
 
 function fixAgentConnection(input: ConnectionsInput, projectId: string): Connection {
-  if (input.workersOnline.has(projectId)) return { state: 'ok', reason: 'Your own worker is online.', fix: null }
-  const working = Object.keys(AGENT_NAMES).filter((k) => healthSeverity(latest(input, projectId, k)?.last_status) === 'ok' && latest(input, projectId, k))
-  if (working.length) return { state: 'ok', reason: `${working.map((k) => AGENT_NAMES[k]).join(' and ')} can fix bugs.`, fix: null }
-  const autofix = input.settings.find((s) => s.project_id === projectId)?.autofix_enabled === true
-  if (!autofix) return { state: 'off', reason: 'Auto-fix is off.', fix: null }
-  const checked = Object.keys(AGENT_NAMES).some((k) => latest(input, projectId, k))
+  const settings = input.settings.find((s) => s.project_id === projectId)
+  const workingProbes = PROBE_KINDS.filter((k) => {
+    const row = latest(input, projectId, k)
+    return !!row && healthSeverity(row.last_status) === 'ok'
+  })
+  const agent = workingFixAgent({
+    workerOnline: input.workersOnline.has(projectId),
+    workingProbeKinds: workingProbes,
+    autofixAgent: settings?.autofix_agent ?? null,
+    projectCursorKeyWorking: projectCursorKeyWorking(input.cursorKeys ?? [], projectId, input.now.getTime()),
+  })
+  if (agent.via === 'worker') return { state: 'ok', reason: 'Your own worker is online.', fix: null }
+  if (agent.ready) return { state: 'ok', reason: `${agent.names.join(' and ')} can fix bugs.`, fix: null }
+  if (settings?.autofix_enabled !== true) return { state: 'off', reason: 'Auto-fix is off.', fix: null }
+  const checked = PROBE_KINDS.some((k) => latest(input, projectId, k))
   return {
     state: 'problem',
     reason: checked ? 'Auto-fix is on, but no fix agent works.' : 'Auto-fix is on, but no fix agent is set up.',

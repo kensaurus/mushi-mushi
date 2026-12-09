@@ -77,6 +77,23 @@ describe('Connections', () => {
     expect(buildConnections(input({ ...one, health: [probe] })).apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
   })
 
+  // mushi-report: 5a140227-63e2-4b38-97de-e777efac8531
+  it('Cursor chosen with this app\'s Working Cursor key is a fix agent, so Connections and the attention count stay quiet', () => {
+    const projects = [{ id: A, name: 'lazycow-studio', canManage: true }]
+    const health = [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }]
+    const settings = [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    const workingKey = { project_id: A, status: 'active', test_status: 'ok', exhausted_until: null }
+    const r = buildConnections(input({ projects, health, settings, cursorKeys: [workingKey] }))
+    expect(r.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.', fix: null })
+    // Home's header pill is this count: 0 hides "1 app needs attention".
+    expect(r.needsAttention).toBe(0)
+    const unchecked = buildConnections(input({ projects, health, settings, cursorKeys: [{ project_id: A, status: 'active', test_status: null }] }))
+    expect(unchecked.apps[0]!.fixAgent.state).toBe('problem')
+    expect(unchecked.needsAttention).toBe(1)
+    const otherApp = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...workingKey, project_id: B }] }))
+    expect(otherApp.apps[0]!.fixAgent.state).toBe('problem')
+  })
+
   it('Sentry: refused credentials are a problem with a reconnect button', () => {
     const r = buildConnections(input({
       projects: [{ id: A, name: 'Alpha', canManage: true }],
