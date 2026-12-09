@@ -24,6 +24,7 @@ import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 const mocks = vi.hoisted(() => ({
   resolveLlmKey: vi.fn(),
   withPlatformRoute: vi.fn(),
+  runStatusTransitionSideEffects: vi.fn(),
 }))
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -73,6 +74,9 @@ vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({
   finalizeFixMerge: async () => {
     throw new Error('inject finalize')
   },
+}))
+vi.mock('../../supabase/functions/_shared/report-transition.ts', () => ({
+  runStatusTransitionSideEffects: (...a: unknown[]) => mocks.runStatusTransitionSideEffects(...a),
 }))
 vi.mock('../../supabase/functions/_shared/gated-merge.ts', () => ({
   gatedMergePullRequest: async () => {
@@ -713,5 +717,37 @@ describe('the regression watch', () => {
       expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
       expect(db.table('fix_regressions')[0].detail).toMatch(/It fixes a finding from Mushi's security check\./)
     })
+  })
+})
+
+// ADR 0139: an acceptance check that passed in production moves the report to verified, as a system
+// actor whose side effects never reach the reporter (no "Thanks for confirming", no points).
+describe('runLiveConfirmations', () => {
+  it('writes verified and runs the status-change side effects with no reporter notice', async () => {
+    const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
+    const db = makeFakeDb({
+      reports: [{ id: REPORT, project_id: P, status: 'fixed', verified_at: null, reopened_at: null, regression_count: 0, reporter_token_hash: 'rk1_owner', custom_metadata: {} }],
+      fix_attempts: [{ id: FIX, report_id: REPORT, project_id: P, live_at: at(48) }],
+      qa_stories: [{ id: 'story-1', project_id: P, origin_report_id: REPORT, browser_provider: 'firecrawl_actions', target_url: 'https://app.example.com' }],
+      qa_story_runs: [{ story_id: 'story-1', status: 'passed', finished_at: at(30) }],
+      report_external_issues: [],
+    })
+    mocks.runStatusTransitionSideEffects.mockClear()
+    const summary = await worker.runLiveConfirmations(db as never)
+    expect(summary).toMatchObject({ acceptance: 1, signal: 0 })
+    expect(db.table('reports')[0]).toMatchObject({ status: 'verified', verified_at: null })
+    expect(mocks.runStatusTransitionSideEffects).toHaveBeenCalledTimes(1)
+    expect(mocks.runStatusTransitionSideEffects.mock.calls[0][1]).toEqual({
+      reportId: REPORT,
+      projectId: P,
+      reporterTokenHash: null,
+      previousStatus: 'fixed',
+      newStatus: 'verified',
+      actor: { kind: 'system', id: 'fix-verifier:live-confirm' },
+      notifyReporter: false,
+    })
+    // A second tick: nothing left to confirm, nothing run again.
+    await worker.runLiveConfirmations(db as never)
+    expect(mocks.runStatusTransitionSideEffects).toHaveBeenCalledTimes(1)
   })
 })

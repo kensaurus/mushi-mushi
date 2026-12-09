@@ -109,6 +109,17 @@ describe('planFixNotices', () => {
     expect(plan({ reports: [report({ fixed_release_id: 'rel-1' })] })).toEqual([])
   })
 
+  it('a report fix-verifier verified from an acceptance check or a quiet signal is still told; a person-verified one is not', () => {
+    // ADR 0139: the reporter confirmed nothing, so "fixed in the app, tap to confirm" is still news.
+    for (const kind of ['acceptance', 'signal']) {
+      expect(plan({ reports: [report({ status: 'verified', custom_metadata: { resolution: { kind } } })] })).toHaveLength(1)
+    }
+    for (const kind of ['ai_rescan', 'ai_probe', undefined]) {
+      expect(plan({ reports: [report({ status: 'verified', custom_metadata: { resolution: { kind } } })] })).toEqual([])
+    }
+    expect(plan({ reports: [report({ status: 'reopened', custom_metadata: { resolution: { kind: 'acceptance' } } })] })).toEqual([])
+  })
+
   it('never crosses projects', () => {
     expect(plan({ reports: [report({ project_id: 'p2' })] })).toEqual([])
   })

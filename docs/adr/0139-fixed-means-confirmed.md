@@ -103,10 +103,9 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
 - The bug page reads one more pair of small tables (`qa_stories`, `qa_story_runs`), and only for a
   bug closed as fixed whose fix went live.
 - Owed, and recorded here rather than hidden:
-  - An acceptance-confirmed or signal-confirmed report still has status `fixed`. Its page says
-    Confirmed while the tabs count it under Live, until a worker writes `verified` with
-    `resolution.kind` `acceptance` or `signal` when the proof lands. That write must not send the
-    reporter the "Thanks for confirming" notice, because they did not confirm.
+  - Done 2026-12-09: fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal`
+    through the page's own reads (`_shared/live-proof.ts`), with no "Thanks for confirming" notice
+    and no points. Fixes that went live more than 30 days earlier still need a one-off backfill.
   - Signals with a stop signal other than Sentry (CloudWatch alarms, rage clicks) have no signal
     route yet.
   - Nothing yet creates an acceptance check from a report's acceptance criteria when the fix

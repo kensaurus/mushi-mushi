@@ -34,7 +34,10 @@
  *     24 h late-ship silence, ADR 0129's "merged, still open" findings, the
  *     reports merged before this change (they already heard the old `fixed`).
  *   - only while the report is still `fixed` / `resolved`: verified, reopened
- *     or dismissed since means the news is stale.
+ *     or dismissed since means the news is stale. Except a `verified` that
+ *     fix-verifier wrote from an acceptance check or a quiet signal
+ *     (`resolution.kind` acceptance / signal, live-proof.ts): the reporter
+ *     confirmed nothing, so "fixed in the app, tap to confirm" is still news.
  *   - not when a release already told them (`fixed_release_id` set).
  *   - not when a `fixed` row already exists for the report (a person marked it
  *     fixed by hand after a reopen, say).
@@ -88,6 +91,15 @@ export interface FixNoticeReport {
   status: string | null
   reporter_token_hash: string | null
   fixed_release_id: string | null
+  /** `resolution.kind` tells an automatic `verified` (acceptance, signal) from a person's. */
+  custom_metadata?: unknown
+}
+
+/** `verified` by fix-verifier from an acceptance check or a quiet signal, not by anyone's confirmation. */
+function confirmedAutomatically(report: FixNoticeReport): boolean {
+  if (report.status !== 'verified') return false
+  const kind = (report.custom_metadata as { resolution?: { kind?: unknown } } | null | undefined)?.resolution?.kind
+  return kind === 'acceptance' || kind === 'signal'
 }
 
 export interface FixNotice {
@@ -178,7 +190,7 @@ export function planFixNotices(input: {
     if (!reason) continue
     const report = reports.get(a.report_id)
     if (!report || report.project_id !== a.project_id) continue
-    if (report.status !== 'fixed' && report.status !== 'resolved') continue
+    if (report.status !== 'fixed' && report.status !== 'resolved' && !confirmedAutomatically(report)) continue
     if (!report.reporter_token_hash) continue
     if (report.fixed_release_id) continue
     if (!merged.has(report.id) || fixed.has(report.id)) continue
