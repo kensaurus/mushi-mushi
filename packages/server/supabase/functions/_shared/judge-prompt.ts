@@ -124,7 +124,7 @@ export const JUDGE_GRADING_RULES = `How to grade:
 - A report from monitoring (Source sentry or cloudwatch, or "captured by Sentry") has no reporter and often no stack. Steps that say honestly how to find the trigger are the best such a report allows.
 - "Unknown" is an answer, not a missing field. When the evidence names no component, an "Unknown" component (or one marked as a guess) is right: score it on honesty, not usefulness. Disagree only when the evidence names a component and the classification missed it.
 - The pipeline also read the app's code, which you cannot see. A named file, function or area is wrong only when the report contradicts it. A file or function in the error text, its location, or a log message the code emits supports it.
-- With no impact in the evidence, medium is the default severity: disagree on severity only when the evidence points to another level.
+- Severity: with no impact in the evidence, medium is the default. A severity one level from yours is a note in reasoning and severity_calibration, not a disagreement; disagree only when it is two or more levels off, or the evidence states an impact that contradicts it.
 - Corrections use allowed values only (category: bug, slow, visual, confusing, other; severity: critical, high, medium, low) or null. Never put "unknown" or a hedge in a correction; say doubt in reasoning.`
 
 const scrub = (t: string) => sanitizeForLLM(scrubPii(t)).text
