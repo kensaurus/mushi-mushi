@@ -61,6 +61,12 @@ export interface ReportStatusTransitionNotifyInput {
    */
   closeNotice?: CloseNoticeRecord | null;
   /**
+   * For `dismissed`: false when Mushi Mushi closed it on its own (the 30-day
+   * expiry, an agent's verdict). The reporter is told, but loses no points for
+   * a stall that was not theirs. Default true.
+   */
+  awardDismissPoints?: boolean;
+  /**
    * 'fix_merge': a fix PR merged or shipped (fix-merge.ts). The reporter hears
    * `merged`, not `fixed`: the fix is not in the app yet. `fixed` follows from
    * fix-verifier once it is live, or 7 days after ship (reporter-fix-notice.ts,
@@ -247,9 +253,11 @@ export async function notifyReportStatusTransition(
       if (silentClosedReason(input.closedReason)) return;
       // A person chose not to tell them, with a reason kept on the report (close-notice.ts).
       if (!closeNoticeTells(input.closeNotice)) return;
-      await awardPoints(db, projectId, reporterTokenHash, { action: 'dismissed' }).catch((e) =>
-        notifyLog.warn('Reputation award failed', { action: 'dismissed', err: String(e) }),
-      );
+      if (input.awardDismissPoints !== false) {
+        await awardPoints(db, projectId, reporterTokenHash, { action: 'dismissed' }).catch((e) =>
+          notifyLog.warn('Reputation award failed', { action: 'dismissed', err: String(e) }),
+        );
+      }
       // A duplicate close sends exactly ONE notice: `duplicate_linked`, keyed
       // by the canonical report id — the same key the reports_follow_canonical
       // trigger writes. When the trigger already wrote it (at grouping or at

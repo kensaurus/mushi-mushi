@@ -808,6 +808,8 @@ async function closeOnVerdict(
         newStatus: 'dismissed',
         closedReason,
         closeNotice,
+        // An agent's verdict, not the reporter's doing: no points lost.
+        awardDismissPoints: false,
       }).catch((e: unknown) => log.warn('verdict close: reporter notice failed', { reportId: target.reportId, err: String(e) }));
     }
     const why = verdictReasonText(verdict.reason);

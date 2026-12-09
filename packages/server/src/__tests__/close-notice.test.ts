@@ -17,7 +17,8 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/email.ts', () => ({ sendTransactionalEmail: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../../supabase/functions/_shared/web-push.ts', () => ({ getVapidConfig: () => null, sendWebPushToSubscription: vi.fn() }))
-vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardPoints: vi.fn(async () => ({})) }))
+const rep = vi.hoisted(() => ({ awardPoints: vi.fn(async () => ({})) }))
+vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardPoints: rep.awardPoints }))
 
 import {
   CLOSE_LINE_MAX,
@@ -159,6 +160,7 @@ describe('the reporter notice a close sends', () => {
 
 describe('the 30-day expiry tells the reporter, and records it', () => {
   it('sets aside, records close_notice, and sends the expiry line', async () => {
+    rep.awardPoints.mockClear()
     const { expireReports } = await import('../../supabase/functions/_shared/report-expiry.ts')
     const old = new Date(NOW.getTime() - 40 * 86_400_000).toISOString()
     const fake = db({
@@ -178,5 +180,7 @@ describe('the 30-day expiry tells the reporter, and records it', () => {
     const told = fake.table('reporter_notifications')
     expect(told).toHaveLength(1)
     expect(told[0]).toMatchObject({ notification_type: 'dismissed', reporter_token_hash: OWNER })
+    // The stall was Mushi Mushi's: the reporter loses no points for it.
+    expect(rep.awardPoints).not.toHaveBeenCalled()
   })
 })

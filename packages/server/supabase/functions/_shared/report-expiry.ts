@@ -140,6 +140,8 @@ async function tellReporter(db: SupabaseClient, e: { id: string; projectId: stri
       newStatus: 'dismissed',
       closedReason: EXPIRED_CLOSED_REASON,
       closeNotice: notice,
+      // The stall was Mushi Mushi's, not the reporter's: no points lost.
+      awardDismissPoints: false,
     })
   } catch {
     // notifyReportStatusTransition logs its own failures; the expiry stands.
