@@ -44,7 +44,7 @@ describe('Connections', () => {
       checks: { health: 'not_checked', workers: 'ok' },
     }
     expect(connectionsHeadline(quiet)).toBe('Not checked')
-    expect(connectionsHeadline({ apps: [app()], needsAttention: 0, truncated: false })).toBe('Every app works.')
+    expect(connectionsHeadline({ apps: [app()], needsAttention: 0 })).toBe('Every app works.')
     const warned: ConnectionsData = {
       apps: [app({ needsAttention: true, fixAgent: { state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.', fix: null } })],
       needsAttention: 1,
