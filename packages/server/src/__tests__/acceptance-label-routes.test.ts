@@ -129,6 +129,15 @@ describe('acceptance check routes (D20)', () => {
     expect(db.table('qa_story_runs')).toContainEqual(expect.objectContaining({ story_id: S, status: 'pending', triggered_by: 'manual' }))
   })
 
+  it('a check a person approved and someone turned off is turned back on; its approver stands', async () => {
+    Object.assign(db.table('qa_stories')[0] as Record<string, unknown>, {
+      enabled: false, acceptance_baseline_status: null, acceptance_baseline_at: null, acceptance_approved_by: 'user-first', acceptance_approved_at: h(-9),
+    })
+    const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', {}))
+    expect(((await res.json()) as { data: { approvedAt: string; runId: string | null } }).data).toMatchObject({ approvedAt: h(-9) })
+    expect(db.table('qa_stories')[0]).toMatchObject({ enabled: true, acceptance_approved_by: 'user-first', acceptance_approved_at: h(-9) })
+  })
+
   it('a viewer cannot approve; a report with no check is a 404', async () => {
     ;(db.table('qa_stories')[0] as Record<string, unknown>).acceptance_approved_at = null
     role = 'viewer'

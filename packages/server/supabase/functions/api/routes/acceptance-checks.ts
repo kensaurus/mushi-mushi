@@ -167,27 +167,33 @@ export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }
     const userId = c.get('userId') as string
     const { data: rows, error: readErr } = await db
       .from('qa_stories')
-      .select('id, browser_provider, acceptance_baseline_status, acceptance_approved_at')
+      .select('id, browser_provider, approval_status, enabled, acceptance_baseline_status, acceptance_approved_at')
       .eq('project_id', a.projectId)
       .eq('origin_report_id', rid.value)
       .eq('acceptance_check', true)
       .limit(1)
     if (readErr?.code === '42703') return err(c, 'NOT_READY', 'Acceptance checks are not set up on this server yet.', 503)
     if (readErr) return err(c, 'DB_ERROR', 'Could not read the check.', 500)
-    const story = ((rows ?? []) as Array<{ id: string; browser_provider: string | null; acceptance_baseline_status: string | null; acceptance_approved_at: string | null }>)[0]
+    type Row = { id: string; browser_provider: string | null; approval_status: string | null; enabled: boolean | null; acceptance_baseline_status: string | null; acceptance_approved_at: string | null }
+    const story = ((rows ?? []) as Row[])[0]
     if (!story) return err(c, 'NOT_FOUND', 'This report has no acceptance check.', 404)
-    // Approved once already: the first person and their time stand.
-    if (story.acceptance_approved_at) return c.json({ ok: true, data: { qaStoryId: story.id, approvedAt: story.acceptance_approved_at, runId: null } })
-    const now = new Date().toISOString()
+    const wasOn = story.approval_status === 'approved' && story.enabled === true
+    // Approved by a person once already, and on: nothing to do. The first person and time stand.
+    if (wasOn && story.acceptance_approved_at) return c.json({ ok: true, data: { qaStoryId: story.id, approvedAt: story.acceptance_approved_at, runId: null } })
+    const approvedAt = story.acceptance_approved_at ?? new Date().toISOString()
     const { error } = await db
       .from('qa_stories')
-      .update({ approval_status: 'approved', enabled: true, acceptance_approved_by: userId, acceptance_approved_at: now })
+      .update({
+        approval_status: 'approved',
+        enabled: true,
+        ...(story.acceptance_approved_at ? {} : { acceptance_approved_by: userId, acceptance_approved_at: approvedAt }),
+      })
       .eq('id', story.id)
     if (error) return err(c, 'DB_ERROR', 'Could not approve the check.', 500)
     await logAudit(db, a.projectId, userId, 'inventory.status_changed', 'qa_story', story.id, { report_id: rid.value, acceptance_check: true, approved: true })
-    // No first result yet: run it now, so it can fail before the fix goes live.
-    const runId = story.acceptance_baseline_status ? null : await queueRun(db, a.projectId, story.id, story.browser_provider)
-    return c.json({ ok: true, data: { qaStoryId: story.id, approvedAt: now, runId } })
+    // It was off and has no first result yet: run it now, so it can fail before the fix goes live.
+    const runId = !wasOn && !story.acceptance_baseline_status ? await queueRun(db, a.projectId, story.id, story.browser_provider) : null
+    return c.json({ ok: true, data: { qaStoryId: story.id, approvedAt, runId } })
   })
 
   app.get('/v1/admin/projects/:id/acceptance-checks/settings', jwtAuth, async (c: Ctx) => {

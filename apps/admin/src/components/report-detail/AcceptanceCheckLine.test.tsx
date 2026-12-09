@@ -5,11 +5,14 @@
 /**
  * FILE: apps/admin/src/components/report-detail/AcceptanceCheckLine.test.tsx
  * PURPOSE: D20 on the bug page: the offer before a check exists, each state in plain words, and
- *          the one action each state needs. A check that passed first says it doesn't count.
+ *          the one action each state needs. A check that passed first says it doesn't count. A
+ *          check no person approved says it counts once a person approves it, and Approve records
+ *          who (the lead's decision 2026-12-09). The triage setting is a link to Settings.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AcceptanceCheckResponse, AcceptanceCheckView } from '../../lib/acceptanceCheck'
 
@@ -26,10 +29,10 @@ vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 import { AcceptanceCheckLine } from './AcceptanceCheckLine'
 
 const CRITERIA = ['no inline SQL over 20 lines', 'the table is shown before any SQL']
-const base: AcceptanceCheckResponse = { ready: true, mode: 'off', siteAddressSet: true, criteria: CRITERIA, criteriaFrom: 'reporter', liveAt: null, check: null }
+const base: AcceptanceCheckResponse = { ready: true, mode: 'off', canApprove: true, siteAddressSet: true, criteria: CRITERIA, criteriaFrom: 'reporter', liveAt: null, check: null }
 const check = (over: Partial<AcceptanceCheckView>): AcceptanceCheckView => ({
   id: 'story-1', name: 'Acceptance: x', approvalStatus: 'approved', enabled: true, targetUrl: 'https://app.example.com/fix',
-  criteria: CRITERIA, firstResult: null, lastAfterLive: null, state: 'waiting_first', ...over,
+  criteria: CRITERIA, firstResult: null, lastAfterLive: null, approvedAt: '2026-12-01T00:00:00Z', state: 'waiting_first', ...over,
 })
 
 let container: HTMLDivElement
@@ -50,7 +53,7 @@ afterEach(() => {
 
 const render = (data: AcceptanceCheckResponse | null) => {
   pageData.current = data
-  act(() => root.render(createElement(AcceptanceCheckLine, { projectId: 'p1', reportId: 'r1' })))
+  act(() => root.render(createElement(MemoryRouter, null, createElement(AcceptanceCheckLine, { projectId: 'p1', reportId: 'r1' }))))
 }
 const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(name))
 
@@ -97,13 +100,48 @@ describe('AcceptanceCheckLine', () => {
     expect(button('Run now')).toBeUndefined()
   })
 
-  it('a check waiting for approval is approved, then run', async () => {
-    render({ ...base, check: check({ state: 'needs_approval', approvalStatus: 'pending_review', enabled: false }) })
+  it('a check waiting in review is approved by a person (who and when), which also runs it', async () => {
+    render({ ...base, check: check({ state: 'needs_approval', approvalStatus: 'pending_review', enabled: false, approvedAt: null }) })
+    expect(container.textContent).toContain('Waiting for a person to approve it.')
+    // The state line already asks for it: no second line.
+    expect(container.querySelector('[data-testid="acceptance-needs-person"]')).toBeNull()
     await act(async () => { button('Approve and run')!.click() })
     expect(apiFetchMutate.mock.calls.map((c) => [c[0], (c[1] as { method: string }).method])).toEqual([
-      ['/v1/admin/projects/p1/qa-stories/story-1', 'PATCH'],
-      ['/v1/admin/projects/p1/qa-stories/story-1/run', 'POST'],
+      ['/v1/admin/projects/p1/reports/r1/acceptance-check/approve', 'POST'],
     ])
+    expect(toast.success).toHaveBeenCalledWith('Approved. Its first run has started.')
+  })
+
+  it('a check triage made in auto mode runs, but counts once a person approves it', async () => {
+    render({ ...base, check: check({ state: 'caught_bug', approvedAt: null, firstResult: { status: 'failed', at: '2026-12-01T00:00:00Z', runId: null } }) })
+    expect(container.querySelector('[data-testid="acceptance-needs-person"]')?.textContent).toBe('Counts once a person approves it.')
+    await act(async () => { button('Approve')!.click() })
+    expect(apiFetchMutate).toHaveBeenCalledWith('/v1/admin/projects/p1/reports/r1/acceptance-check/approve', expect.objectContaining({ method: 'POST' }))
+    expect(toast.success).toHaveBeenCalledWith('Approved. It now counts.')
+  })
+
+  it('an approved check says nothing about approval; a check that can never count is not offered for approval', () => {
+    render({ ...base, check: check({ state: 'confirmed' }) })
+    expect(container.querySelector('[data-testid="acceptance-needs-person"]')).toBeNull()
+    expect(button('Approve')).toBeUndefined()
+    render({ ...base, check: check({ state: 'passed_first', approvedAt: null }) })
+    expect(container.querySelector('[data-testid="acceptance-needs-person"]')).toBeNull()
+    expect(button('Approve')).toBeUndefined()
+  })
+
+  it('a viewer sees the line but no buttons', () => {
+    render({ ...base, canApprove: false, check: check({ state: 'cannot_run', approvedAt: null }) })
+    expect(container.textContent).toContain('Counts once a person approves it.')
+    expect(container.querySelectorAll('button')).toHaveLength(0)
+    render({ ...base, canApprove: false })
+    expect(button('Make an acceptance check')).toBeUndefined()
+  })
+
+  it('the triage setting is a one-line link to Settings, not a control here', () => {
+    render({ ...base, mode: 'review' })
+    expect(container.querySelector('select')).toBeNull()
+    expect(container.textContent).toContain('Made at triage: Review.')
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('/settings?tab=tools#acceptance-checks')
   })
 
   it('a failed request says why in plain words', async () => {
