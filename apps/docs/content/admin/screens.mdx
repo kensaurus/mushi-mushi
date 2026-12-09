@@ -71,7 +71,16 @@ In early access (release flag `screens_explore`, for apps run by the Mushi Mushi
   and sections each page opens, and photographs each one. A state is named by its click
   path ("Settings › Billing tab › Change plan dialog").
 
-The explorer stays inside a budget: 150 states, 3 clicks deep and 15 minutes by default. It
+It works in two passes. First it opens every route it knows once, without clicking: the
+routes in your code, your sitemap, the pages visitors open, and the links on the pages it
+reaches. A route with a value in it (`/reports/[id]`) is opened with an address from a link
+your app shows, such as a report in a list. It never makes a value up. Then it spends the
+rest of its budget on tabs, dialogs and menus, a few on each page in turn, starting with
+the pages most linked to. Controls in the app's header or sidebar are clicked once per
+check, not on every page.
+
+The explorer stays inside a budget: 150 states, 3 clicks deep and 15 minutes by default.
+Opening routes stops at 40% of the time, so the panels always get some. It
 never clicks words such as delete, pay, upgrade, send, publish, invite, save or sign out, in
 English or Japanese, and its browser can only read: a GraphQL mutation is always refused. It
 needs the newest `mushi` and `@mushi-mushi/ux` on the computer; an older one fails with "too

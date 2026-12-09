@@ -13,13 +13,14 @@ import type { Page } from 'playwright'
 import { gotoPatiently, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { isDestructiveLabel } from './guard.js'
 import {
+  EXPLORE_ROUTES_SHARE,
+  exploreRoutesThenPanels,
   httpOutcome,
   looksForbidden,
   matchesNotFound,
   notFoundProbePath,
   pageFingerprint,
   stateKey,
-  walkStates,
   type CoverageRoute,
   type ExploreDriver,
   type ExploreKind,
@@ -91,8 +92,19 @@ export interface DiscoverOptions {
   triggers?: 'basic' | 'extended'
   /** Load one made-up path first and treat pages that look like it as the app's not-found page. */
   notFound?: boolean
-  /** States (pages included) the run keeps at most, and the epoch ms past which nothing new starts. */
-  budget?: { maxStates?: number; deadline?: number }
+  /**
+   * States (pages included) the run keeps at most, and the epoch ms past which
+   * nothing new starts. Explore loads every route first, then opens panels:
+   * `routesDeadline` is when the route pass stops loading (default: 55% of the
+   * way to `deadline`); what it leaves goes to panels.
+   */
+  budget?: { maxStates?: number; deadline?: number; routesDeadline?: number }
+  /**
+   * Explore: code routes with a parameter (`/reports/[id]`, `/team/:id`), under
+   * the base path. Each is opened once with a value from a link the app itself
+   * showed (`/reports/3fa8…`); with no such link it stays unopened.
+   */
+  routePatterns?: readonly string[]
   /** Browser size while mapping (default 1440x900). */
   viewport?: { width: number; height: number }
   /** CSS selectors never clicked (the project's "don't click" list). */
@@ -294,7 +306,11 @@ async function findExploreTriggers(page: Page, dontClick: readonly string[], roo
       }
       if (Array.from(document.querySelectorAll('input[type="password"]')).some(visible)) return []
       // Inside the overlay the last click opened, never one that was there when the page loaded.
-      const root: ParentNode = (opened >= 0 ? document.querySelectorAll(overlaySel)[opened] : null) ?? document
+      const overlay = opened >= 0 ? document.querySelectorAll(overlaySel)[opened] : null
+      const root: ParentNode = overlay ?? document
+      // Outside the main region (header, sidebar) is the app shell every page shows; an app with no main region has no shell to tell apart.
+      const main = overlay ? null : document.querySelector('main, [role="main"]')
+      const scopeOf = (el: Element): 'main' | 'shell' => (main && !main.contains(el) ? 'shell' : 'main')
       const skipped = (el: Element) =>
         skip.some((sel) => {
           try {
@@ -305,7 +321,7 @@ async function findExploreTriggers(page: Page, dontClick: readonly string[], roo
         })
       const aria =
         '[role="tab"]:not([aria-selected="true"]), [aria-haspopup="dialog"], [aria-haspopup="menu"], [aria-haspopup="true"], [aria-haspopup="listbox"], [aria-expanded="false"], [aria-controls], [role="menuitem"], details:not([open]) > summary, [role="button"]'
-      const found: Array<{ testId: string | null; label: string; role: string; summary: boolean; hint: 'aria' | 'none' }> = []
+      const found: Array<{ testId: string | null; label: string; role: string; summary: boolean; hint: 'aria' | 'none'; scope: 'main' | 'shell' }> = []
       const take = (el: Element, hint: 'aria' | 'none') => {
         if (!visible(el) || skipped(el)) return
         if (el.tagName === 'BUTTON' && ((el as HTMLButtonElement).type === 'submit' && (el as HTMLButtonElement).form)) return
@@ -314,7 +330,7 @@ async function findExploreTriggers(page: Page, dontClick: readonly string[], roo
         if (!label) return
         const summary = el.tagName === 'SUMMARY'
         const role = el.getAttribute('role') || (el.tagName === 'BUTTON' ? 'button' : el.tagName === 'A' ? 'link' : '')
-        found.push({ testId: el.getAttribute('data-testid'), label, role, summary, hint })
+        found.push({ testId: el.getAttribute('data-testid'), label, role, summary, hint, scope: scopeOf(el) })
       }
       for (const el of Array.from(root.querySelectorAll(aria))) take(el, 'aria')
       // Plain buttons last: no ARIA says they open anything, so only their name decides (rankTriggers).
@@ -328,7 +344,7 @@ async function findExploreTriggers(page: Page, dontClick: readonly string[], roo
     // A link-role control navigates: the crawler follows links already.
     if (r.role === 'link') continue
     const selector = r.summary ? (r.testId ? `[data-testid=${quoteAttr(r.testId)}]` : `details > summary:has-text(${quoteAttr(r.label)})`) : triggerSelector(r.testId, r.role, r.label)
-    if (selector) out.push({ selector, label: r.label, role: r.role, hint: r.hint })
+    if (selector) out.push({ selector, label: r.label, role: r.role, hint: r.hint, scope: r.scope })
   }
   return out
 }
@@ -418,6 +434,20 @@ export function pageLabel(title: string, path: string, others: ReadonlyArray<{ l
   return others.some((o) => o.label === fromPath) ? `${fromPath} (${path})` : fromPath
 }
 
+/** The two moves a page load makes on the queue: a redirect's target goes first; behind a sign-in wall only it stays (how many were dropped). */
+interface PathQueue {
+  first(path: string): void
+  keepOnly(keep: (path: string) => boolean): number
+}
+
+/** A page as it loaded: where it landed, its name, its shape, and its links as written. */
+interface LoadedPage {
+  here: string
+  title: string
+  shape: string
+  links: Array<{ href: string; label: string }>
+}
+
 export async function discover(session: BrowserSession, opts: DiscoverOptions): Promise<Surface[]> {
   const now = opts.now ?? Date.now
   // Explore mode (ADR 0137): deeper than one click, or the extended set of controls.
@@ -448,6 +478,9 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
   const queue = [...new Set(seeded)].filter(scoped)
   progress(only ? `${queue.length} page(s) you named` : `${queue.length} start path(s) from the source, sitemap and options`)
   const visited = new Set<string>()
+  /** Where reached pages landed, and their names (explore keeps pages as surfaces only after its route pass). */
+  const reachedPaths = new Set<string>()
+  const reachedLabels: Array<{ label: string }> = []
   const seenShapes = new Set<string>()
   // Many start paths landing on the same sign-in page = an auth wall.
   const redirectsTo = new Map<string, number>()
@@ -486,6 +519,196 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
         }
       }
     }
+    /**
+     * Loads one path and reads it, the same for both walks: a redirect (its
+     * target followed a few times; many to one sign-in path is an auth wall),
+     * the app's not-found page, a page that says "no access", a page already
+     * seen. Null when the path was skipped (coverage says why); else the page
+     * as it loaded, still on screen. `quick` settles briefly (explore's route
+     * pass only reads the page; its picture is taken later).
+     */
+    const loadPage = async (path: string, q: PathQueue, quick: boolean): Promise<LoadedPage | null> => {
+      if (visited.has(path)) {
+        if (only) progress(`skipped ${path}: already visited`)
+        return null
+      }
+      visited.add(path)
+      if (exclude.some((g) => globMatch(g, new URL(path, opts.baseUrl).pathname))) return null
+
+      const failed = (err: Error) => {
+        progress(`skipped ${path}: it did not load (${err.message.split('\n')[0].slice(0, 120)})`)
+        note(path, 'error', { reason: `It did not load: ${err.message.split('\n')[0].slice(0, 120)}` })
+        return undefined
+      }
+      const res = await gotoPatiently(page, surfaceUrl(opts.baseUrl, path)).catch(failed)
+      if (res === undefined) return null
+      // null = no response after a retry (the page reloaded itself twice): go
+      // on with what is on screen rather than drop the page without a word.
+      if (res && res.status() >= 400) {
+        progress(`skipped ${path}: HTTP ${res.status()}`)
+        note(path, httpOutcome(res.status()) ?? 'error', { reason: `HTTP ${res.status()}` })
+        return null
+      }
+      // The route pass reads the page, it takes no picture: a short settle (network idle at most 1.5 s, spinners 6 s).
+      await (quick ? settle(page, 300, 1500, 6000) : settle(page))
+      const landed = new URL(page.url())
+      if (landed.origin !== new URL(opts.baseUrl).origin) {
+        progress(`skipped ${path}: it leaves the app for ${landed.origin}`)
+        note(path, 'redirected', { finalPath: landed.origin, reason: 'It leaves the app.' })
+        return null
+      }
+      const landedPath = landed.pathname + landed.search
+      // `/practice` → `/practice/` is the same page; loading it again only cost
+      // time and, on glot.it, lost /practice and /chat (2026-10-06).
+      const sameModuloSlash = (a: string, b: string) => a.replace(/\/(?=\?|$)/, '') === b.replace(/\/(?=\?|$)/, '')
+      if (landedPath !== path && sameModuloSlash(landedPath, path)) {
+        visited.add(landedPath)
+        if (visited.has(landedPath) && reachedPaths.has(landedPath)) return null
+      } else if (landedPath !== path && only) {
+        progress(`skipped ${path}: it opens ${landedPath} instead`)
+      }
+      if (landedPath !== path && !sameModuloSlash(landedPath, path)) {
+        // Redirected (sign-in wall, trailing slash): record the target instead.
+        const n = (redirectsTo.get(landed.pathname) ?? 0) + 1
+        redirectsTo.set(landed.pathname, n)
+        note(path, SIGN_IN_PATH_RE.test(landed.pathname) ? 'needs_sign_in' : 'redirected', { finalPath: landedPath })
+        if (!origin.has(landedPath)) origin.set(landedPath, 'redirect')
+        // A target that keeps changing (a timestamp in the query) would be
+        // followed forever: follow redirects to one path a few times only.
+        if (!visited.has(landedPath) && n <= MAX_REDIRECT_FOLLOWS) q.first(landedPath)
+        if (n === AUTH_WALL_REDIRECTS && SIGN_IN_PATH_RE.test(landed.pathname)) {
+          // Seeded routes behind the wall would each cost a load and redirect; drop them.
+          const skipped = q.keepOnly((p) => p === landedPath)
+          progress(
+            `${n} paths redirect to ${landed.pathname}: the app needs a signed-in session. ` +
+              `Skipping the other ${skipped} queued path(s). Run \`mushi-ux login --url ${opts.baseUrl}\` and pass --login-url.`,
+          )
+        }
+        return null
+      }
+
+      const here = landedPath
+      // A page that redirects on the client after it loaded (glot.it's
+      // /profile → /account when signed out) destroys the page under a read:
+      // that skips this page, never the run (it lost 11 minutes of mapping
+      // and six found pages, 2026-10-07).
+      let shape: string
+      let title: string
+      let links: Array<{ href: string; label: string }>
+      let mainKey: string | null = null
+      try {
+        shape = await domHash(page)
+        if (record || driver || opts.dedupe === 'route+main') {
+          // The page as it loaded: its own overlays (a cookie banner) are background for every state of it.
+          const s = await readPageState(page)
+          driver?.roots.set(here, s.overlaySigs)
+          mainKey = stateKey(here, s.mainAria)
+          if (record) {
+            if (matchesNotFound(record.notFound, pageFingerprint({ finalPath: landed.pathname, title: s.title, heading: s.heading, text: s.mainText, mainAria: s.mainAria }))) {
+              note(path, 'not_found', { reason: "It shows the app's not-found page." })
+              progress(`skipped ${path}: it shows the app's not-found page`)
+              return null
+            }
+            if (looksForbidden(s.mainText)) {
+              note(path, 'forbidden', { reason: 'It says this account may not see it.' })
+              progress(`skipped ${path}: it says this account may not see it`)
+              return null
+            }
+          }
+        }
+        // A page the person named is always worked on: in an app shell several
+        // routes share one structure while loading, and glot.it lost /words,
+        // /chat and /account to this check (2026-10-06).
+        const dedupeKey = opts.dedupe === 'route' ? `route:${routeKey(here)}` : opts.dedupe === 'route+main' ? `main:${mainKey}` : shape
+        if (seenShapes.has(dedupeKey) && !only) {
+          note(path, 'same_as_another', here !== path ? { finalPath: here } : {})
+          return null
+        }
+        title = pageLabel(await page.title(), here, driver ? reachedLabels : surfaces)
+        links = await page.$$eval('a[href]', (as) =>
+          as.map((a) => ({ href: a.getAttribute('href') ?? '', label: (a as HTMLElement).innerText.trim() })),
+        )
+        seenShapes.add(dedupeKey)
+      } catch (err) {
+        if (opts.signal?.aborted) throw err
+        progress(`skipped ${path}: it changed while being read (${(err as Error).message.split('\n')[0].slice(0, 120)})`)
+        note(path, 'error', { reason: 'It changed while being read.' })
+        return null
+      }
+      if (mainKey) stateKeys.add(mainKey)
+      reachedPaths.add(here)
+      note(path, 'reached', here !== path ? { finalPath: here } : {})
+      if (here !== path) note(here, 'reached')
+      progress(`page ${here}`)
+      return { here, title, shape, links }
+    }
+
+    if (driver) {
+      // Explore (ADR 0137, amended 2026-12-09): every known route once, no
+      // clicks; then the tabs, dialogs, menus and sections of the reached
+      // pages, spread across them (explore-plan.ts exploreRoutesThenPanels).
+      const started = now()
+      const routesDeadline = opts.budget?.routesDeadline ?? (Number.isFinite(deadline) ? started + (deadline - started) * EXPLORE_ROUTES_SHARE : deadline)
+      const shapes = new Map<string, string>()
+      const seeds = queue.splice(0)
+      const explored = await exploreRoutesThenPanels(
+        {
+          visit: driver.visit,
+          load: async (path, q) => {
+            const got = await loadPage(path, { first: (p) => void q.add(p, 'next'), keepOnly: (keep) => q.keepOnly(keep) }, true)
+            if (!got) return null
+            shapes.set(got.here, got.shape)
+            reachedLabels.push({ label: got.title })
+            // The page's controls as it loaded, read now so the panel phase needs no extra load.
+            const triggers = await findExploreTriggers(page, opts.dontClick ?? [], driver.roots.get(got.here) ?? []).catch(() => [] as TriggerCandidate[])
+            for (const t of triggers) driver.roles.set(t.selector, t.role)
+            const links: string[] = []
+            for (const { href, label } of got.links) {
+              if (isDestructiveLabel(label)) continue
+              const next = normalizeLink(href, page.url())
+              if (next) links.push(next)
+            }
+            return { page: { path: got.here, label: got.title, triggers }, links }
+          },
+        },
+        {
+          seeds,
+          patterns: opts.routePatterns ?? [],
+          statics: [...origin].filter(([, from]) => from === 'code').map(([p]) => p),
+          maxStates: Number.isFinite(stateBudget) ? stateBudget : maxPages * Math.max(maxStates, 1),
+          maxDepth: opts.maxDepth ?? 1,
+          maxTriggers: Math.max(maxStates, 1),
+          routesDeadline,
+          deadline,
+          maxLoads: maxPages * LOADS_PER_PAGE,
+          admit: (p) => !only && scoped(p) && normalizeLink(p, opts.baseUrl) === p,
+          now,
+          seen: stateKeys,
+          clicked,
+          signal: opts.signal,
+          onLinked: (p, from) => {
+            record?.linked.add(p)
+            if (!origin.has(p)) origin.set(p, from)
+          },
+          // Opened as the code route's example: it counts as a code route, reached through a link.
+          onExample: (_pattern, p) => origin.set(p, 'code'),
+          onState: (s) => progress(`${s.kind} ${s.label}`),
+          progress,
+        },
+      )
+      for (const p of explored.pages) surfaces.push({ key: surfaceKey(p.path, []), kind: 'page', path: p.path, steps: [], label: p.label, domHash: shapes.get(p.path) ?? '' })
+      for (const s of explored.states) surfaces.push({ key: surfaceKey(s.path, s.steps), kind: s.kind, path: s.path, steps: s.steps, label: s.label, domHash: s.key })
+      for (const { path, reason } of explored.notTried) note(path, 'not_tried', { reason })
+      if (record) record.stoppedBy ??= explored.stoppedBy
+    } else {
+    const arrayQueue: PathQueue = {
+      first: (p) => void queue.unshift(p),
+      keepOnly: (keep) => {
+        const before = queue.length
+        queue.splice(0, queue.length, ...queue.filter(keep))
+        return before - queue.length
+      },
+    }
     // Pass 2 only re-tries pages the person named that pass 1 dropped (a slow
     // first compile, a navigation racing a click): glot.it lost /practice
     // inside a run while the same build found it on its own (2026-10-06).
@@ -516,148 +739,15 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
         queue.unshift(path)
         break
       }
-      if (visited.has(path)) {
-        if (only) progress(`skipped ${path}: already visited`)
-        continue
-      }
-      visited.add(path)
-      if (exclude.some((g) => globMatch(g, new URL(path, opts.baseUrl).pathname))) continue
-
-      const failed = (err: Error) => {
-        progress(`skipped ${path}: it did not load (${err.message.split('\n')[0].slice(0, 120)})`)
-        note(path, 'error', { reason: `It did not load: ${err.message.split('\n')[0].slice(0, 120)}` })
-        return undefined
-      }
-      const res = await gotoPatiently(page, surfaceUrl(opts.baseUrl, path)).catch(failed)
-      if (res === undefined) continue
-      // null = no response after a retry (the page reloaded itself twice): go
-      // on with what is on screen rather than drop the page without a word.
-      if (res && res.status() >= 400) {
-        progress(`skipped ${path}: HTTP ${res.status()}`)
-        note(path, httpOutcome(res.status()) ?? 'error', { reason: `HTTP ${res.status()}` })
-        continue
-      }
-      await settle(page)
-      const landed = new URL(page.url())
-      if (landed.origin !== new URL(opts.baseUrl).origin) {
-        progress(`skipped ${path}: it leaves the app for ${landed.origin}`)
-        note(path, 'redirected', { finalPath: landed.origin, reason: 'It leaves the app.' })
-        continue
-      }
-      const landedPath = landed.pathname + landed.search
-      // `/practice` → `/practice/` is the same page; loading it again only cost
-      // time and, on glot.it, lost /practice and /chat (2026-10-06).
-      const sameModuloSlash = (a: string, b: string) => a.replace(/\/(?=\?|$)/, '') === b.replace(/\/(?=\?|$)/, '')
-      if (landedPath !== path && sameModuloSlash(landedPath, path)) {
-        visited.add(landedPath)
-        if (visited.has(landedPath) && surfaces.some((s) => s.kind === 'page' && s.path === landedPath)) continue
-      } else if (landedPath !== path && only) {
-        progress(`skipped ${path}: it opens ${landedPath} instead`)
-      }
-      if (landedPath !== path && !sameModuloSlash(landedPath, path)) {
-        // Redirected (sign-in wall, trailing slash): record the target instead.
-        const n = (redirectsTo.get(landed.pathname) ?? 0) + 1
-        redirectsTo.set(landed.pathname, n)
-        note(path, SIGN_IN_PATH_RE.test(landed.pathname) ? 'needs_sign_in' : 'redirected', { finalPath: landedPath })
-        if (!origin.has(landedPath)) origin.set(landedPath, 'redirect')
-        // A target that keeps changing (a timestamp in the query) would be
-        // followed forever: follow redirects to one path a few times only.
-        if (!visited.has(landedPath) && n <= MAX_REDIRECT_FOLLOWS) queue.unshift(landedPath)
-        if (n === AUTH_WALL_REDIRECTS && SIGN_IN_PATH_RE.test(landed.pathname)) {
-          // Seeded routes behind the wall would each cost a load and redirect; drop them.
-          const skipped = queue.filter((p) => p !== landedPath).length
-          queue.splice(0, queue.length, ...queue.filter((p) => p === landedPath))
-          progress(
-            `${n} paths redirect to ${landed.pathname}: the app needs a signed-in session. ` +
-              `Skipping the other ${skipped} queued path(s). Run \`mushi-ux login --url ${opts.baseUrl}\` and pass --login-url.`,
-          )
-        }
-        continue
-      }
-
-      const here = landedPath
-      // A page that redirects on the client after it loaded (glot.it's
-      // /profile → /account when signed out) destroys the page under a read:
-      // that skips this page, never the run (it lost 11 minutes of mapping
-      // and six found pages, 2026-10-07).
-      let shape: string
-      let title: string
-      let links: Array<{ href: string; label: string }>
-      let mainKey: string | null = null
-      try {
-        shape = await domHash(page)
-        if (record || driver || opts.dedupe === 'route+main') {
-          // The page as it loaded: its own overlays (a cookie banner) are background for every state of it.
-          const s = await readPageState(page)
-          driver?.roots.set(here, s.overlaySigs)
-          mainKey = stateKey(here, s.mainAria)
-          if (record) {
-            if (matchesNotFound(record.notFound, pageFingerprint({ finalPath: landed.pathname, title: s.title, heading: s.heading, text: s.mainText, mainAria: s.mainAria }))) {
-              note(path, 'not_found', { reason: "It shows the app's not-found page." })
-              progress(`skipped ${path}: it shows the app's not-found page`)
-              continue
-            }
-            if (looksForbidden(s.mainText)) {
-              note(path, 'forbidden', { reason: 'It says this account may not see it.' })
-              progress(`skipped ${path}: it says this account may not see it`)
-              continue
-            }
-          }
-        }
-        // A page the person named is always worked on: in an app shell several
-        // routes share one structure while loading, and glot.it lost /words,
-        // /chat and /account to this check (2026-10-06).
-        const dedupeKey = opts.dedupe === 'route' ? `route:${routeKey(here)}` : opts.dedupe === 'route+main' ? `main:${mainKey}` : shape
-        if (seenShapes.has(dedupeKey) && !only) {
-          note(path, 'same_as_another', here !== path ? { finalPath: here } : {})
-          continue
-        }
-        title = pageLabel(await page.title(), here, surfaces)
-        links = await page.$$eval('a[href]', (as) =>
-          as.map((a) => ({ href: a.getAttribute('href') ?? '', label: (a as HTMLElement).innerText.trim() })),
-        )
-        seenShapes.add(dedupeKey)
-      } catch (err) {
-        if (opts.signal?.aborted) throw err
-        progress(`skipped ${path}: it changed while being read (${(err as Error).message.split('\n')[0].slice(0, 120)})`)
-        note(path, 'error', { reason: 'It changed while being read.' })
-        continue
-      }
-      if (mainKey) stateKeys.add(mainKey)
+      const got = await loadPage(path, arrayQueue, false)
+      if (!got) continue
+      const { here, title, shape, links } = got
       surfaces.push({ key: surfaceKey(here, []), kind: 'page', path: here, steps: [], label: title, domHash: shape })
-      note(path, 'reached', here !== path ? { finalPath: here } : {})
-      if (here !== path) note(here, 'reached')
-      progress(`page ${here}`)
 
       for (const { href, label } of links) {
         if (isDestructiveLabel(label)) continue
         const next = normalizeLink(href, page.url())
         if (next) enqueue(next, 'link')
-      }
-
-      if (driver) {
-        // Explore (ADR 0137): states up to maxDepth clicks deep, replayed from the page each time.
-        const triggers = await findExploreTriggers(page, opts.dontClick ?? [], driver.roots.get(here) ?? []).catch(() => [] as TriggerCandidate[])
-        for (const t of triggers) driver.roles.set(t.selector, t.role)
-        const walk = await walkStates(driver, { path: here, label: title, triggers }, {
-          maxDepth: opts.maxDepth ?? 1,
-          statesLeft: Math.max(0, stateBudget - surfaces.length),
-          deadline,
-          now,
-          seen: stateKeys,
-          clicked,
-          maxTriggers: Math.max(maxStates, 1),
-        })
-        for (const s of walk.states) {
-          surfaces.push({ key: surfaceKey(here, s.steps), kind: s.kind, path: here, steps: s.steps, label: s.label, domHash: s.key })
-          progress(`${s.kind} ${s.label}`)
-        }
-        for (const l of walk.links) {
-          const next = normalizeLink(l, opts.baseUrl)
-          if (next) enqueue(next, 'trigger')
-        }
-        if (walk.stoppedBy && record) record.stoppedBy ??= walk.stoppedBy
-        continue
       }
 
       // Same rule for its tabs and dialogs: a failed read skips that state only.
@@ -700,6 +790,7 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
         })
         progress(`${kind} ${here} › ${trigger.label}`)
       }
+    }
     }
     }
     // Coverage: what a budget or the page cap left in the queue was never tried.
