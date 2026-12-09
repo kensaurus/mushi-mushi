@@ -47,6 +47,7 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       db.from('project_api_keys').select('project_id, is_active').in('project_id', ids).eq('label', SCREENS_KEY_LABEL),
       db.from('audit_logs').select('project_id').in('project_id', ids).eq('resource_type', 'project_repo').not('metadata->>screensCapturePr', 'is', null).limit(500),
       db.from('ux_runs').select('project_id, started_at').in('project_id', ids).in('capture_source', [...SCREENS_WORKFLOW_SOURCES]).in('status', [...SCREENS_LANDED_STATUSES]).order('started_at', { ascending: false }).limit(500),
+      // This app's own Cursor key only (workingFixAgent). A shared key is not that signal; byok-org-scope.test.ts allowlists this read.
       db.from('byok_keys').select('project_id, status, test_status, exhausted_until, cooldown_until, expires_at').eq('provider_slug', 'cursor').in('project_id', ids).limit(500),
     ])
     for (const r of [projectsRes, settingsRes, reposRes, cursorKeysRes]) {

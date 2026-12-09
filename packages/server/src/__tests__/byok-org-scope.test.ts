@@ -215,6 +215,9 @@ describe('key routes', () => {
       '_shared/byok-scope.ts',
       'api/routes/supabase-token-reuse.ts',
     ])
+    // The Connections fix-agent line counts this app's own Cursor key
+    // (workingFixAgent). A shared key is not that signal.
+    const ownKeyOnly = new Set(['api/routes/connections.ts'])
     const offenders: string[] = []
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
@@ -230,7 +233,7 @@ describe('key routes', () => {
           const ends = [rest.indexOf(';'), rest.indexOf('.from(')].filter((i) => i >= 0)
           const chain = rest.slice(0, Math.min(...ends))
           if (!/\.(eq|in)\('project_id'/.test(chain) || chain.includes('keyOwnerFilter')) continue
-          if (!pairedWithOrgQuery.has(rel)) offenders.push(rel)
+          if (!pairedWithOrgQuery.has(rel) && !ownKeyOnly.has(rel)) offenders.push(rel)
         }
       }
     }
