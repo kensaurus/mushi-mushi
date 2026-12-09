@@ -213,7 +213,7 @@ function HomeToday() {
         helpHowToUse={copy?.help?.howToUse ?? 'Every number opens the list it counts. Grey lights are not connected yet; their button says how to connect them.'}
         helpRelatedLinks={sparse ? NO_RELATED_LINKS : undefined}
       >
-        {/* "1 app needs attention" across every app's connections (Apps, Connections); nothing when all work. */}
+        {/* "1 app needs attention", or "Not checked" when a connections check did not finish. */}
         <ConnectionsAttentionLink />
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
         {/* One refresh for the page: it re-reads the setup steps as well as Home. */}

@@ -2,19 +2,20 @@
  * FILE: packages/server/supabase/functions/_shared/fix-availability.ts
  * PURPOSE: Two decisions that used to share one function and disagree with how a fix starts.
  *
- * Starting a Cursor fix (`fixerRunsOnRequest`, `readFixerOnRequest`) needs an eligible Cursor
- * key: the app's own, its team's, or its owner's, active, and not used up. Home's "No Cursor
- * key can start fixes" uses this, and it is the same rule Home already had: expiry and a
- * cooldown do not take a key out of it. An online worker or a healthy probe, including Claude
- * Code, does not stand in for that key. A failed integration health read is not part of this
- * answer, so it cannot hide a key that works. Each read that is part of the answer fails on
- * its own: settings, the repo, or the key. Unknown only when the answer depends on the read
- * that failed. A key read that stops early is unknown for an app whose key was not in the
- * rows, so a full page cannot hide a key that serves it.
+ * A Cursor key serves the app only when its latest check is OK and it is not expired,
+ * cooling down, or used up. An expired, cooling, or untested key does not. Home's
+ * "No Cursor key can start fixes" and the Connections status use this same fact
+ * (`cursorFactsForApp`). An online worker or a healthy probe, including Claude Code,
+ * does not stand in for that key. A failed integration health read is not part of this
+ * answer, so it cannot hide a key that works. Each read that is part of the answer fails
+ * on its own: settings, the repo, or the key. Unknown only when the answer depends on the
+ * read that failed. A key read that stops early is unknown for an app whose serving key
+ * was not in the rows, so a full page cannot hide a key that serves it.
  *
- * The status line (`workingFixAgent`) is what Connections and the header pill show: a worker
- * that is online, a working Cursor or Claude Code probe, or Cursor chosen with an eligible
- * key. A repository and the fix mode apply only in `fixerRunsOnRequest`.
+ * The status line (`workingFixAgent`) is what Connections shows for an app that is not
+ * set to Cursor: a worker that is online, or a working Cursor or Claude Code probe.
+ * When Cursor is the selected agent, only a serving key makes the line ready. A
+ * repository and the fix mode apply only in `fixerRunsOnRequest`.
  *
  * F1 (user-walk 2026-12-06): Home said "No Cursor key can start fixes" right after Cursor
  * fixed a report on the app's own key. J5: Home and Spend credits share the start rule.
@@ -50,16 +51,13 @@ function parsedTime(iso: string | null | undefined): number | null {
   return Number.isFinite(t) ? t : null
 }
 
-/** Home's start rule: a key Cursor has marked used up does not serve the app. Expiry and cooldown do not. */
+/** A key Cursor has marked used up does not serve the app. */
 function cursorKeyUsedUp(key: { exhausted_until?: string | null }, now: number): boolean {
   const exhausted = parsedTime(key.exhausted_until)
   return exhausted !== null && exhausted > now
 }
 
-/**
- * The Settings "Working" verdict skips a used-up, cooling, or expired key.
- * That verdict is narrower than the start rule. A cooling or expired key can still serve the app.
- */
+/** Used up, cooling down, or past its expiry. Any one of these keeps the warning. */
 function cursorKeyNotWorking(
   key: { exhausted_until?: string | null; cooldown_until?: string | null; expires_at?: string | null },
   now: number,
@@ -101,8 +99,8 @@ export interface WorkingFixAgentInput {
   autofixAgent: unknown
   projectCursorKeyWorking: boolean
   /**
-   * An eligible Cursor key serves the app (its own, its team's or its owner's).
-   * Used up is already applied. Expiry and cooldown are not: Home counts those keys.
+   * A Cursor key in scope whose latest check is OK, and that is not expired,
+   * cooling down, or used up. An untested key is not this.
    */
   cursorKeyServes?: boolean
 }
@@ -115,16 +113,20 @@ export interface WorkingFixAgent {
 }
 
 /**
- * Whether the status line shows a fix agent. Connections and the header pill call this.
- * It is not the decision that a person's Fix it starts a Cursor fix (`fixerRunsOnRequest`).
+ * Whether the status line shows a fix agent. When Cursor is selected, only
+ * `cursorKeyServes` does: a worker or another probe does not. For any other
+ * agent, an online worker or a working probe does.
  */
 export function workingFixAgent(input: WorkingFixAgentInput): WorkingFixAgent {
+  if (input.autofixAgent === 'cursor_cloud') {
+    return input.cursorKeyServes === true
+      ? { ready: true, via: 'named', names: ['Cursor'] }
+      : { ready: false, via: null, names: [] }
+  }
   if (input.workerOnline) return { ready: true, via: 'worker', names: [] }
   const names: string[] = []
   if (input.workingProbeKinds.includes('cursor_cloud')) names.push('Cursor')
   if (input.workingProbeKinds.includes('claude_code_agent')) names.push('Claude Code')
-  const byKey = input.autofixAgent === 'cursor_cloud' && (input.projectCursorKeyWorking || input.cursorKeyServes === true)
-  if (byKey && !names.includes('Cursor')) names.push('Cursor')
   if (names.length === 0) return { ready: false, via: null, names: [] }
   return { ready: true, via: 'named', names }
 }
@@ -140,9 +142,10 @@ export interface FixAvailabilitySettings {
 }
 
 /**
- * Facts a caller may already have. For a Cursor agent only the key flags count.
- * `workerOnline` and `workingProbeKinds` are ignored here so a status fact cannot
- * start a fix. A boolean third argument to `fixerRunsOnRequest` is `cursorKeyServes`.
+ * Facts a caller may already have. For a Cursor agent only `cursorKeyServes` counts.
+ * `workerOnline`, `workingProbeKinds` and `projectCursorKeyWorking` do not start a
+ * fix: the Settings "Working" verdict is not this promise. A boolean third argument
+ * to `fixerRunsOnRequest` is `cursorKeyServes`.
  */
 export interface FixerOnRequestFacts {
   workerOnline?: boolean
@@ -153,9 +156,9 @@ export interface FixerOnRequestFacts {
 
 /**
  * True when a person's "Fix it" starts a fix for this app now. The repository and the fix mode
- * apply here. A Cursor agent needs an eligible key. A worker or a probe does not replace it.
- * A boolean third argument is that key (who-fixes). The fourth is this app's own key testing
- * Working, for callers that pass booleans.
+ * apply here. A Cursor agent needs a serving key: latest check OK, not expired, not cooling,
+ * not used up. A worker or a probe does not replace it. A boolean third argument is that key
+ * (who-fixes). The fourth is this app's own key testing Working, for callers that pass booleans.
  */
 export function fixerRunsOnRequest(
   settings: FixAvailabilitySettings | null | undefined,
@@ -168,7 +171,7 @@ export function fixerRunsOnRequest(
   const agent = typeof settings?.autofix_agent === 'string' && settings.autofix_agent ? settings.autofix_agent : 'claude_code'
   if (agent !== 'cursor_cloud') return NO_KEY_AGENTS.has(agent)
   if (typeof hasCursorKeyOrFacts === 'object' && hasCursorKeyOrFacts) {
-    return hasCursorKeyOrFacts.cursorKeyServes === true || hasCursorKeyOrFacts.projectCursorKeyWorking === true
+    return hasCursorKeyOrFacts.cursorKeyServes === true
   }
   return hasCursorKeyOrFacts === true || projectCursorKeyWorkingFlag
 }
@@ -263,33 +266,59 @@ export async function readEligibleCursorKeys(db: Db, app: CursorKeyApp, opts?: C
   return readEligibleCursorKeysForApps(db, [app], opts)
 }
 
-/** Whether those keys serve the app, and whether this app's own key tests Working. */
+/** This row is one of the app's own keys, its team's, or its owner's. */
+function cursorKeyInScope(
+  key: CursorKeyRow,
+  app: { projectId: string; organizationId?: string | null; ownerId?: string | null },
+): boolean {
+  if (key.provider_slug && key.provider_slug !== 'cursor') return false
+  if (key.project_id) return key.project_id === app.projectId
+  if (key.organization_id) return !!app.organizationId && key.organization_id === app.organizationId
+  return !!key.owner_user_id && !!app.ownerId && key.owner_user_id === app.ownerId
+}
+
+/**
+ * Latest check OK, and not used up, cooling, or expired. An untested key
+ * (`test_status` null or anything other than `ok`) does not serve.
+ */
+function cursorKeyServesNow(key: CursorKeyRow, now: number): boolean {
+  if (key.status !== 'active') return false
+  if (key.test_status !== 'ok') return false
+  return !cursorKeyNotWorking(key, now)
+}
+
+/**
+ * Whether a key in these rows serves the app, whether any active key is configured
+ * for it, and whether this app's own key tests Working in Settings.
+ * `serves` is the status promise. `configured` is a key that is saved and active
+ * even when it does not serve. `projectKeyWorking` is the Settings verdict.
+ */
 export function cursorFactsForApp(
   rows: readonly CursorKeyRow[],
   app: { projectId: string; organizationId?: string | null; ownerId?: string | null },
   now = Date.now(),
-): { serves: boolean; projectKeyWorking: boolean } {
-  const serves = rows.some((k) => {
-    if (k.status !== 'active') return false
-    if (k.provider_slug && k.provider_slug !== 'cursor') return false
-    if (cursorKeyUsedUp(k, now)) return false
-    if (k.project_id) return k.project_id === app.projectId
-    if (k.organization_id) return !!app.organizationId && k.organization_id === app.organizationId
-    return !!k.owner_user_id && !!app.ownerId && k.owner_user_id === app.ownerId
-  })
-  return { serves, projectKeyWorking: projectCursorKeyWorking(rows, app.projectId, now) }
+): { serves: boolean; configured: boolean; projectKeyWorking: boolean } {
+  let serves = false
+  let configured = false
+  for (const key of rows) {
+    if (key.status !== 'active' || !cursorKeyInScope(key, app)) continue
+    configured = true
+    if (cursorKeyServesNow(key, now)) serves = true
+  }
+  return { serves, configured, projectKeyWorking: projectCursorKeyWorking(rows, app.projectId, now) }
 }
 
 /**
  * Apps a cut-short read does not already prove have a serving key. Empty when the read
- * finished. A caller must not treat these as "no key".
+ * finished. A caller must not treat these as "no key". A key that does not serve
+ * does not prove the unread rows have none either.
  */
 export function cursorAppsHiddenByTruncation(apps: readonly CursorKeyApp[], rows: readonly CursorKeyRow[], truncated: boolean, now = Date.now()): string[] {
   if (!truncated) return []
   const hidden: string[] = []
   for (const app of apps) {
     const facts = cursorFactsForApp(rows, { projectId: app.id, organizationId: app.organization_id, ownerId: app.owner_id }, now)
-    if (!facts.serves && !facts.projectKeyWorking) hidden.push(app.id)
+    if (!facts.serves) hidden.push(app.id)
   }
   return hidden
 }

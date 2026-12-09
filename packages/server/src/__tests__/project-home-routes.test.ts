@@ -752,7 +752,7 @@ async function homeAndConnections(keys: Array<Record<string, unknown>>) {
   const conn = await app.call('GET', '/v1/admin/connections')
   const needs = (home.body.data!.needsYou.data as Array<{ id: string }>).map((n) => n.id)
   const row = (conn.body.data!.apps as Array<{ projectId: string; fixAgent: { state: string; reason: string } }>).find((a) => a.projectId === P)
-  return { homeStatus: home.status, status: conn.status, needs, fixAgent: row!.fixAgent }
+  return { homeStatus: home.status, status: conn.status, needs, fixAgent: row!.fixAgent, needsAttention: conn.body.data!.needsAttention as number }
 }
 
 describe('Home readiness and Connections', () => {
@@ -762,6 +762,8 @@ describe('Home readiness and Connections', () => {
     expect(without.status).toBe(200)
     expect(without.needs).toContain('pipeline_autofix_no_agent')
     expect(without.fixAgent.state).toBe('problem')
+    // The header pill is this count from the same endpoint.
+    expect(without.needsAttention).toBe(1)
 
     const teamKey = {
       provider_slug: 'cursor', project_id: null, organization_id: ORG, owner_user_id: null,
@@ -770,6 +772,25 @@ describe('Home readiness and Connections', () => {
     const withKey = await homeAndConnections([teamKey])
     expect(withKey.needs).not.toContain('pipeline_autofix_no_agent')
     expect(withKey.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    expect(withKey.needsAttention).toBe(0)
+  })
+
+  it('an expired, cooling, or untested Cursor key keeps Home\'s warning and the header count', async () => {
+    const base = {
+      provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
+      status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null,
+    }
+    const keys = [
+      { ...base, expires_at: '2020-01-01T00:00:00Z' },
+      { ...base, cooldown_until: '2999-01-01T00:00:00Z' },
+      { ...base, test_status: null },
+    ]
+    for (const key of keys) {
+      const r = await homeAndConnections([key])
+      expect(r.needs).toContain('pipeline_autofix_no_agent')
+      expect(r.fixAgent.state).toBe('problem')
+      expect(r.needsAttention).toBe(1)
+    }
   })
 
   it('agree when inactive keys would fill a shared cap ahead of the Working project key', async () => {
@@ -813,9 +834,12 @@ describe('Home readiness and Connections', () => {
     const needs = (home.body.data!.needsYou.data as Array<{ id: string }>).map((n) => n.id)
     const row = (conn.body.data!.apps as Array<{ fixAgent: { state: string; reason: string } }>)[0]
     expect(needs).toContain('pipeline_autofix_no_agent')
-    // The header is the status line: the worker is online. It is not a Cursor key.
-    expect(row!.fixAgent).toMatchObject({ state: 'ok', reason: 'Your own worker is online.' })
-    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(0)
+    expect(row!.fixAgent).toMatchObject({
+      state: 'problem',
+      reason: 'Your own worker is online. Claude Code can fix bugs. No Cursor key can start fixes.',
+    })
+    expect(conn.body.data!.needsAttention).toBe(1)
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(1)
   })
 
   it('the header reads Cursor keys once for every app whose line depends on them', async () => {
@@ -915,7 +939,8 @@ describe('Home readiness and Connections', () => {
     expect(missing.status).toBe(200)
     const missingRow = (missing.body.data!.apps as Array<{ github: { state: string }; fixAgent: { state: string } }>)[0]
     expect(missingRow!.github.state).toBe('ok')
-    expect(missingRow!.fixAgent.state).toBe('unknown')
+    expect(missingRow!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.' })
+    expect(missing.body.data!.needsAttention).toBe(1)
     expect(missing.body.data!.checks).toEqual({ health: 'ok', workers: 'not_checked' })
 
     db.tables.byok_keys = [{
@@ -924,6 +949,9 @@ describe('Home readiness and Connections', () => {
     }]
     const withKey = await app.call('GET', '/v1/admin/connections')
     expect((withKey.body.data!.apps as Array<{ fixAgent: { state: string; reason: string } }>)[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    // The key serves, so the count is a confirmed zero. The header still sees the worker check that did not finish.
+    expect(withKey.body.data!.needsAttention).toBe(0)
+    expect(withKey.body.data!.checks).toEqual({ health: 'ok', workers: 'not_checked' })
   })
 
   it('a failed Cursor key read keeps the other connection rows and marks the fix agent unknown', async () => {
@@ -940,7 +968,7 @@ describe('Home readiness and Connections', () => {
     expect(res.body.data!.checks).toEqual({ health: 'ok', workers: 'ok' })
   })
 
-  it('a failed host lookup leaves the warning on an app with no host', async () => {
+  it('a failed host lookup does not clear a missing Cursor key', async () => {
     const B = '4000000b-0000-4000-8000-000000000000'
     const { app, db } = setup({ failRead: (t) => (t === 'work_hosts' ? 'timeout' : null) })
     const projects = db.tables.projects as Array<Record<string, unknown>>
@@ -960,9 +988,9 @@ describe('Home readiness and Connections', () => {
     const res = await app.call('GET', '/v1/admin/connections')
     expect(res.status).toBe(200)
     const apps = res.body.data!.apps as Array<{ projectId: string; fixAgent: { state: string; reason: string }; needsAttention: boolean }>
-    expect(apps.find((a) => a.projectId === P)!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Not checked: Mushi could not check the fix agent.' })
+    expect(apps.find((a) => a.projectId === P)!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.' })
     expect(apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('problem')
-    expect(res.body.data!.needsAttention).toBe(1)
+    expect(res.body.data!.needsAttention).toBe(2)
     expect(res.body.data!.checks).toEqual({ health: 'ok', workers: 'not_checked' })
   })
 

@@ -87,10 +87,10 @@ describe('Connections', () => {
     expect(r.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.', fix: null })
     // Home's header pill is this count: 0 hides "1 app needs attention".
     expect(r.needsAttention).toBe(0)
-    // An active key that serves the app counts before its test says Working. Home already did.
+    // An untested key keeps the warning. The latest check has to be OK.
     const unchecked = buildConnections(input({ projects, health, settings, cursorKeys: [{ project_id: A, status: 'active', test_status: null }] }))
-    expect(unchecked.apps[0]!.fixAgent.state).toBe('ok')
-    expect(unchecked.needsAttention).toBe(0)
+    expect(unchecked.apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent works.' })
+    expect(unchecked.needsAttention).toBe(1)
     const otherApp = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...workingKey, project_id: B }] }))
     expect(otherApp.apps[0]!.fixAgent.state).toBe('problem')
     expect(otherApp.needsAttention).toBe(1)
@@ -143,25 +143,38 @@ describe('Connections', () => {
       cursorKeys: [{ project_id: B, status: 'active', test_status: 'ok', exhausted_until: null }],
     }))
     expect(r.apps.find((a) => a.projectId === A)!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Not checked: Mushi could not read the Cursor key.' })
+    const withWorker = buildConnections(input({
+      projects, settings, health, repos,
+      cursorKeysUnknown: new Set([A]),
+      workersOnline: new Set([A]),
+      cursorKeys: [{ project_id: B, status: 'active', test_status: 'ok', exhausted_until: null }],
+    }))
+    expect(withWorker.apps.find((a) => a.projectId === A)!.fixAgent).toMatchObject({
+      state: 'unknown',
+      reason: 'Your own worker is online. Not checked: Mushi could not read the Cursor key.',
+    })
+    expect(withWorker.apps.find((a) => a.projectId === A)!.needsAttention).toBe(false)
     expect(r.apps.find((a) => a.projectId === A)!.github.state).toBe('ok')
     expect(r.apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('ok')
     expect(r.apps.find((a) => a.projectId === A)!.needsAttention).toBe(false)
   })
 
-  it('an expired or cooling key still counts, and a used-up key does not: that is the key Home already counts', () => {
+  it('an expired, cooling, or untested key keeps the warning, and so does a used-up key', () => {
     const projects = [{ id: A, name: 'Alpha', canManage: true, organizationId: 'org-1', ownerId: 'owner-1' }]
     const settings = [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
     const health = [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }]
     const base = { project_id: A, status: 'active', test_status: 'ok', exhausted_until: null, organization_id: null, owner_user_id: null }
     const expired = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }] }))
-    expect(expired.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
-    expect(expired.needsAttention).toBe(0)
+    expect(expired.apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent works.' })
+    expect(expired.needsAttention).toBe(1)
     const expiredUnchecked = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, test_status: null, expires_at: '2020-01-01T00:00:00Z' }] }))
-    expect(expiredUnchecked.apps[0]!.fixAgent.state).toBe('ok')
+    expect(expiredUnchecked.apps[0]!.fixAgent.state).toBe('problem')
+    expect(expiredUnchecked.needsAttention).toBe(1)
     const cooling = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, cooldown_until: '2999-01-01T00:00:00Z', expires_at: null }] }))
-    expect(cooling.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    expect(cooling.apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent works.' })
+    expect(cooling.needsAttention).toBe(1)
     const coolingUnchecked = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, test_status: null, cooldown_until: '2999-01-01T00:00:00Z' }] }))
-    expect(coolingUnchecked.apps[0]!.fixAgent.state).toBe('ok')
+    expect(coolingUnchecked.apps[0]!.fixAgent.state).toBe('problem')
     const usedUp = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...base, exhausted_until: '2999-01-01T00:00:00Z' }] }))
     expect(usedUp.apps[0]!.fixAgent.state).toBe('problem')
     expect(usedUp.needsAttention).toBe(1)
@@ -169,7 +182,8 @@ describe('Connections', () => {
       projects, health, settings,
       cursorKeys: [{ project_id: null, organization_id: 'org-1', owner_user_id: null, status: 'active', test_status: 'ok', expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }],
     }))
-    expect(teamExpired.apps[0]!.fixAgent.state).toBe('ok')
+    expect(teamExpired.apps[0]!.fixAgent.state).toBe('problem')
+    expect(teamExpired.needsAttention).toBe(1)
   })
 
   it('a failed worker or health read is unknown, and a Cursor key still answers', () => {
@@ -177,8 +191,8 @@ describe('Connections', () => {
     const settings = [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
     const health = [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }]
     const noKey = buildConnections(input({ projects, health, settings, workersUnknown: true }))
-    expect(noKey.apps[0]!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Not checked: Mushi could not check the fix agent.' })
-    expect(noKey.needsAttention).toBe(0)
+    expect(noKey.apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.' })
+    expect(noKey.needsAttention).toBe(1)
     const key = { project_id: A, status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null }
     const withKey = buildConnections(input({ projects, health, settings, workersUnknown: true, cursorKeys: [key] }))
     expect(withKey.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
@@ -194,10 +208,11 @@ describe('Connections', () => {
     expect(healthDown.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
     expect(healthDown.needsAttention).toBe(0)
     const healthDownNoKey = buildConnections(input({ projects, settings, health: [], healthUnknown: true }))
-    expect(healthDownNoKey.apps[0]!.fixAgent.state).toBe('unknown')
+    expect(healthDownNoKey.apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.' })
+    expect(healthDownNoKey.needsAttention).toBe(1)
   })
 
-  it('a failed host lookup is Not checked only for the apps whose lane named a host', () => {
+  it('a failed host lookup does not clear a missing Cursor key on either app', () => {
     const projects = [
       { id: A, name: 'Alpha', canManage: true },
       { id: B, name: 'Beta', canManage: true },
@@ -211,10 +226,9 @@ describe('Connections', () => {
       { project_id: B, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 },
     ]
     const r = buildConnections(input({ projects, settings, health, workersUnknown: new Set([A]), workersOnline: new Set() }))
-    expect(r.apps.find((a) => a.projectId === A)!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Not checked: Mushi could not check the fix agent.' })
-    expect(r.apps.find((a) => a.projectId === A)!.needsAttention).toBe(false)
+    expect(r.apps.find((a) => a.projectId === A)!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.' })
     expect(r.apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('problem')
-    expect(r.needsAttention).toBe(1)
+    expect(r.needsAttention).toBe(2)
     const withKey = buildConnections(input({
       projects, settings, health, workersUnknown: new Set([A]),
       cursorKeys: [{ project_id: A, status: 'active', test_status: 'ok', exhausted_until: null }],
@@ -224,12 +238,35 @@ describe('Connections', () => {
     expect(withKey.needsAttention).toBe(1)
   })
 
-  it('a Cursor key is loaded only when the fix-agent line can still change because of it', () => {
-    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'cursor_cloud', workerOnline: false, workingProbeKinds: [] })).toBe(true)
-    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'cursor_cloud', workerOnline: true, workingProbeKinds: [] })).toBe(false)
-    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'cursor_cloud', workerOnline: false, workingProbeKinds: ['claude_code_agent'] })).toBe(false)
-    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: false, autofixAgent: 'cursor_cloud', workerOnline: false, workingProbeKinds: [] })).toBe(false)
-    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'claude_code', workerOnline: false, workingProbeKinds: [] })).toBe(false)
+  it('a worker or another healthy agent does not clear a missing Cursor key', () => {
+    const projects = [{ id: A, name: 'Alpha', canManage: true }]
+    const settings = [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    const health = [
+      { project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 },
+      { project_id: A, kind: 'claude_code_agent', last_status: 'ok', last_at: '2026-12-01T10:00:00Z', ok_count: 1, total_count: 1 },
+    ]
+    const r = buildConnections(input({ projects, health, settings, workersOnline: new Set([A]) }))
+    expect(r.apps[0]!.fixAgent).toMatchObject({
+      state: 'problem',
+      reason: 'Your own worker is online. Claude Code can fix bugs. No Cursor key can start fixes.',
+    })
+    expect(r.needsAttention).toBe(1)
+    const cursorProbe = buildConnections(input({
+      projects,
+      settings,
+      health: [{ project_id: A, kind: 'cursor_cloud', last_status: 'ok', last_at: '2026-12-01T10:00:00Z', ok_count: 1, total_count: 1 }],
+    }))
+    expect(cursorProbe.apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent works.' })
+    const key = { project_id: A, status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null }
+    const withKey = buildConnections(input({ projects, health, settings, workersOnline: new Set([A]), cursorKeys: [key] }))
+    expect(withKey.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    expect(withKey.needsAttention).toBe(0)
+  })
+
+  it('Cursor still needs its key read when a worker or a probe is already healthy', () => {
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'cursor_cloud' })).toBe(true)
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: false, autofixAgent: 'cursor_cloud' })).toBe(false)
+    expect(fixAgentStatusNeedsCursorKey({ autofixEnabled: true, autofixAgent: 'claude_code' })).toBe(false)
   })
 
   it('Sentry: refused credentials are a problem with a reconnect button', () => {

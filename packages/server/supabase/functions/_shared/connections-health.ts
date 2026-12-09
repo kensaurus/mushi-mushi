@@ -12,15 +12,16 @@
  * up: neutral, it never counts), `unknown` (not checked yet: its own state,
  * never "fine" and never a problem).
  *
- * The fix-agent row uses `workingFixAgent` (fix-availability.ts) for the status
- * line: a worker, a working probe, or an eligible Cursor key. That check does
- * not decide that Home can start a Cursor fix; starting one still needs the
- * key. A key does not replace "Auto-fix is off." A failed key read marks only
- * that key-dependent row unknown. A failed worker or probe read is unknown
- * for that source and does not count as "nothing is online". A failed host
- * lookup is unknown only for apps whose lane named one of those hosts; every
- * other app keeps its own warning. A failed check reads "Not checked", never
- * as fine. A key that answers still does.
+ * The fix-agent row uses `workingFixAgent` (fix-availability.ts). When the app
+ * is set to Cursor, only a serving key (latest check OK, not expired, not
+ * cooling) makes the row ok. An expired, cooling, or untested key keeps the
+ * warning. A worker or a Claude Code probe stays in the sentence and cannot
+ * clear that warning. For any other agent, a worker or a working probe still
+ * counts. A key does not replace "Auto-fix is off." A failed key read marks
+ * only that row unknown. A failed worker or probe read is unknown for that
+ * source and does not count as "nothing is online", except that a confirmed
+ * missing Cursor key stays a warning. A failed check reads "Not checked",
+ * never as fine. A serving key still does.
  *
  * Also the source order for "Use the same GitHub access as <app>"
  * (api/routes/github-share.ts).
@@ -162,20 +163,27 @@ export function workingFixAgentProbes(health: readonly HealthRollupRow[], projec
 }
 
 /**
- * The fix-agent line can still change because of a Cursor key. A confirmed
- * online worker or a healthy probe already answered. Auto-fix off does not
- * become ok from a key. Any other agent does not either.
+ * The fix-agent line still depends on a Cursor key. Auto-fix off does not,
+ * and neither does any agent other than Cursor. A worker or a healthy probe
+ * does not skip the read: those signals cannot clear a missing Cursor key.
  */
 export function fixAgentStatusNeedsCursorKey(input: {
   autofixEnabled: boolean | null | undefined
   autofixAgent: unknown
-  workerOnline: boolean
-  workingProbeKinds: readonly string[]
 }): boolean {
-  if (input.workerOnline) return false
-  if (input.workingProbeKinds.length > 0) return false
   if (input.autofixEnabled !== true) return false
   return input.autofixAgent === 'cursor_cloud'
+}
+
+/**
+ * A worker or Claude Code, named so the sentence keeps them. A Cursor probe
+ * is the selected agent and is not named here. Null when neither is healthy.
+ */
+function otherAgentHealth(workerOnline: boolean, probeKinds: readonly string[]): string | null {
+  const parts: string[] = []
+  if (workerOnline) parts.push('Your own worker is online.')
+  if (probeKinds.includes('claude_code_agent')) parts.push('Claude Code can fix bugs.')
+  return parts.length ? parts.join(' ') : null
 }
 
 /** A capture this recent says the setup works, whatever else is known. */
@@ -241,15 +249,27 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
   }, input.now.getTime())
   const unreadWorker = workerUnread(input, projectId)
   const workerOnline = unreadWorker ? false : input.workersOnline.has(projectId)
-  const agent = workingFixAgent({
-    workerOnline,
-    workingProbeKinds: workingProbes,
-    autofixAgent: settings?.autofix_agent ?? null,
-    projectCursorKeyWorking: facts.projectKeyWorking,
-    cursorKeyServes: facts.serves,
-  })
-  if (agent.via === 'worker') return { state: 'ok', reason: 'Your own worker is online.', fix: null }
-  // A healthy probe is a fix agent on its own. A Cursor key is not, while auto-fix is off.
+  const fix: ConnectionFix = { kind: 'open', href: appHref('/credits', projectId, '#cursor-fix-bugs'), label: 'Set up a fix agent' }
+
+  // Cursor is selected. The key is its own check. A worker or Claude Code
+  // stays in the sentence and does not clear a key that does not serve.
+  if (settings?.autofix_enabled === true && settings.autofix_agent === 'cursor_cloud') {
+    if (unknown) {
+      const other = otherAgentHealth(workerOnline, workingProbes)
+      const reason = other ? `${other} Not checked: Mushi could not read the Cursor key.` : 'Not checked: Mushi could not read the Cursor key.'
+      return { state: 'unknown', reason, fix: null }
+    }
+    if (facts.serves) return { state: 'ok', reason: 'Cursor can fix bugs.', fix: null }
+    const other = otherAgentHealth(workerOnline, workingProbes)
+    const checked = !input.healthUnknown && FIX_AGENT_PROBE_KINDS.some((k) => latest(input, projectId, k))
+    const reason = other
+      ? `${other} No Cursor key can start fixes.`
+      : (facts.configured || checked ? 'Auto-fix is on, but no fix agent works.' : 'Auto-fix is on, but no fix agent is set up.')
+    return { state: 'problem', reason, fix }
+  }
+
+  if (workerOnline) return { state: 'ok', reason: 'Your own worker is online.', fix: null }
+  // A healthy probe is a fix agent on its own when Cursor is not the selected agent.
   // A failed health read is not "no probe".
   const probes = workingFixAgent({
     workerOnline: false,
@@ -263,10 +283,6 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
     if (unreadWorker) return { state: 'unknown', reason: 'Not checked: Mushi could not check whether a worker is online.', fix: null }
     return { state: 'off', reason: 'Auto-fix is off.', fix: null }
   }
-  if (unknown && settings?.autofix_agent === 'cursor_cloud') {
-    return { state: 'unknown', reason: 'Not checked: Mushi could not read the Cursor key.', fix: null }
-  }
-  if (agent.ready) return { state: 'ok', reason: `${agent.names.join(' and ')} can fix bugs.`, fix: null }
   if (unreadWorker || input.healthUnknown) {
     return { state: 'unknown', reason: 'Not checked: Mushi could not check the fix agent.', fix: null }
   }
@@ -274,7 +290,7 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
   return {
     state: 'problem',
     reason: checked ? 'Auto-fix is on, but no fix agent works.' : 'Auto-fix is on, but no fix agent is set up.',
-    fix: { kind: 'open', href: appHref('/credits', projectId, '#cursor-fix-bugs'), label: 'Set up a fix agent' },
+    fix,
   }
 }
 

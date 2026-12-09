@@ -6,8 +6,9 @@
  *          Sentry, fix agent and Screens captures: a problem is one plain
  *          line with the one button that fixes it ("Use the same GitHub access
  *          as <app>", "Set it up for me", "Reconnect"). An app with nothing to
- *          fix collapses to "Working". Home shows "1 app needs attention" from
- *          the same answer (ConnectionsAttentionLink).
+ *          fix collapses to "Working". Home's header shows "1 app needs
+ *          attention", or "Not checked" when a check did not finish
+ *          (ConnectionsAttentionLink).
  *
  * Server: api/routes/connections.ts (rules in _shared/connections-health.ts).
  */
@@ -86,6 +87,17 @@ export function connectionsHeadline(d: (Pick<ConnectionsData, 'needsAttention' |
   const unreadRow = d.apps.some((a) => visibleRows(a).some((r) => r.c.state === 'unknown'))
   if (checksFailed(d) || unreadRow) return 'Not checked'
   return 'Every app works.'
+}
+
+/**
+ * Pure: Home's header. The attention count when an app needs it. "Not checked"
+ * when a check did not finish and the count is zero. Nothing when that zero
+ * is confirmed. @internal Exported for tests.
+ */
+export function headerLine(d: (Pick<ConnectionsData, 'needsAttention' | 'apps' | 'checks'>) | null): string | null {
+  const line = connectionsHeadline(d)
+  if (!line || line === 'Every app works.') return null
+  return line
 }
 
 /**
@@ -241,14 +253,15 @@ export function ConnectionsView() {
   )
 }
 
-/** Home: a small link when an app needs attention; nothing otherwise. */
+/** Home's header: the attention count, or "Not checked" when a check did not finish. Nothing when the zero is confirmed. */
 export function ConnectionsAttentionLink() {
   const q = usePageData<ConnectionsData>(CONNECTIONS_PATH, { scope: 'enumeration' })
-  const line = attentionLine(q.data)
+  const line = headerLine(q.data)
   if (!line) return null
+  const unchecked = line === 'Not checked'
   return (
-    <Link to={CONNECTIONS_VIEW_HREF} className="inline-flex items-center gap-1.5 text-xs font-medium text-danger underline" data-testid="home-connections-attention">
-      <span aria-hidden className="h-2 w-2 rounded-full bg-danger" />
+    <Link to={CONNECTIONS_VIEW_HREF} className={`inline-flex items-center gap-1.5 text-xs font-medium underline ${unchecked ? 'text-fg-secondary' : 'text-danger'}`} data-testid="home-connections-attention">
+      <span aria-hidden className={`h-2 w-2 rounded-full ${unchecked ? 'bg-warn' : 'bg-danger'}`} />
       {line}
     </Link>
   )

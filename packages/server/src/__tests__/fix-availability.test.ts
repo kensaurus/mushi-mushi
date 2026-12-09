@@ -3,7 +3,7 @@
  * Home's Needs you, the setup gap and Spend credits (who-fixes).
  */
 import { describe, expect, it, vi } from 'vitest'
-import { CURSOR_KEY_PAGE_ROWS, cursorAppsHiddenByTruncation, fixerRunsOnRequest, projectCursorKeyWorking, readCursorKeyFacts, readEligibleCursorKeysForApps, readFixerOnRequest, workingFixAgent } from '../../supabase/functions/_shared/fix-availability.ts'
+import { CURSOR_KEY_PAGE_ROWS, cursorAppsHiddenByTruncation, cursorFactsForApp, fixerRunsOnRequest, projectCursorKeyWorking, readCursorKeyFacts, readEligibleCursorKeysForApps, readFixerOnRequest, workingFixAgent } from '../../supabase/functions/_shared/fix-availability.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 const P = '2000000b-0000-4000-8000-000000000000'
@@ -45,43 +45,56 @@ describe('readFixerOnRequest', () => {
 
   // F1 (user-walk 2026-12-06): Home said "No Cursor key can start fixes" right after Cursor fixed a
   // report on the app's own verified key (AI keys, not set to start fixes on its own).
-  it('a Cursor agent with an active key that serves the app runs on request; an exhausted or other key does not', async () => {
+  it('a Cursor agent runs on request only when a key\'s latest check is OK and it is not expired, cooling, or used up', async () => {
     const settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
     const repos = [{ project_id: P, repo_url: 'https://github.com/example/app' }]
     const projects = [{ id: P, organization_id: 'org-1', owner_id: 'owner-1' }]
-    const own = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', exhausted_until: null, spend_down_enabled: false }] })
+    const serving = { provider_slug: 'cursor', status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null }
+    const own = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ ...serving, project_id: P, organization_id: null, owner_user_id: null }] })
     expect(await readFixerOnRequest(own as never, P)).toBe(true)
-    const team = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: null, organization_id: 'org-1', owner_user_id: null, status: 'active', exhausted_until: null }] })
+    const team = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ ...serving, project_id: null, organization_id: 'org-1', owner_user_id: null }] })
     expect(await readFixerOnRequest(team as never, P)).toBe(true)
-    const other = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: 'another-app', organization_id: null, owner_user_id: null, status: 'active', exhausted_until: null }] })
+    const untested = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ ...serving, project_id: P, organization_id: null, owner_user_id: null, test_status: null }] })
+    expect(await readFixerOnRequest(untested as never, P)).toBe(false)
+    const other = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ ...serving, project_id: 'another-app', organization_id: null, owner_user_id: null }] })
     expect(await readFixerOnRequest(other as never, P)).toBe(false)
-    const exhausted = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', exhausted_until: '2999-01-01T00:00:00Z' }] })
+    const exhausted = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ ...serving, project_id: P, organization_id: null, owner_user_id: null, exhausted_until: '2999-01-01T00:00:00Z' }] })
     expect(await readFixerOnRequest(exhausted as never, P)).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, true)).toBe(true)
-    // The same rule Connections uses: Cursor chosen, and this app's key tests Working.
     const now = Date.parse('2026-12-01T12:00:00Z')
-    const key = { project_id: P, status: 'active', test_status: 'ok', exhausted_until: null }
+    const key = { project_id: P, status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null }
     expect(projectCursorKeyWorking([key], P, now)).toBe(true)
-    expect(workingFixAgent({ workerOnline: false, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: true }).ready).toBe(true)
+    expect(cursorFactsForApp([key], { projectId: P }, now)).toMatchObject({ serves: true, configured: true })
+    // The status promise is the serving key, not the Settings verdict on its own.
+    expect(workingFixAgent({ workerOnline: false, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: true, cursorKeyServes: true }).ready).toBe(true)
+    expect(workingFixAgent({ workerOnline: false, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: true, cursorKeyServes: false }).ready).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, false, true)).toBe(true)
-    // A serving team key is the same availability fact. The repo and diagnose-only apply only to starting a fix.
     const serves = { workerOnline: false, workingProbeKinds: [] as const, projectCursorKeyWorking: false, cursorKeyServes: true }
     expect(workingFixAgent({ ...serves, autofixAgent: 'cursor_cloud' }).ready).toBe(true)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, false, serves)).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'diagnose_only', autofix_agent: 'cursor_cloud' }, true, serves)).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, serves)).toBe(true)
-    // The status line may show a worker or a probe. Starting a Cursor fix still needs the key.
-    expect(workingFixAgent({ workerOnline: true, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: false }).ready).toBe(true)
-    expect(workingFixAgent({ workerOnline: false, workingProbeKinds: ['claude_code_agent'], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: false }).ready).toBe(true)
-    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: true, workingProbeKinds: [], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
+    // Another agent does not stand in for a Cursor key, on the status line or when a fix starts.
+    expect(workingFixAgent({ workerOnline: true, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: false, cursorKeyServes: false }).ready).toBe(false)
+    expect(workingFixAgent({ workerOnline: false, workingProbeKinds: ['claude_code_agent'], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: false, cursorKeyServes: false }).ready).toBe(false)
+    expect(workingFixAgent({ workerOnline: true, workingProbeKinds: ['claude_code_agent'], autofixAgent: 'claude_code', projectCursorKeyWorking: false }).ready).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: true, workingProbeKinds: [], projectCursorKeyWorking: true, cursorKeyServes: false })).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: false, workingProbeKinds: ['claude_code_agent'], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: false, workingProbeKinds: ['cursor_cloud'], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
     const blockedAt = new Date('2026-12-01T12:00:00Z')
-    // Expiry and cooldown stay off the start rule. The Working verdict still skips them.
+    const scope = { projectId: P, organizationId: 'org-1', ownerId: 'owner-1' }
+    const expiredKey = { ...key, expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }
+    const coolingKey = { ...key, cooldown_until: '2999-01-01T00:00:00Z', expires_at: null }
+    const untestedKey = { ...key, test_status: null }
+    expect(cursorFactsForApp([expiredKey], scope, blockedAt.getTime())).toMatchObject({ serves: false, configured: true })
+    expect(cursorFactsForApp([coolingKey], scope, blockedAt.getTime())).toMatchObject({ serves: false, configured: true })
+    expect(cursorFactsForApp([untestedKey], scope, blockedAt.getTime())).toMatchObject({ serves: false, configured: true })
+    expect(cursorFactsForApp([{ ...key, test_status: 'error_quota' }], scope, blockedAt.getTime())).toMatchObject({ serves: false, configured: true })
+    expect(cursorFactsForApp([{ ...key, expires_at: '2026-12-05T00:00:00Z' }], scope, blockedAt.getTime()).serves).toBe(true)
     const expired = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }] })
-    expect(await readFixerOnRequest(expired as never, P, blockedAt)).toBe(true)
+    expect(await readFixerOnRequest(expired as never, P, blockedAt)).toBe(false)
     const cooling = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, expires_at: null, cooldown_until: '2999-01-01T00:00:00Z' }] })
-    expect(await readFixerOnRequest(cooling as never, P, blockedAt)).toBe(true)
+    expect(await readFixerOnRequest(cooling as never, P, blockedAt)).toBe(false)
     expect(projectCursorKeyWorking([{ project_id: P, status: 'active', test_status: 'ok', cooldown_until: '2999-01-01T00:00:00Z', expires_at: null }], P, blockedAt.getTime())).toBe(false)
     expect(projectCursorKeyWorking([{ project_id: P, status: 'active', test_status: 'ok', expires_at: '2020-01-01T00:00:00Z' }], P, blockedAt.getTime())).toBe(false)
   })

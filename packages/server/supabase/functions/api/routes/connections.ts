@@ -9,19 +9,22 @@
  *       { apps: AppConnections[] (worst first), needsAttention (apps with a
  *         problem), truncated }. Rules in _shared/connections-health.ts.
  *
- * Database reads only, never GitHub: Home reads `needsAttention` from here
- * on every visit, and it is the same number the list counts (the header
- * pill). The GitHub and Sentry lines come from the probes' last answers
+ * Database reads only, never GitHub: Home reads this answer on every visit.
+ * The header pill is `needsAttention` when that count is above zero, and
+ * "Not checked" when the count is zero but `checks` says a read did not
+ * finish. The GitHub and Sentry lines come from the probes' last answers
  * (integration_health_history, the last 7 days). The fix-agent line also
- * reads who writes the fixes. Cursor keys are paged for the apps whose line
- * can still change because of a key: a full page is not the end, and a page
- * that fills the limit still keeps its last key. A cut-short read marks only
- * an app whose key was not seen unknown. A failed key read leaves the other
- * rows and marks only that fix-agent line unknown. A failed health read does
- * the same for the rows that needed it, still checks the Cursor key, and
- * says `checks.health` is `not_checked` so the page does not read as fine.
- * A failed host lookup is `not_checked` only for apps whose lane named one
- * of those hosts. Every other app keeps its own warning.
+ * reads who writes the fixes. Cursor keys are paged for every app set to
+ * Cursor with auto-fix on. A worker or a healthy probe does not skip that
+ * read. A full page is not the end, and a page that fills the limit still
+ * keeps its last key. A cut-short read marks only an app whose serving key
+ * was not seen unknown. A failed key read leaves the other rows and marks
+ * only that fix-agent line unknown. A failed health read does the same for
+ * the rows that needed it, still checks the Cursor key, and says
+ * `checks.health` is `not_checked`. Home's header reads that flag: a zero
+ * attention count with a check that did not finish is "Not checked", not
+ * a confirmed zero. A failed host lookup is `not_checked` on `checks.workers`.
+ * An app set to Cursor still keeps its key warning.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -31,7 +34,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { loadIntegrationHealth } from '../../_shared/integration-health-rollup.ts'
 import { hostOnline } from '../../_shared/work-lanes.ts'
 import { SCREENS_KEY_LABEL, SCREENS_LANDED_STATUSES, SCREENS_WORKFLOW_SOURCES } from '../../_shared/screens-setup.ts'
-import { buildConnections, fixAgentStatusNeedsCursorKey, workingFixAgentProbes } from '../../_shared/connections-health.ts'
+import { buildConnections, fixAgentStatusNeedsCursorKey } from '../../_shared/connections-health.ts'
 import { cursorAppsHiddenByTruncation, readEligibleCursorKeysForApps } from '../../_shared/fix-availability.ts'
 import { callerCanAccessProjects, enumerateAccessibleProjectIds, jsonError } from '../shared.ts'
 
@@ -86,14 +89,12 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
     const workerUnread = (projectId: string) => workersUnknown === true || (workersUnknown instanceof Set && workersUnknown.has(projectId))
     const workersOnline = new Set(lanes.filter((l) => l.host_id && online.has(l.host_id) && !workerUnread(l.project_id)).map((l) => l.project_id))
 
-    // One paged key read for the apps whose fix-agent line can still change because of a key.
+    // One paged key read for every app set to Cursor. A worker or a probe does not skip it.
     const needingKeys = projectRows.filter((p) => {
       const s = settingsRows.find((row) => row.project_id === p.id)
       return fixAgentStatusNeedsCursorKey({
         autofixEnabled: s?.autofix_enabled ?? null,
         autofixAgent: s?.autofix_agent ?? null,
-        workerOnline: workersOnline.has(p.id),
-        workingProbeKinds: healthUnknown ? [] : workingFixAgentProbes(health, p.id),
       })
     })
     const keyApps = needingKeys.map((p) => ({ id: p.id, organization_id: p.organization_id, owner_id: p.owner_id }))

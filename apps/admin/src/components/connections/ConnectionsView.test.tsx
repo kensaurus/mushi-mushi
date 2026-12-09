@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appStatusWord, attentionLine, connectionsHeadline, connectionsRetryLine, visibleRows, type AppConnections, type ConnectionsData } from './ConnectionsView'
+import { appStatusWord, attentionLine, connectionsHeadline, connectionsRetryLine, headerLine, visibleRows, type AppConnections, type ConnectionsData } from './ConnectionsView'
 
 const ok = { state: 'ok' as const, reason: 'Fine.', fix: null }
 const app = (over: Partial<AppConnections> = {}): AppConnections => ({
@@ -54,5 +54,21 @@ describe('Connections', () => {
     expect(connectionsHeadline(warned)).toBe('1 app needs attention')
     expect(connectionsRetryLine(warned)).toBe('Not checked. Check again.')
     expect(connectionsRetryLine(page)).toBeNull()
+  })
+
+  it('the header shows the count, and Not checked when a check did not finish and the count is zero', () => {
+    const fine: ConnectionsData = { apps: [app()], needsAttention: 0, truncated: false, checks: { health: 'ok', workers: 'ok' } }
+    expect(headerLine(fine)).toBeNull()
+    expect(headerLine(null)).toBeNull()
+    expect(headerLine({ ...fine, checks: { health: 'not_checked', workers: 'ok' } })).toBe('Not checked')
+    expect(headerLine({ ...fine, checks: { health: 'ok', workers: 'not_checked' } })).toBe('Not checked')
+    const unread = app({ fixAgent: { state: 'unknown', reason: 'Not checked: Mushi could not read the Cursor key.', fix: null } })
+    expect(headerLine({ apps: [unread], needsAttention: 0, truncated: false, checks: { health: 'ok', workers: 'ok' } })).toBe('Not checked')
+    expect(headerLine({
+      apps: [app({ needsAttention: true, fixAgent: { state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.', fix: null } })],
+      needsAttention: 1,
+      truncated: false,
+      checks: { health: 'not_checked', workers: 'ok' },
+    })).toBe('1 app needs attention')
   })
 })
