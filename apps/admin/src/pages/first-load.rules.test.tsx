@@ -12,7 +12,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
-import { visibleCodeLengths } from '../../../../scripts/check-first-load.mjs'
 
 const state = vi.hoisted(() => ({
   security: null as unknown,
@@ -90,6 +89,14 @@ function screensData() {
     reports: [],
     viewport: '1440x900',
   }
+}
+
+/** Lines in each visible `<pre>`. A closed `<details>` hides its code. */
+function visibleCodeLengths(root: ParentNode): number[] {
+  return [...root.querySelectorAll('pre')]
+    .filter((pre) => !pre.closest('details:not([open])'))
+    .map((pre) => (pre.textContent ?? '').split('\n').length)
+    .filter((n) => n > 0)
 }
 
 function setupForms(root: ParentNode) {
@@ -183,7 +190,7 @@ describe('Security and Screens on first load', () => {
 })
 
 function OpenByState() {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded] = useState(true)
   return <details open={expanded}><summary>Guide</summary><p>Shown on first load.</p></details>
 }
 
@@ -193,7 +200,7 @@ function LongSnippet() {
 }
 
 function ClosedView() {
-  const [open, setOpen] = useState(false)
+  const [open] = useState(false)
   const code = Array.from({ length: 21 }, (_, i) => `line ${i}`).join('\n')
   return <details open={open}><summary>View</summary><pre>{code}</pre></details>
 }
