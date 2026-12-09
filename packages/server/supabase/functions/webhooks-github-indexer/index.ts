@@ -105,11 +105,8 @@ import {
 import { clearResolvedPushIndexError } from '../_shared/github-push-forward.ts';
 import { resolveProjectPlan } from '../_shared/quota.ts';
 import { syncInventoryFromPush } from '../_shared/inventory-push-sync.ts';
-import {
-  framePathsFromStackText,
-  matchFramePathsToTree,
-  normalizeFramePath,
-} from '../_shared/sentry-frames.ts';
+import { matchFramePathsToTree, normalizeFramePath } from '../_shared/sentry-frames.ts';
+import { reportFramePaths } from '../_shared/report-seeds.ts';
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts';
 import {
   DISPATCHABLE_CLOUD_AGENTS,
@@ -1784,14 +1781,7 @@ async function loadOpenSentryFramePaths(db: ReturnType<typeof getDb>, projectId:
   }
   const out = new Set<string>();
   for (const row of data ?? []) {
-    const meta = (row.custom_metadata ?? {}) as { sentryFrames?: unknown };
-    const stored = Array.isArray(meta.sentryFrames)
-      ? meta.sentryFrames.filter((p): p is string => typeof p === 'string')
-      : [];
-    const fromStack = stored.length > 0
-      ? []
-      : ((row.console_logs ?? []) as Array<{ stack?: string }>).flatMap((l) => framePathsFromStackText(l?.stack));
-    for (const p of [...stored, ...fromStack]) out.add(p);
+    for (const p of reportFramePaths(row)) out.add(p);
   }
   return [...out].slice(0, 100);
 }

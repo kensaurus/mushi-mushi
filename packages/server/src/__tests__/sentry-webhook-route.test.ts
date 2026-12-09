@@ -105,7 +105,9 @@ describe('POST /v1/webhooks/sentry (the 2026-12-01 contamination)', () => {
     expect(res.json.data).toMatchObject({ action: 'created', routedTo: TWM })
     expect(db.tables.reports.map((r) => r.project_id)).toEqual([TWM])
     expect(db.tables.report_external_issues[0]).toMatchObject({ project_id: TWM, external_id: '7874817615', sentry_project_slug: 'the-wanting-mind' })
-    expect(state.classified.map(([, p]) => p)).toEqual([TWM])
+    // An issue webhook carries no event: the report is classified after the latest event is read
+    // (sentry-event-enrich.ts), in the background.
+    await vi.waitFor(() => expect(state.classified.map(([, p]) => p)).toEqual([TWM]))
     expect(db.rpcCalls).toContainEqual({ fn: 'bump_sentry_intake_count', args: { p_project_id: GLOT, p_reason: 'other_project_routed' } })
   })
 
