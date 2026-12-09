@@ -143,8 +143,10 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
  * Wait for the network to go quiet and the DOM to stop changing, both
  * bounded. Apps that hold a socket or poll never reach "network idle", so
  * that wait is capped short and the DOM-quiet wait does the real work.
+ * `contentMs` bounds the wait for spinners and skeletons to go (the
+ * explorer's route pass waits less than a picture does).
  */
-export async function settle(page: Page, quietMs = 400, maxMs = 5000): Promise<void> {
+export async function settle(page: Page, quietMs = 400, maxMs = 5000, contentMs = 20_000): Promise<void> {
   await page.waitForLoadState('networkidle', { timeout: Math.min(maxMs, 2500) }).catch(() => {})
   await page
     .evaluate(
@@ -168,7 +170,7 @@ export async function settle(page: Page, quietMs = 400, maxMs = 5000): Promise<v
     )
     .catch(() => {})
   await page.evaluate(() => document.fonts?.ready).catch(() => {})
-  await waitForContent(page)
+  await waitForContent(page, contentMs)
 }
 
 /** @internal Exported for tests only. What a page shows that may mean "still loading", measured in the page. */

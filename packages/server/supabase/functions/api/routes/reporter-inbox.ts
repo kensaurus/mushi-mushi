@@ -19,6 +19,9 @@
  * - Only `status = 'sent'` notifications count: held Outbox rows are invisible.
  * - `GET /v1/reporter/updates` keeps a stable URL when called without `since`,
  *   so the browser's preflight cache (Access-Control-Max-Age) keeps working.
+ * - A report Mushi Mushi confirmed from an acceptance check or a quiet signal
+ *   (status `verified`, resolution.kind acceptance / signal) reads `fixed` until
+ *   the reporter confirms it themselves (reporterFacingStatus, ADR 0139).
  * - `fix_rollout` on a fixed row says where its merged fix is ('checking' =
  *   merged, not seen in the app yet), so the widget reads "Fix merged ·
  *   checking it's live" instead of "Fixed" (ADR 0131 N4). One extra read of
@@ -52,7 +55,7 @@ import {
 import { dbError, jsonError } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts';
-import { fixRollout, githubRepoKeys, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
+import { fixRollout, githubRepoKeys, reporterFacingStatus, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -61,7 +64,7 @@ const inboxLog = log.child('reporter-inbox');
 const REPORT_COLUMNS =
   'id, project_id, status, title, summary, description, user_category, app_version, environment, screenshot_path, ' +
   'report_group_id, closed_reason, fixed_in_version, awaiting_reporter_at, created_at, last_admin_reply_at, ' +
-  'last_reporter_reply_at, parent_report_id, verified_at, reopened_at, regression_count';
+  'last_reporter_reply_at, parent_report_id, verified_at, reopened_at, regression_count, custom_metadata';
 
 const CLOSED_STATUSES = new Set(['fixed', 'resolved', 'verified', 'dismissed']);
 const LIST_LIMIT = 25;
@@ -89,6 +92,8 @@ interface ReportRow {
   verified_at: string | null;
   reopened_at: string | null;
   regression_count: number | null;
+  /** Read only for `resolution.kind` (reporterFacingStatus); never returned to the widget. */
+  custom_metadata?: unknown;
 }
 
 interface InboxEntry {
@@ -273,7 +278,7 @@ async function fixLinkRepoKeys(db: Db, projectId: string): Promise<Set<string>> 
  */
 async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[]): Promise<Map<string, FixState>> {
   const out = new Map<string, FixState>();
-  const ids = [...new Set(entries.map((e) => e.canonical ?? e.own).filter((r) => FIXED_STATUSES.has(r.status)).map((r) => r.id))];
+  const ids = [...new Set(entries.map((e) => e.canonical ?? e.own).filter((r) => FIXED_STATUSES.has(reporterFacingStatus(r))).map((r) => r.id))];
   if (ids.length === 0) return out;
   const [{ data, error }, repos] = await Promise.all([
     db
@@ -319,7 +324,9 @@ async function shapeRow(
   const groupId = effective.report_group_id;
   return {
     id: own.id,
-    status: effective.status,
+    // An acceptance check or a quiet signal confirmed it, not the reporter: to them it is fixed,
+    // waiting for their answer (ADR 0139), never "You confirmed the fix".
+    status: reporterFacingStatus(effective),
     title: reporterTitle(own),
     // True when the title is the classifier's words: the widget marks it (EU AI Act Art. 50(2)).
     title_ai_generated: reporterTitleByAi(own),

@@ -3,6 +3,7 @@
  * the scorer's κ values match hand-worked cases (ADR 0131, docs/experience/validation.md).
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { extractJson, shuffled, validate } from './run.mjs'
 import { cohen, consensus, fleiss, krippendorff } from './score.mjs'
@@ -77,4 +78,10 @@ test('the synthetic sample covers ack, con, dup and hab, 4 to 6 items each, and 
   for (const n of Object.values(by)) assert.ok(n >= 4 && n <= 6)
   assert.deepEqual(new Set(s.items.map((i) => i.no)).size, 20)
   for (const i of s.items) assert.match(i.app, /^example-/)
+})
+
+test('every rater request asks for providers that keep and train on no data (ADR 0096)', () => {
+  const src = readFileSync(new URL('./run.mjs', import.meta.url), 'utf8')
+  const body = src.slice(src.indexOf('async function complete('), src.indexOf('if (res.ok)'))
+  assert.match(body, /provider: \{ data_collection: 'deny' \}/)
 })

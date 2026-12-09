@@ -24,7 +24,7 @@ scorecard run is a stop. Pick a stop by clicking it, dragging the slider under t
 rail, or the arrow keys. Each stop lists:
 
 - the bugs it fixed (the release's own list, else the bugs fixed since the release before);
-  the tile above the rail counts bugs **marked fixed in the last 30 days**, however they were fixed;
+  the tile above the rail, **Live, last 30 days**, counts bugs closed as fixed in the last 30 days, however they were fixed;
 - the screens the UX loop improved;
 - the typical score (the middle screen score, out of 10, as Screens shows it) of its newest check;
 - what its runs spent on AI calls.

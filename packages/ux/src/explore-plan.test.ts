@@ -12,17 +12,22 @@ import {
   clickPathLabel,
   coverageFile,
   EXPLORE_LIMITS,
+  exploreRoutesThenPanels,
   httpOutcome,
+  isDynamicRoute,
   looksForbidden,
   matchesNotFound,
+  matchesRoutePattern,
   notFoundProbePath,
   pageFingerprint,
   rankTriggers,
+  RouteQueue,
   stateKey,
   stateUploadKey,
   underBase,
   walkStates,
   type ExploreDriver,
+  type RoutesFirstDriver,
   type TriggerCandidate,
   type VisitedState,
 } from './explore-plan.js'
@@ -114,6 +119,11 @@ describe('which controls the explorer clicks', () => {
     const many = Array.from({ length: 20 }, (_, i) => trig(`Tab ${i}`))
     expect(rankTriggers(many, 12)).toHaveLength(12)
     expect(rankTriggers([trig('A', 'aria', 'x'), trig('B', 'aria', 'x')])).toHaveLength(1)
+  })
+
+  it("puts the app shell's controls after the page's own, even its plain buttons", () => {
+    const shell: TriggerCandidate = { ...trig('Account menu'), scope: 'shell' }
+    expect(rankTriggers([shell, trig('Do thing', 'none'), trig('Billing')]).map((t) => t.label)).toEqual(['Billing', 'Do thing', 'Account menu'])
   })
 })
 
@@ -216,6 +226,176 @@ describe('the walk over states', () => {
     const d = fixtureDriver()
     const r = await walkStates(d, { path: '/settings', label: 'Settings', triggers: (await d.visit('/settings', []))!.triggers }, opts({ seen: new Set(['settings|root', 'settings|advanced']) }))
     expect(r.states.map((s) => s.label)).not.toContain('Settings › Advanced section')
+  })
+})
+
+describe('example values for code routes with a parameter', () => {
+  it('match a real address to its code route in any router spelling, never an address with no value', () => {
+    expect(matchesRoutePattern('/(app)/reports/[id]', '/reports/3fa85f64')).toBe(true)
+    expect(matchesRoutePattern('/team/:id', '/team/42?tab=members')).toBe(true)
+    expect(matchesRoutePattern('/glot-it/words/[slug]', '/glot-it/words/hello')).toBe(true)
+    expect(matchesRoutePattern('/reports/:id', '/reports/a/b')).toBe(false)
+    expect(matchesRoutePattern('/reports/[id]', '/reports')).toBe(false)
+    expect(matchesRoutePattern('/reports/[id]', '/reports/[id]')).toBe(false)
+    expect(matchesRoutePattern('/reports', '/reports')).toBe(false)
+    expect(isDynamicRoute('/files/*')).toBe(true)
+    expect(isDynamicRoute('/settings/billing')).toBe(false)
+  })
+})
+
+describe('the route queue', () => {
+  it('loads redirect targets, then seeds, then examples, then links, one link per route', () => {
+    const q = new RouteQueue()
+    q.add('/a', 'seed')
+    q.add('/b', 'seed')
+    q.add('/about', 'link')
+    q.add('/reports/1', 'link')
+    expect(q.add('/reports/2', 'link')).toBe(false)
+    q.add('/team/42', 'example')
+    q.add('/landed', 'next')
+    expect(q.paths()).toEqual(['/landed', '/a', '/b', '/team/42', '/about', '/reports/1'])
+    expect(q.next()).toBe('/landed')
+    expect(q.add('/landed', 'seed')).toBe(false)
+    expect(q.keepOnly((p) => p === '/a')).toBe(4)
+    expect(q.paths()).toEqual(['/a'])
+  })
+})
+
+/**
+ * A fixture app for the two phases: each route has panels (tabs) and maybe
+ * the shell's account menu; `clock` moves one tick per load and per click.
+ */
+function appDriver(app: Record<string, { links?: string[]; panels?: number; shell?: boolean }>, clock?: { t: number }): { driver: RoutesFirstDriver; log: string[] } {
+  const log: string[] = []
+  const driver: RoutesFirstDriver = {
+    async load(path) {
+      log.push(`load ${path}`)
+      if (clock) clock.t++
+      const p = app[path]
+      if (!p) return null
+      const own = Array.from({ length: p.panels ?? 0 }, (_, j): TriggerCandidate => ({ selector: `${path}#p${j}`, label: `Panel ${j}`, role: 'tab', hint: 'aria', scope: 'main' }))
+      const shell: TriggerCandidate[] = p.shell ? [{ selector: 'shell#account', label: 'Account menu', role: 'button', hint: 'aria', scope: 'shell' }] : []
+      return { page: { path, label: path, triggers: [...shell, ...own] }, links: p.links ?? [] }
+    },
+    async visit(path, steps) {
+      const last = steps[steps.length - 1]!
+      log.push(`click ${path} ${last.selector}`)
+      if (clock) clock.t++
+      return { key: `${path}|${steps.map((s) => s.selector).join('>')}`, landed: path, kind: last.selector.startsWith('shell') ? 'menu' : 'tab', triggers: [] }
+    },
+  }
+  return { driver, log }
+}
+
+const explore = (driver: RoutesFirstDriver, over: Partial<Parameters<typeof exploreRoutesThenPanels>[1]>) =>
+  exploreRoutesThenPanels(driver, { seeds: [], maxStates: 100, maxDepth: 2, routesDeadline: Number.POSITIVE_INFINITY, deadline: Number.POSITIVE_INFINITY, maxLoads: 1000, seen: new Set(), clicked: new Set(), ...over })
+
+describe('routes first, then panels', () => {
+  const routes = (n: number, page: { links?: string[]; panels?: number; shell?: boolean }) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`/r${i}`, page]))
+
+  it('loads every route before it clicks any panel, then spreads the panels over every page', async () => {
+    const app = routes(30, { panels: 8, shell: true })
+    const { driver, log } = appDriver(app)
+    const r = await explore(driver, { seeds: Object.keys(app), maxStates: 70 })
+    const kinds = log.map((l) => l.split(' ')[0])
+    expect(kinds.filter((k) => k === 'load')).toHaveLength(30)
+    expect(kinds.lastIndexOf('load')).toBeLessThan(kinds.indexOf('click'))
+    expect(r.pages).toHaveLength(30)
+    expect(r.states).toHaveLength(40)
+    const perPage = new Map<string, number>()
+    for (const s of r.states) perPage.set(s.path, (perPage.get(s.path) ?? 0) + 1)
+    // 240 panels for 40 states: every page gets one, none more than two (not 8 on the first five pages).
+    expect(perPage.size).toBe(30)
+    expect(Math.max(...perPage.values())).toBe(2)
+    expect(Math.min(...perPage.values())).toBe(1)
+    // The pages first in line take the odd states.
+    expect(perPage.get('/r0')).toBe(2)
+    expect(perPage.get('/r29')).toBe(1)
+    expect(r.notTried).toEqual([])
+  })
+
+  it("opens the app shell's menu once per run, not once per page", async () => {
+    const app = routes(5, { panels: 1, shell: true })
+    const { driver, log } = appDriver(app)
+    const r = await explore(driver, { seeds: Object.keys(app) })
+    expect(log.filter((l) => l.endsWith('shell#account'))).toHaveLength(1)
+    expect(r.states.filter((s) => s.kind === 'tab')).toHaveLength(5)
+    expect(r.states.filter((s) => s.kind === 'menu')).toHaveLength(1)
+  })
+
+  it('opens each code route with a parameter once, with an id from a link the app showed, and only one page per template', async () => {
+    const a = '/reports/3fa85f64-5717-4562-b3fc-2c963f66afa6'
+    const b = '/reports/9b2e7c1a-0000-4000-8000-000000000001'
+    const { driver, log } = appDriver({
+      '/': { links: ['/about', '/team/42', '/reports'] },
+      '/reports': { links: ['/reports/new', a, b] },
+      '/reports/new': {},
+      '/about': {},
+      '/team/42': {},
+      [a]: {},
+      [b]: {},
+    })
+    const examples: string[] = []
+    const r = await explore(driver, {
+      seeds: ['/', '/reports', '/reports/new'],
+      statics: ['/reports/new'],
+      patterns: ['/reports/[id]', '/team/:id', '/words/[slug]'],
+      onExample: (pattern, path) => examples.push(`${pattern} ${path}`),
+    })
+    expect([...r.examples]).toEqual([
+      ['/team/:id', '/team/42'],
+      ['/reports/[id]', a],
+    ])
+    expect(examples).toEqual(['/team/:id /team/42', `/reports/[id] ${a}`])
+    // Seeds first, then examples, then plain links; the second report is the same template, never loaded.
+    expect(log.filter((l) => l.startsWith('load'))).toEqual(['load /', 'load /reports', 'load /reports/new', 'load /team/42', `load ${a}`, 'load /about'])
+    // No link to a word: that route keeps no example (coverage says it needs one).
+    expect(r.examples.has('/words/[slug]')).toBe(false)
+  })
+
+  it('stops the route pass at its share of the time, opens panels with the rest, and says why the rest was not tried', async () => {
+    const clock = { t: 0 }
+    const app = routes(20, { panels: 3 })
+    const { driver } = appDriver(app, clock)
+    const r = await explore(driver, { seeds: Object.keys(app), routesDeadline: 10, deadline: 15, now: () => clock.t })
+    expect(r.pages.map((p) => p.path)).toEqual(Object.keys(app).slice(0, 10))
+    expect(r.states.length).toBeGreaterThan(0)
+    expect(r.stoppedBy).toBe('time')
+    expect(r.notTried.map((x) => x.path)).toEqual(Object.keys(app).slice(10))
+    expect(new Set(r.notTried.map((x) => x.reason))).toEqual(new Set(['The time box ran out before this route was loaded.']))
+    // Panels went page by page within their time slices, not all on the first page.
+    expect(new Set(r.states.map((s) => s.path)).size).toBe(r.states.length)
+  })
+
+  it('stops at the load cap with its own reason', async () => {
+    const app = routes(6, {})
+    const r = await explore(appDriver(app).driver, { seeds: Object.keys(app), maxLoads: 4 })
+    expect(r.pages).toHaveLength(4)
+    expect(r.notTried).toEqual([
+      { path: '/r4', reason: "The run's page-load cap ran out before this route." },
+      { path: '/r5', reason: "The run's page-load cap ran out before this route." },
+    ])
+  })
+
+  it('keeps the most-linked pages when the state budget is short, and gives pages back what panels leave', async () => {
+    const busy = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`/p${i}`, { panels: 5, links: ['/p9'] }]))
+    const r = await explore(appDriver(busy).driver, { seeds: Object.keys(busy), maxStates: 10 })
+    expect(r.pages[0]!.path).toBe('/p9')
+    expect(r.pages).toHaveLength(6)
+    expect(r.states).toHaveLength(4)
+    expect(r.unkept).toHaveLength(4)
+    const quiet = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`/p${i}`, {}]))
+    const q = await explore(appDriver(quiet).driver, { seeds: Object.keys(quiet), maxStates: 10 })
+    expect(q.pages).toHaveLength(10)
+    expect(q.unkept).toEqual([])
+  })
+
+  it('loads pages a click led to after the panels, while time is left', async () => {
+    const { driver, log } = appDriver({ '/': { panels: 1 }, '/help': {} })
+    const moving: RoutesFirstDriver = { load: driver.load, visit: async (path, steps) => ({ ...(await driver.visit(path, steps))!, landed: '/help' }) }
+    const r = await explore(moving, { seeds: ['/'] })
+    expect(log).toEqual(['load /', 'click / /#p0', 'load /help'])
+    expect(r.pages.map((p) => p.path)).toEqual(['/', '/help'])
   })
 })
 

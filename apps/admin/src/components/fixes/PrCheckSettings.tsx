@@ -2,7 +2,8 @@
  * FILE: apps/admin/src/components/fixes/PrCheckSettings.tsx
  * PURPOSE: "Mushi check on pull requests" (ADR 0116), on Fixes → Pull requests
  *          beside the results it decides: Block / Report only / Off (a change
- *          asks why, for the audit log), the screens floor, what the check
+ *          asks why, for the audit log), the screens floor, and whether a
+ *          failure blocks a pull request in this mode. What the check
  *          still needs on each repo (the GitHub App's Checks permission,
  *          whether GitHub requires the check, a serve command, a worker that
  *          serves branches), and the last checks, folded.
@@ -22,6 +23,7 @@ import {
   loadMushiChecks,
   mushiCheckState,
   MUSHI_CHECK_MODE_META,
+  mushiCheckPolicyText,
   saveMushiCheckSetting,
   type MushiCheckList,
   type MushiCheckMode,
@@ -64,6 +66,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
   if (!data) return null
   const coverage = data.mode === 'off' ? null : screensCoverageLine(data.screensCoverage)
   const policies = data.mode === 'off' ? null : policiesCoverageLine(data.policiesCoverage)
+  const policy = mushiCheckPolicyText({ mode: data.mode, scoreDrop: data.scoreDrop, floor: data.floor })
 
   const save = async (patch: { prCheckMode?: MushiCheckMode; screensFloor?: number; reason?: string }, message: string) => {
     setSaving(true)
@@ -118,9 +121,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
           }}
         />
         <span className="min-w-0 text-fg-muted" data-testid="pr-check-summary">
-          {data.mode === 'off'
-            ? 'Off: pull requests are not checked.'
-            : `Every pull request: screens before and after (holds a ${data.scoreDrop}-point drop${data.floor > 0 ? ` or a page falling below ${data.floor}` : ''}), design rules, easy to understand, destructive actions.`}
+          {policy.summary}
         </span>
       </div>
       {pending && (
@@ -138,13 +139,16 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
         </div>
       )}
       {data.mode !== 'off' && (
-        <label className="flex flex-wrap items-center gap-2 text-fg-secondary">
-          <span>A page falling below this score holds the pull request</span>
+        <label className="flex flex-wrap items-center gap-2 text-fg-secondary" data-testid="pr-check-floor-label">
+          <span>{policy.floorLabel}</span>
           <select
             className="rounded-sm border border-edge bg-surface px-1 py-0.5 text-2xs text-fg"
             value={data.floor}
             disabled={saving}
-            onChange={(e) => void save({ screensFloor: Number(e.target.value) }, Number(e.target.value) === 0 ? 'No floor: only a drop holds.' : `Floor: a page falling below ${e.target.value} holds the pull request.`)}
+            onChange={(e) => {
+              const next = Number(e.target.value)
+              void save({ screensFloor: next }, mushiCheckPolicyText({ mode: data.mode, scoreDrop: data.scoreDrop, floor: next }).floorSaved)
+            }}
             data-testid="pr-check-floor"
           >
             <option value={0}>No floor</option>

@@ -75,6 +75,7 @@ import {
 import { notParked } from '../../_shared/restricted-reports.ts';
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
+import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -1292,19 +1293,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // can say "resolves when the fix merges" vs "resolved in Sentry".
       // last_seen_at: when Sentry last saw the issue (sentry-ingest.ts
       // recordSentryLastSeen); read without it while its migration is pending.
-      (async () => {
-        const read = (cols: string) =>
-          db
-            .from('report_external_issues')
-            .select(cols)
-            .eq('report_id', reportId)
-            .eq('project_id', data.project_id as string)
-            .eq('system', 'sentry')
-            .order('created_at', { ascending: true })
-            .limit(10);
-        const res = await read('external_id, external_url, resolved_at, archived_at, last_seen_at');
-        return res.error?.code === '42703' ? await read('external_id, external_url, resolved_at, archived_at') : res;
-      })(),
+      // The same read fix-verifier's E4 sweep uses (live-proof.ts).
+      readSentryLinks(db as never, data.project_id as string, reportId, 'external_id, external_url, resolved_at, archived_at'),
       // Every attempt and the key health, the same truth the list and every
       // fix count read. Not `fixesRes`: that stops at 5 rows.
       loadReportFixTruths(db as never, [reportId], { reviews: true, asks: true }).catch((err) => {
@@ -1336,31 +1326,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
     // E4 (ADR 0139): is the fix proved to work in production? Only for a bug closed as fixed. The
-    // acceptance checks made from this report are read only once a deploy carried the fix.
-    const reportAttempts = fixTruths?.attemptsByReport.get(reportId) ?? [];
-    const liveAt = reportAttempts.map((a) => (a as { live_at?: string | null }).live_at).filter((v): v is string => !!v).sort()[0] ?? null;
-    let acceptanceRuns: Array<{ status: string | null; finished_at: string | null; provider: string | null; target_url: string | null }> = [];
-    if (liveAt && (data.status === 'fixed' || data.status === 'resolved')) {
-      const { data: stories } = await db.from('qa_stories').select('id, browser_provider, target_url').eq('project_id', data.project_id as string).eq('origin_report_id', reportId).limit(20);
-      const byStory = new Map(((stories ?? []) as Array<{ id: string; browser_provider: string | null; target_url: string | null }>).map((s) => [s.id, s]));
-      if (byStory.size) {
-        // Newest first, so the cap never drops the newest failure.
-        const { data: runs } = await db.from('qa_story_runs').select('story_id, status, finished_at').in('story_id', [...byStory.keys()]).gte('finished_at', liveAt).order('finished_at', { ascending: false }).limit(100);
-        acceptanceRuns = ((runs ?? []) as Array<{ story_id: string; status: string | null; finished_at: string | null }>).map((r) => ({
-          status: r.status, finished_at: r.finished_at, provider: byStory.get(r.story_id)?.browser_provider ?? null, target_url: byStory.get(r.story_id)?.target_url ?? null,
-        }));
-      }
-    }
-    const live_confirmation = liveConfirmation({
-      status: data.status as string | null,
-      verified_at: (data as { verified_at?: string | null }).verified_at ?? null,
-      resolution_kind: ((data.custom_metadata as { resolution?: { kind?: string } } | null)?.resolution?.kind) ?? null,
-      live_at: liveAt,
-      reopened_at: (data as { reopened_at?: string | null }).reopened_at ?? null,
-      regression_count: (data as { regression_count?: number | null }).regression_count ?? null,
-      acceptance_runs: acceptanceRuns,
-      sentry_links: sentryLinksRes.error ? null : ((sentryLinksRes.data ?? []) as unknown as Array<{ last_seen_at?: string | null }>),
-    });
+    // acceptance checks made from this report are read only once a deploy carried the fix. The
+    // reads and the input are live-proof.ts's, which fix-verifier's sweep uses to write `verified`.
+    const liveAt = earliestLiveAt((fixTruths?.attemptsByReport.get(reportId) ?? []) as Array<{ live_at?: string | null }>);
+    const acceptanceRuns = liveAt && (data.status === 'fixed' || data.status === 'resolved')
+      ? await readAcceptanceRuns(db as never, data.project_id as string, reportId, liveAt)
+      : [];
+    const live_confirmation = liveConfirmation(liveProofInput(data as never, {
+      liveAt,
+      acceptanceRuns,
+      sentryLinks: sentryLinksRes.error ? null : ((sentryLinksRes.data ?? []) as unknown as Array<{ last_seen_at?: string | null }>),
+    }));
     // One status for the bug page header (ADR 0075 §4); the Fix offer reads the kinds (ADR 0134).
     const strata = await loadFixOutcomeStrata(db as never);
     const bug_state = deriveBugState({

@@ -154,6 +154,8 @@ import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, ciFailu
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
 import { sweepReporterFixNotices, type FixNoticeAttempt, type FixNoticeDeps, type FixNoticeSummary } from '../_shared/reporter-fix-notice.ts'
 import { notifyReporterFixReached } from '../_shared/report-status-notify.ts'
+import { sweepLiveConfirmations, type LiveConfirmSummary } from '../_shared/live-proof.ts'
+import { runStatusTransitionSideEffects } from '../_shared/report-transition.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
 import { recordRecentRecurrences, recordShippedGuards } from '../_shared/bug-guards-db.ts'
@@ -1385,7 +1387,7 @@ function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       return (data ?? []) as FixNoticeAttempt[]
     },
     readReports: async (ids) => {
-      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id').in('id', ids)
+      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at').in('id', ids)
       if (error) throw new Error(error.message)
       return (data ?? []) as never
     },
@@ -1411,6 +1413,36 @@ async function runReporterFixNotices(db: SupabaseClient): Promise<FixNoticeSumma
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err)
     log.warn('reporter fix notices failed (retried next tick)', { err: error })
+    return { error }
+  }
+}
+
+/**
+ * Cron only: a report closed as fixed whose acceptance check passed in production, or whose Sentry
+ * issues stayed quiet 72 h after the fix went live, becomes `verified` (ADR 0139). The status-change
+ * side effects run as a system actor with no reporter notice: the reporter did not confirm, so no
+ * "Thanks for confirming" and no confirmation points (report-transition.ts skips
+ * notifyReportStatusTransition when notifyReporter is false). Never fails the tick.
+ * @internal Exported for unit tests.
+ */
+export async function runLiveConfirmations(db: SupabaseClient): Promise<LiveConfirmSummary | { error: string }> {
+  try {
+    return await sweepLiveConfirmations(db, {
+      now: new Date(),
+      afterVerified: (report, previousStatus) =>
+        runStatusTransitionSideEffects(db, {
+          reportId: report.id,
+          projectId: report.project_id,
+          reporterTokenHash: null,
+          previousStatus,
+          newStatus: 'verified',
+          actor: { kind: 'system', id: 'fix-verifier:live-confirm' },
+          notifyReporter: false,
+        }),
+    })
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err)
+    log.warn('live confirmation sweep failed (retried next tick)', { err: error })
     return { error }
   }
 }
@@ -1460,13 +1492,15 @@ export async function handler(req: Request): Promise<Response> {
     const live = body.fixAttemptId ? null : await runFixLive(db)
     // After Live: the reporters of fixes just proven live (or 7 days unproven) hear `fixed` (cron tick only).
     const reporterNotices = body.fixAttemptId ? null : await runReporterFixNotices(db)
+    // After the notices: Live → Confirmed when an acceptance check or a quiet signal proved it (ADR 0139, cron tick only).
+    const confirmations = body.fixAttemptId ? null : await runLiveConfirmations(db)
     // ADR 0129: shipped fixes that have no guard yet get the guards their proof names (cron tick only).
     const guards = body.fixAttemptId ? null : await recordShippedGuards(db as never)
     // ADR 0129 §4: bugs a Sentry issue or CloudWatch alarm brought back mark their guards lax (cron tick only).
     const recurrences = body.fixAttemptId ? null : await recordRecentRecurrences(db as never)
     await cronRun.finish({
       rowsAffected: summary.checked + summary.regressions,
-      metadata: { ...summary, results: summary.results.slice(0, 20), live, reporterNotices, guards, recurrences },
+      metadata: { ...summary, results: summary.results.slice(0, 20), live, reporterNotices, confirmations, guards, recurrences },
     })
     return new Response(JSON.stringify({ ok: true, data: { ...summary, live } }), {
       status: 200,

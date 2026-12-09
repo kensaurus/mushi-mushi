@@ -163,6 +163,8 @@ async function complete(model, prompt, key) {
         response_format: { type: 'json_object' },
         temperature: 0,
         max_tokens: 64000,
+        // Real report text goes out: only providers that keep no data and train on none (ADR 0096).
+        provider: { data_collection: 'deny' },
       }),
     })
     if (res.ok) {

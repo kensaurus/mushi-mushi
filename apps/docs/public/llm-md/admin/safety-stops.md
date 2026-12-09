@@ -25,11 +25,14 @@ and none of them trips on a normal day.
 
 | Stop | Trips when | Default | What it pauses |
 |---|---|---|---|
-| Fixes that break things | This many merged fixes failed CI after the merge or came back as the same bug, within the window | 5 in 24 hours | New fixes, cloud and local fix runs, automatic merges |
+| Fixes that break things | This many merges of fixes failed CI after the merge or came back as the same bug, within the window. One merge counts once, even when its pull request carried several fixes (a release train or fixes made together) | 5 in 24 hours | New fixes, cloud and local fix runs, automatic merges |
 | AI spend spike | AI spend in the window is this many times the usual (the 7 days before, scaled to the window), and past the floor | 3 times, and over $5 | Same as above |
 | AI spend ceiling | AI spend in the window reaches the ceiling, whatever the usual is | $25 in 24 hours | Same as above |
 | Cloud fixes failing | The last runs of cloud fixes all failed | 8 in a row | Cloud fixes only |
 | A local lane failing | The last runs of one local lane all failed (skipped and empty runs do not count) | 8 in a row | That lane only |
+
+The Fixes queue shows the same stops at the top, with **Reset** and **Pause** beside each
+([Fixes](/admin/fixes#what-holds-fixes-and-how-they-were-supervised)).
 
 The window rolls, and it starts again after a reset, so the same events never
 trip a stop twice. Runs older than 7 days never count toward a failure streak.

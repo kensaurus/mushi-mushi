@@ -122,6 +122,23 @@ Page ids (`/lessons/42`) are grouped as `/lessons/:id`. It is hidden until a pag
 a visit, an open bug or a broken check. In an app with a hash router, a bug filed on
 `/#/accounts` is listed under that page.
 
+## Where flow breaks
+
+Once the app has reports, **Where flow breaks** shows which areas of the app break people's
+flow and how ([How an experience broke](/concepts/how-it-broke)): one heat grid of area by
+kind of breakdown over the last 30 days, worst area first. Each cell opens Bugs with exactly
+the reports it counts. **Your users** (the default) counts your users' reports; **Everyone**
+adds your team's, agents' and checks' reports.
+
+Above the grid, one line says how many of the last 7 days' reports have a breakdown at all,
+so an empty grid never reads as "nothing broke":
+
+- "41 of all 45 reports in the last 7 days have a breakdown: 30 diagnosed, 9 first read only,
+  2 by a fixed rule or the reporter." A first read comes from the quick check; a full
+  diagnosis may replace it.
+- "Not checked: breakdowns are off for this app." Breakdowns are in early access, so this is
+  what most apps see today.
+
 ## Access and details
 
 Your repo and default branch, the people on the app, the SDK version you run against

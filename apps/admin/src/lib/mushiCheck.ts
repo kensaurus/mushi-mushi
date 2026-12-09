@@ -7,7 +7,10 @@
  *          Check this pull request now, Override with a reason.
  *          One vocabulary, the console's status words: OK, Needs you, Not
  *          checked, Running. A held commit is "Needs you" (red in block mode);
- *          one an owner let through is OK, with who and why.
+ *          one an owner let through is OK, with who and why. The settings
+ *          sentences follow the mode: Report only shows the result and blocks
+ *          nothing; Block stops a merge in the console, and on GitHub only
+ *          where the check is required.
  */
 
 import { apiFetch } from './supabase'
@@ -188,6 +191,39 @@ export const MUSHI_CHECK_MODE_META: Record<MushiCheckMode, { word: string; sente
   block: { word: 'Block', sentence: 'Hold and Not checked stop the merge, on GitHub where the check is required and always in the console. An owner can let one commit through with a reason.' },
   warn: { word: 'Report only', sentence: 'Mushi checks every pull request and shows the result, but nothing waits for it.' },
   off: { word: 'Off', sentence: 'Pull requests are not checked.' },
+}
+
+const CHECKED = 'design rules, easy to understand, destructive actions.'
+const DOES_NOT_BLOCK = 'This check does not block the pull request.'
+const BLOCKS_IN_CONSOLE = 'blocks the pull request in the console. On GitHub it blocks only where Mushi check is required.'
+
+/**
+ * The resting copy on Fixes → Pull requests for the saved mode (ADR 0116).
+ * Report only: conclusionFor posts neutral and mushiCheckMergeRefusals returns
+ * before a hold, so a drop is shown and blocks nothing. Block: a hold stops
+ * Merge in the console, and on GitHub only where the check is required.
+ */
+export function mushiCheckPolicyText(input: { mode: MushiCheckMode; scoreDrop: number; floor: number }): {
+  summary: string
+  floorLabel: string
+  floorSaved: string
+} {
+  const { mode, scoreDrop, floor } = input
+  if (mode === 'off') return { summary: 'Off: pull requests are not checked.', floorLabel: '', floorSaved: '' }
+  const screen = floor > 0 ? `a ${scoreDrop}-point drop or a page falling below ${floor}` : `a ${scoreDrop}-point drop`
+  const checked = `Every pull request: screens before and after (${screen}), ${CHECKED}`
+  if (mode === 'warn') {
+    return {
+      summary: `${checked} ${DOES_NOT_BLOCK}`,
+      floorLabel: floor > 0 ? `A page falling below this score is shown. ${DOES_NOT_BLOCK}` : `No floor. A score drop is shown. ${DOES_NOT_BLOCK}`,
+      floorSaved: floor > 0 ? `Floor: a page falling below ${floor} is shown. ${DOES_NOT_BLOCK}` : `No floor: a score drop is shown. ${DOES_NOT_BLOCK}`,
+    }
+  }
+  return {
+    summary: `${checked} This check ${BLOCKS_IN_CONSOLE}`,
+    floorLabel: floor > 0 ? `A page falling below this score ${BLOCKS_IN_CONSOLE}` : `No floor. A score drop ${BLOCKS_IN_CONSOLE}`,
+    floorSaved: floor > 0 ? `Floor: a page falling below ${floor} ${BLOCKS_IN_CONSOLE}` : `No floor: a score drop ${BLOCKS_IN_CONSOLE}`,
+  }
 }
 
 export function loadMushiChecks(projectId: string, opts: { setup?: boolean } = {}) {

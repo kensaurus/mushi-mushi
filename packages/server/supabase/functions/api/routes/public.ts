@@ -46,6 +46,7 @@ import { checkAntiGaming, isOwnAutomationKey } from '../../_shared/anti-gaming.t
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
 import { createNotification, buildNotificationMessage } from '../../_shared/notifications.ts';
+import { awaitsReporterConfirmation } from '../../_shared/reporter-fix-notice.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue } from '../../_shared/integrations.ts';
@@ -1459,7 +1460,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
     const { data: report, error: reportError } = await db
       .from('reports')
-      .select('id')
+      .select('id, status, verified_at, custom_metadata')
       .eq('id', reportId)
       .eq('project_id', projectId)
       .eq('reporter_token_hash', auth.tokenHash)
@@ -1483,7 +1484,24 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       } else if (outcome && typeof outcome === 'object') {
         feedbackOutcome = outcome as Record<string, unknown>;
         const code = typeof feedbackOutcome.code === 'string' ? feedbackOutcome.code : '';
-        if (code === 'VERIFIED') {
+        // An acceptance check or a quiet signal already moved it to verified (ADR 0139), so the RPC
+        // answers ALREADY_APPLIED. The reporter's own "it works" still counts: stamp verified_at once
+        // and thank them, as for a fixed report.
+        const confirmsAutoVerified = code === 'ALREADY_APPLIED' && rawSignal === 'confirms' && awaitsReporterConfirmation(report as { status?: string | null; verified_at?: string | null; custom_metadata?: unknown });
+        let stamped = false;
+        if (confirmsAutoVerified) {
+          const { data: moved, error: stampErr } = await db
+            .from('reports')
+            .update({ verified_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq('id', reportId)
+            .eq('status', 'verified')
+            .is('verified_at', null)
+            .select('id');
+          if (stampErr) log.warn('reporter_confirm_stamp_failed', { reportId, error: stampErr.message });
+          stamped = !stampErr && Array.isArray(moved) && moved.length > 0;
+          if (stamped) feedbackOutcome = { ...feedbackOutcome, code: 'VERIFIED' };
+        }
+        if (code === 'VERIFIED' || stamped) {
           await createNotification(db, projectId, reportId, auth.tokenHash, 'verified', {
             message: buildNotificationMessage('verified', {}),
             reportId,

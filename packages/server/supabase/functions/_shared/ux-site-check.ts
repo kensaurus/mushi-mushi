@@ -602,6 +602,20 @@ const SKELETON_MIN = 3
 const LOADING_RE = /(^|[\s.:·|-])(loading|loading\s*(?:\.\.\.|…)|please wait|one moment|読み込み中|ロード中|กำลังโหลด|加载中|載入中|cargando|chargement|wird geladen|carregando|caricamento)(?=$|[\s.…!·|-])/i
 const SKELETON_CLASS_RE = /\bclass\s*=\s*["'][^"']*\b(skeleton|shimmer|animate-pulse|placeholder-glow|placeholder-wave|loading-placeholder|content-placeholder)\b[^"']*["']/gi
 const ARIA_BUSY_RE = /\baria-busy\s*=\s*["']?true\b/i
+/** An element marked busy: its tag name and its opening tag. */
+const BUSY_TAG_RE = /<([a-zA-Z][\w-]*)\b[^>]*\baria-busy\s*=\s*["']?true\b[^>]*>/gi
+/** A busy control or figure says at most this much: one chip's "Lv –", not a section of the page. */
+const BUSY_WIDGET_MAX_TEXT = 40
+/** How far a busy element's closing tag is looked for (glot.it's streak chip, pixel-art icon included, is about 9,400 characters). */
+const BUSY_WIDGET_SCAN_MAX = 20_000
+/** Inline and control elements: busy, they wait on their own data, not the page's. */
+const BUSY_WIDGET_TAGS = new Set(['a', 'button', 'span', 'img', 'svg', 'label', 'output', 'meter', 'progress', 'input', 'abbr', 'small', 'strong', 'b', 'i', 'em', 'time', 'data'])
+const BUSY_WIDGET_ROLES = new Set(['button', 'link', 'img', 'status', 'progressbar', 'meter'])
+/** Busy, these are a region of the page, whatever they hold (an empty `<div id="root" aria-busy="true">` is content still on its way). */
+const BUSY_REGION_TAGS = new Set(['html', 'body', 'main', 'div', 'section', 'article', 'form', 'ul', 'ol', 'table', 'header', 'nav', 'footer', 'aside', 'dialog'])
+/** Inside a busy element, any of these makes it a region of the page. */
+const BUSY_REGION_INSIDE_RE = /<(?:h[1-6]|main|section|article|form|ul|ol|table|dialog)\b/i
+const VOID_TAGS = new Set(['img', 'input'])
 /** A camelCase message key ("lessonStepStory"): lower-case start, then a capital, 8+ letters. */
 const CAMEL_KEY_RE = /\b[a-z]+[A-Z][a-zA-Z]{3,}\b/g
 /** A dotted message key ("categories.economics"); a web address is not one. */
@@ -634,12 +648,59 @@ export function keysInsteadOfWords(text: string): boolean {
   return keys.length >= words * MESSAGE_KEYS_SHARE
 }
 
+/** Pure: the HTML inside an element that opens at `from` (just past its opening tag), or null when it does not close within BUSY_WIDGET_SCAN_MAX. */
+function elementInner(html: string, tag: string, from: number): string | null {
+  const part = html.slice(from, from + BUSY_WIDGET_SCAN_MAX)
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi')
+  let depth = 1
+  for (let m = re.exec(part); m; m = re.exec(part)) {
+    if (m[1]) {
+      depth--
+      if (depth === 0) return part.slice(0, m.index)
+    } else if (!m[0].endsWith('/>')) depth++
+  }
+  return null
+}
+
+/**
+ * Pure: every element the page marks busy is a small control or figure
+ * waiting on its own data (a stat chip showing "–"), not a region of the
+ * page: an inline or control tag (or a button, link, img, status, progressbar
+ * or meter role on a tag that is not a region), at most BUSY_WIDGET_MAX_TEXT
+ * characters of text, no heading or landmark inside, and closed within
+ * BUSY_WIDGET_SCAN_MAX. Anything uncertain counts as the page loading.
+ * False when nothing is marked busy.
+ */
+export function onlySmallBusyWidgets(html: string): boolean {
+  let found = 0
+  for (const m of html.matchAll(BUSY_TAG_RE)) {
+    found++
+    const tag = m[1]!.toLowerCase()
+    const open = m[0]
+    const role = /\brole\s*=\s*["']?([a-z]+)/i.exec(open)?.[1]?.toLowerCase() ?? ''
+    if (BUSY_REGION_TAGS.has(tag)) return false
+    if (!BUSY_WIDGET_TAGS.has(tag) && !BUSY_WIDGET_ROLES.has(role)) return false
+    if (VOID_TAGS.has(tag) || open.endsWith('/>')) continue
+    const inner = elementInner(html, tag, (m.index ?? 0) + open.length)
+    if (inner === null || BUSY_REGION_INSIDE_RE.test(inner)) return false
+    if (htmlVisibleText(inner).length > BUSY_WIDGET_MAX_TEXT) return false
+  }
+  return found > 0
+}
+
 /**
  * Pure: whether a capture shows the loaded page, and if not, why (live walk
  * 2026-12-01: five screens of one check were photographed before they
  * loaded, showing placeholders where the content goes, and read as worse
  * than the same screens six hours later). Not ready when the page:
- *   - says it is busy (aria-busy="true");
+ *   - says it is busy (aria-busy="true"), unless the page has real text and
+ *     every busy element is a small control waiting on its own data
+ *     (onlySmallBusyWidgets). Live check 2026-12-09, glot.it: 17 of 25 pages
+ *     were dropped because the header's streak and level chips stay
+ *     `aria-busy` with "–" for a signed-out visitor whose user agent says
+ *     MushiSiteWatch (the app gives monitors no anonymous session, so the
+ *     stats never arrive). Waiting longer could not help: those chips are
+ *     busy for good;
  *   - still shows placeholder blocks (skeleton, shimmer, animate-pulse classes);
  *   - shows only a loading message ("Loading…", "読み込み中", …);
  *   - shows almost no text at all.
@@ -649,7 +710,7 @@ export function captureReadiness(input: { text: string; html?: string | null }):
   const reasons: string[] = []
   const text = input.text.trim()
   const html = input.html ? bodyHtml(input.html) : ''
-  if (html && ARIA_BUSY_RE.test(html)) reasons.push('The page said it was still loading.')
+  if (html && ARIA_BUSY_RE.test(html) && !(text.length > LOADING_PAGE_MAX_TEXT && onlySmallBusyWidgets(html))) reasons.push('The page said it was still loading.')
   const skeletons = html ? (html.match(SKELETON_CLASS_RE) ?? []).length : 0
   if (skeletons >= SKELETON_MIN) reasons.push('Placeholder blocks were still showing.')
   if (text.length < MIN_READY_TEXT) reasons.push('Almost no text had appeared.')

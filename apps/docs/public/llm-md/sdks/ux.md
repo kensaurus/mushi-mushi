@@ -9,7 +9,7 @@ description: '@mushi-mushi/ux, the Mushi Mushi UX tool, runs your coding agent o
 
 # `@mushi-mushi/ux`
 
-The Mushi Mushi UX tool finds the UX problems on every screen of your app before
+The Mushi Mushi UX tool finds the UX problems on your app's screens before
 your users do, and lets the coding agent you already pay for fix them one screen at a time.
 Every change is measured. Only the ones that help are kept, on a branch you
 review. It runs on your machine.
@@ -170,6 +170,29 @@ mushi-ux explore --url https://example.com/admin \
   --profile-dir ~/.playwright-cli-profiles/example \
   --charter forms --charter filters --steps 30 --file --dry-run
 ```
+
+## Screens captures from a local worker
+
+`mushi-ux capture --request-stdin --out <dir>` is what a local worker
+(`mushi work --daemon`) runs when someone presses **Check signed-in pages** on
+[Screens](/admin/screens). It reads one JSON request on stdin (the address,
+the viewport, up to 25 pages and, with test accounts on, one account that is
+never an argument, logged or written to the page facts), signs in, and takes
+each page. `mushi-ux upload` then sends the folder.
+
+In early access, `"mode": "explore"` explores the app as a persona instead:
+
+- A budget of 150 states, 3 clicks deep and 15 minutes by default (at most
+  200, 4 and 18).
+- Each page, then the tabs, dialogs, menus and sections it opens, named by
+  click path ("Settings › Billing tab › Change plan dialog").
+- It never clicks delete, pay, upgrade, send, publish, invite, save or sign
+  out, and refuses any GraphQL mutation.
+- `sourceDir` is the worker's clone: the app's routes are read there and
+  never leave the computer.
+- It writes `coverage.json`, which `mushi-ux upload` sends to
+  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the Screens
+  coverage map.
 
 ## On GitHub Actions
 

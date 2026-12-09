@@ -17,7 +17,8 @@
  * worker runs `mushi-ux upload <dir> --platform web --source playwright`.
  *
  * Explore mode (ADR 0137) replaces the fixed list: after signing in it runs
- * discovery in the read-only browser (deeper clicks, more kinds of control,
+ * discovery in the read-only browser (every known route loaded once first,
+ * then the panels of the reached pages: deeper clicks, more kinds of control,
  * a not-found fingerprint, state and time budgets), photographs pages first
  * and then their states until the time box, each in a fresh context, and
  * writes `<dir>/coverage.json`: every route it tried and how it ended, and
@@ -31,7 +32,7 @@ import { AUDIT_DEFAULT_ALLOW } from './audit.js'
 import { gotoPatiently, openSession, type BrowserSession } from './capture.js'
 import type { CaptureRequest } from './capture-request.js'
 import { discover, newDiscoverRecord } from './discover.js'
-import { captureOrder, coverageFile, EXPLORE_TRIGGERS_PER_STATE, stateUploadKey, underBase } from './explore-plan.js'
+import { captureOrder, coverageFile, EXPLORE_TRIGGERS_PER_STATE, isDynamicRoute, stateUploadKey, underBase } from './explore-plan.js'
 import { redact } from './fresh-eyes.js'
 import { routePatternsFromSource, routesFromSource, trimTrailingSlashes } from './routes.js'
 import { capturePage, readWebBuild, writeCapture } from './scorecard.js'
@@ -49,8 +50,14 @@ interface CaptureRunResult {
   explored?: { states: number; routes: number; photographed: number; coverage: string }
 }
 
-/** Share of an explore run's minutes spent mapping; the rest photographs (pages first) and writes coverage.json. */
-const EXPLORE_MAP_SHARE = 0.45
+/**
+ * Share of an explore run's minutes past which the route pass (every known
+ * route loaded once, no clicks) loads nothing new; what it leaves goes to
+ * panels. A run with fewer routes ends the pass sooner.
+ */
+const EXPLORE_ROUTES_SHARE_OF_BOX = 0.4
+/** Share of an explore run's minutes spent mapping (routes, then panels); the rest photographs (pages first) and writes coverage.json. */
+const EXPLORE_MAP_SHARE = 0.55
 /** Share of the minutes past which no new picture starts, so coverage.json is always written in time. */
 const EXPLORE_CAPTURE_SHARE = 0.92
 
@@ -60,6 +67,7 @@ async function exploreAndCapture(req: CaptureRequest, out: string, session: Brow
   const total = req.budget.minutes * 60_000
   const base = trimTrailingSlashes(new URL(req.url).pathname)
   const record = newDiscoverRecord()
+  const codeRoutes = req.sourceDir ? routePatternsFromSource(req.sourceDir) : []
   progress(`exploring${req.persona ? ` as ${req.persona.label}` : ''}: at most ${req.budget.maxStates} states, ${req.budget.maxDepth} clicks deep, ${req.budget.minutes} minutes`)
   const surfaces = await discover(session, {
     baseUrl: req.url,
@@ -76,7 +84,9 @@ async function exploreAndCapture(req: CaptureRequest, out: string, session: Brow
     notFound: true,
     maxPages: req.budget.maxStates,
     maxStatesPerPage: EXPLORE_TRIGGERS_PER_STATE,
-    budget: { maxStates: req.budget.maxStates, deadline: started + total * EXPLORE_MAP_SHARE },
+    // Code routes with a parameter (`/reports/[id]`) are opened with an id from a link the app showed.
+    routePatterns: codeRoutes.filter(isDynamicRoute).map((p) => underBase(base, p)),
+    budget: { maxStates: req.budget.maxStates, deadline: started + total * EXPLORE_MAP_SHARE, routesDeadline: started + total * EXPLORE_ROUTES_SHARE_OF_BOX },
     viewport: req.viewport,
     dontClick: req.dontClick,
     record,
@@ -120,7 +130,7 @@ async function exploreAndCapture(req: CaptureRequest, out: string, session: Brow
     persona: req.persona ? { id: req.persona.id, label: req.persona.label } : null,
     budget: req.budget,
     stoppedBy: record.stoppedBy,
-    codeRoutes: req.sourceDir ? routePatternsFromSource(req.sourceDir) : [],
+    codeRoutes,
     sitemap: record.sitemap,
     routes: [...record.routes.values()],
     states: surfaces.map((s) => ({ path: s.path, surfaceKey: photographed.get(s.key) ?? null, label: redact(s.label, identity), kind: s.kind, steps: s.steps.map((x) => redact(x.label, identity)) })),

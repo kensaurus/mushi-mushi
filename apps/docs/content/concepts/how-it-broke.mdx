@@ -19,10 +19,28 @@ severity, never instead of them.
 </Callout>
 
 <Callout type="warning">
-  **Rolling out.** Breakdown labels are on today for apps whose owner chose
-  "Get Mushi changes first" in the console. Other apps get them once the
-  rollout reaches everyone.
+  **Early access.** Breakdown labels are on today only for apps run by the
+  Mushi Mushi team (release flag `ebt_v1`): they lengthen every diagnosis,
+  which costs AI calls. Other apps get them once the rollout reaches everyone.
+  Until then, Home says "Not checked: breakdowns are off for this app."
 </Callout>
+
+## Where a breakdown comes from
+
+Where breakdowns are on, nearly every report gets one, in one of these ways:
+
+- **A first read** from the quick check (when an AI model ran it; a report the rules alone sorted gets none). It counts as at most one
+  sign of evidence, and the full diagnosis may replace it.
+- **The full diagnosis**, from the fuller evidence it reads.
+- **A fixed rule, no model**, for machine signals (rage clicks, slow pages, layout shifts,
+  code-audit findings) and for Mushi Mushi's own check findings (the security check, known
+  holes in dependencies, library updates). A check finding describes the code, not a moment
+  someone lived through, so it gets **No experience impact**.
+- **A person**, with **Not how it broke?** on the bug page. A person's label is marked as theirs.
+
+Home's [Where flow breaks](/admin/dashboard#where-flow-breaks) says how many of the last 7
+days' reports have one, and [Fix first](/admin/reports#fix-first) on Bugs puts "Numbers
+don't agree", and lost or doubled money or data, ahead of the rest.
 
 ## The kinds, by family
 

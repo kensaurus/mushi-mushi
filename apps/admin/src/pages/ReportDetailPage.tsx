@@ -724,7 +724,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
           onPromote={() => void promoteSignal.promote(report.id)}
           promoteBusy={promoteSignal.busyId === report.id}
-          decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload }}
+          decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
           onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
         />
       ) : (

@@ -57,6 +57,26 @@ OpenRouter has its own row. Calls that would go to OpenAI try your OpenAI keys f
 
 The in-app assistant in your app's widget runs on your own key. Mushi Mushi's key answers it only if you turn on **Use Mushi Mushi's AI key** in the assistant settings.
 
+## Your own Firecrawl server
+
+Mushi Mushi reads and maps public web pages with Firecrawl. If you run Firecrawl yourself,
+add your Firecrawl key with **Firecrawl server address (optional)** set to your server, for
+example `https://firecrawl.your-domain.com`. Leave it empty for Firecrawl's cloud.
+
+- The address must be `https`, on the standard port, on a host reachable from the internet,
+  with no user name, password or query. Mushi Mushi checks it when you save the key and again
+  on every call, including that every DNS answer is a public address. Calls never follow
+  redirects.
+- The key and its address are one row: a self-hosted key is only ever sent to its own server,
+  and a cloud key only to Firecrawl's cloud.
+- A self-hosted Firecrawl reads, maps and searches pages. It cannot take screenshots, click
+  inside pages or watch pages for changes, so features that need those say so instead of
+  failing. **Screens** takes its pictures on your own computer instead
+  ([Screens](/admin/screens)).
+
+**Settings → Web tools** shows where pages are read: "Firecrawl cloud" or "Your server at …",
+with what that server can and cannot do.
+
 ## Audit trail
 
 Key changes write a row to `byok_audit_log`:

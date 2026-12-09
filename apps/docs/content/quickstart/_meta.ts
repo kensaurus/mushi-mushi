@@ -2,6 +2,7 @@ export default {
   index: 'Choose your stack',
   'lovable-bolt': 'Lovable or Bolt (no terminal)',
   'incident-loop': 'Incident loop (Cursor or Claude Code)',
+  'live-to-confirmed': 'After the fix: Live, then Confirmed',
   mobile: 'Your phone app (Expo, React Native, Capacitor)',
   'team-setup': 'Team setup checklist',
   'lovable-mcp': 'Lovable, Claude Code, Cursor',

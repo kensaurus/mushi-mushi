@@ -171,6 +171,11 @@ describe('mushi_get_my_cross_app_reports', () => {
     expect(fn).not.toMatch(/project_api_keys/i)
   })
 
+  it('an automatic confirmation the reporter has not confirmed reads fixed to them (ADR 0139)', () => {
+    const fn = read(latest!)
+    expect(fn).toMatch(/when r\.status = 'verified' and r\.verified_at is null\s+and r\.custom_metadata #>> '\{resolution,kind\}' in \('acceptance', 'signal'\)\s+then 'fixed' else r\.status end as status/)
+  })
+
   it('latest definition references no column project_api_keys lacks', () => {
     const fn = read(latest!)
     expect(fn).not.toMatch(/\bk\.revoked\b(?!_at)/)

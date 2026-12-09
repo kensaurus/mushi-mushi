@@ -262,6 +262,15 @@ describe('liveConfirmation: E4, confirmed live', () => {
     expect(liveConfirmation({ status: 'verified', resolution_kind: 'ai_rescan' })?.by).toBe('check')
   })
 
+  it('a report fix-verifier moved to verified still says the acceptance check or the signal proved it', () => {
+    // live-proof.ts writes resolution { kind, at } and leaves verified_at alone.
+    expect(liveConfirmation({ status: 'verified', resolution_kind: 'acceptance', resolution_at: after(2) })).toEqual({ by: 'acceptance', at: after(2) })
+    expect(liveConfirmation({ status: 'verified', resolution_kind: 'signal', resolution_at: after(72) })).toEqual({ by: 'signal', at: after(72) })
+    // The reporter's "it works" later (it stamps verified_at, e.g. after a reopen and a new fix) is a person's.
+    expect(liveConfirmation({ status: 'verified', resolution_kind: 'acceptance', resolution_at: after(2), verified_at: after(100) })).toEqual({ by: 'person', at: after(100) })
+    expect(liveConfirmation({ status: 'verified', resolution_kind: 'signal', resolution_at: after(72), verified_at: after(1) })?.by).toBe('signal')
+  })
+
   it('shipped and live is not confirmed on its own: Live, not Fixed', () => {
     expect(liveConfirmation({ status: 'fixed', live_at: LIVE, now: NOW })).toBeNull()
     expect(liveConfirmation({ status: 'fixed', now: NOW })).toBeNull()

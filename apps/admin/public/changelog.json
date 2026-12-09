@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-confirmed-by-a-check-or-a-quiet-signal",
+      "date": "2026-12-09",
+      "title": "Bugs · Confirmed when a check passes or the error stops",
+      "summary": "A fix that is live in production now moves from Live to Confirmed on its own when something proves it works: an acceptance check made from the report passes against production after the fix went live, or every linked Sentry issue has been quiet for 72 hours since. Before, only the reporter or a person could confirm a fix. The reporter is not told they confirmed anything: they still see the fix as in the app and can say it works or not.",
+      "upgrade": {
+        "change": "Every few minutes, Mushi Mushi checks fixes that went live in the last 30 days. When an acceptance check or a quiet signal proves one, its report moves to Confirmed and counts under the Confirmed tab. A report that was reopened, or whose reporter said it is not fixed, is never confirmed this way.",
+        "default": "safer",
+        "turnOff": "There is no switch. Reopen a report to take it back out of Confirmed."
+      }
+    },
+    {
       "id": "2026-12-09-pr-review-reads-what-changed",
       "date": "2026-12-09",
       "title": "Fixes › AI review: re-reviews read only what changed",

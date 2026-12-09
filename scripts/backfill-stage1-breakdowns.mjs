@@ -123,12 +123,12 @@ async function main() {
     const data = JSON.parse(answer.content)?.data
     for (const k of Object.keys(sums)) sums[k] += Number(data?.[k] ?? 0)
     total += Number(data?.scanned ?? 0)
-    console.log(`call ${round}: read ${data?.scanned ?? 0}, ${args.dry ? 'would write' : 'wrote'} ${data?.written ?? 0}, no code ${data?.noCode ?? 0}, failed ${data?.failed ?? 0}, check findings stamped by rule ${data?.ruleWritten ?? 0}, skipped ${JSON.stringify(data?.skipped ?? {})}`)
+    console.log(`call ${round}: read ${data?.scanned ?? 0}, ${args.dry ? 'would write' : 'wrote'} ${data?.written ?? 0}, no code ${data?.noCode ?? 0}, failed ${data?.failed ?? 0}, check findings ${args.dry ? 'that would be stamped' : 'stamped'} by rule ${data?.ruleWritten ?? 0}, skipped ${JSON.stringify(data?.skipped ?? {})}`)
     if (!shouldContinue(data, total, args.max)) break
     before = data.nextBefore
     await sleep(args.pauseMs)
   }
-  console.log(`total: read ${sums.scanned}, ${args.dry ? 'would write' : 'wrote'} ${sums.written}, no code ${sums.noCode}, failed ${sums.failed}, check findings stamped by rule ${sums.ruleWritten}`)
+  console.log(`total: read ${sums.scanned}, ${args.dry ? 'would write' : 'wrote'} ${sums.written}, no code ${sums.noCode}, failed ${sums.failed}, check findings ${args.dry ? 'that would be stamped' : 'stamped'} by rule ${sums.ruleWritten}`)
 }
 
 if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('backfill-stage1-breakdowns.mjs')) {

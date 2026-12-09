@@ -2,7 +2,7 @@
 
 > **The bug button for apps built with AI.**
 
-For people who build with an AI coding agent and keep hearing that a screen is cramped, unreadable or broken on a phone. This [Mushi Mushi](https://github.com/kensaurus/mushi-mushi) tool finds the UX problems on every screen of your app before your users do, and lets the coding agent you already pay for fix them one screen at a time. Every change is measured. Only the ones that help are kept, on a branch you review.
+For people who build with an AI coding agent and keep hearing that a screen is cramped, unreadable or broken on a phone. This [Mushi Mushi](https://github.com/kensaurus/mushi-mushi) tool finds the UX problems on your app's screens before your users do, and lets the coding agent you already pay for fix them one screen at a time. Every change is measured. Only the ones that help are kept, on a branch you review.
 
 You need your app running locally and a coding agent you are signed in to (Claude Code or the Cursor CLI; Codex and Cursor Cloud are not yet verified). A Mushi Mushi account is only needed to mirror runs to the console or file reports.
 
@@ -139,6 +139,14 @@ mushi-ux scorecard --url https://example.com/admin/ \
 - **Exit codes:** 0 with `Captured N of M page(s) to <dir>`; 2 with `Could not sign in: <reason>`; 1 for anything else, or when no page was taken.
 
 The worker then runs `mushi-ux upload <dir> --platform web --source playwright`.
+
+**Explore mode** (early access, ADR 0137). With `"mode": "explore"` in the request, `capture` explores the app instead of taking a list of pages. The request adds a budget (150 states, 3 clicks deep and 15 minutes by default; at most 200, 4 and 18), a persona, the routes real visitors opened, and `sourceDir`, the worker's clone of the app (its routes are read there and never leave the computer).
+
+- It maps the app in the read-only browser, then photographs each page and the tabs, dialogs, menus and sections it opens, each in a fresh browser context. A state is named by its click path ("Settings › Billing tab › Change plan dialog").
+- It never clicks verbs such as delete, pay, upgrade, send, publish, invite, save or sign out (English and Japanese). A read-only POST is allowed only for one named `rpc/` function or one GraphQL endpoint, and a GraphQL mutation is always refused.
+- One made-up path per run fingerprints the app's own not-found page.
+- It writes `<dir>/coverage.json` (each route, from the code, the sitemap and visitors, with why it was or was not reached) and prints `Explored N state(s) …`. A mode it does not know is refused.
+- `mushi-ux upload` sends `coverage.json` to `POST /v1/ux/captures/:runId/coverage` (at most 512 KB). Screens shows it as the coverage map.
 
 `mushi-ux upload` takes up to 200 screens as one check. Above 60 it sends them in parts of 60
 into the same run, as the console does.

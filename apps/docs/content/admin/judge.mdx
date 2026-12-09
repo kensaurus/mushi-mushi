@@ -53,6 +53,25 @@ auto-fix. A row with no correction to offer, a report filed under a reporter's o
 
 ---
 
+## Promise health
+
+On the **Overview** tab, **Promise health** checks Mushi Mushi against its own
+[experience promise](/concepts/experience-promise). It has one row for each of the seven
+promises (N1 Intent first to N7 Join what was felt with what was seen), with a status word
+and "N of M measured lately". Under each row are the numbers that check it, for example
+"Reports with a breakdown", "Reporters told "fixed" before the fix was live" or "High-risk
+fixes merged with nobody reading the diff".
+
+- A number that produced a value in the last 7 days shows that value.
+- A number nothing computes yet says **Not computed yet**. It never counts as checked.
+- A computed number with no value in the last 7 days reads **Not checked**, so an empty
+  week never looks like a good one.
+
+`GET /v1/admin/projects/:id/promise-health` returns the same rows (console session of a
+project member).
+
+---
+
 ## Tabs
 
 The page has four tabs: **Overview**, **Trend**, **Grades** and **Prompts**.
