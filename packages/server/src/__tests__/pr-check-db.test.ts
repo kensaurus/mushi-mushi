@@ -45,12 +45,14 @@ const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string>; pulls?: Record<number, string> } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string>; pulls?: Record<number, string>; prFiles?: Record<number, string[]> } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
     access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
-    listFiles: async (_t, _r, _n, range) => {
+    listFiles: async (_t, _r, n, range) => {
+      // Another pull request's own files (a held fix the batch may carry, fold-holds.ts).
+      if (!range && opts.prFiles?.[n]) return { files: opts.prFiles[n]!.map((filename) => ({ filename, status: 'modified', patch: '@@ -1 +1 @@\n+x' })), complete: true }
       ranges.push(range)
       return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true, ...(opts.headDate ? { headDate: opts.headDate } : {}) }
     },
@@ -63,7 +65,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string; pr_number?: number | null; created_at?: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string; pr_number?: number | null; created_at?: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>>; openFixes?: Array<Record<string, unknown>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -94,6 +96,7 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
       return { data: row && row.status !== 'done' ? [row] : [] }
     }
     if (q.table === 'fix_attempts' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'report_id')) return { data: opts.folded?.attempts ?? [] }
+    if (q.table === 'fix_attempts' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state')) return { data: opts.openFixes ?? [] }
     if (q.table === 'fix_reviews') return { data: opts.folded?.reviews ?? [] }
     if (q.table === 'fix_quality_checks') return { data: opts.quality ?? [] }
     if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
@@ -416,6 +419,47 @@ Mushi report: ${R2}
       // Without that draft's resolution it still holds.
       const [bare] = await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ pull: pull(body), pulls: { 1709: 'No resolution here.' } }).gh), ev)
       expect(folded_(bare)).toMatchObject({ status: 'fail' })
+    })
+  })
+
+  // 2026-12-07: batch #1418 changed every file of held fix #1414 and listed nothing ("Folded fixes:
+  // none listed"); #1414 was closed as folded after the merge (fold-holds.ts).
+  describe('a held fix the batch carries without listing it', () => {
+    const R = '156e1414-213b-4c6c-b598-cc770b639f75'
+    const memberFiles = ['apps/admin/src/components/security/DriftMigration.tsx', 'apps/admin/src/lib/securityCheckView.ts', 'apps/admin/src/pages/SecurityPage.tsx']
+    const batchFiles = [...memberFiles, 'apps/admin/src/components/security/FindingDrawer.tsx'].map((filename) => ({ filename, status: 'modified', patch: '@@ -1 +1 @@\n+y' }))
+    const open1414 = { id: 'fa-1414', report_id: R, pr_number: 1414, pr_url: 'https://github.com/kensaurus/mushi-mushi/pull/1414', pr_state: 'open', merged_at: null, shipped_at: null, updated_at: '2026-12-05T07:00:00Z' }
+    const held = { attempts: [], reviews: [{ fix_attempt_id: 'fa-1414', verdict: 'hold' }] }
+    const item = async (body: string, o: { openFixes?: Array<Record<string, unknown>>; reviews?: Array<{ fix_attempt_id: string; verdict: string }>; prFiles?: string[]; attempts?: Array<{ id: string; report_id: string; pr_number?: number | null }> } = {}) => {
+      const d = fakeDb({ folded: { attempts: o.attempts ?? held.attempts, reviews: o.reviews ?? held.reviews }, openFixes: o.openFixes ?? [open1414] })
+      const { gh } = fakeGithub({ files: batchFiles, prFiles: { 1414: o.prFiles ?? memberFiles }, pull: { open: true, draft: false, headSha: HEAD, body } })
+      const [row] = await startPrCheck(d.db, deps(gh), ev)
+      return (row!.checks as Array<{ id: string; status: string; label: string; detail: string }>).find((c) => c.id === 'folded_fixes')!
+    }
+
+    it('holds, naming the fix and both ways out', async () => {
+      const it1 = await item('Release 13: console batch.')
+      expect(it1).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 held fix not listed' })
+      expect(it1.detail).toContain('#1414 (report 156e1414)')
+      expect(it1.detail).toContain(`Mushi report: ${R}`)
+      expect(it1.detail).toContain('Not in this batch: #1414')
+    })
+
+    it('"Not in this batch: #1414" sets it aside', async () => {
+      expect(await item('Release 13.\nNot in this batch: #1414')).toMatchObject({ status: 'not_needed' })
+    })
+
+    it('listed with a resolution, it is an ordinary member and passes', async () => {
+      const body = `Mushi report: ${R}\nResolved 156e1414: Copy writes the stored draft; the owner chose that on 2026-12-07.`
+      expect(await item(body, { attempts: [{ id: 'fa-1414', report_id: R, pr_number: 1414 }] })).toMatchObject({ status: 'pass' })
+    })
+
+    it('a fix the review passed, a fix with a file the batch does not touch, or another repo is not named', async () => {
+      expect(await item('Release.', { reviews: [{ fix_attempt_id: 'fa-1414', verdict: 'merge' }] })).toMatchObject({ status: 'not_needed' })
+      expect(await item('Release.', { prFiles: [...memberFiles, 'apps/admin/src/pages/Other.tsx'] })).toMatchObject({ status: 'not_needed' })
+      expect(await item('Release.', { openFixes: [{ ...open1414, pr_url: 'https://github.com/someone/else/pull/1414' }] })).toMatchObject({ status: 'not_needed' })
+      // Closed more than a week ago without shipping: an old rejected fix, not this batch's member.
+      expect(await item('Release.', { openFixes: [{ ...open1414, pr_state: 'closed', updated_at: '2026-11-20T00:00:00Z' }] })).toMatchObject({ status: 'not_needed' })
     })
   })
 
