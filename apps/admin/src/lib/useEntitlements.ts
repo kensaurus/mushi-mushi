@@ -69,6 +69,8 @@ export interface UseEntitlementsResult {
   organizationId: string | null
   /** True once the entitlements route has answered. A failed refresh keeps the previous answer. */
   loaded: boolean
+  /** True while a refetch is in flight, including after the team changes. */
+  validating: boolean
   /** Caller's role on the active project; null while loading or unknown. */
   projectRole: 'owner' | 'admin' | 'member' | 'viewer' | null
   /**
@@ -96,7 +98,7 @@ export function isByokLocked(e: Pick<UseEntitlementsResult, 'loading' | 'error' 
 }
 
 export function useEntitlements(): UseEntitlementsResult {
-  const { data, loading, error, reload } =
+  const { data, loading, error, reload, isValidating } =
     usePageData<EntitlementResponse>('/v1/admin/entitlements')
 
   return useMemo(() => {
@@ -110,6 +112,7 @@ export function useEntitlements(): UseEntitlementsResult {
         hasProject: false,
         organizationId: null,
         loaded: false,
+        validating: isValidating,
         projectRole: null,
         canEditProject: true,
         has: FALLBACK,
@@ -127,6 +130,7 @@ export function useEntitlements(): UseEntitlementsResult {
       hasProject: Boolean(data.hasProject),
       organizationId: data.organizationId ?? null,
       loaded: true,
+      validating: isValidating,
       projectRole: data.projectRole ?? null,
       canEditProject: data.projectRole !== 'viewer',
       has: (flag) => data.featureFlags?.[flag] === true,
@@ -134,5 +138,5 @@ export function useEntitlements(): UseEntitlementsResult {
       error,
       reload,
     }
-  }, [data, loading, error, reload])
+  }, [data, loading, error, reload, isValidating])
 }

@@ -319,9 +319,9 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       .eq('user_id', userId)
       .order('created_at', { ascending: true });
     if (error) return dbError(c, error);
-    // The stored plan_id can lag the live subscription. The header chip
-    // names the billing plan for the active app's team (useActivePlan),
-    // so this list stays the one membership read the shell budget counts.
+    // One membership read (the shell budget). plan_id can lag a live
+    // subscription. The header badge reads the selected team's entitlement,
+    // not this list and not the active app's billing plan.
     const orgs = (data ?? []).map((row) => ({
       ...(row.organizations as unknown as Record<string, unknown>),
       role: row.role,

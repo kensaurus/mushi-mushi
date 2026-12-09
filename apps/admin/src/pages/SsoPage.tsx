@@ -13,10 +13,12 @@ import {
   SelectField,
   EmptyState,
   CodeValue,
+  Loading,
 } from '../components/ui';
 import { TableSkeleton } from '../components/skeletons/TableSkeleton';
 import { useToast } from '../lib/toast';
-import { teamPlanFromEntitlements } from '../lib/accountPlan';
+import { selectedTeamEntitlement, teamPlanFromEntitlements } from '../lib/accountPlan';
+import { TeamPlanError, TeamPlanNextStep } from '../components/TeamPlanNextStep';
 import { useEntitlements } from '../lib/useEntitlements';
 import { useActiveOrgId } from '../components/OrgSwitcher';
 import { UpgradePrompt } from '../components/billing/UpgradePrompt';
@@ -91,16 +93,10 @@ export function SsoPage() {
   // The lock and the plan name are this team's entitlements. The active app's
   // billing plan is a different scope and is not used here.
   const teamPlan = teamPlanFromEntitlements(entitlements, activeOrgId, null);
-  const ssoUnlocked = teamPlan.source === 'server'
-    ? teamPlan.sso === true
-    : teamPlan.source === 'other'
-      ? false
-      : entitlements.has('sso');
-  const currentPlan = teamPlan.source === 'server'
-    ? teamPlan.displayName ?? entitlements.planName
-    : teamPlan.source === 'other'
-      ? undefined
-      : entitlements.planName;
+  const agreement = selectedTeamEntitlement(entitlements, activeOrgId);
+  const ssoUnlocked = agreement === 'match' && teamPlan.source === 'server' && teamPlan.sso === true;
+  const showUpgrade = agreement === 'match' && teamPlan.source === 'server' && teamPlan.sso !== true;
+  const currentPlan = teamPlan.displayName ?? entitlements.planName;
 
   const addProvider = async () => {
     if (!form.providerName.trim()) {
@@ -246,13 +242,21 @@ export function SsoPage() {
         ]}
       />
 
-      <SsoReadout
-        stats={stats}
-        fetchedAt={statsFetchedAt}
-        isValidating={statsValidating}
-      />
+      {ssoUnlocked && (
+        <SsoReadout
+          stats={stats}
+          fetchedAt={statsFetchedAt}
+          isValidating={statsValidating}
+        />
+      )}
 
-      {!ssoUnlocked && !entitlements.loading && teamPlan.source !== 'other' && (
+      {agreement === 'pending' && <Loading text="Loading this team's plan…" />}
+      {(agreement === 'error' || teamPlan.source === 'error') && agreement !== 'pending' && (
+        <TeamPlanError onRetry={entitlements.reload} />
+      )}
+      {agreement === 'other' && <TeamPlanNextStep organizationId={entitlements.organizationId} />}
+
+      {showUpgrade && (
         <UpgradePrompt flag="sso" currentPlan={currentPlan} />
       )}
 

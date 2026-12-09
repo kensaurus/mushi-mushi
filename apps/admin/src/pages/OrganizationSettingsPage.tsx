@@ -33,7 +33,8 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { UpgradeBanner, UpgradeLockOverlay } from '../components/billing/UpgradeNudge'
-import { teamPlanFromEntitlements } from '../lib/accountPlan'
+import { selectedTeamEntitlement, teamPlanFromEntitlements } from '../lib/accountPlan'
+import { TeamPlanError } from '../components/TeamPlanNextStep'
 import { useEntitlements } from '../lib/useEntitlements'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { useUpdateOrganization } from '../lib/useUpdateOrganization'
@@ -331,10 +332,10 @@ export function OrganizationSettingsPage() {
     },
   })
   // The chip and the Teams lock name one plan. Once entitlements have answered
-  // for this team, that response supplies both the name and the flag. A stored
-  // plan id is only a stand-in while that answer is still out, so it cannot
-  // hide an upgrade or lock a grandfathered team. The active app's plan is
-  // not consulted.
+  // for this team, that response supplies both the name and the flag. The stored
+  // plan is only a label until then, and only a guessed flag while the read is
+  // still out. A mismatch or a failed read does not decide the lock. The active
+  // app's plan is not consulted.
   const shownPlan = teamPlanFromEntitlements(
     entitlements,
     activeOrgId,
@@ -344,7 +345,15 @@ export function OrganizationSettingsPage() {
         ? { planId: data.organization.plan_id, displayName: null }
         : null,
   )
-  const teamsEnabled = shownPlan.teams === true
+  const agreement = selectedTeamEntitlement(entitlements, activeOrgId)
+  const confirmed = agreement === 'match' && shownPlan.source === 'server'
+  const teamsEnabled = confirmed
+    ? shownPlan.teams === true
+    : agreement === 'pending' && shownPlan.source === 'loading'
+      ? shownPlan.teams === true
+      : false
+  const teamsLocked = confirmed && shownPlan.teams === false
+  const planUnconfirmed = agreement === 'other' || agreement === 'error' || shownPlan.source === 'error'
   const planLabel = shownPlan.displayName ?? data?.organization?.plan_id ?? 'hobby'
   const shownStats = {
     ...stats,
@@ -713,7 +722,7 @@ export function OrganizationSettingsPage() {
       >
         {/* The plan name is not a status: neutral unless teams are locked. Labelled, so a bare
             "Studio" chip doesn't sit unexplained beside the help button (2026-11-19). */}
-        <Badge tone={teamsEnabled ? 'neutral' : 'warn'}>
+        <Badge tone={teamsLocked ? 'warn' : 'neutral'}>
           Plan: {planLabel}
         </Badge>
       </PageHeaderBar>
@@ -722,10 +731,11 @@ export function OrganizationSettingsPage() {
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
+            show: !planUnconfirmed,
             children: (
               <MembersStatusBanner
                 stats={shownStats}
-                teamsEnabled={teamsEnabled}
+                teamsEnabled={agreement === 'pending' || teamsEnabled}
                 // On the Invites tab the form is right there: no second "Invite teammate".
                 onInvitesTab={activeTab === 'invites' ? undefined : () => setTab('invites')}
               />
@@ -770,25 +780,28 @@ export function OrganizationSettingsPage() {
         planId: shownStats.planId,
         seatLimit: stats.seatLimit,
         seatsUsed: stats.seatsUsed,
-        teamsEnabled,
+        teamsEnabled: agreement === 'pending' || teamsEnabled,
       }) && (
         <SeatBillingCallout
           planDisplayName={shownStats.planDisplayName}
           planId={shownStats.planId}
           seatLimit={stats.seatLimit}
           seatsUsed={stats.seatsUsed}
-          teamsEnabled={teamsEnabled}
+          teamsEnabled={agreement === 'pending' || teamsEnabled}
         />
       )}
 
-      {shownPlan.teams === false && (
+      {teamsLocked && (
         <UpgradeBanner
           flag="teams"
           density="comfy"
+          locked
           currentPlan={planLabel}
           taglineOverride="Teams ship with Studio and Enterprise. Upgrade to invite teammates, assign roles, and share every app."
         />
       )}
+
+      {planUnconfirmed && <TeamPlanError onRetry={entitlements.reload} />}
 
       {activeTab === 'keys' && activeOrgId && <OrgAiKeysPanel orgId={activeOrgId} />}
 
@@ -902,12 +915,15 @@ export function OrganizationSettingsPage() {
             <p className="text-xs text-fg-muted">
               {teamsEnabled
                 ? 'Owner and admin roles can invite members on Studio and Enterprise.'
-                : 'Preview — invite teammates after upgrading.'}
+                : planUnconfirmed
+                  ? "Invites stay closed until this team's plan loads."
+                  : 'Preview — invite teammates after upgrading.'}
             </p>
           </div>
         </div>
         <UpgradeLockOverlay
           flag="teams"
+          locked={teamsLocked}
           headline="Teams require Pro"
           taglineOverride="Invite teammates, set their role per project, and share every project in this org."
         >

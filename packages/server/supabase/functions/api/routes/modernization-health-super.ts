@@ -474,7 +474,9 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     const userEmail = c.get('userEmail') as string | undefined;
     const db = getServiceClient();
 
-    const entitlement = await resolveActiveEntitlement(c);
+    // The header and Team pages name the team in X-Mushi-Org-Id. Feature
+    // middleware keeps the default project scope.
+    const entitlement = await resolveActiveEntitlement(c, { scope: 'selected' });
 
     // No team and no app yet → a hobby-shaped response so the UI can render
     // the "create your first project" empty state without crashing. A team

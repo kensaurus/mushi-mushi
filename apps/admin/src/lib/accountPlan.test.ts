@@ -3,7 +3,7 @@
  * PURPOSE: The selected team's name and feature flags stay one answer.
  */
 import { describe, expect, it } from 'vitest'
-import { accountPlanChipLabel, teamAccountPlan } from './accountPlan'
+import { accountPlanChipLabel, selectedTeamEntitlement, teamAccountPlan } from './accountPlan'
 
 const TEAM = '22222222-2222-4222-8222-222222222222'
 const OTHER = '99999999-9999-4999-8999-999999999999'
@@ -76,14 +76,47 @@ describe('account plan labels', () => {
     })
     expect(other.source).toBe('other')
     expect(other.displayName).toBe('Studio')
-    expect(other.teams).toBe(true)
+    expect(other.teams).toBeNull()
 
     const placeholder = teamAccountPlan({
       teamId: TEAM,
       stored: { planId: 'pro', displayName: 'Studio' },
       entitlement: { ...ready, organizationId: null, hasProject: false, displayName: 'Hobby', teams: false },
     })
-    expect(placeholder.source).toBe('loading')
+    expect(placeholder.source).toBe('error')
     expect(placeholder.displayName).toBe('Studio')
+    expect(placeholder.teams).toBeNull()
+
+    const failed = teamAccountPlan({
+      teamId: TEAM,
+      stored: { planId: 'pro', displayName: 'Studio' },
+      entitlement: { ...ready, ready: false, failed: true, teams: true, displayName: 'Studio' },
+    })
+    expect(failed.source).toBe('error')
+    expect(failed.displayName).toBe('Studio')
+    expect(failed.teams).toBeNull()
+  })
+})
+
+describe('selected team entitlement', () => {
+  const base = { loading: false, loaded: true, validating: false, error: null, hasProject: true }
+
+  it('matches only the team on screen', () => {
+    expect(selectedTeamEntitlement({ ...base, organizationId: TEAM }, TEAM)).toBe('match')
+    expect(selectedTeamEntitlement({ ...base, organizationId: OTHER }, TEAM)).toBe('other')
+  })
+
+  it('waits while a different team’s answer is being replaced', () => {
+    expect(selectedTeamEntitlement({ ...base, validating: true, organizationId: OTHER }, TEAM)).toBe('pending')
+    expect(selectedTeamEntitlement({ ...base, loaded: false, loading: true, organizationId: null }, TEAM)).toBe('pending')
+  })
+
+  it('a team with no app still matches, and a placeholder does not', () => {
+    expect(selectedTeamEntitlement({ ...base, organizationId: TEAM, hasProject: false }, TEAM)).toBe('match')
+    expect(selectedTeamEntitlement({ ...base, organizationId: null, hasProject: false }, TEAM)).toBe('error')
+  })
+
+  it('a failed read with no answer is an error', () => {
+    expect(selectedTeamEntitlement({ ...base, loaded: false, error: 'nope', organizationId: null }, TEAM)).toBe('error')
   })
 })

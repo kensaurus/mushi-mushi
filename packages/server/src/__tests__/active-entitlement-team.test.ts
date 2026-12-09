@@ -36,7 +36,7 @@ vi.mock('../../supabase/functions/_shared/org-billing.ts', () => ({
   resolveProjectBilling: async () => ({ plan: PLANS[ORG_FREE] }),
 }))
 
-import { resolveActiveEntitlement } from '../../supabase/functions/_shared/entitlements.ts'
+import { requireFeature, resolveActiveEntitlement } from '../../supabase/functions/_shared/entitlements.ts'
 
 function fakeDb(tables: Record<string, Array<Record<string, unknown>>>) {
   return {
@@ -77,6 +77,7 @@ function fakeDb(tables: Record<string, Array<Record<string, unknown>>>) {
 
 function ctx(orgHeader: string | null) {
   const store = new Map<string, unknown>([['userId', USER], ['authMethod', 'jwt']])
+  let lastResponse: { status: number; body: unknown } | null = null
   return {
     get: (k: string) => store.get(k),
     set: (k: string, v: unknown) => store.set(k, v),
@@ -85,6 +86,11 @@ function ctx(orgHeader: string | null) {
       method: 'GET',
       header: (name: string) => (name.toLowerCase() === 'x-mushi-org-id' ? orgHeader ?? undefined : undefined),
     },
+    json: (body: unknown, status?: number) => {
+      lastResponse = { status: status ?? 200, body }
+      return lastResponse
+    },
+    response: () => lastResponse,
   }
 }
 
@@ -101,7 +107,7 @@ describe('entitlements follow the team on screen', () => {
         { id: '55555555-5555-4555-8555-555555555555', organization_id: ORG_STUDIO, owner_id: USER },
       ],
     })
-    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never)
+    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never, { scope: 'selected' })
     expect(entitled?.organizationId).toBe(ORG_STUDIO)
     expect(entitled?.plan.display_name).toBe('Studio')
     expect(entitled?.plan.id).toBe('pro')
@@ -122,7 +128,7 @@ describe('entitlements follow the team on screen', () => {
     const base = ctx(ORG_STUDIO)
     base.set('authMethod', 'apiKey')
     base.set('projectId', null)
-    const entitled = await resolveActiveEntitlement(base as never)
+    const entitled = await resolveActiveEntitlement(base as never, { scope: 'selected' })
     expect(entitled?.plan.display_name).toBe('Free')
   })
 
@@ -131,7 +137,7 @@ describe('entitlements follow the team on screen', () => {
       organization_members: [{ organization_id: ORG_FREE, user_id: USER }],
       projects: [{ id: '44444444-4444-4444-8444-444444444444', organization_id: ORG_FREE, owner_id: USER }],
     })
-    const entitled = await resolveActiveEntitlement(ctx(null) as never)
+    const entitled = await resolveActiveEntitlement(ctx(null) as never, { scope: 'selected' })
     expect(entitled?.plan.display_name).toBe('Free')
   })
 
@@ -143,11 +149,62 @@ describe('entitlements follow the team on screen', () => {
       ],
       projects: [{ id: '44444444-4444-4444-8444-444444444444', organization_id: ORG_FREE, owner_id: USER }],
     })
-    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never)
+    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never, { scope: 'selected' })
     expect(entitled?.organizationId).toBe(ORG_STUDIO)
     expect(entitled?.projectId).toBeNull()
     expect(entitled?.plan.display_name).toBe('Studio')
     expect(entitled?.hasFeature('teams')).toBe(true)
+  })
+
+  it('a feature check keeps the project that exists when the selected team has no app', async () => {
+    const projectId = '44444444-4444-4444-8444-444444444444'
+    state.db = fakeDb({
+      organization_members: [
+        { organization_id: ORG_FREE, user_id: USER },
+        { organization_id: ORG_STUDIO, user_id: USER },
+      ],
+      projects: [{ id: projectId, organization_id: ORG_FREE, owner_id: USER }],
+    })
+    const selected = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never, { scope: 'selected' })
+    expect(selected?.organizationId).toBe(ORG_STUDIO)
+    expect(selected?.projectId).toBeNull()
+    expect(selected?.plan.display_name).toBe('Studio')
+
+    const project = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never)
+    expect(project?.organizationId).toBe(ORG_FREE)
+    expect(project?.projectId).toBe(projectId)
+    expect(project?.plan.display_name).toBe('Free')
+
+    const gate = ctx(ORG_STUDIO)
+    let nextCalled = false
+    await requireFeature('teams')(gate as never, async () => {
+      nextCalled = true
+    })
+    expect(nextCalled).toBe(false)
+    expect(gate.response()?.status).toBe(402)
+    expect((gate.response()?.body as { error: { code: string; current_plan: string } }).error).toMatchObject({
+      code: 'feature_not_in_plan',
+      current_plan: 'free_cloud',
+    })
+  })
+
+  it('selecting another member team does not change the project feature check', async () => {
+    state.db = fakeDb({
+      organization_members: [
+        { organization_id: ORG_FREE, user_id: USER },
+        { organization_id: ORG_STUDIO, user_id: USER },
+      ],
+      projects: [
+        { id: '44444444-4444-4444-8444-444444444444', organization_id: ORG_FREE, owner_id: USER },
+        { id: '55555555-5555-4555-8555-555555555555', organization_id: ORG_STUDIO, owner_id: USER },
+      ],
+    })
+    const project = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never)
+    expect(project?.organizationId).toBe(ORG_FREE)
+    expect(project?.plan.display_name).toBe('Free')
+    const selected = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never, { scope: 'selected' })
+    expect(selected?.organizationId).toBe(ORG_STUDIO)
+    expect(selected?.plan.display_name).toBe('Studio')
   })
 
   it('does not resolve a team the caller is not a member of', async () => {
@@ -155,7 +212,7 @@ describe('entitlements follow the team on screen', () => {
       organization_members: [{ organization_id: ORG_FREE, user_id: USER }],
       projects: [{ id: '44444444-4444-4444-8444-444444444444', organization_id: ORG_FREE, owner_id: USER }],
     })
-    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never)
+    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never, { scope: 'selected' })
     expect(entitled?.organizationId).toBe(ORG_FREE)
     expect(entitled?.plan.display_name).toBe('Free')
   })

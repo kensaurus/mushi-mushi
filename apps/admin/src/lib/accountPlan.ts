@@ -26,6 +26,8 @@ export interface TeamEntitlementInput {
   soc2: boolean
   /** The entitlements route has answered (a later refresh error does not clear it). */
   ready: boolean
+  /** The read failed and there is no answer to keep. */
+  failed?: boolean
   /** False when the team has a plan and no app. A missing project is not a missing plan. */
   hasProject: boolean
 }
@@ -43,8 +45,12 @@ export interface TeamPlan {
   teams: boolean | null
   sso: boolean | null
   soc2: boolean | null
-  /** `server` is this team's entitlements. `loading` is the stored plan. `other` is a different team's answer. */
-  source: 'server' | 'loading' | 'other'
+  /**
+   * `server` is this team's entitlements. `loading` is the stored plan, including
+   * its guessed feature flags. `other` and `error` keep the stored name as a
+   * label only: the flags stay unknown until this team's answer arrives.
+   */
+  source: 'server' | 'loading' | 'other' | 'error'
 }
 
 function sameId(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -59,12 +65,24 @@ function inferredTeams(planId: string | null): boolean | null {
   return null
 }
 
-function fromStored(stored: TeamPlanInput['stored'], source: 'loading' | 'other'): TeamPlan {
+function fromStored(stored: TeamPlanInput['stored'], source: 'loading'): TeamPlan {
   const planId = stored?.planId ?? null
   return {
     displayName: stored?.displayName ?? null,
     planId,
     teams: inferredTeams(planId),
+    sso: null,
+    soc2: null,
+    source,
+  }
+}
+
+/** The stored name, with no feature guess. A mismatch or a failed read must not unlock Teams. */
+function labelOnly(stored: TeamPlanInput['stored'], source: 'other' | 'error'): TeamPlan {
+  return {
+    displayName: stored?.displayName ?? null,
+    planId: stored?.planId ?? null,
+    teams: null,
     sso: null,
     soc2: null,
     source,
@@ -77,16 +95,19 @@ function fromStored(stored: TeamPlanInput['stored'], source: 'loading' | 'other'
  */
 export function teamAccountPlan(input: TeamPlanInput): TeamPlan {
   const ent = input.entitlement
-  if (!ent?.ready) return fromStored(input.stored, 'loading')
-
-  if (input.teamId && ent.organizationId && !sameId(ent.organizationId, input.teamId)) {
-    return fromStored(input.stored, 'other')
+  if (!ent?.ready) {
+    return ent?.failed ? labelOnly(input.stored, 'error') : fromStored(input.stored, 'loading')
   }
 
-  // Hobby placeholder: no team id on the response and no app. Do not let it
-  // replace this team's stored plan. A real team with no app still sends organizationId.
+  if (input.teamId && ent.organizationId && !sameId(ent.organizationId, input.teamId)) {
+    return labelOnly(input.stored, 'other')
+  }
+
+  // Hobby placeholder: no team id on the response and no app. The stored name
+  // can stay on the chip. It is not this team's feature answer. A real team
+  // with no app still sends organizationId.
   if (input.teamId && !ent.organizationId && ent.hasProject === false) {
-    return fromStored(input.stored, 'loading')
+    return labelOnly(input.stored, 'error')
   }
 
   return {
@@ -99,6 +120,32 @@ export function teamAccountPlan(input: TeamPlanInput): TeamPlan {
   }
 }
 
+export type TeamEntitlementAgreement = 'match' | 'pending' | 'other' | 'error'
+
+/**
+ * Whether the entitlements response is the team on screen.
+ * A response for another team does not lock or unlock this team.
+ * While that response is still being replaced, the state is `pending`.
+ */
+export function selectedTeamEntitlement(
+  ent: {
+    loaded?: boolean
+    loading: boolean
+    validating?: boolean
+    error?: string | null
+    organizationId?: string | null
+    hasProject?: boolean
+  },
+  teamId: string | null,
+): TeamEntitlementAgreement {
+  if (!teamId) return ent.loading && ent.loaded !== true ? 'pending' : 'match'
+  if (ent.organizationId && sameId(ent.organizationId, teamId)) return 'match'
+  if (ent.loading || ent.validating) return 'pending'
+  if (ent.loaded !== true) return ent.error ? 'error' : 'pending'
+  if (!ent.organizationId && ent.hasProject === false) return 'error'
+  return 'other'
+}
+
 /** Map the entitlements hook onto `teamAccountPlan` for one team. */
 export function teamPlanFromEntitlements(
   ent: {
@@ -109,6 +156,7 @@ export function teamPlanFromEntitlements(
     loading: boolean
     loaded: boolean
     has: (flag: 'teams' | 'sso' | 'soc2') => boolean
+    error?: string | null
   },
   teamId: string | null,
   stored: TeamPlanInput['stored'],
@@ -124,6 +172,7 @@ export function teamPlanFromEntitlements(
       sso: ent.has('sso'),
       soc2: ent.has('soc2'),
       ready: ent.loaded && !ent.loading,
+      failed: Boolean(ent.error) && !ent.loaded,
       hasProject: ent.hasProject,
     },
   })

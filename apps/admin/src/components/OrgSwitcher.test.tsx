@@ -35,38 +35,56 @@ describe('orgPillLabel', () => {
 })
 
 describe('headerTeamBadge', () => {
-  const app = (over: { organizationId?: string; displayName?: string; complimentary?: boolean } = {}) => ({
-    organizationId: 'org-1',
+  const app = (over: { displayName?: string; complimentary?: boolean } = {}) => ({
     displayName: 'Studio',
     complimentary: false,
     ...over,
   })
 
-  it('keeps Self-hosted when the same team’s billing names a plan', () => {
+  it('keeps Self-hosted when the app’s billing names a plan', () => {
     const chip = headerTeamBadge({
       org: team({ plan_id: 'free_cloud' }),
       mode: 'self-hosted',
+      entitlement: { displayName: 'Studio', complimentary: false },
       app: app(),
     })
     expect(chip.badge).toBe('Self-hosted')
-    expect(chip.title).toBeNull()
+    expect(chip.appLabel).toBeNull()
+    expect(chip.comparison).toBeNull()
   })
 
-  it('uses the app’s plan name when that app is in this team', () => {
-    expect(headerTeamBadge({
+  it('uses the selected team’s entitlement, and labels a different app plan beside it', () => {
+    const chip = headerTeamBadge({
       org: team({ plan_id: 'free_cloud' }),
       mode: 'cloud',
-      app: app({ displayName: 'Studio' }),
-    }).badge).toBe('Studio')
+      entitlement: { displayName: 'Studio', complimentary: false },
+      app: app({ displayName: 'Builder' }),
+    })
+    expect(chip.badge).toBe('Studio')
+    expect(chip.appLabel).toBe('Builder')
+    expect(chip.comparison).toBe('This team is on Studio. This app is on Builder.')
   })
 
-  it('shows the team scope when the app is on another plan', () => {
+  it('keeps the stored name until the team entitlement is for this team', () => {
+    const chip = headerTeamBadge({
+      org: team({ plan_id: 'free_cloud' }),
+      mode: 'cloud',
+      entitlement: null,
+      app: app({ displayName: 'Studio' }),
+    })
+    expect(chip.badge).toBe('Free')
+    expect(chip.appLabel).toBe('Studio')
+  })
+
+  it('names a team with no app from its entitlement, not from another app', () => {
     const chip = headerTeamBadge({
       org: team({ id: 'org-1', plan_id: 'free_cloud' }),
       mode: 'cloud',
-      app: app({ organizationId: 'org-2', displayName: 'Studio' }),
+      entitlement: { displayName: 'Studio', complimentary: false },
+      app: app({ displayName: 'Free' }),
     })
-    expect(chip.badge).toBe('Team · Free')
-    expect(chip.title).toBe('This team is on Free. This app is on Studio.')
+    expect(chip.badge).toBe('Studio')
+    expect(chip.appLabel).toBe('Free')
+    expect(chip.comparison).toBe('This team is on Studio. This app is on Free.')
   })
 })

@@ -109,6 +109,20 @@ export async function organizationHasPlanFeature(
 }
 
 /**
+ * Which plan this read is for.
+ *
+ * `project` (the default, and what `requireFeature` uses) is the caller's
+ * project. The team header does not change it: a selected team with no app
+ * must not turn a feature check into `NO_PROJECT`, and selecting another
+ * team must not swap the plan the middleware checks.
+ *
+ * `selected` is the entitlements read the header and Team pages name. It
+ * follows `X-Mushi-Org-Id` when the caller is a member, including a team
+ * that has no app.
+ */
+export type EntitlementScope = 'project' | 'selected'
+
+/**
  * Resolve the caller's active project + plan in one round trip.
  *
  * Reads `userId` (always set by `jwtAuth` / `adminOrApiKey`) and
@@ -118,11 +132,13 @@ export async function organizationHasPlanFeature(
  * just centralised so we don't drift.
  *
  * Returns `null` when the caller has no project at all (fresh signup
- * with no project provisioned yet). Callers translate that to a domain
- * 404 (`NO_PROJECT`) rather than a 402 — there's nothing to upgrade.
+ * with no project provisioned yet), unless `scope` is `selected` and the
+ * named team has a plan. Callers of the project scope translate a null
+ * into a domain 404 (`NO_PROJECT`) rather than a 402.
  */
 export async function resolveActiveEntitlement(
   c: Context,
+  options: { scope?: EntitlementScope } = {},
 ): Promise<ResolvedEntitlement | null> {
   const userId = c.get('userId') as string | undefined
   if (!userId) return null
@@ -130,6 +146,10 @@ export async function resolveActiveEntitlement(
   const db = getServiceClient()
   let projectId = c.get('projectId') as string | undefined
   let organizationId = c.get('organizationId') as string | undefined
+  const scope = options.scope ?? 'project'
+  // Set when the selected team was a membership, so a team with no app
+  // does not fall through to some other team's project.
+  let namedTeam = false
 
   if (!projectId) {
     const { data: memberships } = await db
@@ -140,27 +160,30 @@ export async function resolveActiveEntitlement(
     const orgIds = (memberships ?? [])
       .map((m: { organization_id?: string }) => m.organization_id)
       .filter((id: string | undefined): id is string => Boolean(id))
-    // The header, the sidebar and Team pages name THIS team. Taking the
-    // first membership made a Studio team read as Free whenever an older
-    // Free team sorted first (mushi-report 9db915d0-769f-4c33-9751-728515022d02).
-    const named = activeTeamId(c)?.toLowerCase()
-    const memberOrg = named ? orgIds.find((id) => id.toLowerCase() === named) : undefined
-    if (memberOrg) {
-      // The plan belongs to the team. An app is optional: a team with no
-      // project still has a plan, and hasProject stays false on the response.
-      organizationId = memberOrg
-      const { data: project } = await db
-        .from('projects')
-        .select('id')
-        .eq('organization_id', memberOrg)
-        .limit(1)
-        .maybeSingle()
-      projectId = (project?.id as string | undefined) ?? undefined
-    } else {
-      const scope = orgIds
+    if (scope === 'selected') {
+      // The header and Team pages name THIS team. Taking the first
+      // membership made a Studio team read as Free whenever an older
+      // Free team sorted first (mushi-report 9db915d0-769f-4c33-9751-728515022d02).
+      const named = activeTeamId(c)?.toLowerCase()
+      const memberOrg = named ? orgIds.find((id) => id.toLowerCase() === named) : undefined
+      if (memberOrg) {
+        // The plan belongs to the team. An app is optional: a team with no
+        // project still has a plan, and hasProject stays false on the response.
+        namedTeam = true
+        organizationId = memberOrg
+        const { data: project } = await db
+          .from('projects')
+          .select('id')
+          .eq('organization_id', memberOrg)
+          .limit(1)
+          .maybeSingle()
+        projectId = (project?.id as string | undefined) ?? undefined
+      }
+    }
+    if (!projectId && !namedTeam) {
       let projectQuery = db.from('projects').select('id, organization_id').limit(1)
-      if (scope.length > 0) {
-        projectQuery = projectQuery.in('organization_id', scope)
+      if (orgIds.length > 0) {
+        projectQuery = projectQuery.in('organization_id', orgIds)
       } else {
         projectQuery = projectQuery.eq('owner_id', userId)
       }
@@ -237,6 +260,8 @@ interface EntitlementErrorBody {
  */
 export function requireFeature(flag: FeatureFlag) {
   return async function middleware(c: Context, next: Next) {
+    // Project checks stay on the project's plan. The selected team is an
+    // explicit argument of the entitlements read, not of this middleware.
     const entitlement = await resolveActiveEntitlement(c)
 
     // A team plan with no app is not a project the gated route can act on.

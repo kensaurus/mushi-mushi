@@ -129,6 +129,11 @@ interface BannerProps extends CommonProps {
   density?: 'compact' | 'comfy'
   /** Plan name from the same read as the page's plan chip. */
   currentPlan?: string | null
+  /**
+   * The page already decided from the confirmed team entitlement.
+   * `true` shows the banner. `false` hides it. Omit to use this hook's own flag.
+   */
+  locked?: boolean
 }
 
 export function UpgradeBanner({
@@ -138,13 +143,18 @@ export function UpgradeBanner({
   showWhileLoading,
   density = 'compact',
   currentPlan,
+  locked,
 }: BannerProps) {
   const ent = useEntitlements()
   // Render only when the plan actually lacks the feature. Safe-noop
   // when called above an unlocked form — the parent doesn't have to
-  // gate-check the call.
-  if (ent.has(flag)) return null
-  if (ent.loading && !showWhileLoading) return null
+  // gate-check the call. A page that already confirmed the team entitlement
+  // passes `locked` so a response for another team cannot disagree.
+  if (locked === false) return null
+  if (locked !== true) {
+    if (ent.has(flag)) return null
+    if (ent.loading && !showWhileLoading) return null
+  }
 
   const copy = NUDGE_COPY[flag]
   const tagline = taglineOverride ?? copy.tagline
@@ -261,6 +271,11 @@ interface OverlayProps extends CommonProps {
    *  un-pointer-eventable). Used when the overlay is intentionally
    *  visual-preview-only and we don't want to wash out the design. */
   preview?: boolean
+  /**
+   * The page already decided from the confirmed team entitlement.
+   * `true` locks. `false` leaves the children open. Omit to use this hook's own flag.
+   */
+  locked?: boolean
 }
 
 /**
@@ -277,13 +292,19 @@ export function UpgradeLockOverlay({
   headline,
   preview,
   showWhileLoading,
+  locked,
   children,
 }: OverlayProps) {
   const ent = useEntitlements()
   // Pass-through when the user has the feature — the overlay
   // dissolves and the children become fully interactive again.
-  if (ent.has(flag)) return <>{children}</>
-  if (ent.loading && !showWhileLoading) return <>{children}</>
+  // `locked` is the page's confirmed decision, so a response for another
+  // team cannot lock or unlock this form on its own.
+  if (locked === false) return <>{children}</>
+  if (locked !== true) {
+    if (ent.has(flag)) return <>{children}</>
+    if (ent.loading && !showWhileLoading) return <>{children}</>
+  }
 
   const copy = NUDGE_COPY[flag]
   const tagline = taglineOverride ?? copy.tagline

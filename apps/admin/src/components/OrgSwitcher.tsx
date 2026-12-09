@@ -20,6 +20,7 @@ import {
 } from '../lib/activeProject'
 import { knownProjectTeam } from '../lib/crossTeamProject'
 import { accountPlanChipLabel } from '../lib/accountPlan'
+import { useEntitlements } from '../lib/useEntitlements'
 import { checkEnv, type InstanceMode } from '../lib/env'
 import { useActivePlan } from '../lib/useActivePlan'
 import { useCreateOrganization } from '../lib/useCreateOrganization'
@@ -65,32 +66,34 @@ const PLAN_NAMES: Record<string, string> = {
 }
 
 /**
- * Header plan chip. The team's own label (including Self-hosted) is never
- * replaced by the active app. When that app is on another plan, the chip
- * says which scope is the team.
+ * Header plan chip. The badge is the selected team's entitlement. The active
+ * app's billing plan is a separate label, and only when the two names differ.
+ * A self-hosted install has no hosted plan to compare.
  * @internal Exported for tests only.
  */
 export function headerTeamBadge(input: {
   org: OrganizationSummary
   mode?: InstanceMode
-  app: { organizationId: string | null; displayName: string; complimentary: boolean } | null
-}): { badge: string; title: string | null } {
+  /** This team's resolved entitlement. Null until that read is for this team. */
+  entitlement: { displayName: string; complimentary: boolean } | null
+  /** The active app's billing plan, labeled on its own when it differs. */
+  app: { displayName: string; complimentary: boolean } | null
+}): { badge: string; appLabel: string | null; comparison: string | null } {
   const mode = input.mode ?? checkEnv().mode
-  const sameTeam = Boolean(input.app?.organizationId && input.app.organizationId === input.org.id)
-  const orgForLabel: OrganizationSummary = {
-    ...input.org,
-    plan_display_name: sameTeam && input.app ? input.app.displayName : input.org.plan_display_name,
-    billing_mode:
-      input.org.billing_mode === 'complimentary' || (sameTeam && input.app?.complimentary)
-        ? 'complimentary'
-        : input.org.billing_mode,
-  }
-  const teamLabel = orgPillLabel(orgForLabel, mode)
+  const complimentary = input.entitlement?.complimentary === true || input.org.billing_mode === 'complimentary'
+  const teamLabel = input.entitlement
+    ? complimentary
+      ? accountPlanChipLabel(input.entitlement.displayName, true)
+      : mode === 'self-hosted'
+        ? 'Self-hosted'
+        : accountPlanChipLabel(input.entitlement.displayName, false)
+    : orgPillLabel(input.org, mode)
   const appLabel = input.app ? accountPlanChipLabel(input.app.displayName, input.app.complimentary) : null
-  const differs = Boolean(input.app?.organizationId && !sameTeam && appLabel && appLabel !== teamLabel)
+  const differs = Boolean(appLabel && appLabel !== teamLabel && teamLabel !== 'Self-hosted')
   return {
-    badge: differs ? `Team · ${teamLabel}` : teamLabel,
-    title: differs ? `This team is on ${teamLabel}. This app is on ${appLabel}.` : null,
+    badge: teamLabel,
+    appLabel: differs ? appLabel : null,
+    comparison: differs ? `This team is on ${teamLabel}. This app is on ${appLabel}.` : null,
   }
 }
 
@@ -119,6 +122,7 @@ function roleWord(role: string): string {
 
 export function OrgSwitcher() {
   const { plan: activePlan } = useActivePlan()
+  const entitlements = useEntitlements()
   const orgsQuery = usePageData<{ organizations: OrganizationSummary[] }>('/v1/org', {
     scope: 'none',
   })
@@ -292,16 +296,27 @@ export function OrgSwitcher() {
     getActiveOrgIdSnapshot() ??
     orgs[0].id
   const active = orgs.find((o) => o.id === activeId) ?? orgs[0]
+  const teamEntitlement =
+    entitlements.loaded &&
+    entitlements.organizationId &&
+    entitlements.organizationId.toLowerCase() === active.id.toLowerCase()
+      ? { displayName: entitlements.planName, complimentary: active.billing_mode === 'complimentary' }
+      : null
   const teamBadge = headerTeamBadge({
     org: active,
+    entitlement: teamEntitlement,
     app: activePlan
-      ? {
-          organizationId: activePlan.organizationId,
-          displayName: activePlan.displayName,
-          complimentary: activePlan.isComplimentary,
-        }
+      ? { displayName: activePlan.displayName, complimentary: activePlan.isComplimentary }
       : null,
   })
+  const contextTitle =
+    active.billing_mode === 'complimentary'
+      ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_display_name ?? active.plan_id} tier)`
+      : `Team: ${active.name}`
+  const chipTitle = teamBadge.comparison ? `${contextTitle}. ${teamBadge.comparison}` : contextTitle
+  const chipLabel = teamBadge.comparison
+    ? `${contextTitle} — switch team. ${teamBadge.comparison}`
+    : `Team: ${active.name} — switch team`
 
   function pick(id: string) {
     setActiveOrgIdSnapshot(id)
@@ -329,19 +344,16 @@ export function OrgSwitcher() {
         icon={<IconMembers />}
         badgeHiddenBelowXl
         label={active.name}
-        badge={teamBadge.badge}
+        badge={
+          <span className="hidden xl:inline-flex h-4 max-w-[12rem] items-center gap-1.5 truncate border-l border-edge-subtle pl-1.5 text-2xs font-medium text-fg-muted">
+            <span data-testid="team-plan-badge">{teamBadge.badge}</span>
+            {teamBadge.appLabel ? <span data-testid="app-plan-badge">App · {teamBadge.appLabel}</span> : null}
+          </span>
+        }
         badgeTone={active.billing_mode === 'complimentary' ? 'brand' : 'neutral'}
-        title={
-          teamBadge.title
-            ?? (active.billing_mode === 'complimentary'
-              ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_display_name ?? active.plan_id} tier)`
-              : `Team: ${active.name}`)
-        }
-        aria-label={
-          teamBadge.title
-            ? `Team: ${active.name}. ${teamBadge.title}`
-            : `Team: ${active.name} — switch team`
-        }
+        title={chipTitle}
+        aria-label={chipLabel}
+        data-testid="org-switcher-chip"
         trailing={
           <svg
             width="9"
@@ -383,7 +395,7 @@ export function OrgSwitcher() {
                   <span className="min-w-0">
                     <span className="block truncate">{org.name}</span>
                     <span className="block truncate text-3xs text-fg-muted" data-testid="org-switcher-meta">
-                      {roleWord(org.role)} · {orgPillLabel(org)}
+                      {roleWord(org.role)} · {org.id === active.id ? teamBadge.badge : orgPillLabel(org)}
                     </span>
                   </span>
                   {org.id === active.id && <span className="text-2xs text-brand">✓</span>}
