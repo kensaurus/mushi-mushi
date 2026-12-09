@@ -87,11 +87,65 @@ describe('Connections', () => {
     expect(r.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.', fix: null })
     // Home's header pill is this count: 0 hides "1 app needs attention".
     expect(r.needsAttention).toBe(0)
+    // An active key that serves the app counts before its test says Working. Home already did.
     const unchecked = buildConnections(input({ projects, health, settings, cursorKeys: [{ project_id: A, status: 'active', test_status: null }] }))
-    expect(unchecked.apps[0]!.fixAgent.state).toBe('problem')
-    expect(unchecked.needsAttention).toBe(1)
+    expect(unchecked.apps[0]!.fixAgent.state).toBe('ok')
+    expect(unchecked.needsAttention).toBe(0)
     const otherApp = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...workingKey, project_id: B }] }))
     expect(otherApp.apps[0]!.fixAgent.state).toBe('problem')
+    expect(otherApp.needsAttention).toBe(1)
+    const disabled = buildConnections(input({ projects, health, settings, cursorKeys: [{ ...workingKey, status: 'disabled' }] }))
+    expect(disabled.apps[0]!.fixAgent.state).toBe('problem')
+  })
+
+  it('keeps Auto-fix is off when Cursor is selected and this app\'s key tests Working', () => {
+    const projects = [{ id: A, name: 'Alpha', canManage: true }]
+    const settings = [{ project_id: A, autofix_enabled: false, autofix_agent: 'cursor_cloud' }]
+    const workingKey = { project_id: A, status: 'active', test_status: 'ok', exhausted_until: null }
+    const r = buildConnections(input({ projects, settings, cursorKeys: [workingKey], health: [] }))
+    expect(r.apps[0]!.fixAgent).toMatchObject({ state: 'off', reason: 'Auto-fix is off.', fix: null })
+    expect(r.needsAttention).toBe(0)
+  })
+
+  it('a serving team key is a fix agent, the same fact Home counts', () => {
+    const projects = [{ id: A, name: 'Alpha', canManage: true, organizationId: 'org-1', ownerId: 'owner-1' }]
+    const settings = [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    const health = [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }]
+    const teamKey = { project_id: null, organization_id: 'org-1', owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null }
+    const r = buildConnections(input({ projects, health, settings, cursorKeys: [teamKey] }))
+    expect(r.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    expect(r.needsAttention).toBe(0)
+  })
+
+  it('a failed Cursor key read marks only that app\'s key-dependent fix agent unknown', () => {
+    const projects = [
+      { id: A, name: 'Alpha', canManage: true },
+      { id: B, name: 'Beta', canManage: true, organizationId: 'org-1', ownerId: null },
+    ]
+    const settings = [
+      { project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+      { project_id: B, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+    ]
+    const health = [
+      { project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 },
+      { project_id: B, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 },
+    ]
+    const repos = [
+      { project_id: A, repo_url: 'https://github.com/acme/alpha', is_primary: true, github_app_installation_id: 5 },
+      { project_id: B, repo_url: 'https://github.com/acme/beta', is_primary: true, github_app_installation_id: 6 },
+    ]
+    const r = buildConnections(input({
+      projects,
+      settings,
+      health,
+      repos,
+      cursorKeysUnknown: new Set([A]),
+      cursorKeys: [{ project_id: B, status: 'active', test_status: 'ok', exhausted_until: null }],
+    }))
+    expect(r.apps.find((a) => a.projectId === A)!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Mushi could not read the Cursor key.' })
+    expect(r.apps.find((a) => a.projectId === A)!.github.state).toBe('ok')
+    expect(r.apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('ok')
+    expect(r.apps.find((a) => a.projectId === A)!.needsAttention).toBe(false)
   })
 
   it('Sentry: refused credentials are a problem with a reconnect button', () => {

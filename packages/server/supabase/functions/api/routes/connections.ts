@@ -13,7 +13,9 @@
  * on every visit, and it is the same number the list counts (the header
  * pill). The GitHub and Sentry lines come from the probes' last answers
  * (integration_health_history, the last 7 days). The fix-agent line also
- * reads who writes the fixes and this app's own Cursor keys.
+ * reads who writes the fixes and, per app, whether an active Cursor key
+ * serves it. A failed key read leaves the other rows and marks only that
+ * fix-agent line unknown.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -24,6 +26,7 @@ import { loadIntegrationHealth } from '../../_shared/integration-health-rollup.t
 import { hostOnline } from '../../_shared/work-lanes.ts'
 import { SCREENS_KEY_LABEL, SCREENS_LANDED_STATUSES, SCREENS_WORKFLOW_SOURCES } from '../../_shared/screens-setup.ts'
 import { buildConnections } from '../../_shared/connections-health.ts'
+import { readEligibleCursorKeys } from '../../_shared/fix-availability.ts'
 import { callerCanAccessProjects, enumerateAccessibleProjectIds, jsonError } from '../shared.ts'
 
 const MAX_APPS = 50
@@ -39,20 +42,26 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
     if (ids.length === 0) return c.json({ ok: true, data: { apps: [], needsAttention: 0, truncated: false } })
 
     const roles = await callerCanAccessProjects(c, db, userId, ids)
-    const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes, cursorKeysRes] = await Promise.all([
-      db.from('projects').select('id, name').in('id', ids),
+    const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes] = await Promise.all([
+      db.from('projects').select('id, name, organization_id, owner_id').in('id', ids),
       db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled, autofix_agent').in('project_id', ids),
       db.from('project_repos').select('project_id, repo_url, is_primary, github_app_installation_id').in('project_id', ids),
       db.from('work_lanes').select('project_id, host_id').in('project_id', ids),
       db.from('project_api_keys').select('project_id, is_active').in('project_id', ids).eq('label', SCREENS_KEY_LABEL),
       db.from('audit_logs').select('project_id').in('project_id', ids).eq('resource_type', 'project_repo').not('metadata->>screensCapturePr', 'is', null).limit(500),
       db.from('ux_runs').select('project_id, started_at').in('project_id', ids).in('capture_source', [...SCREENS_WORKFLOW_SOURCES]).in('status', [...SCREENS_LANDED_STATUSES]).order('started_at', { ascending: false }).limit(500),
-      // This app's own Cursor key only (workingFixAgent). A shared key is not that signal; byok-org-scope.test.ts allowlists this read.
-      db.from('byok_keys').select('project_id, status, test_status, exhausted_until, cooldown_until, expires_at').eq('provider_slug', 'cursor').in('project_id', ids).limit(500),
     ])
-    for (const r of [projectsRes, settingsRes, reposRes, cursorKeysRes]) {
+    for (const r of [projectsRes, settingsRes, reposRes]) {
       if (r.error) return jsonError(c, 'DB_ERROR', 'Mushi could not read your apps. Try again.', 500)
     }
+    const projectRows = (projectsRes.data ?? []) as Array<{ id: string; name: string | null; organization_id: string | null; owner_id: string | null }>
+    // One eligible-key read per app (active only). A failure marks that app's fix agent unknown.
+    const keyReads = await Promise.all(projectRows.map(async (p) => ({
+      id: p.id,
+      rows: await readEligibleCursorKeys(db, { id: p.id, organization_id: p.organization_id, owner_id: p.owner_id }),
+    })))
+    const cursorKeysUnknown = new Set(keyReads.filter((r) => r.rows === undefined).map((r) => r.id))
+    const cursorKeys = keyReads.flatMap((r) => r.rows ?? [])
     let health
     try {
       health = (await loadIntegrationHealth(db as never, ids, new Date(now.getTime() - HEALTH_WINDOW_MS).toISOString())).rows
@@ -74,9 +83,9 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
 
     const result = buildConnections({
       now,
-      projects: ((projectsRes.data ?? []) as Array<{ id: string; name: string | null }>).map((p) => {
+      projects: projectRows.map((p) => {
         const role = roles.get(p.id)?.role ?? null
-        return { id: p.id, name: p.name, canManage: role === 'owner' || role === 'admin' }
+        return { id: p.id, name: p.name, canManage: role === 'owner' || role === 'admin', organizationId: p.organization_id, ownerId: p.owner_id }
       }),
       settings: (settingsRes.data ?? []) as never,
       repos: (reposRes.data ?? []) as never,
@@ -85,7 +94,8 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       screensKeys: (keysRes.data ?? []) as Array<{ project_id: string; is_active: boolean }>,
       screensPrs: new Set(((prsRes.data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)),
       lastCaptures,
-      cursorKeys: (cursorKeysRes.data ?? []) as Array<{ project_id: string | null; status: string; test_status: string | null; exhausted_until: string | null; cooldown_until: string | null; expires_at: string | null }>,
+      cursorKeys,
+      cursorKeysUnknown,
     })
     return c.json({ ok: true, data: { ...result, truncated: all.length > ids.length } })
   })

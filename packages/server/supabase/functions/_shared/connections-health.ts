@@ -12,8 +12,11 @@
  * up: neutral, it never counts), `unknown` (not checked yet: its own state,
  * never "fine" and never a problem).
  *
- * The fix-agent row uses `workingFixAgent` (fix-availability.ts), the same
- * rule as Home's Needs you and this page's "N apps need attention" pill.
+ * The fix-agent row uses `workingFixAgent` (fix-availability.ts) with the same
+ * facts as Home readiness: a worker, a working probe, this app's Working
+ * Cursor key, or an active Cursor key that serves the app. A key does not
+ * replace "Auto-fix is off." A failed key read marks only that key-dependent
+ * row unknown and leaves the other rows.
  *
  * Also the source order for "Use the same GitHub access as <app>"
  * (api/routes/github-share.ts).
@@ -22,7 +25,7 @@
  */
 
 import { healthSeverity, type HealthRollupRow } from './integration-health-rollup.ts'
-import { projectCursorKeyWorking, workingFixAgent, type ProjectCursorKey } from './fix-availability.ts'
+import { cursorFactsForApp, FIX_AGENT_PROBE_KINDS, workingFixAgent, type CursorKeyRow } from './fix-availability.ts'
 
 /** The same parse as github.ts parseGithubRepoUrl (that module needs Deno; this one stays pure). */
 const GITHUB_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([^\/\s]+)\/([^\/\s#?]+?)(?:\.git)?\/?$/i
@@ -96,7 +99,7 @@ export function shareSourceOrder(input: {
 
 export interface ConnectionsInput {
   now: Date
-  projects: Array<{ id: string; name: string | null; canManage: boolean }>
+  projects: Array<{ id: string; name: string | null; canManage: boolean; organizationId?: string | null; ownerId?: string | null }>
   settings: Array<{
     project_id: string
     github_repo_url?: string | null
@@ -118,8 +121,13 @@ export interface ConnectionsInput {
   screensPrs: ReadonlySet<string>
   /** The newest capture the workflow sent, per app. */
   lastCaptures: ReadonlyMap<string, string>
-  /** This app's own Cursor keys (AI keys). Absent on callers that have not loaded them yet. */
-  cursorKeys?: readonly ProjectCursorKey[]
+  /**
+   * Cursor keys eligible for these apps (each app's own, its team's, its owner's).
+   * Absent on callers that have not loaded them yet.
+   */
+  cursorKeys?: readonly CursorKeyRow[]
+  /** Apps whose Cursor key read failed. Only a key-dependent fix-agent row becomes unknown. */
+  cursorKeysUnknown?: ReadonlySet<string>
 }
 
 /** A capture this recent says the setup works, whatever else is known. */
@@ -171,24 +179,42 @@ function sentryConnection(input: ConnectionsInput, projectId: string): Connectio
   return { state: 'problem', reason: `Sentry answered with an error (checked ${day(probe.last_at ?? '')}).`, fix }
 }
 
-const PROBE_KINDS = ['cursor_cloud', 'claude_code_agent'] as const
-
 function fixAgentConnection(input: ConnectionsInput, projectId: string): Connection {
   const settings = input.settings.find((s) => s.project_id === projectId)
-  const workingProbes = PROBE_KINDS.filter((k) => {
+  const workingProbes = FIX_AGENT_PROBE_KINDS.filter((k) => {
     const row = latest(input, projectId, k)
     return !!row && healthSeverity(row.last_status) === 'ok'
   })
+  const unknown = input.cursorKeysUnknown?.has(projectId) ?? false
+  const project = input.projects.find((p) => p.id === projectId)
+  const facts = cursorFactsForApp(unknown ? [] : (input.cursorKeys ?? []), {
+    projectId,
+    organizationId: project?.organizationId ?? null,
+    ownerId: project?.ownerId ?? null,
+  }, input.now.getTime())
   const agent = workingFixAgent({
     workerOnline: input.workersOnline.has(projectId),
     workingProbeKinds: workingProbes,
     autofixAgent: settings?.autofix_agent ?? null,
-    projectCursorKeyWorking: projectCursorKeyWorking(input.cursorKeys ?? [], projectId, input.now.getTime()),
+    projectCursorKeyWorking: facts.projectKeyWorking,
+    cursorKeyServes: facts.serves,
   })
   if (agent.via === 'worker') return { state: 'ok', reason: 'Your own worker is online.', fix: null }
-  if (agent.ready) return { state: 'ok', reason: `${agent.names.join(' and ')} can fix bugs.`, fix: null }
+  // A healthy probe is a fix agent on its own. A Cursor key is not, while auto-fix is off.
+  const probes = workingFixAgent({
+    workerOnline: false,
+    workingProbeKinds: workingProbes,
+    autofixAgent: null,
+    projectCursorKeyWorking: false,
+    cursorKeyServes: false,
+  })
+  if (probes.ready) return { state: 'ok', reason: `${probes.names.join(' and ')} can fix bugs.`, fix: null }
   if (settings?.autofix_enabled !== true) return { state: 'off', reason: 'Auto-fix is off.', fix: null }
-  const checked = PROBE_KINDS.some((k) => latest(input, projectId, k))
+  if (unknown && settings?.autofix_agent === 'cursor_cloud') {
+    return { state: 'unknown', reason: 'Mushi could not read the Cursor key.', fix: null }
+  }
+  if (agent.ready) return { state: 'ok', reason: `${agent.names.join(' and ')} can fix bugs.`, fix: null }
+  const checked = FIX_AGENT_PROBE_KINDS.some((k) => latest(input, projectId, k))
   return {
     state: 'problem',
     reason: checked ? 'Auto-fix is on, but no fix agent works.' : 'Auto-fix is on, but no fix agent is set up.',

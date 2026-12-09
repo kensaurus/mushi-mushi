@@ -70,8 +70,11 @@ vi.mock('../../supabase/functions/api/routes/pipeline.ts', () => ({
 }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   dbError: (c: { json: (b: unknown, s: number) => unknown }, err: { message?: string } | null) => c.json({ ok: false, error: { code: 'DB_ERROR', message: err?.message ?? 'db' } }, 500),
+  jsonError: (c: { json: (b: unknown, s: number) => unknown }, code: string, message: string, status = 400) => c.json({ ok: false, error: { code, message } }, status),
   OPEN_REPORT_STATUSES: ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened'],
   parseUuidParam: (c: { req: { param: (k: string) => string } }) => ({ ok: true, value: c.req.param('id') }),
+  enumerateAccessibleProjectIds: async () => state.accessible,
+  callerCanAccessProjects: async () => new Map(state.accessible.map((id) => [id, { allowed: true, role: state.roles[id] ?? 'owner' }])),
   userCanAccessProject: async (_db: unknown, _user: string, projectId: string) => ({
     allowed: state.accessible.includes(projectId),
     role: state.accessible.includes(projectId) ? (state.roles[projectId] ?? 'member') : null,
@@ -83,8 +86,10 @@ const NOW = new Date('2026-10-27T12:00:00Z')
 const ago = (h: number) => new Date(NOW.getTime() - h * 3600_000).toISOString()
 
 let routes: typeof import('../../supabase/functions/api/routes/project-home.ts')
+let connections: typeof import('../../supabase/functions/api/routes/connections.ts')
 beforeAll(async () => {
   routes = await import('../../supabase/functions/api/routes/project-home.ts')
+  connections = await import('../../supabase/functions/api/routes/connections.ts')
 })
 
 type Res = { status: number; headers?: Record<string, string>; body: { ok: boolean; data?: Record<string, any> | null; error?: { code: string; message?: string } } }
@@ -720,6 +725,72 @@ describe('GET /home: one read where two said the same (MB-089)', () => {
       else expect(health.site.liveSite).toBe('none')
     })
   }
+})
+
+const ORG = '3000000c-0000-4000-8000-000000000000'
+
+/** Home's Needs you and the Connections fix-agent row, for one seeded app. */
+async function homeAndConnections(keys: Array<Record<string, unknown>>) {
+  const noAgent = {
+    id: 'autofix_no_agent', stage: 'review', tone: 'stuck', label: '1 app: auto-fix is on but has no Cursor key to start fixes', count: 1, oldestAt: null, actions: [], settings: null,
+    items: [{ id: P, projectId: P, reportId: null, title: 'glot.it', repo: null, prNumber: null, prUrl: null, queueId: null, since: ago(48), lastError: 'Automatic fixes are stopped. No Cursor key can start fixes.', lastEventAt: null, lastEventLabel: null, failingChecks: [], review: null, blocked: {}, repairs: ['Add a Cursor key that can open the repo.'] }],
+  }
+  const { app, db } = setup({ readPipeline: async () => ({ stages: [{ id: 'review', label: 'Reviewed', count: 1, stuck: 1, oldestAt: null, groups: [noAgent] }], trains: [] }) })
+  ;(db.tables.projects as Array<Record<string, unknown>>)[0].organization_id = ORG
+  db.tables.project_settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
+  ;(db.tables.project_repos as Array<Record<string, unknown>>)[0].github_app_installation_id = 5
+  db.tables.byok_keys = keys
+  connections.registerConnectionsRoutes(app as never)
+  const home = await app.call('GET', '/v1/admin/projects/:id/home')
+  const conn = await app.call('GET', '/v1/admin/connections')
+  const needs = (home.body.data!.needsYou.data as Array<{ id: string }>).map((n) => n.id)
+  const row = (conn.body.data!.apps as Array<{ projectId: string; fixAgent: { state: string; reason: string } }>).find((a) => a.projectId === P)
+  return { homeStatus: home.status, status: conn.status, needs, fixAgent: row!.fixAgent }
+}
+
+describe('Home readiness and Connections', () => {
+  it('agree for the same app when a serving Cursor key is seeded', async () => {
+    const without = await homeAndConnections([])
+    expect(without.homeStatus).toBe(200)
+    expect(without.status).toBe(200)
+    expect(without.needs).toContain('pipeline_autofix_no_agent')
+    expect(without.fixAgent.state).toBe('problem')
+
+    const teamKey = {
+      provider_slug: 'cursor', project_id: null, organization_id: ORG, owner_user_id: null,
+      status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null,
+    }
+    const withKey = await homeAndConnections([teamKey])
+    expect(withKey.needs).not.toContain('pipeline_autofix_no_agent')
+    expect(withKey.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+  })
+
+  it('agree when inactive keys would fill a shared cap ahead of the Working project key', async () => {
+    const inactive = Array.from({ length: 500 }, (_, i) => ({
+      provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
+      status: 'disabled', test_status: 'ok', exhausted_until: null, id: `off-${i}`,
+    }))
+    const active = {
+      provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
+      status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null,
+    }
+    const r = await homeAndConnections([...inactive, active])
+    expect(r.needs).not.toContain('pipeline_autofix_no_agent')
+    expect(r.fixAgent.state).toBe('ok')
+  })
+
+  it('a failed Cursor key read keeps the other connection rows and marks the fix agent unknown', async () => {
+    const { app, db } = setup({ failRead: (t) => (t === 'byok_keys' ? 'timeout' : null) })
+    db.tables.project_settings = [{ project_id: P, autofix_enabled: true, autofix_agent: 'cursor_cloud' }]
+    ;(db.tables.project_repos as Array<Record<string, unknown>>)[0].github_app_installation_id = 5
+    connections.registerConnectionsRoutes(app as never)
+    const res = await app.call('GET', '/v1/admin/connections')
+    expect(res.status).toBe(200)
+    const row = (res.body.data!.apps as Array<{ github: { state: string }; sentry: { state: string }; fixAgent: { state: string; reason: string } }>)[0]
+    expect(row.github.state).toBe('ok')
+    expect(row.sentry.state).toBe('off')
+    expect(row.fixAgent).toMatchObject({ state: 'unknown', reason: 'Mushi could not read the Cursor key.' })
+  })
 })
 
 describe('GET /home: reads per load (budget)', () => {

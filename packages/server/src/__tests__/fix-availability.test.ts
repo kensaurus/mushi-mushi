@@ -64,6 +64,28 @@ describe('readFixerOnRequest', () => {
     expect(projectCursorKeyWorking([key], P, now)).toBe(true)
     expect(workingFixAgent({ workerOnline: false, workingProbeKinds: [], autofixAgent: 'cursor_cloud', projectCursorKeyWorking: true }).ready).toBe(true)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, false, true)).toBe(true)
+    // A serving team key is the same availability fact. The repo and diagnose-only apply only to starting a fix.
+    const serves = { workerOnline: false, workingProbeKinds: [] as const, projectCursorKeyWorking: false, cursorKeyServes: true }
+    expect(workingFixAgent({ ...serves, autofixAgent: 'cursor_cloud' }).ready).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, false, serves)).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_mode: 'diagnose_only', autofix_agent: 'cursor_cloud' }, true, serves)).toBe(false)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, serves)).toBe(true)
+    expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: true, workingProbeKinds: [], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(true)
+  })
+
+  it('a local worker is available with no Cursor key, the same check Connections uses', async () => {
+    const settings = [{ project_id: P, autofix_mode: 'on_request', autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null }]
+    const repos = [{ project_id: P, repo_url: 'https://github.com/example/app' }]
+    const projects = [{ id: P, organization_id: null, owner_id: 'owner-1' }]
+    const db = makeFakeDb({
+      project_settings: settings,
+      project_repos: repos,
+      projects,
+      byok_keys: [],
+      work_lanes: [{ project_id: P, host_id: 'h1' }],
+      work_hosts: [{ id: 'h1', last_heartbeat_at: new Date().toISOString(), revoked_at: null }],
+    })
+    expect(await readFixerOnRequest(db as never, P)).toBe(true)
   })
 
   it('a failed read is unknown (undefined), never a guess', async () => {

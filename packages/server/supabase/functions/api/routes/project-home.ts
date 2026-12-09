@@ -451,7 +451,7 @@ export async function readProjectHome(
       })(), 'first steps', depMs)))
     : null
   // J5: a fix still runs when someone presses Fix it (the rule Spend credits uses too).
-  const fixerOnRequestP = settle(within(readFixerOnRequest(db, id), 'fix availability', depMs))
+  const fixerOnRequestP = settle(within(readFixerOnRequest(db, id, now), 'fix availability', depMs))
   // Open automatic safety stops (ADR 0092): Needs you's first row.
   const safetyStopsP = settle(
     rows<{ id: string; scope: string; message: string }>(
