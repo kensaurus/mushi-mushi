@@ -9,6 +9,7 @@
  * override that flag.
  */
 import { act, createElement, type ReactNode } from 'react'
+import type * as Env from '../lib/env'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,7 +34,7 @@ const scenario = vi.hoisted(() => ({
 }))
 
 vi.mock('../lib/env', async (orig) => {
-  const actual = await orig<typeof import('../lib/env')>()
+  const actual = await orig<typeof Env>()
   return {
     ...actual,
     checkEnv: () => ({ mode: 'cloud' as const, ready: true, missing: [], supabaseUrl: 'https://example.supabase.co', supabaseAnonKey: 'anon', apiUrl: 'https://example.test' }),

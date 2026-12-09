@@ -11,7 +11,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { ACTIVE_ORG_QUERY_PARAM, isValidOrgId, setActiveOrgIdSnapshot } from '../lib/activeOrg'
 import { ACTIVE_PROJECT_QUERY_PARAM } from '../lib/activeProject'
-import { Btn } from './ui'
+import { Btn, Callout } from './ui'
 import { PageFirstStep } from './ui/page-first-step'
 
 function upgradeHref(searchParams: URLSearchParams): string {
@@ -48,9 +48,13 @@ export function TeamPlanNextStep({ organizationId }: { organizationId: string | 
 
 export function TeamPlanError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div role="alert" data-testid="team-plan-error" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-edge-subtle px-3 py-2">
+    <Callout
+      tone="warn"
+      role="alert"
+      data-testid="team-plan-error"
+      action={<Btn kind="open" size="sm" variant="ghost" onClick={onRetry}>Retry</Btn>}
+    >
       <p className="text-xs text-fg">Could not load this team's plan.</p>
-      <Btn kind="open" size="sm" variant="ghost" onClick={onRetry}>Retry</Btn>
-    </div>
+    </Callout>
   )
 }

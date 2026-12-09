@@ -345,7 +345,7 @@ export function OrgSwitcher() {
         badgeHiddenBelowXl
         label={active.name}
         badge={
-          <span className="hidden xl:inline-flex h-4 max-w-[12rem] items-center gap-1.5 truncate border-l border-edge-subtle pl-1.5 text-2xs font-medium text-fg-muted">
+          <span className="hidden xl:inline-flex h-4 max-w-48 items-center gap-1.5 truncate border-l border-edge-subtle pl-1.5 text-2xs font-medium text-fg-muted">
             <span data-testid="team-plan-badge">{teamBadge.badge}</span>
             {teamBadge.appLabel ? <span data-testid="app-plan-badge">App · {teamBadge.appLabel}</span> : null}
           </span>
