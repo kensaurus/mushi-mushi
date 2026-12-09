@@ -1,0 +1,41 @@
+/**
+ * FILE: apps/admin/src/lib/screensOverview.test.ts
+ * PURPOSE: The hash on a scored group's heading, and the line that says why
+ *          a group stays open.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { groupHeldNote, screenGroupHeadingId, screenGroupIdFromHash } from './screensOverview'
+
+describe('screen group heading hash', () => {
+  it('reads the heading id and the same id without -heading', () => {
+    expect(screenGroupHeadingId('needsWork')).toBe('screens-group-needsWork-heading')
+    expect(screenGroupIdFromHash('#screens-group-needsWork-heading')).toBe('needsWork')
+    expect(screenGroupIdFromHash('#screens-group-ok')).toBe('ok')
+    expect(screenGroupIdFromHash('screens-group-good-heading')).toBe('good')
+    expect(screenGroupIdFromHash('#screens-group-%6F%6B')).toBe('ok')
+  })
+
+  it('ignores an empty hash, a broken escape, and an unknown group', () => {
+    expect(screenGroupIdFromHash('')).toBeNull()
+    expect(screenGroupIdFromHash('#')).toBeNull()
+    expect(screenGroupIdFromHash('#screens-group-%')).toBeNull()
+    expect(screenGroupIdFromHash('#screens-group-okay')).toBeNull()
+    expect(screenGroupIdFromHash('#other')).toBeNull()
+  })
+})
+
+describe('groupHeldNote', () => {
+  it('names the filter, the open screen, the finding, or both, and what closes the group', () => {
+    expect(groupHeldNote('Needs work', true, false, false)).toBe('Stays open while the Needs work filter is on. Select Needs work again to close it.')
+    expect(groupHeldNote('Needs work', false, true, false)).toBe('Stays open while a screen in it is open. Close that screen to close it.')
+    expect(groupHeldNote('Needs work', false, false, true)).toBe('Stays open while a finding in it is selected. Clear that finding to close it.')
+    expect(groupHeldNote('Needs work', true, true, true)).toBe(
+      'Stays open while the Needs work filter is on and a screen in it is open. Select Needs work again and close that screen to close it.',
+    )
+    expect(groupHeldNote('Needs work', true, false, true)).toBe(
+      'Stays open while the Needs work filter is on and a finding in it is selected. Select Needs work again and clear that finding to close it.',
+    )
+    expect(groupHeldNote('Needs work', false, false, false)).toBeNull()
+  })
+})
