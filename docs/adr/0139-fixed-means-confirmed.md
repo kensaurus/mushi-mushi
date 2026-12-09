@@ -106,13 +106,14 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
   - Done 2026-12-09: fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal`
     through the page's own reads (`_shared/live-proof.ts`), with no "Thanks for confirming" notice
     and no points. Until the reporter confirms, their widget still reads it as fixed (Yes / Not yet),
-    and their "it works" stamps `verified_at` and thanks them. Owed: fixes that went live more than
-    30 days earlier need a one-off backfill, and the cross-app "My reports" RPC still returns the
-    raw status.
+    and their "it works" stamps `verified_at` and thanks them. The cross-app "My reports" RPC reads
+    such a report as fixed too (migration `20261216110000_my_reports_auto_confirm_reads_fixed.sql`).
+    Owed: fixes that went live more than 30 days earlier need a one-off backfill, which changes
+    production rows and waits for the owner.
   - Signals with a stop signal other than Sentry (CloudWatch alarms, rage clicks) have no signal
-    route yet.
+    route yet (delegated decision D20).
   - Nothing yet creates an acceptance check from a report's acceptance criteria when the fix
-    merges. Only QA stories already made from the report count.
+    merges. Only QA stories already made from the report count (D20).
 - With most reports undiagnosed, Fix first now orders them by people reached. A critical that
   reached one person can sit below a low that reached several. That is deliberate: severity is
   shown beside each row, and a diagnosed `mis` or money/data breakdown jumps ahead of both.
