@@ -73,7 +73,7 @@ Nothing gets ripped out: Sentry, Linear, Jira, GitHub Issues and Slack stay.
 
 ## Built on the experience promise
 
-*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So each bug says how much evidence its diagnosis has and, as it rolls out, how your user's experience broke. A fix reads **Live** once it is in production and **Confirmed** only once something proves it works: the reporter, a check that passes again, or a signal that stopped. [After the fix: Live, then Confirmed](https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed?src=github-readme) · [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme) · [How it broke](https://kensaur.us/mushi-mushi/docs/concepts/how-it-broke?src=github-readme) · [Evidence, not confidence](https://kensaur.us/mushi-mushi/docs/concepts/evidence-not-confidence?src=github-readme)
+*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So each bug says how your user's experience broke and how much evidence its diagnosis has. A fix reads **Live** in production and **Confirmed** once the reporter, a passing check or a quiet signal proves it. [Live, then Confirmed](https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed?src=github-readme) · [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme)
 
 ## How it compares
 
