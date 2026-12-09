@@ -73,14 +73,16 @@ describe('acceptanceStoryRow', () => {
   const base = {
     projectId: 'p1', reportId: 'r1234567-aaaa', summary: 'SQL shown first', criteria: ['the table is shown before any SQL'],
     targetUrl: 'https://app.example.com/fix', approvalStatus: 'approved' as const, automationMode: 'auto' as const,
-    generationModel: 'm', now: '2026-12-09T00:00:00.000Z',
+    generationModel: 'm',
   }
   it('a runnable cloud row, flagged as an acceptance check, run daily', () => {
     const row = acceptanceStoryRow({ ...base, firecrawlActions: 'actions:\n  - type: wait\n    milliseconds: 500\nmustNotContain: ["CREATE POLICY"]\n' })
     expect(row).toMatchObject({
       browser_provider: 'firecrawl_actions', target_url: 'https://app.example.com/fix', source: 'test_gen_from_report', origin_report_id: 'r1234567-aaaa',
-      acceptance_check: true, acceptance_criteria: base.criteria, acceptance_script_at: base.now, enabled: true, approval_status: 'approved', schedule_cron: '0 6 * * *',
+      acceptance_check: true, acceptance_criteria: base.criteria, enabled: true, approval_status: 'approved', schedule_cron: '0 6 * * *',
     })
+    // Left null: the database's clock decides which run came first.
+    expect(row).not.toHaveProperty('acceptance_script_at')
   })
   it('waits for approval in review mode', () => {
     const row = acceptanceStoryRow({ ...base, approvalStatus: 'pending_review', automationMode: 'review', firecrawlActions: 'htmlOnly: true\nassertContains: ["View SQL"]\n' })
@@ -100,6 +102,8 @@ describe('acceptanceState: what the bug page says', () => {
   it('before the fix is live', () => {
     expect(acceptanceState({ ...cloud, approval_status: 'pending_review', enabled: false, liveAt: null, runsAfterLive: [] })).toBe('needs_approval')
     expect(acceptanceState({ ...cloud, liveAt: null, runsAfterLive: [] })).toBe('waiting_first')
+    expect(acceptanceState({ ...cloud, last_run_status: 'error', liveAt: null, runsAfterLive: [] })).toBe('cannot_run')
+    expect(acceptanceState({ ...cloud, last_run_status: 'timeout', liveAt: null, runsAfterLive: [] })).toBe('cannot_run')
     expect(acceptanceState({ ...cloud, baseline_status: 'failed', baseline_at: h(-5), liveAt: null, runsAfterLive: [] })).toBe('caught_bug')
     expect(acceptanceState({ ...cloud, baseline_status: 'passed', baseline_at: h(-5), liveAt: null, runsAfterLive: [] })).toBe('passed_first')
     expect(acceptanceState({ ...cloud, browser_provider: 'local', liveAt: null, runsAfterLive: [] })).toBe('not_in_cloud')

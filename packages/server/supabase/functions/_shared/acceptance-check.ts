@@ -108,7 +108,6 @@ export interface AcceptanceStoryInput {
   approvalStatus: 'approved' | 'pending_review'
   automationMode: 'auto' | 'review' | 'approve'
   generationModel: string
-  now: string
 }
 
 /** The qa_stories row, or null when the model's actions cannot run in the cloud. */
@@ -137,7 +136,8 @@ export function acceptanceStoryRow(input: AcceptanceStoryInput): Record<string, 
     generation_model: input.generationModel,
     acceptance_check: true,
     acceptance_criteria: input.criteria,
-    acceptance_script_at: input.now,
+    // acceptance_script_at stays null: no run can predate the story, and a time from this clock
+    // compared with the database's could drop the first run.
   }
 }
 
@@ -147,6 +147,8 @@ export function acceptanceStoryRow(input: AcceptanceStoryInput): Record<string, 
  * needs_approval   made, waiting for a person to approve it before its first run;
  * not_in_cloud     its runner or address cannot speak for production;
  * waiting_first    approved, no first result yet, the fix not live;
+ * cannot_run       approved, no first result, and its newest run errored or timed out (no Firecrawl
+ *                  key, a page that does not load): it is not waiting, it is stuck;
  * caught_bug       failed first, before the fix went live: it can tell the bug from the fix;
  * passed_first     passed first: it cannot tell the bug from the fix and never counts;
  * too_late         its first result came after the fix went live (or will): it cannot prove this fix;
@@ -158,6 +160,7 @@ export type AcceptanceState =
   | 'needs_approval'
   | 'not_in_cloud'
   | 'waiting_first'
+  | 'cannot_run'
   | 'caught_bug'
   | 'passed_first'
   | 'too_late'
@@ -172,6 +175,8 @@ export interface AcceptanceStateInput {
   target_url?: string | null
   baseline_status?: string | null
   baseline_at?: string | null
+  /** The story's newest run status (`qa_stories.last_run_status`). */
+  last_run_status?: string | null
   /** The fix's first production deploy (fix-live.ts), or null. */
   liveAt: string | null
   /** Results since `liveAt`, any order: passed, failed, error, timeout (others are ignored). */
@@ -191,7 +196,8 @@ export function acceptanceState(s: AcceptanceStateInput): AcceptanceState {
     if (Number.isFinite(live) && !(first < live)) return 'too_late'
   } else {
     if (Number.isFinite(live)) return 'too_late'
-    return s.approval_status === 'approved' && s.enabled ? 'waiting_first' : 'needs_approval'
+    if (s.approval_status !== 'approved' || !s.enabled) return 'needs_approval'
+    return s.last_run_status === 'error' || s.last_run_status === 'timeout' ? 'cannot_run' : 'waiting_first'
   }
   if (!Number.isFinite(live)) return 'caught_bug'
   const after = s.runsAfterLive

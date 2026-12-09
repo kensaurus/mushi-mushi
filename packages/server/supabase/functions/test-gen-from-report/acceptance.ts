@@ -191,7 +191,6 @@ Write the check.`
     approvalStatus: approved ? 'approved' : 'pending_review',
     automationMode: origin === 'console' ? 'approve' : mode === 'auto' ? 'auto' : 'review',
     generationModel: usedModel,
-    now: new Date().toISOString(),
   })
   if (!row) return fail('NOT_RUNNABLE', 'Mushi Mushi could not write a check the cloud runner can run on this page.', 422)
 

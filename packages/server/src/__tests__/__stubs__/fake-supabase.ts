@@ -91,12 +91,14 @@ function likePattern(pattern: string): RegExp {
 }
 
 function readPath(row: Row, key: string): unknown {
-  const m = /^(\w+)->>(\w+)$/.exec(key)
-  if (m) {
-    const obj = row[m[1]] as Record<string, unknown> | null | undefined
-    return obj ? obj[m[2]] : undefined
+  // `col->>key`, and deeper paths such as `col->a->>b`.
+  if (!/^\w+(?:->>?\w+)+$/.test(key)) return row[key]
+  let v: unknown = row
+  for (const part of key.split(/->>?/)) {
+    if (!v || typeof v !== 'object') return undefined
+    v = (v as Record<string, unknown>)[part]
   }
-  return row[key]
+  return v
 }
 
 class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; message: string } | null; count?: number | null }> {

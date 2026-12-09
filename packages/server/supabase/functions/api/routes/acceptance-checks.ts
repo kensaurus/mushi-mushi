@@ -50,7 +50,8 @@ export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }
     const reportId = rid.value
 
     const [report, settings, stories, attempts] = await Promise.all([
-      db.from('reports').select('id, description, stage1_classification').eq('id', reportId).eq('project_id', a.projectId).maybeSingle(),
+      // A restricted report (legal hold, erasure) shows nothing of its words here.
+      db.from('reports').select('id, description, stage1_classification').eq('id', reportId).eq('project_id', a.projectId).is('restricted_at', null).maybeSingle(),
       db.from('project_settings').select('acceptance_check_mode, crawler_base_url, synthetic_monitor_target_url').eq('project_id', a.projectId).maybeSingle(),
       db.from('qa_stories').select(STORY_COLUMNS).eq('project_id', a.projectId).eq('origin_report_id', reportId).eq('acceptance_check', true).limit(1),
       db.from('fix_attempts').select('live_at').eq('report_id', reportId).not('live_at', 'is', null),
@@ -86,6 +87,7 @@ export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }
           target_url: story.target_url as string | null,
           baseline_status: story.acceptance_baseline_status as string | null,
           baseline_at: story.acceptance_baseline_at as string | null,
+          last_run_status: story.last_run_status as string | null,
           liveAt,
           runsAfterLive,
         }),

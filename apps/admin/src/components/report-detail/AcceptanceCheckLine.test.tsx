@@ -85,6 +85,12 @@ describe('AcceptanceCheckLine', () => {
     expect(button('Run now')).toBeUndefined()
   })
 
+  it('a check whose runs cannot finish says so, and offers to run it again', () => {
+    render({ ...base, check: check({ state: 'cannot_run' }) })
+    expect(container.textContent).toContain("Its runs couldn't finish")
+    expect(button('Run now')).toBeDefined()
+  })
+
   it('failed before the fix and passes since: the plain words, no button', () => {
     render({ ...base, check: check({ state: 'confirmed' }) })
     expect(container.textContent).toContain('Failed before the fix and passes since it went live.')

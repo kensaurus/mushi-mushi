@@ -1,0 +1,142 @@
+/**
+ * FILE: packages/server/src/__tests__/acceptance-label-routes.test.ts
+ * PURPOSE: The routes behind the bug page's acceptance check (D20) and the Judge page's blind
+ *          labels (ADR 0138), on a fake database:
+ *   - the check's state comes from its first result and the runs since the fix went live;
+ *   - a restricted report shows none of its words;
+ *   - a viewer cannot change the triage setting;
+ *   - the label queue returns Stage 1's extract only, never a code or a summary, and takes the
+ *     labeller from the session; one label per person per report.
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+
+let db: FakeDb
+let role = 'owner'
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: async (_c: unknown, next: () => Promise<void>) => next() }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: vi.fn(async () => undefined) }))
+vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  userCanAccessProject: async () => ({ allowed: role !== 'none', role }),
+  accessibleProjectIds: async () => [P],
+}))
+
+let acceptance: typeof import('../../supabase/functions/api/routes/acceptance-checks.ts')
+let labels: typeof import('../../supabase/functions/api/routes/breakdown-labels.ts')
+let HonoCtor: typeof import('hono').Hono
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
+  acceptance = await import('../../supabase/functions/api/routes/acceptance-checks.ts')
+  labels = await import('../../supabase/functions/api/routes/breakdown-labels.ts')
+  HonoCtor = (await import('hono')).Hono
+})
+
+const P = '3000000d-0000-4000-8000-000000000000'
+const R = '4000000d-0000-4000-8000-000000000000'
+const R2 = '4000000d-0000-4000-8000-000000000002'
+const S = '5000000d-0000-4000-8000-000000000000'
+const LIVE = '2026-12-05T00:00:00.000Z'
+const h = (n: number) => new Date(Date.parse(LIVE) + n * 3_600_000).toISOString()
+const DESCRIPTION = 'Broken. Acceptance: no raw SQL on the page; the table comes first.'
+const EXTRACT = { symptom: 'SQL shows first', action: 'Opened the fix', expected: 'Table first', actual: 'SQL first', eb_primary: 'exp' }
+
+const report = (id: string, over: Record<string, unknown> = {}) => ({
+  id, project_id: P, description: DESCRIPTION, summary: 'SECRET SUMMARY', restricted_at: null, created_at: '2026-12-01T00:00:00Z',
+  stage1_classification: EXTRACT, eb_primary: 'exp', reporter_feeling: 'not_expected',
+  experience: { source: 'stage2', sys1: { choice: 'mis', p_top: 0.9 } }, ...over,
+})
+
+beforeEach(() => {
+  role = 'owner'
+  db = makeFakeDb({
+    reports: [report(R), report(R2, { created_at: '2026-12-02T00:00:00Z', stage1_classification: { ...EXTRACT, eb_primary: 'mis' } })],
+    project_settings: [{ project_id: P, acceptance_check_mode: 'off', crawler_base_url: 'https://app.example.com' }],
+    qa_stories: [{
+      id: S, project_id: P, origin_report_id: R, acceptance_check: true, name: 'Acceptance: x', approval_status: 'approved', enabled: true,
+      browser_provider: 'firecrawl_actions', target_url: 'https://app.example.com/fix', last_run_status: 'passed',
+      acceptance_criteria: ['no raw SQL on the page'], acceptance_baseline_status: 'failed', acceptance_baseline_at: h(-5), acceptance_baseline_run_id: 'run-0',
+    }],
+    fix_attempts: [{ id: 'a1', report_id: R, live_at: LIVE }],
+    qa_story_runs: [{ story_id: S, status: 'passed', finished_at: h(2) }],
+    breakdown_person_labels: [],
+  } as never, { autoId: true, uniques: { breakdown_person_labels: ['report_id', 'labeller_id'] } })
+})
+
+function app() {
+  const a = new HonoCtor()
+  a.use('*', async (c, next) => {
+    c.set('userId' as never, 'user-a' as never)
+    await next()
+  })
+  acceptance.registerAcceptanceCheckRoutes(a as never)
+  labels.registerBreakdownLabelRoutes(a as never)
+  return a
+}
+const send = (method: string, body?: unknown) => ({ method, body: body === undefined ? undefined : JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
+
+describe('acceptance check routes (D20)', () => {
+  it('reads the criteria and the check: failed before the fix, passed since', async () => {
+    const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)
+    expect(res.status).toBe(200)
+    const { data } = (await res.json()) as { data: { ready: boolean; criteria: string[]; liveAt: string; check: { state: string } } }
+    expect(data.ready).toBe(true)
+    expect(data.criteria).toEqual(['no raw SQL on the page', 'the table comes first'])
+    expect(data.liveAt).toBe(LIVE)
+    expect(data.check.state).toBe('confirmed')
+  })
+
+  it('a restricted report shows none of its words', async () => {
+    ;(db.table('reports')[0] as Record<string, unknown>).restricted_at = '2026-12-06T00:00:00Z'
+    const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)
+    expect(res.status).toBe(404)
+    expect(await res.text()).not.toContain('raw SQL')
+  })
+
+  it('a viewer reads but cannot change the triage setting; a bad mode is refused', async () => {
+    role = 'viewer'
+    expect((await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)).status).toBe(200)
+    expect((await app().request(`/v1/admin/projects/${P}/acceptance-checks/settings`, send('PUT', { mode: 'auto' }))).status).toBe(403)
+    role = 'owner'
+    expect((await app().request(`/v1/admin/projects/${P}/acceptance-checks/settings`, send('PUT', { mode: 'always' }))).status).toBe(400)
+    expect((await app().request(`/v1/admin/projects/${P}/acceptance-checks/settings`, send('PUT', { mode: 'review' }))).status).toBe(200)
+    expect((db.table('project_settings')[0] as Record<string, unknown>).acceptance_check_mode).toBe('review')
+  })
+})
+
+describe('blind label routes (ADR 0138)', () => {
+  it('serves the split first, with the extract only: no code, summary or answer', async () => {
+    const res = await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    const { data } = JSON.parse(text) as { data: { item: { reportId: string; extract: Record<string, unknown> }; remaining: number; counts: { labelled: number; target: number } } }
+    expect(data.item.reportId).toBe(R2)
+    expect(data.item.extract).toEqual({ symptom: 'SQL shows first', action: 'Opened the fix', expected: 'Table first', actual: 'SQL first', feeling: 'not_expected' })
+    expect(data.remaining).toBe(2)
+    expect(data.counts).toMatchObject({ labelled: 0, target: 200 })
+    for (const leak of ['SECRET SUMMARY', 'eb_primary', '"exp"', '"mis"', 'sys1', 'Acceptance:']) expect(text).not.toContain(leak)
+  })
+
+  it('saves the session user\'s label once, with the queue reason; the next item moves on', async () => {
+    const res = await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R2, code: 'mis', labeller_id: 'someone-else' }))
+    expect(res.status).toBe(200)
+    expect(db.table('breakdown_person_labels')).toEqual([expect.objectContaining({ report_id: R2, labeller_id: 'user-a', code: 'mis', queue_reason: 'split', project_id: P })])
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R2, code: 'exp' }))).status).toBe(409)
+    const next = (await (await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).json()) as { data: { item: { reportId: string }; counts: { labelled: number } } }
+    expect(next.data.item.reportId).toBe(R)
+    expect(next.data.counts.labelled).toBe(1)
+  })
+
+  it('refuses a code that is not a label, and a report outside the queue', async () => {
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R, code: 'sys1' }))).status).toBe(400)
+    ;(db.table('reports')[0] as Record<string, unknown>).experience = { source: 'stage1' }
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R, code: 'exp' }))).status).toBe(404)
+  })
+
+  it('"Can\'t tell" is saved but not counted toward the 200', async () => {
+    await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R, code: 'cant_tell' }))
+    const next = (await (await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).json()) as { data: { counts: { labelled: number } } }
+    expect(next.data.counts.labelled).toBe(0)
+  })
+})
