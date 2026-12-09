@@ -49,6 +49,8 @@ export interface ConnectionsData {
   apps: AppConnections[]
   needsAttention: number
   truncated: boolean
+  /** A failed read. Absent on an older server. `not_checked` is never shown as fine. */
+  checks?: { health: 'ok' | 'not_checked'; workers: 'ok' | 'not_checked' }
 }
 
 export const CONNECTIONS_PATH = '/v1/admin/connections'
@@ -69,9 +71,45 @@ export function attentionLine(d: Pick<ConnectionsData, 'needsAttention'> | null)
   return `${d.needsAttention} app${d.needsAttention === 1 ? ' needs' : 's need'} attention`
 }
 
-/** Pure: the rows an app shows: every problem, or none when it works (collapsed to "Working"). @internal Exported for tests. */
+function checksFailed(d: Pick<ConnectionsData, 'checks'>): boolean {
+  return d.checks?.health === 'not_checked' || d.checks?.workers === 'not_checked'
+}
+
+/**
+ * Pure: the page line. A warning stays the line. With none, a failed check
+ * reads "Not checked", never "Every app works." @internal Exported for tests.
+ */
+export function connectionsHeadline(d: (Pick<ConnectionsData, 'needsAttention' | 'apps' | 'checks'>) | null): string | null {
+  if (!d) return null
+  const attention = attentionLine(d)
+  if (attention) return attention
+  const unreadRow = d.apps.some((a) => visibleRows(a).some((r) => r.c.state === 'unknown'))
+  if (checksFailed(d) || unreadRow) return 'Not checked'
+  return 'Every app works.'
+}
+
+/**
+ * Pure: when a warning is already the headline, the failed check still has
+ * its own line and the Check again button retries it. @internal Exported for tests.
+ */
+export function connectionsRetryLine(d: (Pick<ConnectionsData, 'needsAttention' | 'checks'>) | null): string | null {
+  if (!d || !checksFailed(d) || !attentionLine(d)) return null
+  return 'Not checked. Check again.'
+}
+
+/** Pure: the rows an app shows: every problem or unread check, or none when it works. @internal Exported for tests. */
 export function visibleRows(app: AppConnections): Array<{ key: (typeof ROWS)[number]['key']; label: string; c: Connection }> {
   return ROWS.map((r) => ({ ...r, c: app[r.key] })).filter((r) => r.c.state === 'problem' || r.c.state === 'unknown')
+}
+
+/** Pure: an app's word. Unread checks read "Not checked", never "Working" and never a problem count. @internal Exported for tests. */
+export function appStatusWord(app: AppConnections): string {
+  const rows = visibleRows(app)
+  const problems = rows.filter((r) => r.c.state === 'problem').length
+  if (problems === 1) return '1 problem'
+  if (problems > 1) return `${problems} problems`
+  if (rows.some((r) => r.c.state === 'unknown')) return 'Not checked'
+  return 'Working'
 }
 
 function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone: (text: string, ok: boolean) => void }) {
@@ -113,6 +151,8 @@ function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone
 function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void }) {
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
   const rows = visibleRows(app)
+  const word = appStatusWord(app)
+  const mark = word === 'Working' ? 'bg-ok' : word === 'Not checked' ? 'bg-warn' : 'bg-danger'
   return (
     <li className="flex flex-col gap-2 px-4 py-3.5 sm:px-5" data-testid={`connections-app-${app.projectId}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -120,8 +160,8 @@ function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void
         {app.repo ? <span className="font-mono text-2xs text-fg-muted">{app.repo}</span> : null}
         {/* A state is a dot and a word (ADR 0077), never coloured words. */}
         <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-fg-secondary">
-          <span aria-hidden className={`size-2 shrink-0 rounded-full ${rows.length === 0 ? 'bg-ok' : 'bg-danger'}`} />
-          {rows.length === 0 ? 'Working' : rows.length === 1 ? '1 problem' : `${rows.length} problems`}
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${mark}`} />
+          {word}
         </span>
       </div>
       {rows.map(({ key, label, c }) => (
@@ -155,7 +195,8 @@ export function ConnectionsView() {
   // Back from GitHub, Sentry or Cursor: check again by itself.
   useRecheckOnFocus(q.reload)
   const d = q.data
-  const line = attentionLine(d)
+  const line = connectionsHeadline(d)
+  const retry = connectionsRetryLine(d)
   return (
     <section className={PAGE_CONTENT_STACK} data-testid="connections-view">
       <PageHeaderBar
@@ -170,13 +211,14 @@ export function ConnectionsView() {
       <p className="-mt-2 flex items-center gap-2 text-sm font-medium text-fg" role="status">
         {d ? (
           <>
-            <span aria-hidden className={`size-2 rounded-full ${line ? 'bg-danger' : 'bg-ok'}`} />
-            {line ?? 'Every app works.'}
+            <span aria-hidden className={`size-2 rounded-full ${attentionLine(d) ? 'bg-danger' : line === 'Not checked' ? 'bg-warn' : 'bg-ok'}`} />
+            {line}
           </>
         ) : q.loading ? (
           'Checking your apps…'
         ) : null}
       </p>
+      {retry ? <p className="-mt-2 text-sm text-fg-secondary">{retry}</p> : null}
       {q.error && !d ? <p className="text-sm text-danger" role="alert">Mushi could not read your apps. Check again in a moment.</p> : null}
       {d ? (
         <Card className="overflow-hidden">

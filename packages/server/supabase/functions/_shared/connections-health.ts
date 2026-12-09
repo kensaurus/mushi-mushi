@@ -17,8 +17,10 @@
  * not decide that Home can start a Cursor fix; starting one still needs the
  * key. A key does not replace "Auto-fix is off." A failed key read marks only
  * that key-dependent row unknown. A failed worker or probe read is unknown
- * for that source and does not count as "nothing is online". A key that
- * answers still does.
+ * for that source and does not count as "nothing is online". A failed host
+ * lookup is unknown only for apps whose lane named one of those hosts; every
+ * other app keeps its own warning. A failed check reads "Not checked", never
+ * as fine. A key that answers still does.
  *
  * Also the source order for "Use the same GitHub access as <app>"
  * (api/routes/github-share.ts).
@@ -130,10 +132,21 @@ export interface ConnectionsInput {
   cursorKeys?: readonly CursorKeyRow[]
   /** Apps whose Cursor key read failed. Only a key-dependent fix-agent row becomes unknown. */
   cursorKeysUnknown?: ReadonlySet<string>
-  /** The worker read failed. An empty `workersOnline` is then not "no worker". */
-  workersUnknown?: boolean
+  /**
+   * The worker read failed. `true` means every app (the lane list failed).
+   * A set means only those apps (the host lookup failed for their lanes).
+   * An empty `workersOnline` is then not "no worker" for those apps.
+   */
+  workersUnknown?: boolean | ReadonlySet<string>
   /** The integration-health read failed. Probe rows are then not "no probe". */
   healthUnknown?: boolean
+}
+
+/** True when this app's worker status was not read. A set does not cover the other apps. */
+function workerUnread(input: ConnectionsInput, projectId: string): boolean {
+  const flag = input.workersUnknown
+  if (flag === true) return true
+  return flag instanceof Set && flag.has(projectId)
 }
 
 /**
@@ -187,7 +200,7 @@ const appHref = (path: string, projectId: string, hash = '') => `${path}?project
 function githubConnection(input: ConnectionsInput, projectId: string, repo: string | null): Connection {
   const reconnect: ConnectionFix = { kind: 'open', href: appHref('/integrations', projectId, '#platform-card-github'), label: 'Reconnect GitHub' }
   if (!repo) return { state: 'off', reason: 'No GitHub repo linked yet.', fix: { kind: 'open', href: appHref('/integrations', projectId, '#platform-card-github'), label: 'Connect GitHub' } }
-  if (input.healthUnknown) return { state: 'unknown', reason: `Mushi could not check GitHub for ${repo}.`, fix: null }
+  if (input.healthUnknown) return { state: 'unknown', reason: `Not checked: Mushi could not check GitHub for ${repo}.`, fix: null }
   const probe = latest(input, projectId, 'github')
   const settings = input.settings.find((s) => s.project_id === projectId)
   const hasApp = input.repos.some((r) => r.project_id === projectId && Number(r.github_app_installation_id) > 0)
@@ -207,7 +220,7 @@ function sentryConnection(input: ConnectionsInput, projectId: string): Connectio
   const s = input.settings.find((x) => x.project_id === projectId)
   const fix: ConnectionFix = { kind: 'open', href: appHref('/integrations', projectId, '#platform-card-sentry'), label: 'Reconnect Sentry' }
   if (!s?.sentry_org_slug || !s.sentry_auth_token_ref) return { state: 'off', reason: 'Not connected.', fix: null }
-  if (input.healthUnknown) return { state: 'unknown', reason: 'Mushi could not check Sentry.', fix: null }
+  if (input.healthUnknown) return { state: 'unknown', reason: 'Not checked: Mushi could not check Sentry.', fix: null }
   const probe = latest(input, projectId, 'sentry')
   if (!probe) return { state: 'unknown', reason: 'Connected. Not checked yet.', fix: null }
   const sev = healthSeverity(probe.last_status)
@@ -226,7 +239,8 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
     organizationId: project?.organizationId ?? null,
     ownerId: project?.ownerId ?? null,
   }, input.now.getTime())
-  const workerOnline = input.workersUnknown ? false : input.workersOnline.has(projectId)
+  const unreadWorker = workerUnread(input, projectId)
+  const workerOnline = unreadWorker ? false : input.workersOnline.has(projectId)
   const agent = workingFixAgent({
     workerOnline,
     workingProbeKinds: workingProbes,
@@ -246,15 +260,15 @@ function fixAgentConnection(input: ConnectionsInput, projectId: string): Connect
   })
   if (!input.healthUnknown && probes.ready) return { state: 'ok', reason: `${probes.names.join(' and ')} can fix bugs.`, fix: null }
   if (settings?.autofix_enabled !== true) {
-    if (input.workersUnknown) return { state: 'unknown', reason: 'Mushi could not check whether a worker is online.', fix: null }
+    if (unreadWorker) return { state: 'unknown', reason: 'Not checked: Mushi could not check whether a worker is online.', fix: null }
     return { state: 'off', reason: 'Auto-fix is off.', fix: null }
   }
   if (unknown && settings?.autofix_agent === 'cursor_cloud') {
-    return { state: 'unknown', reason: 'Mushi could not read the Cursor key.', fix: null }
+    return { state: 'unknown', reason: 'Not checked: Mushi could not read the Cursor key.', fix: null }
   }
   if (agent.ready) return { state: 'ok', reason: `${agent.names.join(' and ')} can fix bugs.`, fix: null }
-  if (input.workersUnknown || input.healthUnknown) {
-    return { state: 'unknown', reason: 'Mushi could not check the fix agent.', fix: null }
+  if (unreadWorker || input.healthUnknown) {
+    return { state: 'unknown', reason: 'Not checked: Mushi could not check the fix agent.', fix: null }
   }
   const checked = FIX_AGENT_PROBE_KINDS.some((k) => latest(input, projectId, k))
   return {

@@ -3,12 +3,14 @@
  * PURPOSE: Two decisions that used to share one function and disagree with how a fix starts.
  *
  * Starting a Cursor fix (`fixerRunsOnRequest`, `readFixerOnRequest`) needs an eligible Cursor
- * key: the app's own, its team's, or its owner's, active, and not used up, cooling down, or
- * past its expiry. Home's "No Cursor key can start fixes" uses this. An online worker or a
- * healthy probe, including Claude Code, does not stand in for that key. A failed integration
- * health read is not part of this answer, so it cannot hide a key that works. Each read that
- * is part of the answer fails on its own: settings, the repo, or the key. Unknown only when
- * the answer depends on the read that failed.
+ * key: the app's own, its team's, or its owner's, active, and not used up. Home's "No Cursor
+ * key can start fixes" uses this, and it is the same rule Home already had: expiry and a
+ * cooldown do not take a key out of it. An online worker or a healthy probe, including Claude
+ * Code, does not stand in for that key. A failed integration health read is not part of this
+ * answer, so it cannot hide a key that works. Each read that is part of the answer fails on
+ * its own: settings, the repo, or the key. Unknown only when the answer depends on the read
+ * that failed. A key read that stops early is unknown for an app whose key was not in the
+ * rows, so a full page cannot hide a key that serves it.
  *
  * The status line (`workingFixAgent`) is what Connections and the header pill show: a worker
  * that is online, a working Cursor or Claude Code probe, or Cursor chosen with an eligible
@@ -20,6 +22,7 @@
 import { effectiveAutofixMode } from './autofix-mode.ts'
 import { byokKeyHealth, type ByokKeyHealthInput } from './byok-key-health.ts'
 import { keyOwnerFilter } from './byok-scope.ts'
+import { readAllPages } from './paged-read.ts'
 
 /** A project Cursor key row, enough for the Settings "Working" verdict. */
 export interface ProjectCursorKey {
@@ -47,16 +50,21 @@ function parsedTime(iso: string | null | undefined): number | null {
   return Number.isFinite(t) ? t : null
 }
 
+/** Home's start rule: a key Cursor has marked used up does not serve the app. Expiry and cooldown do not. */
+function cursorKeyUsedUp(key: { exhausted_until?: string | null }, now: number): boolean {
+  const exhausted = parsedTime(key.exhausted_until)
+  return exhausted !== null && exhausted > now
+}
+
 /**
- * The key cannot start a fix or clear the fix-agent line: used up, cooling down, or past expiry.
- * The same fields `byokKeyHealth` reads. The serving-key check used to skip cooldown and expiry.
+ * The Settings "Working" verdict skips a used-up, cooling, or expired key.
+ * That verdict is narrower than the start rule. A cooling or expired key can still serve the app.
  */
-function cursorKeyBlocked(
+function cursorKeyNotWorking(
   key: { exhausted_until?: string | null; cooldown_until?: string | null; expires_at?: string | null },
   now: number,
 ): boolean {
-  const exhausted = parsedTime(key.exhausted_until)
-  if (exhausted !== null && exhausted > now) return true
+  if (cursorKeyUsedUp(key, now)) return true
   const cooldown = parsedTime(key.cooldown_until)
   if (cooldown !== null && cooldown > now) return true
   const expires = parsedTime(key.expires_at)
@@ -72,7 +80,7 @@ export function projectCursorKeyWorking(keys: readonly ProjectCursorKey[], proje
   for (const k of keys) {
     if (k.project_id !== projectId || k.status !== 'active') continue
     if (k.provider_slug && k.provider_slug !== 'cursor') continue
-    if (cursorKeyBlocked(k, now)) continue
+    if (cursorKeyNotWorking(k, now)) continue
     mine.push({
       provider_slug: 'cursor',
       status: k.status,
@@ -94,7 +102,7 @@ export interface WorkingFixAgentInput {
   projectCursorKeyWorking: boolean
   /**
    * An eligible Cursor key serves the app (its own, its team's or its owner's).
-   * Expiry and cooldown are already applied by `cursorFactsForApp`.
+   * Used up is already applied. Expiry and cooldown are not: Home counts those keys.
    */
   cursorKeyServes?: boolean
 }
@@ -196,7 +204,15 @@ export async function readFixerOnRequest(db: Db, projectId: string, now = new Da
   })
 }
 
-const CURSOR_KEY_COLUMNS = 'project_id, organization_id, owner_user_id, status, exhausted_until, test_status, cooldown_until, expires_at'
+const CURSOR_KEY_COLUMNS = 'id, project_id, organization_id, owner_user_id, status, exhausted_until, test_status, cooldown_until, expires_at'
+
+/**
+ * PostgREST answers at most this many rows. A page that comes back full is not the end:
+ * the next page is read, and the first page's count says when to stop.
+ */
+export const CURSOR_KEY_PAGE_ROWS = 1000
+/** Past this, the read is cut short and an unseen key stays unknown rather than "no key". */
+const CURSOR_KEY_MAX_ROWS = 20_000
 
 /** An app whose own, team, and owner keys `keyOwnerFilter` can name. */
 export interface CursorKeyApp {
@@ -205,31 +221,46 @@ export interface CursorKeyApp {
   owner_id: string | null
 }
 
+export interface EligibleCursorKeys {
+  rows: CursorKeyRow[]
+  /** True when matching keys remain unread. An app with no row here is unknown, not keyless. */
+  truncated: boolean
+}
+
+export interface CursorKeyReadOptions {
+  /** Defaults to `CURSOR_KEY_PAGE_ROWS` (the PostgREST cap). */
+  pageSize?: number
+  /** Defaults to 20,000. A test uses a small cap to prove a cut-short read does not hide a key. */
+  maxRows?: number
+}
+
 /**
  * Active Cursor keys eligible for these apps: each app's own, its team's, or its owner's.
- * One query, no row cap: a shared limit can hide the key that serves an app behind other
- * apps' keys. `keyOwnerFilter` is the shared byok_keys filter. undefined when the read failed.
- * An empty list does not query.
+ * Pages until the count is reached. A full page is never treated as the whole result, and a
+ * result that fills the page exactly still includes its last row. `keyOwnerFilter` is the
+ * shared byok_keys filter. undefined when the read failed. An empty list does not query.
  */
-export async function readEligibleCursorKeysForApps(db: Db, apps: readonly CursorKeyApp[]): Promise<CursorKeyRow[] | undefined> {
-  if (apps.length === 0) return []
+export async function readEligibleCursorKeysForApps(db: Db, apps: readonly CursorKeyApp[], opts?: CursorKeyReadOptions): Promise<EligibleCursorKeys | undefined> {
+  if (apps.length === 0) return { rows: [], truncated: false }
   try {
     // keyOwnerFilter stays in this byok_keys chain (byok-org-scope: the nearest .from is byok_keys).
-    const keys = await (db.from('byok_keys').select(CURSOR_KEY_COLUMNS).eq('provider_slug', 'cursor').eq('status', 'active').or(apps.map((app) => keyOwnerFilter({
-      projectId: app.id,
-      organizationId: app.organization_id,
-      universalUserIds: app.owner_id ? [app.owner_id] : [],
-    })).join(',')) as Read<CursorKeyRow[]>)
-    if (keys.error) return undefined
-    return keys.data ?? []
+    const read = await readAllPages<CursorKeyRow>(
+      (from, to, count) => db.from('byok_keys').select(CURSOR_KEY_COLUMNS, count ? { count } : undefined).eq('provider_slug', 'cursor').eq('status', 'active').or(apps.map((app) => keyOwnerFilter({
+        projectId: app.id,
+        organizationId: app.organization_id,
+        universalUserIds: app.owner_id ? [app.owner_id] : [],
+      })).join(',')).order('id', { ascending: true }).range(from, to),
+      { what: 'Cursor keys', maxRows: opts?.maxRows ?? CURSOR_KEY_MAX_ROWS, pageSize: opts?.pageSize ?? CURSOR_KEY_PAGE_ROWS },
+    )
+    return { rows: read.rows, truncated: read.truncated }
   } catch {
     return undefined
   }
 }
 
 /** Active Cursor keys eligible for one app. undefined when the read failed. */
-export async function readEligibleCursorKeys(db: Db, app: CursorKeyApp): Promise<CursorKeyRow[] | undefined> {
-  return readEligibleCursorKeysForApps(db, [app])
+export async function readEligibleCursorKeys(db: Db, app: CursorKeyApp, opts?: CursorKeyReadOptions): Promise<EligibleCursorKeys | undefined> {
+  return readEligibleCursorKeysForApps(db, [app], opts)
 }
 
 /** Whether those keys serve the app, and whether this app's own key tests Working. */
@@ -241,7 +272,7 @@ export function cursorFactsForApp(
   const serves = rows.some((k) => {
     if (k.status !== 'active') return false
     if (k.provider_slug && k.provider_slug !== 'cursor') return false
-    if (cursorKeyBlocked(k, now)) return false
+    if (cursorKeyUsedUp(k, now)) return false
     if (k.project_id) return k.project_id === app.projectId
     if (k.organization_id) return !!app.organizationId && k.organization_id === app.organizationId
     return !!k.owner_user_id && !!app.ownerId && k.owner_user_id === app.ownerId
@@ -249,14 +280,29 @@ export function cursorFactsForApp(
   return { serves, projectKeyWorking: projectCursorKeyWorking(rows, app.projectId, now) }
 }
 
+/**
+ * Apps a cut-short read does not already prove have a serving key. Empty when the read
+ * finished. A caller must not treat these as "no key".
+ */
+export function cursorAppsHiddenByTruncation(apps: readonly CursorKeyApp[], rows: readonly CursorKeyRow[], truncated: boolean, now = Date.now()): string[] {
+  if (!truncated) return []
+  const hidden: string[] = []
+  for (const app of apps) {
+    const facts = cursorFactsForApp(rows, { projectId: app.id, organizationId: app.organization_id, ownerId: app.owner_id }, now)
+    if (!facts.serves && !facts.projectKeyWorking) hidden.push(app.id)
+  }
+  return hidden
+}
+
 /** An eligible Cursor key that serves the app, and whether this app's own key tests Working. */
-export async function readCursorKeyFacts(db: Db, projectId: string, now = Date.now()): Promise<{ serves: boolean; projectKeyWorking: boolean } | undefined> {
+export async function readCursorKeyFacts(db: Db, projectId: string, now = Date.now(), opts?: CursorKeyReadOptions): Promise<{ serves: boolean; projectKeyWorking: boolean } | undefined> {
   const project = await (db.from('projects').select('organization_id, owner_id').eq('id', projectId).maybeSingle() as Read<{ organization_id: string | null; owner_id: string | null }>)
   if (project.error) return undefined
   const app = { id: projectId, organization_id: project.data?.organization_id ?? null, owner_id: project.data?.owner_id ?? null }
-  const rows = await readEligibleCursorKeys(db, app)
-  if (rows === undefined) return undefined
-  return cursorFactsForApp(rows, { projectId, organizationId: app.organization_id, ownerId: app.owner_id }, now)
+  const read = await readEligibleCursorKeys(db, app, opts)
+  if (read === undefined) return undefined
+  if (cursorAppsHiddenByTruncation([app], read.rows, read.truncated, now).length > 0) return undefined
+  return cursorFactsForApp(read.rows, { projectId, organizationId: app.organization_id, ownerId: app.owner_id }, now)
 }
 
 /** An eligible Cursor key (AI keys, byok_keys) that serves the app: its own, its team's or its owner's. */

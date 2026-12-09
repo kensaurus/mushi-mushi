@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attentionLine, visibleRows, type AppConnections } from './ConnectionsView'
+import { appStatusWord, attentionLine, connectionsHeadline, connectionsRetryLine, visibleRows, type AppConnections, type ConnectionsData } from './ConnectionsView'
 
 const ok = { state: 'ok' as const, reason: 'Fine.', fix: null }
 const app = (over: Partial<AppConnections> = {}): AppConnections => ({
@@ -25,7 +25,34 @@ describe('Connections', () => {
 
   it('an app shows only what to fix; one that works collapses to "Working"', () => {
     expect(visibleRows(app())).toEqual([])
+    expect(appStatusWord(app())).toBe('Working')
     const broken = app({ github: { state: 'problem', reason: 'GitHub refused.', fix: { kind: 'share_github', fromProjectId: 'p2', fromName: 'Beta', label: 'Use the same GitHub access as Beta' } } })
     expect(visibleRows(broken).map((r) => r.label)).toEqual(['GitHub'])
+    expect(appStatusWord(broken)).toBe('1 problem')
+  })
+
+  it('a failed check reads Not checked, and a warning on another app stays the headline', () => {
+    const unread = app({ fixAgent: { state: 'unknown', reason: 'Not checked: Mushi could not check the fix agent.', fix: null } })
+    expect(appStatusWord(unread)).toBe('Not checked')
+    const page: ConnectionsData = { apps: [unread], needsAttention: 0, truncated: false, checks: { health: 'ok', workers: 'not_checked' } }
+    expect(connectionsHeadline(page)).toBe('Not checked')
+    expect(connectionsHeadline({ ...page, checks: undefined })).toBe('Not checked')
+    const quiet: ConnectionsData = {
+      apps: [app()],
+      needsAttention: 0,
+      truncated: false,
+      checks: { health: 'not_checked', workers: 'ok' },
+    }
+    expect(connectionsHeadline(quiet)).toBe('Not checked')
+    expect(connectionsHeadline({ apps: [app()], needsAttention: 0, truncated: false })).toBe('Every app works.')
+    const warned: ConnectionsData = {
+      apps: [app({ needsAttention: true, fixAgent: { state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.', fix: null } })],
+      needsAttention: 1,
+      truncated: false,
+      checks: { health: 'ok', workers: 'not_checked' },
+    }
+    expect(connectionsHeadline(warned)).toBe('1 app needs attention')
+    expect(connectionsRetryLine(warned)).toBe('Not checked. Check again.')
+    expect(connectionsRetryLine(page)).toBeNull()
   })
 })

@@ -3,7 +3,7 @@
  * Home's Needs you, the setup gap and Spend credits (who-fixes).
  */
 import { describe, expect, it, vi } from 'vitest'
-import { fixerRunsOnRequest, projectCursorKeyWorking, readFixerOnRequest, workingFixAgent } from '../../supabase/functions/_shared/fix-availability.ts'
+import { CURSOR_KEY_PAGE_ROWS, cursorAppsHiddenByTruncation, fixerRunsOnRequest, projectCursorKeyWorking, readCursorKeyFacts, readEligibleCursorKeysForApps, readFixerOnRequest, workingFixAgent } from '../../supabase/functions/_shared/fix-availability.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 const P = '2000000b-0000-4000-8000-000000000000'
@@ -77,11 +77,13 @@ describe('readFixerOnRequest', () => {
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: false, workingProbeKinds: ['claude_code_agent'], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
     expect(fixerRunsOnRequest({ autofix_mode: 'on_request', autofix_agent: 'cursor_cloud' }, true, { workerOnline: false, workingProbeKinds: ['cursor_cloud'], projectCursorKeyWorking: false, cursorKeyServes: false })).toBe(false)
     const blockedAt = new Date('2026-12-01T12:00:00Z')
+    // Expiry and cooldown stay off the start rule. The Working verdict still skips them.
     const expired = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, expires_at: '2020-01-01T00:00:00Z', cooldown_until: null }] })
-    expect(await readFixerOnRequest(expired as never, P, blockedAt)).toBe(false)
+    expect(await readFixerOnRequest(expired as never, P, blockedAt)).toBe(true)
     const cooling = makeFakeDb({ project_settings: settings, project_repos: repos, projects, byok_keys: [{ provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null, status: 'active', test_status: 'ok', exhausted_until: null, expires_at: null, cooldown_until: '2999-01-01T00:00:00Z' }] })
-    expect(await readFixerOnRequest(cooling as never, P, blockedAt)).toBe(false)
+    expect(await readFixerOnRequest(cooling as never, P, blockedAt)).toBe(true)
     expect(projectCursorKeyWorking([{ project_id: P, status: 'active', test_status: 'ok', cooldown_until: '2999-01-01T00:00:00Z', expires_at: null }], P, blockedAt.getTime())).toBe(false)
+    expect(projectCursorKeyWorking([{ project_id: P, status: 'active', test_status: 'ok', expires_at: '2020-01-01T00:00:00Z' }], P, blockedAt.getTime())).toBe(false)
   })
 
   it('a worker or an unrelated probe does not stand in for a Cursor key', async () => {
@@ -143,5 +145,70 @@ describe('readFixerOnRequest', () => {
   it('a failed read is unknown (undefined), never a guess', async () => {
     const failing = makeFakeDb({ project_settings: [], project_repos: [] }, { failRead: (t) => (t === 'project_repos' ? 'timeout' : null) })
     expect(await readFixerOnRequest(failing as never, P)).toBeUndefined()
+  })
+})
+
+const A = '3000000b-0000-4000-8000-000000000000'
+const B = '4000000b-0000-4000-8000-000000000000'
+
+function activeKey(id: string, projectId: string) {
+  return {
+    id,
+    provider_slug: 'cursor',
+    project_id: projectId,
+    organization_id: null,
+    owner_user_id: null,
+    status: 'active',
+    test_status: 'ok',
+    exhausted_until: null,
+    cooldown_until: null,
+    expires_at: null,
+  }
+}
+
+describe('readEligibleCursorKeysForApps', () => {
+  const apps = [
+    { id: A, organization_id: null, owner_id: null },
+    { id: B, organization_id: null, owner_id: null },
+  ]
+
+  it('reads the next page when the first page is full, and keeps the last key when the result is exactly the limit', async () => {
+    const page = CURSOR_KEY_PAGE_ROWS
+    const fillers = Array.from({ length: page }, (_, i) => activeKey(String(i).padStart(6, '0'), A))
+    const hidden = activeKey(String(page).padStart(6, '0'), B)
+    const capped = makeFakeDb({ byok_keys: [...fillers, hidden] }, { maxRows: page })
+    const from = vi.spyOn(capped, 'from')
+    const read = await readEligibleCursorKeysForApps(capped as never, apps)
+    expect(read?.truncated).toBe(false)
+    expect(read?.rows.some((r) => r.project_id === B)).toBe(true)
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys').length).toBeGreaterThan(1)
+
+    const exactRows = [...fillers.slice(0, page - 1), activeKey(String(page - 1).padStart(6, '0'), B)]
+    const exact = makeFakeDb({ byok_keys: exactRows }, { maxRows: page })
+    const exactFrom = vi.spyOn(exact, 'from')
+    const atLimit = await readEligibleCursorKeysForApps(exact as never, apps)
+    expect(atLimit?.truncated).toBe(false)
+    expect(atLimit?.rows).toHaveLength(page)
+    expect(atLimit?.rows.some((r) => r.project_id === B)).toBe(true)
+    expect(exactFrom.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(1)
+  })
+
+  it('a read that stops early does not say an unseen app has no key', async () => {
+    const rows = [activeKey('000000', A), activeKey('000001', A), activeKey('000002', B)]
+    const db = makeFakeDb({ byok_keys: rows }, { maxRows: 2 })
+    const read = await readEligibleCursorKeysForApps(db as never, apps, { pageSize: 2, maxRows: 2 })
+    expect(read?.truncated).toBe(true)
+    expect(read?.rows.some((r) => r.project_id === B)).toBe(false)
+    expect(cursorAppsHiddenByTruncation(apps, read?.rows ?? [], true)).toEqual([B])
+    expect(cursorAppsHiddenByTruncation(apps, read?.rows ?? [], false)).toEqual([])
+    expect(cursorAppsHiddenByTruncation(apps, [...(read?.rows ?? []), rows[2]!], true)).toEqual([])
+    const now = Date.parse('2026-12-01T00:00:00Z')
+    const usedUp = { ...activeKey('000000', B), exhausted_until: '2999-01-01T00:00:00Z' }
+    const alsoUsedUp = { ...activeKey('000001', B), exhausted_until: '2999-01-01T00:00:00Z' }
+    const one = makeFakeDb({
+      projects: [{ id: B, organization_id: null, owner_id: null }],
+      byok_keys: [usedUp, alsoUsedUp, activeKey('000002', B)],
+    }, { maxRows: 2 })
+    expect(await readCursorKeyFacts(one as never, B, now, { pageSize: 2, maxRows: 2 })).toBeUndefined()
   })
 })

@@ -172,12 +172,15 @@ function setup(opts: {
   goalSignals?: (...args: unknown[]) => Promise<unknown>
   rpc?: (fn: string, args: Record<string, unknown>) => unknown
   rpcError?: (fn: string) => { code: string; message: string } | null
+  /** PostgREST's row cap. A key past it is still read when the route pages. */
+  maxRows?: number
 } = {}) {
   const db: FakeDb = makeFakeDb(seed(), {
     failRead: (t) => (opts.noThumbTable && t === 'project_home_thumbnails' ? { code: '42P01', message: 'relation "project_home_thumbnails" does not exist' } : opts.failRead?.(t) ?? null),
     ...(opts.readDelayMs ? { readDelayMs: opts.readDelayMs } : {}),
     ...(opts.rpc ? { rpc: opts.rpc } : {}),
     ...(opts.rpcError ? { rpcError: opts.rpcError } : {}),
+    ...(opts.maxRows != null ? { maxRows: opts.maxRows } : {}),
   })
   ;(db as unknown as { storage: unknown }).storage = {
     from: () => ({ createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://x.supabase.co/sign/${path}?token=t` }, error: null }) }),
@@ -875,7 +878,30 @@ describe('Home readiness and Connections', () => {
     expect(from.mock.calls.filter((c) => c[0] === 'byok_keys')).toHaveLength(1)
     const row = (res.body.data!.apps as Array<{ github: { state: string }; fixAgent: { state: string; reason: string } }>)[0]
     expect(row!.github.state).toBe('unknown')
+    expect(row!.github.reason).toMatch(/^Not checked:/)
     expect(row!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    expect(res.body.data!.checks).toEqual({ health: 'not_checked', workers: 'ok' })
+  })
+
+  it('a failed health read with nothing depending on it is Not checked, not a quiet ok', async () => {
+    const { app, db } = setup({ rpcError: (fn) => (fn === 'integration_health_rollup' ? { code: 'XX000', message: 'timeout' } : null) })
+    db.tables.project_repos = []
+    db.tables.project_settings = [{ project_id: P, autofix_enabled: true, autofix_agent: 'cursor_cloud', github_repo_url: null, sentry_org_slug: null, sentry_auth_token_ref: null }]
+    db.tables.byok_keys = [{
+      provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
+      status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null,
+    }]
+    db.tables.work_lanes = [{ project_id: P, host_id: 'h1' }]
+    db.tables.work_hosts = [{ id: 'h1', last_heartbeat_at: new Date().toISOString(), revoked_at: null }]
+    connections.registerConnectionsRoutes(app as never)
+    const res = await app.call('GET', '/v1/admin/connections')
+    expect(res.status).toBe(200)
+    const row = (res.body.data!.apps as Array<{ github: { state: string }; sentry: { state: string }; fixAgent: { state: string } }>)[0]
+    expect(row!.github.state).toBe('off')
+    expect(row!.sentry.state).toBe('off')
+    expect(row!.fixAgent.state).toBe('ok')
+    expect(res.body.data!.needsAttention).toBe(0)
+    expect(res.body.data!.checks).toEqual({ health: 'not_checked', workers: 'ok' })
   })
 
   it('a failed worker read is not proof that no worker is online', async () => {
@@ -890,6 +916,7 @@ describe('Home readiness and Connections', () => {
     const missingRow = (missing.body.data!.apps as Array<{ github: { state: string }; fixAgent: { state: string } }>)[0]
     expect(missingRow!.github.state).toBe('ok')
     expect(missingRow!.fixAgent.state).toBe('unknown')
+    expect(missing.body.data!.checks).toEqual({ health: 'ok', workers: 'not_checked' })
 
     db.tables.byok_keys = [{
       provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
@@ -909,7 +936,71 @@ describe('Home readiness and Connections', () => {
     const row = (res.body.data!.apps as Array<{ github: { state: string }; sentry: { state: string }; fixAgent: { state: string; reason: string } }>)[0]
     expect(row.github.state).toBe('ok')
     expect(row.sentry.state).toBe('off')
-    expect(row.fixAgent).toMatchObject({ state: 'unknown', reason: 'Mushi could not read the Cursor key.' })
+    expect(row.fixAgent).toMatchObject({ state: 'unknown', reason: 'Not checked: Mushi could not read the Cursor key.' })
+    expect(res.body.data!.checks).toEqual({ health: 'ok', workers: 'ok' })
+  })
+
+  it('a failed host lookup leaves the warning on an app with no host', async () => {
+    const B = '4000000b-0000-4000-8000-000000000000'
+    const { app, db } = setup({ failRead: (t) => (t === 'work_hosts' ? 'timeout' : null) })
+    const projects = db.tables.projects as Array<Record<string, unknown>>
+    projects.push({ id: B, name: 'Beta', organization_id: null, owner_id: 'u1' })
+    db.tables.project_settings = [
+      { project_id: P, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+      { project_id: B, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+    ]
+    db.tables.project_repos = [
+      { project_id: P, repo_url: 'https://github.com/acme/alpha', is_primary: true, github_app_installation_id: 5 },
+      { project_id: B, repo_url: 'https://github.com/acme/beta', is_primary: true, github_app_installation_id: 6 },
+    ]
+    db.tables.work_lanes = [{ project_id: P, host_id: 'h1' }]
+    db.tables.byok_keys = []
+    state.accessible = [P, B]
+    connections.registerConnectionsRoutes(app as never)
+    const res = await app.call('GET', '/v1/admin/connections')
+    expect(res.status).toBe(200)
+    const apps = res.body.data!.apps as Array<{ projectId: string; fixAgent: { state: string; reason: string }; needsAttention: boolean }>
+    expect(apps.find((a) => a.projectId === P)!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Not checked: Mushi could not check the fix agent.' })
+    expect(apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('problem')
+    expect(res.body.data!.needsAttention).toBe(1)
+    expect(res.body.data!.checks).toEqual({ health: 'ok', workers: 'not_checked' })
+  })
+
+  it('a full key page does not hide the next app\'s Cursor key', async () => {
+    const { CURSOR_KEY_PAGE_ROWS } = await import('../../supabase/functions/_shared/fix-availability.ts')
+    const B = '4000000b-0000-4000-8000-000000000000'
+    const { app, db } = setup({ maxRows: CURSOR_KEY_PAGE_ROWS })
+    const projects = db.tables.projects as Array<Record<string, unknown>>
+    projects.push({ id: B, name: 'Beta', organization_id: null, owner_id: 'u1' })
+    db.tables.project_settings = [
+      { project_id: P, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+      { project_id: B, autofix_enabled: true, autofix_agent: 'cursor_cloud' },
+    ]
+    db.tables.project_repos = [
+      { project_id: P, repo_url: 'https://github.com/acme/alpha', is_primary: true, github_app_installation_id: 5 },
+      { project_id: B, repo_url: 'https://github.com/acme/beta', is_primary: true, github_app_installation_id: 6 },
+    ]
+    db.tables.byok_keys = [
+      ...Array.from({ length: CURSOR_KEY_PAGE_ROWS }, (_, i) => ({
+        id: String(i).padStart(6, '0'),
+        provider_slug: 'cursor', project_id: P, organization_id: null, owner_user_id: null,
+        status: 'active', test_status: 'ok', exhausted_until: null,
+      })),
+      {
+        id: String(CURSOR_KEY_PAGE_ROWS).padStart(6, '0'),
+        provider_slug: 'cursor', project_id: B, organization_id: null, owner_user_id: null,
+        status: 'active', test_status: 'ok', exhausted_until: null, cooldown_until: null, expires_at: null,
+      },
+    ]
+    state.accessible = [P, B]
+    connections.registerConnectionsRoutes(app as never)
+    const from = vi.spyOn(db, 'from')
+    const res = await app.call('GET', '/v1/admin/connections')
+    expect(res.status).toBe(200)
+    const apps = res.body.data!.apps as Array<{ projectId: string; fixAgent: { state: string } }>
+    expect(apps.find((a) => a.projectId === P)!.fixAgent.state).toBe('ok')
+    expect(apps.find((a) => a.projectId === B)!.fixAgent.state).toBe('ok')
+    expect(from.mock.calls.filter((c) => c[0] === 'byok_keys').length).toBeGreaterThan(1)
   })
 })
 
