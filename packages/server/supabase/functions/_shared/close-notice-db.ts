@@ -10,9 +10,10 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { decideCloseNotice, type CloseBy, type CloseNoticeRecord, type CloseNoticeRequest } from './close-notice.ts'
 import { reporterIsAddressable } from './reporter-token.ts'
 
-/** The `reports` columns `closeNoticeFor` reads; add them to the close path's own select. */
-export const CLOSE_NOTICE_COLUMNS = 'reporter_token_hash, reporter_kind, source, custom_metadata'
-
+/**
+ * The `reports` columns `closeNoticeFor` reads: reporter_token_hash, reporter_kind, source,
+ * custom_metadata. Each close path spells them out in its own select (a literal keeps the row typed).
+ */
 export interface CloseNoticeRow {
   reporter_token_hash?: string | null
   reporter_kind?: string | null

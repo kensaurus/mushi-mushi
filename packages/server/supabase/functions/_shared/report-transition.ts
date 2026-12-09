@@ -17,7 +17,7 @@ import { log } from './logger.ts';
 import { normalizeAdminStatus, toStoredStatus } from './report-status.ts';
 import { notifyReportStatusTransition } from './report-status-notify.ts';
 import { withCloseNotice, type CloseNoticeRecord } from './close-notice.ts';
-import { CLOSE_NOTICE_COLUMNS, closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
+import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
 import { resolveExternalIssue } from './integrations.ts';
 import { archiveLinkedSentryIssues, reopenSentryLinks, resolveLinkedSentryIssues, sentryCloseAction } from './sentry-resolve-back.ts';
 
@@ -215,7 +215,8 @@ export async function applyReportStatusTransition(
 
   const { data: report } = await db
     .from('reports')
-    .select(`project_id, status, closed_reason, ${CLOSE_NOTICE_COLUMNS}`)
+    // The columns close-notice-db.ts closeNoticeFor reads, spelled out: a literal keeps the row typed.
+    .select('project_id, status, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
     .eq('id', input.reportId)
     .single();
   if (!report) {

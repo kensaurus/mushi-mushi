@@ -28,7 +28,7 @@ import { adminOrApiKey, apiKeyAuth, requireApiKeyScope } from '../../_shared/aut
 import { callerCanAccessProject } from '../shared.ts'
 import { notifyReportStatusTransition } from '../../_shared/report-status-notify.ts'
 import { withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts'
-import { CLOSE_NOTICE_COLUMNS, closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
+import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
 import {
   CANONICAL_REPORT_STATUSES,
   normalizeSyncStatus,
@@ -362,7 +362,8 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     // Verify the report belongs to this project before mutating.
     const { data: existing, error: fetchErr } = await db
       .from('reports')
-      .select(`id, status, severity, closed_reason, ${CLOSE_NOTICE_COLUMNS}`)
+      // With the columns close-notice-db.ts closeNoticeFor reads; a literal keeps the row typed.
+      .select('id, status, severity, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
       .eq('id', id)
       .eq('project_id', projectId)
       .maybeSingle()

@@ -27,7 +27,7 @@ import {
 import { mapWithConcurrency } from './concurrency.ts'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 import { withCloseNotice, type CloseNoticeRecord } from './close-notice.ts'
-import { CLOSE_NOTICE_COLUMNS, closeNoticeFor, readReporterUpdateSettings, type CloseNoticeRow, type ReporterUpdateSettings } from './close-notice-db.ts'
+import { closeNoticeFor, readReporterUpdateSettings, type CloseNoticeRow, type ReporterUpdateSettings } from './close-notice-db.ts'
 
 const CHUNK = 50
 /** Reports per attempt read: ~20 attempts each at most stays under the 1000-row limit. */
@@ -88,7 +88,7 @@ async function readRows(db: SupabaseClient, ids: readonly string[]): Promise<Exp
   for (let i = 0; i < ids.length; i += CHUNK) {
     const { data, error } = await db
       .from('reports')
-      .select(`id, project_id, status, created_at, closed_reason, ${CLOSE_NOTICE_COLUMNS}`)
+      .select('id, project_id, status, created_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
       .in('id', ids.slice(i, i + CHUNK))
     if (error) throw new Error(error.message)
     rows.push(...((data ?? []) as ExpiryReportRow[]))

@@ -57,7 +57,7 @@ import { readNamedCommit, type GithubRepoRef } from './github.ts';
 import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
 import { releaseFlagOn } from './rollout.ts';
 import { withCloseNotice } from './close-notice.ts';
-import { CLOSE_NOTICE_COLUMNS, closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
+import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -781,7 +781,7 @@ async function closeOnVerdict(
     const patch: Record<string, unknown> = { status: 'dismissed', closed_reason: closedReason, updated_at: now };
     const { data: before } = await db
       .from('reports')
-      .select(`status, ${CLOSE_NOTICE_COLUMNS}`)
+      .select('status, reporter_token_hash, reporter_kind, source, custom_metadata')
       .eq('id', target.reportId)
       .eq('project_id', target.projectId)
       .maybeSingle();
