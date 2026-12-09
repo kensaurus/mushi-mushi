@@ -60,7 +60,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   // D20: acceptance checks made at triage; readers fall back on 42703 until the migration is applied.
   qa_stories: {
     migration: '20261216123700_report_acceptance_checks',
-    columns: ['acceptance_check', 'acceptance_criteria', 'acceptance_baseline_run_id', 'acceptance_baseline_status', 'acceptance_baseline_at', 'acceptance_script_at'],
+    columns: ['acceptance_check', 'acceptance_criteria', 'acceptance_baseline_run_id', 'acceptance_baseline_status', 'acceptance_baseline_at', 'acceptance_script_at', 'acceptance_approved_by', 'acceptance_approved_at'],
   },
   project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
   // F4: the report page reads them in their own query, so a database without them still serves it.

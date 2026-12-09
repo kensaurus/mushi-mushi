@@ -126,6 +126,22 @@ describe('acceptance check first result (migration 20261216123700)', () => {
     expect((await first(s)).acceptance_baseline_status).toBe('failed')
   })
 
+  it('a person\'s approval survives an update that leaves the script alone, and a script edit clears it', async () => {
+    const PERSON = '30000000-0000-4000-8000-000000000001'
+    const approval = async (id: string) =>
+      (await db.query<{ by: string | null; at: string | null }>('select acceptance_approved_by as by, acceptance_approved_at as at from public.qa_stories where id = $1', [id])).rows[0]
+    const s = await story()
+    await db.query('update public.qa_stories set acceptance_approved_by = $2, acceptance_approved_at = now() where id = $1', [s, PERSON])
+    await run(s, 'failed')
+    await db.query(`update public.qa_stories set script = script, target_url = target_url, browser_provider = browser_provider where id = $1`, [s])
+    expect((await approval(s)).by).toBe(PERSON)
+    expect((await approval(s)).at).not.toBeNull()
+    // The person approved the check as it was: a new script needs a new approval and a new first result.
+    await db.query(`update public.qa_stories set script = '{"mustNotContain":["z"]}' where id = $1`, [s])
+    expect(await approval(s)).toEqual({ by: null, at: null })
+    expect((await first(s)).acceptance_baseline_status).toBeNull()
+  })
+
   it('one acceptance check per report; other stories of the report are unaffected', async () => {
     await story()
     await expect(story()).rejects.toThrow(/duplicate key|unique/i)

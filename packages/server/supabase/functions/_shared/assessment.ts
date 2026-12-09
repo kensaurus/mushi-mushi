@@ -204,7 +204,8 @@ export function gradeOf(r: AssessableReport, opts: { reproduced?: boolean; liveC
  *                live, and has not failed since. A check made at triage from the report's
  *                acceptance criteria (`qa_stories.acceptance_check`) counts only when its first
  *                result, before the fix went live, was a failure (delegated decision D20, a
- *                falsifiable check): one that passed first could not tell the bug from the fix;
+ *                falsifiable check): one that passed first could not tell the bug from the fix.
+ *                It also needs a person's approval: one triage made on its own never counts;
  *   signal     — the report came with a stop signal (linked Sentry issues) and Sentry has not seen
  *                any of them since the fix went live, for at least SIGNAL_QUIET_MS.
  * fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal` once one of the last
@@ -274,20 +275,24 @@ export interface AcceptanceProofRun {
   target_url?: string | null
   /**
    * Only on a check made at triage from the report's acceptance criteria (`qa_stories.acceptance_check`):
-   * its first result from a cloud runner (`acceptance_baseline_status`, `acceptance_baseline_at`),
-   * null when it has none yet. Absent on every other story, which keeps the older rule.
+   * its first result from a cloud runner (`acceptance_baseline_status`, `acceptance_baseline_at`)
+   * and when a person approved it (`acceptance_approved_at`), null when it has no first result yet.
+   * Absent on every other story, which keeps the older rule.
    */
-  baseline?: { status: string | null; at: string | null } | null
+  baseline?: { status: string | null; at: string | null; approved_at?: string | null } | null
 }
 
 /**
  * A check made at triage proves the fix only when it failed first, before the fix went live: it
  * could then tell the bug from the fix. A check that passed first, never ran before the deploy, or
- * ran first after it cannot (D20). Stories not made at triage keep the older rule.
+ * ran first after it cannot (D20). And only when a person approved it: a check triage made on its
+ * own in `auto` mode runs and shows its results but proves nothing until then (the lead's
+ * decision, 2026-12-09; fail closed). Stories not made at triage keep the older rule.
  */
 export function baselineFalsifies(baseline: AcceptanceProofRun['baseline'], liveAt: string | null | undefined): boolean {
   if (baseline === undefined) return true
   if (!baseline || baseline.status !== 'failed') return false
+  if (!Number.isFinite(ms(baseline.approved_at))) return false
   const at = ms(baseline.at)
   const live = ms(liveAt)
   return Number.isFinite(at) && Number.isFinite(live) && at < live

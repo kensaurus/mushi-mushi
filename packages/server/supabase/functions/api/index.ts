@@ -1175,6 +1175,7 @@ forwardToApiMore([
   '/v1/admin/projects/:id/breakdown-labels',
   '/v1/admin/projects/:id/breakdown-labels/next',
   '/v1/admin/projects/:id/reports/:reportId/acceptance-check',
+  '/v1/admin/projects/:id/reports/:reportId/acceptance-check/approve',
   '/v1/admin/projects/:id/acceptance-checks/settings',
 ]);
 // journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by

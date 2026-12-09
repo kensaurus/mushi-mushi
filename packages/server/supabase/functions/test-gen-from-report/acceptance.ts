@@ -10,6 +10,8 @@
  *     at once; Stage 1's "expected" may stand in when the reporter wrote no criteria.
  *   origin `triage`: classify-report, only when the project chose it
  *     (`project_settings.acceptance_check_mode` review or auto) and the reporter wrote criteria.
+ *     In auto it runs at once, but counts for E4 only after a person approves it on the bug page
+ *     (`acceptance_approved_by/_at`); in review it waits for that approval before running.
  *
  *   No pull request and no GitHub needed: the check lives in the QA suite. One per report (a
  *   partial unique index), ACCEPTANCE_DAILY_MAX per project a day, the project's own LLM keys
@@ -191,6 +193,9 @@ Write the check.`
     approvalStatus: approved ? 'approved' : 'pending_review',
     automationMode: origin === 'console' ? 'approve' : mode === 'auto' ? 'auto' : 'review',
     generationModel: usedModel,
+    // A person asked on the bug page: their request is the approval. Triage's check waits for one.
+    approvedBy: origin === 'console' ? body.triggered_by : null,
+    approvedAt: origin === 'console' ? new Date().toISOString() : null,
   })
   if (!row) return fail('NOT_RUNNABLE', 'Mushi Mushi could not write a check the cloud runner can run on this page.', 422)
 

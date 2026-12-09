@@ -173,9 +173,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
   { file: 'backend', register: 'registerBackendRoutes', count: 4 },
   // 2026-12-09, api and api-loop at their upload budgets: the Judge page's blind labels (ADR 0138: next, save)
-  // and the bug page's acceptance check (D20: read and make on one path, the triage setting).
+  // and the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
   { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
-  { file: 'acceptance-checks', register: 'registerAcceptanceCheckRoutes', count: 2 },
+  { file: 'acceptance-checks', register: 'registerAcceptanceCheckRoutes', count: 3 },
 ]
 
 // 2026-12-09: api-ext and api-more over their upload budgets, api-loop about 35 KB from its own.

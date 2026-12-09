@@ -1918,6 +1918,19 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         .eq('project_id', projectId)
 
       if (error) return dbError(c, error)
+      // D20: a person approving an acceptance check here is its approval, so it can count for E4.
+      // Only a console session: an API key (CLI, MCP, an agent) never is (fail closed). The first
+      // approval stands; 42703 means the migration is pending and there is nothing to stamp.
+      if (body.status === 'approved' && scope.authMethod === 'jwt') {
+        const { error: stampErr } = await db
+          .from('qa_stories')
+          .update({ acceptance_approved_by: scope.userId, acceptance_approved_at: new Date().toISOString() })
+          .eq('id', qaStoryId)
+          .eq('project_id', projectId)
+          .eq('acceptance_check', true)
+          .is('acceptance_approved_at', null)
+        if (stampErr && stampErr.code !== '42703') return dbError(c, stampErr)
+      }
       return c.json({ ok: true, data: { status: body.status } })
     },
   )

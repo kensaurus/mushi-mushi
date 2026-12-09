@@ -192,8 +192,11 @@ describe('the shared readers (the bug page uses the same ones)', () => {
 // D20 (owner's reviewer, 2026-12-09): a check made at triage from the report's acceptance criteria
 // confirms only when its first result, before the fix went live, was a failure.
 describe('a check made at triage must have failed before the fix went live', () => {
-  const triage = (id: string, reportId: string, baseline: { status: string; at: string } | null): Row =>
-    story(id, reportId, { acceptance_check: true, acceptance_baseline_status: baseline?.status ?? null, acceptance_baseline_at: baseline?.at ?? null })
+  // approvedAt: when a person approved the check; a check triage made on its own has none.
+  const triage = (id: string, reportId: string, baseline: { status: string; at: string } | null, approvedAt: string | null = ago(70)): Row =>
+    story(id, reportId, {
+      acceptance_check: true, acceptance_baseline_status: baseline?.status ?? null, acceptance_baseline_at: baseline?.at ?? null, acceptance_approved_at: approvedAt,
+    })
   const only = (stories: Row[], runs: Row[]) => makeFakeDb({
     reports: [report('r-t')],
     fix_attempts: [attempt('a-t', 'r-t', ago(48))],
@@ -211,6 +214,12 @@ describe('a check made at triage must have failed before the fix went live', () 
     expect(row(db, 'r-t').status).toBe('verified')
   })
 
+  it('failed first and passed after, but no person approved it: stays Live (fail closed)', async () => {
+    const db = only([triage('s-t', 'r-t', { status: 'failed', at: ago(60) }, null)], [run('s-t', 'passed', ago(40))])
+    await sweep(db)
+    expect(row(db, 'r-t').status).toBe('fixed')
+  })
+
   it('passed first, no first result yet, or first result after the deploy: stays Live', async () => {
     for (const baseline of [{ status: 'passed', at: ago(60) }, null, { status: 'failed', at: ago(47) }]) {
       const db = only([triage('s-t', 'r-t', baseline)], [run('s-t', 'passed', ago(40))])
@@ -222,7 +231,7 @@ describe('a check made at triage must have failed before the fix went live', () 
   it('the reader carries the first result only on a triage check', async () => {
     const db = only([triage('s-t', 'r-t', { status: 'failed', at: ago(60) }), story('s-old', 'r-t')], [run('s-t', 'passed', ago(40)), run('s-old', 'passed', ago(30))])
     const runs = await readAcceptanceRuns(db as never, P, 'r-t', ago(48))
-    expect(runs.find((r) => r.finished_at === ago(40))?.baseline).toEqual({ status: 'failed', at: ago(60) })
+    expect(runs.find((r) => r.finished_at === ago(40))?.baseline).toEqual({ status: 'failed', at: ago(60), approved_at: ago(70) })
     expect(runs.find((r) => r.finished_at === ago(30))).not.toHaveProperty('baseline')
   })
 

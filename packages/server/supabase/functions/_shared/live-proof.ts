@@ -67,17 +67,20 @@ interface AcceptanceStoryRow {
   acceptance_check?: boolean | null
   acceptance_baseline_status?: string | null
   acceptance_baseline_at?: string | null
+  acceptance_approved_at?: string | null
 }
 
 /** The first result a run of this story is judged by; undefined for a story not made at triage. */
 export function storyBaseline(s: AcceptanceStoryRow): AcceptanceRun['baseline'] {
   if (s.acceptance_check !== true) return undefined
-  return s.acceptance_baseline_status ? { status: s.acceptance_baseline_status, at: s.acceptance_baseline_at ?? null } : null
+  return s.acceptance_baseline_status
+    ? { status: s.acceptance_baseline_status, at: s.acceptance_baseline_at ?? null, approved_at: s.acceptance_approved_at ?? null }
+    : null
 }
 
 const STORY_COLUMNS = 'id, browser_provider, target_url'
 /** D20's columns (migration 20261216123700). While it is pending, the read falls back and no story is a triage check. */
-const ACCEPTANCE_COLUMNS = 'acceptance_check, acceptance_baseline_status, acceptance_baseline_at'
+const ACCEPTANCE_COLUMNS = 'acceptance_check, acceptance_baseline_status, acceptance_baseline_at, acceptance_approved_at'
 
 /** The report fields the proof reads. */
 export interface LiveProofReport {

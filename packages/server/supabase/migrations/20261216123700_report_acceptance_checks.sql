@@ -21,6 +21,15 @@
 --                                      a new check needs a new failing run, or a
 --                                      check that failed could be swapped for one
 --                                      that always passes.
+--   qa_stories.acceptance_approved_by/_at
+--                                      the person who approved the check, and when
+--                                      (the bug page's Make or Approve; the lead's
+--                                      decision 2026-12-09). A check triage made in
+--                                      auto mode runs and shows its results, but
+--                                      counts for E4 only once a person approved it.
+--                                      A script change clears the approval too: the
+--                                      person approved the check as it was. No FK:
+--                                      the audit log keeps who, as for audit actors.
 --   project_settings.acceptance_check_mode
 --                                      off (default): only the console's "Make an
 --                                      acceptance check". review / auto: triage
@@ -33,7 +42,8 @@
 --
 -- Verify:
 --   select column_name from information_schema.columns where table_name = 'qa_stories' and column_name like 'acceptance%';
---     -- acceptance_baseline_at, acceptance_baseline_run_id, acceptance_baseline_status, acceptance_check, acceptance_criteria, acceptance_script_at
+--     -- acceptance_approved_at, acceptance_approved_by, acceptance_baseline_at, acceptance_baseline_run_id,
+--     -- acceptance_baseline_status, acceptance_check, acceptance_criteria, acceptance_script_at
 --   select tgname from pg_trigger where tgname in ('qa_story_runs_acceptance_baseline', 'qa_stories_acceptance_script_changed');
 --   select acceptance_check_mode from public.project_settings limit 1;  -- 'off'
 --
@@ -45,7 +55,8 @@
 --   drop index if exists public.qa_stories_one_acceptance_check_per_report;
 --   alter table public.qa_stories drop column if exists acceptance_check, drop column if exists acceptance_criteria,
 --     drop column if exists acceptance_baseline_run_id, drop column if exists acceptance_baseline_status,
---     drop column if exists acceptance_baseline_at, drop column if exists acceptance_script_at;
+--     drop column if exists acceptance_baseline_at, drop column if exists acceptance_script_at,
+--     drop column if exists acceptance_approved_by, drop column if exists acceptance_approved_at;
 --   alter table public.project_settings drop column if exists acceptance_check_mode;
 -- =============================================================================
 
@@ -57,10 +68,14 @@ alter table public.qa_stories
   add column if not exists acceptance_baseline_status text
     check (acceptance_baseline_status is null or acceptance_baseline_status in ('passed', 'failed')),
   add column if not exists acceptance_baseline_at timestamptz,
-  add column if not exists acceptance_script_at timestamptz;
+  add column if not exists acceptance_script_at timestamptz,
+  add column if not exists acceptance_approved_by uuid,
+  add column if not exists acceptance_approved_at timestamptz;
 
 comment on column public.qa_stories.acceptance_check is
   'D20: an acceptance check made from origin_report_id''s acceptance criteria. Counts for E4 only when acceptance_baseline_status = failed before the fix''s live_at.';
+comment on column public.qa_stories.acceptance_approved_at is
+  'D20: when a person approved this acceptance check. Without it the check never counts for E4 (a check triage made on its own). Cleared when its script, address or runner changes.';
 comment on column public.qa_stories.acceptance_baseline_status is
   'The check''s first result from a cloud runner (passed or failed), stamped once by qa_story_stamp_acceptance_baseline; cleared when its script, address or runner changes.';
 
@@ -113,7 +128,7 @@ create trigger qa_story_runs_acceptance_baseline
   after insert or update of status, finished_at on public.qa_story_runs
   for each row execute function public.qa_story_stamp_acceptance_baseline();
 
--- A changed script, address or runner is a new check: its first result starts over.
+-- A changed script, address or runner is a new check: its first result and its approval start over.
 create or replace function public.qa_story_acceptance_script_changed()
 returns trigger
 language plpgsql
@@ -125,6 +140,8 @@ begin
     new.acceptance_baseline_status := null;
     new.acceptance_baseline_at := null;
     new.acceptance_script_at := now();
+    new.acceptance_approved_by := null;
+    new.acceptance_approved_at := null;
   end if;
   return new;
 end;

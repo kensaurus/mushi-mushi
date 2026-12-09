@@ -4,7 +4,7 @@
  *          labels (ADR 0138), on a fake database:
  *   - the check's state comes from its first result and the runs since the fix went live;
  *   - a restricted report shows none of its words;
- *   - a viewer cannot change the triage setting;
+ *   - a person approves a check once (who and when); only an owner or admin changes the triage setting;
  *   - the label queue returns Stage 1's extract only, never a code or a summary, and takes the
  *     labeller from the session; one label per person per report.
  */
@@ -92,6 +92,61 @@ describe('acceptance check routes (D20)', () => {
     const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)
     expect(res.status).toBe(404)
     expect(await res.text()).not.toContain('raw SQL')
+  })
+
+  it('a check triage made on its own says it has no approval yet; a person approves it once', async () => {
+    const story = db.table('qa_stories')[0] as Record<string, unknown>
+    story.acceptance_approved_at = null
+    story.acceptance_approved_by = null
+    const read = async () => ((await (await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)).json()) as { data: { canApprove: boolean; check: { approvedAt: string | null; state: string } } }).data
+    expect((await read()).check).toMatchObject({ approvedAt: null, state: 'confirmed' })
+    expect((await read()).canApprove).toBe(true)
+
+    role = 'member'
+    const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', {}))
+    expect(res.status).toBe(200)
+    expect(story).toMatchObject({ acceptance_approved_by: 'user-a', approval_status: 'approved', enabled: true })
+    const at = story.acceptance_approved_at as string
+    expect(Number.isFinite(Date.parse(at))).toBe(true)
+    // It has a first result already: approving it does not queue another run.
+    expect(db.table('qa_story_runs')).toHaveLength(1)
+    expect((await read()).check.approvedAt).toBe(at)
+
+    // A second approval changes nothing: the first person and time stand.
+    story.acceptance_approved_by = 'user-first'
+    expect((await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', {}))).status).toBe(200)
+    expect(story).toMatchObject({ acceptance_approved_by: 'user-first', acceptance_approved_at: at })
+  })
+
+  it('approving a check that waits in review turns it on and runs it once now', async () => {
+    Object.assign(db.table('qa_stories')[0] as Record<string, unknown>, {
+      approval_status: 'pending_review', enabled: false, acceptance_baseline_status: null, acceptance_baseline_at: null, acceptance_approved_at: null,
+    })
+    const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', {}))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { runId: string | null } }).data.runId).toBeTruthy()
+    expect(db.table('qa_stories')[0]).toMatchObject({ approval_status: 'approved', enabled: true, acceptance_approved_by: 'user-a' })
+    expect(db.table('qa_story_runs')).toContainEqual(expect.objectContaining({ story_id: S, status: 'pending', triggered_by: 'manual' }))
+  })
+
+  it('a viewer cannot approve; a report with no check is a 404', async () => {
+    ;(db.table('qa_stories')[0] as Record<string, unknown>).acceptance_approved_at = null
+    role = 'viewer'
+    expect((await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', {}))).status).toBe(403)
+    expect((db.table('qa_stories')[0] as Record<string, unknown>).acceptance_approved_at).toBeNull()
+    role = 'owner'
+    expect((await app().request(`/v1/admin/projects/${P}/reports/${R2}/acceptance-check/approve`, send('POST', {}))).status).toBe(404)
+  })
+
+  it('only an owner or admin changes the triage setting; the read says who can', async () => {
+    const canChange = async () => ((await (await app().request(`/v1/admin/projects/${P}/acceptance-checks/settings`)).json()) as { data: { mode: string; canChange: boolean } }).data
+    role = 'member'
+    expect(await canChange()).toEqual({ ready: true, mode: 'off', canChange: false })
+    expect((await app().request(`/v1/admin/projects/${P}/acceptance-checks/settings`, send('PUT', { mode: 'auto' }))).status).toBe(403)
+    role = 'admin'
+    expect((await canChange()).canChange).toBe(true)
+    expect((await app().request(`/v1/admin/projects/${P}/acceptance-checks/settings`, send('PUT', { mode: 'auto' }))).status).toBe(200)
+    expect(await canChange()).toEqual({ ready: true, mode: 'auto', canChange: true })
   })
 
   it('a viewer reads but cannot change the triage setting; a bad mode is refused', async () => {
