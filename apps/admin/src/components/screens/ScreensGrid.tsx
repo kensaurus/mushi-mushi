@@ -4,15 +4,18 @@
  *          that filter, and Tiles or List for every group. Every group is a
  *          closed details on first load (a scored group used to be an open
  *          section, so a full check was a stack of pictures). A chip opens
- *          its group without saving that as the person's choice. Screens with
- *          no score use a small tile, so opening Not scored does not bring
- *          back the tall pictures.
+ *          its group without saving that as the person's choice. A scored
+ *          group's heading link, or a hash to that heading, opens the group
+ *          and scrolls to it. A filter, an open screen, or a selected finding
+ *          holds the group open and says how to close it. Screens with no
+ *          score use a small tile, so opening Not scored does not bring back
+ *          the tall pictures.
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { SegmentedControl, SelectField } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
-import { groupHolds, overviewGroups, type OverviewScreen, type ScreenGroupId, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
+import { groupHeldNote, groupHolds, overviewGroups, screenGroupHeadingId, screenGroupIdFromHash, type OverviewScreen, type ScreenGroupId, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
 import { ScreensGroupSection } from './ScreensGroupSection'
 
 const SORTS: Array<{ id: ScreenSort; label: string }> = [
@@ -20,6 +23,14 @@ const SORTS: Array<{ id: ScreenSort; label: string }> = [
   { id: 'name', label: 'By name' },
   { id: 'area', label: 'By area' },
 ]
+
+/** Scroll the scored group's heading into view. The heading sits at the top of the group. */
+function scrollScreenGroup(id: ScreenGroupId) {
+  const el = document.getElementById(screenGroupHeadingId(id))
+  if (!el) return
+  const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+}
 
 export function ScreensGrid<T extends OverviewScreen>({
   screens,
@@ -55,6 +66,29 @@ export function ScreensGrid<T extends OverviewScreen>({
     if (shown == null || !focusKey) return
     if (!shown.split('\0').includes(focusKey)) onFocus(null)
   }, [shown, focusKey, onFocus])
+  // A heading link writes the hash. Loading with it, or changing it, opens that group and scrolls to
+  // its heading. Closing the group afterwards stays closed until the hash changes again.
+  useEffect(() => {
+    const apply = () => {
+      const id = screenGroupIdFromHash(window.location.hash)
+      if (!id) return
+      setOpened((m) => (m[id] === true ? m : { ...m, [id]: true }))
+      scrollScreenGroup(id)
+    }
+    apply()
+    window.addEventListener('hashchange', apply)
+    window.addEventListener('popstate', apply)
+    return () => {
+      window.removeEventListener('hashchange', apply)
+      window.removeEventListener('popstate', apply)
+    }
+  }, [])
+  const openFromHeading = (id: ScreenGroupId) => {
+    setOpened((m) => ({ ...m, [id]: true }))
+    const hash = `#${screenGroupHeadingId(id)}`
+    if (window.location.hash !== hash) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`)
+    scrollScreenGroup(id)
+  }
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -94,25 +128,32 @@ export function ScreensGrid<T extends OverviewScreen>({
           </SelectField>
         </div>
       </div>
-      {groups.map((g) => (
-        <ScreensGroupSection
-          key={g.id}
-          group={g}
-          open={filter === g.id || groupHolds(g.items, focusKey, focusFinding) || opened[g.id] === true}
-          onChoose={() => {
-            // A filter, or the open screen, holds the group open. That is not a choice to keep.
-            if (filter === g.id || groupHolds(g.items, focusKey, focusFinding)) return
-            setOpened((m) => ({ ...m, [g.id]: m[g.id] !== true }))
-          }}
-          layout={layout}
-          gridClass={gridClass}
-          focusKey={focusKey}
-          onFocus={onFocus}
-          renderTile={renderTile}
-          caption={caption}
-          action={groupAction?.(g.id) ?? null}
-        />
-      ))}
+      {groups.map((g) => {
+        const screenOpen = focusKey != null && g.items.some((s) => s.key === focusKey)
+        const findingSelected = !screenOpen && groupHolds(g.items, null, focusFinding)
+        const held = filter === g.id || screenOpen || findingSelected
+        return (
+          <ScreensGroupSection
+            key={g.id}
+            group={g}
+            open={held || opened[g.id] === true}
+            heldNote={groupHeldNote(g.label, filter === g.id, screenOpen, findingSelected)}
+            onOpenHeading={() => openFromHeading(g.id)}
+            onChoose={() => {
+              // A filter, an open screen, or a selected finding holds the group open. That is not a choice to keep.
+              if (held) return
+              setOpened((m) => ({ ...m, [g.id]: m[g.id] !== true }))
+            }}
+            layout={layout}
+            gridClass={gridClass}
+            focusKey={focusKey}
+            onFocus={onFocus}
+            renderTile={renderTile}
+            caption={caption}
+            action={groupAction?.(g.id) ?? null}
+          />
+        )
+      })}
     </div>
   )
 }

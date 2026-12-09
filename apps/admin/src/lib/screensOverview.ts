@@ -1,7 +1,9 @@
 /**
  * FILE: apps/admin/src/lib/screensOverview.ts
  * PURPOSE: Order and group the Screens overview: worst score first, by
- *          status, with screens that were not scored set aside.
+ *          status, with screens that were not scored set aside. A scored
+ *          group's heading has a stable hash. A filter, an open screen, or
+ *          a selected finding keeps that group open and says how to close it.
  *
  * The map used to lay every screen out by its path, so a check that scored
  * two screens and left twenty-three unscored was one alphabetical grid.
@@ -124,6 +126,48 @@ export function overviewGroups<T extends OverviewScreen>(screens: readonly T[], 
 export function groupNote(id: ScreenGroupId): string | null {
   if (id === 'unreached') return 'The capture tried each link and landed on another screen, so these have no score.'
   if (id === 'launch') return 'No words to compare them with the launch screen, so they are not scored yet.'
+  return null
+}
+
+/** Hash target for a scored group's heading (`#screens-group-needsWork-heading`). */
+export function screenGroupHeadingId(id: ScreenGroupId): string {
+  return `screens-group-${id}-heading`
+}
+
+function isGroupId(id: string): id is ScreenGroupId {
+  return (ORDER as readonly string[]).includes(id)
+}
+
+/**
+ * The group a hash names. Accepts the heading id and the same id without
+ * `-heading`, so a heading link and a hand-written hash open the same group.
+ */
+export function screenGroupIdFromHash(hash: string): ScreenGroupId | null {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash
+  if (!raw) return null
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(raw)
+  } catch {
+    return null
+  }
+  const prefix = 'screens-group-'
+  if (!decoded.startsWith(prefix)) return null
+  let id = decoded.slice(prefix.length)
+  if (id.endsWith('-heading')) id = id.slice(0, -'-heading'.length)
+  return isGroupId(id) ? id : null
+}
+
+/**
+ * Why the disclosure cannot close the group, and what does. An open screen
+ * covers a finding on that screen: closing the screen clears both.
+ */
+export function groupHeldNote(label: string, filterOn: boolean, screenOpen: boolean, findingSelected: boolean): string | null {
+  if (filterOn && screenOpen) return `Stays open while the ${label} filter is on and a screen in it is open. Select ${label} again and close that screen to close it.`
+  if (filterOn && findingSelected) return `Stays open while the ${label} filter is on and a finding in it is selected. Select ${label} again and clear that finding to close it.`
+  if (filterOn) return `Stays open while the ${label} filter is on. Select ${label} again to close it.`
+  if (screenOpen) return 'Stays open while a screen in it is open. Close that screen to close it.'
+  if (findingSelected) return 'Stays open while a finding in it is selected. Clear that finding to close it.'
   return null
 }
 

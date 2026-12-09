@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ScreensMap, type MapScreen } from './ScreensMap'
 import type { UxScorecardRow } from '../../lib/uxScorecard'
 
@@ -23,8 +23,12 @@ function scored(key: string, label: string, overall: number, sameAs: string | nu
 
 let host: HTMLDivElement
 let root: Root
+const originalScroll = Element.prototype.scrollIntoView
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  // jsdom has no scrollIntoView. Opening a screen scrolls its review into view.
+  Element.prototype.scrollIntoView = () => {}
+  window.history.replaceState(null, '', '/')
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -32,6 +36,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  window.history.replaceState(null, '', '/')
+  Element.prototype.scrollIntoView = originalScroll
 })
 
 const screens: MapScreen[] = [
@@ -168,6 +174,94 @@ describe('Screens overview order', () => {
     expect(sort?.closest('label')).toBeTruthy()
     expect([...(sort as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Worst first', 'By name', 'By area'])
     expect(sort?.className).toContain('w-full')
+  })
+
+  it('keeps a level-two heading for each scored group, and a heading link or a hash opens and scrolls to it', () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
+    for (const [id, label] of [
+      ['needsWork', 'Needs work'],
+      ['ok', 'OK with problems'],
+      ['good', 'Good'],
+    ] as const) {
+      const heading = host.querySelector(`#screens-group-${id}-heading`)
+      expect(heading?.tagName).toBe('H2')
+      expect(heading?.closest('summary')).toBeNull()
+      expect(heading?.closest('details')).toBeNull()
+      // The heading comes before the disclosure in the document, so heading navigation reaches the group.
+      expect(heading?.parentElement?.firstElementChild).toBe(heading)
+      expect(heading?.parentElement?.querySelector('summary')).toBeTruthy()
+      const link = heading?.querySelector('a')
+      expect(link?.getAttribute('href')).toBe(`#screens-group-${id}-heading`)
+      expect(link?.textContent).toBe(label)
+      expect((host.querySelector(`[data-testid="screens-group-section-${id}"]`) as HTMLDetailsElement).open).toBe(false)
+    }
+    // Groups with no score were already disclosures. They do not grow a heading.
+    expect(host.querySelector('[data-testid="screens-group-section-unscored"] h2')).toBeNull()
+    expect(host.querySelector('#screens-group-unscored-heading')).toBeNull()
+    expect(host.querySelector('#screens-group-same-heading')).toBeNull()
+
+    scrolled.mockClear()
+    const needsLink = host.querySelector('#screens-group-needsWork-heading a') as HTMLAnchorElement
+    act(() => needsLink.click())
+    const needs = host.querySelector('[data-testid="screens-group-section-needsWork"]') as HTMLDetailsElement
+    expect(needs.open).toBe(true)
+    expect(window.location.hash).toBe('#screens-group-needsWork-heading')
+    expect(scrolled.mock.contexts[0]).toBe(host.querySelector('#screens-group-needsWork-heading'))
+    expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }))
+    // The hash does not pin the group. The disclosure still closes it.
+    act(() => needs.querySelector('summary')!.click())
+    expect(needs.open).toBe(false)
+
+    scrolled.mockClear()
+    window.history.replaceState(null, '', '/screens#screens-group-ok')
+    act(() => window.dispatchEvent(new HashChangeEvent('hashchange')))
+    const ok = host.querySelector('[data-testid="screens-group-section-ok"]') as HTMLDetailsElement
+    expect(ok.open).toBe(true)
+    expect(scrolled.mock.contexts[0]).toBe(host.querySelector('#screens-group-ok-heading'))
+  })
+
+  it('opens and scrolls to a scored group named in the hash on load', () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    window.history.replaceState(null, '', '/screens#screens-group-good-heading')
+    act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
+    expect((host.querySelector('[data-testid="screens-group-section-good"]') as HTMLDetailsElement).open).toBe(true)
+    expect((host.querySelector('[data-testid="screens-group-section-needsWork"]') as HTMLDetailsElement).open).toBe(false)
+    expect(scrolled.mock.contexts[0]).toBe(host.querySelector('#screens-group-good-heading'))
+  })
+
+  it('says when a filter, an open screen, or a selected finding holds a scored group open', () => {
+    const withFinding = screens.map((s) => (s.key === '/zeta' && s.row ? { ...s, row: { ...s.row, issues: [{ causeKey: 'ux:copy:x' }] } as UxScorecardRow } : s))
+    act(() => root.render(createElement(ScreensMap, { screens: withFinding, focusKey: null, onFocus: () => {} })))
+    const chip = host.querySelector('[data-testid="screens-group-needsWork"]') as HTMLButtonElement
+    act(() => chip.click())
+    const note = () => host.querySelector('[data-testid="screens-group-held-needsWork"]')
+    const summary = () => host.querySelector('[data-testid="screens-group-section-needsWork"] summary') as HTMLElement
+    const details = () => host.querySelector('[data-testid="screens-group-section-needsWork"]') as HTMLDetailsElement
+    expect(note()?.textContent).toBe('Stays open while the Needs work filter is on. Select Needs work again to close it.')
+    expect(summary().getAttribute('aria-disabled')).toBe('true')
+    expect(summary().className).toContain('cursor-default')
+    act(() => summary().click())
+    expect(details().open).toBe(true)
+    act(() => chip.click())
+    expect(details().open).toBe(false)
+    expect(note()).toBeNull()
+
+    act(() => root.render(createElement(ScreensMap, { screens: withFinding, focusKey: '/zeta', onFocus: () => {} })))
+    expect(note()?.textContent).toBe('Stays open while a screen in it is open. Close that screen to close it.')
+    act(() => summary().click())
+    expect(details().open).toBe(true)
+
+    act(() => chip.click())
+    expect(note()?.textContent).toBe('Stays open while the Needs work filter is on and a screen in it is open. Select Needs work again and close that screen to close it.')
+    act(() => chip.click())
+
+    act(() => root.render(createElement(ScreensMap, { screens: withFinding, focusKey: null, focusFinding: 'ux:copy:x', onFocus: () => {} })))
+    expect(note()?.textContent).toBe('Stays open while a finding in it is selected. Clear that finding to close it.')
+    act(() => summary().click())
+    expect(details().open).toBe(true)
   })
 
   it('says the capture tried the link and landed on another screen', () => {

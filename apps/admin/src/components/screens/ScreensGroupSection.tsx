@@ -1,10 +1,14 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensGroupSection.tsx
  * PURPOSE: One Screens overview group. It is a closed details on first load.
- *          A scored group uses a tall tile once opened. A group with no score
- *          uses a small tile, so opening it does not fill the page with pictures.
+ *          A scored group keeps a level-two heading beside that disclosure,
+ *          with a link to the heading, so heading navigation still reaches
+ *          it while the pictures stay closed. A group with no score uses a
+ *          small tile, so opening it does not fill the page with pictures.
+ *          When a filter, an open screen, or a selected finding holds the
+ *          group open, the disclosure says so and how to close it.
  *
- * DEPENDENCIES: ScoreBadge, IconChevronRight, screensOverview (groupNote).
+ * DEPENDENCIES: ScoreBadge, IconChevronRight, screensOverview (groupNote, screenGroupHeadingId).
  * USAGE: ScreensGrid renders one section per status group.
  */
 
@@ -12,11 +16,13 @@ import type { ReactNode } from 'react'
 import { ScoreBadge } from '../ui'
 import { IconChevronRight } from '../icons'
 import { DOT_TONE } from '../../lib/chipTone'
-import { groupNote, type OverviewScreen, type ScreenGroup, type ScreenLayout } from '../../lib/screensOverview'
+import { groupNote, screenGroupHeadingId, type OverviewScreen, type ScreenGroup, type ScreenLayout } from '../../lib/screensOverview'
 
 export function ScreensGroupSection<T extends OverviewScreen>({
   group: g,
   open,
+  heldNote,
+  onOpenHeading,
   onChoose,
   layout,
   gridClass,
@@ -28,6 +34,10 @@ export function ScreensGroupSection<T extends OverviewScreen>({
 }: {
   group: ScreenGroup<T>
   open: boolean
+  /** Set while something other than this disclosure keeps the group open. */
+  heldNote: string | null
+  /** A scored group's heading link: open the group, set its hash, and scroll to the heading. */
+  onOpenHeading: () => void
   onChoose: () => void
   layout: ScreenLayout
   gridClass: string
@@ -37,7 +47,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   caption: (screen: T) => string
   action: ReactNode
 }) {
-  const heading = (
+  const headingText = (
     <span className="text-base font-semibold text-fg">
       {g.label}
       <span className="ml-2 text-sm font-normal text-fg-muted">{g.count}</span>
@@ -95,20 +105,69 @@ export function ScreensGroupSection<T extends OverviewScreen>({
         {action}
       </div>
     ) : null
+  const heldId = `screens-group-held-${g.id}`
+  const held = (
+    heldNote ? (
+      <p id={heldId} className="mt-1 max-w-reading text-xs text-fg-muted" data-testid={heldId}>
+        {heldNote}
+      </p>
+    ) : null
+  )
+  const summary = (
+    <summary
+      className={`inline-flex min-h-8 list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden ${heldNote ? 'cursor-default' : 'cursor-pointer'}`}
+      aria-disabled={heldNote ? true : undefined}
+      onClick={(e) => {
+        e.preventDefault()
+        onChoose()
+      }}
+    >
+      {/* inline-flex drops the browser's triangle: without this a closed group reads as an empty heading. */}
+      <IconChevronRight size={14} className="shrink-0 text-fg-muted motion-safe:transition-transform group-open:rotate-90" />
+      {/* A scored group's name is the h2 beside this control. The summary stays a disclosure, not the heading. */}
+      {g.collapsed ? headingText : <span className="sr-only">{heldNote ?? (open ? `Hide ${g.label}` : `Show ${g.label}`)}</span>}
+    </summary>
+  )
+  // A heading inside a closed details, or inside the summary, drops out of heading navigation.
+  // Scored groups keep the h2 outside the details, next to the disclosure, and the pictures in the document
+  // so a closed group still has its tiles for layout while `hidden` keeps them off the page.
+  if (!g.collapsed) {
+    const headingId = screenGroupHeadingId(g.id)
+    return (
+      <section aria-labelledby={headingId}>
+        <div className="flex items-center gap-1.5">
+          {/* Heading first in the document so heading navigation reaches it before the disclosure. The chevron stays on the left. */}
+          <h2 id={headingId} className="order-2 scroll-mt-6 text-base font-semibold text-fg">
+            <a
+              href={`#${headingId}`}
+              className="rounded-sm text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              onClick={(e) => {
+                e.preventDefault()
+                onOpenHeading()
+              }}
+            >
+              {g.label}
+            </a>
+            <span className="ml-2 text-sm font-normal text-fg-muted">{g.count}</span>
+          </h2>
+          <details className="group order-1 shrink-0 text-sm" open={open} data-testid={`screens-group-section-${g.id}`}>
+            {summary}
+          </details>
+        </div>
+        {held}
+        {open ? null : extra}
+        <div className="mt-2" hidden={!open}>
+          {open ? extra : null}
+          {body}
+        </div>
+      </section>
+    )
+  }
   return (
     <div>
       <details className="group text-sm" open={open} data-testid={`screens-group-section-${g.id}`}>
-        <summary
-          className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden"
-          onClick={(e) => {
-            e.preventDefault()
-            onChoose()
-          }}
-        >
-          {/* inline-flex drops the browser's triangle: without this a closed group reads as an empty heading. */}
-          <IconChevronRight size={14} className="shrink-0 text-fg-muted motion-safe:transition-transform group-open:rotate-90" />
-          {heading}
-        </summary>
+        {summary}
+        {held}
         {open ? extra : null}
         <div className="mt-2">{body}</div>
       </details>
