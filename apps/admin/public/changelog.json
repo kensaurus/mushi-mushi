@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-sentry-errors-diagnosed-with-their-stack",
+      "date": "2026-12-10",
+      "title": "Bugs · Errors from Sentry are diagnosed with their stack",
+      "summary": "Mushi Mushi now reads the files and functions where a Sentry error happened, so the diagnosis names the right part of your code more often. Reports filed from Sentry's issue alerts now carry the full error from the issue's latest event, not just its title.",
+      "upgrade": {
+        "change": "Diagnoses of Sentry errors read the stack's file paths; an issue-alert report is filled from Sentry before it is diagnosed.",
+        "default": "safer",
+        "turnOff": "There is no switch. Disconnect Sentry to stop Sentry reports."
+      }
+    },
+    {
       "id": "2026-12-10-reporters-never-hear-fixed-early",
       "date": "2026-12-10",
       "title": "Reporters · No \"fixed\" until they confirm it",

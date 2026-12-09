@@ -276,6 +276,29 @@ or amended ADR.
 - **Written in:** `_shared/fold-holds.ts`, `_shared/fix-merge.ts`; ADR 0124 amendment 2026-12-09.
 - **Owner:** confirm / change
 
+### D23. Stage 2 may read the file paths from an error's stack (2026-12-09)
+
+- **Decision:** Stage 2's fenced Sentry context lists the repo files in the error's stack. Only ASCII
+  identifier-shaped paths and names pass (no spaces, at most 200 characters); the raw stack text stays
+  behind the air gap (ADR 0133). Stage 1 shows up to two stacks (repo files first, 8 frames or 800
+  characters each), and the judge reads the same files line.
+- **Why:** No model ever saw a stack: Stage 1 kept only each console line's message, Stage 2 saw only
+  Stage 1's output, and the judge's slice was too short. That is why a Sentry error's area was so
+  often unknown. Breadcrumbs already enter the same fence; a hostile path is in the injection corpus.
+- **Written in:** `_shared/sentry-frames.ts`, `_shared/stage1-prompt.ts`, `_shared/stage2-prompt.ts`,
+  `_shared/judge-prompt.ts`.
+- **Owner:** confirm / change
+
+### D24. Server log errors stay without a stack for now (2026-12-09)
+
+- **Decision:** `attachStacktrace` stays off for `log.error` → `captureMessage` (122 Sentry reports in
+  60 days had no stack for this reason). Bundled stacks (68 reports) need source maps in the host apps.
+- **Why:** Turning it on regroups existing Sentry issues by stack instead of message, a one-time burst
+  of new issues and reports. The `extra` fields and tags already reach the report. Revisit when the
+  Sentry quota and the triage budget can take the burst.
+- **Written in:** `packages/server/supabase/functions/_shared/sentry.ts` (`ensureSentry`).
+- **Owner:** confirm / change
+
 ## Text and publishing
 
 ### D16. The full plan is not committed
