@@ -63,7 +63,10 @@ export function ChartFrame({
   const ticks = yTickLabels.length > 0 ? yTickLabels : ['0']
   const xSparse = xLabels?.length ? sparseXLabels(xLabels, maxXTicks) : []
   const xLast = xLabels ? xLabels.length - 1 : 0
-  const tickTop = (index: number) => (ticks.length <= 1 ? 0 : (index / (ticks.length - 1)) * 100)
+  // One tick, including the "0" used when the list is empty, is the
+  // baseline. The frame used to draw that line as its own bottom border.
+  const tickTop = (index: number) =>
+    ticks.length <= 1 ? 100 : (index / (ticks.length - 1)) * 100
 
   const chartVisual = (
     <>

@@ -654,8 +654,12 @@ export function BarSparkline({
         const valueLabel = isIdle
           ? '0'
           : formatChartValue(v, valueFormat)
+        // Axes use a 1px floor so the bar top meets its gridline. A chart
+        // with no axis keeps the 4px floor so a small value stays visible.
         const barPx =
-          v > 0 && chartMax > 0 ? Math.max(1, Math.round((v / chartMax) * plotHeight)) : 0
+          v > 0 && chartMax > 0
+            ? Math.max(showAxes ? 1 : 4, Math.round((v / chartMax) * plotHeight))
+            : 0
         return (
           <div
             key={i}
@@ -664,10 +668,20 @@ export function BarSparkline({
           >
             {label && !isHovered && (
               <span
-                className={`pointer-events-none absolute left-1/2 z-10 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
+                className={`pointer-events-none absolute z-10 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
                   isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
-                }`}
-                style={{ bottom: `${barPx}px`, transform: 'translate(-50%, 50%)' }}
+                } ${showAxes ? '' : 'bottom-full left-1/2 mb-1 -translate-x-1/2'}`}
+                style={
+                  showAxes
+                    ? {
+                        // Sit just above the bar. Centering the label on the
+                        // top edge covers the edge that meets the gridline.
+                        left: sparseBars ? `${barMaxWidthPx / 2}px` : '50%',
+                        bottom: `${barPx}px`,
+                        transform: 'translate(-50%, calc(-100% - 2px))',
+                      }
+                    : undefined
+                }
                 aria-hidden="true"
               >
                 {label}
@@ -696,6 +710,7 @@ export function BarSparkline({
                 } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}
                 style={{
                   height: barPx > 0 ? `${barPx}px` : undefined,
+                  ...(!showAxes ? { minHeight: v > 0 ? '4px' : 0 } : {}),
                   ...(sparseBars ? { width: `${barMaxWidthPx}px`, maxWidth: '100%' } : undefined),
                 }}
               />

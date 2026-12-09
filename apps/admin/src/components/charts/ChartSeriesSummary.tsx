@@ -32,10 +32,7 @@ export function summarizeSeriesValues(values: number[]): SeriesSummary | null {
   }
 }
 
-/**
- * Keep a hover tooltip inside the plot (percent 0–100).
- * A band such as 14–88 parks a label for 0 between the middle gridlines.
- */
-export function clampPlotTopPercent(yPercent: number, min = 0, max = 100): number {
+/** Clamp hover/tooltip Y so it stays inside the plot (percent 0–100). */
+export function clampPlotTopPercent(yPercent: number, min = 14, max = 88): number {
   return Math.max(min, Math.min(max, yPercent))
 }
