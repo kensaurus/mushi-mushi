@@ -1,5 +1,13 @@
 # @mushi-mushi/mcp
 
+## 0.36.1
+
+### Patch Changes
+
+- b227284: The docs search now describes Screens as your app's screens and the pages each check reached, not every screen of your app.
+- Updated dependencies [b227284]
+  - @mushi-mushi/core@1.46.0
+
 ## 0.36.0
 
 ### Minor Changes
