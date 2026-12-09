@@ -19,8 +19,8 @@
  *     the release usually merges after the fix PRs close and PR webhooks do
  *     not reach Mushi today. Its 60-day backfill is a dry run unless asked.
  * Merged-PR scans keyset-page those open attempts and read them before closed
- * fixes spend the shared GitHub budget. One call stays for a closed fix when
- * both groups have candidates.
+ * fixes spend the shared GitHub budget. Calls are held for a closed fix only
+ * when one qualifies for a read, and a squash keeps its pull and its diff.
  *
  * A match runs finalizeFixMerge with source 'release_train': the attempt is
  * shipped (shipped_at = the release's merge time, merged_via_pr_*; its own
@@ -62,12 +62,13 @@ const MAX_RELEASES_READ = 6
 /** Closed fixes the merged-PR scan reads from GitHub. */
 const MAX_FIX_READS = 20
 /**
- * Calls left for a closed fix when the merged-PR scan also has listed open
- * fixes. Open fixes are read first and stop at this last call, so a closed
- * fix is still checked under a tight budget and closed fixes cannot spend
- * the whole budget before a listed open fix is reached.
+ * GitHub reads one eligible closed fix still needs after the release diff is
+ * in hand: the pull, or the pull and its own diff when the commit list does
+ * not already prove a squash. Open fixes stop this many calls early. A closed
+ * row that does not qualify reserves nothing.
  */
-const CLOSED_FIX_CALL_HOLD = 1
+const CLOSED_COMMIT_READS = 1
+const CLOSED_CONTENT_READS = 2
 
 export const SHIP_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, shipped_at, pr_state, repo_id, created_at, updated_at'
 
@@ -492,29 +493,49 @@ export async function reconcileReleaseShips(
   return summary
 }
 
+/** Recorded folds read per page. The repository filter applies before this limit. */
+const FOLD_PAGE = 200
+/** Pages of recorded folds walked, in id order, so a full page is not the end of the list. */
+const FOLD_PAGES = 20
+
 /**
  * Reports in these projects that record a fold into PR #n of `repo`
  * (custom_metadata.folded_into), even when the batch body omits the id.
- * Empty on a read error: a body listing is still used.
+ * The repository is filtered before the page limit, then the rows are read
+ * in id order, so the same pull request number in another repository cannot
+ * fill the page and hide this one. A read error keeps the folds already
+ * collected. A body listing is still used.
  */
 async function reportIdsFoldedInto(db: Db, projectIds: string[], repo: string, prNumber: number): Promise<string[]> {
   if (projectIds.length === 0) return []
-  const { data, error } = await db
-    .from('reports')
-    .select('id, custom_metadata')
-    .in('project_id', projectIds)
-    .eq('custom_metadata->folded_into->>pr_number', String(prNumber))
-    .limit(200)
-  if (error) {
-    log.warn('recorded-fold lookup for a merged batch failed', { repo, pr: prNumber, err: error.message })
-    return []
-  }
-  if (!Array.isArray(data)) return []
+  const prLike = `%github.com/${repo.replace(/[\\%_]/g, (c) => `\\${c}`)}/pull/%`
   const ids: string[] = []
-  for (const r of data as Array<{ id?: unknown; custom_metadata?: unknown }>) {
-    if (typeof r.id !== 'string') continue
-    const fold = foldedIntoOf(r.custom_metadata)
-    if (fold && fold.pr_number === prNumber && repoOfPrUrl(fold.pr_url) === repo) ids.push(r.id)
+  let afterId: string | null = null
+  for (let page = 0; page < FOLD_PAGES; page++) {
+    let query = db
+      .from('reports')
+      .select('id, custom_metadata')
+      .in('project_id', projectIds)
+      .eq('custom_metadata->folded_into->>pr_number', String(prNumber))
+      .ilike('custom_metadata->folded_into->>pr_url', prLike)
+      .order('id', { ascending: true })
+      .limit(FOLD_PAGE)
+    if (afterId) query = query.gt('id', afterId)
+    const { data, error } = await query
+    if (error) {
+      log.warn('recorded-fold lookup for a merged batch failed', { repo, pr: prNumber, err: error.message })
+      return ids
+    }
+    if (!Array.isArray(data) || data.length === 0) break
+    let lastId: string | null = null
+    for (const r of data as Array<{ id?: unknown; custom_metadata?: unknown }>) {
+      if (typeof r.id !== 'string') continue
+      lastId = r.id
+      const fold = foldedIntoOf(r.custom_metadata)
+      if (fold && fold.pr_number === prNumber && repoOfPrUrl(fold.pr_url) === repo) ids.push(r.id)
+    }
+    if (data.length < FOLD_PAGE || !lastId || lastId === afterId) break
+    afterId = lastId
   }
   return ids
 }
@@ -541,7 +562,9 @@ async function reportsNamedBy(db: Db, release: PullFacts, repo: string, reportId
  * A PR merged into the default branch (webhook): promote the fixes it
  * shipped. Open fixes whose report the batch lists, or that record a fold
  * into it, are read before closed fixes spend the shared GitHub budget.
- * Closed fixes it lists or whose commit it carries are read with what remains.
+ * A closed fix holds calls only when it qualifies for a read. A squash holds
+ * the pull and the diff; a commit match holds the pull. Closed fixes it
+ * lists or whose commit it carries are read with what remains.
  * Returns how many were promoted. Never throws.
  */
 export async function shipScanMergedPr(
@@ -629,9 +652,7 @@ export async function shipScanMergedPr(
     const closedRows = ((data ?? []) as ShipAttemptRow[]).filter(keepAttempt)
     const openRows = openNamed.filter(keepAttempt)
     // Listed open fixes first, so closed fixes cannot spend the shared GitHub budget
-    // before one is reached. One call stays for a closed fix when both groups have
-    // candidates. Listed open fixes stay exempt from MAX_FIX_READS.
-    const holdForClosed = openRows.length > 0 && closedRows.length > 0 ? CLOSED_FIX_CALL_HOLD : 0
+    // before one is reached. Listed open fixes stay exempt from MAX_FIX_READS.
     const attempts = [...openRows, ...closedRows]
     if (attempts.length === 0) return 0
     const facts: MergedPrFacts = { ...toMerged(release), commitShas: await gh.commitShas(repo, release.number) }
@@ -640,6 +661,23 @@ export async function shipScanMergedPr(
     // report shipped even when the batch rewrote the fix, as the "Shipped in PR #" link says
     // (evidence 'confirmed'); the attempt stays not merged and not as-is for model records.
     const named = await reportsNamedBy(db, release, repo, attempts.map((a) => a.report_id))
+    const carriedCommit = (a: ShipAttemptRow): boolean => !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
+    const qualifiesForRead = (a: ShipAttemptRow): boolean => {
+      const n = prNumberOfAttempt(a)
+      if (!n) return false
+      const ref = prReference(release.title, release.body, n, a.report_id)
+      return carriedCommit(a) || ref === 'listed' || ref === 'closed' || named.has(a.report_id)
+    }
+    // A closed row that the batch does not name and whose commit it does not carry is not read.
+    // Holding a call for it would starve a listed open fix. A squash is not in the commit list:
+    // verifying it needs the fix's diff as well as its pull. The release diff is one shared read,
+    // taken before either side spends the rest.
+    const eligibleClosed = closedRows.filter(qualifiesForRead)
+    const needsContent = [...openRows, ...eligibleClosed].some((a) => qualifiesForRead(a) && !carriedCommit(a))
+    if (needsContent && !gh.exhausted) facts.addedLines = await gh.addedLines(repo, release.number)
+    const holdForClosed = openRows.length > 0 && eligibleClosed.length > 0
+      ? Math.max(...eligibleClosed.map((a) => (carriedCommit(a) ? CLOSED_COMMIT_READS : CLOSED_CONTENT_READS)))
+      : 0
     let reads = 0
     let promoted = 0
     for (const a of attempts) {
@@ -650,8 +688,9 @@ export async function shipScanMergedPr(
       if (!carried && ref !== 'listed' && ref !== 'closed' && !confirmed) continue
       const listedOpen = listedOpenIds.has(a.id)
       // Closed fixes share MAX_FIX_READS. Spending that cap skips the rest of them.
-      // It does not end the scan. A listed open fix stops one call early when a
-      // closed fix is also waiting, and that last call is the closed fix's.
+      // It does not end the scan. A listed open fix stops early enough that one
+      // eligible closed fix can still be read: its pull, and its diff when the
+      // commit list does not prove it.
       if (gh.exhausted) break
       if (!listedOpen && reads >= MAX_FIX_READS) continue
       if (listedOpen && holdForClosed > 0 && gh.calls >= gh.budget - holdForClosed) continue

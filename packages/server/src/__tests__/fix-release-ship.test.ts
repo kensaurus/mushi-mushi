@@ -7,8 +7,10 @@
  *          own update), the double-count guard, the dry-run backfill and the
  *          merged-PR scan. Regression cases cover comment-only folds, stable
  *          open-attempt keyset paging, a recorded fold the batch body omits,
- *          the recorded batch checked before the merged-PR list, and a listed
- *          open fix read before closed fixes spend the GitHub budget.
+ *          the recorded batch checked before the merged-PR list, a listed
+ *          open fix read before closed fixes spend the GitHub budget, a
+ *          content-only squash under that budget, and a recorded fold paged
+ *          by repository.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
@@ -755,6 +757,69 @@ describe('shipScanMergedPr', () => {
       expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(true)
     })
 
+    // The fold lookup used to take 200 unordered rows for the pull request number, then drop other
+    // repositories in memory. Those rows filled the page and the fold in this repository never arrived.
+    it('a recorded fold in this repo is not crowded out by the same pull request number elsewhere', async () => {
+      const target = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+      const recorded = fold(1354)
+      const other = (id: string, repoName: string) => ({
+        id,
+        custom_metadata: {
+          folded_into: { pr_number: 1354, pr_url: `https://github.com/${repoName}/pull/1354`, from_pr_number: 9, at: '2026-12-04T07:04:10Z' },
+        },
+      })
+      const page = Array.from({ length: 200 }, (_, i) => other(`00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, 'other/repo'))
+      const { db, queries } = createFakeDb((q: FakeQuery) => {
+        if (q.table === 'reports' && q.op === 'select' && q.filters.some((f) => f.method === 'eq' && f.args[0] === 'custom_metadata->folded_into->>pr_number')) {
+          const like = q.filters.find((f) => f.method === 'ilike' && f.args[0] === 'custom_metadata->folded_into->>pr_url')
+          const rows = like && sqlIlike(`https://github.com/${REPO}/pull/1354`, String(like.args[1]))
+            ? [{ id: target, custom_metadata: recorded }]
+            : page
+          return { data: rows }
+        }
+        if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) return { data: [] }
+        if (q.table === 'reports' && q.op === 'select' && q.columns === 'id, custom_metadata') return { data: [] }
+        return { data: null }
+      })
+      const release = toPullFacts(batch({ body: 'Reviewed fixes.' }))!
+      const quiet = new ShipGithub((async () => new Response(JSON.stringify([]), { status: 200, headers: { 'x-ratelimit-remaining': '4000' } })) as never, 'ghs_token', 1)
+      await shipScanMergedPr(db as never, quiet, { repo: REPO, release, projectIds: ['proj-1'], now: new Date('2026-12-04T07:05:00Z'), defaultBranch: 'master' })
+      const foldLookup = queries.find((q) => q.table === 'reports' && q.op === 'select' && q.filters.some((f) => f.method === 'eq' && f.args[0] === 'custom_metadata->folded_into->>pr_number'))
+      expect(foldLookup?.filters.find((f) => f.method === 'ilike' && f.args[0] === 'custom_metadata->folded_into->>pr_url')?.args[1]).toBe(`%github.com/${REPO}/pull/%`)
+      expect(foldLookup?.filters.filter((f) => f.method === 'order').map((f) => f.args[0])).toEqual(['id'])
+      const openQuery = queries.find((q) => q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open')))
+      expect(reportIdsIn(openQuery!)).toEqual([target])
+    })
+
+    it('pages recorded folds in id order when one page of this repository is full', async () => {
+      const target = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+      const foldRow = (id: string) => ({
+        id,
+        custom_metadata: {
+          folded_into: { pr_number: 1354, pr_url: `https://github.com/${REPO}/pull/1354`, from_pr_number: 9, at: '2026-12-04T07:04:10Z' },
+        },
+      })
+      const first = Array.from({ length: 200 }, (_, i) => foldRow(`00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`))
+      const lastId = first[first.length - 1]!.id
+      const { db, queries } = createFakeDb((q: FakeQuery) => {
+        if (q.table === 'reports' && q.op === 'select' && q.filters.some((f) => f.method === 'eq' && f.args[0] === 'custom_metadata->folded_into->>pr_number')) {
+          const after = q.filters.find((f) => f.method === 'gt' && f.args[0] === 'id')?.args[1]
+          return { data: after ? [foldRow(target)] : first }
+        }
+        if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) return { data: [] }
+        if (q.table === 'reports' && q.op === 'select' && q.columns === 'id, custom_metadata') return { data: [] }
+        return { data: null }
+      })
+      const release = toPullFacts(batch({ body: 'Reviewed fixes.' }))!
+      const quiet = new ShipGithub((async () => new Response(JSON.stringify([]), { status: 200, headers: { 'x-ratelimit-remaining': '4000' } })) as never, 'ghs_token', 1)
+      await shipScanMergedPr(db as never, quiet, { repo: REPO, release, projectIds: ['proj-1'], now: new Date('2026-12-04T07:05:00Z'), defaultBranch: 'master' })
+      const foldQueries = queries.filter((q) => q.table === 'reports' && q.op === 'select' && q.filters.some((f) => f.method === 'eq' && f.args[0] === 'custom_metadata->folded_into->>pr_number'))
+      expect(foldQueries).toHaveLength(2)
+      expect(foldQueries[1]!.filters.find((f) => f.method === 'gt' && f.args[0] === 'id')?.args[1]).toBe(lastId)
+      const openQuery = queries.find((q) => q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open')))
+      expect(reportIdsIn(openQuery!)).toContain(target)
+    })
+
     // The open lookup used to keep the 20 newest open attempts, then drop the ones
     // in another repo. One report's retries filled that page, and the scan then
     // spent its read budget on closed attempts, so a listed fix already in this
@@ -893,6 +958,65 @@ describe('shipScanMergedPr', () => {
       const closedAt = calls.findIndex((c) => /\/pulls\/15\d\d$/.test(c))
       expect(openAt).toBeGreaterThanOrEqual(0)
       expect(closedAt === -1 || openAt < closedAt).toBe(true)
+    })
+
+    // A squash is not in the commit list. One reserved call can pull the closed fix and still
+    // leave its diff unread, so the content match never runs. The open fix needs that diff too.
+    it('a tight budget still verifies a squash by its diff when an open fix also needs one', async () => {
+      const openReport = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      const closedReport = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+      const lines = ['const a = shipped(1)', 'const b = shipped(2)', 'const c = shipped(3)', 'return a + b + c', 'log(a, b)', 'export const DONE = true']
+      const patch = files(lines)
+      const openAttempt = { ...closedFix, id: 'fa-open-content', report_id: openReport, pr_state: 'open', pr_number: 1400, pr_url: `https://github.com/${REPO}/pull/1400`, commit_sha: null }
+      const closedAttempt = { ...closedFix, id: 'fa-closed-content', report_id: closedReport, pr_state: 'closed', pr_number: 1401, pr_url: `https://github.com/${REPO}/pull/1401`, commit_sha: 'd'.repeat(40) }
+      const { db, queries } = scripted({ open: [openAttempt], closed: [closedAttempt] })
+      const release = toPullFacts(batch({ body: `Mushi report: ${openReport}\nMushi report: ${closedReport}` }))!
+      const calls: string[] = []
+      const budget = 5
+      const gh = new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        calls.push(u.pathname)
+        const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === `${base}/pulls/${release.number}/commits`) return json([{ sha: 'b'.repeat(40) }])
+        if (u.pathname === `${base}/pulls/1400`) return json(rawPull(1400, { state: 'open', merged_at: null, closed_at: null, created_at: openAttempt.created_at }))
+        if (u.pathname === `${base}/pulls/1401`) return json(rawPull(1401, { created_at: closedAttempt.created_at, head: { ref: 'mushi/fix-1401', sha: closedAttempt.commit_sha } }))
+        if (u.pathname === `${base}/pulls/1400/files` || u.pathname === `${base}/pulls/1401/files` || u.pathname === `${base}/pulls/${release.number}/files`) return json(patch)
+        return json({}, 404)
+      }) as never, 'ghs_token', budget)
+
+      expect(await shipScanMergedPr(db as never, gh, { repo: REPO, release, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(1)
+      expect(calls).toContain(`/repos/${REPO}/pulls/1401/files`)
+      expect(gh.calls).toBeLessThanOrEqual(budget)
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed' && u.filters.some((f) => f.method === 'eq' && f.args[0] === 'id' && f.args[1] === closedReport))).toBe(true)
+    })
+
+    // A closed row the batch does not name, and whose commit it does not carry, is not read.
+    // Reserving a call for it used to stop the listed open fix one call short of its own diff.
+    it('an ineligible closed row does not reserve a call a listed open content fix needs', async () => {
+      const openReport = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      const lines = ['const a = shipped(1)', 'const b = shipped(2)', 'const c = shipped(3)', 'return a + b + c', 'log(a, b)', 'export const DONE = true']
+      const openAttempt = { ...closedFix, id: 'fa-open-only', report_id: openReport, pr_state: 'open', pr_number: 1400, pr_url: `https://github.com/${REPO}/pull/1400`, commit_sha: null }
+      const ineligible = { ...closedFix, id: 'fa-ineligible', report_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', pr_state: 'closed', pr_number: 1402, pr_url: `https://github.com/${REPO}/pull/1402`, commit_sha: null }
+      const { db, queries } = scripted({ open: [openAttempt], closed: [ineligible] })
+      const release = toPullFacts(batch({ body: `Mushi report: ${openReport}` }))!
+      const calls: string[] = []
+      const budget = 4
+      const gh = new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        calls.push(u.pathname)
+        const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === `${base}/pulls/${release.number}/commits`) return json([{ sha: 'b'.repeat(40) }])
+        if (u.pathname === `${base}/pulls/1400`) return json(rawPull(1400, { state: 'open', merged_at: null, closed_at: null, created_at: openAttempt.created_at }))
+        if (u.pathname === `${base}/pulls/1400/files` || u.pathname === `${base}/pulls/${release.number}/files`) return json(files(lines))
+        return json({}, 404)
+      }) as never, 'ghs_token', budget)
+
+      expect(await shipScanMergedPr(db as never, gh, { repo: REPO, release, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(1)
+      expect(calls.some((c) => c.endsWith('/pulls/1402'))).toBe(false)
+      expect(gh.calls).toBeLessThanOrEqual(budget)
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed' && u.filters.some((f) => f.method === 'eq' && f.args[0] === 'id' && f.args[1] === openReport))).toBe(true)
     })
 
     it('pages listed open attempts by a stable created-at and id cursor', async () => {
