@@ -1,8 +1,26 @@
 /**
  * FILE: apps/admin/src/components/charts/ChartFrame.tsx
- * PURPOSE: Y-axis, horizontal grid, and sparse X-axis labels for admin charts.
- *          The plot box is the axis box: a mark at 0% is the top tick and a
- *          mark at 100% is the baseline. No vertical inset.
+ * PURPOSE: Lay out chart axes, gridlines, captions, and the shared plot box.
+ *
+ * OVERVIEW:
+ * - Aligns Y tick labels and horizontal gridlines to one percentage scale
+ * - Renders sparse X labels for line and categorical charts
+ * - Wraps chart visuals with optional accessible tabular summaries
+ *
+ * DEPENDENCIES:
+ * - React layout effects and shared chart-axis helpers
+ * - Admin proof and accessible-summary components
+ *
+ * USAGE:
+ * - Chart primitives pass plot children, height, and top-to-bottom Y labels
+ * - Optional X labels can align to endpoints or categorical bucket centers
+ *
+ * TECHNICAL DETAILS:
+ * - The plot box is the axis box: 0% is the top tick and 100% is the baseline
+ * - An invisible in-flow widest tick sizes the Y-axis gutter
+ *
+ * NOTES:
+ * - Visible ticks remain absolute so their centers align exactly to gridlines.
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -61,6 +79,10 @@ export function ChartFrame({
     )
   })
   const ticks = yTickLabels.length > 0 ? yTickLabels : ['0']
+  const widestTick = ticks.reduce(
+    (widest, label) => (label.length > widest.length ? label : widest),
+    ticks[0]!,
+  )
   const xSparse = xLabels?.length ? sparseXLabels(xLabels, maxXTicks) : []
   const xLast = xLabels ? xLabels.length - 1 : 0
   // One tick, including the "0" used when the list is empty, is the
@@ -82,6 +104,9 @@ export function ChartFrame({
             style={{ height: `${height}px` }}
             aria-hidden="true"
           >
+            <span className="invisible block h-0 leading-none whitespace-nowrap">
+              {widestTick}
+            </span>
             {ticks.map((label, i) => (
               <span
                 key={`${label}-${i}`}

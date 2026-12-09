@@ -6,26 +6,25 @@
  * - Funnels, user activity and the queue throughput chart share LineSparkline,
  *   BarSparkline and ChartFrame
  * - Zero is the baseline, a middle value is that fraction up, the top tick is the top
- * - A headless Chrome pass measures the rendered grid, tick labels and marks
+ * - A Playwright Chromium pass measures the rendered grid, tick labels and marks
+ *   with the admin console's compiled Tailwind stylesheet
  *
  * DEPENDENCIES:
  * - react-dom/server renderToStaticMarkup
- * - The system Chrome binary (not the debugging-port wrapper)
+ * - Playwright's CI-provisioned Chromium
+ * - Vite and @tailwindcss/vite for the shipped admin stylesheet
  *
  * USAGE:
- * - vitest src/components/charts/chartPlotAxisAlignment.test.tsx
+ * - MUSHI_ADMIN_BROWSER_TESTS=1 pnpm --filter @mushi-mushi/admin exec vitest
+ *   run src/components/charts/chartPlotAxisAlignment.test.tsx
  *
  * NOTES:
- * - The Chrome pass compares boxes. The static checks lock classes that
- *   geometry cannot see, such as the axis-less 4px floor.
+ * - Browser checks are opt-in like the other admin browser tests, while static
+ *   checks keep the default unit suite browser-free.
  */
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import type { Browser } from 'playwright'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BarSparkline, LineSparkline } from '../charts'
 import { ChartFrame } from './ChartFrame'
 import { ChartHoverPopover } from './ChartSeriesInteraction'
@@ -99,6 +98,7 @@ describe('chart marks align with axis labels', () => {
     expect(ticks[0]).toBeGreaterThan(80)
     expect(ticks[ticks.length - 1]).toBe(0)
     expect(plotSlotClass(html)).not.toMatch(/\b(pt|pb|py)-/)
+    expect(html).toContain('overflow-visible')
 
     const ys = polylineYs(html)
     expect(ys).toHaveLength(values.length)
@@ -137,14 +137,17 @@ describe('chart marks align with axis labels', () => {
     expect(html).toContain('h-px')
 
     const frame = 80
-    expect(barHeights(html)).toEqual(values.filter((v) => v > 0).map((v) => Math.round((v / top) * frame)))
+    expect(barHeights(html)).toEqual(
+      values.filter((v) => v > 0).map((v) => Math.round((v / top) * frame)),
+    )
 
     const peak = Math.max(...values)
     const peakHeight = Math.round((peak / top) * frame)
     const label = [...html.matchAll(/<span[^>]*style="([^"]*)"[^>]*>([^<]*)<\/span>/g)].find(
       (m) => m[2]!.trim() === String(peak),
     )
-    expect(label?.[1]).toMatch(new RegExp(`bottom:\\s*${peakHeight}px`))
+    expect(label?.[1]).toMatch(new RegExp(`bottom:\\s*${peakHeight + 2}px`))
+    expect(label?.[1]).toMatch(/transform:\s*translateX\(-50%\)/)
   })
 })
 
@@ -170,8 +173,19 @@ describe('axis-less bars keep their old size and label', () => {
     expect(html).toContain('h-px')
     expect(html).toMatch(/height:\s*1px/)
     expect(html).not.toMatch(/min-height:\s*4px/)
-    expect(html).toContain('translate(-50%, calc(-100% - 2px))')
+    expect(html).toContain('translateX(-50%)')
     expect(html).not.toContain('translate(-50%, 50%)')
+  })
+})
+
+describe('axis-less line labels keep their inset placement', () => {
+  it('keeps the previous above-point placement and clipped SVG on a short tile', () => {
+    const html = renderToStaticMarkup(
+      <LineSparkline values={[1, 80, 2]} height={18} showRangeSummary ariaLabel="Activity" />,
+    )
+    expect(html).toContain('transform:translate(-50%, -100%)')
+    expect(html).not.toContain('overflow-visible')
+    expect(html).toMatch(/top:\s*14%/)
   })
 })
 
@@ -207,6 +221,15 @@ describe('a lone tick stays on the baseline', () => {
     const tops = [...html.matchAll(/top:\s*([\d.]+)%/g)].map((m) => Number(m[1]))
     expect(tops).toEqual([0, 50, 100, 0, 50, 100])
   })
+
+  it('keeps an in-flow copy of the widest tick to size the gutter', () => {
+    const html = renderToStaticMarkup(
+      <ChartFrame height={80} yTickLabels={['1,000,000', '500,000', '0']}>
+        <div />
+      </ChartFrame>,
+    )
+    expect(html).toMatch(/invisible[^"]*"[^>]*>1,000,000<\/span>/)
+  })
 })
 
 describe('hover tooltip clamp', () => {
@@ -215,7 +238,12 @@ describe('hover tooltip clamp', () => {
     expect(clampPlotTopPercent(100)).toBe(88)
     expect(clampPlotTopPercent(40)).toBe(40)
     const html = renderToStaticMarkup(
-      <ChartHoverPopover dayLabel="Dec 9" valueLabel="0" visible style={{ top: '0%', left: '4%' }} />,
+      <ChartHoverPopover
+        dayLabel="Dec 9"
+        valueLabel="0"
+        visible
+        style={{ top: '0%', left: '4%' }}
+      />,
     )
     expect(html).toMatch(/top:\s*14%/)
   })
@@ -241,9 +269,7 @@ interface MarkBox {
 }
 
 interface LayoutReport {
-  error?: string
   line: {
-    slotFound: boolean
     paddingTop: string
     paddingBottom: string
     ticks: TickBox[]
@@ -252,16 +278,19 @@ interface LayoutReport {
     circles: Array<{ x: number; y: number }>
   }
   bar: {
-    slotFound: boolean
     paddingTop: string
     paddingBottom: string
     ticks: TickBox[]
     grids: Box[]
     columns: MarkBox[]
   }
-  bare: {
-    plot: Box
+  narrowBar: {
+    ticks: TickBox[]
     columns: MarkBox[]
+  }
+  wideAxis: {
+    gutter: Box
+    widestTick: Box
   }
   empty: {
     frameTop: number
@@ -272,45 +301,28 @@ interface LayoutReport {
   }
 }
 
-/** Utilities the chart marks actually use. Inline styles still win. */
-const LAYOUT_CSS = [
-  ['relative', 'position:relative'],
-  ['absolute', 'position:absolute'],
-  ['inset-0', 'top:0;right:0;bottom:0;left:0'],
-  ['inset-x-0', 'left:0;right:0'],
-  ['h-full', 'height:100%'],
-  ['w-full', 'width:100%'],
-  ['h-px', 'height:1px'],
-  ['h-1', 'height:0.25rem'],
-  ['flex', 'display:flex'],
-  ['flex-col', 'flex-direction:column'],
-  ['flex-1', 'flex:1 1 0%'],
-  ['shrink-0', 'flex-shrink:0'],
-  ['items-end', 'align-items:flex-end'],
-  ['items-start', 'align-items:flex-start'],
-  ['justify-end', 'justify-content:flex-end'],
-  ['grid', 'display:grid'],
-  ['gap-px', 'gap:1px'],
-  ['gap-1.5', 'gap:0.375rem'],
-  ['gap-2', 'gap:0.5rem'],
-  ['min-w-0', 'min-width:0'],
-  ['min-w-[3px]', 'min-width:3px'],
-  ['w-[6px]', 'width:6px'],
-  ['max-w-[6px]', 'max-width:6px'],
-  ['right-0', 'right:0'],
-  ['left-1/2', 'left:50%'],
-  ['bottom-full', 'bottom:100%'],
-  ['-translate-y-1/2', 'transform:translateY(-50%)'],
-  ['-translate-x-1/2', 'transform:translateX(-50%)'],
-  ['leading-none', 'line-height:1'],
-  ['mb-1', 'margin-bottom:0.25rem'],
-  ['pr-1.5', 'padding-right:0.375rem'],
-  ['px-1', 'padding-left:0.25rem;padding-right:0.25rem'],
-  ['py-px', 'padding-top:1px;padding-bottom:1px'],
-  ['overflow-visible', 'overflow:visible'],
-]
-  .map(([name, decls]) => `[class~="${name}"]{${decls}}`)
-  .join('\n')
+const browserEnabled = process.env.MUSHI_ADMIN_BROWSER_TESTS === '1'
+
+async function compileAdminCss(): Promise<string> {
+  const { createServer } = await import('vite')
+  const { default: tailwindcss } = await import('@tailwindcss/vite')
+  const { resolve } = await import('node:path')
+  const server = await createServer({
+    configFile: false,
+    root: resolve(__dirname, '../../..'),
+    plugins: [tailwindcss()],
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, hmr: false, ws: false },
+    appType: 'custom',
+    logLevel: 'error',
+  })
+  try {
+    const mod = (await server.ssrLoadModule('/src/index.css?inline')) as { default: string }
+    return mod.default
+  } finally {
+    await server.close()
+  }
+}
 
 const MEASURE_SCRIPT = `
 function box(el) {
@@ -329,7 +341,6 @@ function slotOf(plot) {
   const slot = plot ? plot.parentElement : null
   const style = slot ? getComputedStyle(slot) : null
   return {
-    slotFound: slot != null,
     paddingTop: style ? style.paddingTop : '',
     paddingBottom: style ? style.paddingBottom : '',
   }
@@ -382,6 +393,14 @@ function chart(id) {
     plot: plot ? box(plot) : null,
   }
 }
+function wideAxis() {
+  const root = document.getElementById('wide-axis')
+  const row = root.querySelector('[class~="gap-2"]')
+  const gutter = row.firstElementChild
+  const ticks = ticksOf(root)
+  const widestTick = ticks.reduce((widest, tick) => tick.width > widest.width ? tick : widest)
+  return { gutter: box(gutter), widestTick }
+}
 function emptyFrame() {
   const root = document.getElementById('empty')
   const grid = root.querySelector('[class~="h-px"]')
@@ -398,38 +417,17 @@ function emptyFrame() {
 }
 const line = chart('line')
 const bar = chart('bar')
-const bare = chart('bare')
+const narrowBar = chart('narrow-bar')
 document.getElementById('layout').textContent = JSON.stringify({
-  line: { slotFound: line.slotFound, paddingTop: line.paddingTop, paddingBottom: line.paddingBottom, ticks: line.ticks, grids: line.grids, points: line.points, circles: line.circles },
-  bar: { slotFound: bar.slotFound, paddingTop: bar.paddingTop, paddingBottom: bar.paddingBottom, ticks: bar.ticks, grids: bar.grids, columns: bar.columns },
-  bare: { plot: bare.plot, columns: bare.columns },
+  line: { paddingTop: line.paddingTop, paddingBottom: line.paddingBottom, ticks: line.ticks, grids: line.grids, points: line.points, circles: line.circles },
+  bar: { paddingTop: bar.paddingTop, paddingBottom: bar.paddingBottom, ticks: bar.ticks, grids: bar.grids, columns: bar.columns },
+  narrowBar: { ticks: narrowBar.ticks, columns: narrowBar.columns },
+  wideAxis: wideAxis(),
   empty: emptyFrame(),
 })
 `
 
-function chromeBinary(): string {
-  const candidates = [
-    '/opt/google/chrome/chrome',
-    '/usr/bin/google-chrome-stable',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ]
-  const found = candidates.find((path) => existsSync(path))
-  if (!found) throw new Error('Chrome is not installed')
-  return found
-}
-
-function measureLayout(): LayoutReport {
-  const dir = mkdtempSync(join(tmpdir(), 'chart-layout-'))
-  try {
-    return measureLayoutIn(dir)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
-
-function measureLayoutIn(dir: string): LayoutReport {
-  const file = join(dir, 'chart.html')
+function renderLayoutFixture(): string {
   const line = renderToStaticMarkup(
     <LineSparkline
       values={[0, 40, 80]}
@@ -452,28 +450,35 @@ function measureLayoutIn(dir: string): LayoutReport {
       ariaLabel="Daily throughput"
     />,
   )
-  const bare = renderToStaticMarkup(
-    <BarSparkline values={[0, 1, 80]} height={28} showPeakLabel ariaLabel="Activity" />,
+  const narrowBar = renderToStaticMarkup(
+    <BarSparkline
+      values={[0, 1, 6]}
+      xLabels={['2026-11-01', '2026-11-02', '2026-12-01']}
+      height={80}
+      showAxes
+      showPeakLabel
+      valueFormat="count"
+      ariaLabel="Users"
+    />,
+  )
+  const wideAxis = renderToStaticMarkup(
+    <ChartFrame height={80} yTickLabels={['1,000,000', '500,000', '0']}>
+      <div />
+    </ChartFrame>,
   )
   const empty = renderToStaticMarkup(
     <ChartFrame height={80} yTickLabels={[]}>
       <div />
     </ChartFrame>,
   )
-  const html = `<!doctype html>
+  return `<!doctype html>
 <html>
-<head>
-<meta charset="utf-8" />
-<style>
-  body { margin: 0; }
-  section { display: block; }
-  ${LAYOUT_CSS}
-</style>
-</head>
+<head><meta charset="utf-8" /><style>__ADMIN_CSS__</style></head>
 <body>
 <section id="line" style="width:480px">${line}</section>
 <section id="bar" style="width:480px">${bar}</section>
-<section id="bare" style="width:220px">${bare}</section>
+<section id="narrow-bar" style="width:180px">${narrowBar}</section>
+<section id="wide-axis" style="width:320px">${wideAxis}</section>
 <section id="empty" style="width:320px">${empty}</section>
 <pre id="layout"></pre>
 <script>
@@ -485,27 +490,6 @@ ${MEASURE_SCRIPT}
 </script>
 </body>
 </html>`
-  writeFileSync(file, html)
-  const stdout = execFileSync(
-    chromeBinary(),
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--disable-dev-shm-usage',
-      '--no-first-run',
-      '--disable-extensions',
-      '--force-device-scale-factor=1',
-      '--virtual-time-budget=1000',
-      `--user-data-dir=${join(dir, 'profile')}`,
-      '--dump-dom',
-      pathToFileURL(file).href,
-    ],
-    { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] },
-  )
-  const raw = stdout.match(/<pre id="layout">([\s\S]*?)<\/pre>/)?.[1]
-  if (!raw) throw new Error('Chrome did not report layout')
-  return JSON.parse(raw) as LayoutReport
 }
 
 /** Y of a value from the tick labels Chrome actually drew, top to bottom. */
@@ -530,14 +514,37 @@ function renderedAxisY(value: number, ticks: TickBox[]): number {
   throw new Error(`no tick span for ${value}`)
 }
 
-describe('rendered axis alignment', () => {
-  // mushi-report: eac8064d-f77b-40f6-879a-e741901edf1f
-  it('lines up marks with the grid Chrome drew at zero, a middle value and the maximum', () => {
-    const layout = measureLayout()
-    expect(layout.error).toBeUndefined()
+describe.skipIf(!browserEnabled)('rendered axis alignment with compiled admin styles', () => {
+  let browser: Browser
+  let layout: LayoutReport
 
+  beforeAll(async () => {
+    const css = await compileAdminCss()
+    const { chromium } = await import('playwright')
+    const channel = process.env.MUSHI_ADMIN_BROWSER_CHANNEL
+    browser = await chromium.launch(channel ? { channel } : {})
+    const page = await browser.newPage({ viewport: { width: 800, height: 900 } })
+    try {
+      await page.setContent(renderLayoutFixture().replace('__ADMIN_CSS__', css))
+      layout = await page.evaluate(() => {
+        const raw = document.getElementById('layout')?.textContent
+        if (!raw) throw new Error('Chart fixture did not report layout')
+        const parsed = JSON.parse(raw) as LayoutReport & { error?: string }
+        if (parsed.error) throw new Error(parsed.error)
+        return parsed
+      })
+    } finally {
+      await page.close()
+    }
+  }, 120_000)
+
+  afterAll(async () => {
+    await browser?.close()
+  })
+
+  // mushi-report: eac8064d-f77b-40f6-879a-e741901edf1f
+  it('lines up marks with gridlines at zero, a middle value and the maximum', () => {
     for (const chart of [layout.line, layout.bar]) {
-      expect(chart.slotFound).toBe(true)
       expect(chart.paddingTop).toBe('0px')
       expect(chart.paddingBottom).toBe('0px')
       expect(chart.ticks.map((tick) => tick.text)).toContain('0')
@@ -561,7 +568,8 @@ describe('rendered axis alignment', () => {
     expect(layout.bar.columns).toHaveLength(barValues.length)
     const zero = layout.bar.columns[0]!
     expect(zero.bar).not.toBeNull()
-    expect(zero.bar!.height).toBeLessThan(2.5)
+    expect(zero.bar!.height).toBeGreaterThanOrEqual(0.75)
+    expect(zero.bar!.height).toBeLessThanOrEqual(1.25)
     expect(Math.abs(zero.bar!.bottom - renderedAxisY(0, layout.bar.ticks))).toBeLessThan(1.5)
     for (const value of [30, 50]) {
       const column = layout.bar.columns[barValues.indexOf(value)]!
@@ -570,16 +578,29 @@ describe('rendered axis alignment', () => {
     }
     const peak = layout.bar.columns[2]!
     expect(peak.label).not.toBeNull()
-    expect(peak.label!.bottom).toBeLessThanOrEqual(peak.bar!.top - 1)
+    expect(peak.bar!.top - peak.label!.bottom).toBeGreaterThanOrEqual(1.5)
+    expect(peak.bar!.top - peak.label!.bottom).toBeLessThanOrEqual(2.5)
     expect(peak.label!.left).toBeLessThan(peak.bar!.right)
     expect(peak.label!.right).toBeGreaterThan(peak.bar!.left)
+  })
 
-    expect(layout.bare.columns[1]!.bar!.height).toBeGreaterThanOrEqual(3.5)
-    expect(layout.bare.columns[0]!.bar!.height).toBeLessThan(1)
-    const bareLabel = layout.bare.columns[2]!.label
-    expect(bareLabel).not.toBeNull()
-    expect(bareLabel!.bottom).toBeLessThanOrEqual(layout.bare.plot.top + 1)
+  it('aligns a low nonzero count in a narrow users chart', () => {
+    const values = [0, 1, 6]
+    expect(layout.narrowBar.columns).toHaveLength(values.length)
+    values.forEach((value, index) => {
+      const mark = layout.narrowBar.columns[index]!.bar
+      expect(mark).not.toBeNull()
+      const expectedY = renderedAxisY(value, layout.narrowBar.ticks)
+      const actualY = value === 0 ? mark!.bottom : mark!.top
+      expect(Math.abs(actualY - expectedY)).toBeLessThan(1.5)
+    })
+  })
 
+  it('sizes the Y-axis gutter for its widest tick', () => {
+    expect(layout.wideAxis.gutter.width).toBeGreaterThanOrEqual(layout.wideAxis.widestTick.width)
+  })
+
+  it('seats a lone tick and its gridline on the baseline', () => {
     expect(layout.empty.tickText).toBe('0')
     expect(layout.empty.grid).not.toBeNull()
     expect(Math.abs(layout.empty.grid!.cy - layout.empty.frameBottom)).toBeLessThan(1.5)

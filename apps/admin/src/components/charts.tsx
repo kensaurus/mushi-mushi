@@ -1,8 +1,27 @@
 /**
  * FILE: apps/admin/src/components/charts.tsx
- * PURPOSE: Shared visual primitives used across Dashboard, Judge, Queue,
- *          Fixes, and Prompt Lab. Extracted so every page speaks the same
- *          visual language — Kpi tiles, sparklines, status pills.
+ * PURPOSE: Shared KPI and chart primitives for admin analytics surfaces.
+ *
+ * OVERVIEW:
+ * - Renders KPI tiles, line sparklines, bar sparklines, and histograms
+ * - Keeps plotted marks, gridlines, labels, and hover targets on one scale
+ * - Supplies accessible summaries for chart data
+ *
+ * DEPENDENCIES:
+ * - React and React Router
+ * - Shared admin UI, chart-frame, interaction, and axis helpers
+ *
+ * USAGE:
+ * - Admin pages import the exported primitives and provide numeric series
+ * - Axis charts pass labels or timestamps; compact tiles can omit axes
+ *
+ * TECHNICAL DETAILS:
+ * - Axis plots use the tick domain without an inner vertical inset
+ * - Axis-less plots retain clipping and inset behavior for compact tiles
+ *
+ * NOTES:
+ * - Keep label geometry conditional on showAxes because full charts and
+ *   short axis-less tiles have different overflow constraints.
  */
 
 import { Link } from 'react-router-dom'
@@ -18,7 +37,7 @@ import {
   seriesYPercent,
   useSeriesHover,
 } from './charts/ChartSeriesInteraction'
-import { summarizeSeriesValues } from './charts/ChartSeriesSummary'
+import { clampPlotTopPercent, summarizeSeriesValues } from './charts/ChartSeriesSummary'
 import {
   ChartAccessibleSummary,
   sparklineSummaryRows,
@@ -433,7 +452,7 @@ export function LineSparkline({
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
-        className={`pointer-events-none absolute inset-0 h-full w-full overflow-visible ${accent}`}
+        className={`pointer-events-none absolute inset-0 h-full w-full ${showAxes ? 'overflow-visible' : ''} ${accent}`}
         aria-hidden="true"
       >
         {showAxes && (
@@ -480,6 +499,7 @@ export function LineSparkline({
           xAt={xAt}
           yAt={yAt}
           activeIdx={activeIdx}
+          alignToAxis={showAxes}
         />
       )}
 
@@ -494,7 +514,7 @@ export function LineSparkline({
             className={`pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-current bg-surface ${accent}`}
             style={{
               left: `${xAt(activeIdx)}%`,
-              top: `${yAt(values[activeIdx])}%`,
+              top: `${showAxes ? yAt(values[activeIdx]) : clampPlotTopPercent(yAt(values[activeIdx]) - 8)}%`,
             }}
             aria-hidden="true"
           />
@@ -674,11 +694,10 @@ export function BarSparkline({
                 style={
                   showAxes
                     ? {
-                        // Sit just above the bar. Centering the label on the
-                        // top edge covers the edge that meets the gridline.
+                        // Keep the label's bottom edge 2px above the bar top.
                         left: sparseBars ? `${barMaxWidthPx / 2}px` : '50%',
-                        bottom: `${barPx}px`,
-                        transform: 'translate(-50%, calc(-100% - 2px))',
+                        bottom: `${barPx + 2}px`,
+                        transform: 'translateX(-50%)',
                       }
                     : undefined
                 }

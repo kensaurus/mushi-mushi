@@ -70,7 +70,7 @@
     "check:long-code": "node scripts/check-long-code.mjs",
     "check:button-kinds": "node scripts/check-button-kinds.mjs",
     "check:status-forms": "node scripts/check-status-forms.mjs",
-    "check:page-layout": "node scripts/check-page-layout.mjs",
+    "check:page-layout": "node scripts/check-page-layout.mjs && MUSHI_ADMIN_BROWSER_TESTS=1 pnpm --filter @mushi-mushi/admin exec vitest run src/components/charts/chartPlotAxisAlignment.test.tsx",
     "check:raw-button-in-pages": "node scripts/audit-raw-button-in-pages.mjs",
     "check:blast-radius-buttons": "node scripts/audit-blast-radius-buttons.mjs",
     "check:chip-contrast": "node scripts/audit-chip-contrast.mjs --strict",

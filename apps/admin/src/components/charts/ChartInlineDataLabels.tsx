@@ -1,11 +1,34 @@
 /**
  * FILE: apps/admin/src/components/charts/ChartInlineDataLabels.tsx
- * PURPOSE: Peak / today / low values anchored to data points on the plot —
- *          replaces verbose chip rows above charts (NN/g #8 Minimalist).
+ * PURPOSE: Render peak, current, and low values next to line-chart marks.
+ *
+ * OVERVIEW:
+ * - Selects non-overlapping summary points from a numeric series
+ * - Formats each value and positions its label near the matching mark
+ * - Uses separate placement rules for axis charts and compact tiles
+ *
+ * DEPENDENCIES:
+ * - Chart axis formatters and shared series-summary math
+ *
+ * USAGE:
+ * - LineSparkline supplies values, scale functions, hover state, and whether
+ *   the plot has axes.
+ *
+ * TECHNICAL DETAILS:
+ * - Axis labels sit beside marks so they do not obscure gridline alignment
+ * - Axis-less labels retain the clamped above-point placement used by tiles
+ *
+ * NOTES:
+ * - Labels are presentational and hidden from assistive technology because
+ *   the chart has a separate accessible summary.
  */
 
 import { formatChartCount, formatChartDayLabel, formatChartUsd } from './chartAxis'
-import { summarizeSeriesValues, type ChartValueFormat } from './ChartSeriesSummary'
+import {
+  clampPlotTopPercent,
+  summarizeSeriesValues,
+  type ChartValueFormat,
+} from './ChartSeriesSummary'
 
 function formatInlineLabelValue(n: number, format: ChartValueFormat = 'count'): string {
   if (format === 'usd') return formatChartUsd(n)
@@ -31,6 +54,7 @@ interface LineLabelProps {
   xAt: (i: number) => number
   yAt: (v: number) => number
   activeIdx: number | null
+  alignToAxis: boolean
 }
 
 export type ChartInlineDataLabelsProps = LineLabelProps
@@ -89,9 +113,28 @@ export function ChartInlineDataLabels(props: ChartInlineDataLabelsProps) {
           : kind
 
         if (props.mode === 'line') {
-          // Center the number on the point. Stacking it above the point
-          // moves it onto the next gridline when the ticks are close.
           const left = props.xAt(idx)
+          if (!props.alignToAxis) {
+            const top = clampPlotTopPercent(props.yAt(value) - 10)
+            return (
+              <span
+                key={`${kind}-${idx}`}
+                className={`${LABEL_CLASS} ${KIND_ACCENT[kind]}`}
+                style={{
+                  left: `${left}%`,
+                  top: `${top}%`,
+                  transform: 'translate(-50%, -100%)',
+                }}
+                title={title}
+                aria-hidden="true"
+              >
+                {formatInlineLabelValue(value, valueFormat)}
+              </span>
+            )
+          }
+
+          // Axis labels sit beside the point so the point remains visibly
+          // centered on its gridline.
           const top = props.yAt(value)
           const placeLeft = left > 72
           return (
