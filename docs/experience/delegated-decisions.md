@@ -232,17 +232,26 @@ or amended ADR.
 - **Written in:** [experience-contract.md](experience-contract.md); review answer P2-15.
 - **Owner:** confirmed on delegation 2026-12-09 ("decide for me please")
 
-### D20. E4 by a stop signal is Sentry-only, and acceptance checks are not generated (2026-12-09)
+### D20. E4: Sentry is the only stop signal; an acceptance check counts when it failed first and a person approved it (2026-12-09; changed the same night, review r2)
 
-- **Decision:** Only Sentry counts as a stop signal for E4 (quiet 72 h after live). Only QA stories
-  already made from the report count as acceptance checks; none is generated from a report's
-  acceptance criteria at merge.
-- **Why:** Sentry is the one stop signal with per-issue identity that the fix-verifier can tie to a
-  report. CloudWatch alarms and rage clicks have no such link yet, and a generated check that has
-  never run once before the fix would prove nothing. Both fall back to Live, which says less, never
-  more.
-- **Written in:** ADR 0139 (owed list); `packages/server/supabase/functions/_shared/live-proof.ts`.
-- **Owner:** confirmed on delegation 2026-12-09 ("decide for me please")
+- **Decision:** Only Sentry counts as a stop signal (quiet 72 h after live). An acceptance check made
+  from a report's acceptance criteria counts for E4 only when (1) a person approved it — the person
+  who made it from the bug page, or an approval from review or QA Coverage by a signed-in console user
+  (an API key can run a check but never makes it count) — and (2) its first result, the first passed
+  or failed cloud run after its script last changed, was a failure before the fix's `live_at`, and it
+  passed after with no failure since. Error, timeout and skipped runs are not results; editing the
+  script, address or runner clears the first result and the approval. A check's failures always
+  count against the fix. One check per report, at most 10 made a day per app. Made from the bug page,
+  or at triage when the app chose Review or Auto in Settings → Web tools → Acceptance checks (default
+  Off; owner or admin).
+- **Why:** A check that never failed cannot tell the bug from the fix (a falsifiable check). In Auto
+  the reporter's own words write the check, so a person's approval is what keeps a check written
+  from a report from confirming its own fix. Other stop signals (CloudWatch, rage clicks) have no
+  per-report link yet.
+- **Written in:** `packages/server/supabase/functions/_shared/acceptance-check.ts`,
+  `_shared/assessment.ts` (`baselineFalsifies`), `_shared/live-proof.ts`, migration
+  `20261216123700_report_acceptance_checks.sql`; ADR 0139.
+- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
 
 ### D21. The Stage 2 EBT prompt of #1435 is approved under ADR 0089 (2026-12-09)
 

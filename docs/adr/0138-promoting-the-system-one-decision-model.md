@@ -76,3 +76,12 @@ Two thresholds were in circulation: 0.6 in code (`SYS1_CONFIDENT_P`) and 0.9 in 
 - **Promoting on bug-page corrections.** Those are only the disagreements (see 3).
 - **One global switch instead of per kind.** A good overall κ can hide a kind Jev gets wrong; ADR
   0134 rejected the same shortcut for fix offers.
+
+**Addendum 2026-12-09 (review r2 P2-C).** The blind labelling queue exists: Judge page, "Label blind"
+(table `breakdown_person_labels`, migration `20261216123800_breakdown_person_labels.sql`). It shows
+Stage 1's extract and the reporter's choice only, never the description, Jev's answer or Stage 2's.
+Items are reports both Jev and Stage 2 answered; disagreements between Stage 1 and Stage 2 come
+first, so the queue is not the random sample this ADR asks for. Each label stores why it was shown
+(`queue_reason`: split or sample), and κ and the per-kind bounds are computed on the sample labels
+alone. "Can't tell" is stored and not counted. One hole in the blindness: a labeller could open the
+report itself. About 20 labels a week reaches 200 in 10 weeks.
