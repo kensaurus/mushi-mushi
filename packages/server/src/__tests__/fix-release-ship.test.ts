@@ -514,6 +514,37 @@ describe('shipScanMergedPr', () => {
       })
     const check = (db: unknown, b: unknown) => shipCheckClosedFix(db as never, gh(b), closedFix as never, { now: new Date('2026-12-04T07:05:00Z') })
 
+    /** Report ids on `.in('report_id', ids)`, or null when the query does not restrict them. */
+    const reportIdsIn = (q: FakeQuery): string[] | null => {
+      const f = q.filters.find((x) => x.method === 'in' && x.args[0] === 'report_id')
+      return f && Array.isArray(f.args[1]) ? (f.args[1] as string[]) : null
+    }
+    /** SQL ILIKE. `%` and `_` are wildcards; `\` escapes. */
+    const sqlIlike = (value: string, pattern: string): boolean => {
+      let re = ''
+      for (let i = 0; i < pattern.length; i++) {
+        const c = pattern[i]
+        if (c === '\\' && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        else if (c === '%') re += '[\\s\\S]*'
+        else if (c === '_') re += '[\\s\\S]'
+        else re += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      }
+      return new RegExp(`^${re}$`, 'i').test(value)
+    }
+    /** One page of open attempts, filters then order then range, as Postgres does. */
+    const openAttemptPage = <T extends { report_id: string; pr_url: string; created_at?: string | null }>(q: FakeQuery, rows: T[]): T[] => {
+      const ids = reportIdsIn(q)
+      let out = ids ? rows.filter((r) => ids.includes(r.report_id)) : rows.slice()
+      const like = q.filters.find((f) => (f.method === 'ilike' || f.method === 'like') && f.args[0] === 'pr_url')
+      if (like) out = out.filter((r) => sqlIlike(r.pr_url, String(like.args[1])))
+      out.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+      const range = q.filters.find((f) => f.method === 'range')
+      if (range) return out.slice(Number(range.args[0]), Number(range.args[1]) + 1)
+      const limit = q.filters.find((f) => f.method === 'limit')
+      if (limit) return out.slice(0, Number(limit.args[0]))
+      return out
+    }
+
     it('the report records the merged batch as its fold, and the fix landed', async () => {
       const { db, queries } = fakeDb(fold(1354))
       expect(await check(db, batch())).toMatchObject({ promoted: true, match: { evidence: 'content', release: { number: 1354 } } })
@@ -567,7 +598,8 @@ describe('shipScanMergedPr', () => {
           const closedOnly = q.filters.some((f) => f.method === 'eq' && f.args[0] === 'pr_state' && f.args[1] === 'closed')
           const includesOpen = q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open'))
           if (closedOnly) return { data: [] }
-          if (includesOpen) return { data: [openFix] }
+          // Honors `.in('report_id')`: a query that names other reports does not get this row.
+          if (includesOpen) return { data: openAttemptPage(q, [openFix]) }
           return { data: [] }
         }
         if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
@@ -591,6 +623,135 @@ describe('shipScanMergedPr', () => {
       const release = toPullFacts(batch({ body: `Reviewed fixes.\n\nMushi report: ${RID}` }))!
       expect(await shipScanMergedPr(db as never, openGh, { repo: REPO, release, projectIds: ['proj-1'], now: new Date('2026-12-04T07:05:00Z'), defaultBranch: 'master' })).toBe(1)
       expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(true)
+    })
+
+    // The open lookup used to keep the 20 newest open attempts, then drop the ones
+    // in another repo. One report's retries filled that page, and the scan then
+    // spent its read budget on closed attempts, so a listed fix already in this
+    // repo was never checked.
+    it('an open fix in this repo is still shipped when newer attempts would fill the page or the read budget', async () => {
+      const eligible = { ...closedFix, pr_state: 'open', created_at: '2026-12-03T09:00:00Z' }
+      const stamp = (at: string, i: number) => new Date(Date.parse(at) - i * 1000).toISOString()
+      const other = Array.from({ length: 20 }, (_, i) => ({
+        ...closedFix,
+        id: `fa-other-${i}`,
+        pr_state: 'open',
+        pr_number: 3000 + i,
+        pr_url: `https://github.com/other/repo/pull/${3000 + i}`,
+        created_at: stamp('2026-12-04T06:59:00Z', i),
+        commit_sha: null,
+      }))
+      const decoys = Array.from({ length: 20 }, (_, i) => ({
+        ...closedFix,
+        id: `fa-decoy-${i}`,
+        pr_state: 'open',
+        pr_number: 3100 + i,
+        pr_url: `https://github.com/${REPO}/pull/${3100 + i}`,
+        created_at: stamp('2026-12-04T06:30:00Z', i),
+        commit_sha: null,
+      }))
+      const closed = Array.from({ length: 20 }, (_, i) => ({
+        ...closedFix,
+        id: `fa-closed-${i}`,
+        pr_state: 'closed',
+        pr_number: 3200 + i,
+        pr_url: `https://github.com/${REPO}/pull/${3200 + i}`,
+        created_at: stamp('2026-12-04T05:00:00Z', i),
+        commit_sha: null,
+      }))
+      const { db, queries } = createFakeDb((q: FakeQuery) => {
+        if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) {
+          const closedOnly = q.filters.some((f) => f.method === 'eq' && f.args[0] === 'pr_state' && f.args[1] === 'closed')
+          const includesOpen = q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open'))
+          if (closedOnly) return { data: openAttemptPage(q, closed) }
+          if (includesOpen) return { data: openAttemptPage(q, [...other, ...decoys, eligible]) }
+          return { data: [] }
+        }
+        if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+        if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: eligible.id } }
+        if (q.table === 'reports' && q.op === 'select' && q.columns === 'id, custom_metadata') return { data: [{ id: RID, custom_metadata: {} }] }
+        if (q.table === 'reports' && q.op === 'select') return { data: { id: RID, status: 'fixing', reporter_token_hash: null, custom_metadata: {} } }
+        if (q.table === 'reports' && q.op === 'update') return { data: { id: RID } }
+        return { data: null }
+      })
+      const calls: string[] = []
+      const openGh = new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        calls.push(u.pathname)
+        const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        const n = Number(/\/pulls\/(\d+)/.exec(u.pathname)?.[1])
+        if (u.pathname === `${base}/pulls/1348`) return json(rawPull(1348, { state: 'open', merged_at: null, closed_at: null, created_at: '2026-12-03T09:00:00Z' }))
+        if (u.pathname === `${base}/pulls/1348/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1354/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1354/commits`) return json([{ sha: 'b'.repeat(40) }])
+        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+        if (/\/pulls\/\d+$/.test(u.pathname) && n >= 3100) {
+          const state = n >= 3200 ? 'closed' : 'open'
+          return json(rawPull(n, { state, merged_at: null, closed_at: state === 'closed' ? '2026-12-04T07:00:00Z' : null, created_at: '2026-12-04T05:00:00Z' }))
+        }
+        if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 200)
+      const release = toPullFacts(batch({ body: `Reviewed fixes.\n\nMushi report: ${RID}` }))!
+      expect(await shipScanMergedPr(db as never, openGh, { repo: REPO, release, projectIds: ['proj-1'], now: new Date('2026-12-04T07:05:00Z'), defaultBranch: 'master' })).toBe(1)
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed')).toBe(true)
+      const openQueries = queries.filter((q) => q.table === 'fix_attempts' && q.op === 'select' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open')))
+      expect(openQueries.length).toBeGreaterThan(1)
+      expect(openQueries.every((q) => q.filters.some((f) => (f.method === 'ilike' || f.method === 'like') && f.args[0] === 'pr_url' && String(f.args[1]).toLowerCase().includes(`${REPO}/pull/`)))).toBe(true)
+      expect(calls.some((c) => c.endsWith('/pulls/1348'))).toBe(true)
+    })
+
+    it('an open attempt whose report the batch does not name is not shipped', async () => {
+      const OTHER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      const openFix = { ...closedFix, pr_state: 'open' }
+      const unlistedSha = '9'.repeat(40)
+      const unlisted = {
+        ...closedFix,
+        id: 'fa-unlisted',
+        report_id: OTHER,
+        pr_state: 'open',
+        pr_number: 1399,
+        pr_url: `https://github.com/${REPO}/pull/1399`,
+        commit_sha: unlistedSha,
+        created_at: '2026-12-04T06:00:00Z',
+      }
+      const { db, queries } = createFakeDb((q: FakeQuery) => {
+        if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) {
+          const closedOnly = q.filters.some((f) => f.method === 'eq' && f.args[0] === 'pr_state' && f.args[1] === 'closed')
+          const includesOpen = q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state' && Array.isArray(f.args[1]) && (f.args[1] as string[]).includes('open'))
+          if (closedOnly) return { data: [] }
+          if (includesOpen) return { data: openAttemptPage(q, [unlisted, openFix]) }
+          return { data: [] }
+        }
+        if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: 0 } as never
+        if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: openFix.id } }
+        if (q.table === 'reports' && q.op === 'select' && q.columns === 'id, custom_metadata') return { data: [{ id: RID, custom_metadata: {} }] }
+        if (q.table === 'reports' && q.op === 'select') {
+          const id = q.filters.find((f) => f.method === 'eq' && f.args[0] === 'id')?.args[1]
+          return { data: { id: id ?? RID, status: 'fixing', reporter_token_hash: null, custom_metadata: {} } }
+        }
+        if (q.table === 'reports' && q.op === 'update') return { data: { id: q.filters.find((f) => f.method === 'eq' && f.args[0] === 'id')?.args[1] ?? RID } }
+        return { data: null }
+      })
+      const calls: string[] = []
+      const openGh = new ShipGithub((async (url: string) => {
+        const u = new URL(url)
+        calls.push(u.pathname)
+        const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'x-ratelimit-remaining': '4000' } })
+        const base = `/repos/${REPO}`
+        if (u.pathname === `${base}/pulls/1348`) return json(rawPull(1348, { state: 'open', merged_at: null, closed_at: null, created_at: '2026-12-03T09:00:00Z' }))
+        if (u.pathname === `${base}/pulls/1348/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1399`) return json(rawPull(1399, { state: 'open', merged_at: null, closed_at: null, created_at: '2026-12-04T06:00:00Z', head: { ref: 'mushi/fix-1399', sha: unlistedSha } }))
+        if (u.pathname === `${base}/pulls/1354/files`) return json(files(LINES))
+        if (u.pathname === `${base}/pulls/1354/commits`) return json([{ sha: 'b'.repeat(40) }, { sha: unlistedSha }])
+        if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
+        return json({}, 404)
+      }) as never, 'ghs_token', 40)
+      const release = toPullFacts(batch({ body: `Reviewed fixes.\n\nMushi report: ${RID}` }))!
+      expect(await shipScanMergedPr(db as never, openGh, { repo: REPO, release, projectIds: ['proj-1'], now: new Date('2026-12-04T07:05:00Z'), defaultBranch: 'master' })).toBe(1)
+      expect(calls.some((c) => c.endsWith('/pulls/1399'))).toBe(false)
+      expect(findQueries(queries, 'reports', 'update').some((u) => (u.payload as { status?: string }).status === 'fixed' && u.filters.some((f) => f.method === 'eq' && f.args[0] === 'id' && f.args[1] === OTHER))).toBe(false)
     })
 
     it('a fold into another PR, a batch that names nothing, or one merged before the fix opened ships nothing', async () => {

@@ -469,9 +469,10 @@ async function reportsNamedBy(db: Db, release: PullFacts, repo: string, reportId
 }
 
 /**
- * A PR merged into the default branch (webhook): promote the closed fixes it
- * shipped. Only fixes it lists, or whose recorded commit it carries, are read
- * from GitHub. Returns how many were promoted. Never throws.
+ * A PR merged into the default branch (webhook): promote the fixes it
+ * shipped. Closed fixes it lists or whose commit it carries, and open fixes
+ * it lists in this repository, are read from GitHub. Returns how many were
+ * promoted. Never throws.
  */
 export async function shipScanMergedPr(
   db: Db,
@@ -498,36 +499,60 @@ export async function shipScanMergedPr(
     if (error) return 0
     // The batch often merges a few seconds before the fix PRs it lists are closed
     // (reports 21d9411e, 40eae0b3, a2ce87f9, 156e1414). Those are still open here.
+    // The repository predicate is in the query, before the page: the newest
+    // attempts for one report, or attempts in another repo, must not fill the
+    // page and hide a listed fix in this one. A full page is another read.
     const listedIds = mushiReportIds(release.body)
     let openNamed: ShipAttemptRow[] = []
     if (listedIds.length > 0) {
-      const openRes = await db
-        .from('fix_attempts')
-        .select(SHIP_ATTEMPT_COLUMNS)
-        .in('project_id', input.projectIds)
-        .in('report_id', listedIds)
-        .in('pr_state', ['open', 'draft'])
-        .is('merged_at', null)
-        .is('shipped_at', null)
-        .not('pr_url', 'is', null)
-        .is('combined_into', null)
-        .order('created_at', { ascending: false })
-        .limit(20)
-      if (openRes.error) {
-        // Logged, then the closed attempts below are still scanned.
-        log.warn('open fix lookup for a merged batch failed', { repo, pr: release.number, err: openRes.error.message })
-      } else {
-        openNamed = (openRes.data ?? []) as ShipAttemptRow[]
+      const pageSize = 20
+      const prLike = `%github.com/${repo.replace(/[\\%_]/g, (c) => `\\${c}`)}/pull/%`
+      const seenOpen = new Set<string>()
+      let from = 0
+      for (let page = 0; page < 40; page++) {
+        const openRes = await db
+          .from('fix_attempts')
+          .select(SHIP_ATTEMPT_COLUMNS)
+          .in('project_id', input.projectIds)
+          .in('report_id', listedIds)
+          .in('pr_state', ['open', 'draft'])
+          .is('merged_at', null)
+          .is('shipped_at', null)
+          .not('pr_url', 'is', null)
+          .is('combined_into', null)
+          .ilike('pr_url', prLike)
+          .order('created_at', { ascending: false })
+          .range(from, from + pageSize - 1)
+        if (openRes.error) {
+          // Logged, then the closed attempts below are still scanned.
+          log.warn('open fix lookup for a merged batch failed', { repo, pr: release.number, err: openRes.error.message })
+          break
+        }
+        const rows = (openRes.data ?? []) as ShipAttemptRow[]
+        let fresh = 0
+        for (const row of rows) {
+          if (seenOpen.has(row.id)) continue
+          seenOpen.add(row.id)
+          openNamed.push(row)
+          fresh++
+        }
+        if (rows.length < pageSize || fresh === 0) break
+        from += rows.length
       }
     }
     // Only these rows may still be open on GitHub. They are the attempts the batch lists, stored as open or draft.
     const listedOpenIds = new Set(openNamed.map((a) => a.id))
     const seen = new Set<string>()
-    const attempts = [...((data ?? []) as ShipAttemptRow[]), ...openNamed].filter((a) => {
+    const keepAttempt = (a: ShipAttemptRow): boolean => {
       if (seen.has(a.id) || repoOfPrUrl(a.pr_url) !== repo || prNumberOfAttempt(a) === release.number) return false
       seen.add(a.id)
       return true
-    })
+    }
+    // Listed open fixes first. The closed-fix read budget does not apply to
+    // them, so a long closed list cannot spend it and return before a listed
+    // fix that already shipped. A full page of open attempts is read again
+    // above; here each listed open fix is still read while GitHub has calls.
+    const attempts = [...openNamed.filter(keepAttempt), ...((data ?? []) as ShipAttemptRow[]).filter(keepAttempt)]
     if (attempts.length === 0) return 0
     const facts: MergedPrFacts = { ...toMerged(release), commitShas: await gh.commitShas(repo, release.number) }
     // Reports this merged PR names on purpose: a "Mushi report: <id>" line in its body, or the
@@ -543,7 +568,10 @@ export async function shipScanMergedPr(
       const carried = !!a.commit_sha && !!facts.commitShas?.includes(a.commit_sha)
       const confirmed = named.has(a.report_id)
       if (!carried && ref !== 'listed' && ref !== 'closed' && !confirmed) continue
-      if (reads++ >= MAX_FIX_READS || gh.exhausted) break
+      // Closed fixes share MAX_FIX_READS. Listed open fixes do not: they were
+      // ordered ahead of that cap and are read until GitHub has no calls left.
+      if (gh.exhausted) break
+      if (!listedOpenIds.has(a.id) && reads++ >= MAX_FIX_READS) break
       const pull = await gh.pull(repo, n)
       // A listed open or draft attempt may still be open: the batch often merges first.
       // Every other attempt must be closed on GitHub, so a stale closed row whose pull request was reopened is not shipped.
