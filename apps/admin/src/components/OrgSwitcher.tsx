@@ -65,6 +65,36 @@ const PLAN_NAMES: Record<string, string> = {
 }
 
 /**
+ * Header plan chip. The team's own label (including Self-hosted) is never
+ * replaced by the active app. When that app is on another plan, the chip
+ * says which scope is the team.
+ * @internal Exported for tests only.
+ */
+export function headerTeamBadge(input: {
+  org: OrganizationSummary
+  mode?: InstanceMode
+  app: { organizationId: string | null; displayName: string; complimentary: boolean } | null
+}): { badge: string; title: string | null } {
+  const mode = input.mode ?? checkEnv().mode
+  const sameTeam = Boolean(input.app?.organizationId && input.app.organizationId === input.org.id)
+  const orgForLabel: OrganizationSummary = {
+    ...input.org,
+    plan_display_name: sameTeam && input.app ? input.app.displayName : input.org.plan_display_name,
+    billing_mode:
+      input.org.billing_mode === 'complimentary' || (sameTeam && input.app?.complimentary)
+        ? 'complimentary'
+        : input.org.billing_mode,
+  }
+  const teamLabel = orgPillLabel(orgForLabel, mode)
+  const appLabel = input.app ? accountPlanChipLabel(input.app.displayName, input.app.complimentary) : null
+  const differs = Boolean(input.app?.organizationId && !sameTeam && appLabel && appLabel !== teamLabel)
+  return {
+    badge: differs ? `Team · ${teamLabel}` : teamLabel,
+    title: differs ? `This team is on ${teamLabel}. This app is on ${appLabel}.` : null,
+  }
+}
+
+/**
  * A self-hosted install bills nothing and lifts every plan limit (ADR 0063),
  * so a hosted plan name ("Free") there reads as a paywall; it says
  * "Self-hosted" instead.
@@ -262,17 +292,16 @@ export function OrgSwitcher() {
     getActiveOrgIdSnapshot() ??
     orgs[0].id
   const active = orgs.find((o) => o.id === activeId) ?? orgs[0]
-  const teamLabel = orgPillLabel(active)
-  // The sidebar card names the active app's billing plan. When that app is
-  // in this team, the header chip uses the same name. A different team is
-  // named in the tooltip so the two chips are not one fact.
-  const billingForThisTeam = Boolean(activePlan?.organizationId && activePlan.organizationId === active.id)
-  const badge = billingForThisTeam && activePlan
-    ? accountPlanChipLabel(activePlan.displayName, active.billing_mode === 'complimentary' || activePlan.isComplimentary)
-    : teamLabel
-  const scopeTitle = activePlan?.organizationId && activePlan.organizationId !== active.id
-    ? `This app is on ${accountPlanChipLabel(activePlan.displayName, activePlan.isComplimentary)}. This team is on ${teamLabel}.`
-    : null
+  const teamBadge = headerTeamBadge({
+    org: active,
+    app: activePlan
+      ? {
+          organizationId: activePlan.organizationId,
+          displayName: activePlan.displayName,
+          complimentary: activePlan.isComplimentary,
+        }
+      : null,
+  })
 
   function pick(id: string) {
     setActiveOrgIdSnapshot(id)
@@ -300,15 +329,19 @@ export function OrgSwitcher() {
         icon={<IconMembers />}
         badgeHiddenBelowXl
         label={active.name}
-        badge={badge}
+        badge={teamBadge.badge}
         badgeTone={active.billing_mode === 'complimentary' ? 'brand' : 'neutral'}
         title={
-          scopeTitle
+          teamBadge.title
             ?? (active.billing_mode === 'complimentary'
               ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_display_name ?? active.plan_id} tier)`
               : `Team: ${active.name}`)
         }
-        aria-label={`Team: ${active.name} — switch team`}
+        aria-label={
+          teamBadge.title
+            ? `Team: ${active.name}. ${teamBadge.title}`
+            : `Team: ${active.name} — switch team`
+        }
         trailing={
           <svg
             width="9"

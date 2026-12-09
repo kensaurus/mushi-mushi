@@ -14,19 +14,42 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ unlocked: false }))
+const mocks = vi.hoisted(() => ({ unlocked: false, planName: 'Free' }))
 
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: () => ({ data: null, reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }),
 }))
 vi.mock('../lib/useEntitlements', () => ({
-  useEntitlements: () => ({ has: () => mocks.unlocked, loading: false, planName: 'Studio' }),
+  useEntitlements: () => ({
+    has: () => mocks.unlocked,
+    loading: false,
+    loaded: true,
+    planName: mocks.planName,
+    planId: 'free_cloud',
+    organizationId: null,
+    hasProject: true,
+    error: null,
+  }),
+}))
+vi.mock('../lib/useActivePlan', () => ({
+  useActivePlan: () => ({
+    plan: {
+      displayName: 'Builder',
+      planId: 'indie',
+      organizationId: '99999999-9999-4999-8999-999999999999',
+      isComplimentary: false,
+      featureFlags: { sso: true },
+    },
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
 }))
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 vi.mock('../components/billing/UpgradePrompt', () => ({
-  UpgradePrompt: () => createElement('div', { 'data-testid': 'upgrade-prompt' }, 'Locked on your current plan'),
+  UpgradePrompt: ({ currentPlan }: { currentPlan?: string }) => createElement('div', { 'data-testid': 'upgrade-prompt' }, `You're on ${currentPlan ?? ''}`),
 }))
 vi.mock('../components/sso/SsoStatusBanner', () => ({
   SsoStatusBanner: () => createElement('div', { 'data-testid': 'sso-status-banner' }),
@@ -62,6 +85,8 @@ describe('SsoPage on a plan without SSO', () => {
     mocks.unlocked = false
     render()
     expect(host.querySelector('[data-testid="upgrade-prompt"]')).not.toBeNull()
+    expect(host.textContent).toContain("You're on Free")
+    expect(host.textContent).not.toContain('Builder')
     expect(host.querySelector('[data-testid="sso-status-banner"]')).toBeNull()
     expect(host.querySelector('[data-testid="sso-snapshot"]')).toBeNull()
     expect(host.querySelector('[data-testid="sso-guide"]')).toBeNull()
