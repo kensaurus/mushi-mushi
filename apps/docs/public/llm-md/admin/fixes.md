@@ -17,7 +17,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
 | **Working on it** | A coding agent is writing the fix |
-| **Fixed by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs marked fixed however they were fixed ("Marked fixed") |
+| **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
@@ -65,6 +65,24 @@ report a person wrote (someone using your app, or your team) comes before one a 
 or an agent filed; then the newest. For apps in early access ("Get Mushi changes
 first"), a pull request that fixes several reports together is one row, "N fixes in
 this PR", and the count counts it once.
+
+### What holds fixes, and how they were supervised
+
+When something holds or stops fixes for the app, the queue shows one row per cause above
+the list: why ("Merged fixes broke things", "Fixes failed many times in a row", "Held by the
+quality gate"), how many, since when, and one decision. A safety stop offers **Reset**, with
+your reason; a fix held by the quality gate offers **Open the oldest**. Beside them,
+**Pause …** turns on the one switch that stops that cause, and **Pause all fixes** stops new
+fixes, coding agents and merges (AI calls and triage keep running). Owners and admins can
+change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
+
+A strip shows how the app's AI fixes were supervised over the last 30 days:
+**Shipped unread** (shipped with nobody reading the diff, out of all shipped), **Decided by**
+(a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi), **Regressed**
+(shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their
+own pull request) and **Regressed by maker** (AI fixes against hand fixes). With fewer than 10
+watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
+read says **Not checked yet**, never 0.
 
 ### The other tabs
 
@@ -280,9 +298,9 @@ sequenceDiagram
   Console->>API: POST /v1/admin/fixes/:id/merge
   API->>GitHub: markPullRequestReadyForReview (if draft)
   API->>GitHub: PUT /pulls/:n/merge
-  API->>DB: merged_at, report → fixed
+  API->>DB: merged_at, report → fixed (reads Live)
   API->>DB: reporter notification + fix.applied webhooks
-  Console-->>You: Report status Fixed
+  Console-->>You: Report reads Live
 ```
 
 **Draft PRs:** fix-worker opens PRs as drafts. The PR is marked ready (GitHub's
@@ -327,8 +345,8 @@ leaves the others in that repo behind; the queue does the clicks for you:
 3. A merge conflict goes to a Cursor agent on the PR's branch, with your
    review follow-up key and model, only while
    [review follow-ups](/concepts/agent-pr-review#when-the-review-says-fix-first) are on, at most twice per PR.
-4. Each merge marks the report Fixed and tells the reporter, as a console
-   merge does.
+4. Each merge closes the report as fixed (it reads **Live**) and tells the
+   reporter, as a console merge does.
 
 The **Merge when ready** panel on `/fixes` shows each queued PR, what it is
 waiting for, and why one is held (red CI, an Opus "fix first" or "hold", no review). **Remove** takes a PR out
@@ -348,7 +366,7 @@ queue batches them into a **release train**:
    PR that lists them. A PR that conflicts waits for the next train.
 2. CI runs once, on the train. When it is green, Mushi Mushi checks each PR's
    Opus review again and merges the train PR with a merge commit. GitHub
-   marks every PR in it merged, and each report is marked Fixed.
+   marks every PR in it merged, and each report closes as fixed and reads **Live**.
 3. When the train's CI fails, Mushi Mushi retries its first half and holds back
    the rest, until it finds the PR that breaks CI. That PR is held, with the
    failing checks named.
@@ -361,7 +379,7 @@ repo shows its train on the way, or when the next one leaves.
 
 If your repo requires a linear history (or has merge commits turned off),
 Mushi Mushi squash-merges the train instead, then closes each PR in it as shipped
-and marks its report Fixed.
+and closes its report as fixed (**Live**).
 
 **Merge now** (in the same dialog) tries each PR once. The PRs that did not
 merge stay listed above the table with GitHub's reason and a
@@ -372,13 +390,13 @@ merge stay listed above the table with GitHub's reason and a
 You can also fold fix PRs into your own batch PR and close them. Put a
 `Mushi report: <id>` line in the batch PR's description for each report, or
 comment `Folded into #<batch>` on each fix PR you close. When the batch
-merges, Mushi Mushi finds each fix's lines in the merged code and marks the
-report Fixed. **Refresh from GitHub** on the fix checks it now.
+merges, Mushi Mushi finds each fix's lines in the merged code and closes the
+report as fixed (**Live**). **Refresh from GitHub** on the fix checks it now.
 
 If you changed a fix while folding it, Mushi Mushi may not recognise it.
 Its row says **PR #N closed without merging. Shipped in another PR? Link
 it**, and the bug's page shows the same form, whatever the bug's status
-(even one you already marked Fixed). Enter the batch PR's number under
+(even one you already closed as fixed). Enter the batch PR's number under
 **Shipped in PR #** and press **Link**. Mushi Mushi records it only when that
 PR is merged and names the fix. The row and the bug's page then say
 **Shipped in PR #N**, linked to that PR.

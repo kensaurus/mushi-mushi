@@ -11,9 +11,9 @@ description: Your app's screens on one map, with Claude's review beside each and
 
 **Route:** `/screens` (sidebar: **Screens**, between Bugs and Fixes)
 
-> **Scenario:** You shipped a release. You want to see every screen of the app
-> in one place, know what looks wrong or confusing, and check that last week's
-> fixes made things better.
+> **Scenario:** You shipped a release. You want to see your app's screens in one
+> place, know which pages each check reached, see what looks wrong or confusing,
+> and check that last week's fixes made things better.
 
 - **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it. With no address saved yet, the field holds the one Mushi knows for your app and the button reads **Use … as this app's address**.
 - **A phone app:** press **Open the pull request** once to add a capture workflow to your repo, merge it, then press **Capture now** whenever you want a new check.
@@ -51,10 +51,43 @@ description: Your app's screens on one map, with Claude's review beside each and
 | --- | --- | --- |
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
-| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. Without test accounts the pages are taken signed out, and the card says why |
+| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen. Up to 200 screens go in one check: the console sends them in parts of 60 |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
+
+**Check my site** takes its pictures with Firecrawl's cloud. If your Firecrawl key points at
+your own Firecrawl server ([Bring-your-own-key](/security/byok#your-own-firecrawl-server)),
+the card says that server cannot take screenshots: a self-hosted Firecrawl reads and maps
+pages only. Use **Check signed-in pages**, which takes the pictures on your own computer.
+
+### Explore your app as a persona (early access)
+
+In early access (release flag `screens_explore`, for apps run by the Mushi Mushi team),
+**Check signed-in pages** has a **What to check** choice:
+
+- **The most visited pages**: the check above, up to 25 pages.
+- **Every page, tab and dialog it can reach**: pick who to explore as under **As** (one of
+  your personas, the visitors of the [First-time user test](/admin/ux-runs#first-time-user-test), or **A plain visitor**). Your computer signs in with
+  that persona's test account, opens every page it can reach, then the tabs, dialogs, menus
+  and sections each page opens, and photographs each one. A state is named by its click
+  path ("Settings › Billing tab › Change plan dialog").
+
+The explorer stays inside a budget: 150 states, 3 clicks deep and 15 minutes by default. It
+never clicks words such as delete, pay, upgrade, send, publish, invite, save or sign out, in
+English or Japanese, and its browser can only read: a GraphQL mutation is always refused. It
+needs the newest `mushi` and `@mushi-mushi/ux` on the computer; an older one fails with "too
+old to explore" and uploads nothing.
+
+Afterwards a coverage line says how much of your app it reached, for example "Your app as
+Alice: 41 of 58 app routes reached · 6 need a role · 3 not found · 12 public pages". Your
+app's routes come from its code (read on your computer, from the worker's own clone; they
+never leave it), its sitemap and the routes real visitors opened. A page only the sitemap
+lists is a public page, never "your app". **Every route** lists each route with why it was or
+was not seen: **Reached**, **Opens another page**, **Needs a sign-in**, **Needs a role**,
+**Needs an example value**, **Not found**, **Did not load**, **Not in the code or sitemap**,
+**Public page, not in the code** or **Not tried** (the budget ran out first), with the click
+path that reached each state.
 
 ### Your app's address
 

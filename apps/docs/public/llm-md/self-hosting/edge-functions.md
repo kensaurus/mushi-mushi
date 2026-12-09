@@ -37,7 +37,7 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 
 | Function | Trigger | What it does |
 | --- | --- | --- |
-| `api` | HTTP (Hono gateway) | All admin console + SDK API calls — routes under `/v1/` |
+| `api` | HTTP (Hono gateway) | All admin console + SDK API calls — routes under `/v1/`. Some route groups are served by `api-ext`, `api-loop`, `api-more` and `api-repo` (below); `api` forwards them, so public URLs never change |
 | `fast-filter` | Invoked by `api` | Stage-1 cheap triage before full classification |
 | `classify-report` | `reports` INSERT | LLM triage: severity, category, blast-radius |
 | `mcp` | HTTP | Hosted MCP transport for Cursor / Claude |
@@ -59,8 +59,35 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 | `agent-status-poll` | cron (`5-55/5`) | Polls open Cursor / GitHub cloud-agent runs and closes them (PR URL, failure) |
 | `agent-pr-review` | cron (`3-53/10`) + re-run route | Reviews each fix PR with Claude Opus 5.5 on the project's Anthropic key; a merge verdict readies the draft (with no review possible, a fix-worker draft falls back to its own self-check), and a "hold" blocks merging from Mushi Mushi without an override |
 | `review-followup` | cron (`6-56/10`) | Sends "fix first" findings back to a cloud agent on the same PR (off by default) |
-| `fix-verifier` | cron (`4-54/10`) + verify route | Checks the merge gates for a PR's head; merges only when verified auto-merge is on |
+| `fix-verifier` | cron (`4-54/10`) + verify route | Checks the merge gates for a PR's head; merges only when verified auto-merge is on. Each tick also marks a bug confirmed (`verified`) when its fix went live in the last 30 days and an acceptance check or a quiet Sentry signal proves it works (ADR 0139); the reporter gets no "thanks for confirming" notice and no points for it |
 | `merge-queue` | cron (`1-56/5`) + queue route | "Merge when ready" and release trains |
+
+### The API's overflow functions
+
+Supabase caps how large one function can be, so the admin API is split across five
+functions. `api` is the one your console and SDKs call; it forwards the moved route groups
+to the others with the caller's headers:
+
+| Function | Holds, for example |
+| --- | --- |
+| `api-ext` | CI runner, verified fixes, inventory, per-app Home, release batches, server doctor |
+| `api-loop` | UX runs, Screens captures and coverage, personas and test accounts, the live-site watch, Home's "Where flow breaks", Promise health |
+| `api-more` | The Security page (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, lessons, local workers |
+| `api-repo` | Anything that reads or changes an app's connected repo: the Codebase Atlas, the codebase diagram and digest, SDK upgrade pull requests |
+
+`selfhost up` deploys all of them. When you redeploy by hand, deploy `api-repo` first and
+`api` last, so `api` never forwards a path to a function that is not there yet:
+
+```bash
+cd packages/server
+npx supabase functions deploy api-repo
+npx supabase functions deploy api-ext
+npx supabase functions deploy api-loop
+npx supabase functions deploy api-more
+npx supabase functions deploy api
+```
+
+`node scripts/edge-fns-affected.mjs --order api api-repo api-more` prints this order for any set of functions.
 
 The remaining workers (billing, retention, SDK upgrade, skill-sync, rewards payout, …) live alongside these. Full list: `ls packages/server/supabase/functions/` or `pnpm docs-stats`.
 

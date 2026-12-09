@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 269 pages, generated from llms.txt. @internal Exported for tests. */
+/** 270 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -192,7 +192,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/dashboard",
     markdown: "admin/dashboard.md",
     keywords: ["admin", "dashboard", "home"],
-    headings: ["App card", "Health lights", "Needs you", "Release", "Pages", "Access and details", "This week vs last week", "Recent activity"],
+    headings: ["App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks", "Access and details", "This week vs last week"],
     excerpt: "Home in the Mushi Mushi console shows how one app is doing: is it up, what needs you, what is shipping, which pages have bugs and who can reach it.",
   },
   {
@@ -282,7 +282,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/fixes",
     markdown: "admin/fixes.md",
     keywords: ["admin", "fixes"],
-    headings: ["The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix", "Who pays"],
+    headings: ["What holds fixes, and how they were supervised", "The other tabs", "All attempts", "Live status", "Spec-validation warnings", "Cursor Cloud Agent runs", "Notes-only pull requests", "Dispatching a fix"],
     excerpt: "Fixes is one queue for every fix. What needs you comes first, then what a coding agent is writing, then what merged in the last 30 days.",
   },
   {
@@ -372,7 +372,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/judge",
     markdown: "admin/judge.md",
     keywords: ["admin", "judge", "triage", "grading"],
-    headings: ["Reviewing a disagreement", "Tabs", "Prompt promotion", "Drift alerts", "See also"],
+    headings: ["Reviewing a disagreement", "Promise health", "Tabs", "Prompt promotion", "Drift alerts", "See also"],
     excerpt: "The Triage grading page in the Mushi Mushi console shows how often a second AI agrees with each diagnosis, week by week, and the worst recent disagreements.",
   },
   {
@@ -417,7 +417,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/notifications",
     markdown: "admin/notifications.md",
     keywords: ["admin", "notifications", "reporter", "updates"],
-    headings: ["Message types", "Sent tab", "If reporters hear nothing", "Related pages"],
+    headings: ["Message types", "Link reporters to the fix PR", "Sent tab", "If reporters hear nothing", "Related pages"],
     excerpt: "The Reporter updates page in Mushi Mushi lists widget messages your reporters see, so you can check they hear back when a bug is diagnosed, fixed and shipped.",
   },
   {
@@ -570,7 +570,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Bugs and Signals", "The counts on this page", "Fixing several bugs in one pull request", "Closing bugs", "Closing many at once", "Diagnosis + Fix hero", "Compact diagnosis preview", "Pipeline strip on report detail"],
+    headings: ["Bugs and Signals", "The counts on this page", "Live and Confirmed", "Fix first", "Fixing several bugs in one pull request", "Closing bugs", "Closing many at once", "Diagnosis + Fix hero"],
     excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {
@@ -606,7 +606,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/screens",
     markdown: "admin/screens.md",
     keywords: ["admin", "screens"],
-    headings: ["What you see", "How the numbers work", "Adding screens", "Your app's address", "Check again after each deploy", "A smaller check beside a fuller one", "A check that stopped early", "How a phone capture opens each screen"],
+    headings: ["What you see", "How the numbers work", "Adding screens", "Explore your app as a persona (early access)", "Your app's address", "Check again after each deploy", "A smaller check beside a fuller one", "A check that stopped early"],
     excerpt: "Your app's screens on one map, with Claude's review beside each and the pages each check reached. Check a website or a phone app in one click.",
   },
   {
@@ -894,7 +894,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/agent-pr-review",
     markdown: "concepts/agent-pr-review.md",
     keywords: ["concepts", "agent-pr-review", "agent", "review", "pr"],
-    headings: ["What you see", "What the review checks", "Re-running a review", "When the review says \"fix first\"", "Spend-down and its safety stop", "Cost and keys", "For operators"],
+    headings: ["What you see", "What the review checks", "Re-running a review", "What a re-review reads", "When the review says \"fix first\"", "Spend-down and its safety stop", "Cost and keys", "For operators"],
     excerpt: "A second AI reviews every fix pull request a coding agent opens, and a \"hold\" stops Mushi Mushi from merging it until you choose to.",
   },
   {
@@ -975,7 +975,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/evidence-not-confidence",
     markdown: "concepts/evidence-not-confidence.md",
     keywords: ["concepts", "evidence-not-confidence", "evidence", "not", "confidence"],
-    headings: ["The evidence ladder", "Why you never see a model's own percentage", "Known, likely, predicted", "Read next"],
+    headings: ["The evidence ladder", "Live is not Confirmed", "Why you never see a model's own percentage", "Known, likely, predicted", "Read next"],
     excerpt: "How Mushi Mushi says how sure a diagnosis is, the five-step evidence ladder, and why you never see a model's own confidence as a number.",
   },
   {
@@ -993,7 +993,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/experience-promise",
     markdown: "concepts/experience-promise.md",
     keywords: ["concepts", "experience-promise", "experience", "promise"],
-    headings: ["The seven promises", "Flow, breakdown, repair", "\"Fixed\" means live", "Five ways of working", "Read next"],
+    headings: ["The seven promises", "Flow, breakdown, repair", "Live, then Confirmed", "Five ways of working", "Read next"],
     excerpt: "The one sentence Mushi Mushi is built on, the seven promises behind it, and how a broken moment gets back to working.",
   },
   {
@@ -1011,7 +1011,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/how-it-broke",
     markdown: "concepts/how-it-broke.md",
     keywords: ["concepts", "how-it-broke", "broke", "experience"],
-    headings: ["The kinds, by family", "Close calls", "The \"What happened?\" question", "How reliable is the labelling?", "Read next"],
+    headings: ["Where a breakdown comes from", "The kinds, by family", "Close calls", "The \"What happened?\" question", "How reliable is the labelling?", "Read next"],
     excerpt: "The kinds of breakdown Mushi Mushi names for each bug, in plain words with one example each, and the optional \"What happened?\" question.",
   },
   {
@@ -1704,7 +1704,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/incident-loop",
     markdown: "quickstart/incident-loop.md",
     keywords: ["quickstart", "incident-loop", "incident", "loop", "bug", "report", "fix", "prompt"],
-    headings: ["No MCP? Copy the fix prompt", "Before you start", "The loop", "Capture or pick a report", "Pull the fix context", "Get a deeper fix plan (optional)", "Paste and ship", "Troubleshooting"],
+    headings: ["No MCP? Copy the fix prompt", "Before you start", "The loop", "Capture or pick a report", "Pull the fix context", "Get a deeper fix plan (optional)", "Paste and ship", "Watch it go Live, then Confirmed"],
     excerpt: "Run npx mushi-mushi, ship, and let Mushi Mushi turn your first user-reported bug into a plain-English diagnosis and a paste-ready fix for Cursor or Claude Code.",
   },
   {
@@ -1715,6 +1715,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["quickstart", "ios", "swift"],
     headings: ["Get your project ID and API key", "Install (Swift Package Manager)", "Initialize", "Open the widget or submit a report", "Sentry"],
     excerpt: "Add the Mushi Mushi Swift SDK to an iOS app with Swift Package Manager. Shake-to-report, offline queue and device context. A preview, not on CocoaPods yet.",
+  },
+  {
+    title: "From a fix to Confirmed: Live, then Confirmed",
+    url: docUrl("/quickstart/live-to-confirmed"),
+    route: "/quickstart/live-to-confirmed",
+    markdown: "quickstart/live-to-confirmed.md",
+    keywords: ["quickstart", "live-to-confirmed", "live", "confirmed", "fix", "then"],
+    headings: ["Before you start", "The loop", "Read the diagnosis", "Fix it", "Wait for Live", "Confirmed", "When a bug stays Live", "See also"],
+    excerpt: "Follow one bug from report to diagnosis, fix, Live and Confirmed in Mushi Mushi, and what to do when a fix stays Live.",
   },
   {
     title: "Lovable or Bolt quickstart (no terminal)",
@@ -2118,7 +2127,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/ux",
     markdown: "sdks/ux.md",
     keywords: ["sdks", "ux", "@mushi-mushi/ux"],
-    headings: ["Quick start", "From studio to merge", "What a run does", "Safety", "Agents", "Commands", "Audit and explore signed-in screens", "On GitHub Actions"],
+    headings: ["Quick start", "From studio to merge", "What a run does", "Safety", "Agents", "Commands", "Audit and explore signed-in screens", "Screens captures from a local worker"],
     excerpt: "@mushi-mushi/ux, the Mushi Mushi UX tool, runs your coding agent over each screen, measures every change and keeps only what helps, on a branch you review.",
   },
   {
@@ -2181,7 +2190,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/security/byok",
     markdown: "security/byok.md",
     keywords: ["security", "byok", "bring-your-own-key"],
-    headings: ["Setup", "One key for every app", "What uses the key", "OpenRouter", "Audit trail", "Rotation", "Which key a call used"],
+    headings: ["Setup", "One key for every app", "What uses the key", "OpenRouter", "Your own Firecrawl server", "Audit trail", "Rotation", "Which key a call used"],
     excerpt: "Use your own Anthropic, OpenAI or OpenRouter key for a Mushi Mushi project, so diagnosis, fix and grading runs bill to your provider account.",
   },
   {
@@ -2298,7 +2307,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/self-hosting/edge-functions",
     markdown: "self-hosting/edge-functions.md",
     keywords: ["self-hosting", "self", "hosting", "edge-functions", "edge", "functions"],
-    headings: ["Redeploy one function", "Check what is deployed", "Function inventory (core pipeline)", "JWT verification"],
+    headings: ["Redeploy one function", "Check what is deployed", "Function inventory (core pipeline)", "The API's overflow functions", "JWT verification"],
     excerpt: "What the Mushi Mushi Supabase Edge Functions do, how they authenticate, and how to redeploy one. selfhost up deploys all of them.",
   },
   {
