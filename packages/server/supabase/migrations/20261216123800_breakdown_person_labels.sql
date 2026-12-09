@@ -15,13 +15,14 @@
 --                 'sample' part alone, or weighted: a queue that puts
 --                 disagreements first is not ADR 0138's random sample.
 --
--- One label per person per report. Members of the project read its labels and
--- write their own; the API writes through the service role after the same check.
+-- One label per person per report. Members of the project read its labels. Only
+-- the API writes them, through the service role after a membership check: no new
+-- browser write grant (migration 20261212300000, client-write-grants.test.ts).
 --
 -- Verify:
 --   select count(*) from public.breakdown_person_labels;   -- 0 right after apply
 --   select policyname from pg_policies where tablename = 'breakdown_person_labels';
---     -- breakdown_person_labels_member_select, breakdown_person_labels_own_insert, breakdown_person_labels_service_write
+--     -- breakdown_person_labels_member_select, breakdown_person_labels_service_write
 --
 -- Rollback (nothing else reads it):
 --   drop table if exists public.breakdown_person_labels;
@@ -56,15 +57,11 @@ begin
     create policy breakdown_person_labels_member_select on public.breakdown_person_labels for select to authenticated
       using ((select private.is_project_member(project_id)));
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'breakdown_person_labels' and policyname = 'breakdown_person_labels_own_insert') then
-    create policy breakdown_person_labels_own_insert on public.breakdown_person_labels for insert to authenticated
-      with check (labeller_id = (select auth.uid()) and (select private.is_project_member(project_id)));
-  end if;
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'breakdown_person_labels' and policyname = 'breakdown_person_labels_service_write') then
     create policy breakdown_person_labels_service_write on public.breakdown_person_labels for all to service_role using (true) with check (true);
   end if;
 end $$;
 
 revoke all on table public.breakdown_person_labels from anon;
-revoke update, delete, truncate on table public.breakdown_person_labels from authenticated;
-grant select, insert on table public.breakdown_person_labels to authenticated;
+revoke insert, update, delete, truncate on table public.breakdown_person_labels from authenticated;
+grant select on table public.breakdown_person_labels to authenticated;

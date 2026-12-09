@@ -54,8 +54,13 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: {
-    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting',
-    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link'],
+    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261216123700_report_acceptance_checks',
+    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'acceptance_check_mode'],
+  },
+  // D20: acceptance checks made at triage; readers fall back on 42703 until the migration is applied.
+  qa_stories: {
+    migration: '20261216123700_report_acceptance_checks',
+    columns: ['acceptance_check', 'acceptance_criteria', 'acceptance_baseline_run_id', 'acceptance_baseline_status', 'acceptance_baseline_at', 'acceptance_script_at'],
   },
   project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
   // F4: the report page reads them in their own query, so a database without them still serves it.
@@ -377,6 +382,8 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   // classification_evaluations.classification_agreed, but every agreed id through .in() outgrows
   // the URL: it needs a project filter and a join or RPC, not a rename.
   judge_results: 'missing table; labelled_judge_only needs a designed read',
+  // ADR 0138's blind labels: a new table (migration 20261216123800), not live until it is applied.
+  breakdown_person_labels: 'new table, migration 20261216123800 pending; refresh the snapshot after the deploy',
 }
 
 describe('Edge Function selects name columns that exist', () => {

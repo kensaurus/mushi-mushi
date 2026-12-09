@@ -30,6 +30,7 @@ import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { logAudit } from '../_shared/audit.ts'
+import { textForModel } from '../_shared/report-for-model.ts'
 import {
   ACCEPTANCE_DAILY_MAX,
   acceptanceStoryRow,
@@ -83,7 +84,7 @@ const SECRET_PATTERNS = [/sk-(ant-|or-|proj-|live-)?[a-zA-Z0-9_-]{20,}/, /ghp_[a
 function extractText(stage1: unknown): string {
   const s = (stage1 ?? {}) as Record<string, unknown>
   return (['symptom', 'action', 'expected', 'actual'] as const)
-    .map((k) => (typeof s[k] === 'string' && (s[k] as string).trim() ? `${k}: ${(s[k] as string).trim().slice(0, 500)}` : null))
+    .map((k) => (typeof s[k] === 'string' && (s[k] as string).trim() ? `${k}: ${textForModel((s[k] as string).trim().slice(0, 500))}` : null))
     .filter(Boolean)
     .join('\n')
 }
@@ -136,13 +137,17 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
 ${targetUrl}
 
 ## Acceptance criteria (${source.from === 'reporter' ? "the reporter's list" : 'what the reporter expected'})
-${source.criteria.map((c) => `- ${c}`).join('\n')}
+${source.criteria.map((c) => `- ${textForModel(c)}`).join('\n')}
 
 ## Report extract
 ${extractText(report.stage1_classification) || '(none)'}
 
 Write the check.`
-  const usageCtx = { functionName: 'test-gen-from-report', stage: 'acceptance-check', projectId, reportId, primaryModel: modelId, billHosted: true }
+  // A person asked (console): billed like "Generate test". Triage's opt-in path is not a request.
+  const usageCtx = {
+    functionName: 'test-gen-from-report', stage: 'acceptance-check', projectId, reportId, primaryModel: modelId,
+    ...(origin === 'console' ? { billHosted: true } : {}),
+  }
 
   let out: z.infer<typeof acceptanceSchema>
   let usedModel = modelId

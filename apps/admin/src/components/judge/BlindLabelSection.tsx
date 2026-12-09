@@ -47,11 +47,11 @@ export function BlindLabelSection({ projectId }: { projectId: string | null }) {
       ) : (
         <div className="space-y-2" data-testid="blind-label-item">
           <p className="text-xs text-fg-muted">How did the experience break for this person? You see only what the reporter said, as Stage 2 reads it.</p>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-sm">
+          <dl className="space-y-0.5 text-sm">
             {rows.map((r) => (
-              <div key={r.label} className="contents">
-                <dt className="text-fg-secondary">{r.label}</dt>
-                <dd>{r.text}</dd>
+              <div key={r.label}>
+                <dt className="inline text-fg-secondary">{r.label}: </dt>
+                <dd className="inline">{r.text}</dd>
               </div>
             ))}
           </dl>
