@@ -357,7 +357,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const v of r.violations) console.error(`✗ ${v}`)
   if (r.violations.length) {
     console.error('\nOne job per view: a default view fits 2.5 viewports at 1440 and 4 at 390, shows no long code, and loads with a small, non-repeating set of calls.')
+    process.exit(1)
   }
-  if (r.violations.length) process.exit(1)
   console.log(`✅ check-page-layout: ${r.measured.length} pages measured.`)
 }

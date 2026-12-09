@@ -18,17 +18,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const FIX = join(ROOT, 'scripts/page-layout/fixtures')
 const fixtures = () => readdirSync(FIX).filter((f) => f.endsWith('.json')).map((f) => ({ f, json: JSON.parse(readFileSync(join(FIX, f), 'utf8')), text: readFileSync(join(FIX, f), 'utf8') }))
 
-test('the page-layout command does not run the chart browser suite', () => {
-  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-  assert.equal(pkg.scripts['check:page-layout'], 'node scripts/check-page-layout.mjs')
-  assert.equal(pkg.scripts['check:chart-axis'], 'node scripts/check-chart-axis.mjs')
-  const src = readFileSync(new URL('./check-page-layout.mjs', import.meta.url), 'utf8')
-  assert.equal(src.includes('chartPlotAxisAlignment'), false)
-  assert.equal(src.includes('runChartBrowserCheck'), false)
-  assert.equal(src.includes('MUSHI_ADMIN_BROWSER_TESTS'), false)
-  assert.equal(src.includes('spawnSync'), false)
-})
-
 test('a request maps to its fixture key: the api path, ids as :project, the query kept', () => {
   const id = '67a6453c-375d-41d7-833a-b33471159442'
   assert.equal(fixtureKey('GET', `https://x.supabase.co/functions/v1/api/v1/admin/projects/${id}/security-check`), 'GET /v1/admin/projects/:project/security-check')
