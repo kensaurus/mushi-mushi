@@ -316,6 +316,15 @@ describe('a first read that moves a bug up Fix first goes on to Stage 2 (P1-B.3,
     const stop = src.indexOf('(classification.confidence > confidenceThreshold && !forceStage2)')
     expect(force).toBeGreaterThan(0)
     expect(stop).toBeGreaterThan(force)
+    // Over the quota or spend cap the report keeps the old path (classified at Stage 1, summary and
+    // team card), never quota_exceeded because of this check: the force waits on classify-report's
+    // own verdict, and a failed check answers no.
+    const block = src.slice(force, stop)
+    expect(block).toMatch(/if \(await diagnosisAllowed\(db, projectId\)\) \{\s*forceStage2 = true/)
+    const helper = src.slice(src.indexOf('async function diagnosisAllowed'), src.indexOf('Deno.serve('))
+    expect(helper).toContain('checkDiagnosisQuota(db, projectId)')
+    expect(helper).toContain('byokLiftsFreeCap(')
+    expect(helper).toMatch(/catch \{\s*return false/)
   })
 
   it('Stage 2 that agrees with the first read still takes it over: the source becomes stage2', () => {

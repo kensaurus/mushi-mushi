@@ -37,6 +37,8 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
 import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
 import { firstReadNeedsCheck } from '../_shared/experience-breakdown.ts'
+import { byokLiftsFreeCap, checkDiagnosisQuota } from '../_shared/quota.ts'
+import { projectHasOwnLlmKey } from '../_shared/byok.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
@@ -141,6 +143,20 @@ function buildEvidence(report: Record<string, any>): EvidenceSummary {
   }
 }
 
+
+/**
+ * Whether the app may get a diagnosis now: classify-report's own gate (quota, spend cap, a free
+ * plan lifted by the app's own key). A failed check answers no, so the report keeps the old path.
+ */
+async function diagnosisAllowed(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean> {
+  try {
+    let verdict = await checkDiagnosisQuota(db, projectId)
+    if (verdict.reason === 'NO_SUBSCRIPTION_OVER_FREE') verdict = byokLiftsFreeCap(verdict, await projectHasOwnLlmKey(db, projectId))
+    return verdict.allowed
+  } catch {
+    return false
+  }
+}
 
 Deno.serve(withSentry('fast-filter', async (req) => {
   let failureDb: ReturnType<typeof getServiceClient> | null = null
@@ -543,12 +559,17 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // confidence (that number is about how clear the report was, not the breakdown). Only where
     // Stage 1 was asked for a breakdown (stage1Breakdown: flag on, not a Signal, not promoted).
     // The quota gate in classify-report stays authoritative.
+    // Only while the app may get a diagnosis (the same verdict classify-report applies): over its
+    // quota or spend cap, a confident report keeps stopping at Stage 1 as before, classified with
+    // its summary and team card, never left at quota_exceeded by this check.
     if (!forceStage2 && stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification, report as ExperienceTarget)) {
-      forceStage2 = true
-      log.info('First read moves the bug up Fix first: forwarding to Stage 2 to check it', {
-        code: (classification as { eb_primary?: string }).eb_primary,
-        confidence: classification.confidence,
-      })
+      const code = (classification as { eb_primary?: string }).eb_primary
+      if (await diagnosisAllowed(db, projectId)) {
+        forceStage2 = true
+        log.info('First read moves the bug up Fix first: forwarding to Stage 2 to check it', { code, confidence: classification.confidence })
+      } else {
+        log.info('First read moves the bug up Fix first, but no diagnosis is left this period: it stays a first read', { code })
+      }
     }
     if (!forceStage2 && !signalDeferred && classification.confidence > confidenceThreshold && !usedHeuristic) {
       const { data: oldest, error: oldestErr } = await db
