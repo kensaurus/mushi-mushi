@@ -21,6 +21,9 @@ function report(overrides: Partial<ReportDetail> = {}): ReportDetail {
     component: 'supabase/functions/glot-judge-content (LLM response parsing / fallback path)',
     confidence: 0.6,
     status: 'classified',
+    // As stored: every site-watch report has source site_watch (checked 2026-12-09), so its
+    // description is not a person's words and the recount of signs (ADR 0133) sees one kind.
+    source: 'site_watch',
     environment: { url: 'https://kensaur.us/glot-it/terms/', userAgent: 'site-watch' } as ReportDetail['environment'],
     console_logs: null,
     network_logs: null,
@@ -298,5 +301,22 @@ describe('symptom node with no stated symptom', () => {
     const judge = g.nodes.find((n) => n.id === 'judge')!
     expect(judge.title).toBe('Not reviewed yet')
     expect(judge.state).toBe('unchecked')
+  })
+})
+
+describe('the cause reads the same recount of signs as the "What happened" line (N4, 2026-12-09)', () => {
+  const causeLook = (r: ReportDetail) => buildDiagnosisGraph(r).nodes.find((n) => n.id === 'cause')!.needsLook
+  it('a person\'s words plus a screenshot are two kinds even when the stored grade (a first read) kept one', () => {
+    const r = report({
+      source: 'widget',
+      screenshot_url: 'https://x/s.png',
+      experience: { source: 'stage1', grade: { level: 'E1', signs: ['symbol'] } } as ReportDetail['experience'],
+    })
+    expect(causeLook(r)).toBe(false)
+  })
+
+  it('one kind stays a look, and a report the server never graded is not marked by evidence', () => {
+    expect(causeLook(report())).toBe(true)
+    expect(causeLook(report({ experience: null }))).toBe(false)
   })
 })

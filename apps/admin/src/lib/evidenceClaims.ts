@@ -13,7 +13,7 @@
  *          Pure, so the strip stays thin and the wording per state is tested.
  */
 
-import { EVIDENCE_LABEL, EVIDENCE_LEVELS, evidenceLevel, evidenceSentence, isConfirmedLive, reportEvidence, type AssessableReport, type LiveConfirmation } from './assessment'
+import { EVIDENCE_LEVELS, evidenceSentence, happenedEvidence, isConfirmedLive, type AssessableReport, type LiveConfirmation } from './assessment'
 import type { BugState } from './bugState'
 import { CONFIRMED_WORD, LIVE_WORD } from './doneWords'
 import { FIRST_READ_LINE } from './experienceView'
@@ -56,18 +56,16 @@ const DONE_BELOW_E4: ReadonlySet<string> = new Set(['fixed', 'resolved', 'comple
 
 /** What happened: the signs that it occurred, at most Reproduced (a live fix is the third line's). */
 function happened(report: ClaimsReport): ClaimLine {
-  // Without the fix's proof (the third line's): only the signs, and a stored reproduction.
-  const seen = reportEvidence({ ...report, status: null, live_confirmation: null })
-  // A stored live confirmation (E4) is about the fix, not a reproduction: count the signs instead.
-  const level = seen.level === 'E4' ? evidenceLevel({ signs: seen.signs, contradiction: seen.contradiction }) : seen.level
-  const below = EVIDENCE_LEVELS.indexOf(level) < 3
+  // The same recount as a Bugs row's hover and the diagnosis graph (assessment.ts happenedEvidence).
+  const seen = happenedEvidence(report)
+  const below = EVIDENCE_LEVELS.indexOf(seen.level) < 3
   return {
     id: 'happened',
     label: 'What happened',
     // A calibrated probability word leads, as before ("Likely, reproduced"); none is calibrated yet.
-    text: evidenceSentence({ label: EVIDENCE_LABEL[level], qualifier: seen.qualifier }),
+    text: evidenceSentence(seen),
     // Only a guess (no sign at all) reads as unsettled; below Reproduced the hover still says so.
-    provisional: level === 'E0',
+    provisional: seen.level === 'E0',
     hint: below ? 'Provisional until a test or an agent reproduces it.' : null,
   }
 }

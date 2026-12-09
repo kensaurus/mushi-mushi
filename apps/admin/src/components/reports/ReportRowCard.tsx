@@ -113,7 +113,7 @@ function ReportRowCardInner({ row, isSelected, dispatchBusy = false, variantCoun
               action used to run 9 px past the edge, hidden only by a clipping wrapper. */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0 whitespace-nowrap text-2xs tabular-nums text-fg-muted">{formatRelative(row.created_at)}</span>
-            <LookFirstChip bugState={row.bug_state} experience={row.experience} />
+            <LookFirstChip bugState={row.bug_state} row={row} />
             <span className="ml-auto inline-flex shrink-0">
               {canDispatch ? (
                 <DispatchFixPreflight

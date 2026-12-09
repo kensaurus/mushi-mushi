@@ -123,7 +123,7 @@ export function signsOf(r: AssessableReport): SignKind[] {
   return signs
 }
 
-/** The evidence level from the kinds of sign (evidenceClaims.ts; also checked by the server parity test). */
+/** @internal Exported for the server parity test. */
 export function evidenceLevel(input: {
   signs: readonly SignKind[]
   reproduced?: boolean
@@ -232,6 +232,34 @@ export function storedEvidence(experience: unknown): EvidenceView | null {
     provisional: isProvisional(g.level),
     contradiction: nonEmpty(g.contradiction) ? String(g.contradiction).trim() : null,
   }
+}
+
+/**
+ * The evidence that it happened (P1-C, N4): one recount for every surface that says it, the bug
+ * page's "What happened" line, a Bugs row's "Check the evidence" hover and the diagnosis graph,
+ * so none says One sign beside two kinds. The signs are those the report itself shows plus the
+ * stored grade's (a list row has no logs; a first read's stored grade leaves out the picture). A
+ * stored reproduction (E3) is kept; a stored live confirmation (E4) is about the fix, so the signs
+ * decide. A first read never holds it down.
+ */
+export function happenedEvidence(report: AssessableReport & { experience?: unknown }): EvidenceView {
+  const exp = obj(report.experience)
+  const g = obj(exp.grade)
+  const own = signsOf(report)
+  const signs = SIGN_KINDS.filter((k) => own.includes(k) || (Array.isArray(g.signs) && g.signs.includes(k)))
+  const contradiction = nonEmpty(g.contradiction) ? String(g.contradiction).trim() : null
+  const counted = evidenceLevel({ signs, contradiction })
+  const level: EvidenceLevel = g.level === 'E3' && EVIDENCE_LEVELS.indexOf(counted) < 3 ? 'E3' : counted
+  const p = typeof exp.p === 'number' ? exp.p : null
+  return { level, label: EVIDENCE_LABEL[level], qualifier: qualifierFor(p), signs, provisional: isProvisional(level), contradiction }
+}
+
+/**
+ * happenedEvidence where the server graded the report (ADR 0133 write-back), else null: a row
+ * written before then has no stored signs, and a list row alone would undercount (no logs).
+ */
+export function gradedHappenedEvidence(report: AssessableReport & { experience?: unknown }): EvidenceView | null {
+  return storedEvidence(report.experience) ? happenedEvidence(report) : null
 }
 
 /** "Two kinds of evidence agree", or with a calibrated p "Likely, two kinds of evidence agree". */
