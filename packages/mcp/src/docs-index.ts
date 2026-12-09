@@ -607,7 +607,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/screens.md",
     keywords: ["admin", "screens"],
     headings: ["What you see", "How the numbers work", "Adding screens", "Your app's address", "Check again after each deploy", "A smaller check beside a fuller one", "A check that stopped early", "How a phone capture opens each screen"],
-    excerpt: "Your app's screens on one map, with Claude's review beside each and which pages each check reached. Check a website or a phone app in one click, see which build each check shows.",
+    excerpt: "Your app's screens on one map, with Claude's review beside each and the pages each check reached. Check a website or a phone app in one click.",
   },
   {
     title: "SDK health",

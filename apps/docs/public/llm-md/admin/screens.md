@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/screens
 
 ---
 title: Screens
-description: Your app's screens on one map, with Claude's review beside each and which pages each check reached. Check a website or a phone app in one click, see which build each check shows.
+description: Your app's screens on one map, with Claude's review beside each and the pages each check reached. Check a website or a phone app in one click.
 ---
 
 # Screens
