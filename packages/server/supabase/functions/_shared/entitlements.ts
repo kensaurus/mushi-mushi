@@ -72,7 +72,8 @@ export type FeatureFlag =
   | 'inventory_v2'
 
 export interface ResolvedEntitlement {
-  projectId: string
+  /** Null when the team has no app. The plan is still resolved. */
+  projectId: string | null
   organizationId: string | null
   plan: PricingPlan
   /** true when `plan.feature_flags[flag]` is the literal boolean `true`. */
@@ -143,30 +144,45 @@ export async function resolveActiveEntitlement(
     // first membership made a Studio team read as Free whenever an older
     // Free team sorted first (mushi-report 9db915d0-769f-4c33-9751-728515022d02).
     const named = activeTeamId(c)?.toLowerCase()
-    const scope = named && orgIds.some((id) => id.toLowerCase() === named)
-      ? orgIds.filter((id) => id.toLowerCase() === named)
-      : orgIds
-    let projectQuery = db.from('projects').select('id, organization_id').limit(1)
-    if (scope.length > 0) {
-      projectQuery = projectQuery.in('organization_id', scope)
+    const memberOrg = named ? orgIds.find((id) => id.toLowerCase() === named) : undefined
+    if (memberOrg) {
+      // The plan belongs to the team. An app is optional: a team with no
+      // project still has a plan, and hasProject stays false on the response.
+      organizationId = memberOrg
+      const { data: project } = await db
+        .from('projects')
+        .select('id')
+        .eq('organization_id', memberOrg)
+        .limit(1)
+        .maybeSingle()
+      projectId = (project?.id as string | undefined) ?? undefined
     } else {
-      projectQuery = projectQuery.eq('owner_id', userId)
+      const scope = orgIds
+      let projectQuery = db.from('projects').select('id, organization_id').limit(1)
+      if (scope.length > 0) {
+        projectQuery = projectQuery.in('organization_id', scope)
+      } else {
+        projectQuery = projectQuery.eq('owner_id', userId)
+      }
+      const { data: project } = await projectQuery.single()
+      if (!project) return null
+      projectId = project.id as string
+      organizationId = (project.organization_id as string | null) ?? undefined
     }
-    const { data: project } = await projectQuery.single()
-    if (!project) return null
-    projectId = project.id as string
-    organizationId = (project.organization_id as string | null) ?? undefined
   }
 
-  if (!organizationId) {
+  if (!organizationId && projectId) {
     const { data: project } = await projectOrgRow(db, projectId)
     organizationId = (project?.organization_id as string | null) ?? undefined
   }
 
+  // No team and no app: a fresh signup. Callers answer "no project".
+  if (!organizationId && !projectId) return null
+
   const plan = await resolvePlanForScope(db, { organizationId: organizationId ?? null, projectId })
 
   return {
-    projectId,
+    projectId: projectId ?? null,
     organizationId: organizationId ?? null,
     plan,
     hasFeature: (flag) => plan.feature_flags?.[flag] === true,
@@ -223,7 +239,9 @@ export function requireFeature(flag: FeatureFlag) {
   return async function middleware(c: Context, next: Next) {
     const entitlement = await resolveActiveEntitlement(c)
 
-    if (!entitlement) {
+    // A team plan with no app is not a project the gated route can act on.
+    // The introspection route still returns that plan with hasProject false.
+    if (!entitlement?.projectId) {
       const body: EntitlementErrorBody = {
         ok: false,
         error: {

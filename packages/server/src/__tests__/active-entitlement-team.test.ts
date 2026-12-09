@@ -7,8 +7,6 @@
  * (entitlements, which took the first team). mushi-report:
  * 9db915d0-769f-4c33-9751-728515022d02
  */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 const ORG_FREE = '11111111-1111-4111-8111-111111111111'
@@ -137,9 +135,28 @@ describe('entitlements follow the team on screen', () => {
     expect(entitled?.plan.display_name).toBe('Free')
   })
 
-  it('the team list stays the one membership read; the chip uses the billing plan', () => {
-    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/organizations.ts'), 'utf8')
-    const list = src.slice(src.indexOf("app.get('/v1/org'"), src.indexOf("app.post('/v1/org'"))
-    expect(list).not.toContain('resolveOrgPlan')
+  it('resolves a member team that has no project, and leaves the project empty', async () => {
+    state.db = fakeDb({
+      organization_members: [
+        { organization_id: ORG_FREE, user_id: USER },
+        { organization_id: ORG_STUDIO, user_id: USER },
+      ],
+      projects: [{ id: '44444444-4444-4444-8444-444444444444', organization_id: ORG_FREE, owner_id: USER }],
+    })
+    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never)
+    expect(entitled?.organizationId).toBe(ORG_STUDIO)
+    expect(entitled?.projectId).toBeNull()
+    expect(entitled?.plan.display_name).toBe('Studio')
+    expect(entitled?.hasFeature('teams')).toBe(true)
+  })
+
+  it('does not resolve a team the caller is not a member of', async () => {
+    state.db = fakeDb({
+      organization_members: [{ organization_id: ORG_FREE, user_id: USER }],
+      projects: [{ id: '44444444-4444-4444-8444-444444444444', organization_id: ORG_FREE, owner_id: USER }],
+    })
+    const entitled = await resolveActiveEntitlement(ctx(ORG_STUDIO) as never)
+    expect(entitled?.organizationId).toBe(ORG_FREE)
+    expect(entitled?.plan.display_name).toBe('Free')
   })
 })

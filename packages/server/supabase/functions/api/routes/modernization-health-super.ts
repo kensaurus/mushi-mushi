@@ -476,8 +476,9 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
 
     const entitlement = await resolveActiveEntitlement(c);
 
-    // No project yet → return a hobby-shaped response so the UI can render
-    // the "create your first project" empty state without crashing.
+    // No team and no app yet → a hobby-shaped response so the UI can render
+    // the "create your first project" empty state without crashing. A team
+    // with no app still has a plan: hasProject is false, the plan is real.
     if (!entitlement) {
       return c.json({
         ok: true,
@@ -558,7 +559,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
         operator: isOperatorUser(userId),
         // Release flag self_close_account, from the user row read above (no extra read).
         closeAccount: await accountCloseOpen(db, userId, appMetadata),
-        hasProject: true,
+        hasProject: Boolean(entitlement.projectId),
         userEmail: userEmail ?? null,
       },
     });

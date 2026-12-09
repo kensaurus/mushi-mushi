@@ -7,7 +7,6 @@
  */
 
 import { PageFirstStep } from './ui'
-import { useActivePlan } from '../lib/useActivePlan'
 import { usePageData } from '../lib/usePageData'
 import type { BillingResponse, PlanCatalog } from './billing/types'
 import type { HubView } from '../lib/pageHubs'
@@ -26,18 +25,14 @@ function cheapestPlanWith(plans: readonly PlanCatalog[] | undefined, flag: strin
 
 export function LockedHubView({ view, currentPlan }: { view: HubView; currentPlan: string }) {
   const billing = usePageData<BillingResponse>('/v1/admin/billing')
-  const { plan: activePlan } = useActivePlan()
   const plan = view.requiresFeature ? cheapestPlanWith(billing.data?.plans, view.requiresFeature) : null
   const planName = plan?.display_name ?? 'a higher plan'
-  // Billing is the same read as the sidebar card. The entitlements name is
-  // the fallback while that read is still empty.
-  const named = activePlan?.displayName || currentPlan
   return (
     <div data-testid="locked-hub-view">
       <PageFirstStep
         title={`${view.label} is available on ${planName}`}
         // The title names the plan; "Enterprise includes compliance" said it again (2026-11-19).
-        sentence={`You are on ${named}.${plan ? '' : ' See which plan includes it.'}`}
+        sentence={`You are on ${currentPlan}.${plan ? '' : ' See which plan includes it.'}`}
         action={{ label: 'See plans', to: PLANS_HREF }}
         marksPageEmpty={false}
         data-testid="locked-hub-view-card"
