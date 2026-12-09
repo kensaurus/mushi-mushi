@@ -10,6 +10,8 @@
  *          - the backfill's request rules and which reports it skips;
  *          - Mushi Mushi's own check findings get `none` by fixed rule (no model), ai_scan none at all.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import {
@@ -30,7 +32,7 @@ import {
   STAGE1_MAX_LEVEL,
   stampCheckFindingBreakdown,
 } from '../../supabase/functions/_shared/experience-writeback.ts'
-import { breakdownForCheckFinding, EB_FAMILY } from '../../supabase/functions/_shared/experience-breakdown.ts'
+import { breakdownForCheckFinding, EB_FAMILY, FIX_FIRST_CODES, firstReadNeedsCheck } from '../../supabase/functions/_shared/experience-breakdown.ts'
 import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import { aggregateBreakdownCoverage } from '../../supabase/functions/_shared/experience-read.ts'
 import { scoreGoldenCase } from '../../supabase/functions/_shared/prompt-golden.ts'
@@ -277,5 +279,48 @@ describe("Mushi Mushi's own check findings: none by fixed rule", () => {
     expect(await stampCheckFindingBreakdown(on as never, P, 'r1', { source: 'ai_scan' }, vi.fn())).toBe(false)
     const broken = { from: () => { throw new Error('db down') } }
     await expect(stampCheckFindingBreakdown(broken as never, P, 'r1', { source: 'security_check' }, vi.fn())).resolves.toBe(false)
+  })
+})
+
+describe('a first read that moves a bug up Fix first goes on to Stage 2 (P1-B.3, 2026-12-09)', () => {
+  it('names mis, reg and dup as the Fix first codes', () => {
+    expect([...FIX_FIRST_CODES]).toEqual(['mis', 'reg', 'dup'])
+  })
+
+  it('checks a first read of mis, reg or dup whatever the report says about its clarity', () => {
+    for (const code of ['mis', 'reg', 'dup']) {
+      expect(firstReadNeedsCheck({ eb_primary: code, confidence: 0.99 }, { eb_primary: null })).toBe(true)
+    }
+  })
+
+  it('lets every other first read stop at Stage 1 as before', () => {
+    for (const code of ['exp', 'body', 'wait', 'none', 'lang', undefined, 'bogus']) {
+      expect(firstReadNeedsCheck({ eb_primary: code }, { eb_primary: null })).toBe(false)
+    }
+    expect(firstReadNeedsCheck(null, { eb_primary: null })).toBe(false)
+  })
+
+  it('also checks it when the stored breakdown is an earlier first read (a retried run)', () => {
+    expect(firstReadNeedsCheck({ eb_primary: 'mis' }, { eb_primary: 'exp', experience: { source: 'stage1' } })).toBe(true)
+  })
+
+  it('does not check it when a person, a rule or the reporter set the breakdown', () => {
+    for (const source of ['person', 'reporter', 'signal_rule', 'check_rule', 'stage2']) {
+      expect(firstReadNeedsCheck({ eb_primary: 'mis' }, { eb_primary: 'exp', experience: { source } })).toBe(false)
+    }
+  })
+
+  it('fast-filter forces Stage 2 with it, before the confidence stop, only where Stage 1 was asked for a breakdown', () => {
+    const src = readFileSync(join(__dirname, '../../supabase/functions/fast-filter/index.ts'), 'utf8')
+    const force = src.indexOf('stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification')
+    const stop = src.indexOf('(classification.confidence > confidenceThreshold && !forceStage2)')
+    expect(force).toBeGreaterThan(0)
+    expect(stop).toBeGreaterThan(force)
+  })
+
+  it('Stage 2 that agrees with the first read still takes it over: the source becomes stage2', () => {
+    const report = { description: 'x', eb_primary: 'mis', experience: { source: 'stage1', primary: 'mis' } }
+    const cols = experienceColumns({ primary: 'mis', evidence: ['same'] }, 'stage2', report as never)!
+    expect(cols.experience.source).toBe('stage2')
   })
 })

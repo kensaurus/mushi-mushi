@@ -36,6 +36,7 @@ import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_share
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
 import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
+import { firstReadNeedsCheck } from '../_shared/experience-breakdown.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
@@ -537,6 +538,18 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       }
     }
     let forceStage2 = promoted
+    // P1-B.3 (owner review 2026-12-09): a first read of "Numbers don't agree", "It went back" or
+    // "It happened twice" would move the bug up Fix first, so Stage 2 checks it whatever Stage 1's
+    // confidence (that number is about how clear the report was, not the breakdown). Only where
+    // Stage 1 was asked for a breakdown (stage1Breakdown: flag on, not a Signal, not promoted).
+    // The quota gate in classify-report stays authoritative.
+    if (!forceStage2 && stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification, report as ExperienceTarget)) {
+      forceStage2 = true
+      log.info('First read moves the bug up Fix first: forwarding to Stage 2 to check it', {
+        code: (classification as { eb_primary?: string }).eb_primary,
+        confidence: classification.confidence,
+      })
+    }
     if (!forceStage2 && !signalDeferred && classification.confidence > confidenceThreshold && !usedHeuristic) {
       const { data: oldest, error: oldestErr } = await db
         .from('reports')
