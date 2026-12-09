@@ -23,7 +23,7 @@ import { asUserRetry } from '../../lib/userRetry'
 
 type RunnerState = 'ready' | 'busy' | 'paused' | 'outdated' | 'offline' | 'none'
 
-/** @internal Exported for tests only. What GET /ux-captures/signed-in answers. */
+/** What GET /ux-captures/signed-in answers. */
 export interface SignedInState {
   address: string | null
   runner: { state: RunnerState; hostname: string | null; line: string; update?: { platform: string | null } | null } | null

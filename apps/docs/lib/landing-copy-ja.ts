@@ -273,12 +273,6 @@ export function jaTierPrice(monthly: string): string {
   return m ? `月額 ${m[1]} ドル` : monthly
 }
 
-/** "3", "300 / mo" → "アプリ 3 本 · 診断 月 300 件". */
-export function jaTierQuota(apps: string, diagnoses: string): string {
-  const d = /^([\d,]+) \/ mo$/.exec(diagnoses)
-  return `アプリ ${apps} 本 · 診断 ${d ? `月 ${d[1]} 件` : diagnoses}`
-}
-
 const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
   heading: '料金',
   lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。料金は米ドル建てです。',
@@ -406,7 +400,7 @@ export const LANDING_FEATURES_JA = {
   },
 } as const
 
-/** "Built on one promise" (ADR 0131), in Japanese. Widget terms from packages/web/src/i18n/ja.ts. */
+/** @internal Exported for tests. "Built on one promise" (ADR 0131), in Japanese. Widget terms from packages/web/src/i18n/ja.ts. */
 export const LANDING_PROMISE_JA: Localized<typeof LANDING_PROMISE> = {
   heading: 'ひとつの約束から作っています',
   promise: 'ユーザーが「やろうとしていたこと」を途中で止めさせない。止まってしまったときは、何が起きたかを見せて、元に戻せるようにする。',
@@ -433,7 +427,7 @@ export const LANDING_PROMISE_JA: Localized<typeof LANDING_PROMISE> = {
   readBroke: '体験の壊れ方（英語）→',
 }
 
-/** One bug report, with and without Mushi Mushi, on one clock. */
+/** @internal Exported for tests. One bug report, with and without Mushi Mushi, on one clock. */
 export const LANDING_BEFORE_AFTER_JA: Localized<typeof LANDING_BEFORE_AFTER> = {
   caption: 'ひとつのバグ報告を、同じ時間の流れで比べると。',
   axisLabel: '報告からの経過時間',
@@ -469,7 +463,7 @@ export const LANDING_BEFORE_AFTER_JA: Localized<typeof LANDING_BEFORE_AFTER> = {
   },
 }
 
-/** What it takes, as a flow: in, the one list, out. */
+/** @internal Exported for tests. What it takes, as a flow: in, the one list, out. */
 export const LANDING_PLUG_IN_JA: Localized<typeof LANDING_PLUG_IN> = {
   label: 'バグがどこから届き、修正がどこへ行くか',
   inHeading: 'バグが届くところ',
@@ -488,7 +482,7 @@ export const LANDING_PLUG_IN_JA: Localized<typeof LANDING_PLUG_IN> = {
   ],
 }
 
-/** The small product pictures on the three extra checks, in Japanese. */
+/** @internal Exported for tests. The small product pictures on the three extra checks, in Japanese. */
 export const LANDING_FEATURE_MOCKS_JA: Localized<typeof LANDING_FEATURE_MOCKS> = {
   example: '例',
   vulnerabilities: {

@@ -172,7 +172,7 @@ export interface WebCaptureTarget {
 }
 
 /** What an explore claim adds. Every list is checked and capped here; mushi-ux checks it again. */
-export interface WebExplore {
+interface WebExplore {
   budget: { maxStates: number; maxDepth: number; minutes: number }
   visitorRoutes: string[]
   persona: { id: string | null; label: string; locale: string | null } | null

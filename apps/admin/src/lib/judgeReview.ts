@@ -106,7 +106,7 @@ export function breakdownAgreement(stats: JudgeStats): { pct: number; agreed: nu
 }
 
 /** Below this many corrected reports there is no rate, only the count. */
-export const PERSON_AGREEMENT_MIN = 10
+const PERSON_AGREEMENT_MIN = 10
 
 export interface PeopleAgreement {
   /** Reports a person corrected in the window. */

@@ -12,7 +12,9 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { CaptureRequest } from './capture-request.js'
 import { runCaptureRequest } from './capture-signed-in.js'
+import { EXPLORE_DEFAULTS } from './explore-plan.js'
 import { SignInError } from './sign-in.js'
 
 const EMAIL = 'visitor@test.example'
@@ -82,7 +84,7 @@ afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()))
 })
 
-const request = (password: string) => ({
+const request = (password: string): CaptureRequest => ({
   url: base,
   viewport: { width: 1280, height: 800 },
   pages: [
@@ -90,6 +92,14 @@ const request = (password: string) => ({
     { key: '/reports', path: '/reports', label: 'Reports' },
   ],
   account: { email: EMAIL, password },
+  // A plain pages capture: the explore fields at what parseCaptureRequest gives a request without them.
+  mode: 'pages',
+  budget: { ...EXPLORE_DEFAULTS },
+  sourceDir: null,
+  visitorRoutes: [],
+  persona: null,
+  allowRead: [],
+  dontClick: [],
 })
 
 /**

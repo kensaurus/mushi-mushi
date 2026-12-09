@@ -20,8 +20,7 @@ import { landingCopy, type LandingLang } from '../../lib/landing-copy-ja'
 type Tick = 'report' | 'seconds' | 'minutes' | 'hours' | 'days' | 'week'
 
 /** Where each tick sits on the axis, in percent. */
-/** @internal Exported for tests. */
-export const AXIS_AT: Readonly<Record<Tick, number>> = {
+const AXIS_AT: Readonly<Record<Tick, number>> = {
   report: 0,
   seconds: 14,
   minutes: 32,

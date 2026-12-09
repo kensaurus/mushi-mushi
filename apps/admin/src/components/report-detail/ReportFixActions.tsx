@@ -41,7 +41,7 @@ interface Props {
   askForChanges?: ReactNode
 }
 
-/** The review said not to merge yet: `fix_first` (change it first) or `hold` (do not merge). */
+/** @internal Exported for tests. The review said not to merge yet: `fix_first` (change it first) or `hold` (do not merge). */
 export function reviewHolds(review: { verdict: string | null } | null | undefined): boolean {
   return review?.verdict === 'fix_first' || review?.verdict === 'hold'
 }

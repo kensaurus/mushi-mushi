@@ -34,7 +34,7 @@ export interface DispatchSetupSteps {
  * "Turn on Autofix" read as the second, so the owner thought a fix by hand needed automatic fixes
  * (live walk 2026-12-09, F29). It links to the dial itself.
  */
-export const ALLOW_ASKED_FIXES_STEP = 'Allow fixes when you ask'
+const ALLOW_ASKED_FIXES_STEP = 'Allow fixes when you ask'
 /** The check's name in "Set up first: …", whatever an older server calls it. */
 export const ALLOW_ASKED_FIXES_CHECK = 'Fixes allowed when you ask'
 const AUTOFIX_MODE_HREF = '/settings?tab=general#autofix-mode'

@@ -124,8 +124,8 @@ export interface BacklogRow {
   custom_metadata?: { rule?: string | null; file?: string | null; line?: number | null; confidence?: number | null; pattern_key?: string | null } | null
 }
 
-/** @internal One pattern of a BacklogPlan; exported for its readers' types. */
-export interface BacklogPattern {
+/** One pattern of a BacklogPlan. */
+interface BacklogPattern {
   key: string
   category: string
   root: string

@@ -11,8 +11,7 @@ import { landingCopy, type LandingLang } from '../../lib/landing-copy-ja'
 
 /** 48 half-hour bars from 12:00; the outage at 03:12 is bar 30. */
 const BARS = 48
-/** @internal Exported for tests. */
-export const OUTAGE_BAR = 30
+const OUTAGE_BAR = 30
 /** Night (00:00–06:00) as bar indexes. */
 const NIGHT = { from: 24, to: 36 }
 /** Fixed bar heights (response time), so the picture is the same on every render. */

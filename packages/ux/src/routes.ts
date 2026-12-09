@@ -54,7 +54,7 @@ export function reactRouterPatterns(source: string): string[] {
   return out
 }
 
-/** Pure, for tests: the URL pattern a Next.js route file serves, parameters kept (`/learn/[slug]`), or null. */
+/** @internal Exported for tests. Pure: the URL pattern a Next.js route file serves, parameters kept (`/learn/[slug]`), or null. */
 export function nextRoutePattern(relFile: string): string | null {
   const parts = relFile.split(/[\\/]/)
   const appAt = parts.lastIndexOf('app')
@@ -80,6 +80,7 @@ export function nextRoutePattern(relFile: string): string | null {
  * has `_layout.*`). Groups (`(tabs)`) are not part of the address; `index` is
  * its folder; `_layout`, `+not-found`, `+html`, API routes (`+api`) and other
  * `_`/`+` files have no address. Parameters stay (`/words/[id]`).
+ * @internal Exported for tests.
  */
 export function expoRoutePath(relFile: string): string | null {
   const parts = relFile.split(/[\\/]/)

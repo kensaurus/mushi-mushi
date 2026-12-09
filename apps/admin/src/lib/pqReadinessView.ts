@@ -16,6 +16,7 @@
 
 import type { StatusWordState } from './statusWords'
 
+/** @internal Exported for tests. */
 export const PQ_LAYER_IDS = [
   'pq_https_kex',
   'pq_cert_p256_ca',
@@ -27,9 +28,9 @@ export const PQ_LAYER_IDS = [
   'pq_pinning',
   'pq_own_keys',
 ] as const
-export type PqLayerId = (typeof PQ_LAYER_IDS)[number]
+type PqLayerId = (typeof PQ_LAYER_IDS)[number]
 
-export interface PqFinding {
+interface PqFinding {
   id: string
   severity: string
   message: string
@@ -39,6 +40,7 @@ export interface PqFinding {
   target: string | null
 }
 
+/** @internal Exported for tests. */
 export interface PqLayer {
   ruleId: PqLayerId
   title: string
@@ -51,7 +53,7 @@ export interface PqLayer {
 export type PqReadinessResponse = { available: false } | { available: true; checkedAt: string | null; status: string | null; layers: PqLayer[] }
 
 /** The layer as a person names it. */
-export const PQ_LAYER_LABEL: Record<PqLayerId, string> = {
+const PQ_LAYER_LABEL: Record<PqLayerId, string> = {
   pq_https_kex: "Your site's key exchange",
   pq_cert_p256_ca: 'Certificate chain',
   pq_jwt_legacy_secret: 'Supabase sign-in keys',
@@ -64,7 +66,7 @@ export const PQ_LAYER_LABEL: Record<PqLayerId, string> = {
 }
 
 /** How to check each layer by hand (ADR 0136; shown behind "Check it yourself"). */
-export const PQ_MANUAL_STEPS: Record<PqLayerId, readonly string[]> = {
+const PQ_MANUAL_STEPS: Record<PqLayerId, readonly string[]> = {
   pq_https_kex: [
     'Chrome: open your site, then DevTools → Security. Connection should read "TLS 1.3, X25519MLKEM768, …".',
     'macOS Tahoe 26: nscurl --tls-diagnostics https://<host> should print "Negotiated TLS key exchange group (name): X25519MLKEM768".',
@@ -90,7 +92,7 @@ export const PQ_MANUAL_STEPS: Record<PqLayerId, readonly string[]> = {
 }
 
 /** Older than this, a check is Not checked (lib/statusWords.ts). */
-export const PQ_STALE_DAYS = 7
+const PQ_STALE_DAYS = 7
 
 export interface PqRow {
   /** The layers in this row: one, or several that could not look for the same reason. */
@@ -105,13 +107,14 @@ export interface PqRow {
   steps: string[]
 }
 
+/** @internal Exported for tests. */
 export function layerWord(layer: PqLayer): StatusWordState {
   if (layer.state === 'unknown' || layer.state === 'error') return 'not_checked'
   if (layer.state === 'finding' && layer.findings.some((f) => f.severity === 'warn' || f.severity === 'error')) return 'needs_you'
   return 'ok'
 }
 
-/** One prompt per row: each distinct fix once, then where. */
+/** @internal Exported for tests. One prompt per row: each distinct fix once, then where. */
 export function layerPrompt(layer: PqLayer): string | null {
   const withFix = layer.findings.filter((f) => f.fix && f.fix.trim())
   if (withFix.length === 0) return null
@@ -122,7 +125,7 @@ export function layerPrompt(layer: PqLayer): string | null {
 
 const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 
-export function isStale(checkedAt: string | null, now: Date): boolean {
+function isStale(checkedAt: string | null, now: Date): boolean {
   return checkedAt != null && now.getTime() - Date.parse(checkedAt) > PQ_STALE_DAYS * 86_400_000
 }
 

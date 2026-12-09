@@ -301,13 +301,13 @@ export interface UploadResult {
 }
 
 /** The largest coverage.json one upload sends (the server's cap, ux-capture-coverage.ts). */
-export const UPLOAD_MAX_COVERAGE_BYTES = 512 * 1024
+const UPLOAD_MAX_COVERAGE_BYTES = 512 * 1024
 
 /**
- * @internal Exported for tests only. `<dir>/coverage.json` as the request body
+ * `<dir>/coverage.json` as the request body
  * (`{"coverage": …}`), nothing when there is none, or why it is not sent.
  */
-export function readCoverageFile(dir: string): { body: string | null; error: string | null } {
+function readCoverageFile(dir: string): { body: string | null; error: string | null } {
   const file = join(dir, 'coverage.json')
   if (!existsSync(file)) return { body: null, error: null }
   const { size } = sizeAndHead(file)

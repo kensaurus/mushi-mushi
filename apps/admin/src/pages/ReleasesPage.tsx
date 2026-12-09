@@ -125,7 +125,6 @@ const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [
 
 /**
  * A release id from the URL (`?release=`), or null for anything that is not a uuid.
- * @internal Exported for tests.
  */
 export function releaseIdParam(value: string | null): string | null {
   return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null

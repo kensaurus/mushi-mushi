@@ -23,8 +23,9 @@ import { FilterChip } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import type { StatusWordState } from '../../lib/statusWords'
 
-export type CoverageStatus = 'reached' | 'redirected' | 'needs_sign_in' | 'needs_role' | 'needs_example' | 'not_found' | 'error' | 'orphan' | 'not_in_code' | 'not_tried'
+type CoverageStatus = 'reached' | 'redirected' | 'needs_sign_in' | 'needs_role' | 'needs_example' | 'not_found' | 'error' | 'orphan' | 'not_in_code' | 'not_tried'
 
+/** @internal Exported for tests. */
 export interface CoverageRow {
   route_key: string
   sources: Array<'code' | 'sitemap' | 'visitor' | 'explored'>
@@ -35,7 +36,7 @@ export interface CoverageRow {
   surface_key: string | null
 }
 
-/** @internal Exported for tests only. What GET /ux-captures/coverage answers. */
+/** What GET /ux-captures/coverage answers. */
 export interface CoverageData {
   available: boolean
   /** signedIn: the claim made a test account; without one the run explored signed out. */
@@ -45,7 +46,7 @@ export interface CoverageData {
 }
 
 /** Why a route was or was not seen, in plain words. These are reasons, never status words (ADR 0118). */
-export const COVERAGE_REASON_WORDS: Record<CoverageStatus, string> = {
+const COVERAGE_REASON_WORDS: Record<CoverageStatus, string> = {
   reached: 'Reached',
   redirected: 'Opens another page',
   needs_sign_in: 'Needs a sign-in',
@@ -97,7 +98,7 @@ export function coverageScope(run: { persona: string | null; signedIn: boolean }
   return run.persona ? `Your app as ${run.persona}` : 'Your app, signed in'
 }
 
-/** The rendered map, for a given answer (tests render this). */
+/** @internal Exported for tests. The rendered map, for a given answer (tests render this). */
 export function ScreensCoverageView({ data }: { data: CoverageData }) {
   const [filter, setFilter] = useState<CoverageStatus | null>(null)
   if (!data.available || !data.run || !data.summary) return null

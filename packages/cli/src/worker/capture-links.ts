@@ -169,7 +169,7 @@ export async function clearSystemDialogs(d: DialogDeps, tries = 3): Promise<stri
 /** uiautomator's answer when the app never stops drawing (an animation that loops): no dump at all. */
 const NEVER_IDLE = /could not get idle state/i
 
-/** Android's three animation speeds; 0 stops them, so an app that loops an animation can go idle. */
+/** @internal Exported for tests. Android's three animation speeds; 0 stops them, so an app that loops an animation can go idle. */
 export const ANIMATION_SCALES = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'] as const
 
 interface StillDeps {

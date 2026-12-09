@@ -58,6 +58,7 @@ const hash = (s: string, n = 12) => createHash('sha1').update(s).digest('hex').s
  * YAML): each node's role at its depth, with names, text, attributes and
  * link targets stripped, and runs of identical siblings collapsed, so a list
  * of 3 rows and of 30 rows, or "Inbox (2)" and "Inbox (5)", read the same.
+ * @internal Exported for tests.
  */
 export function ariaShape(yaml: string): string {
   const out: string[] = []
@@ -74,8 +75,8 @@ export function ariaShape(yaml: string): string {
   return out.join('\n')
 }
 
-/** @internal Exported for tests only. Pure: the route a key groups by: ids collapsed, query and hash dropped, no trailing slash. */
-export function stateRoute(path: string): string {
+/** Pure: the route a key groups by: ids collapsed, query and hash dropped, no trailing slash. */
+function stateRoute(path: string): string {
   const q = path.search(/[?#]/)
   const pathname = q < 0 ? path : path.slice(0, q)
   const collapsed = pathname
@@ -167,6 +168,7 @@ export interface TriggerCandidate {
  * page marks as openers come first; among plain buttons, only an opening
  * verb ("Open", "Details", "Settings", 詳細) or a neutral name is clicked,
  * after the marked ones.
+ * @internal Exported for tests.
  */
 export function rankTriggers(cands: readonly TriggerCandidate[], max = EXPLORE_TRIGGERS_PER_STATE): TriggerCandidate[] {
   const scored: Array<{ c: TriggerCandidate; score: number; i: number }> = []
@@ -193,6 +195,7 @@ const KIND_WORD: Record<Exclude<ExploreKind, 'page'>, string> = { tab: 'tab', di
  * Pure: the click path a person reads: the page's name, then each click with
  * what it opened, joined by ' › ' ("Settings › Billing tab › Change plan
  * dialog"). A label that already ends with the word keeps it once.
+ * @internal Exported for tests.
  */
 export function clickPathLabel(page: string, steps: ReadonlyArray<{ label: string; opened: ExploreKind }>): string {
   const parts = [page.trim() || 'Page']
@@ -224,7 +227,7 @@ export function stateUploadKey(path: string, steps: readonly ReplayStep[]): stri
 
 // ── The walk ────────────────────────────────────────────────────────────────
 
-/** What the driver found after loading a page and replaying clicks. */
+/** @internal Exported for tests. What the driver found after loading a page and replaying clicks. */
 export interface VisitedState {
   /** stateKey of what is on screen. */
   key: string
@@ -242,7 +245,7 @@ export interface ExploreDriver {
   visit(path: string, steps: readonly ReplayStep[]): Promise<VisitedState | null>
 }
 
-export interface ExploredState {
+interface ExploredState {
   path: string
   steps: ReplayStep[]
   kind: Exclude<ExploreKind, 'page'>
@@ -325,7 +328,7 @@ export async function walkStates(driver: ExploreDriver, page: { path: string; la
 
 // ── Capture order and outcomes ──────────────────────────────────────────────
 
-/** @internal Exported for tests only. Pure: a path under the app's base path (`/me` → `/glot-it/me`), unchanged when it already is. */
+/** Pure: a path under the app's base path (`/me` → `/glot-it/me`), unchanged when it already is. */
 export function underBase(basePath: string, path: string): string {
   const base = basePath.replace(/\/+$/, '')
   if (!base || path === base || path.startsWith(`${base}/`) || path.startsWith(`${base}?`)) return path
@@ -333,7 +336,7 @@ export function underBase(basePath: string, path: string): string {
 }
 
 /**
- * @internal Exported for tests only. Pure: the order states are photographed
+ * Pure: the order states are photographed
  * in: every page first (one per route), then the states one click deep, then
  * deeper ones, each in the order the explorer found them.
  */
@@ -344,7 +347,7 @@ export function captureOrder<T extends { kind: string; steps: readonly unknown[]
     .map((x) => x.s)
 }
 
-/** @internal Exported for tests only. Pure: how a page answered, as a coverage outcome, or null when it loaded. */
+/** Pure: how a page answered, as a coverage outcome, or null when it loaded. */
 export function httpOutcome(status: number): RouteOutcome | null {
   if (status === 401) return 'needs_sign_in'
   if (status === 403) return 'forbidden'
@@ -371,7 +374,7 @@ export interface CoverageRoute {
   reason?: string
 }
 
-export interface CoverageState {
+interface CoverageState {
   path: string
   /** The upload key of its picture (stateUploadKey), when it was photographed. */
   surfaceKey: string | null
@@ -393,8 +396,8 @@ export interface CoverageFile {
 }
 
 /** The server's caps on one coverage upload (ux-capture-coverage.ts). */
-export const COVERAGE_MAX_ROUTES = 600
-export const COVERAGE_MAX_STATES = 600
+const COVERAGE_MAX_ROUTES = 600
+const COVERAGE_MAX_STATES = 600
 const COVERAGE_MAX_SOURCES = 1000
 
 /** Pure: the file, capped and cleaned (every label one plain line). */

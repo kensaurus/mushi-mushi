@@ -41,7 +41,6 @@ export interface ReportListFacets extends ReportStatusStats {
  * backlog". Re-check 2026-12-01 night: the subtitle said "Bugs your users ran
  * into" over a list where 10 of 15 were backlog items and none came from a
  * person. Null before the counts load (or from an older API).
- * @internal Exported for unit tests (the page reads bugsPurpose).
  */
 export function bugsSourceLine(bySourceKind: Record<string, number> | null | undefined): string | null {
   if (!bySourceKind) return null

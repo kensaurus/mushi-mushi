@@ -13,11 +13,11 @@
 export const SIGN_KINDS = ['symbol', 'icon', 'index'] as const
 type SignKind = (typeof SIGN_KINDS)[number]
 
-/** @internal Exported for the server parity test. */
+/** Also read by the server parity test. */
 export const EVIDENCE_LEVELS = ['E0', 'E1', 'E2', 'E3', 'E4'] as const
 type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number]
 
-/** @internal Exported for the server parity test. */
+/** Also read by the server parity test. */
 export const EVIDENCE_LABEL: Readonly<Record<EvidenceLevel, string>> = {
   E0: 'Guess',
   E1: 'One sign',

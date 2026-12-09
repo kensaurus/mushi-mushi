@@ -6,7 +6,7 @@
  */
 import type { PricingTierRow } from './public-copy'
 
-/** "1,000 / mo" → 1000, "3" → 3, "Unlimited" → null. */
+/** @internal Exported for tests. "1,000 / mo" → 1000, "3" → 3, "Unlimited" → null. */
 export function leadingNumber(value: string): number | null {
   const m = /^\$?([\d,]+(?:\.\d+)?)/.exec(value.trim())
   if (!m) return null

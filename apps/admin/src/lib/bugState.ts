@@ -105,7 +105,7 @@ export const BUG_STATE_TONE: Readonly<Record<BugStateName, string>> = {
   closed: CHIP_TONE.neutral,
 }
 
-/** The chip and line of a report only the first check read (server SORTED_LABEL / SORTED_LINE, F15). */
+/** @internal Exported for tests. The chip and line of a report only the first check read (server SORTED_LABEL / SORTED_LINE, F15). */
 export const SORTED_LABEL = 'Sorted'
 const SORTED_LINE = 'Mushi Mushi sorted this report but has not diagnosed its cause. Read the evidence, then copy the fix prompt into your editor or send it to a coding agent below.'
 

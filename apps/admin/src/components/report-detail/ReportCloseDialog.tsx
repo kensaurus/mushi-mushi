@@ -41,7 +41,7 @@ const ACCEPTED_RISK_SOURCES: ReadonlySet<string> = new Set(['security_advisory',
 const CLOSED: ReadonlySet<string> = new Set(['fixed', 'verified', 'resolved', 'dismissed'])
 
 /** Days ahead for "Look again" (as the Security page's "Fix later"). */
-export const LOOK_AGAIN_DAYS = [
+const LOOK_AGAIN_DAYS = [
   { days: 30, label: 'in 30 days' },
   { days: 90, label: 'in 90 days' },
   { days: 180, label: 'in 6 months' },

@@ -177,7 +177,7 @@ export function exploreClickVerdict(label: string): 'never' | 'open' | 'maybe' {
 }
 
 /** Read-only POSTs a project may allow while exploring, at most this many. */
-export const EXPLORE_READ_RULES_MAX = 20
+const EXPLORE_READ_RULES_MAX = 20
 const RPC_RULE_RE = /^POST (\/[A-Za-z0-9._~/-]*)?\/rest\/v1\/rpc\/[A-Za-z_][A-Za-z0-9_]{0,62}$/
 const GRAPHQL_RULE_RE = /^POST \/[A-Za-z0-9._~/-]*graphql$/
 
@@ -209,6 +209,7 @@ export function parseReadAllowRules(raw: unknown): AllowRule[] {
  * a persisted query with no readable document (its kind cannot be told), is
  * a write as far as the guard knows. A body that is not GraphQL is left to
  * the allow rule.
+ * @internal Exported for tests.
  */
 export function graphqlWriteRefusal(postData: string | null): string | null {
   if (!postData) return null
