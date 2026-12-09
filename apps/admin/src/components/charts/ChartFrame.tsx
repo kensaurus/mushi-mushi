@@ -17,6 +17,8 @@
  *
  * TECHNICAL DETAILS:
  * - The plot box is the axis box: 0% is the top tick and 100% is the baseline
+ * - An empty label list draws the fallback 0 on the baseline
+ * - One explicit label stays at the top unless yTickTops gives it a scale position
  * - An invisible in-flow widest tick sizes the Y-axis gutter
  *
  * NOTES:
@@ -36,6 +38,12 @@ export interface ChartFrameProps {
   height: number
   /** Top → bottom tick labels (aligned to grid lines). */
   yTickLabels: string[]
+  /**
+   * Scale position of each y tick: 0 is the top edge, 100 is the baseline.
+   * One number per yTickLabels entry. Omit it and an explicit lone tick stays
+   * at the top. An empty label list still draws 0 on the baseline.
+   */
+  yTickTops?: number[]
   /** One label per data point (ISO or bucket name). Sparse rendering on X-axis. */
   xLabels?: string[]
   /** When set, X ticks align to categorical bar/ bucket centers (not span endpoints). */
@@ -55,6 +63,7 @@ export function ChartFrame({
   children,
   height,
   yTickLabels,
+  yTickTops,
   xLabels,
   xBucketCount,
   maxXTicks,
@@ -78,17 +87,24 @@ export function ChartFrame({
       el.querySelector('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])') != null,
     )
   })
-  const ticks = yTickLabels.length > 0 ? yTickLabels : ['0']
+  const explicitTicks = yTickLabels.length > 0
+  const ticks = explicitTicks ? yTickLabels : ['0']
   const widestTick = ticks.reduce(
     (widest, label) => (label.length > widest.length ? label : widest),
     ticks[0]!,
   )
   const xSparse = xLabels?.length ? sparseXLabels(xLabels, maxXTicks) : []
   const xLast = xLabels ? xLabels.length - 1 : 0
-  // One tick, including the "0" used when the list is empty, is the
-  // baseline. The frame used to draw that line as its own bottom border.
-  const tickTop = (index: number) =>
-    ticks.length <= 1 ? 100 : (index / (ticks.length - 1)) * 100
+  // The empty-list fallback is the baseline the frame used to draw as its
+  // bottom border. An explicit lone tick stays at the top, where a single
+  // flex item sat, unless the caller passes that tick's scale position.
+  const tickTop = (index: number) => {
+    if (!explicitTicks) return 100
+    const given = yTickTops?.[index]
+    if (typeof given === 'number' && Number.isFinite(given)) return given
+    if (ticks.length === 1) return 0
+    return (index / (ticks.length - 1)) * 100
+  }
 
   const chartVisual = (
     <>

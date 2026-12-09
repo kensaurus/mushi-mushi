@@ -25,6 +25,8 @@
  * - The hover dot uses the selected point's Y. The tooltip keeps the offset.
  * - An axis idle zero is 1px so it sits on the gridline. A compact chart
  *   keeps the 4px mark.
+ * - A single y tick is placed at its scale position. Several ticks use the
+ *   frame's even spread.
  */
 
 import { Link } from 'react-router-dom'
@@ -558,6 +560,7 @@ export function LineSparkline({
       <ChartFrame
         height={plotHeight}
         yTickLabels={yTicks}
+        yTickTops={singleTickTops(yTickValues, min, chartMax)}
         xLabels={axisXIso.length > 0 ? axisXIso : undefined}
         maxXTicks={maxXTicks}
         yAxisCaption={yAxisCaption}
@@ -574,6 +577,17 @@ export function LineSparkline({
 /** Axis charts sit a zero on the 1px gridline. Compact charts keep the 4px mark. */
 export function idleZeroMarkerClass(showAxes: boolean): string {
   return showAxes ? 'h-px' : 'h-1'
+}
+
+/**
+ * Scale position for one explicit tick, 0 at the top and 100 at the baseline.
+ * Several ticks return undefined so the frame keeps its even spread.
+ */
+export function singleTickTops(tickValues: number[], min: number, max: number): number[] | undefined {
+  if (tickValues.length !== 1) return undefined
+  const tick = tickValues[0]
+  if (tick == null || !Number.isFinite(tick)) return undefined
+  return [seriesYPercent(tick, min, max, 0)]
 }
 
 export function BarSparkline({
@@ -773,6 +787,7 @@ export function BarSparkline({
       <ChartFrame
         height={plotHeight}
         yTickLabels={yTicks}
+        yTickTops={singleTickTops(yTickValues, 0, chartMax)}
         xLabels={axisXIso.length > 0 ? axisXIso : undefined}
         xBucketCount={axisXIso.length > 0 ? values.length : undefined}
         yAxisCaption={yAxisCaption}
@@ -875,6 +890,7 @@ export function Histogram({
     <ChartFrame
       height={height}
       yTickLabels={yTicks}
+      yTickTops={singleTickTops(yTickValues, 0, chartMax)}
       xLabels={xLabs}
       yAxisCaption={yAxisCaption ?? 'Count'}
       xAxisCaption={xAxisCaption}

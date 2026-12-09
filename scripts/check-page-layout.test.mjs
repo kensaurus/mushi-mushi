@@ -11,23 +11,22 @@ import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chartAlignmentChromiumPath, fixtureKey } from './check-page-layout.mjs'
+import { fixtureKey } from './check-page-layout.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const FIX = join(ROOT, 'scripts/page-layout/fixtures')
 const fixtures = () => readdirSync(FIX).filter((f) => f.endsWith('.json')).map((f) => ({ f, json: JSON.parse(readFileSync(join(FIX, f), 'utf8')), text: readFileSync(join(FIX, f), 'utf8') }))
 
-test('the page-layout command does not chain the chart browser suite', () => {
+test('the page-layout command does not run the chart browser suite', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
   assert.equal(pkg.scripts['check:page-layout'], 'node scripts/check-page-layout.mjs')
+  assert.equal(pkg.scripts['check:chart-axis'], 'node scripts/check-chart-axis.mjs')
   const src = readFileSync(new URL('./check-page-layout.mjs', import.meta.url), 'utf8')
-  assert.match(src, /Chromium is not installed, skipping the browser check/)
-})
-
-test('the chart browser check looks for an installed Chromium and does not launch one', async () => {
-  const exe = await chartAlignmentChromiumPath()
-  assert.ok(exe === null || exe.length > 0)
+  assert.equal(src.includes('chartPlotAxisAlignment'), false)
+  assert.equal(src.includes('runChartBrowserCheck'), false)
+  assert.equal(src.includes('MUSHI_ADMIN_BROWSER_TESTS'), false)
+  assert.equal(src.includes('spawnSync'), false)
 })
 
 test('a request maps to its fixture key: the api path, ids as :project, the query kept', () => {

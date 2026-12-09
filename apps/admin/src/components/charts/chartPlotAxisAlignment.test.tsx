@@ -11,27 +11,27 @@
  *
  * DEPENDENCIES:
  * - react-dom/server renderToStaticMarkup
- * - Playwright Chromium, only when that browser is installed
+ * - Playwright, when the browser check is requested
  * - Vite and @tailwindcss/vite for the shipped admin stylesheet
  *
  * USAGE:
  * - pnpm --filter @mushi-mushi/admin exec vitest run
  *   src/components/charts/chartPlotAxisAlignment.test.tsx
- * - MUSHI_ADMIN_BROWSER_TESTS=1 runs the rendered check when Chromium exists.
- *   pnpm check:page-layout does that itself after it finds the browser.
+ * - pnpm check:chart-axis sets MUSHI_ADMIN_BROWSER_TESTS=1 and runs this file.
+ *   MUSHI_ADMIN_BROWSER_CHANNEL=chrome (or msedge) uses that installed browser.
+ *   The page-layout command does not run this file.
  *
  * NOTES:
- * - Static checks always run. The browser check is skipped when Chromium
- *   is not installed, so a machine without it does not fail the suite.
+ * - Static checks always run. The rendered check runs only when
+ *   MUSHI_ADMIN_BROWSER_TESTS=1, and then a browser that cannot launch fails
+ *   the file with a setup message.
  */
-import { existsSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Browser } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { BarSparkline, idleZeroMarkerClass, LineSparkline } from '../charts'
+import { BarSparkline, idleZeroMarkerClass, LineSparkline, singleTickTops } from '../charts'
 import { ChartFrame } from './ChartFrame'
-import { ChartHoverPopover } from './ChartSeriesInteraction'
+import { ChartHoverPopover, seriesYPercent } from './ChartSeriesInteraction'
 import { clampPlotTopPercent } from './ChartSeriesSummary'
 
 /** Y tick numbers, top to bottom. Tick spans are the right-aligned axis labels. */
@@ -234,7 +234,19 @@ describe('axis-less line labels keep their inset placement', () => {
   })
 })
 
-describe('a lone tick stays on the baseline', () => {
+/** top:% on tags whose class contains needle. A missing style is not a top. */
+function topsFor(html: string, classNeedle: string): number[] {
+  const tops: number[] = []
+  for (const m of html.matchAll(/<[^>]+>/g)) {
+    const tag = m[0]
+    if (!tag.includes(classNeedle)) continue
+    const top = tag.match(/top:\s*([\d.]+)%/)
+    if (top) tops.push(Number(top[1]))
+  }
+  return tops
+}
+
+describe('a lone tick', () => {
   it('draws the empty tick list, the fallback 0, on the baseline', () => {
     const html = renderToStaticMarkup(
       <ChartFrame height={80} yTickLabels={[]}>
@@ -247,14 +259,44 @@ describe('a lone tick stays on the baseline', () => {
     expect(tops.every((top) => top === 100)).toBe(true)
   })
 
-  it('draws one explicit tick on the baseline', () => {
+  it('keeps an explicit lone tick on the line of its plotted value', () => {
+    const value = 4
+    const y = seriesYPercent(value, 0, value, 0)
+    expect(y).toBe(0)
     const html = renderToStaticMarkup(
-      <ChartFrame height={80} yTickLabels={['4']}>
-        <div />
+      <ChartFrame height={80} yTickLabels={[String(value)]}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline points={`50,${y}`} fill="none" stroke="currentColor" />
+        </svg>
       </ChartFrame>,
     )
-    const tops = [...html.matchAll(/top:\s*([\d.]+)%/g)].map((m) => Number(m[1]))
-    expect(tops).toEqual([100, 100])
+    expect(html).toContain('>4<')
+    expect(topsFor(html, 'text-right')).toEqual([y])
+    expect(topsFor(html, 'h-px')).toEqual([y])
+    expect(polylineYs(html)[0]).toBeCloseTo(y, 5)
+  })
+
+  it('places an explicit lone tick at the caller scale position of a plotted value', () => {
+    const y = seriesYPercent(4, 0, 8, 0)
+    expect(y).toBe(50)
+    const html = renderToStaticMarkup(
+      <ChartFrame height={80} yTickLabels={['4']} yTickTops={[y]}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline points={`12,${y}`} fill="none" stroke="currentColor" />
+        </svg>
+      </ChartFrame>,
+    )
+    expect(topsFor(html, 'text-right')).toEqual([y])
+    expect(topsFor(html, 'h-px')).toEqual([y])
+    expect(polylineYs(html)[0]).toBeCloseTo(y, 5)
+  })
+
+  it('gives a chart with one tick that tick’s scale position and leaves several ticks alone', () => {
+    expect(singleTickTops([4], 0, 4)).toEqual([seriesYPercent(4, 0, 4, 0)])
+    expect(singleTickTops([4], 0, 8)).toEqual([50])
+    expect(singleTickTops([0], 0, 0)).toEqual([seriesYPercent(0, 0, 0, 0)])
+    expect(singleTickTops([8, 4, 0], 0, 8)).toBeUndefined()
+    expect(singleTickTops([], 0, 1)).toBeUndefined()
   })
 
   it('spreads several ticks from the top to the baseline', () => {
@@ -351,21 +393,29 @@ interface LayoutReport {
   }
 }
 
-function chromiumInstalled(): boolean {
-  try {
-    const req = createRequire(import.meta.url)
-    const playwright = req('playwright') as { chromium: { executablePath(): string } }
-    return existsSync(playwright.chromium.executablePath())
-  } catch {
-    return false
+function chartBrowserLaunch(env: {
+  MUSHI_ADMIN_BROWSER_TESTS?: string
+  MUSHI_ADMIN_BROWSER_CHANNEL?: string
+}): { requested: boolean; channel?: string } {
+  const channel = env.MUSHI_ADMIN_BROWSER_CHANNEL?.trim()
+  return {
+    requested: env.MUSHI_ADMIN_BROWSER_TESTS === '1',
+    channel: channel ? channel : undefined,
   }
 }
 
-const browserRequested = process.env.MUSHI_ADMIN_BROWSER_TESTS === '1'
-const browserEnabled = browserRequested && chromiumInstalled()
-if (browserRequested && !browserEnabled) {
-  console.warn('chart alignment: Chromium is not installed, skipping the browser check')
+/** Shown when a requested browser cannot launch. The suite does not skip. */
+function chartBrowserSetupMessage(channel: string | undefined): string {
+  if (channel) {
+    return `Chart alignment browser check could not launch the "${channel}" browser. Install that browser, or unset MUSHI_ADMIN_BROWSER_CHANNEL and run \`pnpm exec playwright install chromium\`.`
+  }
+  return 'Chart alignment browser check could not launch Playwright\'s Chromium. Run `pnpm exec playwright install chromium`, or set MUSHI_ADMIN_BROWSER_CHANNEL to chrome or msedge.'
 }
+
+const browserLaunch = chartBrowserLaunch({
+  MUSHI_ADMIN_BROWSER_TESTS: process.env.MUSHI_ADMIN_BROWSER_TESTS,
+  MUSHI_ADMIN_BROWSER_CHANNEL: process.env.MUSHI_ADMIN_BROWSER_CHANNEL,
+})
 
 async function compileAdminCss(): Promise<string> {
   const { createServer } = await import('vite')
@@ -600,15 +650,47 @@ function renderedAxisY(value: number, ticks: TickBox[]): number {
   throw new Error(`no tick span for ${value}`)
 }
 
-describe.skipIf(!browserEnabled)('rendered axis alignment with compiled admin styles', () => {
-  let browser: Browser
+describe('chart browser launch', () => {
+  it('stays off unless the browser check is requested', () => {
+    expect(chartBrowserLaunch({})).toEqual({ requested: false, channel: undefined })
+    expect(chartBrowserLaunch({ MUSHI_ADMIN_BROWSER_CHANNEL: 'chrome' })).toEqual({
+      requested: false,
+      channel: 'chrome',
+    })
+  })
+
+  it('uses the configured browser channel when the check is requested', () => {
+    expect(chartBrowserLaunch({
+      MUSHI_ADMIN_BROWSER_TESTS: '1',
+      MUSHI_ADMIN_BROWSER_CHANNEL: 'chrome',
+    })).toEqual({ requested: true, channel: 'chrome' })
+    expect(chartBrowserLaunch({
+      MUSHI_ADMIN_BROWSER_TESTS: '1',
+      MUSHI_ADMIN_BROWSER_CHANNEL: '  ',
+    })).toEqual({ requested: true, channel: undefined })
+  })
+
+  it('names the setup when the requested browser cannot launch', () => {
+    expect(chartBrowserSetupMessage(undefined)).toContain('pnpm exec playwright install chromium')
+    expect(chartBrowserSetupMessage('chrome')).toContain('"chrome"')
+    expect(chartBrowserSetupMessage('msedge')).toContain('"msedge"')
+  })
+})
+
+describe.skipIf(!browserLaunch.requested)('rendered axis alignment with compiled admin styles', () => {
+  let browser: Browser | undefined
   let layout: LayoutReport
 
   beforeAll(async () => {
-    const css = await compileAdminCss()
     const { chromium } = await import('playwright')
-    const channel = process.env.MUSHI_ADMIN_BROWSER_CHANNEL
-    browser = await chromium.launch(channel ? { channel } : {})
+    try {
+      browser = await chromium.launch(browserLaunch.channel ? { channel: browserLaunch.channel } : {})
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err)
+      throw new Error(`${chartBrowserSetupMessage(browserLaunch.channel)} ${detail}`)
+    }
+    if (!browser) throw new Error(chartBrowserSetupMessage(browserLaunch.channel))
+    const css = await compileAdminCss()
     const page = await browser.newPage({ viewport: { width: 800, height: 900 } })
     try {
       await page.setContent(renderLayoutFixture().replace('__ADMIN_CSS__', css))
@@ -696,7 +778,7 @@ describe.skipIf(!browserEnabled)('rendered axis alignment with compiled admin st
     expect(layout.wideAxis.gutter.width).toBeGreaterThanOrEqual(layout.wideAxis.widestTick.width)
   })
 
-  it('seats a lone tick and its gridline on the baseline', () => {
+  it('seats the empty-list zero and its gridline on the baseline', () => {
     expect(layout.empty.tickText).toBe('0')
     expect(layout.empty.grid).not.toBeNull()
     expect(Math.abs(layout.empty.grid!.cy - layout.empty.frameBottom)).toBeLessThan(1.5)
