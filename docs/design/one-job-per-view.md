@@ -37,6 +37,7 @@ Do not add a second version of any of these.
 | `pnpm check:long-code` | a raw `<pre>` shows dynamic text |
 | `pnpm check:status-forms` | a page has no `kind`, or a status page renders a form |
 | `pnpm check:page-layout` | a view is over 2.5 screens tall at 1440×900 or 4 at 390×900, shows over 20 lines of code, or goes over its request budget. A page's opened state is checked too, and may not scroll sideways |
+| `pnpm check:first-load` | a page renders an open details panel, a code block over 20 lines, or a setup form outside Settings or a drawer. Security and Screens have no ratchet |
 
 Each script lists what is still to do (`KNOWN`, `LAYOUT`, `BUDGET`), with a release and a reason. When you fix a page, lower or remove its line. Do not raise a number to pass.
 
@@ -47,4 +48,4 @@ Each script lists what is still to do (`KNOWN`, `LAYOUT`, `BUDGET`), with a rele
 - The default view fits, at both widths.
 - Every old link to the page still lands in the right place.
 - Anything moved to Settings has a link from where it used to be.
-- The four checks pass.
+- The five checks pass.

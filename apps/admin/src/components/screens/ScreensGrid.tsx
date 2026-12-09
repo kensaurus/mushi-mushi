@@ -1,10 +1,12 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensGrid.tsx
  * PURPOSE: The Screens overview grid: status groups, worst score first, chips
- *          that filter, and Tiles or List for every group. A chip opens its
- *          group without saving that as the person's choice. Screens with no
- *          score use a small tile, so opening Not scored does not bring back
- *          the tall pictures.
+ *          that filter, and Tiles or List for every group. Every group is a
+ *          closed details on first load (a scored group used to be an open
+ *          section, so a full check was a stack of pictures). A chip opens
+ *          its group without saving that as the person's choice. Screens with
+ *          no score use a small tile, so opening Not scored does not bring
+ *          back the tall pictures.
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
@@ -96,7 +98,7 @@ export function ScreensGrid<T extends OverviewScreen>({
         <GroupSection
           key={g.id}
           group={g}
-          open={filter === g.id || groupHolds(g.items, focusKey, focusFinding) || opened[g.id] === true || !g.collapsed}
+          open={filter === g.id || groupHolds(g.items, focusKey, focusFinding) || opened[g.id] === true}
           onChoose={() => {
             // A filter, or the open screen, holds the group open. That is not a choice to keep.
             if (filter === g.id || groupHolds(g.items, focusKey, focusFinding)) return
@@ -187,14 +189,6 @@ function GroupSection<T extends OverviewScreen>({
       ))}
     </ul>
   )
-  if (!g.collapsed) {
-    return (
-      <section aria-label={g.label}>
-        <h2 className="mb-3">{heading}</h2>
-        {body}
-      </section>
-    )
-  }
   // Why the group has no score, and its one action, sit under the header whether it is open or closed.
   const note = groupNote(g.id)
   const extra =
