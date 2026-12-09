@@ -19,6 +19,7 @@ import { withPlainWriting } from './plain-writing.ts'
 import { scrubPii } from './pii-scrubber.ts'
 import { reportForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
+import { reportFramePaths } from './sentry-frames.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import { EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
 
@@ -93,6 +94,8 @@ export interface JudgeReportInput {
   stage2_analysis: unknown
   reproduction_steps: unknown
   console_logs: unknown
+  /** custom_metadata.sentryFrames (selected as `sentry_frames`): repo paths from the error's stack. */
+  sentry_frames?: unknown
   /** reports.source ('sentry', 'cloudwatch', 'widget', …): a monitoring event has no reporter. */
   source?: string | null
   /** ADR 0131: the stored breakdown codes (reports.eb_primary / eb_secondary), when stage 2 set them. */
@@ -136,6 +139,14 @@ export function buildJudgeUserPrompt(report: JudgeReportInput): string {
     `User Category: ${String(report.user_category ?? '').slice(0, 128)}`,
     ...(report.source ? [`Source: ${String(report.source).slice(0, 40)}`] : []),
     `Console Errors: ${JSON.stringify(report.console_logs ?? []).slice(0, 500)}`,
+    // The 500-character slice above rarely reaches a stack frame; the files are what "a file in the
+    // error text supports it" (JUDGE_GRADING_RULES) needs to see.
+    ...(() => {
+      const files = reportFramePaths({ custom_metadata: { sentryFrames: report.sentry_frames }, console_logs: report.console_logs })
+        .slice(0, 10)
+        .map((p) => p.slice(0, 200))
+      return files.length ? [`Files in the error's stack (app code first): ${files.join(', ')}`] : []
+    })(),
   ].join('\n')
   const classification = [
     `Category: ${String(report.category ?? '').slice(0, 60)}`,

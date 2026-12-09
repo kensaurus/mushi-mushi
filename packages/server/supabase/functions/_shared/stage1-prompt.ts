@@ -18,6 +18,7 @@ import { appDiagnosticsSection } from './host-diagnostics.ts'
 import { stage2ExperienceUserSection } from './stage2-prompt.ts'
 import { reporterCategoryHint } from './report-category.ts'
 import { sanitizeForLLM } from './sanitize.ts'
+import { reportFramePaths, stackForPrompt } from './sentry-frames.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 
 export const stage1Schema = z.object({
@@ -124,11 +125,20 @@ function one(text: unknown, max: number): string {
 }
 
 export function buildStage1UserPrompt(scrubbedReport: any, nativePlaybook: string): string {
+  // The first two stacks go with their lines, app files first: a Sentry error's stack is its
+  // only "where" (before 2026-12-10 the stack was stored but never shown to a model).
+  let stacksShown = 0
   const consoleErrors = (scrubbedReport.console_logs ?? [])
     .filter((l: any) => l.level === 'error' || l.level === 'warn')
     .slice(0, 10)
-    .map((l: any) => `[${one(l.level, 10)}] ${one(l.message, 1000)}`)
+    .map((l: any) => {
+      const head = `[${one(l.level, 10)}] ${one(l.message, 1000)}`
+      const stack = stacksShown < 2 && typeof l.stack === 'string' ? stackForPrompt(l.stack) : ''
+      if (stack) stacksShown++
+      return stack ? `${head}\n${stack}` : head
+    })
     .join('\n')
+  const stackFiles = reportFramePaths(scrubbedReport).slice(0, 10)
 
   const failedRequests = (scrubbedReport.network_logs ?? [])
     .filter((l: any) => l.status >= 400 || l.error)
@@ -146,6 +156,7 @@ export function buildStage1UserPrompt(scrubbedReport: any, nativePlaybook: strin
     `URL: ${one(env.url, 1000) || 'unknown'}`,
     `Browser: ${one(env.userAgent, 300) || 'unknown'}`,
     consoleErrors ? `\nConsole errors:\n${consoleErrors}` : '',
+    stackFiles.length ? `\nFiles in the error's stack (app code first): ${stackFiles.join(', ')}` : '',
     failedRequests ? `\nFailed requests:\n${failedRequests}` : '',
     appDiagnosticsSection(scrubbedReport.custom_metadata),
   ].filter(Boolean).join('\n')

@@ -15,6 +15,7 @@ import {
 import { FEELING_CODES, isReporterFeeling } from './experience-breakdown.ts';
 import { reporterCategoryHint } from './report-category.ts';
 import { sanitizeForLLM } from './sanitize.ts';
+import { reportFramePaths } from './sentry-frames.ts';
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts';
 
 export const STAGE2_DEFAULT_PROMPT = `You are a senior software engineer performing root cause analysis on bug reports.
@@ -76,7 +77,12 @@ const scrub = (t: string) => sanitizeForLLM(t).text;
 export function stage2SentryContext(report: any): string {
   if (!report.sentry_event_id) return '';
   // Ids and breadcrumbs are sent by the reporter's device: fenced, like the report.
+  // The repo files in the error's stack, app code first: Stage 1 reads the stack too, but its
+  // structured output keeps no paths, so without this line the diagnosis never sees where it failed.
+  const stackFiles = reportFramePaths(report).slice(0, 10).map((p) => p.slice(0, 200))
   const body = `- Event ID: ${String(report.sentry_event_id).slice(0, 100)}\n- Replay ID: ${String(report.sentry_replay_id ?? 'none').slice(0, 100)}${
+        stackFiles.length ? `\n- Files in the error's stack (app code first): ${stackFiles.join(', ')}` : ''
+      }${
         (() => {
           // Stage-2 Sentry breadcrumb injection (P1):
           // `reports.breadcrumbs` is populated by the @mushi-mushi/web SDK
