@@ -105,14 +105,14 @@ export function moduleGraph(root, entry) {
   return [...seen].filter((f) => f.endsWith('.tsx')).sort()
 }
 
-/** Form controls (not search or filter) rendered in one file: { line, tag }. */
+/** Form controls (not search or filter) rendered in one file: { line, tag, attrs }. */
 export function controlsIn(src, file = '') {
   if (OVERLAY_FILES.test(file)) return []
   const overlays = OVERLAY_TAGS.flatMap((t) => elements(src, t)).map((e) => [e.start, e.end])
   const inOverlay = (i) => overlays.some(([a, b]) => i > a && i < b)
   const out = []
   for (const tag of CONTROL_TAGS) {
-    for (const e of elements(src, tag)) if (!isSearchOrFilter(e.attrs, tag) && !inOverlay(e.start)) out.push({ line: lineAt(src, e.start), tag })
+    for (const e of elements(src, tag)) if (!isSearchOrFilter(e.attrs, tag) && !inOverlay(e.start)) out.push({ line: lineAt(src, e.start), tag, attrs: e.attrs })
   }
   return out.sort((a, b) => a.line - b.line)
 }

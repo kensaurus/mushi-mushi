@@ -37,9 +37,9 @@ Do not add a second version of any of these.
 | `pnpm check:long-code` | a raw `<pre>` shows dynamic text |
 | `pnpm check:status-forms` | a page has no `kind`, or a status page renders a form |
 | `pnpm check:page-layout` | a view is over 2.5 screens tall at 1440×900 or 4 at 390×900, shows over 20 lines of code, or goes over its request budget. A page's opened state is checked too, and may not scroll sideways |
-| `pnpm check:first-load` | a page renders an open details panel, a code block over 20 lines, or a setup form outside Settings or a drawer. Security and Screens have no ratchet |
+| `pnpm check:first-load` | a page renders an open details panel, more than 20 lines of visible code, or a setup form on a status route outside Settings or a drawer. Each allowance names the element. Security and Screens have no allowance |
 
-Each script lists what is still to do (`KNOWN`, `LAYOUT`, `BUDGET`), with a release and a reason. When you fix a page, lower or remove its line. Do not raise a number to pass.
+Each script lists what is still to do (`KNOWN`, `LAYOUT`, `BUDGET`), with a release and a reason. When you fix a page, lower or remove its line. Do not raise a number to pass. `check:first-load` names each open panel and each setup form (`OPEN_ALLOWED`, `FORM_ALLOWED`). When you close one, remove its line. Do not add a line to pass.
 
 `check:page-layout` reads the built console (`pnpm --filter @mushi-mushi/admin build`) and measures the pages that have a file in `scripts/page-layout/fixtures/`. When you restructure a page, add its fixture with made-up data only (`example.test` addresses, invented names), and add the clicks that open its detail to `OPENED`.
 
