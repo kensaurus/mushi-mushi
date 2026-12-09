@@ -1,5 +1,16 @@
 # mushi-mushi
 
+## 1.46.0
+
+### Patch Changes
+
+- Updated dependencies [b227284]
+- Updated dependencies [b227284]
+- Updated dependencies [b227284]
+  - @mushi-mushi/cli@0.49.0
+  - @mushi-mushi/core@1.46.0
+  - @mushi-mushi/web@1.46.0
+
 ## 1.44.0
 
 ### Minor Changes
