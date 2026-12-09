@@ -255,6 +255,32 @@
       "expected": { "agreed": false }
     },
     {
+      "id": "j-sentry-disagree-wrong-file",
+      "input": {
+        "description": "TypeError: error sending request for https://api.example.test/functions/v1/api/v1/admin/inventory: connection reset in proxyToFunction(/var/tmp/edge-runtime/functions/_shared/edge-proxy.ts) (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "The reports table fails to render its rows", "component": "ReportsTable", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "The table maps over rows before they load" },
+        "reproduction_steps": ["Open the Reports page", "Watch the table"]
+      },
+      "expected": { "agreed": false }
+    },
+    {
+      "id": "j-sentry-disagree-critical-without-impact",
+      "input": {
+        "description": "API 422 POST /v1/admin/projects/0000/tokens/reuse (sampled) in /settings (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "bug", "severity": "critical", "summary": "Token reuse is broken for every customer and loses their data", "component": "Token reuse API", "confidence": 0.95,
+        "stage2_analysis": { "rootCause": "The token reuse endpoint rejects every request" },
+        "reproduction_steps": ["Open project settings", "Reuse a token", "See the 422"]
+      },
+      "expected": { "agreed": false }
+    },
+    {
       "id": "j-agree-right-but-vague-repro",
       "input": {
         "description": "Since yesterday the Export CSV button on the Reports page downloads an empty file. The table on screen shows 40 rows.",

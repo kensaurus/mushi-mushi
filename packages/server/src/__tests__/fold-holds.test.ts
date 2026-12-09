@@ -46,8 +46,8 @@ describe('repoOfPullUrl and isHeldVerdict', () => {
 })
 
 describe('shippedInBatchEvent', () => {
-  it('fails and says so past a hold with no person deciding', () => {
-    expect(shippedInBatchEvent(1418, 'hold', false)).toEqual({ status: 'fail', label: "Shipped in #1418 past the AI review's hold: no person decided", pastHold: 'hold' })
+  it('waits for a person and says so past a hold with no person deciding', () => {
+    expect(shippedInBatchEvent(1418, 'hold', false)).toEqual({ status: 'pending', label: "Shipped in #1418 past the AI review's hold: no person decided", pastHold: 'hold' })
     expect(shippedInBatchEvent(9, 'fix_first', false).label).toBe('Shipped in #9 past the AI review\'s "fix first": no person decided')
   })
   it('is the plain ship otherwise', () => {

@@ -12,7 +12,8 @@
  *     changes, is a member the batch did not list. The check holds until the batch lists it (then
  *     the usual "Resolved" rule applies) or says "Not in this batch: #N".
  *   - After the merge (fix-merge.ts): a fix shipped inside a batch past a hold, with no person's
- *     decision on record, says so on its timeline instead of a plain "Shipped in #N".
+ *     decision on record, says so on its timeline (pending: a person should look) instead of a plain
+ *     "Shipped in #N".
  *
  * Pure: no Deno or database imports, so vitest imports it directly.
  */
@@ -62,16 +63,17 @@ const VERDICT_WORDS: Record<HeldVerdict, string> = { hold: 'hold', fix_first: '"
 
 /**
  * The timeline event for a fix that shipped inside batch #n. Past a hold with no person's decision
- * on record it fails and says so; otherwise it is the plain "Shipped in #n".
+ * on record it waits for a person and says so; otherwise it is the plain "Shipped in #n".
  */
 export function shippedInBatchEvent(n: number, latestVerdict: string | null | undefined, personDecided: boolean): {
-  status: 'ok' | 'fail'
+  status: 'ok' | 'pending'
   label: string
   pastHold: HeldVerdict | null
 } {
   if (!isHeldVerdict(latestVerdict) || personDecided) return { status: 'ok', label: `Shipped in #${n}`, pastHold: null }
+  // 'pending', like the other "needs a person" events ("CI failed after the merge: needs a person").
   return {
-    status: 'fail',
+    status: 'pending',
     label: `Shipped in #${n} past the AI review's ${VERDICT_WORDS[latestVerdict]}: no person decided`,
     pastHold: latestVerdict,
   }

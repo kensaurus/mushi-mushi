@@ -136,7 +136,7 @@ describe('a fix shipped inside a batch past a hold', () => {
 
   it('says it shipped past the hold with no person deciding', async () => {
     expect(await ship('hold', false)).toMatchObject({
-      status: 'fail',
+      status: 'pending',
       label: "Shipped in #40 past the AI review's hold: no person decided",
       payload: { merged_via_pr_number: 40, past_review: 'hold', person_decided: false },
     })
