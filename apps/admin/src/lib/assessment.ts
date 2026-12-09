@@ -123,7 +123,7 @@ export function signsOf(r: AssessableReport): SignKind[] {
   return signs
 }
 
-/** @internal Exported for the server parity test. */
+/** The evidence level from the kinds of sign (evidenceClaims.ts; also checked by the server parity test). */
 export function evidenceLevel(input: {
   signs: readonly SignKind[]
   reproduced?: boolean
