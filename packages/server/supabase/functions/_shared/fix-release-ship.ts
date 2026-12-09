@@ -16,6 +16,8 @@
  *     fixes of the last 30 days, oldest visit first, every 6 hours, because
  *     the release usually merges after the fix PRs close and PR webhooks do
  *     not reach Mushi today. Its 60-day backfill is a dry run unless asked.
+ * Merged-PR scans keyset-page listed open attempts and inspect closed attempts
+ * first, so page movement and a shared GitHub budget cannot hide a closed fix.
  *
  * A match runs finalizeFixMerge with source 'release_train': the attempt is
  * shipped (shipped_at = the release's merge time, merged_via_pr_*; its own
@@ -94,20 +96,22 @@ export async function findReleaseForClosedFix(
   const windowStart = now.getTime() - windowDays * DAY_MS
   const created = fix.createdAt ? Date.parse(fix.createdAt) : NaN
   const since = Math.max(windowStart, Number.isFinite(created) ? created : 0)
-  // A failed list is empty here: a recorded fold is still read by number below.
+  // A failed list is empty here: a recorded or comment fold is still read by number below.
   const merged = (await gh.mergedInto(repo, base, new Date(windowStart).toISOString())) ?? []
+  // Read the trusted fold comment before direct lookups. The target may be absent from the
+  // bounded closed-PR list, just like a fold recorded on the report.
+  const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
   // Fork PRs never ship a fix (R11, lead 2026-12-07); findShippingRelease refuses them too.
   // The closed-PR list is three pages. A batch that merged seconds ago, or that
-  // fell off those pages, is still the fold the report recorded: read it directly.
+  // fell off those pages, is still the fold the report or fix comment recorded: read it directly.
   let pool = merged.filter((r) => r.number !== fix.number && !r.fromFork && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
-  if (recordedFold != null && !pool.some((r) => r.number === recordedFold)) {
-    const direct = await gh.pull(repo, recordedFold)
+  for (const foldNumber of new Set([recordedFold, foldedInto].filter((n): n is number => n != null && n !== fix.number))) {
+    if (pool.some((r) => r.number === foldNumber)) continue
+    const direct = await gh.pull(repo, foldNumber)
     if (direct?.merged && direct.mergedAt && !direct.fromFork && direct.baseRef === base && Date.parse(direct.mergedAt) >= since) {
       pool = [toMerged(direct), ...pool]
     }
   }
-  // "Folded into #N" on the fix PR, by someone with write access, names N as the PR that ships it.
-  const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
   const refOf = (r: (typeof pool)[number]) => prReference(r.title, r.body, fix.number, fix.reportId)
   const listed = pool.filter((r) => r.number === foldedInto || r.number === recordedFold || refOf(r) === 'listed')
   // "Closes #N": read it, but only its commit or 90% of the fix's lines ship the fix (findShippingRelease).
@@ -508,9 +512,9 @@ export async function shipScanMergedPr(
       const pageSize = 20
       const prLike = `%github.com/${repo.replace(/[\\%_]/g, (c) => `\\${c}`)}/pull/%`
       const seenOpen = new Set<string>()
-      let from = 0
+      let cursor: { createdAt: string; id: string } | null = null
       for (let page = 0; page < 40; page++) {
-        const openRes = await db
+        let query = db
           .from('fix_attempts')
           .select(SHIP_ATTEMPT_COLUMNS)
           .in('project_id', input.projectIds)
@@ -522,7 +526,10 @@ export async function shipScanMergedPr(
           .is('combined_into', null)
           .ilike('pr_url', prLike)
           .order('created_at', { ascending: false })
-          .range(from, from + pageSize - 1)
+          .order('id', { ascending: false })
+          .limit(pageSize)
+        if (cursor) query = query.or(`created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`)
+        const openRes = await query
         if (openRes.error) {
           // Logged, then the closed attempts below are still scanned.
           log.warn('open fix lookup for a merged batch failed', { repo, pr: release.number, err: openRes.error.message })
@@ -537,7 +544,9 @@ export async function shipScanMergedPr(
           fresh++
         }
         if (rows.length < pageSize || fresh === 0) break
-        from += rows.length
+        const last = rows.at(-1)
+        if (!last?.created_at) break
+        cursor = { createdAt: last.created_at, id: last.id }
       }
     }
     // Only these rows may still be open on GitHub. They are the attempts the batch lists, stored as open or draft.
@@ -548,11 +557,9 @@ export async function shipScanMergedPr(
       seen.add(a.id)
       return true
     }
-    // Listed open fixes first. The closed-fix read budget does not apply to
-    // them, so a long closed list cannot spend it and return before a listed
-    // fix that already shipped. A full page of open attempts is read again
-    // above; here each listed open fix is still read while GitHub has calls.
-    const attempts = [...openNamed.filter(keepAttempt), ...((data ?? []) as ShipAttemptRow[]).filter(keepAttempt)]
+    // Closed fixes go first because they share the GitHub client's finite call budget.
+    // Listed open fixes remain exempt from MAX_FIX_READS and use any calls left.
+    const attempts = [...((data ?? []) as ShipAttemptRow[]).filter(keepAttempt), ...openNamed.filter(keepAttempt)]
     if (attempts.length === 0) return 0
     const facts: MergedPrFacts = { ...toMerged(release), commitShas: await gh.commitShas(repo, release.number) }
     // Reports this merged PR names on purpose: a "Mushi report: <id>" line in its body, or the
