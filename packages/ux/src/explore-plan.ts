@@ -18,8 +18,11 @@
  *     "page not found" screen is recognised without a wording rule;
  *   - which controls to click first, and the click-path label a person reads
  *     ("Settings › Billing tab › Change plan dialog");
- *   - the breadth-first walk over states, against a driver discover.ts
- *     implements with a real page;
+ *   - the two-phase walk (2026-12-09): every known route loaded once first,
+ *     then the panels of the reached pages, breadth-first per page and spread
+ *     fairly across pages, against a driver discover.ts implements with a
+ *     real page; example values for code routes with a parameter, taken from
+ *     the app's own links;
  *   - the coverage.json the worker uploads beside the pictures.
  */
 
@@ -160,6 +163,12 @@ export interface TriggerCandidate {
    * or 'none' for a plain button.
    */
   hint: 'aria' | 'none'
+  /**
+   * 'shell' = outside the page's main region (the header's account menu, a
+   * project switcher): every page shows it, so it ranks last and is clicked
+   * once per run, not once per page. Absent = the page's own control.
+   */
+  scope?: 'main' | 'shell'
 }
 
 /**
@@ -167,7 +176,7 @@ export interface TriggerCandidate {
  * control whose name is a refused verb (exploreClickVerdict). Controls the
  * page marks as openers come first; among plain buttons, only an opening
  * verb ("Open", "Details", "Settings", 詳細) or a neutral name is clicked,
- * after the marked ones.
+ * after the marked ones. The app shell's controls come after the page's own.
  * @internal Exported for tests.
  */
 export function rankTriggers(cands: readonly TriggerCandidate[], max = EXPLORE_TRIGGERS_PER_STATE): TriggerCandidate[] {
@@ -178,7 +187,7 @@ export function rankTriggers(cands: readonly TriggerCandidate[], max = EXPLORE_T
     seen.add(c.selector)
     const verdict = exploreClickVerdict(c.label)
     if (verdict === 'never') return
-    const score = (c.hint === 'aria' ? 0 : 2) + (verdict === 'open' ? 0 : 1)
+    const score = (c.scope === 'shell' ? 4 : 0) + (c.hint === 'aria' ? 0 : 2) + (verdict === 'open' ? 0 : 1)
     scored.push({ c, score, i })
   })
   return scored.sort((a, b) => a.score - b.score || a.i - b.i).slice(0, Math.max(0, max)).map((x) => x.c)
@@ -254,6 +263,7 @@ interface ExploredState {
   depth: number
 }
 
+/** @internal What walkStates returns; exported with its signature. */
 export interface WalkResult {
   states: ExploredState[]
   /** Paths a "tab" or button navigated to instead of opening a state: crawl them as pages. */
@@ -264,6 +274,7 @@ export interface WalkResult {
   stoppedBy: 'states' | 'time' | null
 }
 
+/** @internal What walkStates takes; exported with its signature. */
 export interface WalkOptions {
   maxDepth: number
   /** States this walk may still add (the run's budget minus what it holds). */
@@ -278,52 +289,451 @@ export interface WalkOptions {
   maxTriggers?: number
 }
 
+interface FrontierNode {
+  steps: ReplayStep[]
+  opened: Array<{ label: string; opened: ExploreKind }>
+  depth: number
+  /** Ranked once, when the node is first reached. */
+  triggers: TriggerCandidate[]
+  /** The next trigger to try. */
+  next: number
+}
+
+/**
+ * One page's breadth-first walk, resumable: `advance` clicks until it has
+ * added `cap` states, its time slice ends or its controls run out, and leaves
+ * the rest where it stopped, so a later turn goes on from there.
+ */
+class PageWalk {
+  readonly route: string
+  private readonly frontier: FrontierNode[]
+  readonly links: string[] = []
+
+  constructor(
+    private readonly driver: ExploreDriver,
+    readonly page: { path: string; label: string; triggers: TriggerCandidate[] },
+    private readonly opts: Pick<WalkOptions, 'maxDepth' | 'seen' | 'clicked' | 'maxTriggers'>,
+  ) {
+    this.route = stateRoute(page.path)
+    this.frontier = [{ steps: [], opened: [], depth: 0, triggers: rankTriggers(page.triggers, opts.maxTriggers ?? EXPLORE_TRIGGERS_PER_STATE), next: 0 }]
+  }
+
+  /** A shell control is clicked once per run; the page's own controls once per page. */
+  private onceKey(t: TriggerCandidate): string {
+    return t.scope === 'shell' ? `*|${t.selector}` : `${this.route}|${t.selector}`
+  }
+
+  /** Controls still waiting to be clicked. */
+  remaining(): number {
+    let n = 0
+    for (const node of this.frontier) {
+      if (node.depth >= this.opts.maxDepth) continue
+      for (let i = node.next; i < node.triggers.length; i++) if (!this.opts.clicked.has(this.onceKey(node.triggers[i]!))) n++
+    }
+    return n
+  }
+
+  get open(): boolean {
+    return this.remaining() > 0
+  }
+
+  /**
+   * Clicks until `cap` new states, `until` (epoch ms), or the run's state
+   * budget (`left()`) stops it; which one did, or 'done' when nothing is left.
+   */
+  async advance(cap: number, until: number, left: () => number, now: () => number, out: ExploredState[]): Promise<{ clicks: number; stop: 'states' | 'time' | 'done' }> {
+    let added = 0
+    let clicks = 0
+    while (this.frontier.length) {
+      const at = this.frontier[0]!
+      if (at.depth >= this.opts.maxDepth) {
+        this.frontier.shift()
+        continue
+      }
+      while (at.next < at.triggers.length) {
+        const t = at.triggers[at.next]!
+        const once = this.onceKey(t)
+        if (this.opts.clicked.has(once)) {
+          at.next++
+          continue
+        }
+        if (added >= cap || left() <= 0) return { clicks, stop: 'states' }
+        if (now() >= until) return { clicks, stop: 'time' }
+        at.next++
+        this.opts.clicked.add(once)
+        clicks++
+        const step: ReplayStep = { action: 'click', selector: t.selector, label: t.label }
+        const steps = [...at.steps, step]
+        const got = await this.driver.visit(this.page.path, steps).catch(() => null)
+        if (!got) continue
+        if (stateRoute(got.landed) !== this.route) {
+          if (!this.links.includes(got.landed)) this.links.push(got.landed)
+          continue
+        }
+        if (got.kind === 'page' || this.opts.seen.has(got.key)) continue
+        this.opts.seen.add(got.key)
+        const opened = [...at.opened, { label: t.label, opened: got.kind }]
+        out.push({ path: this.page.path, steps, kind: got.kind, key: got.key, label: clickPathLabel(this.page.label, opened), depth: at.depth + 1 })
+        added++
+        this.frontier.push({ steps, opened, depth: at.depth + 1, triggers: rankTriggers(got.triggers, this.opts.maxTriggers ?? EXPLORE_TRIGGERS_PER_STATE), next: 0 })
+      }
+      this.frontier.shift()
+    }
+    return { clicks, stop: 'done' }
+  }
+}
+
 /**
  * Breadth-first over one page's states, up to `maxDepth` clicks deep. A
  * click counts only when it shows a state the run has not seen; one that
- * navigates is handed back as a link.
+ * navigates is handed back as a link. (Explore walks pages through
+ * exploreRoutesThenPanels; this is one page's walk on its own.)
+ * @internal Exported for tests.
  */
 export async function walkStates(driver: ExploreDriver, page: { path: string; label: string; triggers: TriggerCandidate[] }, opts: WalkOptions): Promise<WalkResult> {
   const now = opts.now ?? Date.now
-  const result: WalkResult = { states: [], links: [], notTried: 0, stoppedBy: null }
-  const route = stateRoute(page.path)
-  const frontier: Array<{ steps: ReplayStep[]; opened: Array<{ label: string; opened: ExploreKind }>; depth: number; triggers: TriggerCandidate[] }> = [
-    { steps: [], opened: [], depth: 0, triggers: page.triggers },
-  ]
-  while (frontier.length) {
-    const at = frontier.shift()!
-    if (at.depth >= opts.maxDepth) continue
-    const triggers = rankTriggers(at.triggers, opts.maxTriggers ?? EXPLORE_TRIGGERS_PER_STATE)
-    for (const t of triggers) {
-      const once = `${route}|${t.selector}`
-      if (opts.clicked.has(once)) continue
-      if (result.states.length >= opts.statesLeft) {
-        result.stoppedBy ??= 'states'
-        result.notTried++
-        continue
+  const walk = new PageWalk(driver, page, opts)
+  const states: ExploredState[] = []
+  const { stop } = await walk.advance(Number.POSITIVE_INFINITY, opts.deadline, () => opts.statesLeft - states.length, now, states)
+  return { states, links: walk.links, notTried: walk.remaining(), stoppedBy: stop === 'done' ? null : stop }
+}
+
+interface PanelsOptions extends Omit<WalkOptions, 'statesLeft'> {
+  /** States the panel phase may add, all pages together. */
+  statesLeft: number
+  onState?: (s: ExploredState) => void
+  /** Stops between turns (the studio's Stop button). */
+  signal?: AbortSignal
+}
+
+/**
+ * Phase 2 (ADR 0137, 2026-12-09): the tabs, dialogs, menus and sections of
+ * every reached page, spread fairly. Pages take turns in the order given
+ * (most-linked first); each turn's cap is the states left over the pages
+ * still waiting (rounded up, at least 1), and its time slice the time left over the
+ * same. A page that stops at its cap or slice goes on at its next turn, so
+ * what a quiet page leaves goes to the busy ones. One page whose replays
+ * settle slowly cannot eat the window.
+ */
+async function walkPanels(driver: ExploreDriver, pages: ReadonlyArray<{ path: string; label: string; triggers: TriggerCandidate[] }>, opts: PanelsOptions): Promise<WalkResult> {
+  const now = opts.now ?? Date.now
+  const walks = pages.map((p) => new PageWalk(driver, p, opts))
+  const states: ExploredState[] = []
+  const left = () => opts.statesLeft - states.length
+  let stoppedBy: WalkResult['stoppedBy'] = null
+  outer: for (;;) {
+    const active = walks.filter((w) => w.open)
+    if (!active.length) break
+    let clicks = 0
+    for (const [i, w] of active.entries()) {
+      if (opts.signal?.aborted) throw new Error('Stopped.')
+      if (left() <= 0) {
+        stoppedBy = 'states'
+        break outer
       }
-      if (now() >= opts.deadline) {
-        result.stoppedBy ??= 'time'
-        result.notTried++
-        continue
+      const t = now()
+      if (t >= opts.deadline) {
+        stoppedBy = 'time'
+        break outer
       }
-      opts.clicked.add(once)
-      const step: ReplayStep = { action: 'click', selector: t.selector, label: t.label }
-      const steps = [...at.steps, step]
-      const got = await driver.visit(page.path, steps).catch(() => null)
-      if (!got) continue
-      if (stateRoute(got.landed) !== route) {
-        if (!result.links.includes(got.landed)) result.links.push(got.landed)
-        continue
-      }
-      if (got.kind === 'page' || opts.seen.has(got.key)) continue
-      opts.seen.add(got.key)
-      const opened = [...at.opened, { label: t.label, opened: got.kind }]
-      result.states.push({ path: page.path, steps, kind: got.kind, key: got.key, label: clickPathLabel(page.label, opened), depth: at.depth + 1 })
-      frontier.push({ steps, opened, depth: at.depth + 1, triggers: got.triggers })
+      const waiting = active.length - i
+      // Rounded up, so the pages first in line (most-linked) take the odd state.
+      const cap = Math.max(1, Math.ceil(left() / waiting))
+      const slice = Math.min(opts.deadline, t + (opts.deadline - t) / waiting)
+      const before = states.length
+      const r = await w.advance(cap, slice, left, now, states)
+      clicks += r.clicks
+      for (const s of states.slice(before)) opts.onState?.(s)
+    }
+    // A round with no click at all (every slice already over) cannot make the next one differ.
+    if (!clicks) {
+      stoppedBy = 'time'
+      break
     }
   }
-  return result
+  const links: string[] = []
+  for (const w of walks) for (const l of w.links) if (!links.includes(l)) links.push(l)
+  return { states, links, notTried: walks.reduce((n, w) => n + w.remaining(), 0), stoppedBy: walks.some((w) => w.open) ? stoppedBy : null }
+}
+
+// ── Phase 1: every route once ───────────────────────────────────────────────
+
+/**
+ * Pure: a code route's segments in one spelling, as the server's coverage
+ * keys read them: `(group)` folders dropped; `[id]`, `[...rest]`, `:id` and
+ * `*` are parameters.
+ */
+function routeSegments(route: string): Array<{ param: boolean; text: string }> {
+  const q = route.search(/[?#]/)
+  return (q < 0 ? route : route.slice(0, q))
+    .split('/')
+    .filter(Boolean)
+    .filter((s) => !/^\(.*\)$/.test(s))
+    .map((s) => ({ param: /^\[[^\]]+\]$/.test(s) || /^:./.test(s) || s === '*', text: s }))
+}
+
+/** Pure: the route has a parameter (`/reports/[id]`, `/team/:id`, `/files/*`). */
+export function isDynamicRoute(route: string): boolean {
+  return routeSegments(route).some((s) => s.param)
+}
+
+/**
+ * Pure: `path` (a real address) is a page of the code route `pattern`: the
+ * same number of segments, the literal ones equal, each parameter filled
+ * with a real value. A catch-all takes one segment here, so the page folds
+ * into the same coverage row however the server reads it.
+ * @internal Exported for tests.
+ */
+export function matchesRoutePattern(pattern: string, path: string): boolean {
+  const p = routeSegments(pattern)
+  const k = routeSegments(path)
+  if (!p.some((s) => s.param) || p.length !== k.length || k.some((s) => s.param)) return false
+  return p.every((seg, i) => seg.param || seg.text === k[i]!.text)
+}
+
+/** Pure: a path without query, hash or trailing slash (ids kept). */
+function stateRouteLiteral(path: string): string {
+  const q = path.search(/[?#]/)
+  return trimTrailingSlashes(q < 0 ? path : path.slice(0, q)) || '/'
+}
+
+/** Where a path sits in phase 1's queue: what a redirect led to, then seeds, then example values, then links. */
+type RouteTier = 'next' | 'seed' | 'example' | 'link'
+const TIER_RANK: Record<RouteTier, number> = { next: 0, seed: 1, example: 2, link: 3 }
+
+/**
+ * Phase 1's queue. Seeds keep their order; a link joins only when no path of
+ * its route (ids collapsed: `/reports/<uuid>` is `/reports/:id`) is queued or
+ * loaded, so a list of 50 reports costs one load, not 50.
+ *
+ * @internal Exported for tests.
+ */
+export class RouteQueue {
+  private items: Array<{ path: string; rank: number }> = []
+  private readonly done = new Set<string>()
+  private readonly keys = new Set<string>()
+
+  /** Queue `path`; false when it is already queued, loaded, or (a link) its route is. */
+  add(path: string, tier: RouteTier): boolean {
+    if (this.done.has(path)) return false
+    const at = this.items.findIndex((x) => x.path === path)
+    if (at >= 0) {
+      if (tier !== 'next') return false
+      this.items.splice(at, 1)
+    }
+    const key = stateRoute(path)
+    if (tier === 'link' && at < 0 && this.keys.has(key)) return false
+    this.keys.add(key)
+    const rank = TIER_RANK[tier]
+    const before = tier === 'next' ? 0 : this.items.findIndex((x) => x.rank > rank)
+    this.items.splice(before < 0 ? this.items.length : before, 0, { path, rank })
+    return true
+  }
+
+  /** The next path to load (marked loaded). */
+  next(): string | undefined {
+    const it = this.items.shift()
+    if (it) this.done.add(it.path)
+    return it?.path
+  }
+
+  /** Keeps only the queued paths `keep` accepts; how many were dropped. */
+  keepOnly(keep: (path: string) => boolean): number {
+    const before = this.items.length
+    this.items = this.items.filter((x) => keep(x.path))
+    return before - this.items.length
+  }
+
+  get size(): number {
+    return this.items.length
+  }
+
+  /** Every path still queued, first to last. */
+  paths(): string[] {
+    return this.items.map((x) => x.path)
+  }
+}
+
+/** A page phase 1 reached: where it is, its name, and the controls it shows as it loads. */
+interface ReachedPage {
+  path: string
+  label: string
+  triggers: TriggerCandidate[]
+}
+
+/** discover.ts implements `load` with a real page; the tests with a map of routes. */
+export interface RoutesFirstDriver extends ExploreDriver {
+  /**
+   * Load `path` once, settle briefly, click nothing; note how it ended (the
+   * loader keeps coverage). A reached page comes back with its controls and
+   * the same-origin paths it links to. The loader may queue a redirect's
+   * target first, or drop the queue behind a sign-in wall.
+   */
+  load(path: string, queue: RouteQueue): Promise<{ page?: ReachedPage; links?: readonly string[] } | null>
+}
+
+/** Share of the mapping window phase 1 may take; what it leaves goes to panels. */
+export const EXPLORE_ROUTES_SHARE = 0.55
+/** Share of the state budget pages fill before panels get theirs; what panels leave goes back to pages. */
+const EXPLORE_PAGES_SHARE = 0.6
+
+interface RoutesFirstOptions {
+  /** Paths to load, in order (start, code, sitemap, visitors). */
+  seeds: readonly string[]
+  /** Code routes with a parameter, under the base path; each gets an example from a link the app showed. */
+  patterns?: readonly string[]
+  /** Static code routes, under the base path (never an example for a pattern). */
+  statics?: readonly string[]
+  /** States (pages included) the run keeps. */
+  maxStates: number
+  maxDepth: number
+  maxTriggers?: number
+  /** Epoch ms past which phase 1 loads no new route. */
+  routesDeadline: number
+  /** Epoch ms past which nothing new starts. */
+  deadline: number
+  /** Page loads phase 1 may make in all: a hard stop for any loop. */
+  maxLoads: number
+  /** A link may be queued (in scope, not a page the person ruled out). */
+  admit?: (path: string) => boolean
+  now?: () => number
+  seen: Set<string>
+  clicked: Set<string>
+  signal?: AbortSignal
+  /** Every same-origin path a page linked to, or a click led to (coverage's `linked`). */
+  onLinked?: (path: string, from: 'link' | 'trigger') => void
+  /** A pattern got its example value. */
+  onExample?: (pattern: string, path: string) => void
+  onState?: (s: ExploredState) => void
+  progress?: (msg: string) => void
+}
+
+interface RoutesFirstResult {
+  /** Pages kept as surfaces, most-linked first. */
+  pages: ReachedPage[]
+  /** Pages reached (and noted) but not kept: the state budget was full. */
+  unkept: ReachedPage[]
+  states: ExploredState[]
+  /** Each code pattern's example, as loaded. */
+  examples: Map<string, string>
+  /** Paths still queued when time or the load cap ran out, with why. */
+  notTried: Array<{ path: string; reason: string }>
+  stoppedBy: 'states' | 'time' | null
+}
+
+/**
+ * The explorer's two phases (ADR 0137, amended 2026-12-09).
+ *
+ * Phase 1, routes first: every known route is loaded once, no clicks (seeds,
+ * then example values for code routes with a parameter, then links found on
+ * reached pages, one per route), until the queue is empty, its share of the
+ * window ends (`routesDeadline`) or the load cap is hit.
+ *
+ * Phase 2, panels: the reached pages, most-linked first, share the rest of
+ * the state budget and the window (walkPanels). Pages fill at most
+ * EXPLORE_PAGES_SHARE of the state budget first; what panels leave goes back
+ * to the pages that did not fit. Links a click led to are loaded after, while
+ * time is left. What is still queued at the end is not_tried, with why.
+ */
+export async function exploreRoutesThenPanels(driver: RoutesFirstDriver, opts: RoutesFirstOptions): Promise<RoutesFirstResult> {
+  const now = opts.now ?? Date.now
+  const progress = opts.progress ?? (() => {})
+  const admit = opts.admit ?? (() => true)
+  const queue = new RouteQueue()
+  for (const s of opts.seeds) queue.add(s, 'seed')
+  const patterns = (opts.patterns ?? []).filter(isDynamicRoute)
+  const statics = opts.statics ?? []
+  const examples = new Map<string, string>()
+  const reached: Array<ReachedPage & { order: number }> = []
+  /** Distinct pages linking to each route (ids collapsed). */
+  const inbound = new Map<string, number>()
+  let loads = 0
+  let stoppedBy: RoutesFirstResult['stoppedBy'] = null
+
+  const takeLinks = (links: readonly string[], from: 'link' | 'trigger') => {
+    const keys = new Set<string>()
+    for (const l of links) {
+      opts.onLinked?.(l, from)
+      const key = stateRoute(l)
+      if (!keys.has(key)) {
+        keys.add(key)
+        inbound.set(key, (inbound.get(key) ?? 0) + 1)
+      }
+      if (!admit(l)) continue
+      const pattern = patterns.find((p) => matchesRoutePattern(p, l))
+      if (pattern && !statics.some((s) => stateRouteLiteral(s) === stateRouteLiteral(l))) {
+        // A code route with a parameter takes the first real link to it; the rest of its links are the same template.
+        if (examples.has(pattern)) continue
+        examples.set(pattern, l)
+        opts.onExample?.(pattern, l)
+        queue.add(l, 'example')
+        progress(`${pattern}: opening it as ${l}, from a link in the app`)
+        continue
+      }
+      queue.add(l, 'link')
+    }
+  }
+
+  const loadRoutes = async (until: number): Promise<'time' | 'loads' | null> => {
+    while (queue.size) {
+      if (opts.signal?.aborted) throw new Error('Stopped.')
+      if (now() >= until) return 'time'
+      if (loads >= opts.maxLoads) return 'loads'
+      const path = queue.next()!
+      loads++
+      const got = await driver.load(path, queue).catch(() => null)
+      if (got?.page) reached.push({ ...got.page, order: reached.length })
+      if (got?.links) takeLinks(got.links, 'link')
+    }
+    return null
+  }
+
+  // Phase 1: routes first.
+  progress(`loading ${queue.size} known route(s) first, then opening panels`)
+  const cutBy = await loadRoutes(Math.min(opts.routesDeadline, opts.deadline))
+  if (cutBy === 'time') {
+    stoppedBy = 'time'
+    progress(`the route pass used its share of the time box; ${queue.size} route(s) wait for any time panels leave`)
+  }
+
+  // Which pages are kept: most-linked first, at most the pages' share while panels still need theirs.
+  const rank = (p: ReachedPage & { order: number }) => inbound.get(stateRoute(p.path)) ?? 0
+  const byLinks = [...reached].sort((a, b) => rank(b) - rank(a) || a.order - b.order)
+  const pageCap = reached.length > opts.maxStates * EXPLORE_PAGES_SHARE ? Math.max(1, Math.floor(opts.maxStates * EXPLORE_PAGES_SHARE)) : reached.length
+  const pages: ReachedPage[] = byLinks.slice(0, Math.min(pageCap, opts.maxStates))
+  const unkept: Array<ReachedPage & { order: number }> = byLinks.slice(pages.length)
+  progress(`${reached.length} page(s) reached in ${loads} load(s); opening their panels`)
+
+  // Phase 2: panels, spread over the kept pages.
+  const walk = await walkPanels(driver, pages, {
+    maxDepth: opts.maxDepth,
+    statesLeft: Math.max(0, opts.maxStates - pages.length),
+    deadline: opts.deadline,
+    now,
+    seen: opts.seen,
+    clicked: opts.clicked,
+    maxTriggers: opts.maxTriggers,
+    onState: opts.onState,
+    signal: opts.signal,
+  })
+  stoppedBy ??= walk.stoppedBy
+
+  // Pages a click led to, and routes phase 1 had no time for, while time is left.
+  const before = reached.length
+  takeLinks(walk.links, 'trigger')
+  const tail = await loadRoutes(opts.deadline)
+  if (tail === 'time') stoppedBy ??= 'time'
+  unkept.push(...reached.slice(before))
+
+  // What panels left of the state budget goes back to pages that did not fit.
+  const room = Math.max(0, opts.maxStates - pages.length - walk.states.length)
+  const extra = unkept.splice(0, room)
+  pages.push(...extra)
+  if (unkept.length) progress(`${unkept.length} reached page(s) not kept: the state budget is full`)
+
+  const reason = tail === 'loads' ? "The run's page-load cap ran out before this route." : 'The time box ran out before this route was loaded.'
+  const notTried = queue.paths().map((path) => ({ path, reason }))
+  return { pages, unkept, states: walk.states, examples, notTried, stoppedBy }
 }
 
 // ── Capture order and outcomes ──────────────────────────────────────────────

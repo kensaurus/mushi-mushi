@@ -247,9 +247,12 @@ Run one bug through every step before you rely on it.
    until a draft pull request opens.
 5. **Review.** Read the AI review and the diff. Fix or hold if needed.
 6. **Merge.** Merge from the console, or let the release train take it. The
-   report is marked Fixed.
+   report closes as fixed and reads **Merged**, then **Live** once Mushi Mushi
+   sees a production deploy with the fix. It reads **Confirmed** when the
+   reporter says it works ([Live, then Confirmed](/quickstart/live-to-confirmed)).
 7. **Reporter is told.** Open **Reporter updates → Sent**. You should see a
-   `fixed` message for that report.
+   `merged` message for that report, then a `fixed` message once the fix is
+   in the app.
 8. **Deploy is seen.** To tell reporters "your fix is live", Mushi Mushi needs
    to see your deploys. Turn on **Release automatically when you ship** on
    **Releases**. It fires on a published GitHub release, a successful

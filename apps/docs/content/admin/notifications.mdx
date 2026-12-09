@@ -31,10 +31,26 @@ With more than 500 updates the funnel says it reads your latest 500.
 | Type | When it is queued |
 |------------|--------------|
 | `classified` | The report was diagnosed |
-| `fixed` | The report was marked fixed |
+| `merged` | A Mushi Mushi fix for the report was merged: "We merged a fix for your report. We'll tell you once it's in the app." |
+| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it, or someone closed the report as fixed. Named **Fix is in the app** in the console. The message asks the reporter to confirm it works, which makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 | `fix_failed` | A fix attempt for the report failed |
 | `reward` | The reporter earned points or a tier |
 | `comment_reply` | Someone replied to the reporter's comment |
+
+---
+
+## Link reporters to the fix PR
+
+**Setup → Link reporters to the fix PR** adds a **See the fix** link to a fixed report's card in
+the widget's **My reports**. It opens the pull request that fixed it: the fix's own pull
+request when that merged, otherwise the release or batch pull request the change shipped in.
+
+The link is **off by default**. A pull request page shows the fix, the report's summary and,
+for a fix of several reports, other reports' summaries, and Mushi Mushi does not know whether
+your repository is public. Turn it on only if the repository is public and showing those
+summaries is fine. For a private repository, reporters who follow it see GitHub's sign-in or
+not-found page, and the address shows the repository's name. It needs the `@mushi-mushi/web`
+release after 1.45.0 (the React Native SDK does not show it yet).
 
 ---
 

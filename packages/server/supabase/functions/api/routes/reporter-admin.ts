@@ -45,6 +45,7 @@ import { TEMPLATABLE_TYPES, sanitizeTemplates } from '../../_shared/reporter-ema
 import { REPORTER_COPY_EN } from '../../_shared/reporter-copy.ts';
 import { parseReporterSettingsUpdate, summarizeDeliveries } from '../../_shared/reporter-settings.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
+import { fixRollout, reporterFacingStatus } from '../../_shared/reporter-fix-notice.ts';
 import { callerProjectIds, canAccessReportProject, dbError, jsonError, parseUuidParam } from '../shared.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -244,7 +245,7 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
       .select(
         'id, project_id, status, title, summary, description, user_category, report_group_id, closed_reason, ' +
           'fixed_in_version, awaiting_reporter_at, admin_seen_at, last_reporter_reply_at, last_admin_reply_at, ' +
-          'reporter_token_hash, created_at',
+          'reporter_token_hash, created_at, custom_metadata, verified_at',
       )
       .eq('id', reportId)
       .maybeSingle();
@@ -256,7 +257,7 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
     }
 
     const token = r.reporter_token_hash;
-    const [notifRes, commentRes, groupRes, followRes] = await Promise.all([
+    const [notifRes, commentRes, groupRes, followRes, shippedRes] = await Promise.all([
       token
         ? db
             .from('reporter_notifications')
@@ -275,6 +276,8 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
         ? db.from('report_groups').select('report_count').eq('id', r.report_group_id as string).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       db.from('reporter_report_follows').select('reporter_token_hash', { count: 'exact', head: true }).eq('report_id', reportId),
+      // Where the merged fix is, as the reporter's inbox reads it (fix_rollout), so the preview shows the widget's own pill.
+      db.from('fix_attempts').select('shipped_at, live_at').eq('report_id', reportId).not('shipped_at', 'is', null),
     ]);
     if (notifRes.error) return dbError(c, notifRes.error);
     if (commentRes.error) return dbError(c, commentRes.error);
@@ -297,7 +300,10 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
         // Inputs for @mushi-mushi/core/reporter-ui reporterStatus(), so the
         // console renders the exact pill the widget shows.
         status_input: {
-          status: r.status,
+          // The reporter's own view (reporter-inbox.ts): an automatic confirmation reads fixed until they confirm,
+          // and a fixed report says whether its fix is live (ADR 0131 N4, ADR 0139).
+          status: reporterFacingStatus({ status: String(r.status), custom_metadata: r.custom_metadata, verified_at: (r.verified_at as string | null | undefined) ?? null }),
+          fix_rollout: shippedRes.error ? null : fixRollout((shippedRes.data ?? []) as Array<{ shipped_at: string | null; live_at: string | null }>, new Date()),
           awaiting_reporter: Boolean(r.awaiting_reporter_at),
           fixed_in_version: r.fixed_in_version ?? null,
           closed_reason: r.closed_reason ?? null,

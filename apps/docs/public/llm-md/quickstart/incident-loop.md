@@ -29,7 +29,7 @@ agent fetch the details and close the report itself.
 
 - A Mushi Mushi project and API key ([credentials](/concepts/credentials)).
 - At least one report: from the SDK, the test report `npx mushi-mushi` offers, or a Sentry alert.
-- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to mark the report fixed. Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
+- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
 
 ## The loop
 
@@ -78,6 +78,13 @@ instead.
 
 **You'll see:** the code change in your editor, ready to review and commit.
 
+### Watch it go Live, then Confirmed
+
+Once the fix is merged, the bug reads **Merged**, then **Live** when Mushi Mushi sees a
+production deploy with it. It reads **Confirmed** only when something proves the fix works:
+the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
+[After the fix: Live, then Confirmed](/quickstart/live-to-confirmed).
+
 ## Troubleshooting
 
 ## See also
@@ -86,3 +93,4 @@ instead.
 - [Cursor integration](/integrations/cursor)
 - [Fix orchestrator](/concepts/fix-orchestrator): optional draft PR dispatch
 - [Evidence, not confidence](/concepts/evidence-not-confidence): how much a diagnosis rests on, before you paste its fix
+- [After the fix: Live, then Confirmed](/quickstart/live-to-confirmed)

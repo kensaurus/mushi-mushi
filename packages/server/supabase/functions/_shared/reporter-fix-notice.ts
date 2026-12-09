@@ -34,7 +34,10 @@
  *     24 h late-ship silence, ADR 0129's "merged, still open" findings, the
  *     reports merged before this change (they already heard the old `fixed`).
  *   - only while the report is still `fixed` / `resolved`: verified, reopened
- *     or dismissed since means the news is stale.
+ *     or dismissed since means the news is stale. Except a `verified` that
+ *     fix-verifier wrote from an acceptance check or a quiet signal
+ *     (`resolution.kind` acceptance / signal, live-proof.ts) that the reporter
+ *     has not confirmed: "fixed in the app, tap to confirm" is still news.
  *   - not when a release already told them (`fixed_release_id` set).
  *   - not when a `fixed` row already exists for the report (a person marked it
  *     fixed by hand after a reopen, say).
@@ -88,6 +91,27 @@ export interface FixNoticeReport {
   status: string | null
   reporter_token_hash: string | null
   fixed_release_id: string | null
+  /** `resolution.kind` tells an automatic `verified` (acceptance, signal) from a person's. */
+  custom_metadata?: unknown
+  /** Set once the reporter confirmed it themselves. */
+  verified_at?: string | null
+}
+
+/**
+ * `verified` by fix-verifier from an acceptance check or a quiet signal (live-proof.ts), and the
+ * reporter has not confirmed it themselves (`verified_at`, stamped by their "it works"). To the
+ * reporter such a report is still fixed and waiting for their answer: the widget must not read
+ * "You confirmed the fix", and "Yes, it works" must still count (ADR 0139).
+ */
+export function awaitsReporterConfirmation(report: { status?: string | null; custom_metadata?: unknown; verified_at?: string | null }): boolean {
+  if (report.status !== 'verified' || report.verified_at) return false
+  const kind = (report.custom_metadata as { resolution?: { kind?: unknown } } | null | undefined)?.resolution?.kind
+  return kind === 'acceptance' || kind === 'signal'
+}
+
+/** The status a reporter sees: an automatic `verified` they have not confirmed reads `fixed`. */
+export function reporterFacingStatus<T extends string | null>(report: { status: T; custom_metadata?: unknown; verified_at?: string | null }): T | 'fixed' {
+  return awaitsReporterConfirmation(report) ? 'fixed' : report.status
 }
 
 export interface FixNotice {
@@ -178,7 +202,7 @@ export function planFixNotices(input: {
     if (!reason) continue
     const report = reports.get(a.report_id)
     if (!report || report.project_id !== a.project_id) continue
-    if (report.status !== 'fixed' && report.status !== 'resolved') continue
+    if (report.status !== 'fixed' && report.status !== 'resolved' && !awaitsReporterConfirmation(report)) continue
     if (!report.reporter_token_hash) continue
     if (report.fixed_release_id) continue
     if (!merged.has(report.id) || fixed.has(report.id)) continue

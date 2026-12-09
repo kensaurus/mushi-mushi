@@ -204,6 +204,8 @@ export function gradeOf(r: AssessableReport, opts: { reproduced?: boolean; liveC
  *                live, and has not failed since;
  *   signal     — the report came with a stop signal (linked Sentry issues) and Sentry has not seen
  *                any of them since the fix went live, for at least SIGNAL_QUIET_MS.
+ * fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal` once one of the last
+ * two lands (live-proof.ts), and the route stays the same after that write.
  */
 type ConfirmedBy = 'person' | 'check' | 'acceptance' | 'signal'
 
@@ -234,11 +236,13 @@ function againstProduction(run: { provider?: string | null; target_url?: string 
   return CLOUD_RUNNERS.has(run.provider ?? '') && /^https?:\/\//i.test(url) && !isLocalDevUrl(url)
 }
 
-interface LiveProofInput {
+export interface LiveProofInput {
   status?: string | null
   verified_at?: string | null
-  /** `custom_metadata.resolution.kind` (ai_rescan, ai_probe, …). */
+  /** `custom_metadata.resolution.kind` (ai_rescan, ai_probe, acceptance, signal, …). */
   resolution_kind?: string | null
+  /** `custom_metadata.resolution.at`: when the automatic proof landed (ISO). */
+  resolution_at?: string | null
   /** The first production deploy containing the fix (fix-live.ts `live_at`), ISO. */
   live_at?: string | null
   /** Someone reopened it (`reports.reopened_at`; the reporter's reply keeps the first one, COALESCE). */
@@ -270,7 +274,16 @@ export function liveConfirmation(input: LiveProofInput): LiveConfirmation | null
   const status = (input.status ?? '').toLowerCase()
   if (status === 'verified') {
     const kind = input.resolution_kind ?? ''
-    return { by: kind === 'ai_rescan' || kind === 'ai_probe' ? 'check' : 'person', at: input.verified_at ?? null }
+    if (kind === 'ai_rescan' || kind === 'ai_probe') return { by: 'check', at: input.verified_at ?? null }
+    if (kind === 'acceptance' || kind === 'signal') {
+      // fix-verifier wrote it (live-proof.ts) and left verified_at alone. A later verified_at is a
+      // person's own confirmation (the reporter's "it works" stamps it), after a reopen and a new fix.
+      const proved = ms(input.resolution_at)
+      const confirmed = ms(input.verified_at)
+      if (Number.isFinite(confirmed) && (!Number.isFinite(proved) || confirmed > proved)) return { by: 'person', at: input.verified_at ?? null }
+      return { by: kind, at: input.resolution_at ?? null }
+    }
+    return { by: 'person', at: input.verified_at ?? null }
   }
   if (status !== 'fixed' && status !== 'resolved') return null
   const live = ms(input.live_at)

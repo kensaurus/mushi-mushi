@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 269
+Pages: 270
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -110,7 +110,7 @@ agent fetch the details and close the report itself.
 
 - A Mushi Mushi project and API key ([credentials](/concepts/credentials)).
 - At least one report: from the SDK, the test report `npx mushi-mushi` offers, or a Sentry alert.
-- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to mark the report fixed. Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
+- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
 
 ## The loop
 
@@ -159,6 +159,13 @@ instead.
 
 **You'll see:** the code change in your editor, ready to review and commit.
 
+### Watch it go Live, then Confirmed
+
+Once the fix is merged, the bug reads **Merged**, then **Live** when Mushi Mushi sees a
+production deploy with it. It reads **Confirmed** only when something proves the fix works:
+the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
+[After the fix: Live, then Confirmed](/quickstart/live-to-confirmed).
+
 ## Troubleshooting
 
 ## See also
@@ -167,6 +174,7 @@ instead.
 - [Cursor integration](/integrations/cursor)
 - [Fix orchestrator](/concepts/fix-orchestrator): optional draft PR dispatch
 - [Evidence, not confidence](/concepts/evidence-not-confidence): how much a diagnosis rests on, before you paste its fix
+- [After the fix: Live, then Confirmed](/quickstart/live-to-confirmed)
 
 ---
 
@@ -1827,6 +1835,112 @@ Full API: [`MushiMushi` (iOS)](/sdks/ios).
 
 ---
 
+## From a fix to Confirmed: Live, then Confirmed
+
+Source: https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed
+
+---
+title: "From a fix to Confirmed: Live, then Confirmed"
+description: Follow one bug from report to diagnosis, fix, Live and Confirmed in Mushi Mushi, and what to do when a fix stays Live.
+---
+
+# From a fix to Confirmed
+
+A merged fix is not a working fix. Mushi Mushi says **Live** once your fix is done and in
+production, and **Confirmed** only once something proves it works for people. This page walks
+one bug through the whole loop.
+
+- A report comes in. Mushi Mushi diagnoses it and says how much evidence it has.
+- You fix it: paste the fix prompt into your editor, or let Mushi Mushi open a pull request.
+- After the merge the bug reads **Merged**, then **Live** once a production deploy contains the fix.
+- It reads **Confirmed** when the reporter says it works, a check passes again, or Sentry stays quiet for 72 hours.
+
+## Before you start
+
+- A Mushi Mushi project with the SDK in your app, and at least one report
+  ([Quickstart](/quickstart)).
+- To see **Live**: your app's GitHub repository connected, and production deploys Mushi Mushi
+  can see. That is a GitHub deployment, a deploy workflow that runs on your main branch, or a
+  version file Mushi Mushi can read ([Releases](/admin/releases)).
+
+## The loop
+
+### Read the diagnosis
+
+Open the bug from **Bugs**. The diagnosis card says why it broke in plain English, and a step
+on the [evidence ladder](/concepts/evidence-not-confidence) says how much it rests on: Guess,
+One sign, Two kinds of evidence agree, Reproduced, Confirmed live. You never see a model's own
+percentage.
+
+On apps with breakdowns on (early access), the **Felt · Broke · Saw** strip also says how the
+person's experience broke, for example "Numbers don't agree"
+([How an experience broke](/concepts/how-it-broke)).
+
+**You'll see:** the cause in plain English, an evidence step, and **Copy fix prompt**.
+
+### Fix it
+
+Either paste the fix prompt into Claude Code, Cursor or another agent
+([Incident loop](/quickstart/incident-loop)), or press **Fix it** to have Mushi Mushi open a
+pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
+merges ([Agent PR review](/concepts/agent-pr-review)).
+
+If you fixed it yourself, close the bug with **It is fixed: close** and, if you like, the
+commit or pull request in **How was it fixed?**.
+
+**You'll see:** the bug's chip move to **Merged** when the pull request merges.
+
+### Wait for Live
+
+When Mushi Mushi sees a production deploy that contains the fix, the chip reads **Live** and
+for an AI fix, the bug's **Repair** line ticks **In the app**. The reporter gets a message in your app:
+"The bug you reported is fixed in the app. Tap to confirm it works for you."
+
+If your app never reports deploys, Mushi Mushi cannot see Live. Seven days after the merge it
+asks the reporter plainly whether the fix works.
+
+**You'll see:** **Live** on the bug, and under **Live** on the Bugs status chips. Its line ends "Not confirmed yet."
+
+### Confirmed
+
+The bug reads **Confirmed** when one of these happens after the fix went live:
+
+| What happened | Works for |
+| --- | --- |
+| The reporter taps "it works" | Every bug a person reported in your app |
+| Someone on your team checks the app and sets the workflow step to **Confirmed** | Every bug |
+| The check that found it runs again and passes | Check findings, such as a security finding you re-test ([Proving it closed](/admin/security#proving-it-closed)) |
+| A QA story made from the report, run by a cloud runner against your deployed site, passes | Every bug |
+| Sentry has not seen the bug's linked issues for 72 hours | Bugs with a linked Sentry issue |
+
+**You'll see:** **Confirmed** on the bug, with one line that names what proved it.
+
+## When a bug stays Live
+
+Live is not a failure. It means nobody has proved the fix works yet. To move it on:
+
+- **Ask the reporter.** The message already asks them to confirm. You can also reply on the
+  bug's page.
+- **Check it yourself,** then set the workflow step to **Confirmed** on the bug's page.
+- **Re-run the check** for a check finding.
+
+  Some bugs never confirm by waiting: wrong wording, an empty page, something hard to use or a
+  moved control has no signal that can stop. Only a person or an acceptance check confirms
+  them. A reopen, or a reporter saying "not fixed", beats every automatic route.
+
+A QA story counts only when it was made from this report and runs on a cloud runner
+(Firecrawl or Browserbase) against your deployed address. **Generate test** on a bug's page
+makes a Playwright test that runs on your own computer, so it does not count
+([QA coverage](/admin/qa-coverage)).
+
+## See also
+
+- [Live and Confirmed on Bugs](/admin/reports#live-and-confirmed)
+- [Evidence, not confidence](/concepts/evidence-not-confidence)
+- [Incident loop](/quickstart/incident-loop)
+
+---
+
 ## Lovable or Bolt quickstart (no terminal)
 
 Source: https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt
@@ -2932,9 +3046,12 @@ Run one bug through every step before you rely on it.
    until a draft pull request opens.
 5. **Review.** Read the AI review and the diff. Fix or hold if needed.
 6. **Merge.** Merge from the console, or let the release train take it. The
-   report is marked Fixed.
+   report closes as fixed and reads **Merged**, then **Live** once Mushi Mushi
+   sees a production deploy with the fix. It reads **Confirmed** when the
+   reporter says it works ([Live, then Confirmed](/quickstart/live-to-confirmed)).
 7. **Reporter is told.** Open **Reporter updates → Sent**. You should see a
-   `fixed` message for that report.
+   `merged` message for that report, then a `fixed` message once the fix is
+   in the app.
 8. **Deploy is seen.** To tell reporters "your fix is live", Mushi Mushi needs
    to see your deploys. Turn on **Release automatically when you ship** on
    **Releases**. It fires on a published GitHub release, a successful
@@ -4785,7 +4902,7 @@ A pull request with no review merges as it always has. The dialog says
 **Not reviewed** so you know to read the diff yourself.
 
 When the agent pushes new commits, Mushi Mushi reviews the new version a few
-minutes later. Until that review finishes, the old verdict still applies: a
+minutes later (see [What a re-review reads](#what-a-re-review-reads)). Until that review finishes, the old verdict still applies: a
 hold keeps blocking, and a "merge" about an older commit reads **older
 commit** and counts as not reviewed. Mushi Mushi always merges exactly the commit it
 checked; if the pull request changes in between, nothing is merged.
@@ -4817,7 +4934,7 @@ After the agent (or you) pushes fixes, press **Re-run review** in the merge
 dialog, or run:
 
 ```bash
-mushi fixes review <fixId>          # start a new review
+mushi fixes review <fixId>          # review the newest commits, or show the kept review
 mushi fixes review <fixId> --show   # read the current one
 ```
 
@@ -4825,6 +4942,30 @@ The last verdict stays in force until the new review finishes, so re-running
 never unlocks a hold by itself. A fix can be re-reviewed at most three times
 an hour, and not while a review is already running. Asking again about a hold
 on the same commit needs a person in the console.
+
+### What a re-review reads
+
+The review runs on your own AI key, so Mushi Mushi reads only what it has to:
+
+- **A commit is never reviewed twice.** **Re-run review** on a commit that was already
+  reviewed, with the same CI result, shows that review again for free (the CLI says so
+  instead of "Review queued"). **Review it again anyway** pays for a fresh full review of
+  the same commit.
+- **New commits are read on their own.** A later commit is reviewed from the changes since the
+  reviewed one, with the pull request's file list, the report's summary and diagnosis, and
+  the earlier findings to check off. A serious earlier finding on a file the new commits did
+  not touch stays open. A new commit that only merges in the base branch keeps the verdict,
+  unless CI's result changed.
+- **Some changes get a full review again:** a fix of several reports, a force-push or rebase,
+  new commits that change more than half the pull request, an earlier review that was cut
+  short or said **hold**, or a person asking for one.
+- **At most 3 automatic reviews per pull request.** After that, Mushi Mushi waits: "Mushi
+  Mushi reviewed this pull request 3 times on its own, which is the limit. Press Re-run
+  review to have the newest commits reviewed." A person's **Re-run review** or **Ask for
+  changes** is never capped. Until then the last verdict stays: a hold still blocks, and a
+  merge verdict about an older commit does not merge the newer one.
+
+The verdicts mean what they meant before.
 
 ## When the review says "fix first"
 
@@ -6088,9 +6229,10 @@ judgement, so a guess never looks like a fact.
 | **How much did we actually see?** | A step on the evidence ladder below |
 | **What should happen now?** | The button the console offers |
 
-  **Rolling out.** The evidence step is recorded today for apps whose owner
-  chose "Get Mushi changes first" in the console. Other apps get it once the
-  rollout reaches everyone.
+  **Early access.** The bug page works out the evidence step from each report
+  on every app. Storing it with the diagnosis, so lists can show it too, is on
+  today only for apps run by the Mushi Mushi team (release flag `ebt_v1`).
+  Other apps get it once the rollout reaches everyone.
 
 ## The evidence ladder
 
@@ -6123,7 +6265,7 @@ judgement, so a guess never looks like a fact.
 | E1 | One sign | One kind of evidence: the report, or a screenshot, or a log |
 | E2 | Two kinds of evidence agree | Two *different* kinds point the same way. Two reports are still one kind |
 | E3 | Reproduced | A test or an agent actually reproduced it |
-| E4 | Confirmed live | A production deploy contains the fix, and the signal stopped |
+| E4 | Confirmed live | The fix is live and proved to work: see below |
 
 **The three kinds of evidence:**
 
@@ -6142,6 +6284,29 @@ judgement, so a guess never looks like a fact.
 When two kinds disagree, the step drops by one and the disagreement is kept.
 The screen saying "Saved" while the log says the write failed is exactly how a
 "Numbers don't agree" bug shows up.
+
+## Live is not Confirmed
+
+A bug whose fix is done reads **Live** in the console. It reads **Confirmed**, and its
+evidence reaches E4, only when one of these happened after the fix went live:
+
+| Route | What happened | For |
+| --- | --- | --- |
+| A person | The reporter tapped "it works" in your app, or someone on your team confirmed it | Every kind of bug |
+| The check | The check that found it ran again and passed | Check findings |
+| An acceptance check | A QA story made from the report, run by a cloud runner against your deployed site (never localhost), passed after the fix's first production deploy, and no run failed since | Every kind of bug |
+| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live | Bugs with a signal that can stop |
+
+- A check that passed before the fix was live proves nothing about the fix.
+- A reopen, or a reporter saying "not fixed", beats every automatic route. Only a person can
+  confirm such a bug.
+- A kind of bug with no signal that can stop (wrong wording, an empty page, something hard
+  to use, a moved control) never reaches E4 by waiting. Only a person or an acceptance check
+  confirms it.
+
+So the console never says "Fixed" about a bug. See
+[Live and Confirmed](/admin/reports#live-and-confirmed) for where the two words show, and
+[From a fix to Confirmed](/quickstart/live-to-confirmed) for the steps.
 
 ## Why you never see a model's own percentage
 
@@ -6383,7 +6548,7 @@ flowchart LR
 An AI fix pull request is the most impressive path, and also the slowest one
 from the person's side, so the app-side repairs (2 to 5) matter too.
 
-## "Fixed" means live
+## Live, then Confirmed
 
 A reporter is told "fixed" only when it is true for them.
 
@@ -6393,6 +6558,15 @@ A reporter is told "fixed" only when it is true for them.
 | Mushi Mushi sees a production deploy that contains the fix | "Fixed", and a request to confirm it works |
 | No deploy signal 7 days after the merge | "A fix was merged 7 days ago. Does it work for you now?" |
 | Another change fixed it | The report links to that change |
+
+Inside the console the words are stricter. A bug whose fix is done reads **Live**. It reads
+**Confirmed** only when the fix is proved to work: the reporter says it works, the check
+that found it passes again, an acceptance check made from the report passes in production,
+or (for a bug with a signal that can stop) Sentry stays quiet for 72 hours. The console
+never says "Fixed" about a bug. See [Evidence, not confidence](/concepts/evidence-not-confidence#live-is-not-confirmed).
+
+The **Promise health** section of [Triage grading](/admin/judge#promise-health) shows, for
+each of the seven promises, the numbers that check it and whether each was measured lately.
 
 ## Five ways of working
 
@@ -6601,9 +6775,27 @@ severity, never instead of them.
   You see the plain label ("Nothing happened"). The short code (`ack`) is for
   prompts, tools and filters. Nobody is ever asked to pick one.
 
-  **Rolling out.** Breakdown labels are on today for apps whose owner chose
-  "Get Mushi changes first" in the console. Other apps get them once the
-  rollout reaches everyone.
+  **Early access.** Breakdown labels are on today only for apps run by the
+  Mushi Mushi team (release flag `ebt_v1`): they lengthen every diagnosis,
+  which costs AI calls. Other apps get them once the rollout reaches everyone.
+  Until then, Home says "Not checked: breakdowns are off for this app."
+
+## Where a breakdown comes from
+
+Where breakdowns are on, nearly every report gets one, in one of these ways:
+
+- **A first read** from the quick check (when an AI model ran it; a report the rules alone sorted gets none). It counts as at most one
+  sign of evidence, and the full diagnosis may replace it.
+- **The full diagnosis**, from the fuller evidence it reads.
+- **A fixed rule, no model**, for machine signals (rage clicks, slow pages, layout shifts,
+  code-audit findings) and for Mushi Mushi's own check findings (the security check, known
+  holes in dependencies, library updates). A check finding describes the code, not a moment
+  someone lived through, so it gets **No experience impact**.
+- **A person**, with **Not how it broke?** on the bug page. A person's label is marked as theirs.
+
+Home's [Where flow breaks](/admin/dashboard#where-flow-breaks) says how many of the last 7
+days' reports have one, and [Fix first](/admin/reports#fix-first) on Bugs puts "Numbers
+don't agree", and lost or doubled money or data, ahead of the rest.
 
 ## The kinds, by family
 
@@ -9480,13 +9672,18 @@ mushi fixes refresh-ci <fixId>
 mushi fixes refresh-ci <fixId> --json
 
 # Ask to merge the PR: a person approves it under Waiting for your OK, then
-# Mushi merges (every check runs again) and marks the report Fixed.
+# Mushi merges (every check runs again) and closes the report as fixed (Live).
 # Exit status 4 means "waiting, nothing ran". Needs a key with fixes:merge.
 mushi fixes merge <fixId>
 mushi fixes merge <fixId> --wait          # wait up to 30 minutes for the answer
 mushi fixes merge <fixId> --method squash   # default
 mushi fixes merge <fixId> --method merge
 mushi fixes merge <fixId> --json
+
+# The AI review of the PR: a commit already reviewed (same CI result) returns
+# the kept review for free instead of queuing a new one
+mushi fixes review <fixId>
+mushi fixes review <fixId> --show
 
 # The verified-merge gates for the PR's current head (ADR 0035)
 mushi fixes verify <fixId>
@@ -9498,8 +9695,10 @@ mushi fixes verify <fixId> --json
 + `pr_number`). Draft PRs are auto-readied via GitHub GraphQL before merge (same as the
 console). Requires GitHub App or PAT connected and an API key with `mcp:write`.
 
-When merge succeeds, the report moves to **Fixed**, the reporter gets notified, and
-`fix.applied` webhooks fire, the same as merging on GitHub or via the admin console.
+When merge succeeds, the report closes as fixed and reads **Live**, the reporter gets notified, and
+`fix.applied` webhooks fire, the same as merging on GitHub or via the admin console. It reads
+**Confirmed** only once the fix is proved to work in production
+([Live and Confirmed](/admin/reports#live-and-confirmed)).
 
 ### `mushi work`
 
@@ -9647,6 +9846,13 @@ GitHub API floor). The daemon then works by each lane's mode:
 Whatever its mode (except `followups`), a lane first takes a **first-time user test**
 someone started with Run now in the console: it runs `mushi-ux fresh-eyes` on this
 machine and the console follows it live. The heartbeat tells the lane within a minute.
+
+A lane also takes a **Screens** check someone started with **Check signed-in pages**: it runs
+`mushi-ux capture --request-stdin` on this machine and uploads the pictures. In early access
+(`screens_explore`), the check can explore the app as a persona: the lane passes its own clone
+so the app's routes are read on this computer and never leave it. If the `mushi-ux` here (for
+example an old `MUSHI_UX_BIN`) took the pages without exploring, the check fails with "too old
+to explore" and nothing is uploaded: update `@mushi-mushi/ux` or unset `MUSHI_UX_BIN`.
 
 While a lane holds a report, no cloud agent is sent to it. Every outcome goes back to
 Mushi Mushi; a failure of the machine (a clone permission, the network, a hook that
@@ -13273,7 +13479,7 @@ description: '@mushi-mushi/ux, the Mushi Mushi UX tool, runs your coding agent o
 
 # `@mushi-mushi/ux`
 
-The Mushi Mushi UX tool finds the UX problems on every screen of your app before
+The Mushi Mushi UX tool finds the UX problems on your app's screens before
 your users do, and lets the coding agent you already pay for fix them one screen at a time.
 Every change is measured. Only the ones that help are kept, on a branch you
 review. It runs on your machine.
@@ -13434,6 +13640,29 @@ mushi-ux explore --url https://example.com/admin \
   --profile-dir ~/.playwright-cli-profiles/example \
   --charter forms --charter filters --steps 30 --file --dry-run
 ```
+
+## Screens captures from a local worker
+
+`mushi-ux capture --request-stdin --out <dir>` is what a local worker
+(`mushi work --daemon`) runs when someone presses **Check signed-in pages** on
+[Screens](/admin/screens). It reads one JSON request on stdin (the address,
+the viewport, up to 25 pages and, with test accounts on, one account that is
+never an argument, logged or written to the page facts), signs in, and takes
+each page. `mushi-ux upload` then sends the folder.
+
+In early access, `"mode": "explore"` explores the app as a persona instead:
+
+- A budget of 150 states, 3 clicks deep and 15 minutes by default (at most
+  200, 4 and 18).
+- Each page, then the tabs, dialogs, menus and sections it opens, named by
+  click path ("Settings › Billing tab › Change plan dialog").
+- It never clicks delete, pay, upgrade, send, publish, invite, save or sign
+  out, and refuses any GraphQL mutation.
+- `sourceDir` is the worker's clone: the app's routes are read there and
+  never leave the computer.
+- It writes `coverage.json`, which `mushi-ux upload` sends to
+  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the Screens
+  coverage map.
 
 ## On GitHub Actions
 
@@ -18453,7 +18682,7 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 
 | Function | Trigger | What it does |
 | --- | --- | --- |
-| `api` | HTTP (Hono gateway) | All admin console + SDK API calls — routes under `/v1/` |
+| `api` | HTTP (Hono gateway) | All admin console + SDK API calls — routes under `/v1/`. Some route groups are served by `api-ext`, `api-loop`, `api-more` and `api-repo` (below); `api` forwards them, so public URLs never change |
 | `fast-filter` | Invoked by `api` | Stage-1 cheap triage before full classification |
 | `classify-report` | `reports` INSERT | LLM triage: severity, category, blast-radius |
 | `mcp` | HTTP | Hosted MCP transport for Cursor / Claude |
@@ -18475,8 +18704,35 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 | `agent-status-poll` | cron (`5-55/5`) | Polls open Cursor / GitHub cloud-agent runs and closes them (PR URL, failure) |
 | `agent-pr-review` | cron (`3-53/10`) + re-run route | Reviews each fix PR with Claude Opus 5.5 on the project's Anthropic key; a merge verdict readies the draft (with no review possible, a fix-worker draft falls back to its own self-check), and a "hold" blocks merging from Mushi Mushi without an override |
 | `review-followup` | cron (`6-56/10`) | Sends "fix first" findings back to a cloud agent on the same PR (off by default) |
-| `fix-verifier` | cron (`4-54/10`) + verify route | Checks the merge gates for a PR's head; merges only when verified auto-merge is on |
+| `fix-verifier` | cron (`4-54/10`) + verify route | Checks the merge gates for a PR's head; merges only when verified auto-merge is on. Each tick also marks a bug confirmed (`verified`) when its fix went live in the last 30 days and an acceptance check or a quiet Sentry signal proves it works (ADR 0139); the reporter gets no "thanks for confirming" notice and no points for it |
 | `merge-queue` | cron (`1-56/5`) + queue route | "Merge when ready" and release trains |
+
+### The API's overflow functions
+
+Supabase caps how large one function can be, so the admin API is split across five
+functions. `api` is the one your console and SDKs call; it forwards the moved route groups
+to the others with the caller's headers:
+
+| Function | Holds, for example |
+| --- | --- |
+| `api-ext` | CI runner, verified fixes, inventory, per-app Home, release batches, server doctor |
+| `api-loop` | UX runs, Screens captures and coverage, personas and test accounts, the live-site watch, Home's "Where flow breaks", Promise health |
+| `api-more` | The Security page (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, lessons, local workers |
+| `api-repo` | Anything that reads or changes an app's connected repo: the Codebase Atlas, the codebase diagram and digest, SDK upgrade pull requests |
+
+`selfhost up` deploys all of them. When you redeploy by hand, deploy `api-repo` first and
+`api` last, so `api` never forwards a path to a function that is not there yet:
+
+```bash
+cd packages/server
+npx supabase functions deploy api-repo
+npx supabase functions deploy api-ext
+npx supabase functions deploy api-loop
+npx supabase functions deploy api-more
+npx supabase functions deploy api
+```
+
+`node scripts/edge-fns-affected.mjs --order api api-repo api-more` prints this order for any set of functions.
 
 The remaining workers (billing, retention, SDK upgrade, skill-sync, rewards payout, …) live alongside these. Full list: `ls packages/server/supabase/functions/` or `pnpm docs-stats`.
 
@@ -19502,6 +19758,26 @@ OpenRouter has its own row. Calls that would go to OpenAI try your OpenAI keys f
 **AI privacy** (Settings → AI keys) limits where your OpenRouter keys' calls go: **Don't train** sends OpenRouter `provider.data_collection: "deny"`; **Keep nothing** also sends `provider.zdr: true` and stops Mushi Mushi's own keys from being used for the app. A model with no matching provider fails with `AI_PRIVACY_NO_PROVIDER` instead of falling back. Mushi Mushi's own OpenRouter calls always send `data_collection: "deny"`. See the [privacy policy](/legal/privacy#5-sub-processors) for what each provider keeps.
 
 The in-app assistant in your app's widget runs on your own key. Mushi Mushi's key answers it only if you turn on **Use Mushi Mushi's AI key** in the assistant settings.
+
+## Your own Firecrawl server
+
+Mushi Mushi reads and maps public web pages with Firecrawl. If you run Firecrawl yourself,
+add your Firecrawl key with **Firecrawl server address (optional)** set to your server, for
+example `https://firecrawl.your-domain.com`. Leave it empty for Firecrawl's cloud.
+
+- The address must be `https`, on the standard port, on a host reachable from the internet,
+  with no user name, password or query. Mushi Mushi checks it when you save the key and again
+  on every call, including that every DNS answer is a public address. Calls never follow
+  redirects.
+- The key and its address are one row: a self-hosted key is only ever sent to its own server,
+  and a cloud key only to Firecrawl's cloud.
+- A self-hosted Firecrawl reads, maps and searches pages. It cannot take screenshots, click
+  inside pages or watch pages for changes, so features that need those say so instead of
+  failing. **Screens** takes its pictures on your own computer instead
+  ([Screens](/admin/screens)).
+
+**Settings → Web tools** shows where pages are read: "Firecrawl cloud" or "Your server at …",
+with what that server can and cannot do.
 
 ## Audit trail
 
@@ -26604,6 +26880,23 @@ Page ids (`/lessons/42`) are grouped as `/lessons/:id`. It is hidden until a pag
 a visit, an open bug or a broken check. In an app with a hash router, a bug filed on
 `/#/accounts` is listed under that page.
 
+## Where flow breaks
+
+Once the app has reports, **Where flow breaks** shows which areas of the app break people's
+flow and how ([How an experience broke](/concepts/how-it-broke)): one heat grid of area by
+kind of breakdown over the last 30 days, worst area first. Each cell opens Bugs with exactly
+the reports it counts. **Your users** (the default) counts your users' reports; **Everyone**
+adds your team's, agents' and checks' reports.
+
+Above the grid, one line says how many of the last 7 days' reports have a breakdown at all,
+so an empty grid never reads as "nothing broke":
+
+- "41 of all 45 reports in the last 7 days have a breakdown: 30 diagnosed, 9 first read only,
+  2 by a fixed rule or the reporter." A first read comes from the quick check; a full
+  diagnosis may replace it.
+- "Not checked: breakdowns are off for this app." Breakdowns are in early access, so this is
+  what most apps see today.
+
 ## Access and details
 
 Your repo and default branch, the people on the app, the SDK version you run against
@@ -27569,7 +27862,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
 | **Working on it** | A coding agent is writing the fix |
-| **Fixed by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs marked fixed however they were fixed ("Marked fixed") |
+| **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
@@ -27617,6 +27910,24 @@ report a person wrote (someone using your app, or your team) comes before one a 
 or an agent filed; then the newest. For apps in early access ("Get Mushi changes
 first"), a pull request that fixes several reports together is one row, "N fixes in
 this PR", and the count counts it once.
+
+### What holds fixes, and how they were supervised
+
+When something holds or stops fixes for the app, the queue shows one row per cause above
+the list: why ("Merged fixes broke things", "Fixes failed many times in a row", "Held by the
+quality gate"), how many, since when, and one decision. A safety stop offers **Reset**, with
+your reason; a fix held by the quality gate offers **Open the oldest**. Beside them,
+**Pause …** turns on the one switch that stops that cause, and **Pause all fixes** stops new
+fixes, coding agents and merges (AI calls and triage keep running). Owners and admins can
+change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
+
+A strip shows how the app's AI fixes were supervised over the last 30 days:
+**Shipped unread** (shipped with nobody reading the diff, out of all shipped), **Decided by**
+(a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi), **Regressed**
+(shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their
+own pull request) and **Regressed by maker** (AI fixes against hand fixes). With fewer than 10
+watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
+read says **Not checked yet**, never 0.
 
 ### The other tabs
 
@@ -27832,9 +28143,9 @@ sequenceDiagram
   Console->>API: POST /v1/admin/fixes/:id/merge
   API->>GitHub: markPullRequestReadyForReview (if draft)
   API->>GitHub: PUT /pulls/:n/merge
-  API->>DB: merged_at, report → fixed
+  API->>DB: merged_at, report → fixed (reads Live)
   API->>DB: reporter notification + fix.applied webhooks
-  Console-->>You: Report status Fixed
+  Console-->>You: Report reads Live
 ```
 
 **Draft PRs:** fix-worker opens PRs as drafts. The PR is marked ready (GitHub's
@@ -27879,8 +28190,8 @@ leaves the others in that repo behind; the queue does the clicks for you:
 3. A merge conflict goes to a Cursor agent on the PR's branch, with your
    review follow-up key and model, only while
    [review follow-ups](/concepts/agent-pr-review#when-the-review-says-fix-first) are on, at most twice per PR.
-4. Each merge marks the report Fixed and tells the reporter, as a console
-   merge does.
+4. Each merge closes the report as fixed (it reads **Live**) and tells the
+   reporter, as a console merge does.
 
 The **Merge when ready** panel on `/fixes` shows each queued PR, what it is
 waiting for, and why one is held (red CI, an Opus "fix first" or "hold", no review). **Remove** takes a PR out
@@ -27900,7 +28211,7 @@ queue batches them into a **release train**:
    PR that lists them. A PR that conflicts waits for the next train.
 2. CI runs once, on the train. When it is green, Mushi Mushi checks each PR's
    Opus review again and merges the train PR with a merge commit. GitHub
-   marks every PR in it merged, and each report is marked Fixed.
+   marks every PR in it merged, and each report closes as fixed and reads **Live**.
 3. When the train's CI fails, Mushi Mushi retries its first half and holds back
    the rest, until it finds the PR that breaks CI. That PR is held, with the
    failing checks named.
@@ -27913,7 +28224,7 @@ repo shows its train on the way, or when the next one leaves.
 
 If your repo requires a linear history (or has merge commits turned off),
 Mushi Mushi squash-merges the train instead, then closes each PR in it as shipped
-and marks its report Fixed.
+and closes its report as fixed (**Live**).
 
 **Merge now** (in the same dialog) tries each PR once. The PRs that did not
 merge stay listed above the table with GitHub's reason and a
@@ -27924,13 +28235,13 @@ merge stay listed above the table with GitHub's reason and a
 You can also fold fix PRs into your own batch PR and close them. Put a
 `Mushi report: <id>` line in the batch PR's description for each report, or
 comment `Folded into #<batch>` on each fix PR you close. When the batch
-merges, Mushi Mushi finds each fix's lines in the merged code and marks the
-report Fixed. **Refresh from GitHub** on the fix checks it now.
+merges, Mushi Mushi finds each fix's lines in the merged code and closes the
+report as fixed (**Live**). **Refresh from GitHub** on the fix checks it now.
 
 If you changed a fix while folding it, Mushi Mushi may not recognise it.
 Its row says **PR #N closed without merging. Shipped in another PR? Link
 it**, and the bug's page shows the same form, whatever the bug's status
-(even one you already marked Fixed). Enter the batch PR's number under
+(even one you already closed as fixed). Enter the batch PR's number under
 **Shipped in PR #** and press **Link**. Mushi Mushi records it only when that
 PR is merged and names the fix. The row and the bug's page then say
 **Shipped in PR #N**, linked to that PR.
@@ -29025,7 +29336,7 @@ the target score is reached or the iteration limit is hit.
 
 ## Understanding the score
 
-The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way Screens and the Timeline say it (not an average in percent).
+The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way the Timeline says it (not an average in percent). Screens shows a check as a spread over three bands instead of one score.
 
 Each run produces a **final score** from 0 to 1. This is the judge model's assessment
 of the target URL against the goal you described. A score of 0.85 means the judge
@@ -29312,6 +29623,25 @@ auto-fix. A row with no correction to offer, a report filed under a reporter's o
 `GET /v1/admin/judge/stats` returns `recentWindowDays`, `recentEvaluations`,
 `recentDisagreements`, `recentToReview` and `agreementWeeks`; each row of
 `GET /v1/admin/judge/evaluations` carries `grader_patch` and `reviewed`.
+
+---
+
+## Promise health
+
+On the **Overview** tab, **Promise health** checks Mushi Mushi against its own
+[experience promise](/concepts/experience-promise). It has one row for each of the seven
+promises (N1 Intent first to N7 Join what was felt with what was seen), with a status word
+and "N of M measured lately". Under each row are the numbers that check it, for example
+"Reports with a breakdown", "Reporters told "fixed" before the fix was live" or "High-risk
+fixes merged with nobody reading the diff".
+
+- A number that produced a value in the last 7 days shows that value.
+- A number nothing computes yet says **Not computed yet**. It never counts as checked.
+- A computed number with no value in the last 7 days reads **Not checked**, so an empty
+  week never looks like a good one.
+
+`GET /v1/admin/projects/:id/promise-health` returns the same rows (console session of a
+project member).
 
 ---
 
@@ -30007,10 +30337,26 @@ With more than 500 updates the funnel says it reads your latest 500.
 | Type | When it is queued |
 |------------|--------------|
 | `classified` | The report was diagnosed |
-| `fixed` | The report was marked fixed |
+| `merged` | A Mushi Mushi fix for the report was merged: "We merged a fix for your report. We'll tell you once it's in the app." |
+| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it, or someone closed the report as fixed. Named **Fix is in the app** in the console. The message asks the reporter to confirm it works, which makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 | `fix_failed` | A fix attempt for the report failed |
 | `reward` | The reporter earned points or a tier |
 | `comment_reply` | Someone replied to the reporter's comment |
+
+---
+
+## Link reporters to the fix PR
+
+**Setup → Link reporters to the fix PR** adds a **See the fix** link to a fixed report's card in
+the widget's **My reports**. It opens the pull request that fixed it: the fix's own pull
+request when that merged, otherwise the release or batch pull request the change shipped in.
+
+The link is **off by default**. A pull request page shows the fix, the report's summary and,
+for a fix of several reports, other reports' summaries, and Mushi Mushi does not know whether
+your repository is public. Turn it on only if the repository is public and showing those
+summaries is fine. For a private repository, reporters who follow it see GitHub's sign-in or
+not-found page, and the address shows the repository's name. It needs the `@mushi-mushi/web`
+release after 1.45.0 (the React Native SDK does not show it yet).
 
 ---
 
@@ -31927,8 +32273,8 @@ crediting the reporters whose bug reports were fixed. Publishing tells each cred
 reporter that their fix shipped.
 
 The status line starts with your app's version as Home shows it ("Your app is at 1.117.0"):
-the release list below holds notes you published, which can be older. **Marked fixed, all
-time** counts the same bugs as the Fixed tab on Bugs.
+the release list below holds notes you published, which can be older. **Live, all time**
+counts the same bugs as the Live chip on Bugs: closed as fixed, not necessarily confirmed.
 
 The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Batch** and
 **App stores**.
@@ -32277,7 +32623,7 @@ A guess that already had a fix sent before Signals existed stays on Bugs with it
 | Count | What it counts |
 | --- | --- |
 | Severity tiles | Bugs filed in the last 14 days that are not fixed yet; the line under each says how many came in and how many closed. |
-| Status chips | Bugs in that status, any age. **Open** is every bug still waiting on a decision. |
+| Status chips | Bugs in that status, any age. **Open** is every bug still waiting on a decision. **Live** and **Confirmed** are explained below. |
 | Severity chips | Under **Open**: open bugs of that severity, the rows a click lists ("Open:"). Under any other status: every status ("Any status:"). |
 | Sidebar badge | Open critical bugs, any age. The app switcher's "critical" chip counts the same. |
 
@@ -32285,6 +32631,50 @@ Home's open-bug bar counts the same bugs as **Open**.
 
 The list API takes `kind=bugs` (the default) or `kind=signals`:
 `GET /v1/admin/reports?kind=signals&status=open`.
+
+## Live and Confirmed
+
+The console never calls a bug "Fixed" until the fix is proved to work. A bug whose fix is
+done reads **Live**. It reads **Confirmed** only when one of these happened after the fix went
+live:
+
+| Confirmed by | What happened |
+| --- | --- |
+| A person | The reporter tapped "it works" in your app, or someone on your team set the bug to Confirmed |
+| The check that found it | A check finding's own check ran again and passed |
+| An acceptance check | A QA story made from this report ran on a cloud runner against your deployed site, and passed after the fix's first production deploy, with no failed run since |
+| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live |
+
+A reopen, or a reporter saying "not fixed", beats every automatic route: only a person can
+confirm such a bug. A kind of bug with no signal that can stop (wrong wording, an empty page,
+something hard to use) is never confirmed by waiting. Only a person or an acceptance check
+confirms it.
+
+The status chips read **Live N** and **Confirmed M**. Hover a chip for what it counts. The
+Live chip counts every bug closed as fixed and not confirmed, so some of them may be merged but
+not in production yet. The row's chip and the bug's page say exactly where each one is:
+**Merged** or **Shipped** before Mushi Mushi saw a production deploy with the fix, **Live**
+after it, then **Confirmed**. A bug your team closed without a merged Mushi Mushi pull request
+says "Closed as done, not confirmed."
+
+## Fix first
+
+**Fix first** at the top of Bugs lists what to fix next, in this order:
+
+1. Bugs a person ran into, before what a check found.
+2. How the experience broke, where Mushi Mushi has a breakdown for the bug
+   ([How an experience broke](/concepts/how-it-broke)):
+   - **Numbers don't agree** goes first. A display that lies hides every other bug.
+   - **It went back** or **It happened twice**, when it touched money or data, comes next.
+   - Every other breakdown, and every bug not broken down yet, comes after.
+   - **No experience impact** goes last.
+3. How many people it reached.
+4. Severity, shown beside each row, breaks ties.
+5. The newest.
+
+A row that sits higher because of its breakdown says why, with a ◆ mark and words
+("◆ Numbers don't agree"). Breakdowns are in early access, so on most apps every bug sits in
+the same middle group and the list follows people reached, then severity.
 
 ## Fixing several bugs in one pull request
 
@@ -32294,8 +32684,21 @@ why any stayed out. See [Fix selected together](/admin/fix-together).
 
 ## Closing bugs
 
-Close a bug from its page (**Not a code bug**, the **Status** select, or **It is fixed: close**
-when a coding agent answered), from the **×** on its row, or many at once from the bulk bar.
+Close a bug from its page (the **⋯** menu in its header, the agent's decision menu, the
+**Status** select, or **It is fixed: close** when a coding agent answered), from the **×** on
+its row, or many at once from the bulk bar. Closing never needs a fix destination: an app
+with no repository connected can still close its bugs.
+
+The bug page's close dialog offers:
+
+| Close as | What happens |
+| --- | --- |
+| **It is fixed: close** | The bug closes as fixed and reads **Live**. The reporter is told. Check your app first. |
+| **Not a code bug** | Config, an outage or expected behaviour. The reporter is told "This is expected behaviour." |
+| **Happened once, not reproducible** | The reporter is told "We couldn't reproduce it. Reply if it happens again." A reply opens it again. |
+| **Accept the risk** | Security findings only (a known hole in a dependency, a security check finding). You give a reason and a day to look again (in 30 days, 90 days, 6 months or a year). Nobody is told. The reason and the day stay with the report. Mushi Mushi does not reopen it on that day by itself. Use it when there is no patched version to move to. |
+
+The reasons in the **×** menu and the bulk bar:
 
 | Close as | Who is told |
 | --- | --- |
@@ -32303,7 +32706,7 @@ when a coding agent answered), from the **×** on its row, or many at once from 
 | **Same as another report** | The reporter follows the other report (report page only, after grouping). |
 | **Spam** | Nobody. |
 | **Test or false alarm** | Nobody. Use it for a report you sent to try your setup, or a check of Mushi Mushi's that was wrong. |
-| **Fixed** | The reporter is told it is fixed. |
+| **Close as fixed** | The reporter is told the fix is in. The bug reads **Live**. |
 
 **Closing stops the fix running on it.** Closing from the console, the API (one bug or many) or
 the **Resolve** and **Dismiss** buttons on a Slack card stops it. On the bug's page, if a worker is running a fix, the close dialog says so and its button reads **Close report and stop the fix**. Closing ends that run
@@ -32316,7 +32719,7 @@ and **What's stuck**) and the bulk **Close as fixed** have an optional field for
 link or a short note. It is kept as a team note on the report. The reporter does not see it.
 When a bug's fix PR was closed without merging, its status bar also has **Close as fixed**,
 with the same question.
-Setting the **Status** select to Fixed closes without one.
+Setting the **Status** select to **Live** closes without one.
 
 **Check this commit.** When a coding agent says a bug is already fixed and names a commit, the
 bug page offers **Check this commit**. Mushi Mushi reads that commit from the app's connected
@@ -32345,9 +32748,12 @@ and `GET /v1/admin/reports?verdict=already_fixed` for the list.
 The top of every report detail leads with the brand promise — *plain-English
 diagnosis + a paste-ready fix* — as a single block:
 
-1. **"Here's why it broke"**: a 1–3 sentence plain-English diagnosis (the
-   Stage-2 `summary`) with severity, category, and a **confidence chip**
-   (`NN% sure`), plus the likely component.
+1. **Diagnosis**: a 1–3 sentence plain-English diagnosis (the Stage-2
+   `summary`) and the likely component, with how much evidence it rests on as
+   a step on the [evidence ladder](/concepts/evidence-not-confidence) (Guess,
+   One sign, Two kinds of evidence agree, Reproduced, Confirmed live). A
+   model's own confidence is never shown as a percentage. When only the quick
+   check ran, the card reads **What we know**.
 2. **"Fix it with your coding agent"**: **Copy fix prompt** copies one
    self-contained prompt: what broke, why, the suggested fix, how to reproduce,
    the page, browser and OS, the most relevant console and network lines, the
@@ -32359,8 +32765,8 @@ diagnosis + a paste-ready fix* — as a single block:
 
 **Fail-graceful, by design.** Accuracy matters most for this audience: a
 confident-but-wrong diagnosis is worse than none. So when classifier
-confidence is **below 0.7** (or the summary is missing), the header flips to
-**"Not sure yet — here's what I'd check first"** and lists the most concrete
+confidence is **below 0.7** (or the summary is missing), the header reads
+**Diagnosis — low confidence** (or **Low confidence — check these first**) and lists the most concrete
 signals (component, reproduction hint, raw summary) instead of asserting a
 single root cause. The detailed sections below are unchanged; the hero just
 lifts the answer to the top.
@@ -32377,8 +32783,15 @@ Selecting a report opens the full detail view:
   report's status, severity and elapsed time, with one button.
 - **Description + screenshot + breadcrumbs** captured by the SDK. The
   screenshot is click-to-zoom.
-- **Classification panel**: category, severity, confidence, the LLM summary,
-  component, reproduction hint, and the model and latency of the triage call.
+- **Classification panel**: category, severity, how much evidence there is (in
+  words), the LLM summary, component, reproduction hint, and the model and
+  latency of the triage call.
+- **Repair**: once a bug is fixed or closed, one line says who noticed it (a user,
+  your team, an agent, an automatic check), how it was repaired (**An AI fix**,
+  with who merged it; **Closed by your team**; or **Closed without a fix**), when the
+  fix reached the code (**In the code**) and the app (**In the app**, once Mushi Mushi
+  saw a production deploy with it), and whether the reporter was told
+  (**Told each step**, **Told once** or **Not told**).
 - **Console / network / performance**: always rendered, with informative
   empty states when the SDK didn't capture data (so silence is visible).
 - **Comments + presence**: the header shows **Also viewing:** with anyone else on
@@ -32434,7 +32847,7 @@ When a fix attempt completes with an open PR, the report detail page shows:
 1. **CI feedback**: check-run status with **Refresh CI status** and a link to
    GitHub Actions.
 2. **Merge PR**: confirm popover (squash by default). Disabled when the report
-   is already **Fixed** or the PR is merged.
+   is already **Live** or **Confirmed**, or the PR is merged.
 3. **Primary attempt selection**: if a retry failed after a successful PR open,
    the UI surfaces the mergeable attempt, not the failed retry.
 
@@ -32442,8 +32855,10 @@ The merge goes through the review gate: while the PR's latest Opus review says
 **hold**, the merge is refused unless a team member (not a viewer) overrides it from
 the console with a reason. API keys (CLI, MCP) cannot override.
 
-After merge, the report status becomes **Fixed**, the reporter widget receives a
-resolution notification, and `fix.applied` webhooks fire.
+After merge, the report closes as fixed and reads **Live** (its own chip says
+**Merged** until Mushi Mushi sees a production deploy with the fix), the reporter
+hears that a fix was merged, and `fix.applied` webhooks fire. It reads
+**Confirmed** only once the fix is proved to work ([Live and Confirmed](#live-and-confirmed)).
 
 Equivalent CLI:
 
@@ -32889,11 +33304,14 @@ and none of them trips on a normal day.
 
 | Stop | Trips when | Default | What it pauses |
 |---|---|---|---|
-| Fixes that break things | This many merged fixes failed CI after the merge or came back as the same bug, within the window | 5 in 24 hours | New fixes, cloud and local fix runs, automatic merges |
+| Fixes that break things | This many merges of fixes failed CI after the merge or came back as the same bug, within the window. One merge counts once, even when its pull request carried several fixes (a release train or fixes made together) | 5 in 24 hours | New fixes, cloud and local fix runs, automatic merges |
 | AI spend spike | AI spend in the window is this many times the usual (the 7 days before, scaled to the window), and past the floor | 3 times, and over $5 | Same as above |
 | AI spend ceiling | AI spend in the window reaches the ceiling, whatever the usual is | $25 in 24 hours | Same as above |
 | Cloud fixes failing | The last runs of cloud fixes all failed | 8 in a row | Cloud fixes only |
 | A local lane failing | The last runs of one local lane all failed (skipped and empty runs do not count) | 8 in a row | That lane only |
+
+The Fixes queue shows the same stops at the top, with **Reset** and **Pause** beside each
+([Fixes](/admin/fixes#what-holds-fixes-and-how-they-were-supervised)).
 
 The window rolls, and it starts again after a reset, so the same events never
 trip a stop twice. Runs older than 7 days never count toward a failure streak.
@@ -33013,9 +33431,9 @@ description: Your app's screens on one map, with Claude's review beside each and
 
 **Route:** `/screens` (sidebar: **Screens**, between Bugs and Fixes)
 
-> **Scenario:** You shipped a release. You want to see every screen of the app
-> in one place, know what looks wrong or confusing, and check that last week's
-> fixes made things better.
+> **Scenario:** You shipped a release. You want to see your app's screens in one
+> place, know which pages each check reached, see what looks wrong or confusing,
+> and check that last week's fixes made things better.
 
 - **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it. With no address saved yet, the field holds the one Mushi knows for your app and the button reads **Use … as this app's address**.
 - **A phone app:** press **Open the pull request** once to add a capture workflow to your repo, merge it, then press **Capture now** whenever you want a new check.
@@ -33053,10 +33471,52 @@ description: Your app's screens on one map, with Claude's review beside each and
 | --- | --- | --- |
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
-| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. Without test accounts the pages are taken signed out, and the card says why |
+| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen. Up to 200 screens go in one check: the console sends them in parts of 60 |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
+
+**Check my site** takes its pictures with Firecrawl's cloud. If your Firecrawl key points at
+your own Firecrawl server ([Bring-your-own-key](/security/byok#your-own-firecrawl-server)),
+the card says that server cannot take screenshots: a self-hosted Firecrawl reads and maps
+pages only. Use **Check signed-in pages**, which takes the pictures on your own computer.
+
+### Explore your app as a persona (early access)
+
+In early access (release flag `screens_explore`, for apps run by the Mushi Mushi team),
+**Check signed-in pages** has a **What to check** choice:
+
+- **The most visited pages**: the check above, up to 25 pages.
+- **Every page, tab and dialog it can reach**: pick who to explore as under **As** (one of
+  your personas, the visitors of the [First-time user test](/admin/ux-runs#first-time-user-test), or **A plain visitor**). Your computer signs in with
+  that persona's test account, opens every page it can reach, then the tabs, dialogs, menus
+  and sections each page opens, and photographs each one. A state is named by its click
+  path ("Settings › Billing tab › Change plan dialog").
+
+It works in two passes. First it opens every route it knows once, without clicking: the
+routes in your code, your sitemap, the pages visitors open, and the links on the pages it
+reaches. A route with a value in it (`/reports/[id]`) is opened with an address from a link
+your app shows, such as a report in a list. It never makes a value up. Then it spends the
+rest of its budget on tabs, dialogs and menus, a few on each page in turn, starting with
+the pages most linked to. Controls in the app's header or sidebar are clicked once per
+check, not on every page.
+
+The explorer stays inside a budget: 150 states, 3 clicks deep and 15 minutes by default.
+Opening routes stops at 40% of the time, so the panels always get some. It
+never clicks words such as delete, pay, upgrade, send, publish, invite, save or sign out, in
+English or Japanese, and its browser can only read: a GraphQL mutation is always refused. It
+needs the newest `mushi` and `@mushi-mushi/ux` on the computer; an older one fails with "too
+old to explore" and uploads nothing.
+
+Afterwards a coverage line says how much of your app it reached, for example "Your app as
+Alice: 41 of 58 app routes reached · 6 need a role · 3 not found · 12 public pages". Your
+app's routes come from its code (read on your computer, from the worker's own clone; they
+never leave it), its sitemap and the routes real visitors opened. A page only the sitemap
+lists is a public page, never "your app". **Every route** lists each route with why it was or
+was not seen: **Reached**, **Opens another page**, **Needs a sign-in**, **Needs a role**,
+**Needs an example value**, **Not found**, **Did not load**, **Not in the code or sitemap**,
+**Public page, not in the code** or **Not tried** (the budget ran out first), with the click
+path that reached each state.
 
 ### Your app's address
 
@@ -34761,7 +35221,7 @@ scorecard run is a stop. Pick a stop by clicking it, dragging the slider under t
 rail, or the arrow keys. Each stop lists:
 
 - the bugs it fixed (the release's own list, else the bugs fixed since the release before);
-  the tile above the rail counts bugs **marked fixed in the last 30 days**, however they were fixed;
+  the tile above the rail, **Live, last 30 days**, counts bugs closed as fixed in the last 30 days, however they were fixed;
 - the screens the UX loop improved;
 - the typical score (the middle screen score, out of 10, as Screens shows it) of its newest check;
 - what its runs spent on AI calls.

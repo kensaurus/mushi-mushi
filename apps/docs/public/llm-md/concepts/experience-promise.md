@@ -58,7 +58,7 @@ flowchart LR
 An AI fix pull request is the most impressive path, and also the slowest one
 from the person's side, so the app-side repairs (2 to 5) matter too.
 
-## "Fixed" means live
+## Live, then Confirmed
 
 A reporter is told "fixed" only when it is true for them.
 
@@ -68,6 +68,15 @@ A reporter is told "fixed" only when it is true for them.
 | Mushi Mushi sees a production deploy that contains the fix | "Fixed", and a request to confirm it works |
 | No deploy signal 7 days after the merge | "A fix was merged 7 days ago. Does it work for you now?" |
 | Another change fixed it | The report links to that change |
+
+Inside the console the words are stricter. A bug whose fix is done reads **Live**. It reads
+**Confirmed** only when the fix is proved to work: the reporter says it works, the check
+that found it passes again, an acceptance check made from the report passes in production,
+or (for a bug with a signal that can stop) Sentry stays quiet for 72 hours. The console
+never says "Fixed" about a bug. See [Evidence, not confidence](/concepts/evidence-not-confidence#live-is-not-confirmed).
+
+The **Promise health** section of [Triage grading](/admin/judge#promise-health) shows, for
+each of the seven promises, the numbers that check it and whether each was measured lately.
 
 ## Five ways of working
 

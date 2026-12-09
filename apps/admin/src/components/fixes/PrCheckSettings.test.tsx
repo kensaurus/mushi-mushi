@@ -9,6 +9,9 @@
  *          on each repo is said in words with the place to fix it (the App's
  *          Checks permission, GitHub not requiring it, no serve command, no
  *          branch worker); the last checks show every outcome and override.
+ *          The policy line follows the saved mode: Report only does not block
+ *          a pull request. Block blocks a merge in the console, and on GitHub
+ *          only where the check is required.
  */
 
 import { act, createElement } from 'react'
@@ -54,6 +57,45 @@ const button = (label: string) => [...host.querySelectorAll('button')].find((b) 
 const radio = (label: string) => [...host.querySelectorAll('[role="radio"], button')].find((b) => b.textContent?.trim() === label) as HTMLElement | undefined
 
 describe('PrCheckSettings', () => {
+  // mushi-report: 6bfcd64f-edce-459d-8ac9-76cf03215ee2
+  it('in report only, a score drop is shown and does not block the pull request', async () => {
+    await render(list({ mode: 'warn', floor: 6, scoreDrop: 2 }))
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')!.textContent).toBe('Report only')
+    const warnSummary = host.querySelector('[data-testid="pr-check-summary"]')!.textContent!
+    const warnFloor = host.querySelector('[data-testid="pr-check-floor-label"]')!.textContent!
+    expect(warnSummary).toBe(
+      'Every pull request: screens before and after (a 2-point drop or a page falling below 6), design rules, easy to understand, destructive actions. This check does not block the pull request.',
+    )
+    expect(warnFloor).toContain('A page falling below this score is shown. This check does not block the pull request')
+    expect(warnSummary).not.toMatch(/holds/i)
+    expect(warnFloor).not.toMatch(/holds/i)
+
+    const select = host.querySelector('[data-testid="pr-check-floor"]') as HTMLSelectElement
+    const setValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
+    await act(async () => {
+      setValue.call(select, '0')
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const warnNotice = host.querySelector('[data-testid="pr-check-notice"]')!.textContent!
+    expect(warnNotice).toBe('No floor: a score drop is shown. This check does not block the pull request.')
+    expect(warnNotice).not.toMatch(/holds/i)
+  })
+
+  it('in block, a failure blocks the pull request in the console and on GitHub only where the check is required', async () => {
+    await render(list({ mode: 'block', floor: 6, scoreDrop: 2 }))
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')!.textContent).toBe('Block')
+    const blockSummary = host.querySelector('[data-testid="pr-check-summary"]')!.textContent!
+    const blockFloor = host.querySelector('[data-testid="pr-check-floor-label"]')!.textContent!
+    expect(blockSummary).toBe(
+      'Every pull request: screens before and after (a 2-point drop or a page falling below 6), design rules, easy to understand, destructive actions. This check blocks the pull request in the console. On GitHub it blocks only where Mushi check is required.',
+    )
+    expect(blockFloor).toContain('A page falling below this score blocks the pull request in the console. On GitHub it blocks only where Mushi check is required')
+    expect(blockSummary).not.toMatch(/does not block/)
+    expect(blockFloor).not.toMatch(/does not block/)
+    expect(blockSummary).not.toMatch(/holds/i)
+    expect(blockFloor).not.toMatch(/holds/i)
+  })
+
   it('a mode change asks why, then saves it with the reason', async () => {
     await render(list({ mode: 'off', setup: null }))
     expect(host.querySelector('[data-testid="pr-check-summary"]')!.textContent).toBe('Off: pull requests are not checked.')

@@ -65,7 +65,8 @@ interface Props {
    * The coding agent answered instead of opening a PR (`agent_verdict`): the
    * Queue row's three decision buttons sit here too (R19), for this report.
    */
-  decide?: { reportId: string; projectId: string | null; onDone: () => void }
+  /** source: a security finding's verdict menu also offers "Accept the risk" (F14), as the page menu does. */
+  decide?: { reportId: string; projectId: string | null; onDone: () => void; source?: string | null }
   /**
    * The bug is closed: Reopen is its one button (R18). Reopening tells the reporter, so it asks first.
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
@@ -148,7 +149,7 @@ export function BugStateBar(props: Props) {
               The coding agent: “{reason}”
             </blockquote>
           ) : null}
-          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} checkCommit question={bugState.agent_reason ?? null} />
+          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} checkCommit question={bugState.agent_reason ?? null} source={verdict.source ?? null} />
         </div>
       ) : null}
     </section>

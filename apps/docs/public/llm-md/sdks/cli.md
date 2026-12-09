@@ -226,13 +226,18 @@ mushi fixes refresh-ci <fixId>
 mushi fixes refresh-ci <fixId> --json
 
 # Ask to merge the PR: a person approves it under Waiting for your OK, then
-# Mushi merges (every check runs again) and marks the report Fixed.
+# Mushi merges (every check runs again) and closes the report as fixed (Live).
 # Exit status 4 means "waiting, nothing ran". Needs a key with fixes:merge.
 mushi fixes merge <fixId>
 mushi fixes merge <fixId> --wait          # wait up to 30 minutes for the answer
 mushi fixes merge <fixId> --method squash   # default
 mushi fixes merge <fixId> --method merge
 mushi fixes merge <fixId> --json
+
+# The AI review of the PR: a commit already reviewed (same CI result) returns
+# the kept review for free instead of queuing a new one
+mushi fixes review <fixId>
+mushi fixes review <fixId> --show
 
 # The verified-merge gates for the PR's current head (ADR 0035)
 mushi fixes verify <fixId>
@@ -244,8 +249,10 @@ mushi fixes verify <fixId> --json
 + `pr_number`). Draft PRs are auto-readied via GitHub GraphQL before merge (same as the
 console). Requires GitHub App or PAT connected and an API key with `mcp:write`.
 
-When merge succeeds, the report moves to **Fixed**, the reporter gets notified, and
-`fix.applied` webhooks fire, the same as merging on GitHub or via the admin console.
+When merge succeeds, the report closes as fixed and reads **Live**, the reporter gets notified, and
+`fix.applied` webhooks fire, the same as merging on GitHub or via the admin console. It reads
+**Confirmed** only once the fix is proved to work in production
+([Live and Confirmed](/admin/reports#live-and-confirmed)).
 
 ### `mushi work`
 
@@ -393,6 +400,13 @@ GitHub API floor). The daemon then works by each lane's mode:
 Whatever its mode (except `followups`), a lane first takes a **first-time user test**
 someone started with Run now in the console: it runs `mushi-ux fresh-eyes` on this
 machine and the console follows it live. The heartbeat tells the lane within a minute.
+
+A lane also takes a **Screens** check someone started with **Check signed-in pages**: it runs
+`mushi-ux capture --request-stdin` on this machine and uploads the pictures. In early access
+(`screens_explore`), the check can explore the app as a persona: the lane passes its own clone
+so the app's routes are read on this computer and never leave it. If the `mushi-ux` here (for
+example an old `MUSHI_UX_BIN`) took the pages without exploring, the check fails with "too old
+to explore" and nothing is uploaded: update `@mushi-mushi/ux` or unset `MUSHI_UX_BIN`.
 
 While a lane holds a report, no cloud agent is sent to it. Every outcome goes back to
 Mushi Mushi; a failure of the machine (a clone permission, the network, a hook that

@@ -5,6 +5,8 @@
  *   C1   a page's default view is at most 2.5 viewports tall at 1440×900;
  *   C1b  at most 4 viewports at 390×900;
  *   C3b  no visible code block over 20 lines outside a collapse;
+ *   C6   its first load at 1440 shifts the layout by at most 0.1 (cumulative layout shift, the
+ *        Web Vitals "good" line; review P2-13, 2026-12-09: a report page measured 0.445).
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -34,7 +36,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'apps/admin/dist')
 const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
 
-export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12 }
+export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12, cls: 0.1 }
 
 /** Per-page call budgets above the default, each with the release that brings it down: in that release (DUE) the default applies. */
 // Empty since r14: the shell batch (MB-089) brought /security to the 12-call default.
@@ -158,6 +160,13 @@ async function appClock(ctx, shuffle = 0) {
 async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
   const clock = await appClock(ctx, shuffle)
+  // C6: every layout shift not caused by input, from the first paint on.
+  await ctx.addInitScript(() => {
+    window.__mushiCls = 0
+    try {
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__mushiCls += e.value }).observe({ type: 'layout-shift', buffered: true })
+    } catch { /* no layout-shift entries in this browser: C6 reads 0 */ }
+  })
   await ctx.addInitScript(([session, lastApp]) => {
     if (!localStorage.getItem('mushi:active_project_id')) localStorage.setItem('mushi:active_project_id', lastApp)
     const get = Storage.prototype.getItem
@@ -232,6 +241,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
     await clock.run(page, 300)
   }
   const at1440 = await view()
+  const cls1440 = Math.round((await page.evaluate(() => window.__mushiCls ?? 0)) * 1000) / 1000
   await shot(1440)
   await page.setViewportSize({ width: 390, height: 900 })
   await clock.run(page, 600)
@@ -263,7 +273,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   }
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
-  return { route, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
+  return { route, cls1440, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -323,6 +333,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
       if (o.sideways) violations.push(`${m.route}: opened at ${o.w}: scrolls sideways`)
     }
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
+    if (m.cls1440 > LIMITS.cls) violations.push(`${m.route}: C6 layout shift ${m.cls1440} on first load at 1440 (limit ${LIMITS.cls})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)
@@ -339,7 +350,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const m of r.measured) {
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
-    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
     for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)

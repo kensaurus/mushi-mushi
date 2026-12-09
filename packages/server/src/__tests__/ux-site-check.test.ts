@@ -34,6 +34,7 @@ import {
   SITE_CHECK_SHEET_NOTE,
   keysInsteadOfWords,
   messageKeysShown,
+  onlySmallBusyWidgets,
   siteCheckFacts,
   siteCheckLeased,
   siteNotFound,
@@ -131,6 +132,43 @@ describe('did the page finish loading', () => {
     expect(captureReadiness({ text: 'Home' }).reasons).toEqual(['Almost no text had appeared.'])
     // A long page that mentions loading somewhere is still a loaded page.
     expect(captureReadiness({ text: `${words} ${words} ${words} Loading times are fast. ${words}` }).ready).toBe(true)
+  })
+
+  describe('a small control busy for good is not the page loading (glot.it, live check 2026-12-09: 17 of 25 pages dropped)', () => {
+    // The header's streak and level chips stay aria-busy with "–" for a monitor visitor (no session, so no stats).
+    const icon = `<svg viewBox="0 0 24 24" aria-hidden="true">${'<path d="M4 13h8v6h2v2h-2v2h-2v-8H2v-4h2v2Z"></path>'.repeat(150)}</svg>`
+    const chip = (label: string) =>
+      `<a role="button" class="group flex items-center" aria-label="Loading" aria-haspopup="dialog" aria-busy="true" href="https://kensaur.us/glot-it/account/?tab=stats"><span class="flex items-center gap-[4px] px-frame">${icon}<span class="tabular-nums font-extrabold">${label}</span></span></a>`
+    const header = `<header><p>glot.it</p><p>Learn Thai with AI, music, and conversation.</p><button>Sign In</button>${chip('–')}${chip('Lv –')}</header>`
+    const alphabet = 'Alphabet Learn · Alphabet Thai script Hear each letter, learn its class, and practice writing it. Practice 0/77 Now read syllables. Consonants are grouped by class: middle, high and low, and the class sets the tone of every syllable you read.'
+    const page = (main: string) => `<body>${header}<main id="main-content">${main}</main></body>`
+    const text = (main: string) => htmlVisibleText(page(main))
+
+    it('substantial text and busy header chips: ready', () => {
+      const html = page(`<h1>Alphabet</h1><p>${alphabet}</p><p>${words}</p>`)
+      expect(onlySmallBusyWidgets(html)).toBe(true)
+      expect(captureReadiness({ text: text(`<h1>Alphabet</h1><p>${alphabet}</p><p>${words}</p>`), html })).toEqual({ ready: true, reasons: [] })
+    })
+
+    it('a busy meter inside main, with real text around it: ready', () => {
+      const main = `<h1>Home</h1><div role="group"><span role="img" aria-label="Current streak" aria-busy="true">–</span></div><p>${alphabet}</p><p>${words}</p>`
+      expect(captureReadiness({ text: text(main), html: page(main) }).ready).toBe(true)
+    })
+
+    it('really loading stays not ready', () => {
+      const busy = 'The page said it was still loading.'
+      const long = `${alphabet} ${words}`
+      // A busy region: main, an empty root div, a section with a heading, whatever the text elsewhere.
+      expect(captureReadiness({ text: long, html: `<body>${header}<main aria-busy="true"></main></body>` }).reasons).toContain(busy)
+      expect(captureReadiness({ text: long, html: `<body>${header}<div id="root" aria-busy="true"></div></body>` }).reasons).toContain(busy)
+      expect(captureReadiness({ text: long, html: `<body>${header}<main><section aria-busy="true"><h2>Lessons</h2><p>Soon</p></section></main></body>` }).reasons).toContain(busy)
+      // A busy control holding a lot of text, or one that never closes within the scan.
+      expect(captureReadiness({ text: long, html: page(`<p>${long}</p><a aria-busy="true" href="/x">${long}</a>`) }).reasons).toContain(busy)
+      expect(captureReadiness({ text: long, html: `<body>${header}<main><a aria-busy="true" href="/x"><span>Lv –</span>${' '.repeat(25_000)}</a><p>${long}</p></main></body>` }).reasons).toContain(busy)
+      // Busy chips on a page with little text: the content has not arrived.
+      expect(captureReadiness({ text: 'glot.it Learn Thai Sign In – Lv – Skip to main content Alphabet', html: page('<h1>Alphabet</h1>') }).reasons).toContain(busy)
+      expect(onlySmallBusyWidgets('<body><p>Nothing busy</p></body>')).toBe(false)
+    })
   })
 
   it('text keys where the words should be: the translations had not loaded (W3, Wealth Divergence 4 then 7)', () => {

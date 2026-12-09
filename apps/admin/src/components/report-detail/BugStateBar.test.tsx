@@ -256,6 +256,21 @@ describe('BugStateBar', () => {
     expect(q('bug-state-agent-reason')?.textContent).toContain('The guard in save.ts already handles an empty list.')
   })
 
+  it("a security finding's verdict menu offers Accept the risk, as the page menu does", () => {
+    const decision: BugState = {
+      state: 'needs_you',
+      label: 'Your decision',
+      line: 'The coding agent says there is nothing to upgrade to yet.',
+      action: { kind: 'triage', label: 'Read the notes' },
+      fix_offered: true,
+      agent_verdict: 'needs_human',
+      agent_reason: 'No patched version exists.',
+    }
+    render(decision, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn(), source: 'security_advisory' } })
+    act(() => (q('fixes-queue-more') as HTMLButtonElement).click())
+    expect(q('fixes-queue-decide-accepted_risk')?.textContent).toBe('Accept the risk')
+  })
+
   it('does not quote the reason twice when the line already quotes it', () => {
     const quoted: BugState = {
       state: 'needs_you',

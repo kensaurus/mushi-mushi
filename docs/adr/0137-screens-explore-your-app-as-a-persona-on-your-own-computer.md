@@ -139,3 +139,24 @@ Facts read on 2026-12-09:
 - Risks: an app that writes on GET or over a WebSocket is not stopped by the guard (the verb list,
   click-once, fresh contexts and test accounts only lower it); a page that reads with a blocked POST
   opens empty; magic-link, OAuth and passkey apps stay signed out.
+
+## 2026-12-09 amendment: routes first, then panels
+
+The first live run as "Power user" on the console reached 4 of 185 app routes: the walk spent its
+states and minutes on the tabs and dialogs of the first pages before it loaded most of the routes it
+knew from the code. The walk now has two phases (`exploreRoutesThenPanels` in `explore-plan.ts`).
+Phase 1 loads every known route once, with no clicks and a short settle: start paths, code routes,
+the sitemap and visitor routes, then links found on reached pages, one link per route (ids
+collapsed). A code route with a parameter (`/reports/[id]`) is opened once with an address taken
+from a link the app itself showed on the same origin (`/reports/3fa8…`). No value is ever made up:
+with no such link the route still needs an example value. Phase 1 stops loading at 40% of the time
+box, and mapping ends at 55% (was 45%). Phase 2 opens tabs, dialogs, menus and sections across the
+reached pages, most-linked first. Each page's turn gets the states left divided by the pages still
+waiting, rounded up, and the same share of the time left. A page stopped at its cap goes on at its
+next turn. Pages fill at most 60% of the state budget first; what panels leave goes back to pages
+that did not fit. A reached page that was not kept is still `reached` in coverage, without a
+picture. Controls outside the main region (the app shell's account menu) rank last and are clicked
+once per run, not once per page. Links a click led to are loaded after the panels while time is
+left. What is still queued at the end is `not_tried`, with the reason in coverage.json. The server
+still words that reason from `stoppedBy`. The guard, the never-click verbs, overlays already open on
+load, the time box and the coverage.json shape do not change.

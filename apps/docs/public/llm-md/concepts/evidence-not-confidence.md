@@ -19,9 +19,10 @@ judgement, so a guess never looks like a fact.
 | **How much did we actually see?** | A step on the evidence ladder below |
 | **What should happen now?** | The button the console offers |
 
-  **Rolling out.** The evidence step is recorded today for apps whose owner
-  chose "Get Mushi changes first" in the console. Other apps get it once the
-  rollout reaches everyone.
+  **Early access.** The bug page works out the evidence step from each report
+  on every app. Storing it with the diagnosis, so lists can show it too, is on
+  today only for apps run by the Mushi Mushi team (release flag `ebt_v1`).
+  Other apps get it once the rollout reaches everyone.
 
 ## The evidence ladder
 
@@ -54,7 +55,7 @@ judgement, so a guess never looks like a fact.
 | E1 | One sign | One kind of evidence: the report, or a screenshot, or a log |
 | E2 | Two kinds of evidence agree | Two *different* kinds point the same way. Two reports are still one kind |
 | E3 | Reproduced | A test or an agent actually reproduced it |
-| E4 | Confirmed live | A production deploy contains the fix, and the signal stopped |
+| E4 | Confirmed live | The fix is live and proved to work: see below |
 
 **The three kinds of evidence:**
 
@@ -73,6 +74,29 @@ judgement, so a guess never looks like a fact.
 When two kinds disagree, the step drops by one and the disagreement is kept.
 The screen saying "Saved" while the log says the write failed is exactly how a
 "Numbers don't agree" bug shows up.
+
+## Live is not Confirmed
+
+A bug whose fix is done reads **Live** in the console. It reads **Confirmed**, and its
+evidence reaches E4, only when one of these happened after the fix went live:
+
+| Route | What happened | For |
+| --- | --- | --- |
+| A person | The reporter tapped "it works" in your app, or someone on your team confirmed it | Every kind of bug |
+| The check | The check that found it ran again and passed | Check findings |
+| An acceptance check | A QA story made from the report, run by a cloud runner against your deployed site (never localhost), passed after the fix's first production deploy, and no run failed since | Every kind of bug |
+| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live | Bugs with a signal that can stop |
+
+- A check that passed before the fix was live proves nothing about the fix.
+- A reopen, or a reporter saying "not fixed", beats every automatic route. Only a person can
+  confirm such a bug.
+- A kind of bug with no signal that can stop (wrong wording, an empty page, something hard
+  to use, a moved control) never reaches E4 by waiting. Only a person or an acceptance check
+  confirms it.
+
+So the console never says "Fixed" about a bug. See
+[Live and Confirmed](/admin/reports#live-and-confirmed) for where the two words show, and
+[From a fix to Confirmed](/quickstart/live-to-confirmed) for the steps.
 
 ## Why you never see a model's own percentage
 

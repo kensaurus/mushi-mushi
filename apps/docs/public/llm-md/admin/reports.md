@@ -42,7 +42,7 @@ A guess that already had a fix sent before Signals existed stays on Bugs with it
 | Count | What it counts |
 | --- | --- |
 | Severity tiles | Bugs filed in the last 14 days that are not fixed yet; the line under each says how many came in and how many closed. |
-| Status chips | Bugs in that status, any age. **Open** is every bug still waiting on a decision. |
+| Status chips | Bugs in that status, any age. **Open** is every bug still waiting on a decision. **Live** and **Confirmed** are explained below. |
 | Severity chips | Under **Open**: open bugs of that severity, the rows a click lists ("Open:"). Under any other status: every status ("Any status:"). |
 | Sidebar badge | Open critical bugs, any age. The app switcher's "critical" chip counts the same. |
 
@@ -50,6 +50,50 @@ Home's open-bug bar counts the same bugs as **Open**.
 
 The list API takes `kind=bugs` (the default) or `kind=signals`:
 `GET /v1/admin/reports?kind=signals&status=open`.
+
+## Live and Confirmed
+
+The console never calls a bug "Fixed" until the fix is proved to work. A bug whose fix is
+done reads **Live**. It reads **Confirmed** only when one of these happened after the fix went
+live:
+
+| Confirmed by | What happened |
+| --- | --- |
+| A person | The reporter tapped "it works" in your app, or someone on your team set the bug to Confirmed |
+| The check that found it | A check finding's own check ran again and passed |
+| An acceptance check | A QA story made from this report ran on a cloud runner against your deployed site, and passed after the fix's first production deploy, with no failed run since |
+| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live |
+
+A reopen, or a reporter saying "not fixed", beats every automatic route: only a person can
+confirm such a bug. A kind of bug with no signal that can stop (wrong wording, an empty page,
+something hard to use) is never confirmed by waiting. Only a person or an acceptance check
+confirms it.
+
+The status chips read **Live N** and **Confirmed M**. Hover a chip for what it counts. The
+Live chip counts every bug closed as fixed and not confirmed, so some of them may be merged but
+not in production yet. The row's chip and the bug's page say exactly where each one is:
+**Merged** or **Shipped** before Mushi Mushi saw a production deploy with the fix, **Live**
+after it, then **Confirmed**. A bug your team closed without a merged Mushi Mushi pull request
+says "Closed as done, not confirmed."
+
+## Fix first
+
+**Fix first** at the top of Bugs lists what to fix next, in this order:
+
+1. Bugs a person ran into, before what a check found.
+2. How the experience broke, where Mushi Mushi has a breakdown for the bug
+   ([How an experience broke](/concepts/how-it-broke)):
+   - **Numbers don't agree** goes first. A display that lies hides every other bug.
+   - **It went back** or **It happened twice**, when it touched money or data, comes next.
+   - Every other breakdown, and every bug not broken down yet, comes after.
+   - **No experience impact** goes last.
+3. How many people it reached.
+4. Severity, shown beside each row, breaks ties.
+5. The newest.
+
+A row that sits higher because of its breakdown says why, with a ◆ mark and words
+("◆ Numbers don't agree"). Breakdowns are in early access, so on most apps every bug sits in
+the same middle group and the list follows people reached, then severity.
 
 ## Fixing several bugs in one pull request
 
@@ -59,8 +103,21 @@ why any stayed out. See [Fix selected together](/admin/fix-together).
 
 ## Closing bugs
 
-Close a bug from its page (**Not a code bug**, the **Status** select, or **It is fixed: close**
-when a coding agent answered), from the **×** on its row, or many at once from the bulk bar.
+Close a bug from its page (the **⋯** menu in its header, the agent's decision menu, the
+**Status** select, or **It is fixed: close** when a coding agent answered), from the **×** on
+its row, or many at once from the bulk bar. Closing never needs a fix destination: an app
+with no repository connected can still close its bugs.
+
+The bug page's close dialog offers:
+
+| Close as | What happens |
+| --- | --- |
+| **It is fixed: close** | The bug closes as fixed and reads **Live**. The reporter is told. Check your app first. |
+| **Not a code bug** | Config, an outage or expected behaviour. The reporter is told "This is expected behaviour." |
+| **Happened once, not reproducible** | The reporter is told "We couldn't reproduce it. Reply if it happens again." A reply opens it again. |
+| **Accept the risk** | Security findings only (a known hole in a dependency, a security check finding). You give a reason and a day to look again (in 30 days, 90 days, 6 months or a year). Nobody is told. The reason and the day stay with the report. Mushi Mushi does not reopen it on that day by itself. Use it when there is no patched version to move to. |
+
+The reasons in the **×** menu and the bulk bar:
 
 | Close as | Who is told |
 | --- | --- |
@@ -68,7 +125,7 @@ when a coding agent answered), from the **×** on its row, or many at once from 
 | **Same as another report** | The reporter follows the other report (report page only, after grouping). |
 | **Spam** | Nobody. |
 | **Test or false alarm** | Nobody. Use it for a report you sent to try your setup, or a check of Mushi Mushi's that was wrong. |
-| **Fixed** | The reporter is told it is fixed. |
+| **Close as fixed** | The reporter is told the fix is in. The bug reads **Live**. |
 
 **Closing stops the fix running on it.** Closing from the console, the API (one bug or many) or
 the **Resolve** and **Dismiss** buttons on a Slack card stops it. On the bug's page, if a worker is running a fix, the close dialog says so and its button reads **Close report and stop the fix**. Closing ends that run
@@ -81,7 +138,7 @@ and **What's stuck**) and the bulk **Close as fixed** have an optional field for
 link or a short note. It is kept as a team note on the report. The reporter does not see it.
 When a bug's fix PR was closed without merging, its status bar also has **Close as fixed**,
 with the same question.
-Setting the **Status** select to Fixed closes without one.
+Setting the **Status** select to **Live** closes without one.
 
 **Check this commit.** When a coding agent says a bug is already fixed and names a commit, the
 bug page offers **Check this commit**. Mushi Mushi reads that commit from the app's connected
@@ -110,9 +167,12 @@ and `GET /v1/admin/reports?verdict=already_fixed` for the list.
 The top of every report detail leads with the brand promise — *plain-English
 diagnosis + a paste-ready fix* — as a single block:
 
-1. **"Here's why it broke"**: a 1–3 sentence plain-English diagnosis (the
-   Stage-2 `summary`) with severity, category, and a **confidence chip**
-   (`NN% sure`), plus the likely component.
+1. **Diagnosis**: a 1–3 sentence plain-English diagnosis (the Stage-2
+   `summary`) and the likely component, with how much evidence it rests on as
+   a step on the [evidence ladder](/concepts/evidence-not-confidence) (Guess,
+   One sign, Two kinds of evidence agree, Reproduced, Confirmed live). A
+   model's own confidence is never shown as a percentage. When only the quick
+   check ran, the card reads **What we know**.
 2. **"Fix it with your coding agent"**: **Copy fix prompt** copies one
    self-contained prompt: what broke, why, the suggested fix, how to reproduce,
    the page, browser and OS, the most relevant console and network lines, the
@@ -124,8 +184,8 @@ diagnosis + a paste-ready fix* — as a single block:
 
 **Fail-graceful, by design.** Accuracy matters most for this audience: a
 confident-but-wrong diagnosis is worse than none. So when classifier
-confidence is **below 0.7** (or the summary is missing), the header flips to
-**"Not sure yet — here's what I'd check first"** and lists the most concrete
+confidence is **below 0.7** (or the summary is missing), the header reads
+**Diagnosis — low confidence** (or **Low confidence — check these first**) and lists the most concrete
 signals (component, reproduction hint, raw summary) instead of asserting a
 single root cause. The detailed sections below are unchanged; the hero just
 lifts the answer to the top.
@@ -142,8 +202,15 @@ Selecting a report opens the full detail view:
   report's status, severity and elapsed time, with one button.
 - **Description + screenshot + breadcrumbs** captured by the SDK. The
   screenshot is click-to-zoom.
-- **Classification panel**: category, severity, confidence, the LLM summary,
-  component, reproduction hint, and the model and latency of the triage call.
+- **Classification panel**: category, severity, how much evidence there is (in
+  words), the LLM summary, component, reproduction hint, and the model and
+  latency of the triage call.
+- **Repair**: once a bug is fixed or closed, one line says who noticed it (a user,
+  your team, an agent, an automatic check), how it was repaired (**An AI fix**,
+  with who merged it; **Closed by your team**; or **Closed without a fix**), when the
+  fix reached the code (**In the code**) and the app (**In the app**, once Mushi Mushi
+  saw a production deploy with it), and whether the reporter was told
+  (**Told each step**, **Told once** or **Not told**).
 - **Console / network / performance**: always rendered, with informative
   empty states when the SDK didn't capture data (so silence is visible).
 - **Comments + presence**: the header shows **Also viewing:** with anyone else on
@@ -199,7 +266,7 @@ When a fix attempt completes with an open PR, the report detail page shows:
 1. **CI feedback**: check-run status with **Refresh CI status** and a link to
    GitHub Actions.
 2. **Merge PR**: confirm popover (squash by default). Disabled when the report
-   is already **Fixed** or the PR is merged.
+   is already **Live** or **Confirmed**, or the PR is merged.
 3. **Primary attempt selection**: if a retry failed after a successful PR open,
    the UI surfaces the mergeable attempt, not the failed retry.
 
@@ -207,8 +274,10 @@ The merge goes through the review gate: while the PR's latest Opus review says
 **hold**, the merge is refused unless a team member (not a viewer) overrides it from
 the console with a reason. API keys (CLI, MCP) cannot override.
 
-After merge, the report status becomes **Fixed**, the reporter widget receives a
-resolution notification, and `fix.applied` webhooks fire.
+After merge, the report closes as fixed and reads **Live** (its own chip says
+**Merged** until Mushi Mushi sees a production deploy with the fix), the reporter
+hears that a fix was merged, and `fix.applied` webhooks fire. It reads
+**Confirmed** only once the fix is proved to work ([Live and Confirmed](#live-and-confirmed)).
 
 Equivalent CLI:
 
