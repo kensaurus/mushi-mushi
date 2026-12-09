@@ -33,6 +33,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { UpgradeBanner, UpgradeLockOverlay } from '../components/billing/UpgradeNudge'
+import { selectedTeamPlanLabel } from '../lib/selectedTeamPlan'
 import { useEntitlements } from '../lib/useEntitlements'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { useUpdateOrganization } from '../lib/useUpdateOrganization'
@@ -336,6 +337,12 @@ export function OrganizationSettingsPage() {
   const teamsEnabled = entitlements.loading
     ? data?.organization?.plan_id === 'pro' || data?.organization?.plan_id === 'enterprise'
     : entitlements.has('teams')
+  // The chip names this team's entitlement. The members-stats name stays
+  // until that answer is for this team, so another team's plan cannot land here.
+  const planLabel = selectedTeamPlanLabel(activeOrgId, entitlements)
+    ?? stats.planDisplayName
+    ?? data?.organization?.plan_id
+    ?? 'hobby'
 
   usePublishPageContext({
     route: '/organization/members',
@@ -699,7 +706,7 @@ export function OrganizationSettingsPage() {
         {/* The plan name is not a status: neutral unless teams are locked. Labelled, so a bare
             "Studio" chip doesn't sit unexplained beside the help button (2026-11-19). */}
         <Badge tone={teamsEnabled ? 'neutral' : 'warn'}>
-          Plan: {stats.planDisplayName ?? data?.organization?.plan_id ?? 'hobby'}
+          Plan: {planLabel}
         </Badge>
       </PageHeaderBar>
 

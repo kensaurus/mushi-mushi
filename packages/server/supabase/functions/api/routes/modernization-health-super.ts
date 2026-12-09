@@ -15,6 +15,7 @@ import {
   INVENTORY_V2_DOGFOOD_EMAILS,
   type FeatureFlag,
 } from '../../_shared/entitlements.ts';
+import { entitlementForSelectedTeam } from '../../_shared/selected-team-plan.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { isOperatorUser } from '../../_shared/operator-gate.ts';
 import { accountCloseOpen } from '../../_shared/account-close-flag.ts';
@@ -474,10 +475,21 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     const userEmail = c.get('userEmail') as string | undefined;
     const db = getServiceClient();
 
-    const entitlement = await resolveActiveEntitlement(c);
+    // Header and Team pages name the team in X-Mushi-Org-Id. A header that
+    // does not name a team this caller belongs to keeps the project read.
+    // requireFeature does not use this path.
+    const selected = await entitlementForSelectedTeam(c, db);
+    const entitlement = selected
+      ? {
+          projectId: selected.projectId,
+          organizationId: selected.organizationId,
+          plan: selected.plan,
+          hasFeature: (flag: FeatureFlag) => selected.plan.feature_flags?.[flag] === true,
+        }
+      : await resolveActiveEntitlement(c);
 
-    // No project yet → return a hobby-shaped response so the UI can render
-    // the "create your first project" empty state without crashing.
+    // No team and no app yet → a hobby-shaped empty state. A selected team
+    // with no app still has a plan, and hasProject stays false.
     if (!entitlement) {
       return c.json({
         ok: true,
@@ -558,7 +570,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
         operator: isOperatorUser(userId),
         // Release flag self_close_account, from the user row read above (no extra read).
         closeAccount: await accountCloseOpen(db, userId, appMetadata),
-        hasProject: true,
+        hasProject: Boolean(entitlement.projectId),
         userEmail: userEmail ?? null,
       },
     });

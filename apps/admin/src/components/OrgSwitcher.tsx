@@ -20,6 +20,8 @@ import {
 } from '../lib/activeProject'
 import { knownProjectTeam } from '../lib/crossTeamProject'
 import { checkEnv, type InstanceMode } from '../lib/env'
+import { selectedTeamPlanLabel } from '../lib/selectedTeamPlan'
+import { useEntitlements } from '../lib/useEntitlements'
 import { useCreateOrganization } from '../lib/useCreateOrganization'
 import { headerDropdownPanelClass } from '../lib/appChrome'
 import { HeaderContextChip, HeaderContextChipSkeleton } from './ui/chrome'
@@ -81,6 +83,7 @@ function roleWord(role: string): string {
 }
 
 export function OrgSwitcher() {
+  const entitlements = useEntitlements()
   const orgsQuery = usePageData<{ organizations: OrganizationSummary[] }>('/v1/org', {
     scope: 'none',
   })
@@ -254,6 +257,17 @@ export function OrgSwitcher() {
     getActiveOrgIdSnapshot() ??
     orgs[0].id
   const active = orgs.find((o) => o.id === activeId) ?? orgs[0]
+  // The badge is this team's entitlement. The stored plan id is the label
+  // only until that answer is for this team, so a Free team listed first
+  // does not name the chip.
+  const entitledName = selectedTeamPlanLabel(active.id, entitlements)
+  const badge = entitledName
+    ? active.billing_mode === 'complimentary'
+      ? `${entitledName} · free`
+      : checkEnv().mode === 'self-hosted'
+        ? 'Self-hosted'
+        : entitledName
+    : orgPillLabel(active)
 
   function pick(id: string) {
     setActiveOrgIdSnapshot(id)
@@ -281,7 +295,7 @@ export function OrgSwitcher() {
         icon={<IconMembers />}
         badgeHiddenBelowXl
         label={active.name}
-        badge={orgPillLabel(active)}
+        badge={badge}
         badgeTone={active.billing_mode === 'complimentary' ? 'brand' : 'neutral'}
         title={
           active.billing_mode === 'complimentary'
@@ -330,7 +344,7 @@ export function OrgSwitcher() {
                   <span className="min-w-0">
                     <span className="block truncate">{org.name}</span>
                     <span className="block truncate text-3xs text-fg-muted" data-testid="org-switcher-meta">
-                      {roleWord(org.role)} · {orgPillLabel(org)}
+                      {roleWord(org.role)} · {org.id === active.id ? badge : orgPillLabel(org)}
                     </span>
                   </span>
                   {org.id === active.id && <span className="text-2xs text-brand">✓</span>}
