@@ -17,6 +17,7 @@
 import type { PipelineStage } from './pipeline-view.ts'
 import { revokedKeyInUse } from './revoked-key.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
+import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
 
@@ -506,6 +507,12 @@ export interface NeedsYouInput {
    * row: nothing new starts until an owner or admin resets them.
    */
   safetyStops?: ReadonlyArray<{ id: string; scope: string; message: string }> | null
+  /**
+   * The grader's agreement with the diagnosis over the Judge page's 14 days (judge-agreement.ts):
+   * under the 80% target with at least 10 grades, Needs you says so and links to the Judge page.
+   * Null when the read failed.
+   */
+  judgeAgreement?: { graded: number; agreed: number } | null
 }
 
 /** One sentence for approval requests waiting (ADR 0088). */
@@ -664,6 +671,16 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       count: input.lessonsWaiting,
       text: lessonsWaitingSentence(input.lessonsWaiting),
       action: { label: 'Review lessons', to: `/lessons?tab=lessons&project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
+  const judge = input.judgeAgreement
+  if (judge && judgeAgreementNeedsYou(judge)) {
+    // Promise N7: a diagnosis the grader disagrees with is one to check before its fix merges.
+    items.push({
+      id: 'judge_agreement',
+      impact: 62,
+      text: `The grader agreed with ${judge.agreed} of ${plural(judge.graded, 'diagnosis', 'diagnoses')} in the last ${JUDGE_AGREEMENT_DAYS} days. The target is ${Math.round(JUDGE_AGREEMENT_BAR * 100)}%.`,
+      action: { label: 'Open Judge', to: `/judge?project=${encodeURIComponent(input.projectId)}` },
     })
   }
   if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {

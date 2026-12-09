@@ -108,6 +108,7 @@ import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { openBugsQuery } from '../../_shared/open-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
+import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
 
 const hlog = log.child('project-home')
 
@@ -477,6 +478,15 @@ export async function readProjectHome(
   const lessonsWaitingP = role === 'owner' || role === 'admin'
     ? settle(count('lessons', db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', id).is('retired_at', null).is('approved_at', null)))
     : null
+  // Promise N7 (owner's review 2026-12-09): the Judge page's header agreement over its 14 days
+  // (judge-agreement.ts), one narrow read, so Home says when the grader disagrees with most
+  // diagnoses. Past 1,000 grades in 14 days the share is over the newest 1,000.
+  const judgeAgreementP = settle(
+    rows<JudgeGradeRow>(
+      'judge grades',
+      db.from('classification_evaluations').select('created_at, classification_agreed').eq('project_id', id).gte('created_at', iso(JUDGE_AGREEMENT_DAYS * DAY)).order('created_at', { ascending: false }).limit(1000),
+    ).then(diagnosisAgreement),
+  )
   // The site light's latency, read beside the watch rather than after it.
   const latenciesP = rows<{ latency_ms: number | null }>(
     'synthetic_runs',
@@ -866,6 +876,7 @@ export async function readProjectHome(
   const sdkFreshness = access.ok ? access.value.sdk : null
   const safetyStops = await safetyStopsP
   const fixerOnRequest = await fixerOnRequestP
+  const judgeAgreement = await judgeAgreementP
   const needsYouItems = buildNeedsYou({
     projectId: id,
     health,
@@ -882,6 +893,7 @@ export async function readProjectHome(
     safetyStops: safetyStops.ok ? safetyStops.value : null,
     fixerOnRequest: fixerOnRequest.ok ? fixerOnRequest.value : undefined,
     noLiveSite: await noLiveSiteP,
+    judgeAgreement: judgeAgreement.ok ? judgeAgreement.value : null,
   })
   // The live row names each key and its repair. The stored check would repeat it.
   const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)
