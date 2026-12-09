@@ -24,7 +24,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { CONFIRMED_BY_LINE, liveConfirmation, SIGNAL_QUIET_MS, type LiveConfirmation, type LiveProofInput } from './assessment.ts'
+import { CONFIRMED_BY_LINE, liveConfirmation, SIGNAL_QUIET_MS, type AcceptanceProofRun, type LiveConfirmation, type LiveProofInput } from './assessment.ts'
 
 const DAY = 24 * 3_600_000
 
@@ -56,8 +56,11 @@ export interface AcceptanceRun {
   finished_at: string | null
   provider: string | null
   target_url: string | null
-  /** Only for a check made at triage (`acceptance_check`): its first result (assessment.ts baselineFalsifies). */
-  baseline?: { status: string | null; at: string | null } | null
+  /**
+   * Only for a check made at triage (`acceptance_check`): its first result and when a person
+   * approved it (assessment.ts baselineFalsifies). The same shape as AcceptanceProofRun's.
+   */
+  baseline?: AcceptanceProofRun['baseline']
 }
 
 interface AcceptanceStoryRow {
