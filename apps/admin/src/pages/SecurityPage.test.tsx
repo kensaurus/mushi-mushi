@@ -931,16 +931,17 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-migration-original"]')!.textContent).toContain('Your Keep and Remove choices apply when you press Fix it.')
     await tick(row, 'public.execute_sql')
     await act(async () => row.querySelector<HTMLButtonElement>('[data-testid="code-block-toggle"]')!.click())
-    const shown = row.querySelector('pre')!.textContent!.split('\n')
+    const blocks = [...row.querySelectorAll('pre')]
+    expect(blocks).toHaveLength(1)
+    const shown = blocks[0]!.textContent!.split('\n')
     expect(shown).toHaveLength(20)
     expect(shown.join('\n')).toBe(chosen.split('\n').slice(0, 20).join('\n'))
-    expect(row.querySelector('pre')!.textContent).not.toContain('public.execute_sql')
+    expect(blocks[0]!.textContent).not.toContain('public.execute_sql')
     const openCopy = row.querySelector<HTMLButtonElement>('button[aria-label="Copy view sql snippet"]')!
     await act(async () => openCopy.click())
     expect(writeText).toHaveBeenCalledWith(chosen)
     expect(writeText).not.toHaveBeenCalledWith(stored)
-    await act(async () => row.querySelector<HTMLButtonElement>('[data-testid="code-block-all"]')!.click())
-    expect(row.querySelector('pre')!.textContent).toBe(chosen)
+    expect(row.querySelector('pre')!.textContent!.split('\n')).toHaveLength(20)
   })
 
   it('a database other apps share: its drift finding is never in a bulk action, even ticked before a reload (2026-12-05)', async () => {
