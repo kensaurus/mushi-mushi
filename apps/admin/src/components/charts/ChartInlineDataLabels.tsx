@@ -5,7 +5,7 @@
  */
 
 import { formatChartCount, formatChartDayLabel, formatChartUsd } from './chartAxis'
-import { clampPlotTopPercent, summarizeSeriesValues, type ChartValueFormat } from './ChartSeriesSummary'
+import { summarizeSeriesValues, type ChartValueFormat } from './ChartSeriesSummary'
 
 function formatInlineLabelValue(n: number, format: ChartValueFormat = 'count'): string {
   if (format === 'usd') return formatChartUsd(n)
@@ -21,7 +21,7 @@ const KIND_ACCENT: Record<'peak' | 'today' | 'low', string> = {
 }
 
 const LABEL_CLASS =
-  'pointer-events-none absolute z-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface/95 px-1 py-px text-2xs font-mono font-semibold tabular-nums leading-none shadow-sm'
+  'pointer-events-none absolute z-10 whitespace-nowrap rounded-sm bg-surface/95 px-1 py-px text-2xs font-mono font-semibold tabular-nums leading-none shadow-sm'
 
 interface LineLabelProps {
   mode: 'line'
@@ -89,13 +89,20 @@ export function ChartInlineDataLabels(props: ChartInlineDataLabelsProps) {
           : kind
 
         if (props.mode === 'line') {
+          // Center the number on the point. Stacking it above the point
+          // moves it onto the next gridline when the ticks are close.
           const left = props.xAt(idx)
-          const top = clampPlotTopPercent(props.yAt(value) - 10)
+          const top = props.yAt(value)
+          const placeLeft = left > 72
           return (
             <span
               key={`${kind}-${idx}`}
               className={`${LABEL_CLASS} ${KIND_ACCENT[kind]}`}
-              style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -100%)' }}
+              style={{
+                left: `${left}%`,
+                top: `${top}%`,
+                transform: placeLeft ? 'translate(calc(-100% - 4px), -50%)' : 'translate(4px, -50%)',
+              }}
               title={title}
               aria-hidden="true"
             >

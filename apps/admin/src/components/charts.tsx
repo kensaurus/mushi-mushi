@@ -18,10 +18,7 @@ import {
   seriesYPercent,
   useSeriesHover,
 } from './charts/ChartSeriesInteraction'
-import {
-  clampPlotTopPercent,
-  summarizeSeriesValues,
-} from './charts/ChartSeriesSummary'
+import { summarizeSeriesValues } from './charts/ChartSeriesSummary'
 import {
   ChartAccessibleSummary,
   sparklineSummaryRows,
@@ -384,7 +381,10 @@ export function LineSparkline({
   const min = countAxis ? (yTickValues[yTickValues.length - 1] ?? dataFloor) : dataFloor
   const plotHeight = showAxes ? Math.max(height, 56) : height
   const xAt = (i: number) => seriesXPercent(i, values.length, showAxes ? 0 : 2)
-  const yAt = (v: number) => seriesYPercent(v, min, chartMax, showAxes ? 2 : 2)
+  // Axis charts use the tick domain with no inner pad: 0 is the baseline
+  // and the top tick is the top edge. Axis-less tiles keep a pad so the
+  // stroke is not clipped in a short row.
+  const yAt = (v: number) => seriesYPercent(v, min, chartMax, showAxes ? 0 : 2)
   const points = values
     .map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`)
     .join(' ')
@@ -433,7 +433,7 @@ export function LineSparkline({
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
-        className={`pointer-events-none absolute inset-0 h-full w-full ${accent}`}
+        className={`pointer-events-none absolute inset-0 h-full w-full overflow-visible ${accent}`}
         aria-hidden="true"
       >
         {showAxes && (
@@ -504,7 +504,7 @@ export function LineSparkline({
             visible
             style={{
               left: `${xAt(activeIdx)}%`,
-              top: `${clampPlotTopPercent(yAt(values[activeIdx]) - 8)}%`,
+              top: `${yAt(values[activeIdx])}%`,
             }}
           />
         </>
@@ -655,9 +655,7 @@ export function BarSparkline({
           ? '0'
           : formatChartValue(v, valueFormat)
         const barPx =
-          v > 0 && chartMax > 0
-            ? Math.max(4, Math.round((v / chartMax) * plotHeight))
-            : 0
+          v > 0 && chartMax > 0 ? Math.max(1, Math.round((v / chartMax) * plotHeight)) : 0
         return (
           <div
             key={i}
@@ -666,9 +664,10 @@ export function BarSparkline({
           >
             {label && !isHovered && (
               <span
-                className={`pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
+                className={`pointer-events-none absolute left-1/2 z-10 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
                   isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
                 }`}
+                style={{ bottom: `${barPx}px`, transform: 'translate(-50%, 50%)' }}
                 aria-hidden="true"
               >
                 {label}
@@ -682,7 +681,7 @@ export function BarSparkline({
             />
             {isIdle && showIdleBaseline ? (
               <div
-                className={`h-1 rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
+                className={`h-px rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
                   sparseBars ? 'w-[6px]' : 'w-full max-w-[6px]'
                 } ${
                   isToday ? 'ring-1 ring-edge-subtle ring-offset-1 ring-offset-transparent' : ''
@@ -697,7 +696,6 @@ export function BarSparkline({
                 } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}
                 style={{
                   height: barPx > 0 ? `${barPx}px` : undefined,
-                  minHeight: v > 0 ? '4px' : 0,
                   ...(sparseBars ? { width: `${barMaxWidthPx}px`, maxWidth: '100%' } : undefined),
                 }}
               />

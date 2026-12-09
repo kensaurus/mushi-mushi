@@ -35,8 +35,8 @@ describe('count chart tick labels', () => {
   it('plots a negative series against the snapped integer floor', () => {
     const html = renderToStaticMarkup(<LineSparkline values={[8, 0, -4]} showAxes valueFormat="count" ariaLabel="Reports" />)
     expect(yTickLabels(html)).toEqual(['10', '5', '0', '-5'])
-    // Domain is the snapped floor -5 through the top tick 10 (pad 2).
-    // The 0 point sits one third of the way up; an unsnapped floor of -4 would be 70.57.
-    expect(html.match(/<polyline[^>]*points="([^"]*)"/)?.[1]).toContain('50.00,66.00')
+    // Domain is the snapped floor -5 through the top tick 10, with no inner pad.
+    // The 0 point is one third of the way up; an unsnapped floor of -4 would be 71.43.
+    expect(html.match(/<polyline[^>]*points="([^"]*)"/)?.[1]).toContain('50.00,66.67')
   })
 })

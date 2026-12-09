@@ -1,6 +1,8 @@
 /**
  * FILE: apps/admin/src/components/charts/ChartFrame.tsx
  * PURPOSE: Y-axis, horizontal grid, and sparse X-axis labels for admin charts.
+ *          The plot box is the axis box: a mark at 0% is the top tick and a
+ *          mark at 100% is the baseline. No vertical inset.
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -61,6 +63,7 @@ export function ChartFrame({
   const ticks = yTickLabels.length > 0 ? yTickLabels : ['0']
   const xSparse = xLabels?.length ? sparseXLabels(xLabels, maxXTicks) : []
   const xLast = xLabels ? xLabels.length - 1 : 0
+  const tickTop = (index: number) => (ticks.length <= 1 ? 0 : (index / (ticks.length - 1)) * 100)
 
   const chartVisual = (
     <>
@@ -72,12 +75,16 @@ export function ChartFrame({
       <div className="flex gap-2">
         <div className="flex shrink-0 flex-col border-r border-edge-subtle/80 pr-1.5" style={{ minWidth: '3rem' }}>
           <div
-            className="flex flex-1 flex-col justify-between py-0.5 text-3xs font-mono tabular-nums text-fg-muted select-none"
+            className="relative text-3xs font-mono tabular-nums text-fg-muted select-none"
             style={{ height: `${height}px` }}
             aria-hidden="true"
           >
             {ticks.map((label, i) => (
-              <span key={`${label}-${i}`} className="leading-none text-right">
+              <span
+                key={`${label}-${i}`}
+                className="absolute right-0 leading-none text-right -translate-y-1/2"
+                style={{ top: `${tickTop(i)}%` }}
+              >
                 {label}
               </span>
             ))}
@@ -86,21 +93,23 @@ export function ChartFrame({
 
         <div className="min-w-0 flex-1">
           <div
-            className="relative overflow-visible border-b border-edge-subtle/80 bg-surface-overlay/30 rounded-sm"
+            className="relative overflow-visible bg-surface-overlay/30 rounded-sm"
             style={{ height: `${height}px` }}
           >
-            <div
-              className="pointer-events-none absolute inset-0 flex flex-col justify-between px-0.5"
-              aria-hidden="true"
-            >
+            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
               {ticks.map((label, i) => (
                 <div
                   key={`grid-${label}-${i}`}
-                  className="border-t border-edge-subtle/70 w-full first:border-t-0"
+                  className={`absolute inset-x-0 h-px -translate-y-1/2 ${
+                    i === ticks.length - 1 ? 'bg-edge-subtle/80' : 'bg-edge-subtle/70'
+                  }`}
+                  style={{ top: `${tickTop(i)}%` }}
                 />
               ))}
             </div>
-            <div className="relative z-1 h-full w-full overflow-visible px-0.5 pt-1 pb-px">{children}</div>
+            {/* Same rectangle as the grid. Vertical padding here lifted every
+                mark off its tick (a zero sat above the baseline). */}
+            <div className="relative z-1 h-full w-full overflow-visible">{children}</div>
           </div>
 
           {xLabels && xLabels.length > 0 && (
