@@ -842,7 +842,7 @@ describe('made outside your migrations', () => {
     // The choice goes back to Keep the same way.
     await act(async () => choice(row, 'public.notes.Service role only', 'Keep').click())
     expect(folded.querySelector('summary')!.textContent).toBe('Review the 4 objects')
-    // The SQL comes after the objects, closed, and says the choices are not in it yet.
+    // The SQL comes after the objects, closed. The line says the choices apply through Fix it.
     const sql = row.querySelector('[data-testid="security-migration"]')!
     expect(folded.compareDocumentPosition(sql) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(sql.textContent).toContain('View SQL')
@@ -850,6 +850,53 @@ describe('made outside your migrations', () => {
     expect(row.querySelector('[data-testid="security-migration-original"]')!.textContent).toContain('Your Keep and Remove choices apply when you press Fix it.')
     // The page reads: the SQL names sit only inside the closed list.
     expect(comprehensionProblems(host)).toEqual([])
+  })
+
+  /** The same draft with public.execute_sql set to remove. Copy and the selectable SQL must match this, not the stored keep draft. */
+  const REMOVED = [
+    '-- These functions exist in your live database, but no SQL file in acme/app@aaaaaaa creates them.',
+    '',
+    '-- object: public.grant_admin | keep',
+    '-- drop| drop function if exists public.grant_admin(uid uuid);',
+    'create or replace function public.grant_admin(uid uuid) returns void language sql security definer as $$ select 1 $$;',
+    '',
+    '-- object: public.execute_sql | remove',
+    'drop function if exists public.execute_sql(sql text);',
+    '-- keep| create or replace function public.execute_sql(sql text) returns jsonb language sql security definer as $$ select null $$;',
+  ].join('\n')
+  const copySql = (row: Element) => row.querySelector<HTMLButtonElement>('button[aria-label="Copy: View SQL"]')!
+
+  // mushi-report: 156e1414-213b-4c6c-b598-cc770b639f75
+  it('Copy writes the SQL with the Keep and Remove choices applied, not the stored draft', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    state.data = response({ findings: [driftFinding()] })
+    render()
+    const row = await openFinding()
+    await tick(row, 'public.execute_sql')
+    await act(async () => copySql(row).click())
+    expect(writeText).toHaveBeenCalledWith(REMOVED)
+    expect(writeText).not.toHaveBeenCalledWith(DRIFT)
+    expect(row.querySelector('[data-testid="security-migration-original"]')!.textContent).toContain('Your Keep and Remove choices apply when you press Fix it.')
+  })
+
+  // mushi-report: 156e1414-213b-4c6c-b598-cc770b639f75
+  it('the SQL you can select is the chosen draft, and the line says those choices apply through Fix it', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    // Stored as remove. The boxes start on Keep, so Copy and the selectable SQL follow the boxes.
+    state.data = response({ findings: [{ ...driftFinding(), migration: REMOVED }] })
+    render()
+    const row = await openFinding()
+    expect(choices(row)).toEqual(['Keep', 'Keep'])
+    expect(row.querySelector('[data-testid="security-migration-original"]')!.textContent).toContain('Your Keep and Remove choices apply when you press Fix it.')
+    await act(async () => row.querySelector<HTMLButtonElement>('[data-testid="code-block-toggle"]')!.click())
+    expect(row.querySelector('pre')!.textContent).toBe(DRIFT)
+    expect(row.querySelectorAll('pre')).toHaveLength(1)
+    const openCopy = row.querySelector<HTMLButtonElement>('button[aria-label="Copy view sql snippet"]')!
+    await act(async () => openCopy.click())
+    expect(writeText).toHaveBeenCalledWith(DRIFT)
+    expect(writeText).not.toHaveBeenCalledWith(REMOVED)
   })
 
   it('a database other apps share: its drift finding is never in a bulk action, even ticked before a reload (2026-12-05)', async () => {

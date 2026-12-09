@@ -2,6 +2,8 @@
  * FILE: apps/admin/src/lib/securityCheckView.ts
  * PURPOSE: Plain words for the Security page (ADR 0095): the one status
  *          line, each finding's state label, and what its live test showed.
+ *          driftSqlForChoices applies the drawer's Keep and Remove ticks to
+ *          a drift draft, the same way the server's setDriftChoices does.
  *          Never "secure": nothing found means only that nothing was found
  *          in the checks that ran.
  *
@@ -344,6 +346,34 @@ function driftTableRow(target: string): { name: string; kind: 'Function' | 'Acce
 export function driftObjects(migration: string | null): Array<{ target: string; remove: boolean }> {
   if (!migration) return []
   return [...migration.matchAll(DRIFT_OBJECT)].map((m) => ({ target: m[1]!, remove: m[2] === 'remove' }))
+}
+
+/** The other choice, commented, uses these prefixes. Same text as setDriftChoices in drift.ts. */
+const DRIFT_KEEP_OFF = '-- keep| '
+const DRIFT_DROP_OFF = '-- drop| '
+const DRIFT_OBJECT_LINE = /^-- object: (.+) \| (keep|remove)$/
+
+/**
+ * The draft with the drawer's Keep and Remove ticks applied. The chosen lines
+ * run; the other choice stays in the block behind its prefix, so Copy and the
+ * SQL a person can select match what Fix it saves. Same rules as setDriftChoices.
+ */
+export function driftSqlForChoices(migration: string, remove: ReadonlySet<string>): string {
+  let state: 'keep' | 'remove' | null = null
+  let want: 'keep' | 'remove' = 'keep'
+  return migration.split('\n').map((line) => {
+    const m = DRIFT_OBJECT_LINE.exec(line)
+    if (m) {
+      state = m[2] as 'keep' | 'remove'
+      want = remove.has(m[1]!) ? 'remove' : 'keep'
+      return `-- object: ${m[1]} | ${want}`
+    }
+    if (state === null || line.trim() === '') return line
+    const kind = line.startsWith(DRIFT_KEEP_OFF) ? 'keep' : line.startsWith(DRIFT_DROP_OFF) ? 'drop' : state === 'keep' ? 'keep' : 'drop'
+    const text = line.startsWith(DRIFT_KEEP_OFF) ? line.slice(DRIFT_KEEP_OFF.length) : line.startsWith(DRIFT_DROP_OFF) ? line.slice(DRIFT_DROP_OFF.length) : line
+    if ((kind === 'keep') === (want === 'keep')) return text
+    return `${kind === 'keep' ? DRIFT_KEEP_OFF : DRIFT_DROP_OFF}${text}`
+  }).join('\n')
 }
 
 export function fixAllPlan(findings: readonly SecFindingView[]): { fix: SecFindingView[]; skip: Array<{ f: SecFindingView; why: string }> } {

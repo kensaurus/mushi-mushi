@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/security/FindingDrawer.tsx
  * PURPOSE: One Security finding, opened from its row (console IA r13: list, then drawer). Everything
  *          a person reads and decides about it lives here: the evidence, the proposed migration
- *          (CodeBlock: collapsed, 20 lines, Copy), the objects to keep or remove, Fix it or Re-test,
+ *          (CodeBlock: collapsed, 20 lines, Copy of the Keep/Remove choices), the objects to keep or remove, Fix it or Re-test,
  *          and "Meant to be this way?". The Findings view keeps one line and one action per finding.
  */
 
@@ -24,6 +24,7 @@ import {
   dayAfter,
   driftGroups,
   driftObjects,
+  driftSqlForChoices,
   evidenceLine,
   findingAction,
   sharedDatabaseLine,
@@ -175,9 +176,9 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       {f.migration && !driftReadOnly && (
         <div className="mt-2">
           {f.state === 'open' && adviceOnly(f.migration) && <p className="text-sm text-fg-secondary" data-testid="security-advice-only">{ADVICE_ONLY_SHORT}</p>}
-          <CodeBlock title={objects.length > 0 ? 'View SQL' : 'Proposed migration'} code={f.migration} language="sql" data-testid="security-migration" />
+          <CodeBlock title={objects.length > 0 ? 'View SQL' : 'Proposed migration'} code={objects.length > 0 ? driftSqlForChoices(f.migration, remove) : f.migration} language="sql" data-testid="security-migration" />
           {objects.length > 0 && (
-            <p className="mt-1 text-xs text-fg-muted" data-testid="security-migration-original">This is the original draft. Your Keep and Remove choices apply when you press Fix it.</p>
+            <p className="mt-1 text-xs text-fg-muted" data-testid="security-migration-original">This SQL uses your Keep and Remove choices. Your Keep and Remove choices apply when you press Fix it.</p>
           )}
         </div>
       )}
