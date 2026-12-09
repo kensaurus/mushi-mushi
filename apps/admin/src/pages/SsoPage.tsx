@@ -16,7 +16,9 @@ import {
 } from '../components/ui';
 import { TableSkeleton } from '../components/skeletons/TableSkeleton';
 import { useToast } from '../lib/toast';
+import { teamPlanFromEntitlements } from '../lib/accountPlan';
 import { useEntitlements } from '../lib/useEntitlements';
+import { useActiveOrgId } from '../components/OrgSwitcher';
 import { UpgradePrompt } from '../components/billing/UpgradePrompt';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SsoProtocolGuide } from '../components/sso/SsoProtocolGuide';
@@ -85,7 +87,20 @@ export function SsoPage() {
   const [pendingDisconnect, setPendingDisconnect] = useState<SsoConfig | null>(null);
   const toast = useToast();
   const entitlements = useEntitlements();
-  const ssoUnlocked = entitlements.has('sso');
+  const activeOrgId = useActiveOrgId();
+  // The lock and the plan name are this team's entitlements. The active app's
+  // billing plan is a different scope and is not used here.
+  const teamPlan = teamPlanFromEntitlements(entitlements, activeOrgId, null);
+  const ssoUnlocked = teamPlan.source === 'server'
+    ? teamPlan.sso === true
+    : teamPlan.source === 'other'
+      ? false
+      : entitlements.has('sso');
+  const currentPlan = teamPlan.source === 'server'
+    ? teamPlan.displayName ?? entitlements.planName
+    : teamPlan.source === 'other'
+      ? undefined
+      : entitlements.planName;
 
   const addProvider = async () => {
     if (!form.providerName.trim()) {
@@ -237,8 +252,8 @@ export function SsoPage() {
         isValidating={statsValidating}
       />
 
-      {!ssoUnlocked && !entitlements.loading && (
-        <UpgradePrompt flag="sso" currentPlan={entitlements.planName} />
+      {!ssoUnlocked && !entitlements.loading && teamPlan.source !== 'other' && (
+        <UpgradePrompt flag="sso" currentPlan={currentPlan} />
       )}
 
       {ssoUnlocked && (

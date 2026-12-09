@@ -33,8 +33,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { UpgradeBanner, UpgradeLockOverlay } from '../components/billing/UpgradeNudge'
-import { teamAccountPlan } from '../lib/accountPlan'
-import { useActivePlan } from '../lib/useActivePlan'
+import { teamPlanFromEntitlements } from '../lib/accountPlan'
 import { useEntitlements } from '../lib/useEntitlements'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { useUpdateOrganization } from '../lib/useUpdateOrganization'
@@ -233,7 +232,6 @@ export function OrganizationSettingsPage() {
     navigate(slugRedirectTo, { replace: true })
   }, [slugRedirectTo, slugRedirectOrg, navigate])
   const entitlements = useEntitlements()
-  const { plan: activePlan } = useActivePlan()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const tabParam = searchParams.get('tab')
@@ -332,32 +330,21 @@ export function OrganizationSettingsPage() {
       reloadAll()
     },
   })
-  // One plan for the chip, the readout and the upgrade line. Members stats
-  // and the active app's billing read are this team's plan. Entitlements
-  // are used only when those have not loaded: a Free placeholder from
-  // another team must not sit next to "Plan: Studio".
-  const entitlementReady = !entitlements.loading && !entitlements.error && entitlements.hasProject
-  const shownPlan = teamAccountPlan({
-    teamId: activeOrgId,
-    billing: activePlan
-      ? {
-          organizationId: activePlan.organizationId,
-          displayName: activePlan.displayName,
-          planId: activePlan.planId,
-          teams: activePlan.featureFlags.teams === true,
-        }
-      : null,
-    stored: stats.planDisplayName || stats.planId
+  // The chip and the Teams lock name one plan. Once entitlements have answered
+  // for this team, that response supplies both the name and the flag. A stored
+  // plan id is only a stand-in while that answer is still out, so it cannot
+  // hide an upgrade or lock a grandfathered team. The active app's plan is
+  // not consulted.
+  const shownPlan = teamPlanFromEntitlements(
+    entitlements,
+    activeOrgId,
+    stats.planDisplayName || stats.planId
       ? { planId: stats.planId, displayName: stats.planDisplayName }
-      : null,
-    entitlement: entitlementReady
-      ? { displayName: entitlements.planName, planId: entitlements.planId, teams: entitlements.has('teams') }
-      : null,
-  })
-  const teamsEnabled = shownPlan.teams
-    ?? (entitlements.loading
-      ? data?.organization?.plan_id === 'pro' || data?.organization?.plan_id === 'enterprise'
-      : entitlements.has('teams'))
+      : data?.organization?.plan_id
+        ? { planId: data.organization.plan_id, displayName: null }
+        : null,
+  )
+  const teamsEnabled = shownPlan.teams === true
   const planLabel = shownPlan.displayName ?? data?.organization?.plan_id ?? 'hobby'
   const shownStats = {
     ...stats,
@@ -794,7 +781,7 @@ export function OrganizationSettingsPage() {
         />
       )}
 
-      {!teamsEnabled && (
+      {shownPlan.teams === false && (
         <UpgradeBanner
           flag="teams"
           density="comfy"

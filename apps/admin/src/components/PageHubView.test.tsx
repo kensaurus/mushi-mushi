@@ -25,6 +25,20 @@ const entitlements = vi.hoisted(() => ({
 }))
 
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => entitlements.value }))
+vi.mock('../lib/useActivePlan', () => ({
+  useActivePlan: () => ({
+    plan: {
+      displayName: 'Builder',
+      planId: 'indie',
+      organizationId: '99999999-9999-4999-8999-999999999999',
+      isComplimentary: false,
+      featureFlags: { teams: true, sso: true, soc2: true },
+    },
+    loading: false,
+    error: null,
+    reload: () => {},
+  }),
+}))
 vi.mock('../lib/usePageData', () => ({
   usePageData: () => ({
     data: {
@@ -71,6 +85,7 @@ describe('PageHubView locked views', () => {
     expect(container.textContent).not.toContain('Members content')
     expect(container.textContent).toContain('Single sign-on is available on Enterprise')
     expect(container.textContent).toContain('You are on Pro.')
+    expect(container.textContent).not.toContain('You are on Builder')
     const plans = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.includes('See plans'))
     expect(plans?.getAttribute('href')).toBe('/team?view=billing&tab=plans')
   })
@@ -78,6 +93,8 @@ describe('PageHubView locked views', () => {
   it('does the same for ?view=compliance', async () => {
     await renderAt('/team?view=compliance')
     expect(container.textContent).toContain('Compliance is available on Enterprise')
+    expect(container.textContent).toContain('You are on Pro.')
+    expect(container.textContent).not.toContain('You are on Builder')
   })
 
   it('still opens a view the plan includes', async () => {

@@ -65,6 +65,10 @@ export interface UseEntitlementsResult {
   /** Whether this person may close their own account yet (release flag self_close_account). */
   canCloseAccount: boolean
   hasProject: boolean
+  /** Team the response was resolved for. Null on the placeholder before a team is known. */
+  organizationId: string | null
+  /** True once the entitlements route has answered. A failed refresh keeps the previous answer. */
+  loaded: boolean
   /** Caller's role on the active project; null while loading or unknown. */
   projectRole: 'owner' | 'admin' | 'member' | 'viewer' | null
   /**
@@ -104,6 +108,8 @@ export function useEntitlements(): UseEntitlementsResult {
         isOperator: false,
         canCloseAccount: false,
         hasProject: false,
+        organizationId: null,
+        loaded: false,
         projectRole: null,
         canEditProject: true,
         has: FALLBACK,
@@ -119,6 +125,8 @@ export function useEntitlements(): UseEntitlementsResult {
       isOperator: Boolean(data.operator),
       canCloseAccount: data.closeAccount === true,
       hasProject: Boolean(data.hasProject),
+      organizationId: data.organizationId ?? null,
+      loaded: true,
       projectRole: data.projectRole ?? null,
       canEditProject: data.projectRole !== 'viewer',
       has: (flag) => data.featureFlags?.[flag] === true,
