@@ -43,6 +43,7 @@ import {
   useSeriesHover,
 } from './charts/ChartSeriesInteraction'
 import { clampPlotTopPercent, summarizeSeriesValues } from './charts/ChartSeriesSummary'
+import { idleZeroMarkerClass, singleTickTops } from './charts/chartPlotScale'
 import {
   ChartAccessibleSummary,
   sparklineSummaryRows,
@@ -573,22 +574,6 @@ export function LineSparkline({
 }
 
 /* ── BarSparkline (single colour) ───────────────────────────────────────── */
-
-/** Axis charts sit a zero on the 1px gridline. Compact charts keep the 4px mark. */
-export function idleZeroMarkerClass(showAxes: boolean): string {
-  return showAxes ? 'h-px' : 'h-1'
-}
-
-/**
- * Scale position for one explicit tick, 0 at the top and 100 at the baseline.
- * Several ticks return undefined so the frame keeps its even spread.
- */
-export function singleTickTops(tickValues: number[], min: number, max: number): number[] | undefined {
-  if (tickValues.length !== 1) return undefined
-  const tick = tickValues[0]
-  if (tick == null || !Number.isFinite(tick)) return undefined
-  return [seriesYPercent(tick, min, max, 0)]
-}
 
 export function BarSparkline({
   values,

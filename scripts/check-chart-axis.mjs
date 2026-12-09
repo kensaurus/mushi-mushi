@@ -21,7 +21,6 @@
  */
 
 import { spawn } from 'node:child_process'
-import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -54,8 +53,9 @@ export function chartAxisTestLaunch({ env, vitestBin, cwd }) {
 }
 
 export function resolveVitestBin() {
-  const require = createRequire(join(ADMIN, 'package.json'))
-  const pkgPath = require.resolve('vitest/package.json')
+  // A package name here is an unlisted root dependency. The admin install
+  // links vitest next to the app, and that path is the one this command runs.
+  const pkgPath = join(ADMIN, 'node_modules/vitest/package.json')
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
   return vitestBinFromPackage(pkg, dirname(pkgPath))
 }
