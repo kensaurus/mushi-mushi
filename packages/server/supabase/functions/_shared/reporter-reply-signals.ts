@@ -130,7 +130,13 @@ export async function announceReporterReply(db: SupabaseClient, input: ReporterR
   await Promise.all(tasks)
 }
 
-/** "We couldn't reproduce it. Reply if it happens again." — the reply reopens it. */
+/**
+ * Closes whose line asks for a reply: "We couldn't reproduce it. Reply if it happens again." and,
+ * since 2026-12-09, the 30-day expiry's "We couldn't get to it for now and closed it. Reply if it
+ * still happens." (close-notice.ts). The reply reopens it, so the line is true.
+ */
+const REOPEN_ON_REPLY = ['not_reproducible', 'expired_no_progress']
+
 async function reopenIfNotReproducible(db: SupabaseClient, projectId: string, reportId: string): Promise<void> {
   const { data, error } = await db
     .from('reports')
@@ -138,7 +144,7 @@ async function reopenIfNotReproducible(db: SupabaseClient, projectId: string, re
     .eq('id', reportId)
     .eq('project_id', projectId)
     .eq('status', 'dismissed')
-    .eq('closed_reason', 'not_reproducible')
+    .in('closed_reason', REOPEN_ON_REPLY)
     .select('reporter_token_hash')
     .maybeSingle()
   if (error) throw new Error(error.message)

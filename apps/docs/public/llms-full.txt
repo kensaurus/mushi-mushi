@@ -1894,7 +1894,8 @@ commit or pull request in **How was it fixed?**.
 
 When Mushi Mushi sees a production deploy that contains the fix, the chip reads **Live** and
 for an AI fix, the bug's **Repair** line ticks **In the app**. The reporter gets a message in your app:
-"The bug you reported is fixed in the app. Tap to confirm it works for you."
+"A fix is now in the app — does it work for you?" Nobody tells the reporter "fixed" before they
+confirm it.
 
 If your app never reports deploys, Mushi Mushi cannot see Live. Seven days after the merge it
 asks the reporter plainly whether the fix works.
@@ -6550,12 +6551,14 @@ from the person's side, so the app-side repairs (2 to 5) matter too.
 
 ## Live, then Confirmed
 
-A reporter is told "fixed" only when it is true for them.
+A reporter never hears "fixed" before the fix is confirmed. Their own "it works" is the confirmation.
 
 | Moment | What the reporter hears |
 | --- | --- |
 | The fix is merged | "We merged a fix for your report. We'll tell you once it's in the app." |
-| Mushi Mushi sees a production deploy that contains the fix | "Fixed", and a request to confirm it works |
+| Mushi Mushi sees a production deploy that contains the fix | "A fix is now in the app — does it work for you?" |
+| Someone on your team closes it as fixed | "The developer made a fix for your report. Does it work for you now?" (or "We merged a fix" while a Mushi Mushi fix is not live yet) |
+| The reporter says it works | "Confirmed fixed" in their list of reports |
 | No deploy signal 7 days after the merge | "A fix was merged 7 days ago. Does it work for you now?" |
 | Another change fixed it | The report links to that change |
 
@@ -23769,7 +23772,7 @@ English. New to all of it? Start with [What is Mushi Mushi?](/what-is-mushi-mush
 - **MCP (Model Context Protocol)**: The standard way AI code editors such as Cursor and Claude Code connect to outside tools. It lets your editor read Mushi Mushi's reports itself. In Lovable or Bolt you don't need it.
 - **Project ID**: The name tag that tells Mushi Mushi which of your apps a report came from. Your setup page fills it in for you.
 - **Pull request (PR)**: A proposed change to your code that you can read before you accept it. An AI agent can open one with a fix, and nothing changes until you merge it, unless you turn on automatic merging.
-- **Repair**: How a breakdown gets put right, and by whom: the person in place (undo, retry), the app guiding them, or a code fix by you or an AI. The reporter hears "fixed" only once the fix is live.
+- **Repair**: How a breakdown gets put right, and by whom: the person in place (undo, retry), the app guiding them, or a code fix by you or an AI. The reporter never hears "fixed" before they confirm it: they hear that a fix is in the app, and are asked whether it works.
 - **Report button (widget)**: The small button Mushi Mushi adds to your app. People tap it, or shake their phone, to tell you something is wrong.
 - **Script tag**: One line of code you add to your web page, usually by asking Lovable or Bolt to paste it. It shows the report button.
 - **SDK**: A ready-made package of code for your kind of app (React, Expo and so on). It does the same job as the script tag, for apps that are set up with a terminal.
@@ -23850,8 +23853,8 @@ More on who feels which pain: [Who it's for](/who-its-for).
 Mushi Mushi is built on one promise: *never take the user's flow away from
 their intent; when it happens, make it visible and recoverable.* So a diagnosis
 records what the person was trying to do and, as it rolls out, how much evidence
-it rests on instead of an AI's own percentage. The reporter hears "fixed" only once the
-fix is live. [The experience promise](/concepts/experience-promise) explains the
+it rests on instead of an AI's own percentage. The reporter never hears "fixed" before they
+confirm it: they hear the fix is in the app and are asked whether it works. [The experience promise](/concepts/experience-promise) explains the
 seven promises behind it.
 
 ## For developers
@@ -30354,7 +30357,8 @@ With more than 500 updates the funnel says it reads your latest 500.
 |------------|--------------|
 | `classified` | The report was diagnosed |
 | `merged` | A Mushi Mushi fix for the report was merged: "We merged a fix for your report. We'll tell you once it's in the app." |
-| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it, or someone closed the report as fixed. Named **Fix is in the app** in the console. The message asks the reporter to confirm it works, which makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it, or someone closed the report as fixed. Named **Fix is in the app** in the console. It never says "fixed": "A fix is now in the app — does it work for you?", or for a hand close "The developer made a fix for your report. Does it work for you now?". The reporter's "it works" makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| `dismissed` | The report was closed without a fix. It says why in one line: the line for the close reason, or the words you wrote when you closed it ([Closing bugs](/admin/reports#closing-bugs)) |
 | `fix_failed` | A fix attempt for the report failed |
 | `reward` | The reporter earned points or a tier |
 | `comment_reply` | Someone replied to the reporter's comment |
@@ -32710,8 +32714,8 @@ The bug page's close dialog offers:
 | Close as | What happens |
 | --- | --- |
 | **It is fixed: close** | The bug closes as fixed and reads **Live**. The reporter is told. Check your app first. |
-| **Not a code bug** | Config, an outage or expected behaviour. The reporter is told "This is expected behaviour." |
-| **Happened once, not reproducible** | The reporter is told "We couldn't reproduce it. Reply if it happens again." A reply opens it again. |
+| **Not a code bug** | Config, an outage or expected behaviour. The reporter is told "This is expected behaviour.", or your own line. |
+| **Happened once, not reproducible** | The reporter is told "We couldn't reproduce it. Reply if it happens again.", or your own line. A reply opens it again. |
 | **Accept the risk** | Security findings only (a known hole in a dependency, a security check finding). You give a reason and a day to look again (in 30 days, 90 days, 6 months or a year). Nobody is told. The reason and the day stay with the report. Mushi Mushi does not reopen it on that day by itself. Use it when there is no patched version to move to. |
 
 The reasons in the **×** menu and the bulk bar:
@@ -32722,7 +32726,15 @@ The reasons in the **×** menu and the bulk bar:
 | **Same as another report** | The reporter follows the other report (report page only, after grouping). |
 | **Spam** | Nobody. |
 | **Test or false alarm** | Nobody. Use it for a report you sent to try your setup, or a check of Mushi Mushi's that was wrong. |
-| **Close as fixed** | The reporter is told the fix is in. The bug reads **Live**. |
+| **Close as fixed** | The reporter is told the fix is in and asked whether it works. The bug reads **Live**. |
+
+**A user's report never closes in silence.** When you close a report someone sent from your app
+without a fix, the dialog shows **What the reporter reads**: the line for the reason, which you
+can edit. Left as it is, it goes out in the reporter's language; edited, as you wrote it. To
+close without telling them, tick **Don't tell them** and say why. The answer is kept with the
+report (`custom_metadata.close_notice`). Closes from the API, MCP, the CLI, a Slack card, an
+agent's verdict and the 30-day expiry send the line for the reason. Reports from checks, Sentry
+and alarms have nobody to tell.
 
 **Closing stops the fix running on it.** Closing from the console, the API (one bug or many) or
 the **Resolve** and **Dismiss** buttons on a Slack card stops it. On the bug's page, if a worker is running a fix, the close dialog says so and its button reads **Close report and stop the fix**. Closing ends that run

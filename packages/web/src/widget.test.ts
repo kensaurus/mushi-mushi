@@ -1427,7 +1427,7 @@ describe('MushiWidget — live-QA polish', () => {
     w.open();
     await w.refreshReporterInboxQuiet();
     await (w as unknown as { openThread(id: string): Promise<void> }).openThread(REPORT_ID);
-    expect(q(w, '.mushi-thread-summary .mushi-pill')!.textContent).toBe('Fixed — coming in the next update');
+    expect(q(w, '.mushi-thread-summary .mushi-pill')!.textContent).toBe('Fix coming in the next update');
     q<HTMLButtonElement>(w, '[data-action="reporter-confirms"]')!.click();
     await vi.waitFor(() => expect(onReporterFeedback).toHaveBeenCalledWith(REPORT_ID, 'confirms'));
     await vi.waitFor(() => expect(q<HTMLButtonElement>(w, '[data-action="reporter-confirms"]')!.disabled).toBe(false));
@@ -1691,7 +1691,7 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     expect(thread).not.toContain('bug/high');
     expect(thread).toContain('Thanks, found it.');
     expect(thread).toContain('Shipped in v1.4.0 — update to get it');
-    expect(q(w, '.mushi-thread-summary .mushi-pill')!.textContent).toBe('Fixed in v1.4.0');
+    expect(q(w, '.mushi-thread-summary .mushi-pill')!.textContent).toBe('Fix in v1.4.0');
     expect(q(w, '[data-action="reporter-confirms"]')!.textContent).toBe('Yes');
     expect(q(w, '[data-action="reporter-not-fixed"]')!.textContent).toBe('Not yet');
     w.destroy();

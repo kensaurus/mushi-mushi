@@ -51,7 +51,7 @@ describe('reporter inbox device rules', () => {
     expect(pickUpdateToast([row({ status: 'fixing', unread_count: 1, title: 'Export is slow' })], 'en', replied))
       .toEqual({ text: 'Fix in progress', reportId: 'r1', detail: 'Export is slow' });
     expect(pickUpdateToast([row({ status: 'resolved', fixed_in_version: '1.4', unread_count: 1 })], 'en', replied))
-      .toEqual({ text: 'Fixed in v1.4', reportId: 'r1' });
+      .toEqual({ text: 'Fix in v1.4', reportId: 'r1' });
     // A question from the developer is a reply, not a bare status.
     expect(pickUpdateToast([row({ awaiting_reporter: true, unread_count: 1 })], 'ja', replied)!.text).toBe(replied);
     expect(pickUpdateToast([row({ unread_count: 2 }), row({ id: 'r2', unread_count: 1 })], 'en', replied))

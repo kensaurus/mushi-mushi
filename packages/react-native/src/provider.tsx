@@ -169,7 +169,7 @@ export interface MushiRNConfig {
   expoSensors?: unknown
   /** How reporters hear back outside the sheet (Plan 018 §4). No native push. */
   notifications?: {
-    /** One "the developer replied" / "your bug is fixed" toast when the app returns to the foreground. Default true. */
+    /** One "the developer replied" / "a fix for your bug is ready" toast when the app returns to the foreground. Default true. */
     toast?: boolean
     /** Offer "Get updates by email" after sending, when the project offers email. Default true. */
     email?: boolean
