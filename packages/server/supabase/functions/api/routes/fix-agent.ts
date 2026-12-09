@@ -7,7 +7,8 @@
  * user-walk 2026-12-06: the console had no control for this; an app stayed on Mushi Mushi's fixer
  * even with a working Cursor key. Every dispatch reads it (fix-agent-choice.ts
  * resolveRequestedAgent), unless the dispatch names its own agent (a Retry's picker). GET also says
- * whether a Cursor key serves the app, so the console can say a Cursor choice has nothing to run on.
+ * whether an active Cursor key is saved for the app. The latest check is a separate
+ * question: Connections and Home use it, and an untested key is still a saved key.
  * Served by api-loop since release 16 (api-more's upload budget); api forwards the path.
  */
 
@@ -17,7 +18,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { canToggleAutofix } from '../../_shared/autofix-toggle.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { FIX_AGENT_CHOICES, isFixAgentChoice, resolveRequestedAgent } from '../../_shared/fix-agent-choice.ts'
-import { readCursorKeyServes } from '../../_shared/fix-availability.ts'
+import { readCursorKeyFacts } from '../../_shared/fix-availability.ts'
 import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import type { Variables } from '../types.ts'
@@ -51,7 +52,7 @@ export function registerFixAgentRoutes(app: Hono<{ Variables: Variables }>, deps
     const agent = resolveRequestedAgent(null, (data as { autofix_agent?: unknown } | null)?.autofix_agent)
     return c.json({
       ok: true,
-      data: { agent, choices: FIX_AGENT_CHOICES, can_change: canToggleAutofix(access.role), cursor_key: (await readCursorKeyServes(db, projectId)) === true },
+      data: { agent, choices: FIX_AGENT_CHOICES, can_change: canToggleAutofix(access.role), cursor_key: (await readCursorKeyFacts(db, projectId))?.configured === true },
     })
   })
 

@@ -324,7 +324,7 @@ export function cursorAppsHiddenByTruncation(apps: readonly CursorKeyApp[], rows
 }
 
 /** An eligible Cursor key that serves the app, and whether this app's own key tests Working. */
-export async function readCursorKeyFacts(db: Db, projectId: string, now = Date.now(), opts?: CursorKeyReadOptions): Promise<{ serves: boolean; projectKeyWorking: boolean } | undefined> {
+export async function readCursorKeyFacts(db: Db, projectId: string, now = Date.now(), opts?: CursorKeyReadOptions): Promise<{ serves: boolean; configured: boolean; projectKeyWorking: boolean } | undefined> {
   const project = await (db.from('projects').select('organization_id, owner_id').eq('id', projectId).maybeSingle() as Read<{ organization_id: string | null; owner_id: string | null }>)
   if (project.error) return undefined
   const app = { id: projectId, organization_id: project.data?.organization_id ?? null, owner_id: project.data?.owner_id ?? null }
@@ -332,10 +332,4 @@ export async function readCursorKeyFacts(db: Db, projectId: string, now = Date.n
   if (read === undefined) return undefined
   if (cursorAppsHiddenByTruncation([app], read.rows, read.truncated, now).length > 0) return undefined
   return cursorFactsForApp(read.rows, { projectId, organizationId: app.organization_id, ownerId: app.owner_id }, now)
-}
-
-/** An eligible Cursor key (AI keys, byok_keys) that serves the app: its own, its team's or its owner's. */
-export async function readCursorKeyServes(db: Db, projectId: string): Promise<boolean | undefined> {
-  const facts = await readCursorKeyFacts(db, projectId)
-  return facts === undefined ? undefined : facts.serves
 }
