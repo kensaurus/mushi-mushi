@@ -160,3 +160,7 @@ once per run, not once per page. Links a click led to are loaded after the panel
 left. What is still queued at the end is `not_tried`, with the reason in coverage.json. The server
 still words that reason from `stoppedBy`. The guard, the never-click verbs, overlays already open on
 load, the time box and the coverage.json shape do not change.
+Code routes are page routes of the checked app only (`sourceRoutes` in `routes.ts`): `pages/` is a
+route folder only in a Next app, non-page literals (templates, `{param}`, API, `/repos/`, files,
+component names) are dropped, and a monorepo gives one app, picked by the known paths it matches; the
+same run counted 97 `/XPage` rows and 5 API or docs paths as missing routes.
