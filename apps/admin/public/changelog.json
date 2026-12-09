@@ -1,6 +1,61 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-reporters-never-hear-fixed-early",
+      "date": "2026-12-10",
+      "title": "Reporters · No \"fixed\" until they confirm it",
+      "summary": "Your reporters no longer hear \"fixed\" before they say the fix works. Merged: \"We merged a fix … we'll tell you once it's in the app.\" Live: \"A fix is now in the app — does it work for you?\" A fix merged 7 days ago and never seen live, or one you closed by hand, says so in plain words. The widget, email, push and the reporter's timeline all use the same words, in five languages.",
+      "upgrade": {
+        "change": "The words your reporters see for a merged or live fix change; the report's status does not. Only their own \"it works\" says fixed.",
+        "default": "safer",
+        "turnOff": "There is no switch. Your own notice templates still replace the default words."
+      }
+    },
+    {
+      "id": "2026-12-10-closing-a-users-report-tells-them",
+      "date": "2026-12-10",
+      "title": "Reporters · Closing a user's report tells them why",
+      "summary": "Closing a report someone sent from your app now needs a one-line reason for them, prefilled for each kind of close, or a note saying why you are not telling them. When Mushi Mushi closes a report on its own because nothing happened for 30 days, it tells the reporter too, and their reply reopens it. Reports from machines, your team and agents stay quiet.",
+      "upgrade": {
+        "change": "End users hear one line when their report is closed without a fix, including automatic expiry. A reply to an expired report reopens it.",
+        "default": "safer",
+        "turnOff": "Choose \"Don't tell them\" in the close dialog and say why."
+      }
+    },
+    {
+      "id": "2026-12-10-first-reads-are-checked",
+      "date": "2026-12-10",
+      "title": "Bugs · A quick first read no longer moves a bug up",
+      "summary": "Fix first no longer ranks a bug by Mushi Mushi's quick first read of how it broke: first reads agreed with a careful reading only 52% of the time beyond chance. The Bugs list marks them as a first read (◇). When a first read says numbers don't agree, or something went back or happened twice, the full diagnosis now checks it, even when the first read looked sure. The bug page shows what happened, how it broke and whether it is fixed as three separate lines.",
+      "upgrade": {
+        "change": "Some bugs move in Fix first. Reports whose first read names wrong numbers, lost data or a double action get the full diagnosis. That check does not count toward your diagnoses, your spend cap or your bill; on your own AI key it runs only within your quota.",
+        "default": "safer",
+        "turnOff": "Not needed: it does not count toward your diagnoses or bill."
+      }
+    },
+    {
+      "id": "2026-12-10-grader-judges-the-diagnosis-held-fixes-in-batches",
+      "date": "2026-12-10",
+      "title": "Judge · The grader judges the diagnosis; a held fix can't ride a batch unseen",
+      "summary": "The grader now agrees or disagrees on the category, severity and area only. Weak repro steps lower the repro score instead of counting as a disagreement, and an honest Unknown area is right when the evidence names none. Every number on the Judge page counts each report once, by its latest grade. Promise health now counts a measured zero as a result, never calls a promise OK while part of it is unmeasured, and reads the same grader agreement as the Judge page; Home tells you when the grader disagrees with most diagnoses. The Mushi check now finds a fix the AI review held whose files a batch pull request changes without listing it, and a fix shipped in a batch past a hold says so on its timeline.",
+      "upgrade": {
+        "change": "Agreement on the Judge page rises for apps with many Sentry reports. A batch pull request that carries a held fix without listing it gets a failing Folded fixes item.",
+        "default": "safer",
+        "turnOff": "There is no switch. Add 'Not in this batch: #N' to the pull request description to set one fix aside."
+      }
+    },
+    {
+      "id": "2026-12-10-acceptance-checks-that-fail-first",
+      "date": "2026-12-10",
+      "title": "Bugs · Acceptance checks that must fail first",
+      "summary": "On a bug's page, Make an acceptance check turns the reporter's acceptance criteria into a check that runs against your app. It proves the fix works only if it failed before the fix went live, passes after, and a person approved it. The Judge page has a Label blind queue toward the 200 labels the System One check needs.",
+      "upgrade": {
+        "change": "Nothing runs until you make a check on a bug page or choose Review or Auto in Settings → Web tools → Acceptance checks. Each check uses your AI budget once when it is made, runs daily, and at most 10 are made a day per app.",
+        "default": "opt-in",
+        "turnOff": "Settings → Web tools → Acceptance checks → Off."
+      }
+    },
+    {
       "id": "2026-12-09-confirmed-by-a-check-or-a-quiet-signal",
       "date": "2026-12-09",
       "title": "Bugs · Confirmed when a check passes or the error stops",
