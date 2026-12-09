@@ -166,14 +166,23 @@ or amended ADR.
 - **Written in:** ADR 0133 Rejected; ADR 0138.
 - **Owner:** confirm / change
 
-### D14. "Fixed" is "Live" until confirmed (2026-12-09)
+### D14. "Fixed" is "Live" until confirmed, for the console and the reporter (2026-12-09; changed the same night, review r2)
 
-- **Decision:** The console never says "Fixed" about a report. A fix reads Live until E4, then
-  Confirmed. E4 has four routes (the reporter or team verified it, the check that found it passed
-  again, an acceptance check from the report passed in production, or the signal stopped for 72 h).
-  The reporter's own notice keeps "fixed in the app, tap to confirm".
-- **Written in:** ADR 0139; [repair.md](repair.md); [confidence.md](confidence.md).
-- **Owner:** confirm / change
+- **Decision:** The console says Live below E4 and Confirmed at E4. The reporter never hears "fixed"
+  before they confirm it: merged → "We merged a fix … we'll tell you once it's in the app"; live →
+  "A fix is now in the app — does it work for you?"; merged 7 days ago with no deploy signal → "A fix
+  for your report was merged 7 days ago. Tap to tell us if it works for you."; a person closed it as
+  fixed → "The developer made a fix for your report. Does it work for you now?" (en, ja, es, th, zh;
+  widget, email, push, toast, timeline, the console's reporter view). Only the reporter's "it works"
+  (`verified`) says fixed. A person closing as fixed while the shipped fix is not live yet sends
+  `merged`.
+- **Why:** The first version still told the reporter "Fixed — does it work for you now?" at Live, and
+  3 reporters heard "fixed" minutes before the fix was live (code from before the merged/fixed split,
+  live since 2026-12-09 13:53).
+- **Written in:** `packages/core/src/reporter-ui.ts`, `packages/server/supabase/functions/_shared/reporter-copy.ts`,
+  `_shared/reporter-fix-notice.ts`; guards `packages/core/src/reporter-ui-done-words.test.ts`,
+  `packages/server/src/__tests__/reporter-done-words.test.ts`.
+- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
 
 ### D15. Promise health's states and bars (2026-12-09; changed the same night, review r2)
 
