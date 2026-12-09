@@ -985,6 +985,28 @@ describe('security check routes', () => {
     expect(findingState({ status: 'fixed', custom_metadata: null, closed_reason: null }, NOW, true)).toBe('merged_retest_pending')
   })
 
+  it('says whether the Encryption view is on, so the page loads that view only when it is opened', async () => {
+    const db = seed({ reports: [] })
+    const read = async (encryptionOn: (db: unknown, p: string) => Promise<boolean>) => {
+      const b = new HonoCtor()
+      routes.registerSecurityCheckRoutes(b as never, {
+        ...routes.defaultSecurityRouteDeps,
+        getServiceClient: () => db as never,
+        adminOrApiKeyRead: async (_c, next) => next(),
+        callerCanAccessProject: (async () => ({ allowed: true, role: 'owner' })) as never,
+        now: () => NOW,
+        beingFixed: (async () => new Set<string>()) as never,
+        encryptionOn: encryptionOn as never,
+      })
+      const res = await b.request(`/v1/admin/projects/${P}/security-check`)
+      return ((await res.json()) as { data: { encryptionAvailable?: boolean } }).data.encryptionAvailable
+    }
+    expect(await read(async () => true)).toBe(true)
+    expect(await read(async () => false)).toBe(false)
+    // A failed flag read hides the view rather than failing the page.
+    expect(await read(async () => { throw new Error('flag read failed') })).toBe(false)
+  })
+
   describe('decide: accept, later and reopen in one request', () => {
     const LINT = 'authenticated_security_definer_function_executable'
     const R = (n: number) => `5000000c-0000-4000-8000-00000000000${n}`
@@ -1454,5 +1476,32 @@ describe('what a fix proposes, and where an advisor finding points', () => {
     expect(row({ acceptanceLapsed: true, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] }).newSinceAccepted).toEqual(['ai_scan_runs', 'ai_scan_settings'])
     // Accepted again (or never accepted): nothing to say.
     expect(row({ newSinceAccepted: ['ai_scan_runs'] }).newSinceAccepted).toBeNull()
+  })
+})
+
+describe('an advisor finding shows the objects the advisor named (F13, owner walk 2026-12-09)', () => {
+  const view = async (ruleId: string, facts: Record<string, unknown>) => {
+    const { findingView } = await import('../../supabase/functions/_shared/security-check/read.ts')
+    return findingView({ id: 'r', summary: 's', severity: 'medium', status: 'classified', pattern_key: 'k', custom_metadata: null, fix_pr_url: null, created_at: '2026-12-04', updated_at: null, environment: { securityCheck: { ruleId, probe: null, facts } } })
+  }
+
+  it('lists the stored targets and the total the advisor named', async () => {
+    const v = await view('supabase_advisor', { lint: 'rls_disabled_in_public', level: 'ERROR', targets: ['invoices', 'payouts'], targetCount: 5 })
+    expect(v.advisorTargets).toEqual({ names: ['invoices', 'payouts'], total: 5 })
+  })
+
+  it('never reports fewer in all than it lists, and nothing for another rule or no targets', async () => {
+    expect((await view('supabase_advisor', { targets: ['a', 'b'], targetCount: 1 })).advisorTargets).toEqual({ names: ['a', 'b'], total: 2 })
+    expect((await view('supabase_advisor', { targets: [] })).advisorTargets).toBeNull()
+    expect((await view('rls_off_exposed', { targets: ['a'] })).advisorTargets).toBeNull()
+  })
+
+  it('the advisor scan stores the targets the view reads (check.ts and read.ts agree)', async () => {
+    const { mergeAdvisors } = await import('../../supabase/functions/_shared/security-check/check.ts')
+    const lints = ['invoices', 'payouts'].map((t) => ({ name: 'rls_disabled_in_public', title: 'RLS disabled in public', level: 'ERROR', metadata: { schema: 'public', name: t, type: 'table' } }))
+    const out = mergeAdvisors([], lints as never)
+    const f = out.find((x) => x.ruleId === 'supabase_advisor')!
+    const v = await view('supabase_advisor', f.facts)
+    expect(v.advisorTargets?.names).toEqual(['invoices', 'payouts'])
   })
 })

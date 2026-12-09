@@ -12,8 +12,17 @@
  *
  *   POST <hook>   X-Mushi-Event: mushi.test_account.create
  *                 X-Mushi-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>
- *     { event, project_id, run_id, visitor, expires_at, persona: { name, locale } | null }
+ *     { event, project_id, run_id, visitor, expires_at, persona: { name, locale, traits? } | null }
  *     → 200 { email, password, name?, id? }
+ *
+ *   `persona.traits` (ADR 0137, optional, additive): what kind of account the
+ *   persona would have, `{ role?, plan?, state?: "new" | "returning" }`. A
+ *   Screens explore run sends it so a hook can make, say, a returning user's
+ *   account with some data in it. The hook decides whether to honour it:
+ *   Mushi cannot make a paid or admin account in someone else's app, and a
+ *   hook that ignores traits keeps working unchanged. Today only `state` is
+ *   sent (from the persona's experience: new → "new", otherwise "returning");
+ *   personas have no role or plan yet.
  *   POST <hook>   X-Mushi-Event: mushi.test_account.expire
  *     { event, project_id, run_id, accounts: ["<id or email>", …] }
  *     → any 2xx
@@ -46,6 +55,31 @@ export interface HookAccount {
 }
 
 const CONTROL = /[\u0000-\u001f\u007f]/
+
+/** What kind of account a persona would have (ADR 0137). Every field optional; the hook decides. */
+export interface HookPersonaTraits {
+  role?: string
+  plan?: string
+  state?: 'new' | 'returning'
+}
+
+const TRAIT_RE = /^[A-Za-z0-9 _.-]{1,40}$/
+
+/** Pure: traits fit to send (short plain words), or null when none are left. */
+export function hookPersonaTraits(raw: unknown): HookPersonaTraits | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Record<string, unknown>
+  const out: HookPersonaTraits = {}
+  if (typeof r.role === 'string' && TRAIT_RE.test(r.role.trim())) out.role = r.role.trim()
+  if (typeof r.plan === 'string' && TRAIT_RE.test(r.plan.trim())) out.plan = r.plan.trim()
+  if (r.state === 'new' || r.state === 'returning') out.state = r.state
+  return Object.keys(out).length ? out : null
+}
+
+/** Pure: the traits a project persona implies today: a persona new to apps like this is a new account, any other a returning one. */
+export function traitsFromPersona(p: { expertise: string }): HookPersonaTraits {
+  return { state: p.expertise === 'new' ? 'new' : 'returning' }
+}
 const EMAIL_RE = /^[^\s@]{1,100}@[^\s@]{1,200}$/
 const ID_RE = /^[A-Za-z0-9_.:@+-]{1,128}$/
 
@@ -180,10 +214,13 @@ export async function callHook(url: string, secret: string, event: HookEvent, pa
 export async function requestHookAccount(
   url: string,
   secret: string,
-  input: { projectId: string; runId: string; visitor: number; expiresAt: string; persona: { name: string; locale: string } | null },
+  input: { projectId: string; runId: string; visitor: number; expiresAt: string; persona: { name: string; locale: string; traits?: HookPersonaTraits | null } | null },
   deps: HookDeps = {},
 ): Promise<{ ok: true; account: HookAccount } | { ok: false; message: string }> {
-  const r = await callHook(url, secret, 'mushi.test_account.create', { project_id: input.projectId, run_id: input.runId, visitor: input.visitor, expires_at: input.expiresAt, persona: input.persona }, deps)
+  // traits only when there are some, so a hook that reads persona strictly sees the same body as before.
+  const traits = input.persona ? hookPersonaTraits(input.persona.traits) : null
+  const persona = input.persona ? { name: input.persona.name, locale: input.persona.locale, ...(traits ? { traits } : {}) } : null
+  const r = await callHook(url, secret, 'mushi.test_account.create', { project_id: input.projectId, run_id: input.runId, visitor: input.visitor, expires_at: input.expiresAt, persona }, deps)
   if (!r.ok) return r
   return parseHookAccount(r.body)
 }

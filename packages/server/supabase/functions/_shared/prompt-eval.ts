@@ -23,7 +23,7 @@ import {
   type GoldenStage,
 } from './prompt-golden.ts'
 import { withPlainWriting } from './plain-writing.ts'
-import { buildStage1UserPrompt, stage1Schema, STAGE1_DEFAULT_PROMPT } from './stage1-prompt.ts'
+import { buildStage1UserPrompt, stage1ExperienceUserSection, stage1SchemaWithExperience, STAGE1_DEFAULT_PROMPT, withStage1Experience } from './stage1-prompt.ts'
 import { buildStage2UserPrompt, stage2ExperienceUserSection, STAGE2_DEFAULT_PROMPT, withExperienceBreakdown } from './stage2-prompt.ts'
 import { stage2SchemaWithExperience } from './classify-stage2-schema.ts'
 import { buildJudgeUserPrompt, judgeSchema, judgeSystemPrompt, type JudgeReportInput } from './judge-prompt.ts'
@@ -45,12 +45,12 @@ export function goldenSetSha256(stage: GoldenStage): Promise<string> {
 
 /**
  * The system prompt production sends for this template (null = the built-in default).
- * Stage 2 is measured as composed with release flag ebt_v1 on (ADR 0131): the
- * breakdown block appended and the schema with `experience`, so the golden set
+ * Stages 1 and 2 are measured as composed with release flag ebt_v1 on (ADR 0131): the
+ * breakdown block appended and the schema with the breakdown, so the golden set
  * checks the breakdown and that category and severity hold up beside it.
  */
 export function productionSystemPrompt(stage: GoldenStage, template: string | null): string {
-  if (stage === 'stage1') return template ?? STAGE1_DEFAULT_PROMPT
+  if (stage === 'stage1') return withStage1Experience(template ?? STAGE1_DEFAULT_PROMPT)
   if (stage === 'stage2') return withExperienceBreakdown(withPlainWriting(template ?? STAGE2_DEFAULT_PROMPT))
   return judgeSystemPrompt(template)
 }
@@ -102,13 +102,13 @@ function stage2CaseUserPrompt(input: Record<string, unknown>): string {
 }
 
 export function evalUserPrompt(stage: GoldenStage, input: Record<string, unknown>): string {
-  if (stage === 'stage1') return buildStage1UserPrompt(stage1CaseReport(input), '')
+  if (stage === 'stage1') return buildStage1UserPrompt(stage1CaseReport(input), '') + stage1ExperienceUserSection(input.reporterFeeling)
   if (stage === 'stage2') return stage2CaseUserPrompt(input)
   return buildJudgeUserPrompt(input as unknown as JudgeReportInput)
 }
 
 export function evalSchema(stage: GoldenStage): ZodType<unknown> {
-  if (stage === 'stage1') return stage1Schema as unknown as ZodType<unknown>
+  if (stage === 'stage1') return stage1SchemaWithExperience as unknown as ZodType<unknown>
   if (stage === 'stage2') return stage2SchemaWithExperience as unknown as ZodType<unknown>
   return judgeSchema as unknown as ZodType<unknown>
 }

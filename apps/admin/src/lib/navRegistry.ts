@@ -466,7 +466,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     pdcaStage: 'check',
     checkSubGroup: 'quality-gates',
     iconKey: 'camera',
-    paletteDescription: "Every screen of your app on one map, each with Claude's review beside it; download them all; compare with the last check.",
+    paletteDescription: "Your app's screens on one map, each with Claude's review beside it and which pages the check reached; download them all; compare with the last check.",
     paletteKeywords: ['screens', 'screenshots', 'ui review', 'design review', 'emulator', 'zip', 'site map', 'claude review', 'ux'],
     paletteGroup: 'Check',
   },

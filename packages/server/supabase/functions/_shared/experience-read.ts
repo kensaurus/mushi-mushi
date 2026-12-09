@@ -92,6 +92,60 @@ export interface ExperienceHeat {
   truncated: boolean
 }
 
+// ---- Coverage: how many of the week's reports have a breakdown at all (P0-1, 2026-12-09) ----
+
+/** Coverage is counted over the last week, whatever window the heat grid uses. */
+export const COVERAGE_DAYS = 7
+
+/** One report as the coverage read selects it. */
+export interface CoverageSourceRow {
+  eb_primary: string | null
+  experience?: unknown
+}
+
+/** Why a coverage count is not a measurement: the breakdown is off for the app, or the columns are missing. */
+type CoverageNotMeasured = 'flag_off' | 'pending' | 'read_failed'
+
+export interface BreakdownCoverage {
+  days: number
+  since: string
+  /** Null when it was measured; otherwise why the numbers below say nothing. */
+  notMeasured: CoverageNotMeasured | null
+  /** Reports in the window (the Bugs list's rows: bugs lane, real, not dismissed). */
+  total: number
+  /** A full diagnosis: Stage 2's breakdown, or a person's. */
+  diagnosed: number
+  /** Stage 1's first read only (at most E1). */
+  provisional: number
+  /** A Signals rule's or the reporter's own code. */
+  other: number
+  /** No breakdown at all. */
+  missing: number
+  /** True when the read stopped at its row cap; the counts are then a floor. */
+  truncated: boolean
+}
+
+/**
+ * Split the week's reports by who gave them a breakdown. `none` (no experience impact) counts as
+ * having one: it was classified. A source this module does not know counts as `other`, never as
+ * diagnosed.
+ */
+export function aggregateBreakdownCoverage(source: readonly CoverageSourceRow[]): Pick<BreakdownCoverage, 'total' | 'diagnosed' | 'provisional' | 'other' | 'missing'> {
+  const out = { total: 0, diagnosed: 0, provisional: 0, other: 0, missing: 0 }
+  for (const r of source) {
+    out.total += 1
+    if (!isEbCode(r.eb_primary)) {
+      out.missing += 1
+      continue
+    }
+    const exp = r.experience && typeof r.experience === 'object' ? (r.experience as Record<string, unknown>) : {}
+    if (exp.source === 'stage2' || exp.source === 'person') out.diagnosed += 1
+    else if (exp.source === 'stage1') out.provisional += 1
+    else out.other += 1
+  }
+  return out
+}
+
 /**
  * Group reports by area × primary code × who wrote them. `none` (no experience impact) and
  * unknown codes are left out. Who wrote it is the stored `reporter_kind` only, never derived:

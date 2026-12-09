@@ -56,7 +56,7 @@ import { useReportComments } from '../lib/reportComments'
 import { trackSelf } from '../lib/track'
 import { isNewProjectSample, isSampleReport, recordDiagnosisViewed } from '../lib/diagnosisViewed'
 import { hasDiagnosis } from '../lib/firstDiagnosis'
-import { isReportClassified } from '../lib/reportDiagnosis'
+import { causeNotDiagnosed, isReportClassified } from '../lib/reportDiagnosis'
 import {
   IconUser,
   IconIntelligence,
@@ -71,15 +71,17 @@ import {
 } from '../components/icons'
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
-import { reportIsClosed } from '../lib/bugState'
+import { bugStateForPage, reportIsClosed } from '../lib/bugState'
 import { useCopyFixPrompt } from '../components/report-detail/useCopyFixPrompt'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
 import { ReportFixActions } from '../components/report-detail/ReportFixActions'
+import { AskForChanges } from '../components/fixes/AskForChanges'
 import { foldMergedOf, ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
 import { FeltBrokeSawStrip } from '../components/report-detail/FeltBrokeSawStrip'
+import { RepairTrail } from '../components/report-detail/RepairTrail'
 import { WaitingOnOwnerControl } from '../components/report-detail/WaitingOnOwnerControl'
 import { WorkflowStepOverride } from '../components/report-detail/WorkflowStepOverride'
 import { ReportPdcaStory } from '../components/report-detail/ReportPdcaStory'
@@ -284,7 +286,9 @@ export function ReportDetailPage() {
       const summary = closeResultLine(describeTriageUpdate(updates) ?? '', res.data)
       if (summary) toast.success('Triage saved', summary)
       if (res.data?.warning) toast.error('Part of it was not saved', res.data.warning)
-      if (res.data?.message && updates.status) reload()
+      // A status change moves the server's bug_state (the header): the optimistic patch above cannot,
+      // so read the report again, or the header kept its old state until a manual reload (F7).
+      if (updates.status) reload()
     } else {
       setReport(previous)
       // Plain English, never `message (CODE)`.
@@ -595,7 +599,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   // The server decides (bug_state.fix_offered); the console copy covers an API older than the console.
   const offerFix = useMemo(() => report.bug_state?.fix_offered ?? offersFix(reportPageFixOffer(report)), [report])
   // One status per bug (ADR 0075 §4): the bar at the top owns the state and the one main button.
-  const bugState = report.bug_state ?? null
+  // Its words follow the same fact as "Why Mushi Mushi thinks this" (F15: Sorted, not Diagnosed).
+  const bugState = useMemo(() => (report.bug_state ? bugStateForPage(report.bug_state, causeNotDiagnosed(report)) : null), [report])
   const promptCopy = useCopyFixPrompt(report)
 
   // When this page's own dispatch ends, read the report again: the bar, the
@@ -670,7 +675,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       toast.success(
         'PR merged',
         reportStatus === 'fixed'
-          ? 'Report marked Fixed — reporter will be notified.'
+          ? 'Report closed as merged — the reporter will be told.'
           : 'Merge recorded.',
       )
       onReload()
@@ -743,6 +748,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
                       ciUpdatedAt={latestFix.check_run_updated_at}
                       ciInfra={latestFix.ci_infra}
                       projectId={report.project_id}
+                      mergeableState={latestFix.pr_mergeable_state ?? null}
+                      baseRef={latestFix.pr_base_ref ?? null}
                       compact
                     />
                   ) : null}
@@ -755,7 +762,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
 
       {/* What the bug is, right under its status: the page's own heading is "Bug report", and with an
           open fix PR the PR's blocks below pushed this title off the first screen (repo-hygiene, 2026-12-06). */}
-      <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} />
+      <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" className="mb-3" data-testid="report-restricted">
           This person asked to be erased, and the request waits for a legal hold on this app. Until then no AI runs on this
@@ -768,7 +775,13 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           Merge further down the page and "Review & merge" linking out to GitHub (owner, 2026-10-30). */}
       {latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed' ? (
         <div className="mb-3 scroll-mt-20" id="report-fix-actions">
-          <ReportFixActions fixId={latestFix.id} onChanged={onReload} statusInHeader={Boolean(bugState)}>
+          <ReportFixActions
+            fixId={latestFix.id}
+            onChanged={onReload}
+            statusInHeader={Boolean(bugState)}
+            // F5: when the review says not to merge, its findings and "Ask for changes" (the same PR continues).
+            askForChanges={<AskForChanges fix={{ id: latestFix.id, project_id: report.project_id, pr_url: latestFix.pr_url ?? undefined, pr_number: latestFix.pr_number ?? undefined, pr_state: latestFix.pr_state ?? 'open', merged_at: latestFix.merged_at ?? null }} onDone={onReload} />}
+          >
             {mergeTarget && mergeHold ? (
               <MergeHoldNote reason={mergeHold} />
             ) : mergeTarget ? (
@@ -783,6 +796,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
             ciInfra={mergeTarget.ci_infra}
             projectId={report.project_id}
             prState={mergeTarget.pr_state}
+            mergeableState={mergeTarget.pr_mergeable_state ?? null}
+            baseRef={mergeTarget.pr_base_ref ?? null}
             agent={mergeTarget.agent}
             onMerged={handleMerged}
           />
@@ -865,6 +880,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       />
       {/* How the experience broke, joined with the evidence (ADR 0131, N7). Hidden without a breakdown. */}
       <FeltBrokeSawStrip report={report} onChanged={onReload} />
+      {/* How it was repaired (docs/experience/repair.md), derived on the server. Hidden while open. */}
+      <RepairTrail repair={report.repair} />
       {/* Lost-bugs gap 12: stop automatic retries of one bug while it waits on the owner. */}
       {/* Retries off is a flag on the bug, shown only when set; turning them off is under More actions (ADR 0131 finding 2). */}
       {!closed ? <WaitingOnOwnerControl reportId={report.id} customMetadata={report.custom_metadata} onChanged={onReload} show={bugState ? 'flag' : 'both'} /> : null}
@@ -921,6 +938,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         hasFixHistory={(report.fix_attempts?.length ?? 0) > 0}
         // The batch its fix PR was folded into (F8): the Fix progress card names it instead of the closed PR's CI.
         foldedInto={readFoldedInto(report)?.number ?? null}
+        // F4: its CI pill says "Conflicts with <base>" for a PR that conflicts, never "CI passed".
+        prConflict={latestFix ? { fixId: latestFix.id, mergeableState: latestFix.pr_mergeable_state ?? null, baseRef: latestFix.pr_base_ref ?? null } : null}
         // The Details fold above already carries the raw error (U9: it showed three times).
         attemptErrorShownAbove={Boolean(bugState && !recommendation.repeatsTriageBar && latestFix?.error && recommendation.description?.includes(latestFix.error))}
       />

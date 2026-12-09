@@ -19,6 +19,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveFirecrawl } from '../_shared/firecrawl.ts'
+import { assertProviderAddress, requireCap, webFetchProviderOf, type WebFetchProvider } from '../_shared/web-fetch-provider.ts'
 import { COUNTRY_LOCATION, rankOf, SEARCH_RANK_EVERY_DAYS, SEARCH_RANK_RESULTS, topHosts } from '../_shared/search-rank.ts'
 
 const log = rootLog.child('search-rank')
@@ -27,24 +28,30 @@ const PER_RUN = 40
 export interface SearchRankDeps {
   now?: () => Date
   fetch?: typeof fetch
-  resolveKey?: (db: SupabaseClient, projectId: string) => Promise<string | null>
+  /** A bare string is a cloud key; an object carries the server saved with it (web-fetch-provider.ts). */
+  resolveKey?: (db: SupabaseClient, projectId: string) => Promise<string | { key: string; provider: WebFetchProvider } | null>
 }
 
 export async function runSearchRanks(db: SupabaseClient, deps: SearchRankDeps = {}, projectId?: string): Promise<{ checked: number; failed: number }> {
   const now = deps.now ?? (() => new Date())
   const f = deps.fetch ?? fetch
-  const resolveKey = deps.resolveKey ?? (async (c: SupabaseClient, pid: string) => (await resolveFirecrawl(c, pid))?.key ?? null)
+  const resolveKey = deps.resolveKey ?? (async (c: SupabaseClient, pid: string) => {
+    const r = await resolveFirecrawl(c, pid)
+    return r ? { key: r.key, provider: r.provider } : null
+  })
   let q = db.from('search_rank_keywords').select('id, project_id, query, country, target, last_checked_at')
   if (projectId) q = q.eq('project_id', projectId)
   else q = q.or(`last_checked_at.is.null,last_checked_at.lt.${new Date(now().getTime() - SEARCH_RANK_EVERY_DAYS * 86_400_000 + 3_600_000).toISOString()}`)
   const { data, error } = await q.order('last_checked_at', { ascending: true }).limit(PER_RUN)
   if (error) throw new Error(`search-rank read failed: ${error.message}`)
-  const keys = new Map<string, string | null>()
+  const keys = new Map<string, string | { key: string; provider: WebFetchProvider } | null>()
   let checked = 0
   let failed = 0
   for (const k of (data ?? []) as Array<{ id: string; project_id: string; query: string; country: string; target: string }>) {
     if (!keys.has(k.project_id)) keys.set(k.project_id, await resolveKey(db, k.project_id))
-    const key = keys.get(k.project_id)
+    const cred = keys.get(k.project_id)
+    const key = typeof cred === 'string' ? cred : (cred?.key ?? null)
+    const provider = cred && typeof cred === 'object' ? cred.provider : webFetchProviderOf(null)
     const at = now().toISOString()
     if (!key) {
       await db.from('search_rank_keywords').update({ last_error: 'No Firecrawl key this app can use.', last_checked_at: at }).eq('id', k.id)
@@ -52,8 +59,11 @@ export async function runSearchRanks(db: SupabaseClient, deps: SearchRankDeps = 
       continue
     }
     try {
-      const res = await f('https://api.firecrawl.dev/v2/search', {
+      requireCap(provider, 'search')
+      await assertProviderAddress(provider)
+      const res = await f(`${provider.baseUrl}/v2/search`, {
         method: 'POST',
+        redirect: 'manual',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: k.query, limit: SEARCH_RANK_RESULTS, country: k.country, location: COUNTRY_LOCATION[k.country] ?? undefined }),
       })

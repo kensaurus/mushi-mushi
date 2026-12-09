@@ -40,7 +40,7 @@ const TYPE_LABEL: Record<string, string> = {
   fix_started: 'Fix in progress',
   // ADR 0131 N4: the merge; `fixed` follows once the fix is in the app.
   merged: 'Fix merged',
-  fixed: 'Fixed',
+  fixed: 'Fix is in the app',
   released: 'Shipped',
   dismissed: 'Closed',
   closed: 'Closed',
@@ -118,7 +118,7 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
           <div>
             <h3 className="text-sm font-semibold text-fg">Reporter updates</h3>
             <p className="text-xs text-fg-muted">
-              “Fix in progress”, “Fixed”, “Shipped in vX” and “Closed” messages to the people who reported bugs.
+              “Fix in progress”, “Fix is in the app”, “Shipped in vX” and “Closed” messages to the people who reported bugs.
               Your own replies always go out immediately.
             </p>
           </div>

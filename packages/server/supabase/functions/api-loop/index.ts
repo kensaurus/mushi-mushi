@@ -53,6 +53,7 @@ import { registerUxCaptureRoutes } from '../api/routes/ux-captures.ts'
 import { registerUxSiteCheckRoutes } from '../api/routes/ux-site-check.ts'
 import { registerUxCaptureSetupRoutes } from '../api/routes/ux-capture-setup.ts'
 import { registerUxCaptureSignedInRoutes } from '../api/routes/ux-capture-signed-in.ts'
+import { registerUxCaptureCoverageRoutes } from '../api/routes/ux-capture-coverage.ts'
 import { registerUxCaptureBuildRoutes } from '../api/routes/ux-capture-build.ts'
 import { registerPersonaRoutes } from '../api/routes/personas.ts'
 import { registerSecurityProofRoutes } from '../api/routes/security-proof.ts'
@@ -86,6 +87,7 @@ import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
 import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerExperienceHeatRoutes } from '../api/routes/experience-heat.ts'
+import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
 
 ensureSentry('api-loop')
@@ -110,6 +112,8 @@ registerUxSiteCheckRoutes(app)
 registerUxCaptureSetupRoutes(app)
 // Screens' "Check signed-in pages": a computer of the person's signs in and takes them (ux-capture-signed-in.ts, ADR 0110).
 registerUxCaptureSignedInRoutes(app)
+// Screens' coverage map (ADR 0137, release flag screens_explore): an explore run's upload and the console's read.
+registerUxCaptureCoverageRoutes(app)
 // The capture workflow's "build ready": a computer of the person's takes the screens (ADR 0079).
 registerUxCaptureBuildRoutes(app)
 registerPersonaRoutes(app)
@@ -167,6 +171,8 @@ registerUxCloudRoutes(app)
 // Lessons and clusters (+ /v1/sync/lessons), from api-more (its upload budget, 2026-12-07).
 registerLessonsRoutes(app)
 registerExperienceHeatRoutes(app)
+// Promise health on the Judge page (owner's review 2026-12-09, P1-8): api and api-ext at their upload budgets.
+registerPromiseHealthRoutes(app)
 registerAccountsRegisterRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))

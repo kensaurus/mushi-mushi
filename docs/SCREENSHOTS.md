@@ -17,7 +17,7 @@ Is the site up, what broke, which pull requests wait for you and what ships next
 
 **Bugs: every report, already sorted**  
 *Open it when* a user wrote “it's broken” and you need to know how bad, how many and where.  
-Reports from your users, Sentry and your own checks land in one list. “Fix first” ranks open bugs by severity and by how many people they reached.
+Reports from your users, Sentry and your own checks land in one list. “Fix first” ranks open bugs by how the experience broke (numbers that don’t agree first, then lost or doubled money or data) and then by how many people they reached, with severity beside each.
 
 <img src="./media/tour/reports.gif" alt="The Bugs list across all apps: severity tiles with week sparklines, Fix first, and reports from users and Sentry with their status" width="800" />
 

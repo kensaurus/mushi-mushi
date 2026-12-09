@@ -44,8 +44,6 @@ export const PUBLIC_FAQ_MCP: readonly PublicFaqItem[] = [
 export const DIAGNOSIS_PLAIN =
   'A diagnosis is one completed plain-English root cause — the moment Mushi Mushi finishes reading a report and can hand your editor a paste-ready fix prompt. Noise filtered out or duplicate reports collapsed to one row do not count. You pay for comprehension, not volume.'
 
-export const PRICING_LEDE = DIAGNOSIS_PLAIN
-
 /**
  * Primary /pricing CTA — rendered under the lede and again at the foot
  * (<PricingCta />). `?src=pricing` is what the console reads as the signup

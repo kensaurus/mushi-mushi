@@ -7,8 +7,11 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   fixNoticeReason,
   fixRollout,
+  githubRepoKeys,
   planFixNotices,
+  reporterFixUrl,
   sweepReporterFixNotices,
+  type FixLinkAttempt,
   type FixNoticeAttempt,
   type FixNoticeDeps,
   type FixNoticeReport,
@@ -196,5 +199,70 @@ describe('fixRollout (the widget state)', () => {
   it('null without a shipped attempt (fixed by hand or by a release)', () => {
     expect(fixRollout([], NOW)).toBeNull()
     expect(fixRollout([{ shipped_at: null, live_at: null }], NOW)).toBeNull()
+  })
+})
+
+// Plan A2, §I.5: a report closed through another PR links to the change that fixed it.
+describe('reporterFixUrl (the widget\'s "See the fix")', () => {
+  const OWN = 'https://github.com/acme/app/pull/1391'
+  const BATCH = 'https://github.com/acme/app/pull/1392'
+  const link = (over: Partial<FixLinkAttempt> = {}): FixLinkAttempt => ({
+    shipped_at: ago(HOUR),
+    pr_url: OWN,
+    pr_state: 'merged',
+    merged_at: ago(HOUR),
+    merged_via_pr_url: null,
+    ...over,
+  })
+  const REPOS = githubRepoKeys(['https://github.com/Acme/App.git'])
+  const fix = (attempts: FixLinkAttempt[]) => reporterFixUrl(attempts, REPOS)
+
+  it("the fix's own PR when it merged", () => {
+    expect(fix([link()])).toBe(OWN)
+    expect(fix([link({ merged_at: null })])).toBe(OWN)
+  })
+
+  it('the PR it shipped through when its own PR was closed unmerged', () => {
+    expect(fix([link({ pr_state: 'closed', merged_at: null, merged_via_pr_url: BATCH })])).toBe(BATCH)
+    // A closed, unmerged PR is never the link, even with nothing else to show.
+    expect(fix([link({ pr_state: 'closed', merged_at: null })])).toBeNull()
+  })
+
+  it('the newest shipped attempt decides, as for fixRollout', () => {
+    const old = link({ shipped_at: ago(20 * DAY), pr_url: 'https://github.com/acme/app/pull/10' })
+    expect(fix([link(), old])).toBe(OWN)
+    expect(fix([old, link({ pr_state: 'closed', merged_at: null, merged_via_pr_url: BATCH })])).toBe(BATCH)
+  })
+
+  it('only a plain GitHub pull request page', () => {
+    for (const bad of [
+      'http://github.com/acme/app/pull/1',
+      'https://github.com/acme/app/pull/1?x=1',
+      'https://github.com/acme/app/pull/1#frag',
+      'https://github.com/acme/app/commit/abc',
+      'https://evil.example/acme/app/pull/1',
+      'https://github.com.evil.example/acme/app/pull/1',
+      'javascript:alert(1)',
+      '',
+    ]) {
+      expect(fix([link({ pr_url: bad })])).toBeNull()
+      expect(fix([link({ pr_state: 'closed', merged_at: null, merged_via_pr_url: bad })])).toBeNull()
+    }
+  })
+
+  it("only a PR in one of the project's connected repos", () => {
+    expect(fix([link({ pr_url: 'https://github.com/other/app/pull/1' })])).toBeNull()
+    expect(fix([link({ pr_state: 'closed', merged_at: null, merged_via_pr_url: 'https://github.com/acme/other/pull/2' })])).toBeNull()
+    expect(reporterFixUrl([link()], new Set())).toBeNull()
+  })
+
+  it('githubRepoKeys reads repo URLs the way github.ts does, lower-cased', () => {
+    expect([...githubRepoKeys(['https://github.com/Acme/App', 'https://www.github.com/acme/web.git/', null, 'https://gitlab.com/a/b', ''])])
+      .toEqual(['acme/app', 'acme/web'])
+  })
+
+  it('null without a shipped attempt (fixed by hand)', () => {
+    expect(fix([])).toBeNull()
+    expect(fix([link({ shipped_at: null })])).toBeNull()
   })
 })

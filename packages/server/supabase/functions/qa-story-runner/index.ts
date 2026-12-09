@@ -62,6 +62,14 @@ import { qaContentFailures } from '../_shared/qa-story-assertions.ts'
 import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
 import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
+import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
+
+/**
+ * Stands in for a Firecrawl key saved with its own server: a self-hosted
+ * Firecrawl has no page-action engine, and the key must never go to the cloud
+ * (web-fetch-provider.ts). runFirecrawl answers with the reason instead.
+ */
+export const SELF_HOSTED_FIRECRAWL_KEY = '\u0000self-hosted-firecrawl'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -193,6 +201,7 @@ async function resolveStoryApiKey(
 
   try {
     const result = await resolveLlmKey(db, projectId, slug)
+    if (result && slug === 'firecrawl' && result.baseUrl) return SELF_HOSTED_FIRECRAWL_KEY
     if (result) return result.key
     rlog.warn('no_byok_key_configured — story will fail; add key via Settings → AI keys', {
       provider: slug,
@@ -300,6 +309,10 @@ export async function runDirectFetch(story: QaStory, targetUrl: string): Promise
 // failures on SPA-rendered pages and is replaced by quoted-string extraction
 // when no assertContains is present. An empty scrape does not skip the checks.
 export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: string): Promise<RunResult> {
+  if (apiKey === SELF_HOSTED_FIRECRAWL_KEY) {
+    const why = providerCannotMessage('actions')
+    return { status: 'error', latency_ms: 0, summary: `${why} Run this story with Browserbase or locally (mushi qa run).`, assertion_failures: [], provider_session_url: null, error_message: 'provider_cannot: self-hosted Firecrawl has no page actions', evidence: [] }
+  }
   const start = Date.now()
   const evidence: RunResult['evidence'] = []
 
@@ -368,6 +381,7 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
       fcBody.waitFor = waitFor
     }
 
+    // Cloud only: a key saved with its own server never reaches this line (SELF_HOSTED_FIRECRAWL_KEY above).
     const res = await fetch('https://api.firecrawl.dev/v1/scrape', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },

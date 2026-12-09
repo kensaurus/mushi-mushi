@@ -227,6 +227,8 @@ export interface AttemptRow {
   created_at: string
   completed_at: string | null
   merged_at: string | null
+  /** Its change reached the default branch: its own merge or a batch PR (ADR 0119). */
+  shipped_at?: string | null
   /** Why the run ended without a PR (fix-worker, or a cloud agent's own verdict). */
   failure_category?: string | null
   /** When a production deploy containing the merged fix was first seen (fix-live.ts). */
@@ -678,6 +680,9 @@ interface GroupSpec {
   settings?: { label: string; to: string } | null
 }
 
+/** Groups listed in a stage but not counted in it (buildPipeline's stage count). */
+const NOT_COUNTED_IN_STAGE: ReadonlySet<string> = new Set(['expired', 'revert_held', 'revert_open'])
+
 class Groups {
   private map = new Map<string, { spec: GroupSpec; items: PipelineItem[] }>()
   add(id: string, spec: GroupSpec, item: PipelineItem): void {
@@ -791,9 +796,12 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   const inAgentGroup = new Set<string>()
 
   for (const a of input.attempts) {
-    // Merged (last 7 days): Merged, or Deployed when a deploy was seen after it.
-    if (a.merged_at || a.pr_state === 'merged') {
-      const at = a.merged_at ?? a.completed_at ?? a.created_at
+    // Merged (last 7 days): Merged, or Deployed when a deploy was seen after it. A fix that
+    // shipped inside a batch PR counts too (ADR 0119: what the customer got reads shipped_at); its
+    // own PR closed, so merged_at is null. Without it, held reverts (stage merged) were the only
+    // place batch-shipped fixes counted, and "Keep the fix" dropped them from the pace (F23).
+    if (a.shipped_at || a.merged_at || a.pr_state === 'merged') {
+      const at = a.shipped_at ?? a.merged_at ?? a.completed_at ?? a.created_at
       if (age(now, at) > RECENT_MS) continue
       const deploys = input.deploys.filter((d) => d.project_id === a.project_id && d.ok !== false)
       // Proven live (fix-live.ts: a deploy containing the merge commit) wins;
@@ -876,6 +884,12 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     // sat only in the server secrets.
     if (rv.status === 'skipped' && rv.skip_reason === 'no_anthropic_key') {
       groups.add('review_no_key', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: no working Claude key in Settings, AI keys', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
+      continue
+    }
+    // Three automatic reviews is the limit (ADR 0030 amendment 2026-12-09): a newer commit
+    // waits for a person to press Re-run, so it is stuck here, never shown as reviewed.
+    if (rv.status === 'skipped' && rv.skip_reason === 'round_cap') {
+      groups.add('review_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
     if (rv.verdict === 'hold') {
@@ -1155,8 +1169,10 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     return {
       id: s.id,
       label: s.label,
-      // Reports an expiry set aside are listed (with Undo), not counted as in the stage.
-      count: mine.reduce((n, g) => n + (g.id === 'expired' ? 0 : g.count), 0),
+      // Reports an expiry set aside are listed (with Undo), not counted as in the stage. Held and open
+      // reverts are decisions about fixes the Merged and Deployed groups already count: listed and
+      // stuck, never a second merge (F23: "Keep the fix" on 5 dropped Merged from 6 to 1).
+      count: mine.reduce((n, g) => n + (NOT_COUNTED_IN_STAGE.has(g.id) ? 0 : g.count), 0),
       stuck: stuckGroups.reduce((n, g) => n + g.count, 0),
       failed: mine.filter((g) => g.tone === 'failed').reduce((n, g) => n + g.count, 0),
       oldestAt: oldest,

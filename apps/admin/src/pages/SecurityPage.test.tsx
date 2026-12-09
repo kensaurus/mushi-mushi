@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   aiPrimary: null as boolean | null,
   // Other sources of Ready to ship? (ADR 0107): path suffix -> data; absent = the route 404s.
   extra: {} as Record<string, unknown>,
+  /** Every path the page asked usePageData for. */
+  paths: [] as string[],
   mutations: [] as Array<{ path: string; body: string | undefined }>,
   reloads: [] as string[],
   /** What a mutation answers; ok with empty data when unset. */
@@ -35,6 +37,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
 }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
+    if (path) state.paths.push(path)
     const kind = !path ? 'none' : path.endsWith('/ai-scan') ? 'ai' : path.endsWith('/security-check') ? 'sec' : (Object.keys(state.extra).find((k) => path.includes(k)) ?? 'other')
     const data = kind === 'ai' ? state.ai : kind === 'sec' ? state.data : kind in state.extra ? state.extra[kind] : null
     return { data, loading: false, error: data === null && kind !== 'none' && kind !== 'ai' && kind !== 'sec' ? 'Not found' : null, errorCode: null, isValidating: false, reload: () => { if (kind === 'ai' || kind === 'sec') state.reloads.push(kind) }, lastFetchedAt: null }
@@ -946,5 +949,48 @@ describe('test logins (Settings › Security since r13)', () => {
     renderSettings({ ...response().settings!, testLoginASet: true })
     expect(host.querySelector('[data-testid="security-live-tests"]')!.textContent).toContain('test login A saved')
     expect(button(loginInputs().details, 'Remove test logins')).toBeDefined()
+  })
+})
+
+// ADR 0136: Security › Encryption shows only while release flag pq_readiness is on for the app,
+// and it is never a "Ready to ship?" row (a layer that is not checked never blocks Ready).
+describe('SecurityPage › Encryption', () => {
+  const pqData = { available: true, checkedAt: '2026-12-09T05:40:00Z', status: 'pass', layers: [{ ruleId: 'pq_https_kex', title: '', state: 'ok', reason: "Visitors' browsers already use the new key exchange.", findings: [] }] }
+  const tabs = () => [...host.querySelectorAll('nav a, [role="tablist"] a')].map((a) => a.textContent)
+
+  it('no Encryption tab when the check is off, and ?view=encryption opens Findings', () => {
+    state.data = response({ encryptionAvailable: false })
+    state.extra = { '/pq-readiness': { available: false } }
+    act(() => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/security?view=encryption'] }, createElement(SecurityPage)))
+    })
+    expect(tabs()).not.toContain('Encryption')
+    expect(host.querySelector('[data-testid="encryption-section"]')).toBeNull()
+    expect(host.querySelector('[data-testid="security-no-open"]')).not.toBeNull()
+  })
+
+  it('with the check on: an Encryption tab and its rows, and Ready to ship? does not count it', () => {
+    // The security check's own answer says whether the view exists (one call fewer on first load).
+    state.data = response({ encryptionAvailable: true })
+    state.extra = { '/pq-readiness': pqData }
+    act(() => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/security?view=encryption'] }, createElement(SecurityPage)))
+    })
+    expect(tabs()).toContain('Encryption')
+    expect(host.querySelector('[data-testid="encryption-section"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="encryption-row"]')!.textContent).toContain("Your site's key exchange")
+    expect(host.textContent).not.toMatch(/\bsecure\b|quantum-safe/i)
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+
+  it('loads the Encryption data only while that view is open', () => {
+    state.data = response({ encryptionAvailable: true })
+    state.extra = { '/pq-readiness': pqData }
+    state.paths = []
+    act(() => {
+      root.render(createElement(MemoryRouter, { initialEntries: ['/security'] }, createElement(SecurityPage)))
+    })
+    expect(tabs()).toContain('Encryption')
+    expect(state.paths.some((p) => p.endsWith('/pq-readiness'))).toBe(false)
   })
 })

@@ -47,6 +47,15 @@ describe('refreshFixOutcomeStrata', () => {
     expect(db.table('cron_runs').some((r) => r.job_name === 'fix-outcome-strata')).toBe(true)
   })
 
+  it("stores the ambiguous veto's evidence on its cron run for the monthly re-measure (ADR 0134)", async () => {
+    const counts = [...COUNTS, { method: 'stage2', source_kind: 'widget', project_id: 'a', p_raw: 0.3, recent: true, n: 25, shipped_ok: 3 }]
+    const db = makeFakeDb({}, { autoId: true, rpc: (fn) => (fn === 'fix_outcome_strata_counts' ? counts : null) })
+    await refreshFixOutcomeStrata(db as never, 'manual')
+    const run = db.table('cron_runs').find((r) => r.job_name === 'fix-outcome-strata') as { metadata?: { ambiguousRefusal?: { ambiguous: { n: number; upper95: number }; holds: boolean } } }
+    expect(run.metadata?.ambiguousRefusal?.ambiguous).toMatchObject({ n: 25, upper95: 0.312 })
+    expect(run.metadata?.ambiguousRefusal?.holds).toBe(true)
+  })
+
   it('never throws: a missing counts function (migration not applied) answers ok false and stores nothing', async () => {
     const db = makeFakeDb({}, { rpcError: () => ({ code: 'PGRST202', message: 'Could not find the function' }) })
     const result = await refreshFixOutcomeStrata(db as never, 'manual')

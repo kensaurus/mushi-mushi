@@ -5,12 +5,16 @@
  * actions: the PRIMARY one is the free check's address box (no sign-up,
  * nothing to install), with a facts row under it; the SECOND is the install
  * box (Lovable or Bolt first, then Claude Code, Cursor, other). The sample
- * diagnosis is one scroll down, in How it works. Motion stamp / line stagger,
- * lazy R3F ink.
+ * diagnosis is one scroll down, in How it works. Motion stamp / line stagger.
  * No scroll timelines (docs/MOTION.md).
+ *
+ * 2026-12-09: the three.js ink canvas (InkMothCanvas) and its radial-gradient
+ * poster are gone; they painted grey and pink blobs under the hero visual that
+ * read as a rendering fault. The install box now has its own full-width row
+ * under the copy and the clip (globals.css lays its three steps side by side
+ * from 1024px), so nothing sits beside empty space.
  */
-import { useEffect, useState, type ReactNode } from 'react'
-import dynamic from 'next/dynamic'
+import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
 import { LandingLangProvider } from './landing-lang'
@@ -20,31 +24,12 @@ import { usePrefersReducedMotion } from './use-prefers-reduced-motion'
 import { landingStampVariants } from './landing-stagger'
 import { LandingHeroVisual } from './LandingHeroVisual'
 
-const InkMothCanvas = dynamic(
-  () => import('./InkMothCanvas').then((m) => m.InkMothCanvas),
-  { ssr: false, loading: () => <div className="landing-ink-poster" aria-hidden="true" /> },
-)
-
 interface CinematicEditorialHeroProps {
   eyebrow?: string
   title: ReactNode
   lead?: ReactNode
   /** The page language (/ is en, /ja is ja). The hero's children read it from context. */
   lang?: LandingLang
-}
-
-function useShowDesktopCanvas(reducedMotion: boolean): boolean {
-  const [show, setShow] = useState(false)
-
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)')
-    const sync = () => setShow(mq.matches && !reducedMotion)
-    sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
-  }, [reducedMotion])
-
-  return show
 }
 
 const STAMP_EASE = [0.22, 1, 0.36, 1] as const
@@ -57,7 +42,6 @@ export function CinematicEditorialHero({
 }: CinematicEditorialHeroProps) {
   const { LANDING_HERO, LANDING_INSTALL_LEAD, UI } = landingCopy(lang)
   const reducedMotion = usePrefersReducedMotion()
-  const showCanvas = useShowDesktopCanvas(reducedMotion)
   // Was `reducedMotion || useReducedMotion()`. Motion's hook reads matchMedia
   // during render, so it disagrees with the server on the hydration pass; the
   // OR masked that here but left the hazard one edit away from mattering.
@@ -66,12 +50,6 @@ export function CinematicEditorialHero({
   return (
     <LandingLangProvider lang={lang}>
     <header className="docs-editorial-hero landing-cinematic-hero not-prose">
-      {showCanvas ? (
-        <InkMothCanvas reducedMotion={reducedMotion} />
-      ) : (
-        <div className="landing-ink-poster" aria-hidden="true" />
-      )}
-
       {/* Desktop only: the real-bug clip's poster (play on click) with Field
           Kenji peering at it through his magnifier. Phones download none of
           it and stay address-box-first (LandingHeroVisual). */}
@@ -127,7 +105,10 @@ export function CinematicEditorialHero({
             <li key={fact}>{fact}</li>
           ))}
         </ul>
-        {/* Second action: add the report button. */}
+      </div>
+
+      {/* Second action: add the report button. Its own row, full width. */}
+      <div className="landing-cinematic-hero__install">
         <p className="landing-install-lead">{LANDING_INSTALL_LEAD}</p>
         <LandingInstallStrip />
       </div>

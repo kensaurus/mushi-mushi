@@ -5,7 +5,8 @@ Status: Accepted (2026-12-08). The owner said Mushi Mushi had become "haphazard 
 coherent" and asked for a framework to guide it, from the Experience Breakdown Framework plan
 (v1.1, 2026-12-07), and to implement it thoroughly. The lead decided the open points on the
 owner's delegation ("ADR is just a guideline: overturn it if it doesn't fit the overall
-picture").
+picture"). Every call the lead made on that delegation, across ADR 0131 to 0139, is listed for
+the owner's review in [docs/experience/delegated-decisions.md](../experience/delegated-decisions.md).
 Date: 2026-12-08
 Serves promise: all (this ADR defines them)
 
@@ -94,6 +95,22 @@ the consensus at κ 0.81). Numbers and method: [docs/experience/validation.md](.
   needs, so the trace was kept. Stage 2 never reads the raw report text: the breakdown is labelled
   from stage 1's extract and the reporter's optional choice, inside the existing air gap. The flag
   starts on the owner's own apps (ring 0).
+- Stage 2's model follows the project's AI provider, not a separate pick. Since the owner moved
+  the org to OpenAI (2026-10-31), stage 2 runs on `gpt-6.1-terra`. It passed the bar a stage 2 model
+  must meet (run-to-run κ 0.83, κ 0.86 against the four-model consensus;
+  [validation.md](../experience/validation.md)); it was the one OpenAI model tested. The plan's
+  "cheapest model that passes" rule is applied inside the provider in use; changing provider to
+  reach a cheaper passing model is an owner decision under 0089, not a side effect of this ADR.
+- A reporter is never left waiting for a Live signal that cannot come. An app with no deploy
+  signal never proves a fix live, so 7 days after a fix ships the reporter gets `fixed`, worded
+  as "the fix was merged 7 days ago" (`reporter-fix-notice.ts`). A person marking a report fixed
+  by hand still sends `fixed` at once. Reports from a machine (Sentry and other alarms) have no
+  reporter and get no notice.
+- Who reported a bug is computed, never asked: `_shared/reporter-kind.ts` sorts each report into
+  `end_user`, `operator`, `agent` or `machine` from the evidence 0124 already records (a member of
+  the project, an automated session, an API key). The plan named the values `end_user`, `owner`
+  and `agent_audit`; `operator` covers any project member, not only the owner, and `machine`
+  separates alarms from people. Every breakdown count groups by it, end users first.
 
 ## Rejected
 
@@ -103,8 +120,15 @@ the consensus at κ 0.81). Numbers and method: [docs/experience/validation.md](.
   four words, and the console has no advanced mode any more.
 - **Three new MCP tools** (plan §9.7). 0075 keeps the core set small; the fields and a
   `breakdown` filter go on the existing report tools.
-- **A Postgres enum for the codes.** The repo uses text with a CHECK; an enum cannot drop a value
-  if the taxonomy shrinks.
+- **A Postgres enum for the codes, and about fifteen new columns.** The repo uses text with a
+  CHECK; an enum cannot drop a value if the taxonomy shrinks. The breakdown is two text columns
+  plus one `experience` jsonb, and the repair axes are derived in a view, so nothing is stored
+  twice.
+- **Fix-quality criteria in `judge-batch`** (plan §9.6). The judge grades triage, not patches. The
+  experience criteria (does the fix restore the flow, does it add a breakdown) went into the fix
+  review (0030) instead, shown only, without changing the verdict for four weeks.
+- **People filling in who reported a bug.** It is computed from evidence (see Consequences); a
+  form field would be skipped or guessed.
 - **Committing the full plan.** It holds report text from private apps and this repository is
   public. The distilled rules live in `docs/experience/`; the plan stays with the owner.
 - **Philosophy in the product.** The framework draws on phenomenology and HCI research; that is

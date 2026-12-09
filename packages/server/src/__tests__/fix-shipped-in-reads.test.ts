@@ -45,8 +45,8 @@ describe('the bug status names the PR a fix shipped in (F1)', () => {
   })
 
   it('live in production says so with the batch PR', () => {
-    expect(stateOf(FIXED, [{ ...LINKED, live_at: '2026-12-03T10:00:00Z' }]).line).toBe('The fix shipped in PR #1339 and is running in production.')
-    expect(stateOf(FIXED, [LINKED], { state: 'live' }).line).toBe('The fix shipped in PR #1339 and is running in production.')
+    expect(stateOf(FIXED, [{ ...LINKED, live_at: '2026-12-03T10:00:00Z' }]).line).toBe('The fix shipped in PR #1339 and is running in production. Not confirmed yet.')
+    expect(stateOf(FIXED, [LINKED], { state: 'live' }).line).toBe('The fix shipped in PR #1339 and is running in production. Not confirmed yet.')
   })
 
   it('a fix merged on its own PR keeps the old line', () => {
@@ -57,12 +57,12 @@ describe('the bug status names the PR a fix shipped in (F1)', () => {
   it('marked fixed by hand with its newest PR closed unmerged: says it can be linked', () => {
     const s = stateOf(FIXED, [attempt({ pr_state: 'closed' })])
     expect(s).toMatchObject({ state: 'closed', action: { kind: 'none' } })
-    expect(s.line).toBe('Marked as fixed. Its fix PR #1307 closed without merging. If its change shipped in another PR, link that PR.')
+    expect(s.line).toBe('Closed as done, not confirmed. Its fix PR #1307 closed without merging. If its change shipped in another PR, link that PR.')
   })
 
   it('marked fixed with no fix PR at all keeps the plain line', () => {
-    expect(stateOf(FIXED, [attempt({ pr_url: null, pr_number: null, status: 'failed' })]).line).toBe('Marked as fixed. No fix PR was merged from Mushi Mushi.')
-    expect(stateOf(FIXED, []).line).toBe('Marked as fixed. No fix PR was merged from Mushi Mushi.')
+    expect(stateOf(FIXED, [attempt({ pr_url: null, pr_number: null, status: 'failed' })]).line).toBe('Closed as done, not confirmed. No fix PR was merged from Mushi Mushi.')
+    expect(stateOf(FIXED, []).line).toBe('Closed as done, not confirmed. No fix PR was merged from Mushi Mushi.')
   })
 })
 

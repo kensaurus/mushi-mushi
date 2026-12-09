@@ -101,8 +101,12 @@ export const RELATIONS = ['embodiment', 'hermeneutic', 'alterity', 'background']
 export type Relation = (typeof RELATIONS)[number]
 export const TEST_RESULTS = ['supports', 'refutes', 'inconclusive'] as const
 export type TestResult = (typeof TEST_RESULTS)[number]
-/** Who set the breakdown: the stage 2 model, a Signals rule, the reporter's choice, or a person. */
-export const EB_SOURCES = ['stage2', 'signal_rule', 'reporter', 'person'] as const
+/**
+ * Who set the breakdown: the stage 2 model, a Signals rule, the reporter's choice, a person,
+ * Stage 1's quick sort (a provisional first read, at most E1, that stage 2 refines when it runs),
+ * or the fixed rule for Mushi Mushi's own check findings (breakdownForCheckFinding).
+ */
+export const EB_SOURCES = ['stage2', 'signal_rule', 'reporter', 'person', 'stage1', 'check_rule'] as const
 export type EbSource = (typeof EB_SOURCES)[number]
 
 export const EXPERIENCE_VERSION = 'ebt-v1'
@@ -155,6 +159,12 @@ export interface Relabel {
   at: string
   /** The model's own number for the label a person replaced: what calibration scores. */
   from_p_raw?: number
+  /**
+   * Who set the label that was replaced (stage 2, a Signals rule, Stage 1's first read). On a
+   * person's relabel it is what "agreement with people" scores; on stage 2's, how often Stage 1's
+   * first read held.
+   */
+  from_source?: EbSource
 }
 
 /** At most this many relabels are kept, the newest. */
@@ -230,6 +240,8 @@ export function normalizeRelabels(v: unknown): Relabel[] {
       if (!to || !by || !at) return null
       const out: Relabel = { from: isCode(o.from) ? o.from : null, to, by, reason: clip(o.reason, RELABEL_REASON_MAX), at }
       if (typeof o.from_p_raw === 'number' && Number.isFinite(o.from_p_raw)) out.from_p_raw = clamp01(o.from_p_raw)
+      const fromSource = pick(o.from_source, EB_SOURCES)
+      if (fromSource) out.from_source = fromSource
       return out
     })
     .filter((x): x is Relabel => x !== null)
@@ -325,11 +337,72 @@ export function lacksDeepLayer(primary: EbCode | null, trace: readonly LayerHypo
 }
 
 /**
+ * The code a code-audit finding's fixed category (ADR 0063, audit-taxonomy.ts, stored as
+ * `custom_metadata.category` when work-audit.ts files it) names, by the decision order in
+ * breakdowns.md. Null: the category mixes several breakdowns, so no rule; stage 2 decides once
+ * a person promotes it. experience-breakdown.test.ts checks every category has an entry here.
+ */
+export const AUDIT_CATEGORY_CODE: Readonly<Record<string, EbCode | null>> = {
+  // A loading state screen readers never hear: an access problem (Q10), the screen shows it.
+  'a11y-loading-silent': 'body',
+  'offline-state': null,
+  // Errors shown as empty, as done, or with no retry: void, mis or dead, the category can't tell.
+  'error-state': null,
+  // A blank or stuck loading screen (breakdowns.md: "An account page stays blank for 5 s").
+  'loading-state': 'wait',
+  untranslated: 'lang',
+  contrast: 'body',
+  overflow: 'body',
+  'control-hard-to-use': 'body',
+  // A control that does nothing gives no sign it was received (Q1), like a dead click.
+  'control-does-nothing': 'ack',
+  'a11y-name': 'body',
+  'hydration-shift': 'body',
+  'reduced-motion': 'body',
+  'wrong-number': 'mis',
+  // Its pattern matches any "day" or "week": too loose to name a breakdown.
+  'date-time': null,
+  // Shows old data after a change (breakdowns.md: "A deleted key stays in the list until reload").
+  // Its pattern also takes "stays" and "keeps the": only a rule named stale gets the code.
+  'stale-state': 'reg',
+  other: null,
+}
+
+/** The fixed audit category stored on a code-audit report, when it is one AUDIT_CATEGORY_CODE knows. */
+export function auditCategoryOf(customMetadata: unknown): string | null {
+  const cat = plainObj(customMetadata).category
+  return typeof cat === 'string' && Object.prototype.hasOwnProperty.call(AUDIT_CATEGORY_CODE, cat) ? cat : null
+}
+
+/** The code for a code-audit finding, or null when its category names none. */
+export function breakdownForAuditFinding(customMetadata: unknown): EbCode | null {
+  const cat = auditCategoryOf(customMetadata)
+  const code = cat ? AUDIT_CATEGORY_CODE[cat] ?? null : null
+  const rawRule = plainObj(customMetadata).rule
+  const rule = typeof rawRule === 'string' ? rawRule.toLowerCase() : ''
+  // A loading rule about a false empty ("false-empty"): void, or mis if the 0 was believed.
+  if (cat === 'loading-state' && rule.includes('empty')) return null
+  // A stale-state finding whose rule does not say stale ("button-stays-disabled"): not known to be reg.
+  if (cat === 'stale-state' && !rule.includes('stale')) return null
+  // A wrong plural ("1 words") is a word form, not a number that contradicts another.
+  if (cat === 'wrong-number' && rule.includes('plural')) return 'lang'
+  return code
+}
+
+/**
  * A rule-based code for a Signal, with no model (ADR 0075 §7: Signals are machine guesses).
+ * A code-audit finding: by its fixed category (AUDIT_CATEGORY_CODE), never by its words.
  * Rage and dead clicks: nothing visibly happened. A slow interaction (INP and friends): waiting.
  * Anything else: no rule, leave it to stage 2 if it is promoted.
  */
-export function breakdownForSignal(input: { description?: string | null; title?: string | null; signal_kind?: string | null }): EbCode | null {
+export function breakdownForSignal(input: {
+  description?: string | null
+  title?: string | null
+  signal_kind?: string | null
+  source?: string | null
+  custom_metadata?: unknown
+}): EbCode | null {
+  if (input.source === 'code_audit') return breakdownForAuditFinding(input.custom_metadata)
   const text = `${input.signal_kind ?? ''} ${input.title ?? ''} ${input.description ?? ''}`.toLowerCase()
   if (/\b(rage|dead)[ _-]?(click|tap)s?\b/.test(text)) return 'ack'
   if (/\b(inp|interaction to next paint|long task|slow (page|interaction|response)|lcp|ttfb)\b/.test(text)) return 'wait'
@@ -337,18 +410,15 @@ export function breakdownForSignal(input: { description?: string | null; title?:
   return null
 }
 
-const SEVERITY_BASE: Readonly<Record<EbCode, number>> = {
-  dup: 3, reg: 3,
-  mis: 2.5, dead: 2.5, other: 2.5,
-  ack: 2, con: 2, exp: 2,
-  wait: 1.5, void: 1.5, lang: 1.5, hab: 1.5, body: 1.5,
-  none: 0,
-}
+/**
+ * Mushi Mushi's own check findings that describe the code, not a moment someone lived through: a
+ * security check, a security advisory, a library update. Nobody's flow broke, so the fixed rule
+ * names `none` (delegated decision D18, docs/experience/delegated-decisions.md). `ai_scan` is not
+ * here: an AI scan can describe a real flow break, so it gets no code by rule.
+ */
+export const CHECK_RULE_SOURCES: ReadonlySet<string> = new Set(['security_check', 'security_advisory', 'library_modernizer'])
 
-/** A suggested severity to compare with the stored one, never a replacement (breakdowns.md). */
-export function severityHint(code: EbCode, reversibility: 0 | 1 | 2 | null, harmed: readonly Harm[]): 'critical' | 'high' | 'medium' | 'low' {
-  const rev = reversibility === 0 ? 0.5 : reversibility === 2 ? 2 : 1
-  const harm = harmed.some((h) => h === 'money' || h === 'data' || h === 'privacy') ? 1.5 : 1
-  const score = SEVERITY_BASE[code] * rev * harm
-  return score >= 6 ? 'critical' : score >= 3 ? 'high' : score >= 1.5 ? 'medium' : 'low'
+/** The fixed-rule code for a check finding, by `reports.source` alone, or null when no rule applies. */
+export function breakdownForCheckFinding(source: string | null | undefined): EbCode | null {
+  return typeof source === 'string' && CHECK_RULE_SOURCES.has(source) ? 'none' : null
 }

@@ -62,6 +62,54 @@ export interface ExperienceHeatData {
   truncated: boolean
   /** The database has no breakdown columns yet (migration pending). */
   pending?: boolean
+  /** How many of the last week's reports have a breakdown at all (server experience-read.ts). */
+  coverage?: BreakdownCoverageData
+}
+
+/** GET …/experience/heat `coverage`: the last 7 days' Bugs-list reports, by who gave them a breakdown. */
+export interface BreakdownCoverageData {
+  days: number
+  since: string
+  /** Null when measured. `flag_off`: breakdowns are not recorded for this app; `pending`: the database has no columns yet. */
+  notMeasured: 'flag_off' | 'pending' | 'read_failed' | null
+  total: number
+  /** Stage 2's diagnosis or a person's label. */
+  diagnosed: number
+  /** Stage 1's first read only. */
+  provisional: number
+  /** A fixed rule's (Signals) or the reporter's own choice. */
+  other: number
+  missing: number
+  truncated: boolean
+}
+
+const reports = (n: number) => `${n} ${n === 1 ? 'report' : 'reports'}`
+
+/**
+ * One plain sentence for the coverage line, and whether it is a measurement. A zero always says
+ * which zero it is (docs/experience/confidence.md): none counted, or not checked (the status
+ * word for "no proof either way", statusWords.ts). It counts every report, whoever wrote it, so
+ * it says "all": the grid's Your users / Everyone toggle does not change it.
+ */
+export function coverageSentence(c: BreakdownCoverageData | null | undefined): { text: string; measured: boolean } {
+  if (!c || c.notMeasured === 'read_failed') return { text: "Not checked: this week's breakdowns could not be counted just now.", measured: false }
+  if (c.notMeasured === 'pending') return { text: 'Not checked: breakdowns are not stored for this app yet.', measured: false }
+  if (c.notMeasured === 'flag_off') {
+    return c.total === 0
+      ? { text: 'Not checked: breakdowns are off for this app.', measured: false }
+      : { text: `Not checked: breakdowns are off for this app, so none of the ${reports(c.total)} from the last ${c.days} days were looked at.`, measured: false }
+  }
+  const floor = c.truncated ? ' (counted the first 10,000)' : ''
+  if (c.total === 0) return { text: `No reports from anyone in the last ${c.days} days, so there is nothing to break down.`, measured: true }
+  const have = c.total - c.missing
+  if (have === 0) return { text: `0 of all ${reports(c.total)} in the last ${c.days} days have a breakdown yet${floor}.`, measured: true }
+  const parts = [
+    c.diagnosed > 0 ? `${c.diagnosed} diagnosed` : null,
+    c.provisional > 0 ? `${c.provisional} first read only` : null,
+    c.other > 0 ? `${c.other} by a fixed rule or the reporter` : null,
+  ].filter(Boolean)
+  const lead = have === c.total ? `All ${reports(c.total)}` : `${have} of all ${reports(c.total)}`
+  return { text: `${lead} in the last ${c.days} days ${have === 1 ? 'has' : 'have'} a breakdown${floor}: ${parts.join(', ')}.`, measured: true }
 }
 
 /** `users`: what the app's own users reported. `everyone`: the team, agents and machines too. */

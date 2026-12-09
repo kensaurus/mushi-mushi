@@ -374,6 +374,16 @@ export function comparableRuns(current: ComparableRun, earlier: ComparableRun): 
   return !!a && a === b
 }
 
+/**
+ * Pure: the earlier checks the compare header may use, newest first (`runs` is newest first).
+ * A partial check (partialRunIds: far fewer screens than one of the same kind that week) is
+ * never one: "Compared 10 screens with the check on 5 Dec" read the 10-screen partial check
+ * instead of the 60-screen one the page itself calls the headline (owner walk 2026-12-09, F30).
+ */
+export function compareCandidates<T extends { id: string }>(current: ComparableRun, runs: readonly T[], partial: ReadonlySet<string>, max = 3): T[] {
+  return runs.filter((r) => !partial.has(r.id) && comparableRuns(current, r as unknown as ComparableRun)).slice(0, max)
+}
+
 /** Pure: the model most of a run's pages were scored by, or null when none says. */
 export function runModel(pages: ReadonlyArray<{ model?: string | null }>): string | null {
   const n = new Map<string, number>()

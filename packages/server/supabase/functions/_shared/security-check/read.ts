@@ -83,6 +83,12 @@ export interface SecFindingView {
   /** For an advisor lint: Supabase's page for it. */
   remediation: string | null
   advisors: string[]
+  /**
+   * For an advisor lint: the objects (tables, views, functions) it named, as stored (at most
+   * MAX_ADVISOR_TARGETS), and how many it named in all. The page listed none of them, so a person
+   * accepted a lint without seeing what it was about (owner walk 2026-12-09, F13).
+   */
+  advisorTargets?: { names: string[]; total: number } | null
   migration: string | null
   /** How it was proven closed, when it was. */
   proof: string | null
@@ -152,6 +158,7 @@ export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?:
     advisorLevel: typeof facts.level === 'string' ? facts.level : null,
     remediation: advisorRemediationUrl(facts.remediation),
     advisors: Array.isArray(sc.advisors) ? (sc.advisors as unknown[]).filter((a): a is string => typeof a === 'string') : [],
+    advisorTargets: advisorTargetsOf(sc.ruleId, facts),
     migration: typeof sc.migration === 'string' ? sc.migration : null,
     proof: res?.kind === 'security_recheck' && typeof res.proof === 'string' ? res.proof : null,
     later: findingState(r, now) === 'later' ? laterOf(r.custom_metadata) : null,
@@ -167,6 +174,15 @@ export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?:
     firstSeenAt: r.created_at,
     updatedAt: r.updated_at,
   }
+}
+
+/** An advisor lint's named objects from its stored facts (check.ts mergeAdvisors), or null. @internal Exported for tests. */
+export function advisorTargetsOf(ruleId: unknown, facts: Record<string, unknown>): SecFindingView['advisorTargets'] {
+  if (ruleId !== 'supabase_advisor') return null
+  const names = Array.isArray(facts.targets) ? (facts.targets as unknown[]).filter((t): t is string => typeof t === 'string' && t.length > 0) : []
+  if (names.length === 0) return null
+  const total = typeof facts.targetCount === 'number' && facts.targetCount >= names.length ? facts.targetCount : names.length
+  return { names, total }
 }
 
 const strs = (v: unknown, max = 500): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string').slice(0, max) : [])

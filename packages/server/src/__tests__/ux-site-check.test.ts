@@ -243,7 +243,7 @@ describe('the job', () => {
 
 // ── The route ───────────────────────────────────────────────────────────────
 
-type Scrape = { markdown: string; title?: string; screenshot?: string; html?: string; metadata?: Record<string, unknown>; captureGuard?: { openBefore: boolean; openAtShot: boolean; showsAtShot: boolean } | null }
+type Scrape = { markdown: string; title?: string; screenshot?: string; html?: string; metadata?: Record<string, unknown>; captureGuard?: { openBefore: boolean; openAtShot: boolean; showsAtShot: boolean } | null; finalUrl?: string }
 const state = vi.hoisted(() => ({
   db: null as unknown,
   role: 'admin' as string,
@@ -252,8 +252,11 @@ const state = vi.hoisted(() => ({
   scrape: null as null | Scrape,
   /** A scrape per wait ('normal' then 'long'), when a test needs the retry. */
   scrapeByWait: null as null | Record<string, Scrape>,
+  /** A scrape per page path ('nf' for the not-found probe), when a test needs pages to differ. */
+  scrapeByPath: null as null | Record<string, Scrape>,
   waits: [] as string[],
   internalOk: true,
+  selfHosted: false,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -268,13 +271,14 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: l }
 })
 vi.mock('../../supabase/functions/_shared/firecrawl.ts', () => ({
-  resolveFirecrawl: async () => (state.firecrawl ? { key: 'k', source: 'env' } : null),
+  resolveFirecrawl: async () => (state.firecrawl ? { key: 'k', source: 'env', provider: { kind: state.selfHosted ? 'firecrawl_compatible' : 'firecrawl', baseUrl: 'https://api.firecrawl.dev' } } : null),
   firecrawlMapOwnSite: async () => state.links,
   firecrawlScreenshotOwnSite: async (_db: unknown, _p: string, url: string, _site: string, shot: { wait?: string }) => {
     const wait = shot.wait ?? 'normal'
     state.waits.push(wait)
-    const s = state.scrapeByWait?.[wait] ?? state.scrape
-    return { url, markdown: s?.markdown ?? '# Home', title: s?.title, screenshot: s?.screenshot, html: s?.html, metadata: s?.metadata, captureGuard: s?.captureGuard ?? null }
+    const path = new URL(url).pathname
+    const s = state.scrapeByPath?.[path.includes('__mushi_nf_') ? 'nf' : path] ?? state.scrapeByWait?.[wait] ?? state.scrape
+    return { url, markdown: s?.markdown ?? '# Home', title: s?.title, screenshot: s?.screenshot, html: s?.html, metadata: s?.metadata, captureGuard: s?.captureGuard ?? null, finalUrl: s?.finalUrl }
   },
 }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
@@ -329,8 +333,10 @@ beforeEach(() => {
   state.links = ['https://app.example.com/pricing']
   state.scrape = null
   state.scrapeByWait = null
+  state.scrapeByPath = null
   state.waits = []
   state.internalOk = true
+  state.selfHosted = false
 })
 
 describe('POST …/ux-site-check', () => {
@@ -360,13 +366,14 @@ describe('POST …/ux-site-check', () => {
       },
     })
     state.links = ['https://app.example.com/pricing', 'https://app.example.com/blog']
-    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    // Public pages too (asked for): the site map's /pricing comes after the app's own pages.
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/', publicPages: true })
     expect(r.status).toBe(201)
-    expect(r.body.data).toMatchObject({ pages: 4, known: 4, address: 'https://app.example.com/', version: { appVersion: '3.18.0+29934175', from: 'reports' } })
+    expect(r.body.data).toMatchObject({ pages: 4, known: 4, address: 'https://app.example.com/', version: { appVersion: '3.18.0+29934175', from: 'reports' }, scope: 'app+public', scopeLabel: 'Your app and public pages, signed out' })
     const row = db.tables.ux_runs![0]!
     expect(row.app_version).toBe('3.18.0+29934175')
     expect((row.current_progress as { pages: string[] }).pages).toEqual(['https://app.example.com/', 'https://app.example.com/help', 'https://app.example.com/blog', 'https://app.example.com/pricing'])
-    expect(row.current_progress).toMatchObject({ address: 'https://app.example.com/', known: 4 })
+    expect(row.current_progress).toMatchObject({ address: 'https://app.example.com/', known: 4, scope: 'app+public', probed: false, info: { 'https://app.example.com/pricing': { kind: 'public' }, 'https://app.example.com/help': { kind: 'app' } } })
   })
 
   it("leaves out a mobile app's screens: on the web address they are 404 pages (2026-12-04)", async () => {
@@ -385,7 +392,7 @@ describe('POST …/ux-site-check', () => {
         ],
       },
     })
-    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/', publicPages: true })
     expect(r.status).toBe(201)
     expect((db.tables.ux_runs![0]!.current_progress as { pages: string[] }).pages).toEqual([
       'https://app.example.com/',
@@ -423,7 +430,7 @@ describe('POST …/ux-site-check/:runId/advance', () => {
   const run = (progress: unknown) => ({ id: 'run1', project_id: P, local_run_id: '20261130-100000-abcd', kind: 'scorecard', status: 'running', start_url: 'https://app.example.com/', started_at: '2026-11-30T10:00:00Z', updated_at: '2026-11-30T10:00:00Z', current_progress: progress })
 
   it('captures the next pages: the screenshot is copied into the bucket, the page row saved', async () => {
-    state.scrape = { markdown: '# Home\n\nWelcome to the example app, where your plans live.', screenshot: 'https://firecrawl.test/shot.png' }
+    state.scrape = { markdown: '# Home\n\nWelcome to the example app, where your plans live.', screenshot: 'https://storage.googleapis.com/firecrawl-shots/shot.png' }
     const realFetch = globalThis.fetch
     globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
     try {
@@ -478,8 +485,8 @@ describe('POST …/ux-site-check/:runId/advance', () => {
 
   it('retries a page that had not loaded with a longer wait, and uses the loaded capture', async () => {
     state.scrapeByWait = {
-      normal: { markdown: 'Menu', screenshot: 'https://firecrawl.test/a.png', html: SKELETON },
-      long: { markdown: '# Article 12', screenshot: 'https://firecrawl.test/b.png', html: LOADED, metadata: { version: '2.4.0' } },
+      normal: { markdown: 'Menu', screenshot: 'https://storage.googleapis.com/firecrawl-shots/a.png', html: SKELETON },
+      long: { markdown: '# Article 12', screenshot: 'https://storage.googleapis.com/firecrawl-shots/b.png', html: LOADED, metadata: { version: '2.4.0' } },
     }
     await withShot(async () => {
       const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone', { version: { appVersion: '2.3.0', buildNumber: null, from: 'reports' } }))] })
@@ -495,8 +502,8 @@ describe('POST …/ux-site-check/:runId/advance', () => {
   it("retakes a picture Mushi's own report sheet would be in, and keeps the clean one (R1)", async () => {
     const SHEET = { openBefore: true, openAtShot: true, showsAtShot: true }
     state.scrapeByWait = {
-      normal: { markdown: '# Article 12', screenshot: 'https://firecrawl.test/a.png', html: LOADED, captureGuard: SHEET },
-      long: { markdown: '# Article 12', screenshot: 'https://firecrawl.test/b.png', html: LOADED, captureGuard: { openBefore: true, openAtShot: true, showsAtShot: false } },
+      normal: { markdown: '# Article 12', screenshot: 'https://storage.googleapis.com/firecrawl-shots/a.png', html: LOADED, captureGuard: SHEET },
+      long: { markdown: '# Article 12', screenshot: 'https://storage.googleapis.com/firecrawl-shots/b.png', html: LOADED, captureGuard: { openBefore: true, openAtShot: true, showsAtShot: false } },
     }
     await withShot(async () => {
       const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone'))] })
@@ -508,7 +515,7 @@ describe('POST …/ux-site-check/:runId/advance', () => {
   })
 
   it('never keeps a picture the sheet stayed over on both tries', async () => {
-    state.scrape = { markdown: '# Article 12', screenshot: 'https://firecrawl.test/a.png', html: LOADED, captureGuard: { openBefore: true, openAtShot: true, showsAtShot: true } }
+    state.scrape = { markdown: '# Article 12', screenshot: 'https://storage.googleapis.com/firecrawl-shots/a.png', html: LOADED, captureGuard: { openBefore: true, openAtShot: true, showsAtShot: true } }
     await withShot(async () => {
       const { db, call, uploads } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone'))] })
       const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
@@ -519,7 +526,7 @@ describe('POST …/ux-site-check/:runId/advance', () => {
   })
 
   it('a page still loading after the retry is shown as "did not finish loading" and never scored', async () => {
-    state.scrape = { markdown: 'Menu', screenshot: 'https://firecrawl.test/a.png', html: SKELETON }
+    state.scrape = { markdown: 'Menu', screenshot: 'https://storage.googleapis.com/firecrawl-shots/a.png', html: SKELETON }
     await withShot(async () => {
       const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/page-12'], 'phone'))] })
       const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
@@ -535,7 +542,7 @@ describe('POST …/ux-site-check/:runId/advance', () => {
       runs: [{ ...run(newSiteCheckProgress(['https://app.example.com/'], 'phone')), created_by: 'u1' }],
       deps: { background: () => (p: Promise<unknown>) => loops.push(p), ownAs: () => async () => ({ ok: true, data: {} }) },
     })
-    state.scrape = { markdown: '# Home', screenshot: 'https://firecrawl.test/shot.png', html: LOADED }
+    state.scrape = { markdown: '# Home', screenshot: 'https://storage.googleapis.com/firecrawl-shots/shot.png', html: LOADED }
     await withShot(async () => {
       const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
       expect(r.body.data).toMatchObject({ status: 'running', captured: 0 })
@@ -562,7 +569,7 @@ describe('the server runs the check by itself', () => {
   })
 
   it('the loop captures, scores, groups and closes as the member who started it, with no browser', async () => {
-    state.scrape = { markdown: '# Home', screenshot: 'https://firecrawl.test/shot.png', html: '<body><p>Welcome to the example app, where things happen.</p></body>' }
+    state.scrape = { markdown: '# Home', screenshot: 'https://storage.googleapis.com/firecrawl-shots/shot.png', html: '<body><p>Welcome to the example app, where things happen.</p></body>' }
     const calls: string[] = []
     const actors: string[] = []
     const { db } = setup({ runs: [run()] })
@@ -574,7 +581,9 @@ describe('the server runs the check by itself', () => {
       }
     }
     const realFetch = globalThis.fetch
-    globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
+    // Two different pictures: identical ones fold into one tile (look-alikes).
+    let n = 0
+    globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50, n++]), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
     try {
       await routes.driveSiteCheck(db as never, 'run1', { ownAs, background: () => null, versionTxt: async () => null })
     } finally {
@@ -587,7 +596,7 @@ describe('the server runs the check by itself', () => {
   })
 
   it('the loop hands the lease back at every save, so a worker shut down between steps costs one tick, not the lease', async () => {
-    state.scrape = { markdown: '# Home', screenshot: 'https://firecrawl.test/shot.png', html: '<body><p>Welcome to the example app, where things happen.</p></body>' }
+    state.scrape = { markdown: '# Home', screenshot: 'https://storage.googleapis.com/firecrawl-shots/shot.png', html: '<body><p>Welcome to the example app, where things happen.</p></body>' }
     const { db } = setup({ runs: [run()] })
     const leases: Array<string | null> = []
     const from = (db as unknown as { from: (t: string) => Record<string, unknown> }).from.bind(db)
@@ -687,5 +696,112 @@ describe('which pages a check takes when visits are thin', () => {
   })
   it('takes the site map alone when no browser visit is left', () => {
     expect(rankSitePages('https://x.example/app', { visits: [], links }).pages).toEqual(['https://x.example/app', 'https://x.example/app/pricing', 'https://x.example/app/docs'])
+  })
+})
+
+describe('what a check covered, and pages that are not what they seem (glot.it, 5 Dec 2026)', () => {
+  const run = (progress: unknown) => ({ id: 'run1', project_id: P, local_run_id: '20261209-100000-abcd', kind: 'scorecard', status: 'running', start_url: 'https://app.example.com/', started_at: '2026-12-09T10:00:00Z', updated_at: '2026-12-09T10:00:00Z', created_by: 'u1', current_progress: progress })
+  const shot = (name: string) => `https://storage.googleapis.com/firecrawl-shots/${name}.png`
+  const nf = { title: 'Shop', markdown: '# You wandered off the path\n\nNothing lives here. Back to your words.', screenshot: shot('nf') }
+  const realFetch = globalThis.fetch
+  const pictures = () => {
+    // Each picture's bytes are its own address: the same address is the same picture.
+    globalThis.fetch = (async (u: string | URL | Request) => new Response(new TextEncoder().encode(String(u)), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
+  }
+  const advance = (call: ReturnType<typeof setup>['call']) => call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261209-100000-abcd' })
+
+  it('opens a new check with the not-found probe first, and says it covers the app signed out', async () => {
+    const { db, call } = setup({ tables: { project_codebase_files: [{ project_id: P, file_path: 'app/me/page.tsx' }, { project_id: P, file_path: 'app/settings/page.tsx' }] } })
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    expect(r.body.data).toMatchObject({ scope: 'app', scopeLabel: 'Your app, signed out', pages: 3 })
+    const row = db.tables.ux_runs![0]!
+    expect(row.detail).toBe('Check my site · Your app, signed out · viewport 412x915')
+    expect((row.current_progress as { pages: string[] }).pages).toEqual(['https://app.example.com/', 'https://app.example.com/me', 'https://app.example.com/settings'])
+    expect(row.current_progress).toMatchObject({ probed: false })
+  })
+
+  it("probes, then marks a page that shows the site's own not-found page, a redirect, and a look-alike, none scored", async () => {
+    pictures()
+    try {
+      state.scrapeByPath = {
+        nf,
+        '/': { title: 'Shop', markdown: '# Your words\n\nhola, bonjour and ciao are waiting for you today.', screenshot: shot('home') },
+        '/me': { ...nf, screenshot: shot('nf-me') },
+        '/settings': { title: 'Shop', markdown: '# Preferences\n\nLanguage English, theme light, reminders on.', screenshot: shot('prefs'), finalUrl: 'https://app.example.com/account?tab=preferences' },
+        '/account': { title: 'Shop', markdown: '# Preferences\n\nLanguage English, theme light, reminders on.', screenshot: shot('prefs') },
+      }
+      const pages = ['https://app.example.com/', 'https://app.example.com/me', 'https://app.example.com/settings', 'https://app.example.com/account']
+      const { db, call } = setup({ runs: [run(newSiteCheckProgress(pages, 'phone', { scope: 'app', kinds: ['app', 'app', 'app', 'app'], probe: true }))] })
+      expect((await advance(call)).body.data).toMatchObject({ step: 'capture', captured: 0 })
+      expect(db.tables.ux_runs![0]!.current_progress).toMatchObject({ probed: true, nfPrint: { heading: 'You wandered off the path' } })
+      expect(db.tables.ux_surfaces).toHaveLength(0)
+      await advance(call)
+      const r = await advance(call)
+      expect(r.body.data).toMatchObject({ captured: 4, notFound: 1, lookAlike: 1, scope: 'app' })
+      const p = readSiteCheckProgress(db.tables.ux_runs![0]!.current_progress)!
+      expect(p.failed.map((f) => [new URL(f.page).pathname, f.code])).toEqual([['/me', 'not_found'], ['/account', 'look_alike']])
+      expect(p.info['https://app.example.com/settings']).toMatchObject({ final: '/account?tab=preferences', like: 2 })
+      const account = db.tables.ux_surfaces!.find((x) => x.path === '/account')!
+      expect(account).toMatchObject({ status: 'blocked' })
+      expect(String(account.note)).toMatch(/settings/)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  it('never reads a screenshot address that is not public https', async () => {
+    let fetched = 0
+    globalThis.fetch = (async () => (fetched++, new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'image/png' } }))) as typeof fetch
+    try {
+      state.scrape = { markdown: '# Home\n\nWelcome to the example app, where your plans live.', screenshot: 'http://169.254.169.254/latest/meta-data' }
+      const { db, call } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/'], 'phone'))] })
+      const r = await advance(call)
+      expect((r.body.data?.failed as Array<{ why: string }>)[0]!.why).toMatch(/refused/)
+      expect(fetched).toBe(0)
+      expect(db.tables.ux_surfaces).toHaveLength(0)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  it('says a self-hosted Firecrawl cannot take screenshots, instead of starting a check that fails', async () => {
+    state.selfHosted = true
+    const { db, call } = setup()
+    const r = await call('POST /v1/admin/projects/:pid/ux-site-check', { url: 'https://app.example.com/' })
+    expect(r.status).toBe(409)
+    expect(r.body.error).toMatchObject({ code: 'PROVIDER_CANNOT' })
+    expect(r.body.error!.message).toMatch(/cannot take screenshots/)
+    expect(db.tables.ux_runs).toHaveLength(0)
+    const g = await call('GET /v1/admin/projects/:pid/ux-site-check')
+    expect(g.body.data).toMatchObject({ firecrawl: true })
+    expect(String(g.body.data!.firecrawlCannot)).toMatch(/your own computer/)
+  })
+})
+
+describe('a single-page app with one title and header on every page', () => {
+  it('captures the address alone first, so its shared title and header never mark the other pages not found', async () => {
+    const shot = (name: string) => `https://storage.googleapis.com/firecrawl-shots/${name}.png`
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async (u: string | URL | Request) => new Response(new TextEncoder().encode(String(u)), { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch
+    try {
+      state.scrapeByPath = {
+        nf: { title: 'Shop', markdown: '# Shop menu\n\nSorry, this page is gone. Go back home and keep shopping.', screenshot: shot('nf') },
+        '/': { title: 'Shop', markdown: '# Shop menu\n\nOur best sellers this week, with free delivery over 50 euros.', screenshot: shot('home') },
+        '/shoes': { title: 'Shop', markdown: '# Shop menu\n\nShoes in every size, sorted by price and colour.', screenshot: shot('shoes') },
+        '/gone': { title: 'Shop', markdown: '# Shop menu\n\nSorry, this page is gone. Go back home and keep shopping.', screenshot: shot('gone') },
+      }
+      const pages = ['https://app.example.com/', 'https://app.example.com/shoes', 'https://app.example.com/gone']
+      const run = { id: 'run1', project_id: P, local_run_id: '20261209-110000-abcd', kind: 'scorecard', status: 'running', start_url: 'https://app.example.com/', started_at: '2026-12-09T11:00:00Z', updated_at: '2026-12-09T11:00:00Z', created_by: 'u1', current_progress: newSiteCheckProgress(pages, 'phone', { scope: 'app', kinds: ['app', 'app', 'app'], probe: true }) }
+      const { db, call } = setup({ runs: [run] })
+      const advance = () => call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261209-110000-abcd' })
+      await advance()
+      expect((await advance()).body.data).toMatchObject({ captured: 1 })
+      expect((await advance()).body.data).toMatchObject({ captured: 3, notFound: 1 })
+      const p = readSiteCheckProgress(db.tables.ux_runs![0]!.current_progress)!
+      expect(p.failed.map((f) => new URL(f.page).pathname)).toEqual(['/gone'])
+      expect(p.nfPrint?.heading).toBe('')
+    } finally {
+      globalThis.fetch = realFetch
+    }
   })
 })

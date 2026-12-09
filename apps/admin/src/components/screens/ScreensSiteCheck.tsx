@@ -12,7 +12,10 @@
  *          (POST …/ux-site-check/:runId/advance) to show live progress, a
  *          harmless speed-up that the check does not need: leave the page
  *          and Overview's "Checking now" line follows it.
- *          Signed-out pages only.
+ *          Signed-out pages only. The app's own pages by default (its code,
+ *          the pages visitors open); public pages (marketing, SEO) only with
+ *          "Public pages too" (glot.it 2026-12-09: 20 of 25 tiles were SEO
+ *          pages). The progress line says what the check covers.
  *
  *          Owner 2026-12-04: the console moved (ADR 0091) and this card kept
  *          offering the old address. When the saved address is where the app
@@ -37,6 +40,8 @@ interface SiteCheckInfo {
   /** The saved address is where the app used to run; `to` is where its SDK reports from now (absent from older servers). */
   moved?: { from: string; to: string; lastSeenFrom: string; lastSeenTo: string } | null
   firecrawl: boolean
+  /** Why the saved Firecrawl cannot take this check's pictures (a self-hosted server), or null (absent from older servers). */
+  firecrawlCannot?: string | null
   maxPages: number
   perPageUsd: number
   groupUsd: number
@@ -93,7 +98,9 @@ interface Advance {
   captured: number
   scored: number
   failed: Array<{ page: string; why: string }>
-  step: 'capture' | 'score' | 'group' | 'done'
+  step: 'probe' | 'capture' | 'score' | 'group' | 'done'
+  /** What the check covers ("Your app, signed out"); absent from older servers. */
+  scopeLabel?: string | null
 }
 
 const VIEWPORTS = [
@@ -110,6 +117,12 @@ function shortDay(iso: string): string {
 /** Pure: the progress line ("Taking pictures · 6 of 25"). @internal Exported for tests. */
 export function siteCheckLine(a: Advance | null): string {
   if (!a) return 'Finding your pages'
+  const scope = a.scopeLabel ? `${a.scopeLabel} · ` : ''
+  return `${scope}${stepLine(a)}`
+}
+
+function stepLine(a: Advance): string {
+  if (a.step === 'probe') return 'Opening a page your site does not have, to know its not-found page'
   if (a.step === 'capture') return `Taking pictures · ${a.captured} of ${a.total}`
   if (a.step === 'score') return `Claude is reviewing each page · ${a.scored} of ${a.total - a.failed.length}`
   // R12 (owner's re-check 2026-12-01): the last minute says what it is doing.
@@ -167,7 +180,7 @@ export function siteCheckPrefill(info: Pick<SiteCheckInfo, 'url' | 'suggested' |
  * @internal Exported for tests.
  */
 export function siteCheckBlocker(
-  q: { loading: boolean; error: string | null; info: Pick<SiteCheckInfo, 'firecrawl'> | null },
+  q: { loading: boolean; error: string | null; info: (Pick<SiteCheckInfo, 'firecrawl'> & Partial<Pick<SiteCheckInfo, 'firecrawlCannot'>>) | null },
   typed: string,
   busy: boolean,
 ): { reason: string; retry: boolean } | null {
@@ -177,6 +190,7 @@ export function siteCheckBlocker(
     return { reason: `Mushi could not load your app's address${q.error ? `: ${q.error.replace(/\s*\([A-Z_]+\)$/, '')}` : '.'}`, retry: true }
   }
   if (q.info.firecrawl === false) return { reason: 'Needs a web research key first: add one in Settings, AI keys.', retry: false }
+  if (q.info.firecrawlCannot) return { reason: q.info.firecrawlCannot, retry: false }
   if (!typed.trim()) return { reason: "Enter your site's address to check it.", retry: false }
   return null
 }
@@ -206,6 +220,8 @@ export function ScreensSiteCheck({
   const info = usePageData<SiteCheckInfo>(`/v1/admin/projects/${projectId}/ux-site-check`, { timeoutMs: 20_000 })
   const [url, setUrl] = useState('')
   const [viewport, setViewport] = useState<SiteViewport>('phone')
+  // The app's own pages by default; the site map's public pages only when asked.
+  const [publicPages, setPublicPages] = useState(false)
   const [runId, setRunId] = useState<string | null>(null)
   const [progress, setProgress] = useState<Advance | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -275,7 +291,7 @@ export function ScreensSiteCheck({
     const { save } = siteCheckAction(info.data, target)
     const r = await apiFetchMutate<{ runId: string; pages: number }>(`/v1/admin/projects/${projectId}/ux-site-check`, {
       method: 'POST',
-      body: JSON.stringify({ url: target.trim(), viewport: size, ...(save ? { save: true } : {}) }),
+      body: JSON.stringify({ url: target.trim(), viewport: size, ...(save ? { save: true } : {}), ...(publicPages ? { publicPages: true } : {}) }),
     })
     if (save && r.ok) info.reload()
     if (!r.ok || !r.data?.runId) {
@@ -306,7 +322,7 @@ export function ScreensSiteCheck({
     <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-site-check">
       <div>
         <h3 className="text-base font-semibold text-fg">Check my website</h3>
-        <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Mushi opens each page of your site, takes its picture and has Claude review it. Pages you see signed out only.</p>
+        <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Mushi Mushi opens your app's own pages signed out, takes each picture and has Claude review it. A page that needs a sign-in says so.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1.5 text-sm font-medium text-fg sm:col-span-2">
@@ -328,6 +344,13 @@ export function ScreensSiteCheck({
           </select>
         </label>
       </div>
+      <label className="flex items-start gap-2 text-sm text-fg">
+        <input type="checkbox" className="mt-0.5 size-4" checked={publicPages} disabled={busy} onChange={(e) => setPublicPages(e.target.checked)} data-testid="screens-site-check-public" />
+        <span>
+          <span className="font-medium">Public pages too</span>
+          <span className="block text-xs text-fg-muted">Also check the pages your site map lists, such as marketing and blog pages. Pages like each other count once.</span>
+        </span>
+      </label>
       {ready ? (
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-fg" role="status" data-testid="screens-site-check-ready">
           <span className="font-medium">New check ready:</span>

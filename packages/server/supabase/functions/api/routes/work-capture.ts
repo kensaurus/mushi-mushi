@@ -60,6 +60,8 @@ export interface CaptureClaimDeps {
     row: { project_id: string; local_run_id: string; account_granted_by: string | null; account_grant_until: string | null },
     host: { owner_user_id: string },
     now: Date,
+    /** An explore run's persona (ADR 0137): the app's hook gets its traits and decides whether to honour them. */
+    opts?: { personaId: string | null },
   ) => Promise<{ account: ClaimAccount | null; refs: string[]; note: string | null }>
 }
 
@@ -74,7 +76,8 @@ export const defaultCaptureClaimDeps: CaptureClaimDeps = {
 /**
  * Claim the oldest ready capture of the lane's app that this computer can
  * take (its daemon's `takes`: a phone app needs 'screens_capture', a website's
- * signed-in pages 'screens_web'), or null when none waits. The claim row comes
+ * signed-in pages 'screens_web', an explore run 'screens_explore', ADR 0137),
+ * or null when none waits. The claim row comes
  * first (its unique index settles two lanes racing), then the run moves
  * queued → running only if still queued.
  */
@@ -132,7 +135,14 @@ export async function claimCapture(
       .update({
         status: 'running',
         claim_id: claimId,
-        detail: (p.platform === 'web' ? (keepDetail ? queuedDetail : `Signed-in pages on ${host.hostname}`) : `Phone app capture on ${host.hostname}`).slice(0, 300),
+        detail: (p.platform === 'web'
+          ? keepDetail
+            ? queuedDetail
+            : p.explore
+              ? `Exploring your app${p.explore.persona ? ` as ${p.explore.persona.label}` : ''} on ${host.hostname}`
+              : `Signed-in pages on ${host.hostname}`
+          : `Phone app capture on ${host.hostname}`
+        ).slice(0, 300),
         ...(p.platform === 'web' ? { account_granted_by: null, account_grant_until: null } : {}),
         updated_at: now.toISOString(),
       })
@@ -146,7 +156,7 @@ export async function claimCapture(
     if (p.platform === 'web') {
       const made =
         deps.account && host.owner_user_id && g?.account_granted_by
-          ? await deps.account(db, { project_id: lane.project_id, local_run_id: row.local_run_id, account_granted_by: g.account_granted_by, account_grant_until: g.account_grant_until }, { owner_user_id: host.owner_user_id }, now).catch((e) => {
+          ? await deps.account(db, { project_id: lane.project_id, local_run_id: row.local_run_id, account_granted_by: g.account_granted_by, account_grant_until: g.account_grant_until }, { owner_user_id: host.owner_user_id }, now, { personaId: p.explore?.persona?.id ?? null }).catch((e) => {
               clog.warn('test account not made; the pages are taken signed out', { runId: row.local_run_id, err: e instanceof Error ? e.message : String(e) })
               return { account: null, refs: [] as string[], note: 'No test account could be made, so the pages were taken signed out.' }
             })

@@ -1,5 +1,5 @@
 import type { Hono } from 'npm:hono@4';
-import { OPEN_BUG_SEVERITIES, openBugsQuery } from '../../_shared/open-bugs.ts';
+import { OPEN_BUG_SEVERITIES, openBugsQuery, withOpenBugCounts } from '../../_shared/open-bugs.ts';
 import type { Variables } from '../types.ts';
 // The labelled sample bug a new project starts with is not a report (sample-report.ts).
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
@@ -1494,7 +1494,8 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
     const { data, error } = await db.rpc('org_portfolio_summary', { p_org_id: orgId });
     if (error) return rpcError(c, error);
 
-    return c.json({ ok: true, data: data ?? [] });
+    // Open and critical are THE open bugs (open-bugs.ts), the Bugs page's Open chip (F26).
+    return c.json({ ok: true, data: await withOpenBugCounts(db, (data ?? []) as Array<{ project_id: string }>) });
   });
 
 }

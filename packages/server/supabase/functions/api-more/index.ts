@@ -15,6 +15,8 @@
  *          the design CI push and recipe drift (recipe-ingest.ts, from api-ext,
  *          2026-12-05). Release 8 (2026-12-06): local workers (work.ts) from
  *          api-loop, the radar and migration progress from api.
+ *          2026-12-09 (over this function's upload budget): the Codebase Atlas,
+ *          the codebase diagram and the codebase digest moved on to `api-repo`.
  *
  *          Same contract as `api-ext` and `api-loop`: `api` forwards these
  *          paths (`_shared/edge-proxy.ts`) with the caller's headers and the
@@ -42,9 +44,6 @@ import { registerQualityGateRoutes } from '../api/routes/quality-gate.ts'
 import { registerBugGuardRoutes } from '../api/routes/bug-guards.ts'
 import { registerByokUsageMeterRoutes } from '../api/routes/byok-usage-meter.ts'
 import { registerSupabaseTokenReuseRoutes } from '../api/routes/supabase-token-reuse.ts'
-import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
-import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
-import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerCostsRoutes } from '../api/routes/costs.ts'
 import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
 import { registerFixAttentionRoutes } from '../api/routes/fix-attention.ts'
@@ -53,6 +52,7 @@ import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
 import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerRadarRoutes } from '../api/routes/radar.ts'
 import { registerMigrationProgressRoutes } from '../api/routes/migration-progress.ts'
+import { registerPqReadinessRoutes } from '../api/routes/pq-readiness.ts'
 import { registerMcpAdminRoutes } from '../api/routes/mcp-admin.ts'
 import { registerSdkAssistantRoutes } from '../api/routes/sdk-assistant.ts'
 import { registerUxScorecardBudgetRoutes } from '../api/routes/ux-scorecard-budget.ts'
@@ -97,13 +97,9 @@ registerByokUsageMeterRoutes(app)
 // Use the Supabase token saved for another app in this workspace (ADR 0115).
 registerSupabaseTokenReuseRoutes(app)
 
-// The codebase diagram and its public page: moved from api-loop at its upload budget (2026-12-05).
-registerRepoDiagramRoutes(app)
 // The Ops hub (docs/execplans/ops-hub-slack.md, ADR 0120): app events, the console feed and settings,
 // the ops key and the team's Slack bot. Moved from api-ext on 2026-12-05 for its upload budget.
 registerOpsRoutes(app)
-// Codebase Atlas (ask, tour, domains, knowledge): moved from api-ext at its upload budget (2026-12-05).
-registerCodebaseUnderstandRoutes(app)
 // The Costs page: moved from api at its upload budget (2026-12-05).
 registerCostsRoutes(app)
 // The Costs page's AI stage table and local-model shadow policy (local models P0, release 9).
@@ -129,6 +125,8 @@ registerOrgByokKeyRoutes(app)
 registerWorkRoutes(app)
 registerRadarRoutes(app)
 registerMigrationProgressRoutes(app)
+// Security › Encryption: post-quantum readiness by layer (ADR 0136, release flag pq_readiness).
+registerPqReadinessRoutes(app)
 // Release 7.2 (2026-12-06), api upload budget: binding a Telegram chat and an organization's app
 // groups (both rarely called).
 registerTelegramAdminRoutes(app)
@@ -150,8 +148,8 @@ registerGrowthRoutes(app)
 // Which Cursor accounts take turns (cursor-turns); it shares settings-research's key guards, already here.
 registerCursorTurnsRoutes(app)
 registerSchemaRoutes(app)
-// The codebase digest, moved from api for its upload budget (release 15).
-registerRepoDigestRoutes(app)
+// The Codebase Atlas, the codebase diagram and the codebase digest moved to api-repo on 2026-12-09
+// (this function over its upload budget).
 
 // Who writes the fixes and Who pays (fix-agent, cursor-payers) moved to api-loop in release
 // 16 for this function's upload budget. The release 15 `api` still sends them here: while a deploy runs
@@ -160,6 +158,39 @@ registerRepoDigestRoutes(app)
 for (const path of ['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// The previous `api` still sends the codebase groups here (see above): while a deploy runs and after a
+// rollback of api alone. Remove after the release that follows ebt-r5.
+for (const path of [
+  '/v1/admin/projects/:id/codebase/analyze',
+  '/v1/admin/projects/:id/codebase/analyze/:jobId',
+  '/v1/admin/projects/:id/codebase/chat',
+  '/v1/admin/projects/:id/codebase/chat/stream',
+  '/v1/admin/projects/:id/codebase/chat/threads',
+  '/v1/admin/projects/:id/codebase/chat/threads/:threadId',
+  '/v1/admin/projects/:id/codebase/chat/threads/:threadId/messages',
+  '/v1/admin/projects/:id/codebase/domains',
+  '/v1/admin/projects/:id/codebase/impact',
+  '/v1/admin/projects/:id/codebase/knowledge/graph',
+  '/v1/admin/projects/:id/codebase/settings',
+  '/v1/admin/projects/:id/codebase/summary',
+  '/v1/admin/projects/:id/codebase/tour',
+  '/v1/admin/projects/:id/codebase/wiki/sources',
+  '/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry',
+  '/v1/admin/projects/:id/codebase/digest',
+  '/v1/admin/projects/:id/codebase/diagram',
+  '/v1/admin/projects/:id/codebase/diagram/overlay',
+  '/v1/admin/projects/:id/codebase/diagram/publish-preview',
+  '/v1/admin/projects/:id/codebase/diagram/publish',
+  '/v1/public/diagrams/:owner/:repo',
+]) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
       clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
     }),

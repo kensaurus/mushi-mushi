@@ -1,0 +1,58 @@
+/**
+ * FILE: packages/server/supabase/functions/api-repo/index.ts
+ * PURPOSE: The fourth overflow half of the admin API (2026-12-09, release ebt-r5).
+ *
+ *          `api-ext` and `api-more` each went over their 4,540,000-byte upload
+ *          budgets (about 22 KB over each), and `api-loop` had about 35 KB
+ *          left, so moving groups between them only moved the problem. The
+ *          route groups that read or change an app's connected repo run here,
+ *          named for that like `api-loop` is named for the loop's groups:
+ *            - the Codebase Atlas (codebase-understand.ts), from api-more;
+ *            - the codebase diagram and its public page (repo-diagram.ts), from api-more;
+ *            - the codebase digest (repo-digest.ts), from api-more;
+ *            - SDK upgrade PRs (sdk-upgrade.ts), from api-ext.
+ *          All four are rarely called and carry heavy imports no route left
+ *          behind uses, so the move freed about 138 KB in api-ext and 264 KB
+ *          in api-more.
+ *
+ *          Same contract as `api-ext`, `api-loop` and `api-more`: `api`
+ *          forwards these paths (`_shared/edge-proxy.ts`) with the caller's
+ *          headers and the signed caller IP, so clients keep calling
+ *          `/functions/v1/api/v1/...`. CORS stays in `api`; every route here
+ *          runs its own auth on the forwarded headers. The route files stay
+ *          under `api/routes/` for the route manifest and the surface-parity
+ *          check. Deploys put the functions `api` forwards to before `api`
+ *          itself (scripts/edge-fns-affected.mjs deployOrder). Upload budgets
+ *          are in scripts/deploy-edge-function.test.mjs.
+ */
+
+import { Hono } from 'npm:hono@4'
+import type { Variables } from '../api/types.ts'
+import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
+import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
+import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
+import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
+import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
+import { registerSdkUpgradeRoutes } from '../api/routes/sdk-upgrade.ts'
+
+ensureSentry('api-repo')
+
+const app = new Hono<{ Variables: Variables }>().basePath('/api-repo')
+
+app.onError(sentryHonoErrorHandler)
+app.use('*', requestLoggingMiddleware())
+app.use('/v1/*', stdioMcpUsage())
+
+// Codebase Atlas (ask, tour, domains, knowledge, impact, wiki sources).
+registerCodebaseUnderstandRoutes(app)
+// The codebase diagram and its public page.
+registerRepoDiagramRoutes(app)
+// The codebase digest.
+registerRepoDigestRoutes(app)
+// SDK upgrade PRs: open one, watch it, merge it, sync its release status.
+registerSdkUpgradeRoutes(app)
+
+app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
+
+Deno.serve((req) => app.fetch(req))

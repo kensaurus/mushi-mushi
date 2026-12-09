@@ -276,3 +276,27 @@ describe('loadFixQueue: a person asked for changes', () => {
     expect((await load({ status: 'completed' })).needs_you[0]!.bug_state.state).toBe('ready_to_review')
   })
 })
+
+// Owner walk 2026-12-09 (F8): a "not actionable" report whose Sentry issue was archived and has not
+// been seen since stays for a person (ADR 0076, 0082), but its row says so and leads with the close.
+describe('loadFixQueue: a verdict row whose Sentry issue went quiet', () => {
+  const withVerdict = (links: Row[]) => {
+    const t = tables()
+    t.fix_attempts[0] = { ...t.fix_attempts[0]!, failure_category: 'not_actionable', error: 'Mushi verdict: not_actionable Nothing in the code ties to it.' }
+    t.report_external_issues = links
+    return t
+  }
+
+  it('marks it archived in Sentry and keeps it in Needs you', async () => {
+    const q = await loadFixQueue(fakeDb(withVerdict([{ report_id: OLD_OPEN, system: 'sentry', archived_at: '2026-12-04T10:25:57.000Z', resolved_at: null, last_seen_at: '2026-12-04T09:01:43.000Z' }])), P, { now: NOW })
+    const row = q.needs_you.find((r) => r.report_id === OLD_OPEN)!
+    expect(row.bug_state.agent_verdict).toBe('not_actionable')
+    expect(row.bug_state.sentry_quiet).toEqual({ state: 'archived', since: '2026-12-04T10:25:57.000Z' })
+    expect(q.counts.needs_you).toBe(1)
+  })
+
+  it('seen again after the archive: no mark, the agent\'s question stays', async () => {
+    const q = await loadFixQueue(fakeDb(withVerdict([{ report_id: OLD_OPEN, system: 'sentry', archived_at: '2026-12-04T10:25:57.000Z', resolved_at: null, last_seen_at: '2026-12-05T01:00:00.000Z' }])), P, { now: NOW })
+    expect(q.needs_you.find((r) => r.report_id === OLD_OPEN)!.bug_state.sentry_quiet).toBeUndefined()
+  })
+})

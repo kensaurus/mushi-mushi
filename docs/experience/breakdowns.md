@@ -89,6 +89,33 @@ Synthetic, but each mirrors a real pattern. Prototypes first, then borders.
 | `other` | After merge, the deploy check and the reporter notice silently never ran. A backup key does not take over and says nothing. Unapproved generated tests run on a schedule. | The actor is visible but the outcome surprised → `exp`. Automation ran twice → `dup`. |
 | `none` | A typing clean-up. A dependency bump. A test or verification report. | Works as specified but people struggle → `exp` or `lang`. A vulnerable dependency caused real harm → the code for that harm. |
 
+## Signals: a code by fixed rule, no model
+
+A Signal (a machine guess, ADR 0075 §7) gets its code at intake from a fixed rule, never a model
+(`breakdownForSignal` in `_shared/experience-breakdown.ts`). No rule, no code: it waits for a person.
+
+| Signal | Code |
+|---|---|
+| Rage or dead clicks and taps | `ack` |
+| Slow interaction or page (INP, LCP, TTFB, long task) | `wait` |
+| Layout shift (CLS) | `body` |
+| Code-audit finding, by its rule's fixed category (`audit-taxonomy.ts`): | |
+| · `control-does-nothing` | `ack` |
+| · `loading-state` (blank or stuck loading; a rule naming a false empty gets no code) | `wait` |
+| · `wrong-number` (a rule about a plural gets `lang`) | `mis` |
+| · `stale-state`, only when the rule's name says stale | `reg` |
+| · `untranslated` | `lang` |
+| · `contrast`, `overflow`, `control-hard-to-use`, `a11y-name`, `a11y-loading-silent`, `hydration-shift`, `reduced-motion` | `body` |
+| · `error-state`, `offline-state`, `date-time`, `other` (each mixes several breakdowns) | none |
+
+Mushi Mushi's own check findings (the security check, security advisories, library updates) get
+`none` by fixed rule when they are filed: they describe the code, not a moment someone lived through
+(`breakdownForCheckFinding`; delegated decision D18). An AI scan finding gets no rule, because it can
+describe a real flow break.
+
+When a person promotes a Signal its code is kept, and Stage 2 may then replace it with a better
+one from the fuller evidence it reads; that refinement is intended, and is kept as a relabel.
+
 ## Side axes (optional, for ranking)
 
 - **Journey stage:** `intend` (find what to do) · `act` · `await` · `verify` (check the result) · `recover` · `return` (come back later or on another device).
@@ -100,16 +127,23 @@ Synthetic, but each mirrors a real pattern. Prototypes first, then borders.
 ## Layer trace
 
 A diagnosis follows the breakdown down the stack (frontend → API → backend → database →
-infrastructure). Each layer's hypothesis must say what it predicts and how to test it; a guess
-with no test is held at low confidence.
+infrastructure). Each layer's hypothesis must say what it predicts and how to test it, and the
+test must be one that could prove it wrong. A hypothesis with no such test stays a guess (E0),
+whatever a model says about it. Its standing is an evidence level ([confidence.md](confidence.md)),
+never a number.
 
 ```json
 { "layer": "db", "hypothesis": "reads hit a replica that lags the write",
   "evidence": ["GET /expenses returned the old list 200 ms after the POST"],
   "predicts": "reading from the primary returns the new row; the replica does not",
   "test": "run the same query on primary and replica right after a save",
-  "test_result": null, "confidence": 0.5 }
+  "test_result": null, "level": "E1", "falsifying_test": true }
 ```
+
+`level` is how much was actually seen (here one kind of sign: the network log). `falsifying_test`
+says whether `test` could prove the hypothesis wrong; with `false`, the hypothesis stays at E0. The
+stored trace still keeps the model's own number per hypothesis, capped when there is no test, for
+calibration only: it is never shown and ranks nothing (ADR 0133, ADR 0134).
 
 For `reg`, `dup` and `wait`, at least one hypothesis sits below the frontend: these are usually
 caused by caching, replicas, missing idempotency or slow queries, not by the button.
@@ -124,14 +158,18 @@ caused by caching, replicas, missing idempotency or slow queries, not by the but
 | confusing | `lang` `exp` `void` `hab` `mis` |
 | other | `other` `none`, any |
 
-## Severity hint
+## Priority is an action, not a score
 
-A suggestion to compare with the stored severity, never a replacement.
+How soon a breakdown gets fixed is an action chosen from the breakdown and what it touches, never
+a number worked out from it ([ADR 0133](../adr/0133-every-judgement-shows-likelihood-evidence-and-action-apart.md),
+[confidence.md](confidence.md)). The stored severity stays beside it for reference and is never
+replaced.
 
-```
-hint = base(code) × reversibility factor × harm factor
-base:        dup, reg 3 · mis, dead, other 2.5 · ack, con, exp 2 · wait, void, lang, hab, body 1.5
-reversible:  0 → 0.5 · 1 → 1 · 2 → 2
-harm:        money, data or privacy involved → 1.5 · otherwise 1
-≥ 6 critical · ≥ 3 high · ≥ 1.5 medium · else low
-```
+- A display that lies (`mis`) is "fix now": it hides every other bug.
+- `reg` and `dup` that touch money or data are at least "fix next", whatever their likelihood: a
+  lost save or a double charge is the tail, and averages hide tails.
+- Everything else waits its turn by how many people it reached; severity only breaks ties (Fix
+  first, ADR [0139](../adr/0139-fixed-means-confirmed.md)).
+
+A numeric "severity hint" (code × reversibility × harm, cut into critical to low) stood here until
+2026-12-09. It was retired with the owner's review: it was a score dressed as a priority.

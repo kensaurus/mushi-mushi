@@ -38,6 +38,8 @@ export interface SecFindingView {
   advisorLevel?: string | null
   /** For an advisor lint: Supabase's page for it. */
   remediation?: string | null
+  /** For an advisor lint: the objects it named (at most a page of them) and how many in all. Older servers leave it out. */
+  advisorTargets?: { names: string[]; total: number } | null
   advisors: string[]
   migration: string | null
   proof: string | null
@@ -75,6 +77,8 @@ interface SecRunSummary {
 
 export interface SecurityCheckResponse {
   available: boolean
+  /** Release flag pq_readiness is on (ADR 0136): show the Encryption view. Older servers leave it out. */
+  encryptionAvailable?: boolean
   supabaseConnected?: boolean
   /** Other apps use this Supabase project too: the drift finding is read-only (null: not shared). */
   sharedDatabase?: { apps: string[]; elsewhere: number } | null
@@ -123,6 +127,11 @@ export const CHECK_LABEL: Record<string, string> = {
   cross_user_read: 'Live test: one user reads another',
   anon_list: 'Live test: list files with the public key',
   drift: 'Policies and functions made outside your migrations',
+}
+
+/** "1 object", "12 objects": what an advisor lint named (FindingDrawer). */
+export function advisorTargetsWord(n: number): string {
+  return `${n} ${n === 1 ? 'object' : 'objects'}`
 }
 
 const ACTIVE: readonly SecFindingState[] = ['open', 'fixing', 'merged_not_live', 'merged_retest_pending']

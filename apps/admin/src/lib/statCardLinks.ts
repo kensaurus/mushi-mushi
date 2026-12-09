@@ -338,7 +338,7 @@ const TAB_LABELS: Record<string, string> = {
 /** Status filters in plain words; unknown ones are title-cased. */
 const STATUS_LABELS: Record<string, string> = {
   failed: 'Stopped',
-  merged: 'Fixed',
+  merged: 'Merged',
   pr_open: 'PR open',
   open: 'Open',
   ci_failed: 'Failing CI',

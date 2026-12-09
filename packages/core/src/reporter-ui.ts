@@ -179,6 +179,8 @@ export interface ReporterCopy {
     toastReplied: string;
     toastFixed: string;
     view: string;
+    /** Link text to the pull request that fixed the report (`fix_url`); opens in a new tab. */
+    seeFix: string;
   };
 }
 
@@ -276,6 +278,7 @@ const EN: ReporterCopy = {
     toastReplied: 'The developer replied to your report',
     toastFixed: 'Your bug is fixed',
     view: 'View',
+    seeFix: 'See the fix',
   },
 };
 
@@ -373,6 +376,7 @@ const JA: ReporterCopy = {
     toastReplied: '開発者があなたの報告に返信しました',
     toastFixed: 'あなたが報告した不具合が修正されました',
     view: '見る',
+    seeFix: '修正内容を見る',
   },
 };
 
@@ -470,6 +474,7 @@ const ES: ReporterCopy = {
     toastReplied: 'El desarrollador respondió a tu reporte',
     toastFixed: 'Tu error está corregido',
     view: 'Ver',
+    seeFix: 'Ver la corrección',
   },
 };
 
@@ -567,6 +572,7 @@ const TH: ReporterCopy = {
     toastReplied: 'นักพัฒนาตอบกลับรายงานของคุณแล้ว',
     toastFixed: 'บั๊กที่คุณรายงานได้รับการแก้ไขแล้ว',
     view: 'ดู',
+    seeFix: 'ดูการแก้ไข',
   },
 };
 
@@ -664,6 +670,7 @@ const ZH: ReporterCopy = {
     toastReplied: '开发者回复了你的反馈',
     toastFixed: '你反馈的问题已修复',
     view: '查看',
+    seeFix: '查看修复',
   },
 };
 
@@ -921,6 +928,21 @@ export function reporterToastMessage(
   if (kind === 'comment' || kind === 'info_requested') return ui.toastReplied;
   if (kind === 'fixed' || kind === 'released') return ui.toastFixed;
   return ui.updates.replace('{n}', String(updates.unread_total));
+}
+
+/** A plain GitHub pull request page, the only link My reports shows for a fix. */
+const FIX_URL_RE = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}\/pull\/\d{1,9}$/;
+const FIX_LINK_STATUSES: ReadonlySet<string> = new Set(['fixed', 'resolved']);
+
+/**
+ * The "See the fix" link for a fixed report (plan A2, §I.5), or null. The
+ * server sends `fix_url` only for a fixed report and only as a GitHub PR page;
+ * this checks both again so a widget never links anywhere else.
+ */
+export function reporterFixLink(input: { status: string; fix_url?: string | null }): string | null {
+  const url = input.fix_url;
+  if (!url || !FIX_LINK_STATUSES.has(input.status)) return null;
+  return FIX_URL_RE.test(url) ? url : null;
 }
 
 /** A typo screen for the email opt-in box; the server validates the address. */

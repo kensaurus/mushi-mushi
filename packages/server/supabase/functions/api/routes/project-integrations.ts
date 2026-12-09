@@ -192,9 +192,10 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
       {
         key: 'autofix',
         ready: hasAutofix,
-        label: 'Autofix enabled',
-        hint: 'Turn on Autofix in Project Settings to allow the worker to open PRs.',
-        fixHref: '/integrations/config#integrations-codebase',
+        // The dial's "Diagnose only" (ADR 0075 §5): fixes a person asks for, not automatic ones (F29).
+        label: 'Fixes allowed when you ask',
+        hint: 'This app is set to "Diagnose only". Choose "Draft a fix when I ask" in Settings → General; Mushi Mushi still starts no fix on its own.',
+        fixHref: '/settings?tab=general#autofix-mode',
       },
     ];
 

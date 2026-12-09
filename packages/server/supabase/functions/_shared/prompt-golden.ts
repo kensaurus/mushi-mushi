@@ -19,7 +19,8 @@ export interface GoldenCase {
   input: Record<string, unknown>
   /**
    * ADR 0131. `breakdown_agreed` (judge): the person's label for whether the case's eb_primary is right.
-   * `eb_primary` (stage 2): the accepted breakdown codes, scored against `output.experience.primary`.
+   * `eb_primary`: the accepted breakdown codes, scored against `output.experience.primary` (stage 2)
+   * or Stage 1's flat `output.eb_primary` (its provisional breakdown, P0-1 2026-12-09).
    */
   expected: { category?: string[]; severity?: string[]; agreed?: boolean; breakdown_agreed?: boolean; eb_primary?: string[] }
 }
@@ -82,7 +83,9 @@ export function scoreGoldenCase(stage: GoldenStage, c: GoldenCase, output: Recor
   }
   if (c.expected.eb_primary) {
     const experience = output.experience
-    const primary = experience && typeof experience === 'object' ? (experience as Record<string, unknown>).primary : undefined
+    const primary = stage === 'stage1'
+      ? output.eb_primary
+      : experience && typeof experience === 'object' ? (experience as Record<string, unknown>).primary : undefined
     got.eb_primary = primary ?? null
     checks.push(c.expected.eb_primary.map((x) => x.toLowerCase()).includes(lower(primary)))
   }

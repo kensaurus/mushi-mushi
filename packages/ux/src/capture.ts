@@ -67,7 +67,18 @@ export interface SessionOptions {
   policy?: GuardPolicy
   /** Cookies and storage a clean browser starts with (a sign-in done in another session); ignored with a profile. */
   storageState?: Awaited<ReturnType<BrowserContext['storageState']>>
+  /**
+   * The browser language of the session and every fresh context (a persona's,
+   * ADR 0137), so states found in one language replay by the same names.
+   * Ignored with a profile.
+   */
+  locale?: string
+  /** Turn on the web SDK's capture switch in every page (packages/web capture-mode.ts): its widget stays hidden and runs no prompt. */
+  captureMode?: boolean
 }
+
+/** The web SDK's capture switch, set before the app's scripts run (packages/web/src/capture-mode.ts). */
+const CAPTURE_MODE_SCRIPT = `(() => { try { window.__MUSHI_CAPTURE__ = true; sessionStorage.setItem('mushi:capture', '1') } catch (e) {} })()`
 
 /** Sums layout shifts not caused by input, from page start. */
 const CLS_SCRIPT = `(() => {
@@ -98,11 +109,12 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
     }
   } else {
     browser = await chromium.launch({ headless, ...channel })
-    context = await browser.newContext({ serviceWorkers: 'block', ...(opts.storageState ? { storageState: opts.storageState } : {}) })
+    context = await browser.newContext({ serviceWorkers: 'block', ...(opts.locale ? { locale: opts.locale } : {}), ...(opts.storageState ? { storageState: opts.storageState } : {}) })
     closeBrowser = () => browser.close()
   }
   const guard = await installGuard(context, opts.allow ?? [], { blocked: [] }, opts.policy)
   await context.addInitScript({ content: CLS_SCRIPT })
+  if (opts.captureMode) await context.addInitScript({ content: CAPTURE_MODE_SCRIPT })
   // The state every capture starts from; warmUp replaces it with a visited app.
   let seed = await context.storageState({ indexedDB: true })
   const warmUp = async (baseUrl: string, paths: readonly string[]) => {
@@ -118,9 +130,10 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
     seed = await context.storageState({ indexedDB: true })
   }
   const freshContext = async (extra: FreshContextExtra = {}) => {
-    const fresh = await browser.newContext({ ...extra, serviceWorkers: 'block', storageState: seed })
+    const fresh = await browser.newContext({ ...(opts.locale && !opts.profileDir ? { locale: opts.locale } : {}), ...extra, serviceWorkers: 'block', storageState: seed })
     await installGuard(fresh, opts.allow ?? [], guard, opts.policy)
     await fresh.addInitScript({ content: CLS_SCRIPT })
+    if (opts.captureMode) await fresh.addInitScript({ content: CAPTURE_MODE_SCRIPT })
     return fresh
   }
   return { context, freshContext, warmUp, guard, ignore: ignoreList(opts.ignore), close: closeBrowser }

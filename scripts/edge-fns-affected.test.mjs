@@ -55,6 +55,8 @@ test('the forwarder deploys after the functions it forwards to', () => {
   // ls order put api first, so a route group moved to a new function 404ed until it was uploaded.
   assert.deepEqual(deployOrder(['api', 'api-ext', 'api-loop', 'api-more', 'mcp']), ['api-ext', 'api-loop', 'api-more', 'mcp', 'api'])
   assert.deepEqual(deployOrder(['mcp', 'api-more']), ['mcp', 'api-more'])
+  // 2026-12-09: api-ext and api-more pass the groups that moved to api-repo on to it, so api-repo goes first.
+  assert.deepEqual(deployOrder(['api', 'api-ext', 'api-more', 'api-repo', 'mcp']), ['api-repo', 'api-ext', 'api-more', 'mcp', 'api'])
   assert.deepEqual(deployOrder(['api']), ['api'])
   assert.deepEqual(deployOrder([]), [])
 })

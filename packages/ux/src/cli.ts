@@ -680,6 +680,8 @@ program
       const r = await runCaptureRequest(req, o.out, (m) => process.stderr.write(`  ${m}
 `))
       for (const f of r.failed) console.warn(`  Not captured ${f.path}: ${f.reason}`)
+      // The worker reads this line to know the explore request was understood (ADR 0137): an older mushi-ux never prints it.
+      if (r.explored) console.log(`Explored ${r.explored.states} state(s) across ${r.explored.routes} route(s); ${r.explored.photographed} photographed; coverage in coverage.json`)
       console.log(`Captured ${r.taken} of ${r.total} page(s) to ${o.out}`)
       if (r.taken === 0) process.exitCode = 1
     } catch (err) {

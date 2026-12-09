@@ -1,15 +1,18 @@
 /**
  * Landing "More than bug reports": three checks from /what-it-does that a
- * non-coder cares about, as icon, name, the pain each answers and a plain tag
- * saying what it needs. Text, icons and tags come from FeatureTour's FEATURES
- * and NEED_LABELS, so the landing and the page cannot disagree. None of these
- * is promised as free: per ADR 0056 the landing promises as free only what a
- * new project gets with no keys (the report button, the diagnosis and the
- * one-time check in the hero).
+ * non-coder cares about. Since 2026-12-09 each one shows a small product
+ * picture of what it finds (LandingFeatureMock) instead of an icon in a card,
+ * then its name, the pain it answers and a plain tag saying what it needs.
+ * Names, pains and tags come from FeatureTour's FEATURES and NEED_LABELS, so
+ * the landing and the page cannot disagree. None of these is promised as
+ * free: per ADR 0056 the landing promises as free only what a new project
+ * gets with no keys (the report button, the diagnosis and the one-time check
+ * in the hero).
  */
 import Link from 'next/link'
 import { FEATURES, NEED_LABELS as NEED_LABELS_EN } from '../FeatureTour'
 import { LANDING_FEATURES_JA, type LandingLang } from '../../lib/landing-copy-ja'
+import { LandingFeatureMock } from './LandingFeatureMock'
 
 /** One of each kind of need: an account to connect, a paid key, your computer. */
 /** @internal Exported for tests. */
@@ -23,7 +26,7 @@ export function LandingFeatures({ lang = 'en' }: { lang?: LandingLang } = {}) {
     (f): f is (typeof FEATURES)[number] => f !== undefined,
   )
   return (
-    <section className="landing-pricing not-prose" aria-labelledby="landing-features-heading">
+    <section className="landing-pricing landing-features not-prose" aria-labelledby="landing-features-heading">
       <h2 id="landing-features-heading" className="landing-section-title">
         {ja ? LANDING_FEATURES_JA.heading : 'More than bug reports'}
       </h2>
@@ -32,24 +35,20 @@ export function LandingFeatures({ lang = 'en' }: { lang?: LandingLang } = {}) {
           ? LANDING_FEATURES_JA.lead
           : 'Most people who hit a bug just leave. These checks look for bugs before anyone reports them. Turn them on when you want them; each one says what it needs.'}
       </p>
-      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-3">
+      <ul className="landing-features__list">
         {shown.map((f) => (
-          <li key={f.id}>
-            <Link href={`/what-it-does#${f.id}`} className="landing-diagnosis-card no-underline hover:border-mushi-vermillion">
-              <span className="landing-diagnosis-glyph">{f.icon}</span>
-              <span className="landing-diagnosis-name">{text(f).name}</span>
-              <span className="landing-diagnosis-role">{text(f).pain}</span>
-              <span className="text-xs text-mushi-ink-muted">
-                <span className="inline-block rounded-full border border-current px-2 py-0.5 font-medium">
-                  {NEED_LABELS[f.kind]}
-                </span>
-              </span>
-            </Link>
+          <li key={f.id} className="landing-features__item">
+            <LandingFeatureMock id={f.id} lang={lang} />
+            <h3 className="landing-features__name">
+              <Link href={`/what-it-does#${f.id}`}>{text(f).name}</Link>
+            </h3>
+            <p className="landing-features__pain">{text(f).pain}</p>
+            <span className="landing-features__need">{NEED_LABELS[f.kind]}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-sm">
-        <Link href="/what-it-does" className="font-medium text-mushi-vermillion hover:underline">
+      <p className="landing-features__more">
+        <Link href="/what-it-does">
           {ja ? LANDING_FEATURES_JA.more : 'Everything else it does, and what each needs →'}
         </Link>
       </p>

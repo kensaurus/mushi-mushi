@@ -10,6 +10,7 @@
  */
 
 export const FIX_AGENT_CONTRACT = `## How to fix it
+0. First check whether the default branch already handles this: search it for the report id, the Sentry short id, the error text and the code path the report names. If it is already fixed, change nothing and answer \`already_fixed\` (below), naming the commit and the file and line that handle it.
 1. Reproduce it first, before you change the code. Find or write a test that fails because of this bug, and run it to see it fail on an assertion about what the user should see or get, not only that the code runs. Name it for the behaviour it protects, and put the comment \`mushi-report: <report id>\` on the line above it: it becomes this bug's guard. A bug that only shows in a browser gets a Playwright spec with the tag \`@mushi-guard\` when the repository already runs Playwright tests. When no test can show it (no test setup for this code, or it only shows on a device), say so: that is a valid answer, not a failure.
 2. Find the cause, then make the smallest change that removes it. Do not refactor unrelated code. Never add a guard, a try/catch or a log line only to hide the symptom.
 3. Run that test again and see it pass. Then run the tests of the files you changed and a typecheck of their package. Skip full suites and end-to-end runs; CI runs them.
@@ -22,7 +23,7 @@ Evidence:
 
 ## When you change nothing
 Make the first line of your final message \`Mushi verdict: <verdict>\`, where <verdict> is one of:
-- \`already_fixed\`: the bug no longer happens. Name the commit that fixed it; without one, Mushi leaves the report open for a person to confirm.
+- \`already_fixed\`: the bug no longer happens. Name the commit that fixed it and the file and line that handle it now; without a commit, Mushi leaves the report open for a person to confirm.
 - \`wrong_repo\`: the code to change is in another repository.
 - \`not_actionable\`: nothing in the evidence ties it to code.
 - \`needs_human\`: it waits on a person (a decision, an account, a device, money).`

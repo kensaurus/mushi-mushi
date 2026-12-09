@@ -15,7 +15,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { releaseRunBudget } from './llm-reservations.ts'
 import { runtimeResolver } from './public-url-guard.ts'
-import { expireHookAccounts, requestHookAccount, type HookAccount } from './test-account-hook.ts'
+import { expireHookAccounts, requestHookAccount, type HookAccount, type HookPersonaTraits } from './test-account-hook.ts'
 
 const hlog = log.child('test-account-hook')
 
@@ -43,7 +43,8 @@ export interface HookAccountInput {
   runId: string
   visitor: number
   expiresAt: string
-  persona: { name: string; locale: string } | null
+  /** traits: ADR 0137, optional; the hook decides whether to honour them. */
+  persona: { name: string; locale: string; traits?: HookPersonaTraits | null } | null
 }
 
 /** One account from the project's hook, for one visitor of a claimed run. */

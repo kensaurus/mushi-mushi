@@ -51,7 +51,9 @@ export const MUSHI_CAPTURE_PREP_SCRIPT = `(() => {
 
 /**
  * Runs right before the screenshot: puts the hiding rule back if the page
- * removed it, and says whether a sheet is open and whether it would show.
+ * removed it, and says whether a sheet is open and whether it would show,
+ * and the address the page is at by then (a client-side redirect moves it:
+ * glot.it's /settings opens /account/?tab=preferences).
  */
 export const MUSHI_CAPTURE_CHECK_SCRIPT = `(() => {
   let rule = document.getElementById('mushi-capture-hide');
@@ -71,7 +73,9 @@ export const MUSHI_CAPTURE_CHECK_SCRIPT = `(() => {
     const r = h.getBoundingClientRect();
     shows = cs.display !== 'none' && cs.visibility !== 'hidden' && (r.width > 0 || r.height > 0 || cs.display === 'contents');
   }
-  return JSON.stringify({ open: !!p, shows: shows });
+  let href = '';
+  try { href = String(location.href).slice(0, 500); } catch (e) {}
+  return JSON.stringify({ open: !!p, shows: shows, href: href });
 })()`
 
 /** What the two scripts said: a sheet was open at load, is open at the shot, and would be in the picture. */
@@ -80,6 +84,8 @@ export interface CaptureGuard {
   openAtShot: boolean
   /** The sheet would be in the picture: retake it. */
   showsAtShot: boolean
+  /** The page's address right before the shot, when the script said (after any client-side redirect). */
+  href?: string
 }
 
 function parseReturn(v: unknown): Record<string, unknown> | null {
@@ -103,7 +109,8 @@ export function readCaptureGuard(returns: unknown): CaptureGuard | null {
   const prep = parseReturn(returns[0])
   const check = parseReturn(returns[returns.length - 1])
   if (!prep || !check) return null
-  return { openBefore: prep.open === true, openAtShot: check.open === true, showsAtShot: check.shows === true }
+  const href = typeof check.href === 'string' && /^https?:\/\//i.test(check.href) ? check.href.slice(0, 500) : ''
+  return { openBefore: prep.open === true, openAtShot: check.open === true, showsAtShot: check.shows === true, ...(href ? { href } : {}) }
 }
 
 // ── Findings about Mushi's own UI ───────────────────────────────────────────

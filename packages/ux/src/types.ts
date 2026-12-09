@@ -5,7 +5,8 @@
  * URL path and replaying a few clicks.
  */
 
-export type SurfaceKind = 'page' | 'tab' | 'dialog' | 'menu'
+/** `section`: an accordion or an expanded region the explorer opened (ADR 0137). */
+export type SurfaceKind = 'page' | 'tab' | 'dialog' | 'menu' | 'section'
 
 /** One replayable click. `selector` is a Playwright selector string. */
 export interface ReplayStep {

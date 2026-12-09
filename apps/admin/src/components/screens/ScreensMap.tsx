@@ -18,7 +18,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Btn, ScoreBadge } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
-import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
+import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type SitePageTag, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 import { ScreensGrid } from './ScreensGrid'
 import type { ScreenGroupId } from '../../lib/screensOverview'
@@ -50,6 +50,8 @@ export interface MapScreen {
   notReached?: string | null
   /** The launch screen's picture with no words to compare (unscored[].looksLikeHome): not scored until a person presses Score it anyway. */
   looksLikeHome?: boolean
+  /** A website check's tag for this page (siteCheck.pages): a public page, signed out, a redirect, look-alikes. */
+  site?: SitePageTag | null
 }
 
 type Shape = 'landscape' | 'portrait'
@@ -214,7 +216,33 @@ function isBlankCapture(notChecked: string | null | undefined): boolean {
  * screens read "Nothing to fix"). @internal Exported for tests.
  */
 export function tileStatus(
-  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded' | 'budgetLeft' | 'notReached' | 'looksLikeHome'>,
+  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded' | 'budgetLeft' | 'notReached' | 'looksLikeHome'> & Pick<Partial<MapScreen>, 'site'>,
+  sameAsLabel: string | null,
+  problems: { serious: number; other: number },
+): string {
+  const base = tileBaseStatus(screen, sameAsLabel, problems)
+  const tags = siteTagWords(screen.site)
+  return tags.length ? `${base} · ${tags.join(' · ')}` : base
+}
+
+/**
+ * What a website check's tile adds about its page (glot.it 2026-12-09): it is
+ * only on the site map, the check was signed out and the page showed a
+ * sign-in or guest state, the address opened another page, or the tile
+ * stands for look-alike pages. @internal Exported for tests.
+ */
+export function siteTagWords(tag: SitePageTag | null | undefined): string[] {
+  if (!tag || tag.same) return []
+  return [
+    tag.kind === 'public' ? 'Public page' : null,
+    tag.guest ? 'Signed out: needs a sign-in to show its real content' : null,
+    tag.final ? `Opens ${tag.final}` : null,
+    tag.like && tag.like > 1 ? `1 of ${tag.like} pages like this` : null,
+  ].filter((w): w is string => !!w)
+}
+
+function tileBaseStatus(
+  screen: Pick<MapScreen, 'row' | 'notChecked' | 'notFound' | 'notLoaded' | 'budgetLeft' | 'notReached' | 'looksLikeHome'> & Pick<Partial<MapScreen>, 'site'>,
   sameAsLabel: string | null,
   problems: { serious: number; other: number },
 ): string {
@@ -228,6 +256,8 @@ export function tileStatus(
   if (screen.notFound) return 'Not found on your site'
   if (screen.notLoaded) return 'Did not finish loading'
   if (sameAsLabel) return `Same as ${sameAsLabel}`
+  // Folded by the check: the same picture, or the page another address opens (shown, never scored).
+  if (!screen.row && screen.site?.same) return `Same as ${screen.site.same}`
   if (!screen.row && screen.budgetLeft) return 'Not scored: budget ran out'
   if (!screen.row) return 'Not scored'
   const base = problemsLabel(problems) ?? 'Nothing to fix'

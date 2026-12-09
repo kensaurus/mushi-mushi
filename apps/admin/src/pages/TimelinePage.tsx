@@ -252,7 +252,7 @@ function MonthChanges({ data }: { data: TimelineData }) {
       <div className="grid gap-3 md:grid-cols-2">
         {m.top_reports.length > 0 && (
           <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Fixed</h3>
+            <h3 className="text-xs font-semibold text-fg">Live</h3>
             <ul className="flex flex-col gap-1">
               {m.top_reports.map((r) => (
                 <li key={r.id} className="truncate text-xs">

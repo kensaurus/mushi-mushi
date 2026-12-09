@@ -9,6 +9,11 @@
  *          `/reports?status=active&days=N&area=<area>&breakdown=<code>` (bugs lane, real reports,
  *          not dismissed, created in the window), so a cell's number is the list's number.
  *
+ *          `coverage` (P0-1 of the 2026-12-09 review): of the last 7 days' reports (the same
+ *          rows, with or without a breakdown), how many have one, split into a full diagnosis
+ *          (Stage 2 or a person), Stage 1's first read, and none. A zero says whether it was
+ *          measured: with release flag ebt_v1 off nothing records breakdowns (`flag_off`).
+ *
  *          Served by api-ext (api's deploy size limit); `api` forwards the path.
  *          Before migration 20261213300000 the columns are missing: the answer is an empty
  *          grid with `pending: true`, not an error.
@@ -21,7 +26,17 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts'
 import { parseWindowDays, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
 import { laneForKind } from '../../_shared/report-signal.ts'
-import { aggregateExperienceHeat, isMissingColumnError, type ExperienceHeat, type HeatSourceRow } from '../../_shared/experience-read.ts'
+import {
+  aggregateBreakdownCoverage,
+  aggregateExperienceHeat,
+  COVERAGE_DAYS,
+  isMissingColumnError,
+  type BreakdownCoverage,
+  type CoverageSourceRow,
+  type ExperienceHeat,
+  type HeatSourceRow,
+} from '../../_shared/experience-read.ts'
+import { experienceFlagOn } from '../../_shared/experience-writeback.ts'
 import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 
 type Ctx = Context<{ Variables: Variables }>
@@ -33,6 +48,46 @@ const DEFAULT_DAYS = 30
 
 /** Who wrote it is the stored column only: the list's `reporter_kind` filter matches that. */
 const HEAT_COLUMNS = 'area_tag, eb_primary, reporter_kind'
+/** Only who set the breakdown is needed from `experience`. */
+const COVERAGE_COLUMNS = 'eb_primary, experience'
+
+type Db = ReturnType<typeof getServiceClient>
+
+/**
+ * The week's coverage: every Bugs-list report of the last COVERAGE_DAYS days, with or without a
+ * breakdown. One paged read, plus the flag. Never throws: a failed read is `read_failed`.
+ */
+async function breakdownCoverage(db: Db, projectId: string): Promise<BreakdownCoverage> {
+  const since = reportWindowStartIso(COVERAGE_DAYS)
+  const empty = (notMeasured: BreakdownCoverage['notMeasured']): BreakdownCoverage =>
+    ({ days: COVERAGE_DAYS, since, notMeasured, total: 0, diagnosed: 0, provisional: 0, other: 0, missing: 0, truncated: false })
+  const source: CoverageSourceRow[] = []
+  let truncated = false
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db
+      .from('reports')
+      .select(COVERAGE_COLUMNS)
+      .eq('project_id', projectId)
+      .eq('lane', laneForKind('bugs'))
+      .neq('status', 'dismissed')
+      .gte('created_at', since)
+      .or(REAL_REPORT_OR_FILTER)
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) return empty(isMissingColumnError(error) ? 'pending' : 'read_failed')
+    const page = (data ?? []) as unknown as CoverageSourceRow[]
+    source.push(...page)
+    if (page.length < PAGE) break
+    if (source.length >= MAX_ROWS) {
+      truncated = true
+      break
+    }
+  }
+  const counts = aggregateBreakdownCoverage(source)
+  // Some rows may carry a breakdown from before the flag was turned off; the rest were never asked.
+  const on = await experienceFlagOn(db, projectId)
+  return { days: COVERAGE_DAYS, since, notMeasured: on || counts.total - counts.missing > 0 ? null : 'flag_off', ...counts, truncated }
+}
 
 export function registerExperienceHeatRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/projects/:id/experience/heat', jwtAuth, async (c: Ctx) => {
@@ -66,7 +121,10 @@ export function registerExperienceHeatRoutes(app: Hono<{ Variables: Variables }>
         .range(from, from + PAGE - 1)
       if (error) {
         if (isMissingColumnError(error)) {
-          const empty: ExperienceHeat & { pending: true } = { rows: [], total: 0, since, days, truncated: false, pending: true }
+          const empty: ExperienceHeat & { pending: true; coverage: BreakdownCoverage } = {
+            rows: [], total: 0, since, days, truncated: false, pending: true,
+            coverage: { days: COVERAGE_DAYS, since: reportWindowStartIso(COVERAGE_DAYS), notMeasured: 'pending', total: 0, diagnosed: 0, provisional: 0, other: 0, missing: 0, truncated: false },
+          }
           return c.json({ ok: true, data: empty })
         }
         return dbError(c, error)
@@ -80,7 +138,8 @@ export function registerExperienceHeatRoutes(app: Hono<{ Variables: Variables }>
       }
     }
     const { rows, total } = aggregateExperienceHeat(source)
-    const out: ExperienceHeat = { rows, total, since, days, truncated }
+    const coverage = await breakdownCoverage(db, projectId)
+    const out: ExperienceHeat & { coverage: BreakdownCoverage } = { rows, total, since, days, truncated, coverage }
     return c.json({ ok: true, data: out })
   })
 }

@@ -1,0 +1,181 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/promise-health-db.ts
+ * PURPOSE: The reads behind promise health (promise-health.ts, owner's review 2026-12-09 P1-8).
+ *          Service client only, called after the route checked project access: `report_repair`,
+ *          `fix_decisions` and `cron_runs` are service-role reads. Every part fails on its own:
+ *          a failed read becomes null, and its metrics say Not checked.
+ *
+ *   reports             the Bugs list's rows for the last 7 days, exactly as Home's "Where flow
+ *                       breaks" coverage line counts them (api/routes/experience-heat.ts): bugs
+ *                       lane, not dismissed, real reports (open-bugs.ts REAL_REPORT_OR_FILTER),
+ *                       from the same window start (report-list-filters.ts reportWindowStartIso);
+ *                       `eb_primary`, `experience->>source` and `experience->>intent`. So the
+ *                       breakdown coverage here and on Home is one number.
+ *   report_repair       repairs or "fixed" notices in the last 30 days (the view, 20261215100000)
+ *   fix supervision     loadFixSupervision (fix-supervision.ts), the Fixes queue's own numbers,
+ *                       plus which shipped fixes were high risk (`fix_attempts.expectation->>risk`)
+ *                       and whether a person read each first (the same rule, summarizeSupervision)
+ *   judge grades        classification_evaluations, last 7 days, the breakdown grade
+ *   nightly fit         fix_outcome_strata (all apps) and its newest cron_runs row
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
+import { reportWindowStartIso } from './report-list-filters.ts'
+import { laneForKind } from './report-signal.ts'
+import { loadFixSupervision, summarizeSupervision } from './fix-supervision.ts'
+import { storedBreakdownAgreed } from './judge-breakdown.ts'
+import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
+import type { HealthRepairRow, HealthReportRow, PromiseHealthInputs } from './promise-health.ts'
+
+const DAY_MS = 86_400_000
+const REPORT_DAYS = 7
+const REPAIR_DAYS = 30
+const SUPERVISION_DAYS = 30
+const PAGE = 1000
+/** At most this many reports are read; past it the shares are over the newest MAX_REPORTS. */
+const MAX_REPORTS = 5000
+const ID_CHUNK = 100
+
+function chunk<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
+  return out
+}
+
+async function readReports(db: SupabaseClient, projectId: string, since: string): Promise<HealthReportRow[] | null> {
+  const rows: HealthReportRow[] = []
+  for (let from = 0; from < MAX_REPORTS; from += PAGE) {
+    const { data, error } = await db
+      .from('reports')
+      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, created_at')
+      .eq('project_id', projectId)
+      .eq('lane', laneForKind('bugs'))
+      .neq('status', 'dismissed')
+      .gte('created_at', since)
+      .or(REAL_REPORT_OR_FILTER)
+      .order('created_at', { ascending: false })
+      .range(from, from + PAGE - 1)
+    if (error) return null
+    const page = (data ?? []) as unknown as HealthReportRow[]
+    rows.push(...page)
+    if (page.length < PAGE) break
+  }
+  return rows
+}
+
+async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<HealthRepairRow[] | null> {
+  const { data, error } = await db
+    .from('report_repair')
+    .select('initiator, path, visibility, repaired_at, shipped_at, live_at, told_fixed_at')
+    .eq('project_id', projectId)
+    .or(`repaired_at.gte.${since},told_fixed_at.gte.${since}`)
+    .limit(5000)
+  return error ? null : ((data ?? []) as HealthRepairRow[])
+}
+
+/**
+ * High-risk fixes shipped in the window and how many had no person's read before the decision,
+ * counted by summarizeSupervision over only those fixes, so "read" means what the Fixes strip means.
+ */
+async function readHighRisk(db: SupabaseClient, projectId: string, since: string, now: number): Promise<{ high: { shipped: number; unread: number | null } | null; lastAt: string | null }> {
+  const decisions = await db
+    .from('fix_decisions')
+    .select('fix_attempt_id, decision, decided_by_kind, decided_at')
+    .eq('project_id', projectId)
+    .gte('decided_at', since)
+    .order('decided_at', { ascending: false })
+    .limit(2000)
+  if (decisions.error) return { high: null, lastAt: null }
+  const rows = (decisions.data ?? []) as Array<{ fix_attempt_id: string; decision: string; decided_by_kind: string; decided_at: string }>
+  const lastAt = rows[0]?.decided_at ?? null
+  const shippedIds = [...new Set(rows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id))]
+  if (shippedIds.length === 0) return { high: { shipped: 0, unread: 0 }, lastAt }
+  const risks = await Promise.all(chunk(shippedIds, ID_CHUNK).map((part) => db.from('fix_attempts').select('id, risk:expectation->>risk').in('id', part)))
+  if (risks.some((r) => r.error)) return { high: null, lastAt }
+  const highIds = new Set(risks.flatMap((r) => ((r.data ?? []) as Array<{ id: string; risk: string | null }>).filter((a) => a.risk === 'high').map((a) => a.id)))
+  if (highIds.size === 0) return { high: { shipped: 0, unread: 0 }, lastAt }
+  // Attention from before the window can still be the read that preceded a decision in it.
+  const attentionSince = new Date(now - 2 * SUPERVISION_DAYS * DAY_MS).toISOString()
+  const attention = await Promise.all(chunk([...highIds], ID_CHUNK).map((part) =>
+    db.from('fix_attention_events')
+      .select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at')
+      .eq('project_id', projectId)
+      .eq('actor_kind', 'person')
+      .in('fix_attempt_id', part)
+      .gte('at', attentionSince)
+      .limit(5000)))
+  const highDecisions = rows.filter((d) => highIds.has(d.fix_attempt_id))
+  const summary = summarizeSupervision(
+    highDecisions,
+    attention.some((r) => r.error) ? null : attention.flatMap((r) => (r.data ?? []) as Array<{ fix_attempt_id: string; source: string; actor_kind: string; dwell_bucket: string | null; state: string | null; at: string }>),
+    null,
+  )
+  return { high: { shipped: summary.shipped, unread: summary.shippedUnread }, lastAt }
+}
+
+async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean }> | null> {
+  const { data, error } = await db
+    .from('classification_evaluations')
+    .select('created_at, eb_agreed:suggested_correction->breakdown->agreed')
+    .eq('project_id', projectId)
+    .gte('created_at', since)
+    .limit(5000)
+  if (error) return null
+  const out: Array<{ created_at: string; agreed: boolean }> = []
+  for (const r of (data ?? []) as Array<{ created_at: string; eb_agreed?: unknown }>) {
+    const agreed = storedBreakdownAgreed(r.eb_agreed)
+    if (agreed !== null) out.push({ created_at: r.created_at, agreed })
+  }
+  return out
+}
+
+async function readStrata(db: SupabaseClient): Promise<PromiseHealthInputs['strata']> {
+  const { data, error } = await db.from('fix_outcome_strata').select('fitted_at')
+  if (error) return null
+  const rows = (data ?? []) as Array<{ fitted_at: string | null }>
+  const fittedAt = rows.map((r) => r.fitted_at).filter((v): v is string => !!v).sort().at(-1) ?? null
+  return { kinds: rows.length, fittedAt }
+}
+
+async function readAmbiguousRefusal(db: SupabaseClient): Promise<PromiseHealthInputs['ambiguousRefusal']> {
+  const { data, error } = await db
+    .from('cron_runs')
+    .select('finished_at, metadata')
+    .eq('job_name', 'fix-outcome-strata')
+    .eq('status', 'success')
+    .order('finished_at', { ascending: false })
+    .limit(1)
+  if (error) return null
+  const row = ((data ?? []) as Array<{ finished_at: string | null; metadata?: { ambiguousRefusal?: AmbiguousRefusalEvidence } | null }>)[0]
+  // A run from before the evidence was stored has none: the metric then says Not checked.
+  return { evidence: row?.metadata?.ambiguousRefusal ?? null, at: row?.finished_at ?? null }
+}
+
+/** Everything promise health reads for one app. Never throws: a failed part is null. */
+export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: string, now = new Date()): Promise<PromiseHealthInputs> {
+  const t = now.getTime()
+  const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
+  const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
+  const [reports, repair, supervision, high, grades, strata, ambiguousRefusal] = await Promise.all([
+    safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
+    safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
+    safe(loadFixSupervision(db, projectId, now), null),
+    safe(readHighRisk(db, projectId, iso(SUPERVISION_DAYS), t), { high: null, lastAt: null }),
+    safe(readGrades(db, projectId, iso(REPORT_DAYS)), null),
+    safe(readStrata(db), null),
+    safe(readAmbiguousRefusal(db), null),
+  ])
+  return {
+    reports,
+    reportsWindowDays: REPORT_DAYS,
+    repair,
+    repairWindowDays: REPAIR_DAYS,
+    supervision,
+    highRisk: high.high,
+    decisionsLastAt: high.lastAt,
+    breakdownGrades: grades,
+    strata,
+    ambiguousRefusal,
+  }
+}

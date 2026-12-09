@@ -78,7 +78,7 @@ function edgeFunctionsByFile() {
     byFile.get(file).add(fn)
     for (const next of importsOf.get(file)) reach(fn, next, seen)
   }
-  for (const fn of ['api', 'api-ext', 'api-loop', 'api-more']) {
+  for (const fn of ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']) {
     const index = readFileSync(path.join(FUNCTIONS, fn, 'index.ts'), 'utf8')
     const re = fn === 'api' ? /from '\.\/routes\/([a-z0-9-]+)\.ts'/g : /from '\.\.\/api\/routes\/([a-z0-9-]+)\.ts'/g
     for (const m of index.matchAll(re)) reach(fn, `${m[1]}.ts`)

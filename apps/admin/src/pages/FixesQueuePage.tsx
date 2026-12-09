@@ -37,12 +37,12 @@ import { TitleWithId } from '../components/TitleWithId'
 import { bugTitle } from '../lib/plainTitle'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
-import { fixQueueHeadline, queueRowLabel, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES } from '../lib/numberNames'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
 import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/FixSupervisionStrip'
-import { FixStopsAndon, type OpenStopGroup } from '../components/fixes/FixStopsAndon'
+import { FixStopsAndon, type HeldGroup, type OpenStopGroup } from '../components/fixes/FixStopsAndon'
 import { RepoCheckBlockNote } from '../components/fixes/RepoCheckBlockNote'
 import { repoCheckGroups, repoCheckRowLine } from '../lib/repoCheckGroups'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../components/fixes/AgentQuestion'
@@ -100,7 +100,12 @@ export function FixesQueuePage() {
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
       </PageHeaderBar>
 
-      <FixStopsAndon stops={(data as { stops?: OpenStopGroup[] | null } | null | undefined)?.stops} />
+      <FixStopsAndon
+        stops={(data as { stops?: OpenStopGroup[] | null } | null | undefined)?.stops}
+        held={(data as { held?: HeldGroup[] | null } | null | undefined)?.held}
+        projectId={projectId}
+        onChanged={reload}
+      />
       {!data || data.counts.needs_you + data.counts.working + data.counts.done === 0 ? (
         <EmptyState
           title="No fixes yet"
@@ -192,7 +197,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
         {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
         <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full">
           {state.agent_verdict ? (
-            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} onDone={onChanged} lead={primary} question={state.agent_reason ?? null} />
+            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} saysFixed={agentSaysFixed(state)} quietClose={sentryQuietClose(state)} onDone={onChanged} lead={primary} question={state.agent_reason ?? null} />
           ) : (
             <MainAction state={state} bugPath={bugPath} primary={primary} />
           )}

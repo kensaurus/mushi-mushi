@@ -77,7 +77,9 @@ describe('StatusStepper', () => {
   it.each([
     ['table', 'new', 'Received', 1],
     ['compact', 'fixing', 'Fixing', 3],
-    ['full', 'fixed', 'Fixed', 4],
+    // ADR 0139: the last step is Live below E4, never "Fixed".
+    ['full', 'fixed', 'Live', 4],
+    ['table', 'verified', 'Confirmed', 4],
   ] as const)('names %s progress once (%s)', (size, status, label, step) => {
     act(() => root.render(createElement(StatusStepper, { status, severity: 'medium', size })))
     // The whole list. A filter for "label" plus "n of 4" would miss a
@@ -98,7 +100,7 @@ describe('StatusStepper', () => {
       expect(host.textContent).not.toContain(`${step}/4`)
     }
     if (size === 'full') {
-      for (const stepLabel of ['Received', 'Classified', 'Fixing', 'Fixed']) {
+      for (const stepLabel of ['Received', 'Classified', 'Fixing', 'Live']) {
         const node = [...host.querySelectorAll('span')].find((el) => el.textContent === stepLabel)
         expect(node?.closest('[aria-hidden="true"]')).not.toBeNull()
         expect(node?.closest('[role="img"]')).toBeNull()
@@ -129,12 +131,13 @@ describe('StatusStepper', () => {
     expect(accessibleNames(host).filter((name) => name.includes('Dismissed'))).toEqual(['Dismissed'])
   })
 
-  it('lets the table bar row grow next to its "Fixed" label', () => {
+  it('lets the table bar row grow next to its "Live" label', () => {
     act(() => root.render(createElement(StatusStepper, { status: 'fixed', size: 'table' })))
     const img = host.querySelector('[role="img"]')!
     const barWrapper = img.parentElement as HTMLElement
     expect(barWrapper.className).toContain('flex-1')
-    expect(host.textContent).toContain('Fixed')
+    expect(host.textContent).toContain('Live')
+    expect(host.textContent).not.toMatch(/fixed/i)
   })
 
   // Console UX pass 2026-11-22: the table's bar alone was an unlabeled meter.
@@ -151,7 +154,7 @@ describe('StatusStepper', () => {
     expect(accessibleNames(host)).toEqual(['Status: Classified, step 2 of 4'])
     act(() => root.render(createElement(StatusStepper, { status: 'fixing', size: 'table' })))
     expect(host.querySelector('[data-testid="status-stepper-word"]')?.className).not.toContain('text-fg-muted')
-    expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('next: Fixed')
+    expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('next: Live')
     expect(host.querySelector('[data-testid="status-stepper-word"]')?.textContent).toBe('Fixing')
     act(() => root.render(createElement(StatusStepper, { status: 'fixed', size: 'table' })))
     expect(host.querySelector('[data-testid="status-stepper-step"]')?.textContent).toBe('done')

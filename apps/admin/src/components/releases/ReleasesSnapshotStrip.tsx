@@ -81,7 +81,7 @@ export function ReleasesSnapshotStrip({ stats, statsFetchedAt, statsValidating, 
         {
           label: statLabels?.fixedReports ?? FIXED_NAMES.markedAllTime,
           value: stats.fixedReportsCount,
-          hint: 'Bugs marked fixed, any time and however they were fixed: the Fixed tab on Bugs. A release credits the people who reported them.',
+          hint: 'Bugs closed as done, any time and however: the Live tab on Bugs. A release credits the people who reported them.',
           to: releasesLinks.fixedReports,
         },
       ]}

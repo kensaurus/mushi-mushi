@@ -3,18 +3,36 @@
  */
 
 /**
- * The Fixes queue's andon (ADR 0092): one line per cause (why, how many, since when) and one
- * link to Safety stops; nothing when no stop is open. The block must read.
+ * The Fixes queue's andon (ADR 0092, plan B4): one line per cause (why, how many, since when),
+ * stopped and held, with one decision per cause, "Pause …" for that cause and "Pause all fixes".
+ * A pause keeps every switch already on (the PUT takes all four flags). Nothing when nothing is
+ * held or stopped. The block must read.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FixStopsAndon, stopCauseLabel } from './FixStopsAndon'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const state = vi.hoisted(() => ({ apiFetch: vi.fn(), apiFetchMutate: vi.fn() }))
+vi.mock('../../lib/supabase', () => ({ apiFetch: state.apiFetch, apiFetchMutate: state.apiFetchMutate }))
+
+import { FixStopsAndon, heldCheckLabel, stopCauseLabel, switchesWith, switchForStopCause } from './FixStopsAndon'
 import { comprehensionProblems } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const PID = '11111111-1111-4111-8111-111111111111'
+const SWITCHES = { fix: false, dispatch: false, merge: false, llm: true, reason: 'owner paused AI calls', updatedAt: '2026-12-01T00:00:00Z' }
+const SAFETY = {
+  canManage: true,
+  switches: { project: SWITCHES, platform: { ...SWITCHES, llm: false } },
+  stops: [
+    { id: 's1', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-12-05T08:00:00Z', reset_at: null, reset_reason: null },
+    { id: 's2', scope: 'cloud', cause: 'regressions', message: 'm', tripped_at: '2026-12-06T08:00:00Z', reset_at: null, reset_reason: null },
+    { id: 's0', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-11-01T08:00:00Z', reset_at: '2026-11-02T08:00:00Z', reset_reason: 'fixed' },
+  ],
+}
 
 let container: HTMLDivElement
 let root: Root
@@ -22,21 +40,49 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
+  state.apiFetch.mockReset()
+  state.apiFetch.mockResolvedValue({ ok: false, error: { message: 'no' } })
+  state.apiFetchMutate.mockReset()
+  state.apiFetchMutate.mockResolvedValue({ ok: true, data: {} })
 })
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  document.body.innerHTML = ''
 })
 
-const render = (stops: Parameters<typeof FixStopsAndon>[0]['stops']) =>
-  act(() => root.render(createElement(MemoryRouter, null, createElement(FixStopsAndon, { stops, now: new Date('2026-12-08T12:00:00Z') }))))
+type Props = Parameters<typeof FixStopsAndon>[0]
+const render = async (props: Partial<Props>) => {
+  await act(async () => {
+    root.render(createElement(MemoryRouter, null, createElement(FixStopsAndon, { stops: null, now: new Date('2026-12-08T12:00:00Z'), ...props })))
+  })
+}
+
+const STOPS = [
+  { cause: 'regressions', count: 2, since: '2026-12-05T08:00:00Z' },
+  { cause: 'spend_spike', count: 1, since: '2026-12-07T10:00:00Z' },
+]
+const HELD = [{ check: 'screens', count: 3, since: '2026-12-06T09:00:00Z', reportId: 'r-1' }]
+
+const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+
+function typeInto(input: HTMLInputElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  set.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+async function submitDialog(reason?: string) {
+  const input = document.body.querySelector('[role="dialog"] input') as HTMLInputElement
+  if (reason !== undefined) act(() => typeInto(input, reason))
+  await act(async () => {
+    input.form!.requestSubmit()
+  })
+}
 
 describe('FixStopsAndon', () => {
-  it('names each cause with its count and since when, and links to where reset lives', () => {
-    render([
-      { cause: 'regressions', count: 2, since: '2026-12-05T08:00:00Z' },
-      { cause: 'spend_spike', count: 1, since: '2026-12-07T10:00:00Z' },
-    ])
+  it('names each cause with its count and since when, and links to where reset lives', async () => {
+    await render({ stops: STOPS })
     const rows = Array.from(container.querySelectorAll('[data-testid="fix-stops-andon-row"]')).map((r) => r.textContent)
     expect(rows[0]).toContain('Merged fixes broke things')
     expect(rows[0]).toContain('2 stops')
@@ -51,14 +97,124 @@ describe('FixStopsAndon', () => {
     expect(comprehensionProblems(container)).toEqual([])
   })
 
-  it('draws nothing with no open stop or no answer', () => {
-    render([])
-    expect(container.querySelector('[data-testid="fix-stops-andon"]')).toBeNull()
-    render(null)
-    expect(container.querySelector('[data-testid="fix-stops-andon"]')).toBeNull()
+  it('groups held fixes by the check that failed, with a held mark and the oldest one to open', async () => {
+    await render({ held: HELD, projectId: PID })
+    const row = q('fix-stops-andon-held-row')!
+    expect(row.textContent).toContain('Screens got worse')
+    expect(row.textContent).toContain('3 held')
+    expect(row.querySelector('[data-status="waiting"]')).not.toBeNull()
+    expect(q('fix-stops-andon-open-screens')!.getAttribute('href')).toContain('/reports/r-1')
+    // Held only: needs you, not a red stop, and no link to Safety stops.
+    expect(container.querySelector('[data-status-word="needs_you"]')).not.toBeNull()
+    expect(q('fix-stops-andon-link')).toBeNull()
+    expect(container.textContent).not.toMatch(/screens\b/)
+    expect(comprehensionProblems(container)).toEqual([])
   })
 
-  it('has a plain fallback for a cause it does not know', () => {
+  it('shows no change buttons to a person who may not change the switches', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: { ...SAFETY, canManage: false } })
+    await render({ stops: STOPS, held: HELD, projectId: PID })
+    expect(state.apiFetch).toHaveBeenCalledWith(`/v1/admin/projects/${PID}/safety`)
+    expect(q('fix-stops-andon-stop-all')).toBeNull()
+    expect(q('fix-stops-andon-pause-regressions')).toBeNull()
+    expect(q('fix-stops-andon-reset-regressions')).toBeNull()
+    expect(q('fix-stops-andon-open-screens')).not.toBeNull()
+  })
+
+  it('pauses one cause with a reason, keeping a switch the owner already paused', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    const onChanged = vi.fn()
+    await render({ stops: STOPS, held: HELD, projectId: PID, onChanged })
+    expect(q('fix-stops-andon-pause-regressions')!.textContent).toContain('Pause merges')
+    expect(q('fix-stops-andon-pause-spend_spike')!.textContent).toContain('Pause coding agents')
+    expect(q('fix-stops-andon-pause-held-screens')!.textContent).toContain('Pause new fixes')
+    act(() => q('fix-stops-andon-pause-regressions')!.click())
+    await submitDialog()
+    expect(state.apiFetchMutate).toHaveBeenCalledTimes(1)
+    const [url, init] = state.apiFetchMutate.mock.calls[0]!
+    expect(url).toBe(`/v1/admin/projects/${PID}/safety/switches`)
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(init.body)).toEqual({ dispatch: false, fix: false, merge: true, llm: true, reason: 'Paused from the Fixes queue: Merged fixes broke things.' })
+    expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('asks before "Pause all fixes", then turns on new fixes, coding agents and merges only', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    await render({ stops: STOPS, projectId: PID })
+    act(() => q('fix-stops-andon-stop-all')!.click())
+    // The confirm dialog first: nothing is sent yet.
+    expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain('Pause all fixes for this app?')
+    expect(state.apiFetchMutate).not.toHaveBeenCalled()
+    await submitDialog('Too many regressions this week')
+    const [, init] = state.apiFetchMutate.mock.calls[0]!
+    expect(JSON.parse(init.body)).toEqual({ dispatch: true, fix: true, merge: true, llm: true, reason: 'Too many regressions this week' })
+  })
+
+  it('refuses a pause without a reason', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    await render({ stops: STOPS, projectId: PID })
+    act(() => q('fix-stops-andon-stop-all')!.click())
+    await submitDialog('no')
+    expect(state.apiFetchMutate).not.toHaveBeenCalled()
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain('at least 5 characters')
+  })
+
+  it('resets every open stop of a cause with the person’s reason', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    await render({ stops: STOPS, projectId: PID })
+    act(() => q('fix-stops-andon-reset-regressions')!.click())
+    await submitDialog('The CI runner is fixed now')
+    expect(state.apiFetchMutate.mock.calls.map((c) => c[0])).toEqual([
+      `/v1/admin/projects/${PID}/safety/stops/s1/reset`,
+      `/v1/admin/projects/${PID}/safety/stops/s2/reset`,
+    ])
+    expect(JSON.parse(state.apiFetchMutate.mock.calls[0]![1].body)).toEqual({ reason: 'The CI runner is fixed now' })
+    // spend_spike has no open stop in the read: no reset button for it.
+    expect(q('fix-stops-andon-reset-spend_spike')).toBeNull()
+  })
+
+  it('shows one pause control per switch when several causes share it', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    await render({
+      stops: [...STOPS, { cause: 'failure_streak', count: 1, since: '2026-12-07T11:00:00Z' }],
+      held: [...HELD, { check: 'journey', count: 1, since: '2026-12-07T09:00:00Z', reportId: 'r-2' }],
+      projectId: PID,
+    })
+    const labels = Array.from(document.body.querySelectorAll('[data-testid^="fix-stops-andon-pause-"]')).map((b) => b.textContent!.trim())
+    expect(labels.filter((t) => t.includes('Pause new fixes'))).toHaveLength(1)
+    expect(labels.filter((t) => t.includes('Pause coding agents'))).toHaveLength(1)
+    expect(q('fix-stops-andon-pause-spend_spike')).not.toBeNull()
+    expect(q('fix-stops-andon-pause-failure_streak')).toBeNull()
+    expect(q('fix-stops-andon-pause-held-screens')).not.toBeNull()
+    expect(q('fix-stops-andon-pause-held-journey')).toBeNull()
+  })
+
+  it('says a cause is already paused instead of offering the button', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: { ...SAFETY, switches: { ...SAFETY.switches, project: { ...SWITCHES, merge: true, fix: true, dispatch: true } } } })
+    await render({ stops: STOPS, projectId: PID })
+    expect(q('fix-stops-andon-pause-regressions')).toBeNull()
+    expect(q('fix-stops-andon-pause-regressions-paused')!.textContent).toBe('Merges paused')
+    expect(q('fix-stops-andon-pause-regressions-paused')!.querySelector('[data-status="cancelled"]')).not.toBeNull()
+    expect(q('fix-stops-andon-stop-all')).toBeNull()
+    expect(q('fix-stops-andon-all-paused')!.textContent).toBe('All fixes paused')
+  })
+
+  it('draws nothing with nothing held or stopped, and reads nothing', async () => {
+    await render({ stops: [], held: [], projectId: PID })
+    expect(q('fix-stops-andon')).toBeNull()
+    await render({ stops: null, held: null, projectId: PID })
+    expect(q('fix-stops-andon')).toBeNull()
+    expect(state.apiFetch).not.toHaveBeenCalled()
+  })
+
+  it('has plain fallbacks for a cause or check it does not know', () => {
     expect(stopCauseLabel('something_new')).toBe('Paused for safety')
+    expect(heldCheckLabel('something_new')).toBe('Held by the quality gate')
+    expect(switchForStopCause('something_new')).toBe('dispatch')
+  })
+
+  it('never turns a switch off when it builds the body', () => {
+    const all = { dispatch: true, fix: true, merge: true, llm: true, reason: null, updatedAt: null }
+    expect(switchesWith(all, ['merge'], 'why not')).toEqual({ dispatch: true, fix: true, merge: true, llm: true, reason: 'why not' })
   })
 })

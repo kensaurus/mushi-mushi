@@ -92,7 +92,7 @@ export function FixBulkActionBar({
             title={
               mergeableCount === 0
                 ? 'None of the selected fixes have an open PR that can be merged from the console'
-                : `Squash-merge ${pluralizeWithCount(mergeableCount, 'PR')} and mark the linked ${pluralizeWithCount(mergeableCount, 'report')} Fixed`
+                : `Squash-merge ${pluralizeWithCount(mergeableCount, 'PR')} and close the linked ${pluralizeWithCount(mergeableCount, 'report')} as merged`
             }
           >
             {busy && progressLabel?.startsWith('Merging') ? progressLabel : `Merge ${mergeableCount}`}

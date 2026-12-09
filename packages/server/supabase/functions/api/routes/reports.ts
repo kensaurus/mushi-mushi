@@ -40,7 +40,7 @@ import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
-import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
+import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, acceptedRiskUntil, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
 import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
@@ -74,7 +74,7 @@ import {
 } from '../../_shared/report-list-filters.ts';
 import { notParked } from '../../_shared/restricted-reports.ts';
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
-import { parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
+import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -1260,7 +1260,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // merged and a declared production deploy target reported a commit;
     // `unknown` (never `live`) on a failed read or when a merged attempt's PR
     // is in a repo other than the one the deploy heads come from.
-    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths] = await Promise.all([
+    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
       buildReportFixPacket(
         db,
         data as Record<string, unknown>,
@@ -1311,10 +1311,60 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         log.warn('report detail: fix truths failed', { reportId, err: String(err) });
         return null;
       }),
+      // How it was repaired (docs/experience/repair.md), derived by the view report_repair
+      // (migration 20261215100000). null on any error, the view not applied yet included.
+      db
+        .from('report_repair')
+        .select('initiator, repairer, path, timing, visibility, decided_by, shipped_at, live_at, repaired_at, told_merged_at, told_fixed_at')
+        .eq('report_id', reportId)
+        .maybeSingle(),
     ]);
+    // F4: whether each open PR conflicts with its base (ci-sync, migration 20261215130100). Its own
+    // read, so a database without the columns still serves the page (an error leaves them out).
+    const fixRows = (fixesRes.data ?? []) as Array<Record<string, unknown>>;
+    if (fixRows.length) {
+      const { data: mergeRows, error: mergeErr } = await db
+        .from('fix_attempts')
+        .select('id, pr_mergeable_state, pr_base_ref')
+        .in('id', fixRows.map((f) => f.id as string));
+      if (!mergeErr) {
+        const byId = new Map(((mergeRows ?? []) as Array<{ id: string; pr_mergeable_state: string | null; pr_base_ref: string | null }>).map((r) => [r.id, r]));
+        for (const f of fixRows) {
+          const m = byId.get(f.id as string);
+          if (m) Object.assign(f, { pr_mergeable_state: m.pr_mergeable_state, pr_base_ref: m.pr_base_ref });
+        }
+      }
+    }
+    // E4 (ADR 0139): is the fix proved to work in production? Only for a bug closed as fixed. The
+    // acceptance checks made from this report are read only once a deploy carried the fix.
+    const reportAttempts = fixTruths?.attemptsByReport.get(reportId) ?? [];
+    const liveAt = reportAttempts.map((a) => (a as { live_at?: string | null }).live_at).filter((v): v is string => !!v).sort()[0] ?? null;
+    let acceptanceRuns: Array<{ status: string | null; finished_at: string | null; provider: string | null; target_url: string | null }> = [];
+    if (liveAt && (data.status === 'fixed' || data.status === 'resolved')) {
+      const { data: stories } = await db.from('qa_stories').select('id, browser_provider, target_url').eq('project_id', data.project_id as string).eq('origin_report_id', reportId).limit(20);
+      const byStory = new Map(((stories ?? []) as Array<{ id: string; browser_provider: string | null; target_url: string | null }>).map((s) => [s.id, s]));
+      if (byStory.size) {
+        // Newest first, so the cap never drops the newest failure.
+        const { data: runs } = await db.from('qa_story_runs').select('story_id, status, finished_at').in('story_id', [...byStory.keys()]).gte('finished_at', liveAt).order('finished_at', { ascending: false }).limit(100);
+        acceptanceRuns = ((runs ?? []) as Array<{ story_id: string; status: string | null; finished_at: string | null }>).map((r) => ({
+          status: r.status, finished_at: r.finished_at, provider: byStory.get(r.story_id)?.browser_provider ?? null, target_url: byStory.get(r.story_id)?.target_url ?? null,
+        }));
+      }
+    }
+    const live_confirmation = liveConfirmation({
+      status: data.status as string | null,
+      verified_at: (data as { verified_at?: string | null }).verified_at ?? null,
+      resolution_kind: ((data.custom_metadata as { resolution?: { kind?: string } } | null)?.resolution?.kind) ?? null,
+      live_at: liveAt,
+      reopened_at: (data as { reopened_at?: string | null }).reopened_at ?? null,
+      regression_count: (data as { regression_count?: number | null }).regression_count ?? null,
+      acceptance_runs: acceptanceRuns,
+      sentry_links: sentryLinksRes.error ? null : ((sentryLinksRes.data ?? []) as unknown as Array<{ last_seen_at?: string | null }>),
+    });
     // One status for the bug page header (ADR 0075 §4); the Fix offer reads the kinds (ADR 0134).
     const strata = await loadFixOutcomeStrata(db as never);
     const bug_state = deriveBugState({
+      confirmed: live_confirmation,
       report: bugStateReportInput(data as Record<string, unknown>),
       truth: fixTruths?.truths.get(reportId) ?? null,
       attempts: fixTruths?.attemptsByReport.get(reportId) ?? [],
@@ -1365,6 +1415,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         fix_attempts: fixesRes.data ?? [],
         deploy_live,
         bug_state,
+        live_confirmation,
+        repair: repairRes.error ? null : (repairRes.data ?? null),
         project_name: (projectRes.data as { name?: string | null } | null)?.name ?? null,
         judge_eval: judgeRes.data ?? null,
         inventory_action: inventoryAnchorRes.data ?? null,
@@ -1762,6 +1814,18 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
       teamNote = [`${CLOSED_NOTE_PREFIX}${closedNote}`, teamNote].filter(Boolean).join('\n\n');
     }
+    // "Accept the risk" (F14): a reason, and the day to look again (`accepted_until`).
+    let acceptedUntil: string | null = null;
+    if (updates.closed_reason === 'accepted_risk') {
+      if (!closedNote) {
+        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Say why you accept the risk (closed_note).' } }, 400);
+      }
+      const until = acceptedRiskUntil(body.accepted_until, new Date());
+      if (!until.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: until.message } }, 400);
+      acceptedUntil = until.value;
+    } else if (body.accepted_until !== undefined) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'accepted_until goes with closed_reason "accepted_risk"' } }, 400);
+    }
 
     if (typeof updates.status === 'string') {
       const normalized = normalizeAdminStatus(updates.status as string);
@@ -1846,8 +1910,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       relabelledFrom = typeof prev?.eb_primary === 'string' ? prev.eb_primary : null;
       Object.assign(updates, personRelabel(prev ?? {}, breakdown, new Date().toISOString()));
     }
+    if (acceptedUntil) {
+      // Kept with the report; nothing reopens it on that day yet (report-close-reasons.ts).
+      const meta = ((report as { custom_metadata?: Record<string, unknown> | null }).custom_metadata ?? {}) as Record<string, unknown>;
+      updates.custom_metadata = { ...meta, accepted_risk: { until: acceptedUntil, at: new Date().toISOString(), by: userId ?? null } };
+    }
     if (waitingChange) {
-      updates.custom_metadata = withWaitingOnOwner((report as { custom_metadata?: Record<string, unknown> | null }).custom_metadata, waitingChange, userId ?? null, new Date().toISOString());
+      updates.custom_metadata = withWaitingOnOwner((updates.custom_metadata as Record<string, unknown> | undefined) ?? (report as { custom_metadata?: Record<string, unknown> | null }).custom_metadata, waitingChange, userId ?? null, new Date().toISOString());
     }
     // The status before this change, read once (the stop-on-close below compares against it).
     const statusBefore = (report as { status?: string | null } | null)?.status ?? null;
@@ -1871,7 +1940,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
               code: 'VALIDATION_ERROR',
               message: updates.closed_reason === 'sample_data'
                 ? 'closed_reason "sample_data" is only for a sample report (the sample bug, a test report, the demo seed)'
-                : `closed_reason "${updates.closed_reason}" is set by Mushi Mushi itself, not by hand`,
+                : updates.closed_reason === 'accepted_risk'
+                  ? 'closed_reason "accepted_risk" is only for a security finding (an advisory, a dependency scan, a Security check)'
+                  : `closed_reason "${updates.closed_reason}" is set by Mushi Mushi itself, not by hand`,
             },
           },
           400,

@@ -119,6 +119,16 @@ export function reportDiagnosisView(report: DiagnosisSource): ReportDiagnosisVie
 }
 
 /**
+ * Only the first check ran: the report is sorted, its cause not diagnosed. The one answer for the
+ * bug page's header (bugStateForPage) and "Why Mushi Mushi thinks this" (reportDiagnosisGraph):
+ * they said "Diagnosed · found the likely cause" and "Sorted; cause not diagnosed" on one page
+ * (owner's live walk 2026-12-09, F15). The server's bug_state reads the same fact (stage1_only).
+ */
+export function causeNotDiagnosed(report: DiagnosisSource): boolean {
+  return reportDiagnosisView(report).kind === 'stage1_only'
+}
+
+/**
  * The one answer to "is this report classified?" for every surface on the
  * report page (story, recommendation, classification card).
  *

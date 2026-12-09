@@ -188,7 +188,7 @@ export const COUNT_HINTS = {
   readyToMerge: 'Open fix PRs whose AI review says merge about their latest commit and whose CI passed.',
   stuck: 'Items waiting longer than their step should take, or that need a person. Each counts once, at the step it sits in.',
   stopped:
-    'Reports whose latest auto-fix attempt failed, was skipped, or whose PR closed unmerged. Fixed and dismissed reports never count.',
+    'Reports whose latest auto-fix attempt failed, was skipped, or whose PR closed unmerged. Closed and dismissed reports never count.',
   failingCi:
     'Open fix PRs whose own CI failed on the code. A stopped test machine and a draft PR do not count.',
   inFlight:

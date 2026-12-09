@@ -56,6 +56,9 @@ interface Props {
   onMerged?: (reportStatus: string | null) => void
   /** Compact label for tight layouts (FixCard). */
   compact?: boolean
+  /** GitHub's mergeable_state ('dirty' = conflicts with the base, F4) and the base branch. */
+  mergeableState?: string | null
+  baseRef?: string | null
 }
 
 export function MergeFixPreflight({
@@ -73,6 +76,8 @@ export function MergeFixPreflight({
   busy = false,
   onMerged,
   compact = false,
+  mergeableState = null,
+  baseRef = null,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -82,6 +87,8 @@ export function MergeFixPreflight({
   const [reviewLoading, setReviewLoading] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [rerunning, setRerunning] = useState(false)
+  /** The server kept the stored review of this commit (P2-14); a person may still force a new one. */
+  const [reusedNote, setReusedNote] = useState<string | null>(null)
   const [overrideHold, setOverrideHold] = useState(false)
   const [overrideReason, setOverrideReason] = useState('')
   const [refusal, setRefusal] = useState<MergeRefusal | null>(null)
@@ -134,6 +141,7 @@ export function MergeFixPreflight({
     setOverrideHold(false)
     setOverrideReason('')
     setRefusal(null)
+    setReusedNote(null)
     setDiffOpen(false)
     void loadReview()
   }, [open, loadReview])
@@ -146,12 +154,13 @@ export function MergeFixPreflight({
   }, [fixId])
   const diffBlocks = diffReadBlocksMerge(diffRead)
 
-  const handleRerun = async () => {
+  const handleRerun = async (force = false) => {
     setRerunning(true)
-    const res = await rerunFixReview(fixId)
+    const res = await rerunFixReview(fixId, { force })
     setRerunning(false)
     if (res.ok) {
       setReview(res.review)
+      setReusedNote(res.reused)
       setReviewError(null)
     } else {
       setReviewError(res.error)
@@ -165,7 +174,9 @@ export function MergeFixPreflight({
   const reviewPending = review?.state === 'queued' && !review.verdict
 
   const ciFailed = liveCiConclusion === 'failure' || liveCiConclusion === 'cancelled' || liveCiConclusion === 'timed_out'
-  const ciPassed = liveCiConclusion === 'success'
+  // A PR that conflicts with its base never reads "CI passed" alone (F4).
+  const conflicts = (mergeableState ?? '').toLowerCase() === 'dirty'
+  const ciPassed = liveCiConclusion === 'success' && !conflicts
 
   const handleMerge = async (method: MergeMethod) => {
     setMerging(true)
@@ -225,8 +236,8 @@ export function MergeFixPreflight({
             {prState === 'draft' ? 'Merge draft PR' : 'Merge PR'}{prNumber ? ` #${prNumber}` : ''}
           </div>
           <p className="text-2xs text-fg-muted leading-relaxed">
-            Squash-merge into your default branch via GitHub. This marks the linked report{' '}
-            <span className="font-medium text-fg">Fixed</span>, notifies the reporter, and runs
+            Squash-merge into your default branch via GitHub. This closes the linked report as{' '}
+            <span className="font-medium text-fg">Merged</span>, tells the reporter, and runs
             your connected integrations (Sentry resolve, Jira done, etc.).{' '}
             <span className="text-fg-faint">You confirm — nothing merges automatically.</span>
           </p>
@@ -244,6 +255,8 @@ export function MergeFixPreflight({
               error={reviewError}
               rerunning={rerunning}
               onRerun={() => void handleRerun()}
+              reusedNote={reusedNote}
+              onRerunAnyway={() => void handleRerun(true)}
             />
           </div>
 
@@ -330,6 +343,8 @@ export function MergeFixPreflight({
               ciInfra={ciInfra}
               projectId={projectId}
               onRefresh={({ conclusion }) => setLiveCiConclusion(conclusion)}
+              mergeableState={mergeableState}
+              baseRef={baseRef}
             />
           </div>
 
@@ -352,6 +367,12 @@ export function MergeFixPreflight({
               <li className="flex items-start gap-1 text-ok">
                 <span aria-hidden="true" className="mt-0.5">✓</span>
                 <span>CI passed.</span>
+              </li>
+            )}
+            {conflicts && (
+              <li className="flex items-start gap-1 text-danger" data-testid="merge-preflight-conflict">
+                <span aria-hidden="true" className="mt-0.5">!</span>
+                <span>Conflicts with {baseRef?.trim() || 'its base branch'}. GitHub cannot merge it until the branch is updated.</span>
               </li>
             )}
             {ciFailed && (

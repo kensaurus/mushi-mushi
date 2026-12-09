@@ -20,6 +20,7 @@ export function ReportDetailHeader({
   reporterShort,
   showInternals = false,
   stateInHeader = false,
+  onChanged,
 }: {
   report: ReportDetail
   reporterShort: string
@@ -31,6 +32,8 @@ export function ReportDetailHeader({
    * "Fix failed" there would be the contradiction the bar removed.
    */
   stateInHeader?: boolean
+  /** Read the report again after it was closed from the ⋯ menu. */
+  onChanged?: () => void
 }) {
   // Friendly display title: prefer the Stage-2 generated `title` (non-engineer
   // headline), fall back to technical summary, then raw description. Never
@@ -183,8 +186,8 @@ export function ReportDetailHeader({
         </div>
       </div>
       <PresenceBadges reportId={report.id} projectId={report.project_id} />
-      {/* At the far end, never beside Fix: owners and admins only. */}
-      <DeleteReportMenu reportId={report.id} />
+      {/* At the far end, never beside Fix: owners and admins only. Closing needs no fix destination (F27). */}
+      <DeleteReportMenu reportId={report.id} close={onChanged ? { status: report.status, source: report.source ?? null, onClosed: onChanged } : undefined} />
       </div>
     </div>
   )

@@ -238,3 +238,27 @@ describe('reportHasCodeLocation: a page and a fix in the report', () => {
     expect(reportHasCodeLocation(report({ description: 'Fix: it', component: '/team' }))).toBe(false)
   })
 })
+
+// Owner's live walk 2026-12-09 (F16, F16b, F6): "no stack trace or file to change" showed on a
+// person's console bug with a screenshot, on a dependency advisory and on a report with an agent PR.
+describe('reportHasCodeLocation: advisories, agent PRs and what a person showed', () => {
+  it('a dependency advisory or a dependency scan finding counts (the change is the manifest and lockfile)', () => {
+    expect(reportHasCodeLocation(report({ source: 'security_advisory' }))).toBe(true)
+    expect(reportHasCodeLocation(report({ source: 'security_scan' }))).toBe(true)
+  })
+
+  it('a fix attempt that opened a PR counts, even before its files are read', () => {
+    const attempt = { files_changed: [], pr_url: 'https://github.com/o/r/pull/9' } as unknown as NonNullable<ReportDetail['fix_attempts']>[number]
+    expect(reportHasCodeLocation(report({ fix_attempts: [attempt] }))).toBe(true)
+    expect(reportHasCodeLocation(report({ fix_attempts: [{ ...attempt, pr_url: null }] }))).toBe(false)
+  })
+
+  it("a person's report with a screenshot or steps counts; a check's screenshot does not", () => {
+    expect(reportHasCodeLocation(report({ source: 'widget', screenshot_url: 'https://x.test/s.png' }))).toBe(true)
+    expect(reportHasCodeLocation(report({ source: 'widget', reproduction_steps: ['Open Settings', 'Press Save'] }))).toBe(true)
+    expect(reportHasCodeLocation(report({ source: 'widget', stage2_analysis: { reproductionSteps: ['Open /team'] } as ReportDetail['stage2_analysis'] }))).toBe(true)
+    expect(reportHasCodeLocation(report({ source: 'widget', reproduction_steps: [] }))).toBe(false)
+    expect(reportHasCodeLocation(report({ source: 'site_watch', screenshot_url: 'https://x.test/s.png' }))).toBe(false)
+    expect(reportHasCodeLocation(report({ source: 'sentry', screenshot_url: 'https://x.test/s.png' }))).toBe(false)
+  })
+})

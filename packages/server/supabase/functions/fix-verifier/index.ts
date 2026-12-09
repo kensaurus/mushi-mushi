@@ -106,7 +106,6 @@ import {
 } from '../_shared/fix-review.ts'
 import {
   autoMergeDecision,
-  ciFailedOnMerge,
   evaluateVerification,
   lockfileAllowance,
   type DependencyReportLike,
@@ -151,7 +150,7 @@ import {
   verifyWorkflowInstalled,
 } from '../_shared/fix-verify-github.ts'
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
-import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, failingCheckNames, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
+import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, ciFailureOnMerge, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
 import { sweepReporterFixNotices, type FixNoticeAttempt, type FixNoticeDeps, type FixNoticeSummary } from '../_shared/reporter-fix-notice.ts'
 import { notifyReporterFixReached } from '../_shared/report-status-notify.ts'
@@ -891,10 +890,11 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
   const member = Boolean(attempt.combined_into)
   if (!member && !has('ci_failed_on_merge')) {
     const checks = await (deps.listChecks ?? listCheckRunsWithOutput)(token, ref, merge.merge_sha)
-    const ci = ciFailedOnMerge(checks ?? [], { now })
+    // The checks that failed on the merge commit that shipped it (a batch's, for a fix folded into one), F22.
+    const ci = ciFailureOnMerge(checks ?? [], { now, shippedInPr: attempt.merged_via_pr_number ?? null })
     if (ci.failed) {
       // Was it the fix? Read before anything is recorded, so "wait" can look again next tick.
-      const blame = await attributeOnMain(ctx, { token, ref, mergeSha: merge.merge_sha, failing: failingCheckNames(checks ?? []) })
+      const blame = await attributeOnMain(ctx, { token, ref, mergeSha: merge.merge_sha, failing: ci.failing })
       const evidence = { ...(ci.evidence ?? {}), attribution: { verdict: blame.verdict, checks: blame.checks } }
       const waited = now.getTime() - Date.parse(merge.merged_at)
       if (blame.verdict === 'caused') found.push({ signal: 'ci_failed_on_merge', detail: ci.detail, evidence })

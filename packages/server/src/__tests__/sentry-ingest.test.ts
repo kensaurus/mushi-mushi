@@ -488,3 +488,48 @@ describe('formatSentryExtra', () => {
     expect(mod.formatSentryExtra({})).toBeNull()
   })
 })
+
+// Owner walk 2026-12-09 (F9): a message-type event (logger.error('x', { err })) kept its only error in
+// extra.err. The fix agent read "no exception message": the report had no console error to show.
+describe('an event with no exception keeps the error from extra as evidence (F9)', () => {
+  const ERR = "SyntaxError: Expected property name or '}' in JSON at position 78"
+
+  it('sentryExtraError reads extra.err, extra.error and an error object, scrubbed', () => {
+    expect(mod.sentryExtraError({ err: ERR, scope: 'ota' })).toBe(ERR)
+    expect(mod.sentryExtraError({ Error: { name: 'TypeError', message: 'x is undefined' } })).toBe('TypeError: x is undefined')
+    expect(mod.sentryExtraError({ error: { message: 'JWT expired', code: 'PGRST301' } })).toBe('JWT expired')
+    expect(mod.sentryExtraError({ err: 'failed for someone@example.com' })).not.toContain('someone@example.com')
+    expect(mod.sentryExtraError({ scope: 'ota' })).toBeNull()
+    expect(mod.sentryExtraError(null)).toBeNull()
+  })
+
+  it('a REST event (the poll and import) with the error only in its context reaches the report, its console error and the fix prompt', async () => {
+    const { restEventToWebhookEvent } = await import('../../supabase/functions/_shared/sentry-api.ts')
+    const { buildUserPrompt } = await import('../../supabase/functions/_shared/fix-worker-prompt.ts')
+    const event = restEventToWebhookEvent(
+      { id: '4600', title: 'manifest parse failed', culprit: 'ota.ts', permalink: 'https://sentry.io/i/4600', level: 'error' } as never,
+      { eventID: 'e1', title: 'manifest parse failed', entries: [{ type: 'message', data: { formatted: 'manifest parse failed' } }], context: { err: ERR, scope: 'ota' } } as never,
+    )
+    const state: Parameters<typeof makeDbStub>[0] = { links: [], reports: [], inserted: [], updated: [] }
+    await mod.ingestSentryError(makeDbStub(state), { projectId: 'proj-1', event, issue: { id: '4600', shortId: 'MUSHI-MUSHI-SERVER-4E' }, triggerClassification: () => {}, intake: 'import' })
+    const report = state.inserted.find((i) => i.table === 'reports')!.row
+    expect(report.description).toContain(`err: ${ERR}`)
+    expect(report.console_logs).toEqual([expect.objectContaining({ level: 'error', message: ERR })])
+    const prompt = buildUserPrompt(report as Record<string, unknown>, null, '', { owner: 'acme', repo: 'app', defaultBranch: 'main' })
+    expect(prompt).toMatch(/Console errors:\n\[error\] SyntaxError: Expected property name or '}' in JSON at position 78/)
+  })
+
+  it('an event with a stack keeps its stack entry, not a second one from extra', async () => {
+    const state: Parameters<typeof makeDbStub>[0] = { links: [], reports: [], inserted: [], updated: [] }
+    await mod.ingestSentryError(makeDbStub(state), {
+      projectId: 'proj-1',
+      event: { ...EVENT, extra: { err: ERR }, exception: { values: [{ type: 'Error', value: 'boom', stacktrace: { frames: [{ filename: 'app:///a.ts', lineno: 1, in_app: true }] } }] } },
+      issue: { id: '4601', shortId: 'X-1' },
+      triggerClassification: () => {},
+      intake: 'import',
+    })
+    const logs = state.inserted.find((i) => i.table === 'reports')!.row.console_logs as Array<{ stack?: string }>
+    expect(logs).toHaveLength(1)
+    expect(logs[0]!.stack).toBeTruthy()
+  })
+})

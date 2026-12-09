@@ -9,6 +9,16 @@ describe('Check my website', () => {
     expect(siteCheckLine({ status: 'running', total: 25, captured: 25, scored: 25, failed: [], step: 'group' })).toBe('Writing the summary…')
   })
 
+  it('leads with what the check covers, and says when it is learning the not-found page', () => {
+    expect(siteCheckLine({ status: 'running', total: 6, captured: 0, scored: 0, failed: [], step: 'probe', scopeLabel: 'Your app, signed out' })).toBe('Your app, signed out · Opening a page your site does not have, to know its not-found page')
+    expect(siteCheckLine({ status: 'running', total: 6, captured: 3, scored: 0, failed: [], step: 'capture', scopeLabel: 'Public pages' })).toBe('Public pages · Taking pictures · 3 of 6')
+  })
+
+  it('says a self-hosted Firecrawl cannot take the pictures, instead of failing later', () => {
+    const why = 'Your Firecrawl server cannot take screenshots: its self-hosted version has no engine for it. Screens uses your own computer for pictures: Connect, then Worker.'
+    expect(siteCheckBlocker({ loading: false, error: null, info: { firecrawl: true, firecrawlCannot: why } }, 'https://glot.example', false)).toEqual({ reason: why, retry: false })
+  })
+
   it('states the most it can cost before it starts', () => {
     expect(siteCheckCap({ maxPages: 25, perPageUsd: 0.05, groupUsd: 0.08 })).toBe('$1.33')
   })

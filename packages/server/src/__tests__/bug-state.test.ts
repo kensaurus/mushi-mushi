@@ -25,6 +25,7 @@ import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/function
 import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
 import { lookFirstSentence, strataMap, type FixOutcomeStrata } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
+import type { LiveConfirmation } from '../../supabase/functions/_shared/assessment.ts'
 
 const PERSON: BugStateReport = { status: 'classified', source: 'widget', confidence: 0.9, diagnosed: true }
 const GUESS: BugStateReport = { status: 'classified', source: 'sentry', proactive_trigger: 'rage-click', confidence: 0.55, stage1_model: 'claude-haiku-4-5', diagnosed: true }
@@ -40,7 +41,7 @@ function attempt(over: Partial<TruthAttempt> = {}): TruthAttempt {
 function stateOf(
   report: BugStateReport,
   attempts: TruthAttempt[] = [],
-  extra: { healthy?: string[]; checked?: string[]; deployLive?: { state: 'live' | 'not_live' | 'unknown' }; strata?: FixOutcomeStrata } = {},
+  extra: { healthy?: string[]; checked?: string[]; deployLive?: { state: 'live' | 'not_live' | 'unknown' }; strata?: FixOutcomeStrata; confirmed?: LiveConfirmation | null } = {},
 ) {
   const truth = attempts.length
     ? deriveReportFixTruth({
@@ -51,7 +52,7 @@ function stateOf(
         checkedKeyProviders: new Set(extra.checked ?? []),
       })
     : null
-  return deriveBugState({ report, truth, attempts, deployLive: extra.deployLive ?? null, strata: extra.strata ?? SENTRY_RARELY_SHIPS })
+  return deriveBugState({ report, truth, attempts, deployLive: extra.deployLive ?? null, strata: extra.strata ?? SENTRY_RARELY_SHIPS, confirmed: extra.confirmed ?? null })
 }
 
 describe('the live contradiction (2026-11-30)', () => {
@@ -314,11 +315,23 @@ describe('every state', () => {
     expect(s.state).toBe('merged')
   })
 
-  it('Live: merged and running in production', () => {
+  it('Live: merged and running in production, and says nobody confirmed it yet (ADR 0139)', () => {
     const s = stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], {
       deployLive: { state: 'live' },
     })
     expect(s).toMatchObject({ state: 'live', label: 'Live' })
+    expect(s.line).toBe('The fix in PR #7 is merged and running in production. Not confirmed yet.')
+  })
+
+  it('Confirmed only at E4: an acceptance check or a stopped signal after the fix went live (ADR 0139)', () => {
+    const merged = [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z', live_at: '2026-11-30T05:00:00Z' })]
+    const acc = stateOf({ ...PERSON, status: 'fixed' }, merged, { confirmed: { by: 'acceptance', at: '2026-11-30T06:00:00Z' } })
+    expect(acc).toMatchObject({ state: 'live', label: 'Confirmed', live_since: '2026-11-30T05:00:00Z' })
+    expect(acc.line).toBe('The fix in PR #7 is merged and running in production. Its acceptance check passed in production after the fix went live.')
+    const sig = stateOf({ ...PERSON, status: 'fixed' }, merged, { confirmed: { by: 'signal', at: null } })
+    expect(sig.label).toBe('Confirmed')
+    expect(stateOf({ ...PERSON, status: 'fixed' }, merged).label).toBe('Live')
+    for (const st of [acc, sig]) expect(`${st.label} ${st.line}`).not.toMatch(/\bfixed\b/i)
   })
 
   it('a fix shipped inside another PR says Shipped, not Merged (ADR 0119, live walk 2026-12-05)', () => {
@@ -331,19 +344,39 @@ describe('every state', () => {
     expect(own).toMatchObject({ state: 'merged', label: 'Merged' })
   })
 
-  it('Verified reads Live, never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
+  it('Verified reads Confirmed (E4, ADR 0139), never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
     for (const deployLive of [undefined, { state: 'unknown' as const }, { state: 'not_live' as const }]) {
       const own = stateOf({ ...PERSON, status: 'verified' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], { deployLive })
-      expect(own).toMatchObject({ state: 'live', label: 'Live' })
-      expect(own.line).toBe('The fix in PR #7 is merged and verified.')
+      expect(own).toMatchObject({ state: 'live', label: 'Confirmed' })
+      expect(own.line).toBe('The fix in PR #7 is merged. It is confirmed working.')
       const batch = stateOf({ ...PERSON, status: 'verified' }, [
         attempt({ status: 'completed', pr_url: 'u', pr_number: 1403, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-05T07:04:00Z', merged_via_pr_number: 1423 }),
       ], { deployLive })
       expect(batch.state).toBe('live')
-      expect(batch.line).toBe('The fix shipped in PR #1423 and is verified.')
+      expect(batch.line).toBe('The fix shipped in PR #1423. It is confirmed working.')
       expect(batch.line).not.toMatch(/not seen it in production/)
     }
-    expect(stateOf({ ...PERSON, status: 'verified' }).line).toBe('Verified as fixed. No fix PR was merged from Mushi Mushi.')
+    expect(stateOf({ ...PERSON, status: 'verified' })).toMatchObject({ state: 'closed', label: 'Confirmed', line: 'Confirmed working. No fix PR was merged from Mushi Mushi.' })
+    // Below E4 a hand-closed bug never reads Confirmed.
+    expect(stateOf({ ...PERSON, status: 'fixed' })).toMatchObject({ state: 'closed', label: 'Closed', line: 'Closed as done, not confirmed. No fix PR was merged from Mushi Mushi.' })
+  })
+
+  // ADR 0139: below E4 no done bug says "fixed" on screen, in its chip or its line.
+  it('every done outcome below E4 reads Live, Shipped, Merged or Closed, never "fixed"', () => {
+    const own = attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })
+    const liveOwn = attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z', live_at: '2026-11-30T05:00:00Z' })
+    const batch = attempt({ status: 'completed', pr_url: 'u', pr_number: 1391, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-05T11:58:37Z', merged_via_pr_number: 1392 })
+    const closedPr = attempt({ status: 'completed', pr_url: 'u', pr_number: 1307, pr_state: 'closed', merged_at: null })
+    const outcomes = []
+    for (const status of ['fixed', 'resolved']) {
+      for (const attempts of [[], [closedPr], [own], [liveOwn], [batch]]) {
+        for (const deployLive of [undefined, { state: 'live' as const }, { state: 'not_live' as const }, { state: 'unknown' as const }]) {
+          outcomes.push(stateOf({ ...PERSON, status }, attempts, { deployLive }))
+        }
+      }
+    }
+    expect(new Set(outcomes.map((o) => o.label))).toEqual(new Set(['Closed', 'Merged', 'Shipped', 'Live']))
+    for (const o of outcomes) expect(`${o.label} | ${o.line}`).not.toMatch(/\bfixed\b|修正済み|直りました/i)
   })
 
   it('a merged attempt wins over older failures', () => {
@@ -588,5 +621,30 @@ describe("an ask the agent answered without changing code: a short line, and the
     const s = deriveBugState({ report: { ...PERSON, status: 'fixing' }, truth, attempts: [open], deployLive: null, asks: new Map([['a1', { state: 'needs_person', line: short }]]) })
     expect(s.line).toBe(short)
     expect(s.answer).toBeUndefined()
+  })
+})
+
+// Owner walk 2026-12-09 (F10/F17): SERVER-4E was fixed on master, and two later tries answered
+// "not actionable" because the code already handled it. That reads as a close to confirm, not a question.
+describe('an agent that finds the fix already on the default branch (F10)', () => {
+  it('"not actionable" with notes that say it is already fixed offers the close, and says so', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'not_actionable', error: 'Mushi verdict: not_actionable Nothing to change: this was already fixed on main by fa57067 (src/api/report.ts:41).' })])
+    expect(s.state).toBe('needs_you')
+    expect(s.agent_verdict).toBe('not_actionable')
+    expect(s.close_offered).toBe(true)
+    expect(s.line).toBe('The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.')
+  })
+
+  it('a plain "not actionable" keeps its own line and offers no close', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'not_actionable', error: 'Mushi verdict: not_actionable Nothing in the evidence ties it to code.' })])
+    expect(s.close_offered).toBeUndefined()
+    expect(s.line).toBe('The coding agent found nothing in the code to change. Read the evidence and decide.')
+  })
+
+  it('an already_fixed verdict waits in Needs you for a person, never as a failed fix', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'already_fixed', error: 'Mushi verdict: already_fixed Fixed by fa57067.' })])
+    expect(s.state).toBe('needs_you')
+    expect(s.label).not.toBe('Fix failed')
+    expect(s.agent_verdict).toBe('already_fixed')
   })
 })

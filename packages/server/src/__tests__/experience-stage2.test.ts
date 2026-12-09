@@ -372,6 +372,14 @@ describe('Signals rule', () => {
     expect(signalExperienceColumns({ title: 'Layout shift on the home page' })!.eb_primary).toBe('body')
   })
 
+  it('a code-audit finding is coded by its rule category, with that category as evidence', () => {
+    const cols = signalExperienceColumns({ source: 'code_audit', title: 'Pay button text fades on cream', custom_metadata: { category: 'contrast', rule: 'faint-text' } })!
+    expect(cols.eb_primary).toBe('body')
+    expect(cols.experience.source).toBe('signal_rule')
+    expect(cols.experience.evidence).toEqual(['Code audit rule: contrast'])
+    expect(signalExperienceColumns({ source: 'code_audit', custom_metadata: { category: 'error-state' } })).toBeNull()
+  })
+
   it('anything else gets no code (stage 2 may classify it after a promotion)', () => {
     expect(signalExperienceColumns({ signal_kind: 'below_threshold', description: 'TypeError: x is undefined' })).toBeNull()
     expect(signalExperienceColumns({ description: 'Unused export in src/lib/util.ts (code audit)' })).toBeNull()

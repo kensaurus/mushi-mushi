@@ -209,10 +209,22 @@ describe('buildDiagnosisGraph verdicts', () => {
       }),
     )
     const byId = new Map(g.nodes.map((n) => [n.id, n]))
-    expect(g.verdict).toEqual({ tone: 'ok', label: 'Fixed' })
+    // ADR 0139: no deploy seen and nobody confirmed it, so never "Fixed".
+    expect(g.verdict).toEqual({ tone: 'ok', label: 'Fix merged, not confirmed' })
     expect(byId.get('attempt')!.title).toBe('Fix merged (PR #42)')
     expect(byId.get('attempt')!.href).toBe('https://github.com/x/y/pull/42')
     expect(byId.get('next')!.title).toBe('Check it in production')
+  })
+
+  // ADR 0139 (report 156e1414 said "Fixed" at E2): Live below E4, Confirmed at E4.
+  it('a fix in production with nobody confirming it reads Live, not confirmed; at E4 it reads Confirmed', () => {
+    const live = { state: 'live', label: 'Live', line: '', action: { kind: 'none', label: '' }, fix_offered: false } as NonNullable<ReportDetail['bug_state']>
+    expect(buildDiagnosisGraph(report({ status: 'fixed', bug_state: live })).verdict).toEqual({ tone: 'ok', label: 'Live, not confirmed' })
+    const shipped = { ...live, state: 'merged', label: 'Shipped' } as NonNullable<ReportDetail['bug_state']>
+    expect(buildDiagnosisGraph(report({ status: 'fixed', bug_state: shipped })).verdict).toEqual({ tone: 'info', label: 'Shipped, not in production yet' })
+    expect(buildDiagnosisGraph(report({ status: 'fixed', bug_state: live, live_confirmation: { by: 'acceptance', at: null } })).verdict).toEqual({ tone: 'ok', label: 'Confirmed: the fix works' })
+    expect(buildDiagnosisGraph(report({ status: 'verified' })).verdict).toEqual({ tone: 'ok', label: 'Confirmed: the fix works' })
+    for (const status of ['fixed', 'resolved']) expect(buildDiagnosisGraph(report({ status })).verdict.label).not.toMatch(/\bfixed\b/i)
   })
 
   it('a failed diagnosis is one marked node and a danger verdict', () => {

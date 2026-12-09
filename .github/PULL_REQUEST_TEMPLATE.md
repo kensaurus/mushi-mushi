@@ -38,7 +38,7 @@ Implementation approach (if non-obvious).
 - [ ] Documentation updated in the same PR if behavior, routes, env vars, or CLI commands changed (docs-as-code)
 - [ ] Documentation updated (if API changed)
 - [ ] Repositioning copy labels unshipped features as **Target** (not shipped)
-- [ ] Positioning stays on-message (`pnpm check:narrative`) — hero, north-star, buyer, and the three "will not"s match [`docs/VISION.md`](../docs/VISION.md); changed a tagline? update `packages/brand` first
+- [ ] Positioning stays on-message (`pnpm check:narrative`) — hero, product sentence, buyer, and the three "will not"s match [`docs/VISION.md`](../docs/VISION.md); changed a tagline? update `packages/brand` first
 - [ ] If MCP catalog changed: `pnpm gen:mcp-tools-doc && pnpm check:onboarding-drift`
 - [ ] If API routes changed: `pnpm gen:route-manifest && pnpm check:route-manifest`
 - [ ] If `.env.example` or onboarding docs changed: `pnpm check:env-docs && pnpm check:onboarding-drift`

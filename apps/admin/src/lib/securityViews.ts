@@ -2,7 +2,8 @@
  * FILE: apps/admin/src/lib/securityViews.ts
  * PURPOSE: Security's views, one job each (console IA r13, "one job per view"): Findings (the
  *          Supabase findings to fix or decide), AI and agents, Endpoint probes, History (what the
- *          scans read and checked, what closed). "Ready to ship?" links every row to the view or
+ *          scans read and checked, what closed), Encryption (post-quantum readiness by layer, ADR
+ *          0136; not a "Ready to ship?" row). "Ready to ship?" links every row to the view or
  *          page where that part lives. Setup (probe endpoint, live-test logins) is in
  *          Settings › Security.
  */
@@ -13,10 +14,22 @@ export const SECURITY_VIEWS = [
   { id: 'findings', label: 'Findings' },
   { id: 'ai', label: 'AI and agents' },
   { id: 'probes', label: 'Endpoint probes' },
+  // ADR 0136: post-quantum readiness by layer; shown only while release flag pq_readiness is on.
+  { id: 'encryption', label: 'Encryption' },
   { id: 'history', label: 'History' },
 ] as const
 
 export type SecurityView = (typeof SECURITY_VIEWS)[number]['id']
+
+/** The views to show: Encryption only when the app has the check (GET …/pq-readiness says available). */
+export function visibleSecurityViews(encryptionAvailable: boolean): ReadonlyArray<(typeof SECURITY_VIEWS)[number]> {
+  return SECURITY_VIEWS.filter((v) => v.id !== 'encryption' || encryptionAvailable)
+}
+
+/** ?view=encryption for an app without the check opens Findings; while it loads, it stays. */
+export function effectiveSecurityView(view: SecurityView, encryption: { available: boolean; loading: boolean }): SecurityView {
+  return view === 'encryption' && !encryption.available && !encryption.loading ? 'findings' : view
+}
 
 /** Where Security's setup lives. */
 export const SECURITY_SETTINGS_HREF = '/settings?tab=security'

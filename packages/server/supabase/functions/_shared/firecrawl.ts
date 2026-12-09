@@ -28,10 +28,10 @@ import { createTrace } from './observability.ts';
 import { markKeyUsed, resolveLlmKey } from './byok.ts';
 import { monitorScrapeBody, untagMonitorUrl, type MonitorJobKind } from './monitor-url.ts';
 import { MUSHI_CAPTURE_CHECK_SCRIPT, MUSHI_CAPTURE_PREP_SCRIPT, readCaptureGuard, type CaptureGuard } from './mushi-capture-guard.ts';
+import { isProviderUrl, providerFetch, requireCap, webFetchProviderOf, type WebFetchProvider } from './web-fetch-provider.ts';
 
 const log = rootLog.child('firecrawl');
 
-const FIRECRAWL_BASE = 'https://api.firecrawl.dev';
 const CACHE_TTL_HOURS = 24;
 
 export interface FirecrawlSearchResult {
@@ -53,6 +53,13 @@ export interface FirecrawlScrapeResult {
   screenshot?: string;
   /** Whether Mushi's own report sheet was open, and would have been in the picture (Screens captures only). */
   captureGuard?: CaptureGuard | null;
+  /**
+   * Where the page ended up, without Mushi's monitor marker: the guard's
+   * location.href (after a client-side redirect), else Firecrawl's
+   * metadata.url (whether that is the post-redirect address is unverified).
+   * Screens captures only.
+   */
+  finalUrl?: string;
 }
 
 export interface ResolvedFirecrawl {
@@ -70,6 +77,12 @@ export interface ResolvedFirecrawl {
    * default and fails loudly, never silently.
    */
   zeroDataRetention: boolean;
+  /**
+   * Where the key is sent: Firecrawl's cloud, or the person's own Firecrawl
+   * server saved with the key (byok_keys.base_url). A platform or legacy key
+   * always goes to the cloud. web-fetch-provider.ts says what each can do.
+   */
+  provider: WebFetchProvider;
 }
 
 /**
@@ -138,6 +151,7 @@ export async function resolveFirecrawl(
     allowedDomains,
     maxPagesPerCall,
     zeroDataRetention: settings?.firecrawl_zdr === true,
+    provider: webFetchProviderOf(resolved.source === 'byok' ? resolved.baseUrl : null),
   };
 }
 
@@ -274,15 +288,8 @@ export async function firecrawlSearch(
     if (category) body.categories = [category];
     else if (domainFilter.length > 0) body.includeDomains = [...new Set(domainFilter.map(bareHost).filter(Boolean))];
 
-    const res = await fetch(`${FIRECRAWL_BASE}/v2/search`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${resolved.key}`,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
-    });
+    requireCap(resolved.provider, 'search');
+    const res = await providerFetch(resolved.provider, '/v2/search', { key: resolved.key, body, signal: AbortSignal.timeout(20_000) });
 
     if (!res.ok) {
       const text = await res.text();
@@ -491,6 +498,10 @@ async function scrapeAllowed(
   if (!trusted && !isHostAllowed(url, resolved.allowedDomains)) {
     throw new Error('FIRECRAWL_DOMAIN_NOT_ALLOWED');
   }
+  // A self-hosted Firecrawl reads pages but has no screenshot or page-action engine: say so before any call.
+  requireCap(resolved.provider, 'scrape');
+  if (opts.screenshot) requireCap(resolved.provider, 'screenshot');
+  if (scrapeActions(opts).length) requireCap(resolved.provider, 'actions');
 
   if (!opts.bypassCache) {
     const cached = await readCache<FirecrawlScrapeResult>(db, projectId, 'scrape', url);
@@ -525,15 +536,11 @@ async function scrapeAllowed(
       ...(opts.fresh ? { maxAge: 0, timeout: firecrawlTimeout } : {}),
       ...firecrawlRetentionFields(resolved),
     };
-    const res = await fetch(`${FIRECRAWL_BASE}/v2/scrape`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${resolved.key}`,
-      },
+    const res = await providerFetch(resolved.provider, '/v2/scrape', {
+      key: resolved.key,
       // A third-party page (changelog, research) goes out as it is; a page of
       // the customer's app is marked as Mushi's traffic.
-      body: JSON.stringify(opts.monitorKind ? monitorScrapeBody(opts.monitorKind, body) : body),
+      body: opts.monitorKind ? monitorScrapeBody(opts.monitorKind, body) : body,
       signal: AbortSignal.timeout((opts.screenshot ? 40_000 : opts.fresh ? 20_000 : 30_000) + waited),
     });
 
@@ -561,6 +568,10 @@ async function scrapeAllowed(
       ...(opts.screenshot && typeof json.data?.screenshot === 'string' ? { screenshot: json.data.screenshot } : {}),
       ...(opts.guard ? { captureGuard: readCaptureGuard(json.data?.actions?.javascriptReturns) } : {}),
     };
+    if (opts.guard) {
+      const landed = result.captureGuard?.href ?? (typeof json.data?.metadata?.url === 'string' ? json.data.metadata.url : undefined);
+      if (landed) result.finalUrl = untagMonitorUrl(landed);
+    }
 
     span.end({ statusCode: res.status });
     await trace.end();
@@ -623,19 +634,17 @@ export async function firecrawlBatchScrapeOwnSite(
   const host = siteHost(siteUrl);
   const own = urls.filter((u) => isHostAllowed(u, [host]));
   if (own.length === 0) throw new Error('NO_PAGES');
-  const res = await fetch(`${FIRECRAWL_BASE}/v2/batch/scrape`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${resolved.key}` },
-    body: JSON.stringify(
-      monitorScrapeBody('qa', {
-        urls: own,
-        formats: ['markdown', 'links'],
-        onlyMainContent: false,
-        maxAge: 0,
-        timeout: 45_000,
-        ...firecrawlRetentionFields(resolved),
-      }),
-    ),
+  requireCap(resolved.provider, 'batch');
+  const res = await providerFetch(resolved.provider, '/v2/batch/scrape', {
+    key: resolved.key,
+    body: monitorScrapeBody('qa', {
+      urls: own,
+      formats: ['markdown', 'links'],
+      onlyMainContent: false,
+      maxAge: 0,
+      timeout: 45_000,
+      ...firecrawlRetentionFields(resolved),
+    }),
     signal: AbortSignal.timeout(30_000),
   });
   const body = (await res.json().catch(() => ({}))) as { id?: unknown; error?: unknown };
@@ -659,11 +668,12 @@ export async function firecrawlBatchStatus(db: SupabaseClient, projectId: string
   const resolved = await resolveFirecrawl(db, projectId);
   if (!resolved) throw new Error('FIRECRAWL_NOT_CONFIGURED');
   const pages: FirecrawlBatchPage[] = [];
-  let next: string | null = `${FIRECRAWL_BASE}/v2/batch/scrape/${encodeURIComponent(batchId)}`;
+  const provider = resolved.provider;
+  let next: string | null = `${provider.baseUrl}/v2/batch/scrape/${encodeURIComponent(batchId)}`;
   for (let hops = 0; next && hops < 20; hops++) {
-    // Only Firecrawl's own pagination URLs are followed.
-    if (!next.startsWith(`${FIRECRAWL_BASE}/`)) break;
-    const res: Response = await fetch(next, { headers: { Authorization: `Bearer ${resolved.key}` }, signal: AbortSignal.timeout(20_000) });
+    // Only the provider's own pagination URLs are followed, the key never goes elsewhere.
+    if (!isProviderUrl(provider, next)) break;
+    const res: Response = await providerFetch(provider, next.slice(provider.baseUrl.length), { key: resolved.key, signal: AbortSignal.timeout(20_000) });
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
       if (res.status === 404) return { status: 'failed', error: 'FIRECRAWL_BATCH_GONE' };
@@ -715,11 +725,11 @@ export async function firecrawlMapOwnSite(
 
   const trace = createTrace('firecrawl.map', { projectId, url: traceUrl(url) });
   const span = trace.span('http');
-  const res = await fetch(`${FIRECRAWL_BASE}/v2/map`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${resolved.key}` },
+  requireCap(resolved.provider, 'map');
+  const res = await providerFetch(resolved.provider, '/v2/map', {
+    key: resolved.key,
     // The app itself, not its subdomains (v2 includes them by default).
-    body: JSON.stringify({ url, limit: Math.min(Math.max(opts.limit ?? 50, 1), 500), includeSubdomains: false }),
+    body: { url, limit: Math.min(Math.max(opts.limit ?? 50, 1), 500), includeSubdomains: false },
     signal: AbortSignal.timeout(30_000),
   }).catch(async (err) => {
     span.end({ error: String(err) });
@@ -779,10 +789,10 @@ export async function probeFirecrawl(
   try {
     // Free check: reads the team's remaining credits instead of running a
     // search, which cost a credit on every test.
-    const res = await fetch(`${FIRECRAWL_BASE}/v2/team/credit-usage`, {
-      headers: { Authorization: `Bearer ${resolved.key}` },
-      signal: AbortSignal.timeout(8_000),
-    });
+    // A self-hosted Firecrawl counts no credits: a one-link map proves the key and the address instead.
+    const res = resolved.provider.kind === 'firecrawl'
+      ? await providerFetch(resolved.provider, '/v2/team/credit-usage', { key: resolved.key, signal: AbortSignal.timeout(8_000) })
+      : await providerFetch(resolved.provider, '/v2/map', { key: resolved.key, body: { url: 'https://example.com', limit: 1 }, signal: AbortSignal.timeout(20_000) });
     const latencyMs = Date.now() - startedAt;
     if (res.ok) {
       if (resolved.source === 'byok') {

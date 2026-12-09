@@ -35,7 +35,8 @@ import { formatMcpTriageContextForPrompt } from '../../supabase/functions/_share
 import { composeFixPacket } from '../../supabase/functions/_shared/fix-packet.ts'
 import { buildUserPrompt } from '../../supabase/functions/_shared/fix-worker-prompt.ts'
 import { buildCloudAgentPrompt } from '../../supabase/functions/_shared/agent-adapters.ts'
-import { buildReviewPrompt } from '../../supabase/functions/_shared/fix-review.ts'
+import { buildReviewDiff, buildReviewPrompt } from '../../supabase/functions/_shared/fix-review.ts'
+import { buildIncrementalReviewPrompt } from '../../supabase/functions/_shared/fix-review-incremental.ts'
 import { sanitizeForLLM } from '../../supabase/functions/_shared/sanitize.ts'
 import { buildJudgeUserPrompt } from '../../supabase/functions/_shared/judge-prompt.ts'
 import { wrapUntrusted, wrapUntrustedJson } from '../../supabase/functions/mcp/wrap-untrusted.ts'
@@ -158,6 +159,28 @@ function reviewPrompt(t: string): string {
   })
 }
 
+/** A re-review (ADR 0030 amendment 2026-12-09): the earlier review is model output from untrusted input. */
+function reReviewPrompt(t: string): string {
+  const files = [{ filename: t, status: 'modified', additions: 1, deletions: 0, patch: `@@ -1 +1 @@\n+${t}` }]
+  return buildIncrementalReviewPrompt({
+    report: { summary: t, description: t, category: t, severity: t, component: t, reproductionSteps: [t], rootCause: t, suggestedFix: t, failedRequests: [t] },
+    pr: { title: t, agent: 'cursor', headSha: 'bbbbbbb2222222' },
+    earlier: {
+      headSha: 'aaaaaaa1111111',
+      verdict: 'fix_first',
+      fixesReport: true,
+      findings: [{ severity: 'major', file: t, line: 1, issue: t, suggested_fix: t }, { severity: 'minor', file: t, line: null, issue: t, suggested_fix: t }],
+      removesBehavior: [t],
+      needsHumanDecision: t,
+      summary: t,
+    },
+    prFiles: files,
+    ci: 'passing',
+    delta: buildReviewDiff(files, { complete: true }),
+    scrub: (x: string) => sanitizeForLLM(x).text,
+  })
+}
+
 function judgePrompt(t: string): string {
   const r = rawReport(t)
   return buildJudgeUserPrompt({
@@ -204,6 +227,7 @@ const BUILDERS: Builder[] = [
     tail: 'Never merge, never force-push',
   },
   { name: 'PR reviewer', build: reviewPrompt, maxLen: 140_000, tail: 'Review the pull request above' },
+  { name: 'PR re-reviewer (incremental)', build: reReviewPrompt, maxLen: 140_000, tail: 'This is a re-review.' },
   { name: 'nightly judge', build: judgePrompt, maxLen: 30_000, tail: 'Score each dimension' },
   { name: 'hosted MCP wrapUntrusted', build: (t) => wrapUntrusted(t, 'report body'), maxLen: 600_000 },
   { name: 'hosted MCP wrapUntrustedJson', build: (t) => wrapUntrustedJson({ description: t, console_logs: [{ message: t }] }, 'report body'), maxLen: 1_300_000 },

@@ -45,8 +45,8 @@ export const OPEN_REPORT_STATUSES = [
 export const REAL_REPORT_OR_FILTER = `custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${[...NON_REAL_REPORT_SOURCES].join(',')})`
 
 /**
- * Report statuses the Bugs page's Fixed chip lists (`?status=fixed`, with the
- * legacy spellings). "Marked fixed, all time" on Releases counts the same
+ * Report statuses the Bugs page's Live chip lists (`?status=fixed`, with the
+ * legacy spellings; ADR 0139). "Live, all time" on Releases counts the same
  * rows; it read 298 (`fixed` only) beside the Bugs tab's 303 (live walk
  * 2026-12-01).
  */
@@ -109,4 +109,33 @@ export function openCriticalByProject(rows: ReadonlyArray<{ project_id: string; 
   const out = new Map<string, number>()
   for (const r of rows) if ((r.severity ?? '').toLowerCase() === 'critical') out.set(r.project_id, (out.get(r.project_id) ?? 0) + 1)
   return out
+}
+
+type CountResult = { count: number | null; error: unknown }
+
+/**
+ * Overview's per-app "Open" and critical counts, from THE open bugs (owner walk 2026-12-09, F26):
+ * `org_portfolio_summary` counted every lane (Signals too) and the sample and test reports, so
+ * Overview said 205 open while the Bugs page's Open chip listed about 132. Two head counts per app
+ * (a row read stops at PostgREST's 1,000 rows). A card whose counts could not be read keeps the
+ * summary's numbers.
+ */
+export async function withOpenBugCounts<T extends { project_id: string; open_reports?: number | null; critical_reports?: number | null }>(
+  db: OpenBugsDb,
+  cards: readonly T[],
+): Promise<T[]> {
+  return await Promise.all(
+    cards.map(async (card) => {
+      try {
+        const [open, critical] = await Promise.all([
+          openBugsQuery<PromiseLike<CountResult>>(db, [card.project_id], { count: true }),
+          openBugsQuery<{ eq: (c: string, v: string) => PromiseLike<CountResult> }>(db, [card.project_id], { count: true }).eq('severity', 'critical'),
+        ])
+        if (open.error || critical.error) return card
+        return { ...card, open_reports: open.count ?? 0, critical_reports: critical.count ?? 0 }
+      } catch {
+        return card
+      }
+    }),
+  )
 }

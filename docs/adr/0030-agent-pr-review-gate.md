@@ -192,6 +192,9 @@ with Opus 5.5". The merge button in the console, `merge_fix` and
   the 8k output cap = $0.16), and a review can take 3 tries, so about $0.90 at
   worst. A push re-reviews the PR, so an agent that pushes many times costs a
   review per settled push (pushes within 5 minutes collapse into one).
+  Since the 2026-12-09 amendment a re-review usually reads only the new
+  commits, an unchanged head is never reviewed twice, and automatic reviews
+  stop after 3 per PR until a person asks.
   Reviewing the 45 spend-down PRs would cost about $3–10.
 - A held PR can still be merged on GitHub directly. The gate stops Mushi's own
   merge paths, which are the ones spend-down users press.
@@ -220,3 +223,56 @@ three of those pull requests and started the fixes again.
 - The model now returns `scope_files`, and the prompt names three patterns that are in scope: keys a
   repository's own check requires in every language, the same vulnerable package pinned elsewhere,
   and the same error handled in its sibling cases.
+
+## Amendment (2026-12-09): re-reviews read what changed
+
+Serves promise: N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
+
+PR review is Mushi Mushi's AI cost centre: about $25 in 30 days against $0.56 for classification
+(ADR 0133). Every push sent the whole report, the whole PR description and the whole diff again, and
+a re-run on an unchanged head paid for the same answer twice. Report 156e1414, a small UI fix, got
+three full reviews (about 35k tokens). On 2026-12-09 a hold also stayed on an old commit after "Ask
+for changes" pushed. The live cause was not confirmed from data; the code had two paths that could
+leave a verdict on an old commit: `fix_attempts.commit_sha` (the head the console compares a verdict
+with) moved only on GitHub's webhook, and a run could read GitHub's head before it showed a fresh
+push, store the old head, and leave nothing queued for the new one.
+
+The verdict, its rules (`normalizeReview`), the model and its effort are unchanged. What a run reads:
+
+- **Reused.** The same head with the same CI verdict (failed or not) is never reviewed twice. "Re-run
+  review" on it returns the stored review (`reused: true`, free, before the rate limit). A person can
+  still ask for a new one ("Review it again anyway", `{ "force": true }`).
+- **Carried.** New commits that change none of the PR's own files (the base branch merged in) keep the
+  verdict for the new head, with an event that says so, unless CI's verdict changed.
+- **Incremental.** A later head reads the commits since the reviewed head (GitHub's compare, kept to
+  the PR's own files), the PR's whole file list, the earlier review's findings to check off, and the
+  report's summary and diagnosis only. Earlier blocker and major findings on files the new commits did
+  not touch are kept in code, so a push to one file cannot clear a finding in another. The earlier
+  review goes in a `pipeline_output` fence: it is model output written from untrusted input.
+- **Full.** The first review; a person's forced review; a combined fix; an earlier review that was cut,
+  said hold, or found the diff does not fix the report; a history GitHub cannot compare (force-push,
+  rebase, a cut list); files the new commits took out of the PR; and new commits that change more than
+  half the PR's changed lines. A full re-review after a review that found the fix sends the report's
+  summary and diagnosis, not its description, steps or suggested fix. A first review caps the
+  description at 1,500 characters, the steps at 1,500, the suggested fix at 1,200 and the PR
+  description at 2,500 (they were 4,000, 3,000, 2,000 and 6,000).
+- **Round cap.** After 3 automatic model reviews of a PR an automatic run is skipped (`round_cap`) and
+  the console says: "Mushi Mushi reviewed this pull request 3 times on its own, which is the limit.
+  Press Re-run review to have the newest commits reviewed." A person's request (Re-run review, Ask for
+  changes) is never capped. Reused and carried runs cost nothing and do not count. The last verdict
+  stays, so a hold still blocks; a merge on an older commit still does not merge (ADR 0088).
+- **The newest head.** Whoever pushes (Ask for changes, a review follow-up, a local worker, the merge
+  queue) records the new head in `fix_attempts.commit_sha`. When GitHub does not show that head yet,
+  the review's first try waits 2 minutes instead of reviewing the old one. After a review the head is
+  read again; a head that moved during the review is queued for review.
+- **Cost on the row.** `fix_reviews` keeps the latest run's tokens and cost as before and now also
+  `total_input_tokens`, `total_output_tokens`, `total_cost_usd` and `auto_rounds` per PR (migration
+  `20261215171500_fix_review_rounds.sql`; without it the worker runs with no cap, no reuse and no
+  totals). `diff_stats.mode` says whether a run was full, incremental or carried, and `promptChars`
+  how much it sent.
+
+On the 2026-12-09 test fixture (a two-file UI fix with a long report and PR description) a first
+review's user prompt is 14,153 characters (about 21,000 before the caps) and a re-review's 4,485.
+
+Not done: a cheap pre-check of the diff against a report's acceptance criteria. Reports have no
+acceptance-criteria field, so there is nothing for it to check yet.

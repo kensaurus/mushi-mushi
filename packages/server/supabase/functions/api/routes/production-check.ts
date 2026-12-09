@@ -272,14 +272,15 @@ async function sendReportEmail(
 export async function runAndStore(
   db: Db,
   row: { id: string; url: string; email: string | null; src: string | null },
-  firecrawlKey: string,
+  firecrawlKey: string | { key: string; baseUrl?: string },
   deps: RunDeps,
 ): Promise<void> {
+  const cred = typeof firecrawlKey === 'string' ? { key: firecrawlKey } : firecrawlKey
   const run = deps.run ?? runProductionCheck
   let result: CheckResult | null = null
   let failure: string | null = null
   try {
-    result = await run(row.url, { firecrawlKey, resolver: runtimeResolver() })
+    result = await run(row.url, { firecrawlKey: cred.key, ...(cred.baseUrl ? { firecrawlBaseUrl: cred.baseUrl } : {}), resolver: runtimeResolver() })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     plog.warn('production check failed', { checkId: row.id, err: msg.slice(0, 200) })
@@ -450,7 +451,7 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
       properties: { project_id: selfProjectId, src },
     })
     runInBackground(
-      runAndStore(db, { id: row.check_id, url: checked.url.href, email, src }, firecrawl.key, { selfProjectId }),
+      runAndStore(db, { id: row.check_id, url: checked.url.href, email, src }, { key: firecrawl.key, baseUrl: firecrawl.provider?.kind === 'firecrawl_compatible' ? firecrawl.provider.baseUrl : undefined }, { selfProjectId }),
       'production-check',
     )
     return c.json({ ok: true, data: { id: row.check_id, status: 'running', cached: false, emailed: email !== null } }, 202)

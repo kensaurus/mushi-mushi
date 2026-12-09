@@ -149,7 +149,7 @@ function normalizeSecretPaste(raw: string): SecretPasteResult {
 function checkByokKeyFormat(
   provider: string,
   key: string,
-  _opts: { baseUrl?: string | null } = {},
+  opts: { baseUrl?: string | null } = {},
 ): string | null {
   const rule = BYOK_KEY_RULES[provider];
 
@@ -164,6 +164,8 @@ function checkByokKeyFormat(
   }
 
   if (!rule) return null;
+  // A self-hosted Firecrawl sets its own keys (any string), so only the cloud's "fc-" format is checked.
+  if (provider === 'firecrawl' && opts.baseUrl?.trim() && !/^https:\/\/api\.firecrawl\.dev\/?$/i.test(opts.baseUrl.trim())) return null;
   if (!rule.prefixes.some((prefix) => key.startsWith(prefix))) return rule.missingPrefix;
   return null;
 }

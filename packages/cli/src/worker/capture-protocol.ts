@@ -163,9 +163,68 @@ export interface WebCaptureTarget {
   viewport: { width: number; height: number }
   pages: Array<{ key: string; path: string; label: string }>
   account: { email: string; password: string; name: string } | null
+  /**
+   * Screens explore (ADR 0137), only on a claim for the 'screens_explore'
+   * take: start from `pages` and explore the app as the persona. Absent on a
+   * plain 'screens_web' claim, whose meaning never changes (ADR 0110).
+   */
+  explore?: WebExplore
 }
 
+/** What an explore claim adds. Every list is checked and capped here; mushi-ux checks it again. */
+interface WebExplore {
+  budget: { maxStates: number; maxDepth: number; minutes: number }
+  visitorRoutes: string[]
+  persona: { id: string | null; label: string; locale: string | null } | null
+  allowRead: string[]
+  dontClick: string[]
+}
+
+/** The take a daemon sends when its mushi-ux explores (ADR 0137). */
+export const CAPTURE_EXPLORE_TAKE = 'screens_explore'
+
 const EMAIL_RE = /^[^\s@]{1,200}@[^\s@]{1,200}$/
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LOCALE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/
+const READ_RULE_RE = /^POST (?:(?:\/[A-Za-z0-9._~/-]*)?\/rest\/v1\/rpc\/[A-Za-z_][A-Za-z0-9_]{0,62}|\/[A-Za-z0-9._~/-]*graphql)$/
+
+/** An explore claim's extra fields, checked field by field, or a message. @internal Exported for tests only. */
+export function parseWebExplore(raw: unknown): Parsed<WebExplore> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: "the explore claim's settings are malformed" }
+  const e = raw as Record<string, unknown>
+  const b = (e.budget ?? {}) as Record<string, unknown>
+  const int = (v: unknown, min: number, max: number) => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null)
+  const maxStates = int(b.maxStates, 1, 200)
+  const maxDepth = int(b.maxDepth, 1, 4)
+  const minutes = int(b.minutes, 1, 18)
+  if (maxStates === null || maxDepth === null || minutes === null) return { ok: false, message: "the explore claim's budget is malformed" }
+  const list = (v: unknown, max: number, ok: (s: string) => boolean): string[] | null => {
+    if (v === undefined || v === null) return []
+    if (!Array.isArray(v) || v.length > max) return null
+    const out: string[] = []
+    for (const x of v) {
+      if (typeof x !== 'string' || CONTROL_RE.test(x) || !ok(x)) return null
+      if (!out.includes(x)) out.push(x)
+    }
+    return out
+  }
+  const visitorRoutes = list(e.visitorRoutes, 200, (s) => ROUTE_RE.test(s))
+  const allowRead = list(e.allowRead, 20, (s) => READ_RULE_RE.test(s))
+  const dontClick = list(e.dontClick, 50, (s) => s.trim().length > 0 && s.length <= 200)
+  if (!visitorRoutes || !allowRead || !dontClick) return { ok: false, message: "a list in the explore claim is malformed" }
+  let persona: WebExplore['persona'] = null
+  if (e.persona != null) {
+    const p = e.persona as Record<string, unknown>
+    const label = typeof p.label === 'string' && p.label.trim() && p.label.length <= 80 && !CONTROL_RE.test(p.label) ? p.label.trim() : null
+    if (!label) return { ok: false, message: "the explore claim's persona is malformed" }
+    persona = {
+      id: typeof p.id === 'string' && UUID_RE.test(p.id) ? p.id : null,
+      label,
+      locale: typeof p.locale === 'string' && LOCALE_RE.test(p.locale) ? p.locale : null,
+    }
+  }
+  return { ok: true, value: { budget: { maxStates, maxDepth, minutes }, visitorRoutes, persona, allowRead, dontClick } }
+}
 
 /** A web capture claim's target, checked field by field. The errors never repeat the account. */
 function parseWebCaptureTarget(t: Record<string, unknown>, runId: string): Parsed<WebCaptureTarget> {
@@ -201,6 +260,13 @@ function parseWebCaptureTarget(t: Record<string, unknown>, runId: string): Parse
     if (!ok) return { ok: false, message: "the web capture claim's test account is malformed" }
     const name = typeof a.name === 'string' && a.name.trim() && a.name.length <= 80 && !CONTROL_RE.test(a.name) ? a.name.trim() : 'Test visitor'
     account = { email: a.email as string, password: a.password as string, name }
+  }
+  // An explore claim (ADR 0137): only the 'explore' block is new; everything above is a web capture's.
+  if (t.mode !== undefined && t.mode !== 'pages' && t.mode !== 'explore') return { ok: false, message: 'the web capture claim asks for a mode this worker does not know' }
+  if (t.mode === 'explore') {
+    const ex = parseWebExplore(t.explore)
+    if (!ex.ok) return ex
+    return { ok: true, value: { runId, platform: 'web', url: url.toString(), viewport: { width: v.width, height: v.height }, pages, account, explore: ex.value } }
   }
   return { ok: true, value: { runId, platform: 'web', url: url.toString(), viewport: { width: v.width, height: v.height }, pages, account } }
 }

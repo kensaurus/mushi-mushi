@@ -603,7 +603,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     if (pushed) {
       // The pull_request.synchronize webhook re-queues the review too, but it
       // may be missing on the repo: queue it here as well.
-      const res = await enqueueFixReview(db, { fixAttemptId: attempt.id, projectId: attempt.project_id, reportId: attempt.report_id, prUrl: attempt.pr_url }, { force: true });
+      const res = await enqueueFixReview(db, { fixAttemptId: attempt.id, projectId: attempt.project_id, reportId: attempt.report_id, prUrl: attempt.pr_url }, { force: true, headSha: headAfter });
       review = res.queued ? 'queued' : 'not_queued';
     }
     return c.json({ ok: true, data: { pushed, review } });

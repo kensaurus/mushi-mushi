@@ -85,7 +85,14 @@ function forwardToApiLoop(paths: string[]): void {
 function forwardToApiMore(paths: string[]): void {
   forwardTo('api-more', paths);
 }
-function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more', paths: string[]): void {
+/**
+ * The route groups that read or change an app's connected repo run in `api-repo` (2026-12-09): api-ext and
+ * api-more were over their upload budgets and api-loop had about 35 KB left.
+ */
+function forwardToApiRepo(paths: string[]): void {
+  forwardTo('api-repo', paths);
+}
+function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: string[]): void {
   for (const path of paths) {
     app.all(path, (c) =>
       proxyToFunction(c.req.raw, fn, c.req.path.replace(/^\/api(?=\/)/, ''), {
@@ -527,8 +534,8 @@ registerFixDispatchRoutes(app);
 registerCodebaseRoutes(app);
 
 // Codebase Atlas (codebase-understand.ts): api's deploy size limit 2026-10-22 -> api-ext; api-ext at its
-// upload budget (2026-12-05) -> api-more, beside the codebase diagram.
-forwardToApiMore([
+// upload budget (2026-12-05) -> api-more, beside the codebase diagram; api-more over its budget (2026-12-09) -> api-repo.
+forwardToApiRepo([
   '/v1/admin/projects/:id/codebase/analyze',
   '/v1/admin/projects/:id/codebase/analyze/:jobId',
   '/v1/admin/projects/:id/codebase/chat',
@@ -546,12 +553,12 @@ forwardToApiMore([
   '/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry',
 ]);
 
-// repo-digest.ts: served by api-more, which already bundles it (api upload budget, release 15).
-forwardToApiMore(['/v1/admin/projects/:id/codebase/digest']);
+// repo-digest.ts: served by api-repo beside the Atlas and the diagram (api upload budget, release 15; api-more's, 2026-12-09).
+forwardToApiRepo(['/v1/admin/projects/:id/codebase/digest']);
 
-// The codebase diagram and its public page (repo-diagram.ts): served by api-more (api size budget 2026-12-01;
-// moved from api-loop at its own budget, 2026-12-05).
-forwardToApiMore([
+// The codebase diagram and its public page (repo-diagram.ts): served by api-repo (api size budget 2026-12-01;
+// moved from api-loop at its own budget, 2026-12-05; to api-repo at api-more's, 2026-12-09).
+forwardToApiRepo([
   '/v1/admin/projects/:id/codebase/diagram',
   '/v1/admin/projects/:id/codebase/diagram/overlay',
   '/v1/admin/projects/:id/codebase/diagram/publish-preview',
@@ -891,6 +898,8 @@ registerRecipeRoutes(app);
 registerPortfolioRoutes(app);
 // radar.ts: served by api-more (api upload budget, release 8, 2026-12-06).
 forwardToApiMore(['/v1/admin/projects/:id/radar', '/v1/admin/projects/:id/radar/run', '/v1/admin/orgs/:orgId/radar', '/v1/ingest/radar']);
+// pq-readiness.ts: Security › Encryption, post-quantum readiness by layer (ADR 0136); api-more.
+forwardToApiMore(['/v1/admin/projects/:id/pq-readiness', '/v1/admin/projects/:id/pq-readiness/run']);
 // The operator digest (_shared/operator-digest.ts): served by api-ext (api size budget, 2026-11-21, ADR 0065).
 forwardToApiExt(['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']);
 // Recipe connectors (connectors.ts, ADR 0017): served by api-loop (api size budget, 2026-11-30).
@@ -966,8 +975,9 @@ registerWorkspaceNavMetaRoutes(app);
 forwardToApiExt(['/v1/admin/skills', '/v1/admin/skills/*']);
 // Claude models the app's Anthropic key can use (anthropic-models.ts), for the settings model pickers.
 forwardToApiExt(['/v1/admin/byok/anthropic/models']);
-// SDK upgrade PRs (sdk-upgrade.ts); api size budget, 2026-11-21 (hosted LLM order + Langfuse OTLP).
-forwardToApiExt(['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']);
+// SDK upgrade PRs (sdk-upgrade.ts); api size budget, 2026-11-21 (hosted LLM order + Langfuse OTLP); api-ext's
+// upload budget, 2026-12-09 -> api-repo.
+forwardToApiRepo(['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']);
 // ux-cloud.ts: served by api-loop (api upload budget, release 15).
 forwardToApiLoop(['/v1/admin/projects/:pid/ux-runs/cloud']);
 forwardToApiLoop([
@@ -1015,6 +1025,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-captures/automation/setup',
   // Screens: "Check signed-in pages" (ux-capture-signed-in.ts, ADR 0110).
   '/v1/admin/projects/:pid/ux-captures/signed-in',
+  // Screens coverage map (ux-capture-coverage.ts, ADR 0137): the console read.
+  '/v1/admin/projects/:pid/ux-captures/coverage',
 ]);
 // "Use the same GitHub access as <app>" (github-share.ts) and Connections for every app
 // (connections.ts): served by api-loop (api size budget, 2026-12-01).
@@ -1039,6 +1051,8 @@ forwardToApiLoop([
 forwardToApiLoop([
   '/v1/ux/captures',
   '/v1/ux/captures/build-ready',
+  // The coverage map of an explore run, uploaded after its pictures (ux-capture-coverage.ts, ADR 0137).
+  '/v1/ux/captures/:runId/coverage',
   '/v1/admin/projects/:pid/personas',
   '/v1/admin/projects/:pid/personas/:id',
   '/v1/admin/projects/:pid/test-accounts',
@@ -1153,6 +1167,8 @@ forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sd
 forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail', '/v1/admin/projects/:id/home/live-site']);
 // experience-heat.ts: Home's "Where flow breaks" grid (ADR 0131); api's and api-ext's deploy size limits.
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
+// promise-health.ts: the Judge page's Promise health (owner's review 2026-12-09, P1-8); api's and api-ext's upload budgets.
+forwardToApiLoop(['/v1/admin/projects/:id/promise-health']);
 // journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by
 // api-loop since 2026-12-01, when api-ext neared its upload budget.
 forwardToApiLoop(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);

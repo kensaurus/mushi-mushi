@@ -58,7 +58,9 @@ describe('AI and agents scan fix context', () => {
     // The scan's own file is pinned and kept even outside the repo's globs, and its fix may write it.
     expect(src).toMatch(/pinnedPaths: configPath \? \[\{ path: configPath, why: configWhy, anyScope: configPath === scanPath \}\] : \[\]/)
     expect(src).toMatch(/if \(configPath && \(configPath === scanPath \|\| attribute\(configPath\) !== 'other'\)\)/)
-    expect(src.match(/validateFixProposal\(fix, repo\.pathGlobs, scanFlaggedPath\(report\)\)/g)).toHaveLength(2)
+    // ownFixPaths: the scan's file, plus a dependency advisory's manifests and lockfiles (F31).
+    expect(src.match(/validateFixProposal\(fix, repo\.pathGlobs, ownFixPaths\(report\)\)/g)).toHaveLength(2)
+    expect(src).toMatch(/const scan = scanFlaggedPath\(report\);\n\s*return \[\.\.\.\(scan \? \[scan\] : \[\]\), \.\.\.dependencyFilePins\(report\)/)
     expect(src).toMatch(/if \(!fixPathInScope\(f\.path, pathGlobs, scanPath\)\)/)
     expect(src).toMatch(/const pinTo = pinPkg \? await npmLatestVersion\(pinPkg\) : null/)
     expect(src).toMatch(/buildUserPrompt\(\s*promptReport,/)

@@ -59,6 +59,15 @@ import { CursorUsageLine, type UsagePatch } from './CursorUsageLine';
 import { consoleDate } from '../../lib/format';
 import { keyCopiesSentence, orgAiKeysPath, type KeyCopies } from '../../lib/orgAiKeys';
 
+/** Providers whose key may carry its own server address (byok_keys.base_url). */
+function hasBaseUrl(provider: string): boolean {
+  return provider === 'openai' || provider === 'firecrawl';
+}
+
+/** What a self-hosted Firecrawl can and cannot do, in the key form (web-fetch-provider.ts on the server). */
+const FIRECRAWL_SERVER_HELP =
+  'Leave empty for Firecrawl cloud. A self-hosted Firecrawl reads and maps pages but cannot take screenshots; Screens uses your own computer for those. Use its https address on the standard port, reachable from the internet.';
+
 interface ProviderMeta {
   name: string;
   /** One line: what Mushi uses this provider for. */
@@ -332,7 +341,7 @@ export function ByokPanel() {
     // or malformed paste is caught here with the same wording, before any
     // request is sent.
     const prepared = prepareByokSecret(provider, newKeyVal, {
-      baseUrl: provider === 'openai' ? newBaseUrl : null,
+      baseUrl: hasBaseUrl(provider) ? newBaseUrl : null,
     });
     setKeyTouched(true);
     setFormError(null);
@@ -350,7 +359,7 @@ export function ByokPanel() {
         provider,
         key: prepared.value,
         label: newKeyLabel.trim() || null,
-        baseUrl: provider === 'openai' ? newBaseUrl.trim() || undefined : undefined,
+        baseUrl: hasBaseUrl(provider) ? newBaseUrl.trim() || undefined : undefined,
         expiresAt: newExpiry || undefined,
         scope,
       }),
@@ -897,7 +906,7 @@ export function ByokPanel() {
           // Live check of the draft key, with the server's own wording.
           const draft = isOpen
             ? prepareByokSecret(provider, newKeyVal, {
-                baseUrl: provider === 'openai' ? newBaseUrl : null,
+                baseUrl: hasBaseUrl(provider) ? newBaseUrl : null,
               })
             : null;
           const liveKeyError =
@@ -1026,6 +1035,23 @@ export function ByokPanel() {
                         <p className="text-xs text-fg-muted">
                           https only. Known hosted providers are allowed.
                         </p>
+                      </div>
+                    )}
+                    {provider === 'firecrawl' && (
+                      <div className="space-y-1">
+                        <Input
+                          label="Firecrawl server address (optional)"
+                          type="url"
+                          value={newBaseUrl}
+                          onChange={(e) => {
+                            setNewBaseUrl(e.target.value);
+                            setBaseUrlError(null);
+                          }}
+                          placeholder="e.g. https://firecrawl.your-domain.com"
+                          autoComplete="url"
+                          error={baseUrlError ?? undefined}
+                        />
+                        <p className="text-xs text-fg-muted">{FIRECRAWL_SERVER_HELP}</p>
                       </div>
                     )}
                   </div>

@@ -4,17 +4,17 @@
  *          one name, and a zero part is left out rather than shown as "0".
  */
 import { describe, expect, it } from 'vitest'
-import { fixQueueHeadline, queueRowsShown, queueRowLabel } from './fixQueue'
+import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose } from './fixQueue'
 
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
     expect(fixQueueHeadline({ needs_you: 2, working: 1, done: 6 })).toBe(
-      '2 bugs need you. 1 fix is being written. 6 bugs fixed by a Mushi fix in the last 30 days.',
+      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi fix shipped in the last 30 days.',
     )
   })
 
   it('says nothing needs you, and leaves out empty parts', () => {
-    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug fixed by a Mushi fix in the last 30 days.')
+    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi fix shipped in the last 30 days.')
     expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs you.')
   })
 })
@@ -41,5 +41,38 @@ describe('queueRowLabel', () => {
   it('keeps the server label for other rows', () => {
     expect(queueRowLabel(needs())).toBe('Needs you')
     expect(queueRowLabel({ state: 'drafting', label: 'Writing the fix' })).toBe('Writing the fix')
+  })
+})
+
+describe('a bug the agent says is already fixed (F10/F17, owner walk 2026-12-09)', () => {
+  const needs = (agent_verdict: string, close_offered?: boolean) => ({ state: 'needs_you' as const, label: 'Needs you', agent_verdict, ...(close_offered ? { close_offered } : {}) })
+
+  it('reads Maybe fixed, from the verdict or from notes that say the default branch has it', () => {
+    expect(queueRowLabel(needs('already_fixed'))).toBe('Maybe fixed')
+    expect(queueRowLabel(needs('needs_human', true))).toBe('Maybe fixed')
+    expect(queueRowLabel(needs('not_actionable', true))).toBe('Maybe fixed')
+    expect(queueRowLabel(needs('needs_human'))).toBe('Question')
+  })
+
+  it('leads its row with the close', () => {
+    expect(agentSaysFixed(needs('already_fixed'))).toBe(true)
+    expect(agentSaysFixed(needs('not_actionable', true))).toBe(true)
+    expect(agentSaysFixed(needs('not_actionable'))).toBe(false)
+    expect(agentSaysFixed({ agent_verdict: undefined, close_offered: true })).toBe(false)
+  })
+})
+
+describe('a verdict row whose Sentry issue went quiet (F8, owner walk 2026-12-09)', () => {
+  const quiet = (state: 'archived' | 'resolved') => ({ state: 'needs_you' as const, label: 'Needs you', agent_verdict: 'not_actionable', sentry_quiet: { state, since: '2026-12-04T10:25:57Z' } })
+
+  it('says where it was settled', () => {
+    expect(queueRowLabel(quiet('archived'))).toBe('Archived in Sentry')
+    expect(queueRowLabel(quiet('resolved'))).toBe('Resolved in Sentry')
+  })
+
+  it('leads with the matching close: archived is not a code bug, resolved is fixed', () => {
+    expect(sentryQuietClose(quiet('archived'))).toBe('dismissed')
+    expect(sentryQuietClose(quiet('resolved'))).toBe('fixed')
+    expect(sentryQuietClose({ agent_verdict: 'not_actionable', sentry_quiet: null })).toBeNull()
   })
 })

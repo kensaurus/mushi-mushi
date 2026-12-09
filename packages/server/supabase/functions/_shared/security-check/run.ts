@@ -26,6 +26,7 @@
 
 import type { getServiceClient } from '../db.ts'
 import { log } from '../logger.ts'
+import { stampCheckFindingBreakdown } from '../experience-writeback.ts'
 import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
 import { RUN_STOPPED_REASON, SEC_OPEN_STATUSES, STALE_RUN_MS } from './read.ts'
@@ -876,6 +877,8 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       continue
     }
     filed++
+    // ADR 0131 (ebt_v1): nobody's flow broke, so the breakdown is `none` by fixed rule. Best effort.
+    await stampCheckFindingBreakdown(db, projectId, (report as { id: string }).id, { source: SECURITY_CHECK_SOURCE }, (m, meta) => slog.warn(m, meta))
     summaryFindings.push({ ...base, reportId: (report as { id: string }).id, state: 'filed' })
   }
 

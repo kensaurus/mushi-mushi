@@ -13,6 +13,7 @@ import { loadConfig } from '../config.js'
 // unpublished floor breaks every `mushi ux` run (MUSHI_UX_BIN runs a local build meanwhile).
 // ux.test.ts fails when the workspace's ux leaves this range.
 /** @internal Exported for tests. */
+// The explorer (ADR 0137) ships as a 0.7 patch so this range reaches it; an older 0.7 under MUSHI_UX_BIN is caught by the worker (web-capture.ts).
 export const UX_PACKAGE = '@mushi-mushi/ux@^0.7.0'
 
 interface UxSpawn {

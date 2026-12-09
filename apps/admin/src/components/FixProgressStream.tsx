@@ -90,9 +90,14 @@ interface Props {
   attemptErrorShownAbove?: boolean
   /** The batch PR the report's fix PR was folded into (reports.custom_metadata.folded_into), if any. */
   foldedInto?: number | null
+  /**
+   * The bug page's read of its fix PR against the base (ci-sync, F4): the CI pill says "Conflicts
+   * with <base>" instead of "CI passed" for that attempt. The fixes list read here does not carry it.
+   */
+  prConflict?: { fixId: string; mergeableState: string | null; baseRef: string | null } | null
 }
 
-export function FixProgressStream({ reportId, dispatchState, hasFixHistory = true, attemptErrorShownAbove = false, foldedInto = null }: Props) {
+export function FixProgressStream({ reportId, dispatchState, hasFixHistory = true, attemptErrorShownAbove = false, foldedInto = null, prConflict = null }: Props) {
   const [latest, setLatest] = useState<FixAttempt | null>(null)
   const [loading, setLoading] = useState(true)
   const platform = usePlatformIntegrations()
@@ -231,7 +236,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
         )}
         {!ownPrClosed && (latest?.check_run_conclusion || latest?.ci_infra?.infra) && (() => {
           // An infra stop is a warning and a plain cancel is neutral (ADR 0033).
-          const ci = readFixCi(latest)
+          const ci = readFixCi(prConflict && prConflict.fixId === latest.id ? { ...latest, pr_mergeable_state: prConflict.mergeableState, pr_base_ref: prConflict.baseRef } : latest)
           return (
             <ActionPill tone={ci.tone} to={ci.infra ? '/ci' : undefined}>
               {ci.label}

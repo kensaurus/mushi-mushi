@@ -1,0 +1,130 @@
+/**
+ * FILE: apps/admin/src/lib/promiseHealth.ts
+ * PURPOSE: Words for the Judge page's Promise health (owner's review 2026-12-09, P1-8; ADR 0131).
+ *          The server (GET /v1/admin/projects/:id/promise-health, `_shared/promise-health.ts`)
+ *          sends metric ids and numbers; this file turns them into plain words. Breakdown codes
+ *          never show: a code's count is named by its plain label (experienceBreakdown.ts).
+ */
+
+import { ebLabel } from './experienceBreakdown'
+import type { StatusWordState } from './statusWords'
+
+export type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
+
+export interface PromiseHealthMetric {
+  id: string
+  computed: boolean
+  unit: 'share' | 'count' | 'rate' | 'kinds'
+  value: number | null
+  of: number | null
+  windowDays: number | null
+  lastAt: string | null
+  producedLately: boolean
+  allApps?: boolean
+  detail?: Record<string, number | null>
+  state: PromiseHealthState
+}
+
+export interface PromiseHealthRow {
+  promise: 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7'
+  state: PromiseHealthState
+  measured: number
+  total: number
+  metrics: PromiseHealthMetric[]
+}
+
+export interface PromiseHealthData {
+  projectId: string
+  generatedAt: string
+  freshDays: number
+  promises: PromiseHealthRow[]
+}
+
+/** The seven promises in plain words (docs/experience/README.md). */
+export const PROMISE_NAME: Record<PromiseHealthRow['promise'], string> = {
+  N1: 'Intent first',
+  N2: 'Keep the time span',
+  N3: 'Seams show, breakage hands control back',
+  N4: 'Displays agree with reality',
+  N5: 'Respect body and habit',
+  N6: 'People keep their judgement',
+  N7: 'Join what was felt with what was seen',
+}
+
+const codeReports = (code: string) => `Reports of "${ebLabel(code) ?? code}"`
+
+/** Each metric's name. An unknown id (a newer server) shows a neutral name, never the id. */
+const METRIC_LABEL: Record<string, string> = {
+  intent_share: 'Reports that say what the person was trying to do',
+  journey_completion: 'Journeys finished',
+  rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
+  inp_p95: 'Slowest response to a tap',
+  lost_input_reports: codeReports('con'),
+  repair_paths: 'Bugs repaired',
+  reporter_told: 'Reporters told how their bug was fixed',
+  dead_control_reports: codeReports('dead'),
+  recovery_after_error: 'People who recovered after an error',
+  self_repair_rate: 'Problems people got past on their own',
+  told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
+  mismatch_reports: codeReports('mis'),
+  not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
+  comprehension_pages: 'Pages the reading check covers',
+  body_reports: codeReports('body'),
+  habit_reports: codeReports('hab'),
+  task_time: 'Task time before and after a release',
+  high_risk_unread: 'High-risk fixes merged with nobody reading the diff',
+  decisions_by_person: 'Fix decisions made by a person',
+  ai_vs_hand_regression: 'AI fixes that came back, against hand fixes',
+  shipped_clean_by_kind: 'Kinds of report with a shipped-clean rate',
+  ambiguous_veto: 'Fixes for unclear diagnoses that shipped (upper bound)',
+  breakdown_coverage: 'Reports with a breakdown',
+  breakdown_agreement: 'Breakdowns the judge agreed with',
+  both_sides_evidence: 'Diagnoses with evidence from both sides',
+  layer_trace_agreement: "Traces that agree with the reporter's cause",
+}
+
+export function metricLabel(id: string): string {
+  return METRIC_LABEL[id] ?? 'Another check'
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`
+
+/** The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". */
+export function metricValue(m: PromiseHealthMetric): string {
+  if (!m.computed) return ''
+  if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
+  switch (m.unit) {
+    case 'share':
+      return m.of != null ? `${pct(m.value)} of ${m.of}` : pct(m.value)
+    case 'rate':
+      if (m.id === 'ai_vs_hand_regression') {
+        const hand = m.detail?.hand_rate
+        return `AI ${pct(m.value)} of ${m.of ?? 0} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
+      }
+      if (m.id === 'ambiguous_veto') {
+        const confident = m.detail?.confident_rate
+        return `at most ${pct(m.value)} of ${m.of ?? 0}, against ${confident == null ? 'no' : pct(confident)} when clear`
+      }
+      return pct(m.value)
+    case 'kinds':
+      return `${m.value}`
+    default:
+      return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
+  }
+}
+
+/** What the window and scope are, said once per row. */
+export function metricScope(m: PromiseHealthMetric): string {
+  if (!m.computed) return ''
+  const parts: string[] = []
+  if (m.windowDays) parts.push(`last ${m.windowDays} days`)
+  else parts.push('nightly')
+  if (m.allApps) parts.push('all apps')
+  return parts.join(', ')
+}
+
+/** The console's status word for a state. */
+export function statusFor(state: PromiseHealthState, blocking = false): StatusWordState {
+  if (state === 'needs_you') return blocking ? 'blocks' : 'needs_you'
+  return state
+}

@@ -23,23 +23,34 @@
  */
 
 import { STAGE1_ONLY_DETAIL, type DiagnosisGraph, type DiagnosisNode } from './reportDiagnosisModel'
-import { reportDiagnosisView } from './reportDiagnosis'
+import { causeNotDiagnosed, reportDiagnosisView } from './reportDiagnosis'
+import { isConfirmedLive } from './assessment'
 import { checkNodes, diagnosisNodes, evidenceNodes, fixNodes, signalNodes } from './reportDiagnosisNodes'
 import type { ReportDetail } from '../components/report-detail/types'
+
+/** A done bug below E4: Live once a deploy carried the fix, Merged or Shipped before, never "Fixed". */
+function doneVerdict(report: ReportDetail): DiagnosisGraph['verdict'] {
+  const state = report.bug_state?.state
+  if (state === 'live') return { tone: 'ok', label: 'Live, not confirmed' }
+  if (state === 'merged') return { tone: 'info', label: `${report.bug_state?.label ?? 'Merged'}, not in production yet` }
+  if (state === 'closed') return { tone: 'ok', label: 'Closed, not confirmed' }
+  return { tone: 'ok', label: 'Fix merged, not confirmed' }
+}
 
 function verdictFor(report: ReportDetail, byId: Map<string, DiagnosisNode>): DiagnosisGraph['verdict'] {
   const status = (report.status ?? '').toLowerCase()
   const cause = byId.get('cause')
   const judge = byId.get('judge')
-  if (status === 'verified') return { tone: 'ok', label: 'Fixed and verified' }
-  if (status === 'fixed' || byId.get('attempt')?.state === 'done') return { tone: 'ok', label: 'Fixed' }
+  // ADR 0139: "Fixed" was said at E2 (report 156e1414). Confirmed only at E4; below it, what is true.
+  if (isConfirmedLive(report)) return { tone: 'ok', label: 'Confirmed: the fix works' }
+  if (status === 'fixed' || status === 'resolved' || byId.get('attempt')?.state === 'done') return doneVerdict(report)
   if (cause?.state === 'failed') return { tone: 'danger', label: 'Diagnosis failed' }
   if (cause?.state === 'pending') return { tone: 'info', label: 'Diagnosis in progress' }
   if (judge?.title.startsWith('Review disagrees')) return { tone: 'warn', label: 'Review disagrees: check the triage' }
   // Only the first check ran: it is sure of the kind of bug, not of a cause.
   // "Confident diagnosis" over "no full diagnosis" contradicted itself.
+  if (causeNotDiagnosed(report)) return { tone: 'info', label: 'Sorted; cause not diagnosed' }
   const view = reportDiagnosisView(report).kind
-  if (view === 'stage1_only') return { tone: 'info', label: 'Sorted; cause not diagnosed' }
   // Written from a template or sorted by a person: no model, so nothing to confirm.
   if (view === 'no_model') return { tone: 'info', label: cause?.title ?? 'Sorted without AI' }
   if (cause?.title === 'Not diagnosed') return { tone: 'warn', label: 'Not diagnosed' }

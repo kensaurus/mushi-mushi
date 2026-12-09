@@ -2,11 +2,12 @@
  * FILE: judge-breakdown.test.ts
  * PURPOSE: The judge's grade of how the experience broke (ADR 0131, N7): the schema with and
  *          without the new fields, what judge-batch stores in suggested_correction, the prompt,
- *          the golden-set scoring, and the Judge stats rate.
+ *          the golden-set scoring, and the Judge stats rate; and the check against people
+ *          (stage 2's breakdown against a person's correction, ADR 0133).
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
-import { breakdownGrade, correctionWithBreakdown, storedBreakdownAgreed } from '../../supabase/functions/_shared/judge-breakdown.ts'
+import { breakdownGrade, correctionWithBreakdown, personAgreement, stage2VersusPerson, storedBreakdownAgreed } from '../../supabase/functions/_shared/judge-breakdown.ts'
 import { buildJudgeUserPrompt, judgeSchema, type JudgeReportInput } from '../../supabase/functions/_shared/judge-prompt.ts'
 import { scoreGoldenCase, type GoldenCase } from '../../supabase/functions/_shared/prompt-golden.ts'
 import { EB_CODES } from '../../supabase/functions/_shared/experience-breakdown.ts'
@@ -165,6 +166,54 @@ describe('judge golden set (ADR 0089)', () => {
   })
 })
 
+// ── Agreement with people ───────────────────────────────────────────────────
+
+describe('stage2VersusPerson / personAgreement', () => {
+  const SINCE = Date.parse('2026-12-01T00:00:00.000Z')
+  const IN = '2026-12-05T00:00:00.000Z'
+  const person = (from: string | null, to: string, extra: Record<string, unknown> = {}) => ({ from, to, by: 'person', reason: null, at: IN, ...extra })
+
+  it('pairs the label stage 2 set with the person’s final label', () => {
+    expect(stage2VersusPerson({ relabels: [person('exp', 'dead', { from_source: 'stage2' })] }, SINCE)).toEqual({ stage2: 'exp', person: 'dead' })
+    // Two corrections: the first says what stage 2 had, the last is the person's answer.
+    const twice = [person('exp', 'dead', { from_source: 'stage2' }), person('dead', 'exp', { from_source: 'person' })]
+    expect(stage2VersusPerson({ relabels: twice }, SINCE)).toEqual({ stage2: 'exp', person: 'exp' })
+  })
+
+  it('leaves out a label a Signals rule set, a report with no label, and corrections outside the window', () => {
+    expect(stage2VersusPerson({ relabels: [person('ack', 'dup', { from_source: 'signal_rule' })] }, SINCE)).toBeNull()
+    expect(stage2VersusPerson({ relabels: [person(null, 'ack')] }, SINCE)).toBeNull()
+    expect(stage2VersusPerson({ relabels: [person('exp', 'dead', { from_source: 'stage2', at: '2026-11-01T00:00:00.000Z' })] }, SINCE)).toBeNull()
+    expect(stage2VersusPerson({ relabels: [{ from: 'ack', to: 'wait', by: 'stage2', reason: null, at: IN }] }, SINCE)).toBeNull()
+    expect(stage2VersusPerson({ relabels: null }, SINCE)).toBeNull()
+  })
+
+  it('on rows from before from_source: stage 2 by its relabel, or a report that was never a Signal; else unknown', () => {
+    const s2 = { from: 'ack', to: 'dup', by: 'stage2', reason: null, at: '2026-12-02T00:00:00.000Z' }
+    expect(stage2VersusPerson({ lane: 'bug', signal_promoted_at: '2026-12-02T00:00:00.000Z', relabels: [s2, person('dup', 'reg')] }, SINCE)).toEqual({ stage2: 'dup', person: 'reg' })
+    expect(stage2VersusPerson({ lane: 'bug', signal_promoted_at: null, relabels: [person('mis', 'reg')] }, SINCE)).toEqual({ stage2: 'mis', person: 'reg' })
+    // A promoted Signal, or one still on Signals, with no stage 2 relabel: the rule may have set it.
+    expect(stage2VersusPerson({ lane: 'bug', signal_promoted_at: '2026-12-02T00:00:00.000Z', relabels: [person('ack', 'wait')] }, SINCE)).toBeNull()
+    expect(stage2VersusPerson({ lane: 'signal', relabels: [person('ack', 'wait')] }, SINCE)).toBeNull()
+    // A code-audit finding or Sentry signal a fix was taken on is off the Signals lane, but its label may be a rule's.
+    expect(stage2VersusPerson({ lane: 'bug', source: 'code_audit', relabels: [person('body', 'exp')] }, SINCE)).toBeNull()
+    expect(stage2VersusPerson({ lane: 'bug', signal_kind: 'web_vital', relabels: [person('wait', 'ack')] }, SINCE)).toBeNull()
+  })
+
+  it('counts same code and same family over the corrected reports only', () => {
+    const rows = [
+      { relabels: [person('exp', 'mis', { from_source: 'stage2' })] }, // same family R, other code
+      { relabels: [person('ack', 'wait', { from_source: 'stage2' })] }, // same family T
+      { relabels: [person('dead', 'body', { from_source: 'stage2' })] }, // F → B
+      { relabels: [person('exp', 'dead', { from_source: 'stage2' }), person('dead', 'exp', { from_source: 'person' })] }, // back to stage 2's code
+      { relabels: [person('ack', 'dup', { from_source: 'signal_rule' })] }, // not stage 2's: not counted
+      { relabels: [] },
+    ]
+    expect(personAgreement(rows, SINCE)).toEqual({ corrected: 4, sameCode: 1, sameFamily: 3 })
+    expect(personAgreement([], SINCE)).toEqual({ corrected: 0, sameCode: 0, sameFamily: 0 })
+  })
+})
+
 // ── The Judge page's rate ───────────────────────────────────────────────────
 
 const P = '1000000e-0000-4000-8000-000000000000'
@@ -221,6 +270,40 @@ describe('GET /v1/admin/judge/stats: agreement on how it broke', () => {
     const d = ((await res.json()) as { data: Record<string, unknown> }).data
     expect(d.recentBreakdownGraded).toBe(3)
     expect(d.recentBreakdownAgreed).toBe(2)
+  })
+
+  it('returns the agreement with people from reports a person relabelled, over 12 weeks', async () => {
+    const corrected = (id: string, relabels: Row[], extra: Row = {}): Row => ({
+      id, project_id: P, lane: 'bug', signal_promoted_at: null, updated_at: ago(3), experience: { source: 'person' }, relabels, ...extra,
+    })
+    const by = (from: string, to: string, at = ago(3)) => ({ from, to, by: 'person', reason: null, at, from_source: 'stage2' })
+    // The in-memory fake returns whole rows, so `relabels` stands in for PostgREST's experience->relabels alias.
+    db = makeFakeDb(
+      {
+        classification_evaluations: [row(1, {})],
+        reports: [
+          corrected('a', [by('exp', 'mis')]),
+          corrected('b', [by('ack', 'reg')]),
+          corrected('c', [by('ack', 'wait')], { project_id: 'other' }), // another app
+          corrected('d', [by('ack', 'wait')], { experience: { source: 'stage2' } }), // not a person's label now
+          corrected('e', [by('ack', 'wait', ago(100))], { updated_at: ago(100) }), // older than 12 weeks
+        ],
+        prompt_versions: [],
+      },
+      { rpc: () => [] },
+    )
+    const res = await app.request('/v1/admin/judge/stats')
+    const d = ((await res.json()) as { data: Record<string, unknown> }).data
+    expect(d.personBreakdown).toEqual({ corrected: 2, sameCode: 0, sameFamily: 1, windowDays: 84, capped: false })
+  })
+
+  it('asks PostgREST for the person-set reports and their relabels', async () => {
+    const recorder = createRecorder(() => ({ data: [] }))
+    db = recorder.db as unknown as FakeDb
+    await app.request('/v1/admin/judge/stats')
+    const q = recorder.queries.find((x) => x.table === 'reports' && String(x.columns ?? '').includes('relabels'))
+    expect(q?.columns).toContain('relabels:experience->relabels')
+    expect(q?.filters).toContainEqual({ method: 'eq', args: ['experience->>source', 'person'] })
   })
 
   it('asks PostgREST for suggested_correction->breakdown->agreed', async () => {

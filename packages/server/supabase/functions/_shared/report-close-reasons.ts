@@ -29,7 +29,36 @@ export const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'sample_data',
   // A drift report whose objects moved to the app that made them (security-check/run.ts).
   'moved_to_other_app',
+  // A person accepted a security finding's risk, with a reason and a date to look again (F14).
+  'accepted_risk',
 ])
+
+/**
+ * Reports whose risk a person may accept: dependency advisories (vuln-watch), the host CI's
+ * dependency scan and the Security check's findings. An advisory with no patched version has
+ * nothing to upgrade to; "Not a code bug" was the only way to close it, and it is a code risk
+ * (owner's live walk 2026-12-09, F14).
+ */
+export const ACCEPTED_RISK_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_scan', 'security_check'])
+
+/** The longest "look again in": a year, as the Security page's "Fix later". */
+export const ACCEPTED_RISK_MAX_DAYS = 365
+
+/**
+ * `accepted_until` for an "Accept the risk" close: a YYYY-MM-DD day after today and at most a
+ * year ahead. Mushi Mushi keeps it in `custom_metadata.accepted_risk`; nothing reopens the report
+ * on that day yet (a vuln-watch run files a new report when a patched version appears).
+ */
+export function acceptedRiskUntil(value: unknown, now: Date): { ok: true; value: string } | { ok: false; message: string } {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
+    return { ok: false, message: 'accepted_until is a day (YYYY-MM-DD)' }
+  }
+  const today = now.toISOString().slice(0, 10)
+  const last = new Date(now.getTime() + ACCEPTED_RISK_MAX_DAYS * 86_400_000).toISOString().slice(0, 10)
+  if (value <= today) return { ok: false, message: 'accepted_until must be after today' }
+  if (value > last) return { ok: false, message: `accepted_until is at most ${ACCEPTED_RISK_MAX_DAYS} days ahead` }
+  return { ok: true, value }
+}
 
 /**
  * The reports a person may close as "Sample data" (`custom_metadata.source`): the sample bug every new
@@ -42,7 +71,7 @@ export const SAMPLE_REPORT_METADATA_SOURCES: ReadonlySet<string> = new Set(['mus
  * Closes that tell no reporter: spam, a check of ours that was wrong, and a
  * code-audit finding set aside over the app's open cap (ADR 0065).
  */
-const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'expired_no_progress', 'sample_data', 'moved_to_other_app'])
+const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'expired_no_progress', 'sample_data', 'moved_to_other_app', 'accepted_risk'])
 
 export function silentClosedReason(reason: string | null | undefined): boolean {
   return typeof reason === 'string' && SILENT_CLOSED_REASONS.has(reason)
@@ -61,6 +90,8 @@ export function closedReasonAllowed(reason: string, source: string | null | unde
   // Only an expiry sets it (report-expiry.ts), with the old status kept for Undo.
   if (reason === 'expired_no_progress') return false
   if (reason === 'moved_to_other_app') return false
+  // Only a security finding's risk can be accepted (an advisory, a dependency scan, a Security check).
+  if (reason === 'accepted_risk') return typeof source === 'string' && ACCEPTED_RISK_SOURCES.has(source)
   return true
 }
 

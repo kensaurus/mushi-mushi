@@ -33,9 +33,13 @@ interface Props {
   error: string | null
   rerunning: boolean
   onRerun: () => void
+  /** The server kept the stored review of this commit (P2-14): why, in a sentence. */
+  reusedNote?: string | null
+  /** Ask for a new, paid review of the same commit anyway. */
+  onRerunAnyway?: () => void
 }
 
-export function FixReviewSummary({ review, loading, error, rerunning, onRerun }: Props) {
+export function FixReviewSummary({ review, loading, error, rerunning, onRerun, reusedNote, onRerunAnyway }: Props) {
   if (loading && !review) {
     return <p className="text-2xs text-fg-faint">Loading the AI review…</p>
   }
@@ -69,6 +73,16 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun }:
         <p className="text-2xs text-fg-muted">
           Reading the diff, a few minutes{review.verdict ? '; the last verdict applies until then.' : '.'}
         </p>
+      )}
+      {reusedNote && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-2xs text-fg-muted">{reusedNote}</p>
+          {onRerunAnyway && (
+            <Btn kind="run" type="button" variant="ghost" size="sm" onClick={onRerunAnyway} disabled={rerunning}>
+              Review it again anyway
+            </Btn>
+          )}
+        </div>
       )}
       {review.stale && (
         <p className="text-2xs text-warn">

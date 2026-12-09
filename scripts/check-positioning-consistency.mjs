@@ -4,7 +4,7 @@
  *
  * The anti-drift guard for the *constitution* (docs/VISION.md §1). The tagline guard
  * (check-tagline-consistency.mjs) keeps the hero line honest; this one keeps the
- * deeper positioning — north-star sentence, the category we own, the primary
+ * deeper positioning — the product sentence, the category we own, the primary
  * buyer, and the three "will not"s — identical across the surfaces that an LLM
  * or a human is most likely to drift:
  *
@@ -16,6 +16,11 @@
  * Every canonical string is read from `@mushi-mushi/brand` (packages/brand),
  * so the brand package stays the single source — change a tagline there and the
  * surfaces are required to follow.
+ *
+ * One name per idea (owner's review 2026-12-09, P1-4): the one sentence is the
+ * "product sentence" (what we build); "north star" names only the experience
+ * promise (ADR 0131, the test for how we build). Rule 7 keeps the old label
+ * from coming back in AGENTS.md and docs/VISION.md.
  *
  * Run: node scripts/check-positioning-consistency.mjs
  * Exit 0 = consistent. Exit 1 = drift (actionable list printed to stderr).
@@ -82,8 +87,8 @@ if (rootPkg.description !== V2.oneLiner) {
 // 2. The one sentence (ADR 0075 §1) — the source, the agent guidance and the
 //    README front door must carry it verbatim (the README splits it across the
 //    bold hero and the next paragraph; normalize() joins them).
-mustContain('docs/VISION.md', V2.northStar, 'the one sentence (MUSHI_TAGLINE_V2.northStar)')
-mustContain('AGENTS.md', V2.northStar, 'the one sentence (MUSHI_TAGLINE_V2.northStar)')
+mustContain('docs/VISION.md', V2.productSentence, 'the product sentence (MUSHI_TAGLINE_V2.productSentence)')
+mustContain('AGENTS.md', V2.productSentence, 'the product sentence (MUSHI_TAGLINE_V2.productSentence)')
 mustContain('README.md', V2.sentence, 'the one sentence (MUSHI_TAGLINE_V2.sentence)')
 
 // 3. The category we own — verbatim where positioning is declared.
@@ -127,9 +132,29 @@ for (const w of WILL_NOTS) {
   mustContain('AGENTS.md', w, `"will not" tripwire`)
 }
 
+// 7. One north star (owner's review 2026-12-09, P1-4). The one sentence is the
+//    product sentence; "north star" is the experience promise (ADR 0131). Both
+//    constitutions say how the two relate, and neither labels the product
+//    sentence a north star again.
+mustContain(
+  'AGENTS.md',
+  'The product sentence says what we build; the north star (the experience promise) is the test for how we build it.',
+  'the line relating the product sentence and the north star',
+)
+mustContain('docs/VISION.md', '### 1.3 The product sentence', 'the §1.3 heading "The product sentence"')
+const OLD_LABELS = [/north[- ]star \(the one sentence\)/i, /one-sentence north star/i, /north-star sentence/i]
+for (const rel of ['AGENTS.md', 'docs/VISION.md']) {
+  const content = read(rel)
+  if (content === null) continue
+  for (const re of OLD_LABELS) {
+    const hit = normalize(content).match(re)
+    if (hit) failures.push(`${rel}\n      calls the product sentence a north star ("${hit[0]}"); "north star" names only the experience promise (ADR 0131)`)
+  }
+}
+
 if (failures.length === 0) {
   console.log(
-    '\u2713  Positioning consistency: the one sentence, category, buyer, and the three "will not"s are aligned across docs/VISION.md, AGENTS.md, README.md, and package.json.',
+    '\u2713  Positioning consistency: the product sentence, category, buyer, and the three "will not"s are aligned across docs/VISION.md, AGENTS.md, README.md, and package.json; "north star" names only the experience promise.',
   )
   process.exit(0)
 }

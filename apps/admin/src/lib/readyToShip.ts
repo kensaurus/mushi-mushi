@@ -79,9 +79,20 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   const d = s.data
   if (s.missing || !d?.available) return { ...row, state: 'not_checked', detail: 'The Supabase check is not set up on this server.' }
   if (!d.supabaseConnected) return { ...row, state: 'not_checked', detail: 'Connect Supabase so Mushi can test your tables and buckets.', href: '/connect' }
-  const active = activeFindings(d.findings ?? [])
+  // A finding whose fix merged and that waits only for its re-test needs nothing from a person
+  // (owner walk 2026-12-09, F12: "Merged, re-test pending" counted as Needs you). It never makes
+  // the row OK either (ADR 0107 §11): until the re-test runs, nothing is proven.
+  const all = activeFindings(d.findings ?? [])
+  const retest = all.filter((f) => f.state === 'merged_retest_pending')
+  const active = all.filter((f) => f.state !== 'merged_retest_pending')
   const serious = active.filter((f) => f.severity === 'critical' || f.severity === 'high').length
   if (serious) return { ...row, state: 'blocks', detail: `${plural(serious, 'critical or high finding')} open.` }
+  if (retest.length && active.length === 0) {
+    const waiting = `${plural(retest.length, 'fix', 'fixes')} merged, waiting for ${retest.length === 1 ? 'its' : 'their'} re-test.`
+    return d.running
+      ? { ...row, state: 'not_checked', running: true, detail: `${waiting} A check is running now.` }
+      : { ...row, state: 'not_checked', detail: waiting }
+  }
   // The latest run is the one still running (no finish time): never "Never scanned".
   if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.' }
   if (d.lastRun?.status === 'error') return { ...row, state: 'not_checked', detail: lastRunStopped(d.lastRun) }

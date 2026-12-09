@@ -59,8 +59,10 @@ describe('counts from the list itself (facets)', () => {
     const doc = new DOMParser().parseFromString(html, 'text/html')
     const text = doc.body.textContent ?? ''
     // A bucket with none hides once counts are known; one with rows shows.
-    expect(text).toContain('Fixed')
-    expect(text).not.toContain('Verified')
+    // ADR 0139: the fixed bucket reads Live; Confirmed (verified) has none, so it hides.
+    expect(text).toContain('Live')
+    expect(text).not.toContain('Fixed')
+    expect(text).not.toContain('Confirmed')
     expect(text).toContain('Open:')
     expect(doc.querySelector('[data-testid="note"]')?.textContent).toBe('3 shown')
   })
@@ -68,7 +70,7 @@ describe('counts from the list itself (facets)', () => {
   it('without facets it waits for /v1/admin/stats and shows every chip', () => {
     const html = renderToStaticMarkup(<ReportsQuickFilters status="open" severity="" onSetFilter={vi.fn()} />)
     const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
-    expect(text).toContain('Verified')
+    expect(text).toContain('Confirmed')
     expect(text).toContain('Any status:')
   })
 })

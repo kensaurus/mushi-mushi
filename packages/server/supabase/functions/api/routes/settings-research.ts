@@ -307,6 +307,7 @@ import {
   probeByokKey,
   validateOpenAiBaseUrl,
 } from '../../_shared/byok-validation.ts';
+import { firecrawlServerAddress } from '../../_shared/web-fetch-provider.ts';
 
 /**
  * The ref a Supabase BYOK token is probed against. Only loaded for the
@@ -772,6 +773,9 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       // Reporter updates in the SDK widget (Notifications → Setup). It
       // messages end users, so project admins only. Validated below.
       'reporter_notifications_enabled',
+      // "See the fix" in My reports (migration 20261215110000): shows reporters
+      // the fix PR, whose page carries report summaries. Project admins only.
+      'reporter_fix_link',
       // "Others who hit this" (migration 20261010200000): sends the scrubbed
       // error message to Firecrawl, a third party, so project admins only.
       // Validated below.
@@ -858,6 +862,15 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: verdict.message } }, 400);
         }
         updates[key] = verdict.value;
+        continue;
+      }
+      if (key === 'reporter_fix_link') {
+        const forbidden = requireProjectAdmin(c, project, 'Only organization owners and admins can turn the fix link for reporters on or off.');
+        if (forbidden) return forbidden;
+        if (typeof value !== 'boolean') {
+          return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'The fix link for reporters can only be turned on or off.' } }, 400);
+        }
+        updates[key] = value;
         continue;
       }
       if (key === 'reporter_notifications_enabled') {
@@ -3895,6 +3908,11 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           );
         }
         baseUrl = validation.value;
+      } else if (provider === 'firecrawl' && parsed.data.baseUrl) {
+        // A self-hosted Firecrawl: its server address goes with this key only (web-fetch-provider.ts).
+        const own = firecrawlServerAddress(parsed.data.baseUrl);
+        if (!own.ok) return c.json({ ok: false, error: { code: 'INVALID_BASE_URL', message: own.message } }, 400);
+        baseUrl = own.value ?? undefined;
       } else if (parsed.data.baseUrl) {
         return c.json(
           {
@@ -3956,7 +3974,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           priority: priority ?? 100,
           status: 'pending_validation',
           test_status: null,
-          base_url: provider === 'openai' ? baseUrl : null,
+          base_url: provider === 'openai' || provider === 'firecrawl' ? (baseUrl ?? null) : null,
           created_by: userId,
         })
         .select(
@@ -4305,6 +4323,10 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           );
         }
         validatedBaseUrl = validation.value;
+      } else if (keyRow.provider_slug === 'firecrawl' && keyRow.base_url) {
+        const own = firecrawlServerAddress(keyRow.base_url as string);
+        if (!own.ok) return c.json({ ok: false, error: { code: 'INVALID_BASE_URL', message: own.message } }, 400);
+        validatedBaseUrl = own.value ?? undefined;
       } else if (keyRow.base_url) {
         return c.json(
           {

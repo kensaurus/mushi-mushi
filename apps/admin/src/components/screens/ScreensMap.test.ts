@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapShape, tileStatus } from './ScreensMap'
+import { mapShape, siteTagWords, tileStatus } from './ScreensMap'
 import type { UxScorecardRow } from '../../lib/uxScorecard'
 
 // Live re-score 2026-12-05: a capture's 23 unscored screens read "Nothing to fix" on the Overview.
@@ -49,5 +49,24 @@ describe("the screen grid takes the pictures' own shape", () => {
     expect(mapShape([0.46, 0.46, 1.6], 'landscape')).toBe('portrait')
     // A square picture is not wide.
     expect(mapShape([1, 1], 'landscape')).toBe('portrait')
+  })
+})
+
+// glot.it, 5 Dec 2026: SEO pages, a redirect and a guest state all read as "your app".
+describe("a website check's tile says what its page is", () => {
+  const none = { serious: 0, other: 0 }
+  const row = {} as UxScorecardRow
+
+  it('names a public page, a signed-out guest state, a redirect and look-alikes', () => {
+    expect(siteTagWords({ kind: 'public', like: 20 })).toEqual(['Public page', '1 of 20 pages like this'])
+    expect(siteTagWords({ kind: 'app', guest: true })).toEqual(['Signed out: needs a sign-in to show its real content'])
+    expect(siteTagWords({ kind: 'app', final: '/glot-it/account?tab=preferences' })).toEqual(['Opens /glot-it/account?tab=preferences'])
+    expect(siteTagWords({ kind: 'app' })).toEqual([])
+    expect(siteTagWords(null)).toEqual([])
+    expect(tileStatus({ row, site: { kind: 'app', final: '/account?tab=preferences' } }, null, none)).toBe('Nothing to fix · Opens /account?tab=preferences')
+  })
+
+  it('shows a folded look-alike as the same as the page it folded into, never as not scored', () => {
+    expect(tileStatus({ row: null, site: { kind: 'app', same: '/glot-it/settings' } }, null, none)).toBe('Same as /glot-it/settings')
   })
 })

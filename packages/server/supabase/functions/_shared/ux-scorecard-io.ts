@@ -226,6 +226,8 @@ export function scorecardRunRow(s: UxScorecardSnapshot, ctx: { projectId: string
       failed: s.pages.filter((p) => p.error).length,
       mean: mean == null ? null : Math.round(mean * 10) / 10,
       typical: summary.typical,
+      // Screens per band: how a check did, said as a spread, never one number (ADR 0133; Home reads it from the lite read).
+      bands: summary.bands,
       duplicates: summary.duplicates,
       causes: found,
       ...(ctx.causesFound != null ? { causes_found: ctx.causesFound } : {}),

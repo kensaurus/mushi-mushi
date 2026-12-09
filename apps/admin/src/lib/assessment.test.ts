@@ -14,6 +14,12 @@ describe('reportEvidence', () => {
     expect(reportEvidence({ ...r, backend_spans: [{ span_json: { status: 'error' } }] })).toMatchObject({ level: 'E2', signs: ['symbol', 'index'], provisional: true })
   })
 
+  it("holds Stage 1's first read at One sign until Stage 2 or a person grades it", () => {
+    const r = { source: 'widget', description: 'it went back', sentry_event_id: 'e', experience: { source: 'stage1', grade: { level: 'E1', signs: ['symbol', 'index'] } } }
+    expect(reportEvidence(r)).toMatchObject({ level: 'E1', label: 'One sign', provisional: true })
+    expect(reportEvidence({ ...r, experience: { ...r.experience, source: 'stage2' } }).level).toBe('E2')
+  })
+
   it('keeps a stored reproduction or live confirmation, and a stored contradiction', () => {
     expect(reportEvidence({ experience: { grade: { level: 'E4', signs: [] } } })).toMatchObject({ level: 'E4', label: 'Confirmed live', provisional: false })
     const c = reportEvidence({ source: 'widget', description: 'x', sentry_event_id: 'e', experience: { grade: { level: 'E2', signs: [], contradiction: 'screen said saved' } } })

@@ -24,6 +24,7 @@ import {
   notReachedLink,
   pagesKnownLine,
   problemsLabel,
+  screensBandsLine,
   reportForCause,
   runAddress,
   runInProgress,
@@ -193,6 +194,13 @@ describe('the check line (W15)', () => {
     expect(pagesKnownLine(run({ siteCheck: siteCheck({ notFound: 17 }) }))).toBe('25 of 44 pages · 17 not found')
     expect(pagesKnownLine(run({ siteCheck: siteCheck({ known: null, notFound: 2 }) }))).toBe('2 not found')
     expect(pagesKnownLine(run({ siteCheck: siteCheck({ known: null }) }))).toBeNull()
+    // ADR 0133, review P2-12: how the screens did is the spread over the bands, one shared wording.
+    expect(screensBandsLine({ needsWork: 0, ok: 14, good: 56 })).toBe('0 need work · 14 OK with problems · 56 good')
+    // The not-found probe runs before any picture: 0 of N, never N of N.
+    expect(runningCheckLine({ total: 25, captured: 0, scored: 0, step: 'probe' })).toBe('Checking now: 0 of 25')
+    // glot.it 2026-12-09: the line says what the check covered, and how many pages looked the same.
+    expect(pagesKnownLine(run({ siteCheck: siteCheck({ scopeLabel: 'Your app, signed out', lookAlike: 2 }) }))).toBe('Your app, signed out: 25 of 44 pages · 2 look the same')
+    expect(pagesKnownLine(run({ siteCheck: siteCheck({ scopeLabel: 'Public pages' }) }))).toBe('Public pages: 25 of 44 pages')
     expect(pagesKnownLine(run({}))).toBeNull()
     // R4: a phone capture says its coverage too: what it saved, of the screens the app is known to have.
     expect(pagesKnownLine(run({ appCapture: { planned: 5, known: 12 }, saved: 5 }))).toBe('5 of 12 screens')

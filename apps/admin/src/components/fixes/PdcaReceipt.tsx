@@ -182,7 +182,7 @@ function buildReceipts(
   else if (ciConclusion === 'success' || hasPr) actStamp = 'pending'
   const actProof = shippedOnGithub
     ? fix.merged_at
-      ? 'Merged on GitHub — report marked Fixed when the webhook ran'
+      ? 'Merged on GitHub — report closed as merged when the webhook ran'
       : 'Merged on GitHub — loop closed for this PR'
     : isFailed
       ? `Loop blocked — ${fix.error ?? 'fix attempt failed'}`

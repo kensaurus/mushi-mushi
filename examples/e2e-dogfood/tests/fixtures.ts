@@ -57,7 +57,7 @@ const MUST_STUB = /\/functions\/v1\/[^/]+\/v1\/admin\/|\/rest\/v1\//
  * Guard a browser context: block unstubbed writes (unless ALLOW_WRITES) and, on a live backend,
  * pace, pin and watch every request. Returns the blocked writes, for the caller to assert on.
  */
-export async function armContext(context: BrowserContext): Promise<string[]> {
+async function armContext(context: BrowserContext): Promise<string[]> {
   const blocked: string[] = []
   const continued = new WeakSet<object>()
   await context.route(BACKEND, async (route) => {

@@ -525,8 +525,8 @@ const PAGE_COPY: Record<string, PageCopy> = {
       published: 'Published',
       fixesLinked: 'Fixes linked',
       contributors: 'Contributors',
-      // lib/numberNames.ts FIXED_NAMES.markedAllTime: not Fixes' "fixed by a Mushi fix, last 30 days".
-      fixedReports: 'Marked fixed, all time',
+      // lib/numberNames.ts FIXED_NAMES.markedAllTime: not Fixes' "shipped by a Mushi fix, last 30 days".
+      fixedReports: 'Live, all time',
       feedback: 'Feedback shipped',
     },
     actionLabels: {
@@ -1035,7 +1035,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     sections: { snapshot: 'Summary' },
     statLabels: {
       totalAttempts: 'Fixes (30 days)',
-      completed: 'Fixed',
+      completed: 'Completed',
       failed: 'Failed',
       inProgress: 'In flight',
       prsOpen: 'Fix PRs open',

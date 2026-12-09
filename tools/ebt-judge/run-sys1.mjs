@@ -24,7 +24,8 @@
  *     --samples samples/<file>.json --out labels
  *
  * Every request sends provider.data_collection "deny" (ADR 0096). The samples carry summaries,
- * not full descriptions; the server's shadow reads the full description, so expect it to differ.
+ * not full descriptions; the server's shadow reads Stage 1's extract (symptom, action, expected,
+ * actual) and the reporter's choice, the same input as Stage 2, so expect it to differ.
  *
  * PRIVACY: real report summaries are private data. Keep them and the labels outside this
  * repository. The key is read from the environment and never printed.

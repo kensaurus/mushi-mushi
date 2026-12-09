@@ -50,6 +50,11 @@ export interface BugState {
   /** Its fix PR closed unmerged: the bar offers "Close as fixed" beside its main button (P-SBC2). */
   close_offered?: boolean
   /**
+   * Fixes queue only (server fix-queue.ts sentryQuiet, F8): the agent answered without a PR, and every
+   * linked Sentry issue is archived (or resolved) and has not been seen since. The row leads with the close.
+   */
+  sentry_quiet?: { state: 'archived' | 'resolved'; since: string } | null
+  /**
    * ADR 0131 N3/N4: the repo's own git hook check refused this fix and other bugs' fixes too
    * (server repo-hook-check.ts). The bar keeps Try again as a second control; the Fixes queue
    * groups the rows that share `checks`. `since` is the earliest refusal in the last 14 days (ISO).
@@ -69,7 +74,8 @@ interface RepoCheckBlock {
  * still said "not seen in production" on 1 Dec), else the server's label.
  */
 export function bugStateLabel(state: Pick<BugState, 'state' | 'label' | 'live_since'>, timeZone?: string): string {
-  if (state.state !== 'live' || !state.live_since) return state.label
+  // A Confirmed chip (E4, ADR 0139) keeps its word: "Live since" is the chip below E4.
+  if (state.state !== 'live' || !state.live_since || state.label !== 'Live') return state.label
   const d = new Date(state.live_since)
   if (Number.isNaN(d.getTime())) return state.label
   return `Live since ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })}`
@@ -97,6 +103,22 @@ export const BUG_STATE_TONE: Readonly<Record<BugStateName, string>> = {
   merged: CHIP_TONE.ok,
   live: CHIP_TONE.ok,
   closed: CHIP_TONE.neutral,
+}
+
+/** @internal Exported for tests. The chip and line of a report only the first check read (server SORTED_LABEL / SORTED_LINE, F15). */
+export const SORTED_LABEL = 'Sorted'
+const SORTED_LINE = 'Mushi Mushi sorted this report but has not diagnosed its cause. Read the evidence, then copy the fix prompt into your editor or send it to a coding agent below.'
+
+/**
+ * The header's status when the page knows the cause was not diagnosed (`causeNotDiagnosed`, the
+ * same answer "Why Mushi Mushi thinks this" gives): never "Diagnosed · found the likely cause"
+ * above "Sorted; cause not diagnosed" (F15). The state and its action stay the server's; only the
+ * words follow the fact, for a server older than its own `stage1_only` rule too.
+ */
+export function bugStateForPage(state: BugState, causeMissing: boolean): BugState {
+  if (state.state !== 'diagnosed' || !causeMissing) return state
+  const line = /found the likely cause/i.test(state.line) ? SORTED_LINE : state.line
+  return state.label === SORTED_LABEL && line === state.line ? state : { ...state, label: SORTED_LABEL, line }
 }
 
 /** Where `connect_key` sends a person: AI keys live under Settings → keys, GitHub under Integrations. */

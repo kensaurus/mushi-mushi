@@ -49,7 +49,7 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "2 bugs need you. 1 fix is being written. 6 bugs fixed by a Mushi fix in the last 30 days." Zero parts are left out. */
+/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi fix shipped in the last 30 days." Zero parts are left out. */
 export function fixQueueHeadline(counts: FixQueueCounts): string {
   const parts: string[] = []
   parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'bug needs', 'bugs need')} you.` : 'Nothing needs you.')
@@ -70,13 +70,34 @@ export function queueRowsShown<T>(section: 'needs_you' | 'working' | 'done', row
 }
 
 /**
+ * The agent says the bug is already fixed: its verdict, or a question whose notes say the default
+ * branch already handles it (server bug-state sets close_offered). Its row leads with "It is fixed:
+ * close", never "Answer and try again" (owner walk 2026-12-09, F10/F17).
+ */
+/**
+ * The row's one recommended close when Sentry settled the bug (F8): resolved there reads as fixed,
+ * archived as not a code bug. Null when it did not.
+ */
+export function sentryQuietClose(state: Pick<BugState, 'agent_verdict' | 'sentry_quiet'>): 'fixed' | 'dismissed' | null {
+  if (!state.agent_verdict || !state.sentry_quiet) return null
+  return state.sentry_quiet.state === 'resolved' ? 'fixed' : 'dismissed'
+}
+
+export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_offered'>): boolean {
+  return state.agent_verdict === 'already_fixed' || (!!state.agent_verdict && state.close_offered === true)
+}
+
+/**
  * A Needs-you row says what kind of decision it is, not "Needs you" again under the "Needs you"
  * heading (lead review 2026-12-06): the agent asked a question, thinks it is already fixed, or
  * found no code bug. Other rows keep the server's state label.
  */
-export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'agent_verdict'>): string {
+export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'agent_verdict' | 'close_offered' | 'sentry_quiet'>): string {
   if (state.state !== 'needs_you' || !state.agent_verdict) return state.label
+  // Sentry settled it and has not seen it since (F8): a close to confirm.
+  if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'
+  // The agent's notes say the default branch already has it (bug-state close_offered): a close to confirm, not a question (F10).
+  if (agentSaysFixed(state)) return 'Maybe fixed'
   if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return 'Question'
-  if (state.agent_verdict === 'already_fixed') return 'Maybe fixed'
   return 'No code bug'
 }

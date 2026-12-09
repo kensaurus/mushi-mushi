@@ -33,7 +33,9 @@ export declare const MUSHI_TAGLINE_V2: {
   readonly sentence: string
   /** The short form, no period: npm descriptions, titles, server.json. */
   readonly short: string
-  /** North star: the one sentence (docs/VISION.md §1.3). */
+  /** The product sentence: the one sentence (docs/VISION.md §1.3). */
+  readonly productSentence: string
+  /** @deprecated Use `productSentence`; "north star" names the experience promise (ADR 0131). */
   readonly northStar: string
   /** Fixed-width fields (GitHub/root package.json description, og): the one sentence. */
   readonly oneLiner: string
@@ -57,6 +59,8 @@ export declare const MUSHI_SENTENCE: string
 export declare const MUSHI_TAGLINE_SHORT: string
 
 export declare const MUSHI_TAGLINE: {
+  readonly productSentence: string
+  /** @deprecated Use `productSentence`; "north star" names the experience promise (ADR 0131). */
   readonly northStar: string
   readonly oneLiner: string
   readonly full: string

@@ -1,0 +1,225 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+# Decisions taken on the owner's delegation
+
+The owner asked the lead to build the experience framework "thoroughly" and to decide the open
+points ("ADR is just a guideline: overturn it if it doesn't fit the overall picture";
+[ADR 0131](../adr/0131-the-experience-promise-and-seven-promises.md)). These are the calls the lead
+made without asking, gathered for the owner's review (north-star review 2026-12-09, P2-16). Each
+says what was decided, why, the evidence, and where it is written. Plan section numbers refer to
+the Experience Breakdown Framework plan (v1.1, 2026-12-07), which stays with the owner.
+
+To answer, mark each entry **confirm** or **change** (with what to change). A change becomes a new
+or amended ADR.
+
+## Pipeline and cost
+
+### D1. Stage 2 never reads the raw report text
+
+- **Decision:** Stage 2 labels the breakdown from stage 1's structured extract (what the person did,
+  expected and saw) and the reporter's optional "what happened?" choice. It never reads the report
+  text itself.
+- **Why:** Stage 2's output feeds coding agents and fix prompts. The air gap that keeps a
+  reporter's raw words out of fix prompts (prompt injection, private data) predates the framework,
+  and the breakdown stays inside it.
+- **Evidence:** On 50 reports, reading the full text instead of a summary moved some labels toward
+  `mis`, so the gap costs some accuracy ([validation.md](validation.md), Limits). The System One
+  model (Jev) reads up to 6,000 characters of the description, a difference the review raised (P1-7)
+  and that is not yet resolved or measured.
+- **Written in:** ADR 0131 Consequences; validation.md Limits.
+- **Owner:** confirm / change
+
+### D2. +23% Stage 2 input accepted over the plan's 15% budget
+
+- **Decision:** With `ebt_v1` on, a Stage 2 call reads about 670 more input tokens (+23% on the
+  golden case, about $0.002 a call), over the plan's 15% budget.
+- **Why:** Reaching 15% meant dropping the structured layer trace (hypothesis, prediction, test),
+  which N7 needs. The schema was trimmed instead: reversibility, harm, journey stage and relation
+  are not asked of the model, and `intent` is taken from stage 1 at no token cost.
+- **Evidence:** Measured 2026-12-08. Logged classification spend is about $0.56 in 30 days; the
+  largest model spend is the fix review, about $25 in 30 days (ADR 0133 Consequences).
+- **Written in:** ADR 0131 Consequences; `packages/server/supabase/functions/_shared/classify-stage2-schema.ts`;
+  `packages/server/supabase/functions/_shared/experience-writeback.ts`.
+- **Owner:** confirm / change
+
+### D3. Stage 2's model follows the project's AI provider (`gpt-6.1-terra`)
+
+- **Decision:** Stage 2 runs on the project's provider. Since the org moved to OpenAI on 2026-10-31,
+  that is `gpt-6.1-terra`. The plan's "cheapest model that passes" is applied within the provider.
+- **Why:** Switching provider for one stage is an owner decision under ADR 0089, not a side effect.
+- **Evidence:** `gpt-6.1-terra`: run-to-run κ 0.83, κ 0.86 against the four-model consensus (bar:
+  0.8 and 0.6). `claude-haiku-5.5` scored higher (κ 0.91) and would be the pick on Anthropic. It was
+  the one OpenAI model tested ([validation.md](validation.md)).
+- **Written in:** ADR 0131 Consequences; validation.md "Candidate models for stage 2".
+- **Owner:** confirm / change (for example: test another OpenAI model, or move Stage 2 to Haiku)
+
+### D4. `ebt_v1` starts on the owner's own apps only
+
+- **Decision:** The breakdown classification ships behind release flag `ebt_v1`, on ring 0 (the
+  owner's apps) first.
+- **Why:** ADR 0122's rings: a change to what the pipeline writes soaks on the owner's apps first.
+- **Evidence:** Since 2026-12-08 only about 3 of about 360 reports a week reached stage 2 at all,
+  so the flag is on but few reports carry a breakdown (review P0-1). The Judge page's Promise health
+  shows the coverage.
+- **Written in:** ADR 0131 Consequences.
+- **Owner:** confirm / change
+
+## Data and words
+
+### D5. `reporter_kind` values differ from the plan
+
+- **Decision:** Who reported a bug is computed, never asked, as `end_user`, `operator`, `agent` or
+  `machine`. The plan named `end_user`, `owner` and `agent_audit`.
+- **Why:** `operator` covers any project member, not only the owner; `machine` separates alarms
+  (Sentry and the like) from people. A form field would be skipped or guessed.
+- **Evidence:** `packages/server/supabase/functions/_shared/reporter-kind.ts` sorts from what ADR
+  0124 already records (membership, automated sessions, API keys). Rows from before 2026-12-07 wait
+  for a backfill (promise-map N7 Gaps).
+- **Written in:** ADR 0131 Consequences and Rejected.
+- **Owner:** confirm / change
+
+### D6. No new tables, enum or state machine for the framework
+
+- **Decision:** The breakdown is two text columns and one `experience` jsonb with CHECKs, not a
+  Postgres enum and about fifteen columns. The repair axes are a derived view (`report_repair`). No
+  second "AI promise" state machine (plan §G.3), no new status labels or simple/advanced mode (plan
+  §10.4, §10.5), no three new MCP tools (plan §9.7).
+- **Why:** An enum cannot drop a value if the taxonomy shrinks. A second state machine would show
+  two answers beside `bug_state` and `fix_decisions`. New labels contradict ADR 0118's four words.
+  ADR 0075 keeps the MCP core set small, so the fields and a `breakdown` filter went on the existing
+  tools.
+- **Written in:** ADR 0131 Rejected.
+- **Owner:** confirm / change
+
+### D7. A reporter with no deploy signal hears after 7 days
+
+- **Decision:** An app that never reports deploys cannot prove a fix Live, so 7 days after a fix
+  ships the reporter is told "A fix was merged 7 days ago. Does it work for you now?" A person
+  marking a report fixed by hand still sends at once. Reports from machines get no notice.
+- **Why:** A reporter must never wait for a Live signal that cannot come.
+- **Evidence:** `packages/server/supabase/functions/_shared/reporter-fix-notice.ts`; the Promise
+  health route counts any "fixed" notice sent before the fix was live (N4, bar 0).
+- **Written in:** ADR 0131 Consequences; [repair.md](repair.md).
+- **Owner:** confirm / change (for example: 3 days, or never without a deploy signal)
+
+## Judgement and oversight
+
+### D8. Experience criteria went into the fix review, not the judge
+
+- **Decision:** The plan's fix-quality criteria for `judge-batch` (plan §9.6) went into the fix
+  review instead (does the fix restore the flow, does it add a breakdown), shown only, without
+  changing the verdict for four weeks.
+- **Why:** The judge grades triage, not patches.
+- **Written in:** ADR 0131 Rejected.
+- **Owner:** confirm / change (and: when the four weeks end, should the criteria change verdicts?)
+
+### D9. "Start a fix" stays gated on "Diagnose only" (F29)
+
+- **Decision:** A fix a person asks for still needs the app's autonomy dial off "Diagnose only"
+  (ADR 0075 §5). Only the words changed: the setup step reads "Allow fixes when you ask" and links
+  to the dial, never "Turn on Autofix", because a fix by hand never needs automatic fixes.
+- **Why:** ADR 0075 makes "Diagnose only" the default for new projects; lifting the gate for asked
+  fixes would change that ADR.
+- **Evidence:** Live walk 2026-12-09, F29: the owner read "Turn on Autofix" as needing automatic
+  fixes. `apps/admin/src/lib/dispatchSetupSteps.ts`;
+  `packages/server/supabase/functions/api/routes/project-integrations.ts`.
+- **Owner:** confirm / change (for example: let a person's own "Start a fix" run under Diagnose only)
+
+### D10. No release flag for the diff-read gate
+
+- **Decision:** A high-risk AI fix merges only after a person read its diff, in every app at once,
+  with no ring flag and no owner override.
+- **Why:** ADR 0122's flag falls back to today's behaviour on a failed read, and today's behaviour
+  was "merge unread", so a flag would open the gate it carries. A reason is not a read, so no
+  override.
+- **Evidence:** Promise health counts high-risk fixes merged with nobody reading the diff (N6, bar 0).
+- **Written in:** ADR 0132 Rejected.
+- **Owner:** confirm / change
+
+### D11. The thresholds for fixes with no person
+
+- **Decision:** δ = 0.1 with Bonferroni over kinds; τ = 0.5 for automatic fixes and lanes, 1/3 for
+  spend-down; the Fix offer's break-even 1/3; n ≥ 30 and at least 3 projects; hysteresis 0.05.
+- **Why:** The break-even ratios are judgements: an unrequested PR costs half of what a shipped fix
+  saves; a wasted try a person asked for costs a third.
+- **Evidence:** ADR 0134 Context and Consequences (60-day counts, AUC of the model's number 0.49 to
+  0.60).
+- **Written in:** ADR 0134 Decision 3 and 4.
+- **Owner:** confirm / change
+
+### D12. Stage 2's "ambiguous" veto stays (2026-12-09)
+
+- **Decision:** Fixes with no person still never start on a report Stage 2 called ambiguous (below
+  0.5), although the model's number gates nothing else.
+- **Evidence:** Last 60 days: at 0.5 or more, 175 of 427 fixes shipped (41.0%); below 0.5, 3 of 25
+  (12.0%), with an exact two-sided 95% upper bound of about 31%, below 41%. The nightly fit now
+  stores the split on its cron run, and Promise health shows it.
+- **Written in:** ADR 0134 "Evidence for the ambiguous refusal (2026-12-09)": re-measure monthly,
+  drop the veto once the upper bound reaches the confident rate.
+- **Owner:** confirm / change
+
+### D13. Jev stays in shadow until its promotion conditions are met
+
+- **Decision:** The System One model labels breakdowns beside Stage 2 and acts on nothing. Its
+  "none of these" answer routes nothing until reworded (it fired on 38% of reports). The promotion
+  conditions and one threshold (τ = 0.9, δ = 0.1, "judgements") are set in ADR 0138.
+- **Evidence:** [validation.md](validation.md), "A System One decision model (Jev)".
+- **Written in:** ADR 0133 Rejected; ADR 0138.
+- **Owner:** confirm / change
+
+### D14. "Fixed" is "Live" until confirmed (2026-12-09)
+
+- **Decision:** The console never says "Fixed" about a report. A fix reads Live until E4, then
+  Confirmed. E4 has four routes (the reporter or team verified it, the check that found it passed
+  again, an acceptance check from the report passed in production, or the signal stopped for 72 h).
+  The reporter's own notice keeps "fixed in the app, tap to confirm".
+- **Written in:** ADR 0139; [repair.md](repair.md); [confidence.md](confidence.md).
+- **Owner:** confirm / change
+
+### D15. Promise health's bars (2026-12-09)
+
+- **Decision:** On the Judge page, a promise reads Needs you when breakdown coverage or intent share
+  is under 80%, when any reporter heard "fixed" before the fix was live, when any high-risk fix
+  merged unread, when AI fixes regress more often than hand fixes (once each side has 10 watched),
+  or when the ambiguous veto's evidence stops holding. A metric with no value in 7 days reads Not
+  checked, never OK.
+- **Why:** Each bar comes from a rule already written down (review P0-1, N4, ADR 0132, ADR 0134); a
+  metric without one shows its value with no verdict.
+- **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`;
+  [promise-map.md](promise-map.md).
+- **Owner:** confirm / change
+
+### D18. Check findings are "No experience impact" by fixed rule (2026-12-09)
+
+- **Decision:** Findings from Mushi Mushi's own checks (the security check, security advisories,
+  library updates) get the breakdown `none` ("No experience impact") by a fixed rule when they are
+  filed, with no model, and the evidence line "A check found this; nobody ran into it". AI scan
+  findings get no rule: they can describe a real flow break, so they wait for Stage 1 and, if they
+  never reach it, count as having no breakdown. The Stage 1 backfill stamps the last 7 days' check
+  findings the same way.
+- **Why:** They describe the code, not a moment someone lived through, so no person's flow broke.
+  Without a code they were 90 of the 316 Bugs-list reports in the week to 2026-12-09, which kept
+  breakdown coverage under the 80% bar however well the pipeline did. Counting them as "none" says
+  what is true; leaving them out of the count would have hidden them.
+- **Written in:** `breakdownForCheckFinding` in
+  `packages/server/supabase/functions/_shared/experience-breakdown.ts`,
+  `stampCheckFindingBreakdown` in `packages/server/supabase/functions/_shared/experience-writeback.ts`.
+- **Owner:** confirm / change
+
+## Text and publishing
+
+### D16. The full plan is not committed
+
+- **Decision:** The plan stays with the owner. Its distilled rules live in `docs/experience/`.
+- **Why:** It quotes report text from private apps, and this repository is public.
+- **Written in:** ADR 0131 Rejected; [README.md](README.md).
+- **Owner:** confirm / change
+
+### D17. CC BY 4.0, no registration, no trademark for the framework names
+
+- **Decision:** The framework text is CC BY 4.0. No copyright registration, not CC BY-SA, no
+  trademark for "experience promise" or "Experience Breakdown Taxonomy". The "Mushi Mushi" mark is
+  the one worth filing.
+- **Why:** Registration adds little for text anyone may restate. BY-SA discourages teams from
+  adopting it internally. The framework names describe what they name.
+- **Written in:** ADR 0135.
+- **Owner:** confirm / change

@@ -103,6 +103,38 @@ shipped, and its signal did not come back):
   the main path.
 - **Keeping 0.8 until more data.** The data is enough to show that the number decides nothing.
 
+## Evidence for the ambiguous refusal (2026-12-09)
+
+The owner's review asked why Decision 1 keeps Stage 2's "ambiguous" veto when Stage 2's number
+ranks outcomes at AUC 0.60. A read-only check over the last 60 days, fixes tried on Stage 2
+reports, split at 0.5:
+
+| Stage 2 confidence | Fixes tried | Shipped | Rate | Exact 95% bound (two-sided) |
+|---|---|---|---|---|
+| 0.5 or more | 427 | 175 | 41.0% | lower ≈ 36% |
+| below 0.5 | 25 | 3 | 12.0% | upper ≈ 31% |
+
+The ambiguous side's upper bound (31.2%) is below the confident rate (41%), and below even its
+lower bound, so the refusal stays for fixes that start with no person. A person can still start
+one: Decision 3's Fix offer only leads with "look first".
+
+Re-measure monthly from the nightly fit. Since this date `refreshFixOutcomeStrata`
+(`_shared/fix-outcome-strata-db.ts`) stores the same split on its `cron_runs` row
+(`metadata.ambiguousRefusal`, `ambiguousRefusalEvidence` in `_shared/fix-outcome-strata.ts`):
+the counts and rates of both sides, the ambiguous side's exact two-sided 95% upper bound, and
+`holds`. Drop the refusal, by amending this ADR, once the upper bound reaches the 0.5-or-more rate
+(`holds` false). To compare like with like:
+
+- "Shipped" in the stored numbers is `shipped_ok` from `fix_outcome_strata_counts`: merged or
+  shipped and its signal did not come back. The 175 above may count shipped fixes that later
+  regressed; the first stored row is the baseline for the monthly comparison.
+- The bound here is two-sided 95% (2.5% in each tail), a different rule from the one-sided
+  δ = 0.1 with Bonferroni that Decisions 3 and 4 use for kinds. It answers one question about one
+  veto, so no correction over kinds applies.
+- The split reads `p_raw`, the report's number rounded to two places, so a raw 0.495 counts as
+  0.50 (confident). Stage 2 writes its own number to `reports.confidence`, so `p_raw` is Stage 2's
+  on these rows.
+
 ## Sources (read 2026-12-08)
 
 - Elkan, "The Foundations of Cost-Sensitive Learning", IJCAI 2001, eq. 2. https://cseweb.ucsd.edu/~elkan/rescale.pdf

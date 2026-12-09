@@ -540,7 +540,7 @@ fixes
 
     const result = opts.show
       ? await apiCall<{ review?: CliFixReview }>(`/v1/admin/fixes/${fixId}/timeline`, config)
-      : await apiCall<{ review?: CliFixReview }>(`/v1/admin/fixes/${fixId}/review`, config, { method: 'POST' })
+      : await apiCall<{ review?: CliFixReview; reused?: boolean; message?: string }>(`/v1/admin/fixes/${fixId}/review`, config, { method: 'POST' })
     if (!result.ok) {
       if (opts.json) console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
       else console.error(opts.show ? 'Could not read the review:' : 'Review not started:', result.error.message)
@@ -551,7 +551,9 @@ fixes
       console.log(JSON.stringify({ ok: true, review: review ?? null }, null, 2))
       return
     }
-    if (!opts.show) console.log('Review queued. It takes a few minutes; check with --show.')
+    // The server keeps the review of a commit it already read (P2-14) and says so.
+    const reused = (result.data as { reused?: boolean; message?: string } | undefined)?.reused === true
+    if (!opts.show) console.log(reused ? ((result.data as { message?: string }).message ?? 'This commit was already reviewed.') : 'Review queued. It takes a few minutes; check with --show.')
     if (review) printReview(review)
   })
 

@@ -10,6 +10,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { JudgeStatusBanner, isJudgeStatusBannerCritical } from '../components/judge/JudgeStatusBanner'
 import { JudgeAgreementOverview } from '../components/judge/JudgeAgreementOverview'
+import { PromiseHealthSection } from '../components/judge/PromiseHealthSection'
 import { JudgeSnapshotStrip } from '../components/judge/JudgeSnapshotStrip'
 import { JudgePipelineGuide } from '../components/judge/JudgePipelineGuide'
 import {
@@ -32,7 +33,7 @@ import {
 } from '../components/charts'
 import { useToast } from '../lib/toast'
 import { useEntitlements } from '../lib/useEntitlements'
-import { agreementSummary, breakdownAgreement, type GraderPatch } from '../lib/judgeReview'
+import { agreementSummary, breakdownAgreement, peopleAgreement, type GraderPatch } from '../lib/judgeReview'
 import { JudgeReviewRows } from '../components/judge/JudgeReviewRows'
 import { describeJudgeRun, useJudgeRunPrefill, type JudgeRunResponse } from '../lib/judgeRun'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -779,8 +780,12 @@ export function JudgePage() {
           canEdit={canEditProject}
           onChanged={loadAll}
           breakdown={breakdownAgreement(stats)}
+          people={peopleAgreement(stats)}
         />
       ) : null}
+
+      {/* Promise health (owner's review 2026-12-09, P1-8): each promise's numbers and whether they ran lately. */}
+      {activeTab === 'overview' ? <PromiseHealthSection projectId={activeProjectId} /> : null}
 
       {/* Said once, on Overview: it repeated under every tab (round-2 review, 2026-11-18). */}
       {activeTab === 'overview' && (

@@ -150,7 +150,7 @@ function mergeReadyRecommendation(
   const ciNote = ci === 'success' ? ' CI passed.' : ''
   return {
     title: 'Draft PR is ready — merge when satisfied',
-    description: `Review the diff on GitHub, then use Merge PR in console below (or merge on GitHub).${ciNote} Merging marks this report Fixed and notifies the reporter.`,
+    description: `Review the diff on GitHub, then use Merge PR in console below (or merge on GitHub).${ciNote} Merging closes this report as merged and tells the reporter.`,
     cta: { label: 'View PR', href: prUrl },
     tone: 'success',
     meta: meta.length > 0 ? meta : undefined,

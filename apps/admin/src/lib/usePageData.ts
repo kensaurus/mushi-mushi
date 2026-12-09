@@ -154,6 +154,12 @@ export function usePageData<T>(
   // We keep the abort flag in a ref so that a second StrictMode invocation
   // of the effect can flip the previous run's flag before it commits state.
   const aborted = useRef(false)
+  // Which run of the effect owns `data`. The flag above is one per hook: a reload set it back to
+  // false, so an older read still out (a poll, a read set off before a write landed) could answer
+  // after the reload's and put the old data back until the next manual reload (owner's live walk
+  // 2026-12-09, F7: the bug page's status after Close PR; F11: Security's "N open findings" after a
+  // close). Only the newest run may write state now.
+  const runSeq = useRef(0)
   // Tracks whether we've ever returned data *for the current `path`*. Flips
   // `loading` off for subsequent refetches of the same resource so skeleton
   // guards only trigger on true first-paint. IMPORTANT: must reset when
@@ -202,6 +208,8 @@ export function usePageData<T>(
       return
     }
     aborted.current = false
+    const runId = ++runSeq.current
+    const superseded = () => aborted.current || runSeq.current !== runId
 
     // Org/project context switches (the signals in this effect's dep array)
     // deliberately do NOT reset `data` or `hasLoadedOnce`: they refetch with
@@ -267,7 +275,7 @@ export function usePageData<T>(
             ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
             scope,
           })
-          if (aborted.current) return
+          if (superseded()) return
           if (res.ok && res.data !== undefined) {
             setData(res.data as T)
             setLastFetchedAt(new Date().toISOString())
@@ -283,7 +291,7 @@ export function usePageData<T>(
             setError(code && code !== 'ERROR' ? `${message} (${code})` : message)
           }
         } catch (err) {
-          if (aborted.current) return
+          if (superseded()) return
           const message = err instanceof Error ? err.message : 'Request failed'
           setErrorCode('NETWORK_ERROR')
           setErrorMessage(message)
@@ -291,7 +299,7 @@ export function usePageData<T>(
           setErrorEndpoint(path)
           setError(message)
         } finally {
-          if (!aborted.current) {
+          if (!superseded()) {
             setLoading(false)
             setIsValidating(false)
           }

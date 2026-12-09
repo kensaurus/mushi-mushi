@@ -16,7 +16,7 @@ import { log } from './logger.ts'
 import { ACCOUNT_GRANT_MS, newLocalRunId } from './fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
-import { captureBudgetPages, capturePagePlan, captureScreensKnown, newWebCaptureProgress, newWorkerCaptureProgress, webCaptureUrl, type WorkerCaptureProgress } from './screens-capture-queue.ts'
+import { captureBudgetPages, capturePagePlan, captureScreensKnown, exploreVisitorRoutes, newWebCaptureProgress, newWorkerCaptureProgress, webCaptureUrl, type ExploreBudget, type WorkerCaptureProgress } from './screens-capture-queue.ts'
 import { expireQueuedCaptures, openWorkerCapture, type CaptureRunRow } from './screens-capture-io.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -163,7 +163,24 @@ export async function savedWebAddress(db: Db, projectId: string): Promise<string
  */
 export async function queueWebCapture(
   db: Db,
-  input: { projectId: string; userId: string; url: string; viewport: { width: number; height: number }; device: string; hostname: string | null; grantAccount: boolean; now: Date; admit?: () => Promise<boolean> },
+  input: {
+    projectId: string
+    userId: string
+    url: string
+    viewport: { width: number; height: number }
+    device: string
+    hostname: string | null
+    grantAccount: boolean
+    now: Date
+    admit?: () => Promise<boolean>
+    /**
+     * Explore the app as a persona (ADR 0137) instead of the planned pages: the
+     * worker that takes 'screens_explore' maps every page it can reach and the
+     * states they open. Its scoring budget is held for the plan's pages; the
+     * rest of what it photographs waits for "Score the rest".
+     */
+    explore?: { budget: ExploreBudget; persona: { id: string; label: string; locale: string } | null } | null
+  },
 ): Promise<QueueResult | { ok: false; code: 'RATE_LIMITED'; message: string; status: 429 }> {
   await expireQueuedCaptures(db, input.projectId, input.now)
   const open = await openWorkerCapture(db, input.projectId).catch(() => null)
@@ -180,7 +197,8 @@ export async function queueWebCapture(
   const held = await reserveRunBudget(db, { projectId: input.projectId, uxRunId: id, kind: 'scorecard', usd: scorecardReserveUsd(pages.length), createdBy: input.userId, now: input.now })
   if (!held.ok) return { ok: false, code: held.code, message: held.message, status: held.status === 402 ? 402 : 503 }
   const at = input.now.toISOString()
-  const progress: WorkerCaptureProgress = newWebCaptureProgress({ pages, url: input.url, viewport: input.viewport, hostname: input.hostname, known: captureScreensKnown(visits, { webBasePath: base }) })
+  const explore = input.explore ? { budget: input.explore.budget, persona: input.explore.persona, visitorRoutes: exploreVisitorRoutes(visits, { webBasePath: base }) } : null
+  const progress: WorkerCaptureProgress = newWebCaptureProgress({ pages, url: input.url, viewport: input.viewport, hostname: input.hostname, known: captureScreensKnown(visits, { webBasePath: base }), explore })
   const row = {
     id,
     project_id: input.projectId,
@@ -196,7 +214,7 @@ export async function queueWebCapture(
     platform: 'web',
     capture_source: 'playwright',
     device: input.device,
-    detail: `Signed-in pages${input.hostname ? ` on ${input.hostname}` : ''}`.slice(0, 300),
+    detail: `${explore ? `Exploring your app${explore.persona ? ` as ${explore.persona.label}` : ''}` : 'Signed-in pages'}${input.hostname ? ` on ${input.hostname}` : ''}`.slice(0, 300),
     counts: { pages: pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
     current_progress: progress,
     // The same grant a first-time user test uses (ADR 0073): only the person's own computer, within 2 hours.

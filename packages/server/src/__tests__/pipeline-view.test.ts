@@ -148,6 +148,14 @@ describe('buildPipeline', () => {
     expect(group(run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'review_off' })] }), 'review_no_key')).toBeNull()
   })
 
+  it('a review held at the three-round cap waits for a person, never counts as reviewed', () => {
+    const stages = run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'round_cap' })] })
+    const hit = group(stages, 'review_capped')
+    expect(hit?.stage.id).toBe('review')
+    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] })
+    expect(group(stages, 'review_no_key')).toBeNull()
+  })
+
   it('skipped is not green', () => {
     const stages = run({ attempts: [attempt({ check_run_conclusion: 'skipped' })], ciJobs: new Map() })
     expect(group(stages, 'ci_never_ran')?.stage.id).toBe('ci')
@@ -769,5 +777,27 @@ describe('waiting reports by cause', () => {
     expect(g.items[0]!.lastError).toBe('Set aside on its own.')
     expect(stages.reduce((n, s) => n + s.stuck, 0)).toBe(0)
     expect(stages.find((s) => s.id === 'triaged')!.count).toBe(0)
+  })
+})
+
+describe('a fix that shipped inside a batch PR counts as merged (F23, ADR 0119)', () => {
+  it('counts the attempt by shipped_at, though its own PR closed and merged_at is null', () => {
+    const shipped = attempt({ id: 'f-batch', pr_state: 'closed', merged_at: null, shipped_at: '2026-10-25T10:00:00Z' })
+    const own = attempt({ id: 'f-own', report_id: 'r2', pr_state: 'merged', merged_at: '2026-10-25T09:00:00Z', shipped_at: '2026-10-25T09:00:00Z' })
+    const stages = run({ attempts: [shipped, own], reviews: [] })
+    expect(stages.find((s) => s.id === 'merged')!.count).toBe(2)
+  })
+
+  it('a held revert does not change how many fixes merged: Keep the fix leaves the count alone', () => {
+    const shipped = attempt({ id: 'f-batch', pr_state: 'closed', merged_at: null, shipped_at: '2026-10-25T10:00:00Z' })
+    const held = { id: 'h1', project_id: P, fix_attempt_id: 'f-batch', created_at: '2026-10-25T12:00:00Z', detail: 'Not reverted.', report_id: 'r1', fix_title: 'Fix the badge', fix_pr_number: 12, fix_pr_url: 'https://github.com/Kensaurus/Glot.it/pull/12' }
+    const before = run({ attempts: [shipped], reviews: [], heldReverts: [held] })
+    const after = run({ attempts: [shipped], reviews: [] })
+    const merged = (stages: ReturnType<typeof run>) => stages.find((s) => s.id === 'merged')!
+    // The stage tile and the pace line both read this count: the held revert is listed and stuck, not a second merge.
+    expect(merged(before).count).toBe(1)
+    expect(merged(before).stuck).toBe(1)
+    expect(merged(before).groups.map((g) => g.id)).toContain('revert_held')
+    expect(merged(after).count).toBe(1)
   })
 })

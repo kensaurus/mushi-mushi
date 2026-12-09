@@ -19,7 +19,15 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { rowIsGone } from '../_shared/error-codes.ts'
 import { linkFingerprint } from '../_shared/bug-guards-db.ts'
 import { getPromptForStage } from '../_shared/prompt-ab.ts'
-import { buildStage1UserPrompt, stage1Schema, STAGE1_DEFAULT_PROMPT as SYSTEM_PROMPT, type Stage1Result } from '../_shared/stage1-prompt.ts'
+import {
+  buildStage1UserPrompt,
+  stage1ExperienceUserSection,
+  stage1Schema,
+  stage1SchemaWithExperience,
+  STAGE1_DEFAULT_PROMPT as SYSTEM_PROMPT,
+  withStage1Experience,
+  type Stage1Result,
+} from '../_shared/stage1-prompt.ts'
 import { extractAnthropicCacheUsage, logLlmInvocation } from '../_shared/telemetry.ts'
 import { reportError, withSentry } from '../_shared/sentry.ts'
 import { isStage1LlmUnavailable, sanitizeLlmError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
@@ -27,7 +35,7 @@ import { isLlmAccountState } from '../_shared/llm-account-state.ts'
 import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_shared/stage1-heuristic.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
-import { experienceFlagOn, signalExperienceColumns, writeExperience } from '../_shared/experience-writeback.ts'
+import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
@@ -45,6 +53,8 @@ import { isFeatureRequest, respectReporterCategory } from '../_shared/report-cat
 import { awardTriagedPoints } from '../_shared/triage-points.ts'
 import { isQuotaCheckDeferral } from '../_shared/quota-deferral.ts'
 import { isRestricted } from '../_shared/restricted-reports.ts'
+import { parseStage1BackfillRequest, STAGE1_BACKFILL_MODE } from '../_shared/stage1-breakdown-backfill.ts'
+import { runStage1BreakdownBackfill } from './stage1-breakdown-backfill.ts'
 
 
 interface EvidenceSummary {
@@ -143,6 +153,19 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // key that `api` already passes when dispatching.
     const unauthorized = requireServiceRoleAuth(req)
     if (unauthorized) return unauthorized
+    // The one-off Stage 1 breakdown backfill (P0-1, 2026-12-09): its own body,
+    // so it is read before the per-report schema, from a clone of the request.
+    const peek = await req.clone().json().catch(() => null) as { mode?: unknown } | null
+    if (peek?.mode === STAGE1_BACKFILL_MODE) {
+      const parsedBackfill = parseStage1BackfillRequest(peek)
+      if (!parsedBackfill.ok) {
+        return new Response(JSON.stringify({ ok: false, error: { code: 'VALIDATION_ERROR', message: parsedBackfill.message } }), { status: 400 })
+      }
+      const blog = rootLog.child('fast-filter', { mode: STAGE1_BACKFILL_MODE })
+      const result = await runStage1BreakdownBackfill(getServiceClient(), parsedBackfill.value, (m, meta) => blog.warn(m, meta))
+      blog.info('Stage 1 breakdown backfill', { ...result, skipped: JSON.stringify(result.skipped) })
+      return new Response(JSON.stringify({ ok: true, data: result }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
     // Validate request body — returns 400 with structured error on failure.
     const parsedBody = await parseBody(FastFilterBodySchema, req)
     if (parsedBody instanceof Response) return parsedBody
@@ -184,9 +207,25 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     const confidenceThreshold = settings?.stage1_confidence_threshold ?? 0.85
     const trace = createTrace('fast-filter', { reportId, projectId })
 
+    // ADR 0075 §7: a machine guess (code audit, rage click) stops at Stage 1
+    // until a person promotes it. Known before the call: a Signal's breakdown
+    // comes from a fixed rule, never a model, so Stage 1 is not asked for one.
+    const signalDeferred = deferDiagnosisForSignal(report as Record<string, string | null>)
+    const promoted = Boolean((report as { signal_promoted_at?: string | null }).signal_promoted_at)
+    // ADR 0131 (release flag ebt_v1), P0-1 of the 2026-12-09 review: most
+    // reports stop at Stage 1, and only Stage 2 wrote a breakdown, so Stage 1
+    // names a provisional one too (at most E1; Stage 2 refines it and the
+    // change is kept as a relabel). Appended to whatever prompt is in use, as
+    // Stage 2's block is, so an A/B prompt row cannot drop it.
+    const ebtOn = await experienceFlagOn(db, projectId)
+    const stage1Breakdown = ebtOn && !signalDeferred && !promoted
+
     // Resolve prompt A/B test for stage1
     const promptSelection = await getPromptForStage(db, projectId, 'stage1')
-    const activeSystemPrompt = promptSelection.promptTemplate ?? SYSTEM_PROMPT
+    const basePrompt = promptSelection.promptTemplate ?? SYSTEM_PROMPT
+    const activeSystemPrompt = stage1Breakdown ? withStage1Experience(basePrompt) : basePrompt
+    // Typed as the plain schema; the parse at run time uses the one chosen here.
+    const activeSchema = (stage1Breakdown ? stage1SchemaWithExperience : stage1Schema) as unknown as typeof stage1Schema
 
     const scrubbedReport = reportForModel(report)
 
@@ -204,6 +243,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     const nativePlaybook = await nativePlaybookForReport(db, { ...scrubbedReport, project_id: projectId }, { quoteEvidence: true })
 
     const userPrompt = buildStage1UserPrompt(scrubbedReport, nativePlaybook)
+      + (stage1Breakdown ? stage1ExperienceUserSection((report as { reporter_feeling?: unknown }).reporter_feeling) : '')
 
     const startTime = Date.now()
     let classification: Stage1Result
@@ -249,7 +289,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
             const r = await claudeGenerateObject({
               apiKey: key.key,
               model: claudeModel,
-              schema: stage1Schema,
+              schema: activeSchema,
               effort: 'low',
               messages,
             })
@@ -260,7 +300,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           const anthropic = createAnthropic({ apiKey: key.key })
           return generateObject({
             model: anthropic(PRIMARY_MODEL),
-            schema: stage1Schema,
+            schema: activeSchema,
             messages,
           })
         },
@@ -272,7 +312,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           })
           return generateObject({
             model: openai(key.model ?? FALLBACK_MODEL, { structuredOutputs: false }),
-            schema: stage1Schema,
+            schema: activeSchema,
             system: activeSystemPrompt,
             prompt: userPrompt,
           })
@@ -367,7 +407,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         promptVersion: promptSelection.promptVersion,
         systemPrompt: activeSystemPrompt,
         userPrompt,
-        outputSchema: zodSchema(stage1Schema).jsonSchema as Record<string, unknown>,
+        outputSchema: zodSchema(activeSchema).jsonSchema as Record<string, unknown>,
       })
       const edge = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
       if (edge && typeof edge.waitUntil === 'function') edge.waitUntil(shadow)
@@ -411,6 +451,17 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       latencyMs,
       model: usedModel,
     })
+
+    // Stage 1's provisional breakdown (ADR 0131, release flag ebt_v1): written
+    // before Stage 2 is dispatched, so Stage 2 reads it and records its own
+    // code as a relabel. Never over an existing breakdown (a person's, a rule's,
+    // an earlier diagnosis): onlyIfEmpty. No model ran on the heuristic path,
+    // so no breakdown there. Best effort: a failure is logged, never thrown.
+    if (stage1Breakdown && !usedHeuristic && !(report as { eb_primary?: string | null }).eb_primary) {
+      const ebCols = stage1ExperienceColumns(classification, report as ExperienceTarget)
+      if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta), { onlyIfEmpty: true })
+      else log.info('Stage 1 named no experience breakdown')
+    }
 
     // Generate embedding, dedup, regression detection, graph building (fire-and-forget)
     const embeddingText = `${classification.symptom} ${classification.action} ${classification.actual} ${scrubbedReport.description}`
@@ -467,15 +518,21 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // ADR 0075 §7: a machine guess (code audit, rage click) stops at Stage 1
     // until a person promotes it, so nobody pays a diagnosis for a guess.
     // A promoted guess always gets the full diagnosis: a person asked for it.
-    const signalDeferred = deferDiagnosisForSignal(report as Record<string, string | null>)
-    const promoted = Boolean((report as { signal_promoted_at?: string | null }).signal_promoted_at)
+    // (signalDeferred and promoted are read before the Stage 1 call, above.)
     // ADR 0131 (release flag ebt_v1): a Signal gets its experience breakdown
     // from a fixed rule (rage or dead clicks: ack, slow web vital: wait, layout
-    // shift: body), no model. Only when the report has none yet; promotion
-    // keeps it and Stage 2 may refine it. Best effort, never blocks Stage 1.
+    // shift: body, a code-audit finding: by its fixed category), no model. Only
+    // when the report has none yet; promotion keeps it and Stage 2 may refine
+    // it. Best effort, never blocks Stage 1.
     if (signalDeferred && !(report as { eb_primary?: string | null }).eb_primary) {
-      const ebCols = signalExperienceColumns(report as { signal_kind?: string | null; title?: string | null; description?: string | null })
-      if (ebCols && (await experienceFlagOn(db, projectId))) {
+      const ebCols = signalExperienceColumns(report as {
+        signal_kind?: string | null
+        title?: string | null
+        description?: string | null
+        source?: string | null
+        custom_metadata?: Record<string, unknown> | null
+      })
+      if (ebCols && ebtOn) {
         await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta), { onlyIfEmpty: true })
       }
     }

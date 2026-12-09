@@ -16,6 +16,7 @@ import { apiFetch } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { usePageCopy } from '../lib/copy'
 import { ReporterNotificationsToggle } from '../components/notifications/ReporterNotificationsToggle'
+import { ReporterFixLinkToggle } from '../components/notifications/ReporterFixLinkToggle'
 import { Section, Badge, Btn, EmptyState, FilterSelect, LogBlock, RelativeTime, SegmentedControl } from '../components/ui'
 import { ActionPill } from '../components/report-detail/ReportSurface'
 import { StatusPill } from '../components/signal/StatusMark'
@@ -479,6 +480,8 @@ export function NotificationsPage() {
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-fg">Reporter loop prerequisites</h3>
               <ReporterNotificationsToggle enabled={stats.notificationsEnabled} onChanged={reloadAll} />
+              {/* Keyed by project: it reads its own setting, so a project switch reloads it. */}
+              <ReporterFixLinkToggle key={activeProjectId ?? 'none'} />
               {/* Each prerequisite carries its state: met, off, or not seen yet (hollow). */}
               <ul className="space-y-2 text-xs text-fg-secondary" data-testid="notifications-setup-checks">
                 {reporterSetupChecks(stats).map((check) => (

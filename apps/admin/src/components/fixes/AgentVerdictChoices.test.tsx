@@ -78,13 +78,29 @@ describe('AgentVerdictChoices', () => {
     expect(buttons).toEqual(['Answer and try again', '⋯'])
     expect(q('fixes-queue-decide-worker')).toBeNull()
     await openMore()
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(['It is fixed: close', 'Not a code bug'])
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(['It is fixed: close', 'Happened once, not reproducible', 'Not a code bug'])
     await click(q('fixes-queue-decide-dismissed'))
     expect(document.body.textContent).toContain('tells its reporter')
     expect(state.calls).toEqual([])
     await click([...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary'))!)
     expect(state.calls).toEqual([{ path: '/v1/admin/reports/r1', method: 'PATCH', body: { status: 'dismissed' } }])
     expect(done).toHaveBeenCalledTimes(1)
+  })
+
+  // F1/F14 (owner's live walk 2026-12-09): two more owner-chosen closes, each with its own reason.
+  it('"Happened once, not reproducible" closes as not_reproducible; a security finding also offers Accept the risk', async () => {
+    const done = await render('needs_human')
+    await openMore()
+    expect(q('fixes-queue-decide-accepted_risk')).toBeNull()
+    await click(q('fixes-queue-decide-not_reproducible'))
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close it')!)
+    expect(state.calls.find((c) => c.method === 'PATCH')).toEqual({ path: '/v1/admin/reports/r1', method: 'PATCH', body: { status: 'dismissed', closed_reason: 'not_reproducible' } })
+    expect(done).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'not_actionable', onDone: vi.fn(), source: 'security_advisory' })))
+    })
+    await openMore()
+    expect(q('fixes-queue-decide-accepted_risk')?.textContent).toBe('Accept the risk')
   })
 
   it('"already fixed" leads with closing it as fixed', async () => {
@@ -206,5 +222,29 @@ describe('AgentVerdictChoices', () => {
     expect(q('fixes-queue-answer')).toBeNull()
     await render('wrong_repo')
     expect(q('fixes-queue-answer')).toBeNull()
+  })
+})
+
+// F10/F17 (owner walk 2026-12-09): the agent answered "needs a person" or "not actionable" because the
+// default branch already had the fix. The row leads with the close; answering stays one click away.
+describe('AgentVerdictChoices: notes that say it is already fixed', () => {
+  it('leads with "It is fixed: close" and keeps "Answer and try again" in the menu', async () => {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'needs_human', onDone: vi.fn(), saysFixed: true })))
+    })
+    expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('It is fixed: close')
+    await openMore()
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Answer and try again')
+  })
+})
+
+describe('AgentVerdictChoices: Sentry archived it and has not seen it since (F8)', () => {
+  it('leads with "Not a code bug"; answering stays in the menu', async () => {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'not_actionable', onDone: vi.fn(), quietClose: 'dismissed' })))
+    })
+    expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('Not a code bug')
+    await openMore()
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Answer and try again')
   })
 })

@@ -552,6 +552,25 @@ describe('the regression watch', () => {
       expect(calls.openRevert).not.toHaveBeenCalled()
       expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'off' })
     })
+
+    // F22 (owner walk 2026-12-09): #1421's held revert said "CI failed (Gitleaks)". Gitleaks failed on
+    // #1423's merge commit (the batch that shipped it), not on #1421, and the line did not say which commit.
+    it('the reason names the check that failed on the batch merge commit, and the batch PR', async () => {
+      shippedInBatch()
+      const { d } = deps({ listChecks: redOnMerge })
+      await worker.runFixVerifier(db as never, {}, d)
+      expect(db.table('fix_regressions')[0].detail).toMatch(/^CI failed on the merge commit of PR #512, which shipped this fix: test\. Not reverted/)
+    })
+
+    it('a check that failed and then passed when it ran again on that commit is no failure: nothing is held', async () => {
+      shippedInBatch()
+      const flaky = async (_t: string, _r: unknown, sha: string) =>
+        sha === 'mergesha' ? [run('Gitleaks', 'failure'), { ...run('Gitleaks', 'success'), started_at: '2026-10-21T10:20:00Z' }, run('test', 'success')] : [run('test', 'success'), run('Gitleaks', 'success')]
+      const { d } = deps({ listChecks: flaky })
+      const summary = await worker.runFixVerifier(db as never, {}, d)
+      expect(summary).toMatchObject({ regressions: 0 })
+      expect(db.table('fix_regressions')).toEqual([])
+    })
   })
 
   describe('was the CI failure the fix\'s? (read before any revert)', () => {

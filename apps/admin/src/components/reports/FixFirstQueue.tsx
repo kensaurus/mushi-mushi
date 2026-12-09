@@ -18,7 +18,7 @@ import { Link } from 'react-router-dom'
 import { Btn, Card, RelativeTime, SeverityPill } from '../ui'
 import { IconAlertTriangle } from '../icons'
 import { usePageData } from '../../lib/usePageData'
-import { fixFirstGroups, machineFindingLabel, peopleHit, type FixFirstGroup } from '../../lib/fixFirst'
+import { fixFirstGroups, fixGateReason, machineFindingLabel, peopleHit, type FixFirstGroup } from '../../lib/fixFirst'
 import { pluralize, reportHeadline } from '../../lib/format'
 import type { ReportRow } from './types'
 
@@ -30,7 +30,8 @@ function title(r: ReportRow): string {
 
 type Group = FixFirstGroup<ReportRow>
 
-const WHY = 'Bugs people ran into come first, by severity and how many people they reached. What a check found comes after them.'
+// ADR 0139 §5: the order is the breakdown's gate, then people reached; severity is shown for reference.
+const WHY = "Bugs people ran into come first: numbers that don't agree, then lost or doubled money or data, then the rest by how many people they reached. Severity is shown beside each and only breaks ties. What a check found comes after them."
 
 /** One bug to fix first: severity, title, reach and age, on one line from sm up. On a
  *  phone the title takes its own line under severity and reach, so it is not squeezed
@@ -42,10 +43,18 @@ function FixFirstItem({ group: { lead: r, members, apps }, rank }: { group: Grou
   // The same bug in several apps (or filed several times) is one row.
   const spread = apps > 1 ? `${apps} apps` : members.length > 1 ? `${members.length} reports` : null
   const name = title(r)
+  // Why it sits above the rest (ADR 0139 §5): a mark and words, never colour alone.
+  const gate = fixGateReason(r)
   return (
     <span className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:flex-nowrap" data-testid={`reports-fix-first-${r.id}`}>
       {rank > 1 ? <span className="w-4 shrink-0 text-right text-2xs tabular-nums text-fg-faint">{rank}</span> : null}
       <SeverityPill severity={r.severity} className="w-20 shrink-0" />
+      {gate ? (
+        <span className="shrink-0 whitespace-nowrap text-2xs font-semibold text-danger" data-testid="reports-fix-first-gate">
+          <span aria-hidden="true">◆ </span>
+          {gate}
+        </span>
+      ) : null}
       <Link to={`/reports/${r.id}`} title={name} className="min-w-0 flex-1 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline max-sm:order-last max-sm:basis-full sm:line-clamp-1">
         {name}
         {spread && (

@@ -72,7 +72,7 @@ const HEALTH_BADGE_HINT: Record<HealthTone, string | undefined> = {
   critical: undefined,
   'not-connected': HEARTBEAT_HINT.never,
   silent: HEARTBEAT_HINT.dead,
-  warn: 'Open reports: waiting for triage or a decision (new, classified, grouped or reopened).',
+  warn: 'Open bugs: the ones the Bugs page lists under Open, waiting for a decision or a fix.',
   quiet: 'No user sessions in the last 7 days.',
   ok: undefined,
 }
@@ -154,7 +154,7 @@ export function OverviewPage() {
                 <StatCard label="Projects" value={fmt(portfolioTotals.projectCount)} />
                 <StatCard label="Sessions (7d)" value={fmt(portfolioTotals.totalSessions)} />
                 <StatCard label="Users (7d)" value={fmt(portfolioTotals.totalUsers)} />
-                <StatCard label="Open reports" value={fmt(portfolioTotals.totalOpen)} />
+                <StatCard label="Open bugs" value={fmt(portfolioTotals.totalOpen)} />
                 {portfolioTotals.totalCritical > 0 && (
                   <StatCard
                     label="Open critical"

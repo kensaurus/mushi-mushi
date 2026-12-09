@@ -35,6 +35,7 @@
  *       GET  /v1/admin/projects/:id/ai-probes                 (endpoint probes, ADR 0107)
  *       GET  /v1/admin/projects/:id/security-proof            (CI proof lanes, ADR 0074)
  *       GET  /v1/admin/quality/fixes?projectId=, /v1/admin/projects/:id/quality-policy (ADR 0102)
+ *       GET  /v1/admin/projects/:id/pq-readiness          (Encryption view, ADR 0136; flag pq_readiness)
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -57,7 +58,9 @@ import { AiProbesStatus } from '../components/security/AiProbesStatus'
 import { BulkDecideBar } from '../components/security/BulkDecideDrawer'
 import { FindingDrawer, lastFixReason, type SecurityDecision } from '../components/security/FindingDrawer'
 import { TabbedSubNav } from '../components/TabbedSubNav'
-import { SECURITY_SETTINGS_HREF, SECURITY_VIEWS, resolveSecurityView, securityViewHref } from '../lib/securityViews'
+import { SECURITY_SETTINGS_HREF, effectiveSecurityView, resolveSecurityView, securityViewHref, visibleSecurityViews } from '../lib/securityViews'
+import { EncryptionSection } from '../components/security/EncryptionSection'
+import type { PqReadinessResponse } from '../lib/pqReadinessView'
 import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
 import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import type { AiProbesResponse } from '../lib/aiProbesView'
@@ -116,6 +119,10 @@ export function SecurityPage() {
   const proof = usePageData<SecurityProofData>(projectId ? `/v1/admin/projects/${projectId}/security-proof` : null)
   const qFixes = usePageData<{ rows: QualityFixRow[] }>(projectId ? `/v1/admin/quality/fixes?projectId=${projectId}` : null)
   const qPolicy = usePageData<{ installed: boolean; freezes: Array<{ message?: string | null }> }>(projectId ? `/v1/admin/projects/${projectId}/quality-policy` : null)
+  // ADR 0136: post-quantum readiness by layer (release flag pq_readiness). Not a "Ready to ship?" row.
+  // Whether to show the tab comes with the security check's own answer; the view's data loads only
+  // while the view is open (page budget: one job per view).
+  const pqAvailable = Boolean(data?.encryptionAvailable)
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
@@ -129,7 +136,8 @@ export function SecurityPage() {
   // One job per view (r13): ?view= picks Findings, AI and agents, Endpoint probes or History.
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const pageView = resolveSecurityView(searchParams.get('view'), location.hash)
+  const pageView = effectiveSecurityView(resolveSecurityView(searchParams.get('view'), location.hash), { available: pqAvailable, loading: loading && !data })
+  const pq = usePageData<PqReadinessResponse>(projectId && pageView === 'encryption' ? `/v1/admin/projects/${projectId}/pq-readiness` : null)
   // A finding opens in a drawer from its row; its decisions live there.
   const [openId, setOpenId] = useState<string | null>(null)
 
@@ -390,7 +398,7 @@ export function SecurityPage() {
       {result && <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} />}
 
       {/* One job per view (r13): "Ready to ship?" above links each check to its view. */}
-      {data && <TabbedSubNav flush ariaLabel="Security views" tabs={SECURITY_VIEWS.map((v) => ({ to: securityViewHref(v.id, location.search), label: v.label, match: () => pageView === v.id }))} />}
+      {data && <TabbedSubNav flush ariaLabel="Security views" tabs={visibleSecurityViews(pqAvailable).map((v) => ({ to: securityViewHref(v.id, location.search), label: v.label, match: () => pageView === v.id }))} />}
 
       {data?.available && !data.supabaseConnected && (
         <EmptyState
@@ -463,6 +471,9 @@ export function SecurityPage() {
 
       {/* ADR 0107: prompt-injection probes against the app's own model endpoint. Setup is in Settings › Security. */}
       {pageView === 'probes' && <AiProbesStatus projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={watchScan} />}
+
+      {/* ADR 0136: post-quantum readiness, one row per layer. It checks and explains; it changes nothing. */}
+      {pageView === 'encryption' && <EncryptionSection projectId={projectId} data={pq.data ?? null} reload={pq.reload} />}
 
       {pageView === 'history' && data?.lastRun && (
         <Section title="What this run checked">

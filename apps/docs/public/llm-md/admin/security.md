@@ -499,3 +499,47 @@ probe of its kind and each one holds. After its fix merges, run the probes
 again once the fix is live; a run before the deploy would test the old code.
 Changing the endpoint address or the sign-in asks for proof and your agreement
 again. **Stop probing this endpoint** removes it; findings stay.
+
+## Encryption
+
+**Security › Encryption** checks each layer of your app for the move to
+post-quantum encryption and says what to do, one layer per row. Mushi Mushi
+only checks: it never encrypts your traffic, puts anything in front of your
+app, rotates a key or changes a setting. Nothing here is urgent: US agencies
+said on 2 December 2026 that recent reports are no immediate threat, and NIST
+retires today's key exchange and signatures after 2030 (NIST IR 8547). The view
+is in early access (release flag `pq_readiness`), and it is not a row of
+**Ready to ship?**, so a layer that was not checked never holds a release.
+
+| Layer | What Mushi Mushi reads | Needs you when |
+| --- | --- | --- |
+| Your site's key exchange | A TLS handshake with each site address you declared, offering only the new hybrid key exchange (X25519MLKEM768) | your server does not offer it (turn it on at your host or CDN; not urgent) |
+| Certificate chain | The certificates your server sends | a CA in your own chain uses a P-256 key, from 60 days before Chrome stops trusting such chains on 15 March 2027. Supabase's chain has the same issue; Supabase has to replace it, so that row stays OK |
+| Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
+| Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
+| Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
+| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime, CI `node-version`) | Node.js is older than 22.20 or 24.5 |
+| Mobile app | Capacitor, React Native, OkHttp and Conscrypt settings | the Android app's own requests use Android's built-in TLS (it needs an app update) |
+| Certificate pins | Pins in the app | any pin: add a backup pin before a host changes its certificate |
+| Keys your code makes | Signing and key code | never: it is listed for later |
+
+A row reads **Not checked** when Mushi Mushi could not look (no site declared,
+no GitHub access, a server that dropped the connection) or the last check is
+over 7 days old. **Copy fix prompt** gives your editor the change to make.
+**Check now** runs it again (owners and admins, 6 times an hour); it also runs
+with the daily checks.
+
+### Check it yourself
+
+- **Chrome:** DevTools → Security. Connection should read
+  "TLS 1.3, X25519MLKEM768, …". Open the certificate and check that each CA
+  above your site does not use a P-256 public key.
+- **macOS Tahoe 26:** `nscurl --tls-diagnostics https://<host>` prints
+  "Negotiated TLS key exchange group (name): X25519MLKEM768".
+- **OpenSSL 3.5 or later:**
+  `openssl s_client -connect <host>:443 -servername <host> -groups X25519MLKEM768 -tls1_3 </dev/null`
+- **Android debug build:** log the negotiated group with bundled Conscrypt 2.9
+  or later (`Conscrypt.getGroupName(socket)`), or capture the ClientHello in
+  Wireshark and look for group 0x11EC.
+- **Supabase dashboard:** Auth → Signing keys shows which key is in use and its
+  algorithm; Database → Settings → SSL enforcement shows whether SSL is enforced.

@@ -43,6 +43,8 @@ import {
   LandingAudience,
   LandingFeatures,
   LandingPromise,
+  LandingBeforeAfter,
+  LandingPlugIn,
 } from './components/landing'
 
 export const useMDXComponents = (components?: Record<string, unknown>) => ({
@@ -95,5 +97,7 @@ export const useMDXComponents = (components?: Record<string, unknown>) => ({
   LandingAudience,
   LandingFeatures,
   LandingPromise,
+  LandingBeforeAfter,
+  LandingPlugIn,
   ...(components ?? {}),
 })

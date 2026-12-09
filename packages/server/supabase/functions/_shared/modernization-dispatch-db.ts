@@ -7,6 +7,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { stampCheckFindingBreakdown } from './experience-writeback.ts'
 import {
   FIXED_REPORT_STATUSES,
   findingsToResolve,
@@ -108,6 +109,8 @@ export async function fileModernizationReport(
     .single()
   const reportId = (report as { id?: string } | null)?.id ?? null
   if (error || !reportId) return { reportId: null, linked: [], error: error?.message ?? 'report insert failed' }
+  // ADR 0131 (ebt_v1): a library update names no broken flow: `none` by fixed rule. Best effort, silent.
+  await stampCheckFindingBreakdown(db, input.projectId, reportId, { source: 'library_modernizer' }, () => {})
 
   const { data: linkedRows, error: linkErr } = await db
     .from('modernization_findings')

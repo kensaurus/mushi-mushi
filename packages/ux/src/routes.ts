@@ -7,8 +7,12 @@
  *   Relative child paths are left to the crawler, which follows the links
  *   their layouts render.
  * - Next.js: `app/**\/page.*` and `pages/**\/*.*` files.
- * - Anything with a parameter (`:id`, `[id]`, `*`) is skipped: there is no
- *   safe value to invent for it.
+ * - Expo Router: every file under an `app/` folder that holds `_layout.*`
+ *   (groups like `(tabs)` dropped, `index` is its folder, `_layout` and
+ *   `+not-found` skipped).
+ * - Anything with a parameter (`:id`, `[id]`, `*`) is skipped as a start
+ *   path: there is no safe value to invent for it. routePatternsFromSource
+ *   keeps them, for Screens' coverage (ADR 0137).
  */
 
 import { closeSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -34,6 +38,24 @@ export function reactRouterPaths(source: string): string[] {
 
 /** Pure, for tests: the URL path a Next.js route file serves, or null. */
 export function nextRoutePath(relFile: string): string | null {
+  const path = nextRoutePattern(relFile)
+  return path && isStatic(path) ? path : null
+}
+
+/**
+ * Pure: every React Router path in one source file, parameters kept
+ * (`/words/:id`): the code map's view of the app for coverage (ADR 0137).
+ * @internal Exported for tests only.
+ */
+export function reactRouterPatterns(source: string): string[] {
+  const out: string[] = []
+  const re = /\bpath\s*[=:]\s*(?:\{\s*)?(["'`])(\/[^"'`]*)\1/g
+  for (const m of source.matchAll(re)) if (!m[2].includes('//') && m[2].length <= 300) out.push(m[2])
+  return out
+}
+
+/** @internal Exported for tests. Pure: the URL pattern a Next.js route file serves, parameters kept (`/learn/[slug]`), or null. */
+export function nextRoutePattern(relFile: string): string | null {
   const parts = relFile.split(/[\\/]/)
   const appAt = parts.lastIndexOf('app')
   const pagesAt = parts.lastIndexOf('pages')
@@ -49,7 +71,50 @@ export function nextRoutePath(relFile: string): string | null {
     return null
   }
   const path = '/' + segs.join('/')
-  return isStatic(path) ? path : null
+  return path.includes('//') ? null : path
+}
+
+/**
+ * Pure, for tests: the URL pattern an Expo Router file serves, or null.
+ * `relFile` is under an `app/` folder the caller already knows is Expo's (it
+ * has `_layout.*`). Groups (`(tabs)`) are not part of the address; `index` is
+ * its folder; `_layout`, `+not-found`, `+html`, API routes (`+api`) and other
+ * `_`/`+` files have no address. Parameters stay (`/words/[id]`).
+ * @internal Exported for tests.
+ */
+export function expoRoutePath(relFile: string): string | null {
+  const parts = relFile.split(/[\\/]/)
+  const appAt = parts.lastIndexOf('app')
+  if (appAt < 0) return null
+  const file = parts[parts.length - 1] ?? ''
+  if (!/\.(tsx|jsx|ts|js)$/.test(file) || /\.d\.ts$/.test(file) || /\+api\.(tsx|jsx|ts|js)$/.test(file)) return null
+  const name = file.replace(/\.(tsx|jsx|ts|js)$/, '')
+  if (name.startsWith('_') || name.startsWith('+')) return null
+  const dirs = parts.slice(appAt + 1, -1)
+  if (dirs.some((d) => d.startsWith('_') || d.startsWith('+') || d.startsWith('.') || d === 'components')) return null
+  const segs = [...dirs, ...(name === 'index' ? [] : [name])].filter((s) => !/^\(.*\)$/.test(s))
+  const path = '/' + segs.join('/')
+  return path.includes('//') ? null : path
+}
+
+const EXPO_LAYOUT_RE = /^_layout\.(tsx|jsx|ts|js)$/
+
+/** The `app/` folder a file is in, when it is Expo Router's (it holds `_layout.*`; Next's has `layout.*`). */
+function expoAppDir(root: string, relFile: string, cache: Map<string, boolean>): boolean {
+  const parts = relFile.split(/[\\/]/)
+  const appAt = parts.lastIndexOf('app')
+  if (appAt < 0) return false
+  const dir = join(root, ...parts.slice(0, appAt + 1))
+  let is = cache.get(dir)
+  if (is === undefined) {
+    try {
+      is = readdirSync(dir).some((n) => EXPO_LAYOUT_RE.test(n))
+    } catch {
+      is = false
+    }
+    cache.set(dir, is)
+  }
+  return is
 }
 
 /**
@@ -60,8 +125,23 @@ export function isWorthVisiting(route: string): boolean {
   return route.startsWith('/') && !/[$[{:*]/.test(route) && !/^\/(api|_|404|500)(\/|$)|\/callback(\/|$)|^\/dev(\/|$)/.test(route)
 }
 
+/** Static routes declared in the source (React Router, Next.js, Expo Router): discovery's start paths. */
 export function routesFromSource(root: string): string[] {
+  return collectRoutes(root, false)
+}
+
+/**
+ * Every route the source declares, parameters kept (`/words/[id]`,
+ * `/team/:id`): the code map that Screens' coverage is reconciled against
+ * (ADR 0137). A pattern has no page to open until a real visit fills it in.
+ */
+export function routePatternsFromSource(root: string): string[] {
+  return collectRoutes(root, true)
+}
+
+function collectRoutes(root: string, patterns: boolean): string[] {
   const found = new Set<string>()
+  const expoCache = new Map<string, boolean>()
   let files = 0
   const walk = (dir: string, depth: number) => {
     if (depth > 8 || files > MAX_FILES) return
@@ -103,10 +183,14 @@ export function routesFromSource(root: string): string[] {
       if (/\.(test|spec|stories)\./.test(name)) continue
       files++
       const rel = relative(root, abs)
-      const next = nextRoutePath(rel)
+      const next = patterns ? nextRoutePattern(rel) : nextRoutePath(rel)
       if (next) found.add(next)
+      else if (expoAppDir(root, rel, expoCache)) {
+        const expo = expoRoutePath(rel)
+        if (expo && (patterns || isStatic(expo))) found.add(expo)
+      }
       if (text.includes('Route') || text.includes('createBrowserRouter') || text.includes('createRoutesFromElements')) {
-        for (const p of reactRouterPaths(text)) found.add(p)
+        for (const p of patterns ? reactRouterPatterns(text) : reactRouterPaths(text)) found.add(p)
       }
     }
   }

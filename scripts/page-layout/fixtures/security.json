@@ -245,6 +245,7 @@
    "data": {
     "available": true,
     "supabaseConnected": true,
+    "encryptionAvailable": true,
     "sharedDatabase": null,
     "running": false,
     "lastRun": {

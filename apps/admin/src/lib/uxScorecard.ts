@@ -166,6 +166,23 @@ const UX_PLATFORM_LABEL: Readonly<Record<UxPlatform, string>> = {
   other: 'App',
 }
 
+/** Screens in each score band: needs work (4 or less), OK with problems (5–6), good (7 or more). */
+export interface ScoreBands {
+  needsWork: number
+  ok: number
+  good: number
+}
+
+/**
+ * The one way Screens and Home say how a check's screens did: the spread over
+ * the three bands, never one typical number (ADR 0133: a judgement is not
+ * collapsed into one number; review P2-12, 2026-12-09). A numeric score stays
+ * only on each screen's own tile. "0 need work · 14 OK with problems · 56 good".
+ */
+export function screensBandsLine(b: ScoreBands): string {
+  return `${b.needsWork} need work · ${b.ok} OK with problems · ${b.good} good`
+}
+
 export interface UxScorecardRun {
   local_run_id: string
   status: 'queued' | 'running' | 'done' | 'failed' | 'stopped'
@@ -173,7 +190,7 @@ export interface UxScorecardRun {
   /** Null for a native capture run: it has screens, not a start page. */
   start_url: string | null
   detail: string | null
-  counts: { pages?: number; scored?: number; failed?: number; mean?: number | null; typical?: number | null; duplicates?: number; causes?: number; prompt?: string } | null
+  counts: { pages?: number; scored?: number; failed?: number; mean?: number | null; typical?: number | null; duplicates?: number; causes?: number; prompt?: string; bands?: ScoreBands } | null
   started_at: string
   finished_at: string | null
   error: string | null
@@ -223,6 +240,26 @@ interface UxSiteCheckLine {
   version: UxSiteCheckVersion | null
   /** "1.4.0 (812)", with "(from reports)" when read from bug reports. */
   versionLabel: string | null
+  /** What the check covered: its words ("Your app, signed out", "Public pages"); absent before 2026-12-09. */
+  scope?: 'app' | 'app+public' | 'public' | null
+  scopeLabel?: string | null
+  /** Pages folded into another because they look the same (shown, never scored). */
+  lookAlike?: number
+  /** Each page's tag, by page key. */
+  pages?: Record<string, SitePageTag>
+}
+
+/** What a website check's tile says about its page (the server's siteCheckPageTags). */
+export interface SitePageTag {
+  kind: 'app' | 'public'
+  /** Signed out, the page showed a sign-in or guest state. */
+  guest?: boolean
+  /** Where the address ended up, when it moved (path and query). */
+  final?: string
+  /** Pages this tile stands for, when more than one. */
+  like?: number
+  /** The page key this one is the same as. */
+  same?: string
 }
 
 /** A website check still running: GET …/ux-scorecard `checking`, GET …/ux-site-check `active`. */
@@ -235,7 +272,7 @@ export interface UxCheckingNow {
   scored: number
   failed?: Array<{ page: string; why: string; code?: 'not_loaded' }>
   notLoaded?: number
-  step: 'capture' | 'score' | 'group' | 'done' | string
+  step: 'probe' | 'capture' | 'score' | 'group' | 'done' | string
   address?: string | null
   known?: number | null
   version?: UxSiteCheckVersion | null
@@ -460,7 +497,8 @@ export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | '
   // The last minute groups the problems and closes the check (R12: "25 of 25" sat there saying nothing).
   if (c.step === 'group' || c.step === 'done') return 'Writing the summary…'
   if (!c.total) return 'Checking now'
-  const done = c.step === 'capture' ? c.captured : c.step === 'score' ? c.scored : c.total
+  // 'probe' (the not-found page, before any picture) counts as taking pictures: 0 of N, never N of N.
+  const done = c.step === 'capture' || c.step === 'probe' ? c.captured : c.step === 'score' ? c.scored : c.total
   return `Checking now: ${Math.min(done ?? 0, c.total)} of ${c.total}`
 }
 
@@ -501,9 +539,12 @@ export function versionFromReports(run: Pick<UxScorecardRun, 'siteCheck'>): bool
 export function pagesKnownLine(run: Pick<UxScorecardRun, 'siteCheck'> & Partial<Pick<UxScorecardRun, 'appCapture' | 'saved'>>, notChecked = 0): string | null {
   const s = run.siteCheck
   // Addresses that showed the site's not-found page are said, so the count reads true (live re-score 2026-12-04).
+  // Pages that look the same as another are said too; and what the check covered leads (glot.it 2026-12-09: SEO pages were called "your app").
   const notFound = s && (s.notFound ?? 0) > 0 ? ` · ${s.notFound} not found` : ''
-  if (s && typeof s.known === 'number' && s.known > 0) return `${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}${notFound}`
-  if (notFound) return notFound.slice(3)
+  const alike = s && (s.lookAlike ?? 0) > 0 ? ` · ${s.lookAlike} look the same` : ''
+  const scope = s?.scopeLabel ? `${s.scopeLabel}: ` : ''
+  if (s && typeof s.known === 'number' && s.known > 0) return `${scope}${s.checked} of ${s.known} ${s.known === 1 ? 'page' : 'pages'}${notFound}${alike}`
+  if (notFound || alike) return `${scope}${(notFound + alike).slice(3)}`
   const a = run.appCapture
   // A capture queued before the plan counted the app's screens says nothing, never "5 of 5".
   if (!a || !(a.planned > 0) || a.known == null) return null
@@ -537,7 +578,7 @@ export function notCheckedReason(note: string | null | undefined): string {
 }
 
 /** Why a website check's page total can move between two checks of one version (the line's tooltip). */
-export const PAGES_KNOWN_HINT = 'Pages Mushi found that day: your site map plus the pages visitors opened in the last 7 days. It changes as people open new pages.'
+export const PAGES_KNOWN_HINT = "Pages Mushi Mushi found that day: your app's own pages (from its code and the pages visitors opened in the last 7 days), plus your site map's public pages when the check took them. It changes as people open new pages."
 
 type VersionedRun = Pick<UxScorecardRun, 'app_version' | 'build_number' | 'ota_id' | 'commit_sha'>
 

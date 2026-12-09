@@ -1,21 +1,60 @@
 /**
  * FILE: apps/admin/src/components/fixes/FixStopsAndon.tsx
- * PURPOSE: The Fixes queue's andon (ADR 0092, ADR 0131 N3): when Mushi paused its own automatic
- *          fixes for this app, the queue says so first, one line per cause: why, how many stops,
- *          since when. One link to Health > Safety stops, where a person reads the stop and
- *          resets it with a reason. Nothing when no stop is open.
- *          Data: `stops` on GET /v1/admin/fixes/queue (_shared/fix-queue-stops.ts).
+ * PURPOSE: The Fixes queue's andon (ADR 0092, ADR 0131 N3, plan B4): what holds or stops fixes
+ *          for this app, one row per cause: why, how many, since when, a mark (stopped ✕,
+ *          held ◷), and one decision for that cause. Nothing when nothing is held or stopped.
+ *
+ *            stopped (an open safety stop)   Reset: resets every open stop of that cause, with
+ *                                            the person's reason (POST …/safety/stops/:id/reset)
+ *            held (the quality gate, 0102)   Open the oldest: the oldest held fix's bug page
+ *
+ *          Beside each decision, "Pause …" turns on the one pause switch that stops the cause
+ *          (shown once per switch, on the first row it stops: causes share switches),
+ *          and "Pause all fixes" turns on New fixes, Coding agents and Merges (AI calls stay as
+ *          they are: that switch also stops triage). Both write PUT …/safety/switches, which
+ *          takes every flag, so the current flags are read first (GET …/safety) and only the
+ *          asked-for ones change: a pause the owner set by hand is never turned off here.
+ *          The read also says whether this person may change them (owner or admin, signed in);
+ *          if not, only the links show. Every change asks for a reason first (the audit log).
+ *
+ *          Which switch stops which cause (the narrowest that stops it):
+ *            regressions      Merges          merged fixes broke things: stop merging
+ *            failure_streak   Coding agents   fixes keep failing: stop agents starting work
+ *            spend_spike      Coding agents   AI spend: the agents are the spend a fix makes;
+ *            spend_ceiling    Coding agents     AI calls (triage too) is left to Safety stops
+ *            a held check     New fixes       fixes keep failing this check: queue no more
+ *          An open safety stop already pauses its scope until reset; its switch keeps the cause
+ *          paused after the reset, until a person turns it off.
+ *          Data: `stops` and `held` on GET /v1/admin/fixes/queue (_shared/fix-queue-stops.ts).
  */
 
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StatusWord } from '../ui/StatusWord'
+import { StatusMark } from '../signal/StatusMark'
+import { Btn } from '../ui'
+import { PromptDialog } from '../ConfirmDialog'
 import { consoleDate } from '../../lib/format'
+import { apiFetch, apiFetchMutate } from '../../lib/supabase'
+import { reportDetailPath } from '../../lib/reportUrl'
+import { SWITCH_LABELS, type SafetyStop, type SwitchState } from '../../lib/safetyStops'
+import { useToast } from '../../lib/toast'
 
 export interface OpenStopGroup {
   cause: string
   count: number
   since: string
 }
+
+/** Open fixes the quality gate holds, by the check that failed (fix-queue-stops.ts HeldGroup). */
+export interface HeldGroup {
+  check: string
+  count: number
+  since: string
+  reportId: string | null
+}
+
+type SwitchKey = 'dispatch' | 'fix' | 'merge' | 'llm'
 
 /** What paused the fixes, in plain words (safety_stops.cause, migration 20261202230000). */
 const STOP_CAUSE_LABEL: Readonly<Record<string, string>> = {
@@ -25,33 +64,291 @@ const STOP_CAUSE_LABEL: Readonly<Record<string, string>> = {
   failure_streak: 'Fixes failed many times in a row',
 }
 
+/** Why the quality gate holds a fix, in plain words (quality-gate.ts QualityCheckId). */
+const HELD_CHECK_LABEL: Readonly<Record<string, string>> = {
+  model: 'The model may not ship this here',
+  risk: 'A risky change',
+  title: 'The pull request title says nothing',
+  ai_review: 'The AI review says do not merge',
+  design_rules: 'It breaks the design rules',
+  screens: 'Screens got worse',
+  journey: 'A first-time visitor got stuck',
+  guard: 'The test does not prove the fix',
+}
+
+/** The switch that stops each stop cause (see the header). */
+const STOP_CAUSE_SWITCH: Readonly<Record<string, SwitchKey>> = {
+  regressions: 'merge',
+  failure_streak: 'fix',
+  spend_spike: 'fix',
+  spend_ceiling: 'fix',
+}
+
+/** What a pause stops, in its confirm dialog. */
+const PAUSE_WHAT: Readonly<Record<SwitchKey, string>> = {
+  dispatch: 'No new fix is queued, by a person, a key or the automatic fixer.',
+  fix: 'Cloud agents and local lanes do not start work.',
+  merge: 'No fix is merged, not even one you ask for.',
+  llm: 'No triage, fix or chat calls to an AI model.',
+}
+
+/** A held check: queue no more fixes. */
+const HELD_SWITCH: SwitchKey = 'dispatch'
+/** "Pause all fixes": every switch a fix goes through. */
+const ALL_FIX_SWITCHES: readonly SwitchKey[] = ['dispatch', 'fix', 'merge']
+
 /** @internal Exported for tests. */
 export function stopCauseLabel(cause: string): string {
   return STOP_CAUSE_LABEL[cause] ?? 'Paused for safety'
 }
 
-export function FixStopsAndon({ stops, now }: { stops: readonly OpenStopGroup[] | null | undefined; now?: Date }) {
-  if (!stops || stops.length === 0) return null
+/** @internal Exported for tests. */
+export function heldCheckLabel(check: string): string {
+  return HELD_CHECK_LABEL[check] ?? 'Held by the quality gate'
+}
+
+/** @internal Exported for tests. The switch a stop cause turns on; unknown causes stop new fixes. */
+export function switchForStopCause(cause: string): SwitchKey {
+  return STOP_CAUSE_SWITCH[cause] ?? 'dispatch'
+}
+
+/** "Pause merges", "Pause AI calls" (an acronym keeps its capitals). */
+function pauseLabel(k: SwitchKey): string {
+  const l = SWITCH_LABELS[k].label
+  return `Pause ${/^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1)}`
+}
+
+/** @internal Exported for tests. The PUT body: the current flags, with `on` turned on. Never turns one off. */
+export function switchesWith(current: SwitchState, on: readonly SwitchKey[], reason: string): Record<SwitchKey, boolean> & { reason: string } {
+  const next = { dispatch: current.dispatch, fix: current.fix, merge: current.merge, llm: current.llm }
+  for (const k of on) next[k] = true
+  return { ...next, reason }
+}
+
+interface SafetyRead {
+  canManage: boolean
+  switches: { project: SwitchState }
+  stops: SafetyStop[]
+}
+
+type Pending =
+  | { kind: 'pause'; on: readonly SwitchKey[]; title: string; body: string; reason: string; destructive: boolean }
+  | { kind: 'reset'; cause: string; ids: string[] }
+
+export function FixStopsAndon({
+  stops,
+  held,
+  projectId,
+  onChanged,
+  now,
+}: {
+  stops: readonly OpenStopGroup[] | null | undefined
+  held?: readonly HeldGroup[] | null
+  projectId?: string | null
+  /** After a change: read the queue again. */
+  onChanged?: () => void
+  now?: Date
+}) {
+  const toast = useToast()
+  const stopRows = stops ?? []
+  const heldRows = held ?? []
+  const any = stopRows.length + heldRows.length > 0
+  const [safety, setSafety] = useState<SafetyRead | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [version, setVersion] = useState(0)
+
+  // The switches and who may change them: read only while the andon shows something.
+  useEffect(() => {
+    if (!any || !projectId) return
+    let live = true
+    void apiFetch<SafetyRead>(`/v1/admin/projects/${projectId}/safety`).then((res) => {
+      if (live) setSafety(res.ok && res.data ? res.data : null)
+    })
+    return () => {
+      live = false
+    }
+  }, [any, projectId, version])
+
+  if (!any) return null
+
+  const base = projectId ? `/v1/admin/projects/${projectId}/safety` : null
+  const manage = Boolean(base && safety?.canManage)
+  const current = safety?.switches.project
+  const paused = (ks: readonly SwitchKey[]) => !!current && ks.every((k) => current[k])
+  const allPaused = paused(ALL_FIX_SWITCHES)
+
+  async function run(p: Pending, reason: string) {
+    if (!base || !current) return
+    setBusy(true)
+    let ok = true
+    let message: string | undefined
+    if (p.kind === 'pause') {
+      const res = await apiFetchMutate(`${base}/switches`, { method: 'PUT', body: JSON.stringify(switchesWith(current, p.on, reason)) })
+      ok = res.ok
+      message = res.error?.message
+    } else {
+      for (const id of p.ids) {
+        const res = await apiFetchMutate(`${base}/stops/${id}/reset`, { method: 'POST', body: JSON.stringify({ reason }) })
+        if (!res.ok) {
+          ok = false
+          message = res.error?.message
+          break
+        }
+      }
+    }
+    setBusy(false)
+    setPending(null)
+    if (ok) toast.success(p.kind === 'pause' ? 'Paused.' : 'Stops reset.')
+    else toast.error('Not saved', message ?? 'Try again in a minute.')
+    setVersion((v) => v + 1)
+    onChanged?.()
+  }
+
+  // Several causes share one switch: its control shows once, on the first row it stops (group repeats).
+  const shownSwitches = new Set<SwitchKey>()
+  function pauseButton(on: readonly SwitchKey[], cause: string, testId: string) {
+    if (!manage || shownSwitches.has(on[0]!)) return null
+    shownSwitches.add(on[0]!)
+    if (paused(on)) {
+      return (
+        <span className="inline-flex items-center gap-1 text-2xs text-fg-muted" data-testid={`${testId}-paused`}>
+          <StatusMark status="cancelled" />
+          {SWITCH_LABELS[on[0]!].label} paused
+        </span>
+      )
+    }
+    return (
+      <Btn
+        kind="destructive"
+        glyph="stop"
+        variant="link"
+        size="sm"
+        data-testid={testId}
+        onClick={() =>
+          setPending({
+            kind: 'pause',
+            on,
+            title: `${pauseLabel(on[0]!)}?`,
+            body: `${PAUSE_WHAT[on[0]!]} It stays paused until a person turns it back on in Safety stops.`,
+            reason: `Paused from the Fixes queue: ${cause}.`,
+            destructive: false,
+          })
+        }
+      >
+        {pauseLabel(on[0]!)}
+      </Btn>
+    )
+  }
+
+  const title = stopRows.length > 0 ? 'Automatic fixes are paused' : 'Fixes are held'
   return (
-    <section aria-label="Automatic fixes paused" className="layout-section" data-testid="fix-stops-andon">
+    <section aria-label={title} className="layout-section" data-testid="fix-stops-andon">
       <h2 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
-        <StatusWord state="blocks" />
-        Automatic fixes are paused
-        <Link to="/health?view=safety" className="ml-auto text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10" data-testid="fix-stops-andon-link">
-          Review and reset in Safety stops
-        </Link>
+        <StatusWord state={stopRows.length > 0 ? 'blocks' : 'needs_you'} />
+        {title}
+        <span className="ml-auto flex flex-wrap items-center gap-3">
+          {stopRows.length > 0 && (
+            <Link to="/health?view=safety" className="text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10" data-testid="fix-stops-andon-link">
+              Review and reset in Safety stops
+            </Link>
+          )}
+          {manage &&
+            (allPaused ? (
+              <span className="inline-flex items-center gap-1 text-2xs text-fg-muted" data-testid="fix-stops-andon-all-paused">
+                <StatusMark status="cancelled" />
+                All fixes paused
+              </span>
+            ) : (
+              <Btn
+                kind="destructive"
+                glyph="stop"
+                variant="ghost"
+                size="sm"
+                data-testid="fix-stops-andon-stop-all"
+                onClick={() =>
+                  setPending({
+                    kind: 'pause',
+                    on: ALL_FIX_SWITCHES,
+                    title: 'Pause all fixes for this app?',
+                    body: 'No new fix is queued, no coding agent starts and no fix is merged, until a person turns them back on in Safety stops. AI calls and triage keep running.',
+                    reason: 'Paused all fixes from the Fixes queue.',
+                    destructive: true,
+                  })
+                }
+              >
+                Pause all fixes
+              </Btn>
+            ))}
+        </span>
       </h2>
       <ul className="divide-y divide-rule-subtle text-xs">
-        {stops.map((s) => (
-          <li key={s.cause} className="flex flex-wrap items-baseline gap-x-3 py-1" data-testid="fix-stops-andon-row">
-            <span className="min-w-0 flex-1 font-medium text-fg">{stopCauseLabel(s.cause)}</span>
-            <span className="tabular-nums text-fg-secondary">
-              {s.count} {s.count === 1 ? 'stop' : 'stops'}
-            </span>
-            <span className="text-fg-secondary">since {consoleDate(s.since, { time: true, now })}</span>
-          </li>
-        ))}
+        {stopRows.map((s) => {
+          const label = stopCauseLabel(s.cause)
+          const ids = (safety?.stops ?? []).filter((x) => !x.reset_at && x.cause === s.cause).map((x) => x.id)
+          return (
+            <li key={`stop:${s.cause}`} className="flex flex-wrap items-center gap-x-3 py-1" data-testid="fix-stops-andon-row">
+              <StatusMark status="failed" />
+              <span className="min-w-0 flex-1 font-medium text-fg">{label}</span>
+              <span className="tabular-nums text-fg-secondary">
+                {s.count} {s.count === 1 ? 'stop' : 'stops'}
+              </span>
+              <span className="text-fg-secondary">since {consoleDate(s.since, { time: true, now })}</span>
+              {manage && ids.length > 0 && (
+                <Btn kind="save" glyph="undo" variant="link" size="sm" data-testid={`fix-stops-andon-reset-${s.cause}`} onClick={() => setPending({ kind: 'reset', cause: s.cause, ids })}>
+                  Reset
+                </Btn>
+              )}
+              {pauseButton([switchForStopCause(s.cause)], label, `fix-stops-andon-pause-${s.cause}`)}
+            </li>
+          )
+        })}
+        {heldRows.map((h) => {
+          const label = heldCheckLabel(h.check)
+          return (
+            <li key={`held:${h.check}`} className="flex flex-wrap items-center gap-x-3 py-1" data-testid="fix-stops-andon-held-row">
+              <StatusMark status="waiting" />
+              <span className="min-w-0 flex-1 font-medium text-fg">{label}</span>
+              <span className="tabular-nums text-fg-secondary">{h.count} held</span>
+              <span className="text-fg-secondary">since {consoleDate(h.since, { time: true, now })}</span>
+              {h.reportId && (
+                <Btn kind="open" variant="link" size="sm" to={reportDetailPath(h.reportId, projectId ?? null, { from: 'fixes' })} data-testid={`fix-stops-andon-open-${h.check}`}>
+                  Open the oldest
+                </Btn>
+              )}
+              {pauseButton([HELD_SWITCH], label, `fix-stops-andon-pause-held-${h.check}`)}
+            </li>
+          )
+        })}
       </ul>
+      {pending?.kind === 'pause' && (
+        <PromptDialog
+          title={pending.title}
+          body={pending.body}
+          label="Why?"
+          defaultValue={pending.reason}
+          confirmLabel={pending.destructive ? 'Pause all fixes' : 'Pause'}
+          confirmKind="destructive"
+          loading={busy}
+          validate={(v) => (v.length < 5 ? 'Say why in a few words (at least 5 characters).' : null)}
+          onConfirm={(reason) => run(pending, reason)}
+          onCancel={() => setPending(null)}
+        />
+      )}
+      {pending?.kind === 'reset' && (
+        <PromptDialog
+          title={`Reset: ${stopCauseLabel(pending.cause)}?`}
+          body={pending.ids.length === 1 ? 'Automatic work this stop paused starts again.' : `Automatic work these ${pending.ids.length} stops paused starts again.`}
+          label="Why is it safe to resume?"
+          placeholder="For example: the CI runner was broken, it is fixed now."
+          confirmLabel="Reset and resume"
+          confirmKind="save"
+          loading={busy}
+          validate={(v) => (v.length < 5 ? 'Say why it is safe to resume (at least 5 characters).' : null)}
+          onConfirm={(reason) => run(pending, reason)}
+          onCancel={() => setPending(null)}
+        />
+      )}
     </section>
   )
 }

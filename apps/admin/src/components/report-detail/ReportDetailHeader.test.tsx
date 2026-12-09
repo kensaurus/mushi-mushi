@@ -5,8 +5,8 @@
 /**
  * FILE: apps/admin/src/components/report-detail/ReportDetailHeader.test.tsx
  * PURPOSE: The header says whether a merged fix runs in production
- *          (completeness gap #10): "Fixed — not live yet (prod is on <sha>)"
- *          vs "Fixed and live", from `deploy_live` on the report detail.
+ *          (completeness gap #10): "Merged — not live yet (prod is on <sha>)"
+ *          vs "Live", from `deploy_live` on the report detail (ADR 0139: never "Fixed").
  */
 
 import { act, createElement } from 'react'
@@ -77,22 +77,22 @@ function render(r: ReportDetail): HTMLElement | null {
 }
 
 describe('ReportDetailHeader deploy chip', () => {
-  it('says "Fixed — not live yet (prod is on <sha>)" with the short prod commit', () => {
+  it('says "Merged — not live yet (prod is on <sha>)" with the short prod commit', () => {
     const chip = render(
       report({ deploy_live: live({ state: 'not_live', reason: 'web still runs an older commit than the default branch, which has the fix.' }) }),
     )
-    expect(chip?.textContent).toBe('Fixed — not live yet (prod is on 9999999)')
+    expect(chip?.textContent).toBe('Merged — not live yet (prod is on 9999999)')
     expect(chip?.parentElement?.getAttribute('title')).toContain('web still runs an older commit')
     expect(chip?.parentElement?.getAttribute('title')).toContain('Target: web.')
   })
 
-  it('says "Fixed and live" once production runs the fix', () => {
-    expect(render(report({ deploy_live: live({}) }))?.textContent).toBe('Fixed and live')
+  it('says "Live" once production runs the fix', () => {
+    expect(render(report({ deploy_live: live({}) }))?.textContent).toBe('Live')
   })
 
   it('does not claim live when the deploy state is unknown', () => {
     const chip = render(report({ deploy_live: live({ state: 'unknown', prod_commit: null, target_id: null, reason: 'Deploys have not been checked since this fix merged.' }) }))
-    expect(chip?.textContent).toBe('Fixed — live status unknown')
+    expect(chip?.textContent).toBe('Merged — live status unknown')
     expect(chip?.parentElement?.getAttribute('title')).toBe('Deploys have not been checked since this fix merged.')
   })
 
@@ -156,7 +156,7 @@ describe('reporter chip outside operator accounts', () => {
 
 describe('deployLiveLabel', () => {
   it('omits the sha when no observation named one', () => {
-    expect(deployLiveLabel(live({ state: 'not_live', prod_commit: null }))).toBe('Fixed — not live yet')
+    expect(deployLiveLabel(live({ state: 'not_live', prod_commit: null }))).toBe('Merged — not live yet')
   })
 })
 

@@ -1,7 +1,10 @@
 /**
  * FILE: apps/admin/src/components/report-detail/DeleteReportMenu.tsx
- * PURPOSE: "Delete report", the only item of a ⋯ menu at the end of the bug's header, for owners
- *          and admins of the app's team (DELETE /v1/admin/reports/:id, api/routes/report-delete.ts).
+ * PURPOSE: The ⋯ menu at the end of the bug's header, for owners and admins of the app's team:
+ *          the ways to close an open report (ReportCloseDialog), then "Delete report"
+ *          (DELETE /v1/admin/reports/:id, api/routes/report-delete.ts).
+ *          F27 (owner's live walk 2026-12-09): on an app with no fix destination the page offered
+ *          no close at all and this menu held only Delete. Closing never needs a fix destination.
  *          A member, a viewer, or a role not known yet sees no menu: the action cannot be undone.
  *          Self-contained, so the r15 rework of the bug page can move it in one piece. A refusal
  *          (409 FIX_IN_PROGRESS, a file that could not be deleted) is shown inside the dialog, which
@@ -15,15 +18,25 @@ import { useToast } from '../../lib/toast'
 import { useActiveProjectCanManage } from '../../lib/useOrgCanManage'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
+import { REPORT_CLOSE_LABEL, ReportCloseDialog, reportCloseKinds, type ReportCloseKind } from './ReportCloseDialog'
 
-export function DeleteReportMenu({ reportId }: { reportId: string }) {
+interface CloseFrom {
+  status: string | null | undefined
+  source?: string | null
+  /** The report was closed: read it again. */
+  onClosed: () => void
+}
+
+export function DeleteReportMenu({ reportId, close }: { reportId: string; close?: CloseFrom }) {
   const { canManage } = useActiveProjectCanManage()
   const navigate = useNavigate()
   const toast = useToast()
   const [asking, setAsking] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
+  const [closing, setClosing] = useState<ReportCloseKind | null>(null)
   if (canManage !== true) return null
+  const closeKinds = close ? reportCloseKinds(close) : []
 
   const remove = async () => {
     setDeleting(true)
@@ -47,8 +60,22 @@ export function DeleteReportMenu({ reportId }: { reportId: string }) {
       <MoreActionsMenu
         label="This report"
         testId="report-more-actions"
-        actions={[{ key: 'delete', label: 'Delete report', danger: true, onSelect: () => { setRefusal(null); setAsking(true) }, testId: 'report-delete' }]}
+        actions={[
+          ...closeKinds.map((k) => ({ key: `close-${k}`, label: REPORT_CLOSE_LABEL[k], onSelect: () => setClosing(k), testId: `report-close-${k}` })),
+          { key: 'delete', label: 'Delete report', danger: true, onSelect: () => { setRefusal(null); setAsking(true) }, testId: 'report-delete' },
+        ]}
       />
+      {closing && close && (
+        <ReportCloseDialog
+          reportId={reportId}
+          kind={closing}
+          onCancel={() => setClosing(null)}
+          onClosed={() => {
+            setClosing(null)
+            close.onClosed()
+          }}
+        />
+      )}
       {asking && (
         <ConfirmDialog
           title="Delete this report?"

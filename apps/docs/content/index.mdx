@@ -51,7 +51,9 @@ More words, in plain English: [the glossary](/glossary).
 
 You don't have to wait for them. Reporting takes one tap, and Mushi Mushi also looks for bugs itself: [check your live site free](/check?src=landing-customers), with no sign-up, or connect the [deeper checks](/what-it-does). [Where the bugs came from on my own apps](/proof).
 
-<DocScreenshot src="readme-before-after.png" alt="Without Mushi Mushi: a user says it is broken, you ask which page, days are lost, you guess at a fix, and they leave. With Mushi Mushi: they tap the button, a screenshot and logs come with their words, the cause is found at cart.tsx line 42, your AI fixes it, and you can tell them it is fixed." />
+{/* One bug report, with and without Mushi Mushi, on one time axis (HTML, both
+    languages; replaced the before-and-after PNG on 2026-12-09). */}
+<LandingBeforeAfter />
 
 {/* ADR 0052's "how it works" block, shown on a real bug instead of described.
     It stays on the one job (report → diagnosis → fix prompt → fix); the
@@ -75,7 +77,8 @@ A real bug from Mushi Mushi's own app, from the report to the merged fix.
 
 ## What it takes
 
-<DocScreenshot src="readme-plug-in.png" alt="Reports come into Mushi Mushi from your users, and optionally from Sentry and Slack. Mushi Mushi keeps one list, each bug with its cause. The fix goes to your AI editor, then to a draft pull request on GitHub, then it is released and the user can be told." />
+{/* In → one list → out (HTML, both languages; replaced the plug-in PNG on 2026-12-09). */}
+<LandingPlugIn />
 
 - **No monitoring stack.** No Sentry, no logging service, no AI key of your own. Mushi Mushi's AI writes the diagnosis.
 - **Free to start.** Three apps and 300 diagnoses a month with no card. Repeat reports of one bug count once.

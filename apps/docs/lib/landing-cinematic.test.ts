@@ -1,5 +1,5 @@
 /**
- * Smoke: cinematic landing still ships north-star copy from the SSOT.
+ * Smoke: cinematic landing still ships the product sentence from the SSOT.
  * Guards against accidental hero/CTA/nav drift when motion components wrap prose.
  *
  * ADR 0056 (2026-11-11) changed the locked hero pair, the install tab order and

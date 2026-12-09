@@ -541,9 +541,13 @@ async function perFix(ids: string[], kind: 're_review' | 'rerun_ci'): Promise<Ac
   for (const id of ids) {
     const res =
       kind === 're_review'
-        ? await apiFetch<unknown>(`/v1/admin/fixes/${encodeURIComponent(id)}/review`, { method: 'POST', scope: 'enumeration' })
+        ? await apiFetch<{ reused?: boolean; message?: string }>(`/v1/admin/fixes/${encodeURIComponent(id)}/review`, { method: 'POST', scope: 'enumeration' })
         : await apiFetch<unknown>(`/v1/admin/fixes/${encodeURIComponent(id)}/ci/rerun`, { method: 'POST', scope: 'enumeration' })
-    const done = kind === 're_review' ? 'Review queued; the AI review answers within about 10 minutes.' : 'Failed jobs re-run on GitHub.'
+    // The server keeps the review of a commit it already read (P2-14) and says so.
+    const reused = kind === 're_review' && (res.data as { reused?: boolean; message?: string } | undefined)?.reused === true
+    const done = reused
+      ? ((res.data as { message?: string }).message ?? 'This commit was already reviewed; nothing changed since.')
+      : kind === 're_review' ? 'Review queued; the AI review answers within about 10 minutes.' : 'Failed jobs re-run on GitHub.'
     out.push(res.ok ? { id, ok: true, message: done } : { id, ok: false, message: res.error?.message ?? 'The request failed.' })
   }
   return out

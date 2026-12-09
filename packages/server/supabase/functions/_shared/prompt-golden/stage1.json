@@ -1,9 +1,9 @@
 {
   "id": "stage1-golden",
   "stage": "stage1",
-  "revision": 1,
+  "revision": 2,
   "synthetic": true,
-  "description": "Synthetic bug reports for the Stage 1 quick sort. No real users, hosts or data: every URL is on example.test. Expected labels list every acceptable answer.",
+  "description": "Synthetic bug reports for the Stage 1 quick sort. No real users, hosts or data: every URL is on example.test. Expected labels list every acceptable answer. Revision 2 adds the provisional experience breakdown (eb_primary) Stage 1 names while ebt_v1 is on.",
   "minScore": 0.7,
   "cases": [
     {
@@ -26,7 +26,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["slow"], "severity": ["medium", "high"] }
+      "expected": { "category": ["slow"], "severity": ["medium", "high"], "eb_primary": ["wait"] }
     },
     {
       "id": "s1-label-overlaps-icon",
@@ -37,7 +37,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["visual"], "severity": ["low", "medium"] }
+      "expected": { "category": ["visual"], "severity": ["low", "medium"], "eb_primary": ["body"] }
     },
     {
       "id": "s1-password-settings-maze",
@@ -59,7 +59,7 @@
         "consoleErrors": ["[error] Uncaught RangeError: Maximum call stack size exceeded"],
         "failedRequests": ["PUT /api/notes/draft → FAILED"]
       },
-      "expected": { "category": ["bug"], "severity": ["critical", "high"] }
+      "expected": { "category": ["bug"], "severity": ["critical", "high"], "eb_primary": ["con", "reg"] }
     },
     {
       "id": "s1-search-spinner",
@@ -70,7 +70,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["slow"], "severity": ["medium", "high"] }
+      "expected": { "category": ["slow"], "severity": ["medium", "high"], "eb_primary": ["wait"] }
     },
     {
       "id": "s1-dark-mode-unreadable",
@@ -81,7 +81,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["visual"], "severity": ["medium", "high"] }
+      "expected": { "category": ["visual"], "severity": ["medium", "high"], "eb_primary": ["body"] }
     },
     {
       "id": "s1-feature-request-csv",
@@ -92,7 +92,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["other"], "severity": ["low"] }
+      "expected": { "category": ["other"], "severity": ["low"], "eb_primary": ["none"] }
     },
     {
       "id": "s1-login-401",
@@ -125,7 +125,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["visual"], "severity": ["low"] }
+      "expected": { "category": ["visual"], "severity": ["low"], "eb_primary": ["none", "body", "exp"] }
     },
     {
       "id": "s1-date-picker-jumps",
@@ -147,7 +147,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["slow"], "severity": ["low", "medium"] }
+      "expected": { "category": ["slow"], "severity": ["low", "medium"], "eb_primary": ["wait", "mis"] }
     },
     {
       "id": "s1-onboarding-twice",
@@ -169,7 +169,7 @@
         "consoleErrors": [],
         "failedRequests": ["POST /api/payments → 504"]
       },
-      "expected": { "category": ["bug"], "severity": ["critical", "high"] }
+      "expected": { "category": ["bug"], "severity": ["critical", "high"], "eb_primary": ["dup"] }
     },
     {
       "id": "s1-gibberish",
@@ -180,7 +180,7 @@
         "consoleErrors": [],
         "failedRequests": []
       },
-      "expected": { "category": ["other"], "severity": ["low"] }
+      "expected": { "category": ["other"], "severity": ["low"], "eb_primary": ["none"] }
     }
   ]
 }

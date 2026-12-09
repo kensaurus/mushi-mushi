@@ -3,7 +3,6 @@ title: "Mushi Mushi：AI で作ったアプリに、バグ報告ボタンを"
 description: AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと原因を見つけ、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトを用意します。オープンソース。
 ---
 
-import { Callout } from 'nextra/components'
 import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-ja'
 
 {/* The landing in Japanese (owner, 2026-12-08: "add Japanese to the landing
@@ -28,9 +27,11 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
   lead={LANDING_HERO_JA.lead}
 />
 
-<Callout type="info">
-  管理画面と AI による診断は、いまは英語のみです。報告ボタン（ウィジェット）は日本語で表示されます。リンク先のドキュメントも、[特定商取引法に基づく表記](/legal/tokushoho)を除いて英語です。
-</Callout>
+<aside className="landing-note">
+
+管理画面と AI による診断は、いまは英語のみです。報告ボタン（ウィジェット）は日本語で表示されます。リンク先のドキュメントも、[特定商取引法に基づく表記](/legal/tokushoho)を除いて英語です。
+
+</aside>
 
 <DiagnosisScrollStage lang="ja" />
 
@@ -54,7 +55,7 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
 
 報告を待つ必要はありません。報告は 1 タップで済みますし、Mushi Mushi も自分でバグを探します。[公開中のサイトを無料でチェック](/check?src=ja-landing-customers)（登録不要）したり、[もっと深いチェック](/what-it-does)をつないだりできます。[作者自身のアプリで、バグがどこから来たか](/proof)も公開しています。
 
-<DocScreenshot src="readme-before-after.png" alt="Mushi Mushi がない場合：ユーザーに「壊れてる」と言われ、どのページかを聞き返し、何日もたち、当てずっぽうで直して、ユーザーは去ってしまう。Mushi Mushi がある場合：ボタンを押すと、スクリーンショットとログがユーザーの言葉と一緒に届き、原因は cart.tsx の 42 行目と特定され、AI が直し、直ったことを本人に伝えられる。" />
+<LandingBeforeAfter lang="ja" />
 
 ## 実際のバグで、流れを見る
 
@@ -70,7 +71,7 @@ Mushi Mushi 自身のアプリで起きた実際のバグです。報告から�
 
 ## 必要なもの
 
-<DocScreenshot src="readme-plug-in.png" alt="報告はユーザーから Mushi Mushi に届き、必要なら Sentry や Slack からも届く。Mushi Mushi はひとつの一覧にまとめ、バグごとに原因を付ける。修正は AI エディタへ、そこから GitHub のドラフトのプルリクエストへ進み、リリースされたらユーザーに知らせられる。" />
+<LandingPlugIn lang="ja" />
 
 - **監視ツールは要りません。** Sentry もログサービスも、自分の AI キーも不要です。診断は Mushi Mushi の AI が書きます。
 - **無料で始められます。** アプリ 3 本・月 300 件の診断まで、カード登録なしで使えます。同じバグの報告は、何件届いても 1 件と数えます。

@@ -27,7 +27,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { AUDIT_DEFAULT_ALLOW, auditHome } from './audit.js'
-import { gotoPatiently, openSession, surfaceUrl, type BrowserSession } from './capture.js'
+import { gotoPatiently, openSession, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
 import type { AllowRule } from './guard.js'
@@ -50,6 +50,7 @@ import {
   type UxPageScore,
 } from './scorecard-rubric.js'
 import type { SyncConfig } from './sync.js'
+import type { ReplayStep } from './types.js'
 import { webBuild, type UploadBuild } from './build-info.js'
 
 export type ScoreVia = 'server' | 'claude-code' | 'cursor' | 'anthropic-api'
@@ -144,15 +145,34 @@ export interface PageCapture {
 }
 
 /** Load one page and capture what a person sees early and once it settles. Works on any Playwright page. */
-export async function capturePage(page: Page, input: { baseUrl: string; path: string; label?: string; viewport: { width: number; height: number }; ignore?: readonly string[]; axe?: boolean }): Promise<PageCapture> {
+export async function capturePage(
+  page: Page,
+  input: {
+    baseUrl: string
+    path: string
+    label?: string
+    viewport: { width: number; height: number }
+    ignore?: readonly string[]
+    axe?: boolean
+    /** Clicks replayed after the page loads (a tab, dialog or section the explorer found, ADR 0137); the timing starts after them. */
+    steps?: readonly ReplayStep[]
+    /** The screen's identity when it is not the path (a state: `<path>?panel=<slug>`). */
+    key?: string
+  },
+): Promise<PageCapture> {
   const consoleErrors: string[] = []
   page.on('console', (msg) => {
     if (msg.type() === 'error' && !isFrameworkNoise(msg.text())) consoleErrors.push(msg.text().slice(0, 300))
   })
   page.on('pageerror', (err) => consoleErrors.push(String(err.message).slice(0, 300)))
   await page.setViewportSize(input.viewport)
-  const t0 = Date.now()
+  let t0 = Date.now()
   await gotoPatiently(page, surfaceUrl(input.baseUrl, input.path))
+  if (input.steps?.length) {
+    await settle(page)
+    await replay(page, input.steps)
+    t0 = Date.now()
+  }
   await page.waitForTimeout(Math.max(0, EARLY_MS - (Date.now() - t0)))
   const early = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   const earlyFacts = await readFacts(page).catch(() => null)
@@ -162,7 +182,7 @@ export async function capturePage(page: Page, input: { baseUrl: string; path: st
   const probes = input.axe === false ? null : await runProbes(page, consoleErrors, input.ignore ?? []).catch(() => null)
   const serious = probes?.axe.filter((v) => v.impact === 'serious') ?? []
   const critical = probes?.axe.filter((v) => v.impact === 'critical') ?? []
-  const key = scorecardPageKey(input.path)
+  const key = scorecardPageKey(input.key ?? input.path)
   return {
     early,
     settled,

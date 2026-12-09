@@ -8,12 +8,46 @@
  * `/reports/2`) are kept once.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { Page } from 'playwright'
 import { gotoPatiently, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { isDestructiveLabel } from './guard.js'
+import {
+  httpOutcome,
+  looksForbidden,
+  matchesNotFound,
+  notFoundProbePath,
+  pageFingerprint,
+  stateKey,
+  walkStates,
+  type CoverageRoute,
+  type ExploreDriver,
+  type ExploreKind,
+  type PageFingerprint,
+  type RouteOrigin,
+  type RouteOutcome,
+  type TriggerCandidate,
+} from './explore-plan.js'
 import { isWorthVisiting, routesFromSource, sitemapPaths, trimTrailingSlashes } from './routes.js'
 import type { ReplayStep, Surface, SurfaceKind } from './types.js'
+
+/**
+ * What discovery saw of each path it tried, for Screens' coverage (ADR 0137).
+ * Pass one in `record`; discovery fills it as it goes.
+ */
+export interface DiscoverRecord {
+  routes: Map<string, CoverageRoute>
+  /** Paths some link or click in the app led to (even when already queued or visited). */
+  linked: Set<string>
+  /** The sitemap's paths, as read. */
+  sitemap: string[]
+  stoppedBy: 'states' | 'time' | null
+  notFound: PageFingerprint | null
+}
+
+export function newDiscoverRecord(): DiscoverRecord {
+  return { routes: new Map(), linked: new Set(), sitemap: [], stoppedBy: null, notFound: null }
+}
 
 export interface DiscoverOptions {
   baseUrl: string
@@ -37,13 +71,37 @@ export interface DiscoverOptions {
    * header make every page hash alike (the console kept 3 of 75 loads by
    * shape, 2026-10-24).
    */
-  dedupe?: 'shape' | 'route'
+  dedupe?: 'shape' | 'route' | 'route+main'
   /**
    * Visit only startPaths (and the tabs, dialogs and menus they open): no
    * routes from the source or sitemap, no following links. Set when the
    * person named the pages.
    */
   onlyStartPaths?: boolean
+  // ── Screens explore (ADR 0137). Every field below is optional; leaving them
+  // all out keeps discovery exactly as audit, the loop and the scorecard use it.
+  /** Clicks from a page to its deepest state. 1 (default): tabs, dialogs and menus one level deep. */
+  maxDepth?: number
+  /**
+   * 'basic' (default): tabs, dialog and menu openers, closed buttons.
+   * 'extended': also accordions (`details > summary`), `aria-controls`, menu
+   * items inside an open menu, `role=button` and plain buttons whose name
+   * passes the explorer's verb filter (guard.ts exploreClickVerdict).
+   */
+  triggers?: 'basic' | 'extended'
+  /** Load one made-up path first and treat pages that look like it as the app's not-found page. */
+  notFound?: boolean
+  /** States (pages included) the run keeps at most, and the epoch ms past which nothing new starts. */
+  budget?: { maxStates?: number; deadline?: number }
+  /** Browser size while mapping (default 1440x900). */
+  viewport?: { width: number; height: number }
+  /** CSS selectors never clicked (the project's "don't click" list). */
+  dontClick?: readonly string[]
+  /** More start paths, each with where it came from (the code map, real visitors). */
+  seeds?: ReadonlyArray<{ path: string; origin: RouteOrigin }>
+  /** Filled in as discovery goes (coverage.json). */
+  record?: DiscoverRecord
+  now?: () => number
   onProgress?: (msg: string) => void
   /** Stops discovery between pages (the studio's Stop button). */
   signal?: AbortSignal
@@ -190,6 +248,160 @@ async function openedKind(page: Page, trigger: Trigger): Promise<SurfaceKind | n
   }, trigger.role) as Promise<SurfaceKind | null>
 }
 
+// ── Screens explore (ADR 0137): the page side of explore-plan.ts ────────────
+
+const OVERLAY_SEL = '[role="dialog"], [role="alertdialog"], dialog[open], [role="menu"], [role="listbox"]'
+
+/**
+ * In-page: each visible overlay's signature (role and name), in document
+ * order, and the index of the last one that was not already on the page when
+ * it loaded (`root`): a cookie banner or chat widget that is always there
+ * never counts as what a click opened, and never traps the walk inside it.
+ */
+const OVERLAYS_FN = `(sel, root) => {
+  const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' }
+  const all = Array.from(document.querySelectorAll(sel))
+  const sigs = []
+  let opened = -1
+  all.forEach((el, i) => {
+    if (!visible(el)) return
+    const sig = (el.getAttribute('role') || el.tagName.toLowerCase()) + '|' + (el.getAttribute('aria-label') || el.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 40)
+    sigs.push(sig)
+    if (root && !root.includes(sig)) opened = i
+  })
+  return { sigs, opened }
+}`
+
+/** The visible overlays and the one a click opened. Evaluated as a string (the browser's devtools channel, not the page's eval), so an app's CSP never blocks it. */
+async function overlaysOnScreen(page: Page, rootOverlays: readonly string[] | null): Promise<{ sigs: string[]; opened: number }> {
+  return (await page.evaluate(`(${OVERLAYS_FN})(${JSON.stringify(OVERLAY_SEL)}, ${JSON.stringify(rootOverlays ? [...rootOverlays] : null)})`).catch(() => ({ sigs: [], opened: -1 }))) as { sigs: string[]; opened: number }
+}
+
+/**
+ * Every control that may open a state, inside the open overlay when there is
+ * one (clicking behind a modal does nothing). Never one inside a `dontClick`
+ * selector, and none at all while a password field shows (a re-sign-in or
+ * change-password form is not explored).
+ */
+async function findExploreTriggers(page: Page, dontClick: readonly string[], rootOverlays: readonly string[] = []): Promise<TriggerCandidate[]> {
+  const { opened } = await overlaysOnScreen(page, rootOverlays)
+  const raw = await page.evaluate(
+    ({ overlaySel, skip, opened }) => {
+      const visible = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        const s = getComputedStyle(el)
+        return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'
+      }
+      if (Array.from(document.querySelectorAll('input[type="password"]')).some(visible)) return []
+      // Inside the overlay the last click opened, never one that was there when the page loaded.
+      const root: ParentNode = (opened >= 0 ? document.querySelectorAll(overlaySel)[opened] : null) ?? document
+      const skipped = (el: Element) =>
+        skip.some((sel) => {
+          try {
+            return !!el.closest(sel)
+          } catch {
+            return false
+          }
+        })
+      const aria =
+        '[role="tab"]:not([aria-selected="true"]), [aria-haspopup="dialog"], [aria-haspopup="menu"], [aria-haspopup="true"], [aria-haspopup="listbox"], [aria-expanded="false"], [aria-controls], [role="menuitem"], details:not([open]) > summary, [role="button"]'
+      const found: Array<{ testId: string | null; label: string; role: string; summary: boolean; hint: 'aria' | 'none' }> = []
+      const take = (el: Element, hint: 'aria' | 'none') => {
+        if (!visible(el) || skipped(el)) return
+        if (el.tagName === 'BUTTON' && ((el as HTMLButtonElement).type === 'submit' && (el as HTMLButtonElement).form)) return
+        if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return
+        const label = (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 60)
+        if (!label) return
+        const summary = el.tagName === 'SUMMARY'
+        const role = el.getAttribute('role') || (el.tagName === 'BUTTON' ? 'button' : el.tagName === 'A' ? 'link' : '')
+        found.push({ testId: el.getAttribute('data-testid'), label, role, summary, hint })
+      }
+      for (const el of Array.from(root.querySelectorAll(aria))) take(el, 'aria')
+      // Plain buttons last: no ARIA says they open anything, so only their name decides (rankTriggers).
+      for (const el of Array.from(root.querySelectorAll('button:not([aria-haspopup]):not([aria-expanded]):not([aria-controls])'))) take(el, 'none')
+      return found
+    },
+    { overlaySel: OVERLAY_SEL, skip: [...dontClick], opened },
+  )
+  const out: TriggerCandidate[] = []
+  for (const r of raw) {
+    // A link-role control navigates: the crawler follows links already.
+    if (r.role === 'link') continue
+    const selector = r.summary ? (r.testId ? `[data-testid=${quoteAttr(r.testId)}]` : `details > summary:has-text(${quoteAttr(r.label)})`) : triggerSelector(r.testId, r.role, r.label)
+    if (selector) out.push({ selector, label: r.label, role: r.role, hint: r.hint })
+  }
+  return out
+}
+
+interface PageState {
+  mainAria: string
+  overlay: { role: string | null; aria: string | null }
+  /** Every visible overlay's signature: on the page's own load, its background ones. */
+  overlaySigs: string[]
+  title: string
+  heading: string
+  mainText: string
+}
+
+/**
+ * What is on screen now: the main region's aria snapshot, the overlay a click
+ * opened (one not among `rootOverlays`, the page's own; null = read the page
+ * as it loaded, no overlay counted), the title and first heading.
+ */
+async function readPageState(page: Page, rootOverlays: readonly string[] | null = null): Promise<PageState> {
+  const main = page.locator('main, [role="main"]').first()
+  const hasMain = (await main.count().catch(() => 0)) > 0
+  const mainAria = await (hasMain ? main : page.locator('body')).ariaSnapshot({ timeout: 3000 }).catch(() => '')
+  const found = await overlaysOnScreen(page, rootOverlays)
+  const over = found.opened >= 0 ? page.locator(OVERLAY_SEL).nth(found.opened) : null
+  const overRole = over ? await over.evaluate((el) => el.getAttribute('role') || 'dialog').catch(() => null) : null
+  const overAria = over && overRole ? await over.ariaSnapshot({ timeout: 3000 }).catch(() => '') : null
+  const facts = await page
+    .evaluate(() => {
+      const root = document.querySelector('main, [role="main"]') || document.body
+      const h = root.querySelector('h1, h2')
+      return { title: document.title, heading: (h as HTMLElement | null)?.innerText ?? '', mainText: ((root as HTMLElement).innerText ?? '').slice(0, 4000) }
+    })
+    .catch(() => ({ title: '', heading: '', mainText: '' }))
+  return { mainAria, overlay: { role: overRole, aria: overAria }, overlaySigs: found.sigs, ...facts }
+}
+
+/** What the last click opened, from what is on screen and the control's role. */
+function exploreKind(state: PageState, role: string | undefined): ExploreKind {
+  if (state.overlay.role === 'menu' || state.overlay.role === 'listbox') return 'menu'
+  if (state.overlay.role) return 'dialog'
+  if (role === 'tab') return 'tab'
+  return 'section'
+}
+
+/** The explorer's driver on one page: load fresh, replay the clicks, read the state. */
+function pageDriver(page: Page, baseUrl: string, dontClick: readonly string[]): ExploreDriver & { roles: Map<string, string>; roots: Map<string, string[]> } {
+  const roles = new Map<string, string>()
+  // Each page's own overlays as it loaded (discover sets them): a banner there is background, never a state.
+  const roots = new Map<string, string[]>()
+  return {
+    roles,
+    roots,
+    async visit(path, steps) {
+      await gotoPatiently(page, surfaceUrl(baseUrl, path))
+      await settle(page)
+      await replay(page, steps)
+      const landed = new URL(page.url())
+      const root = roots.get(path) ?? []
+      const state = await readPageState(page, root)
+      const triggers = await findExploreTriggers(page, dontClick, root).catch(() => [] as TriggerCandidate[])
+      for (const t of triggers) roles.set(t.selector, t.role)
+      const last = steps[steps.length - 1]
+      return {
+        key: stateKey(landed.pathname + landed.search, state.mainAria, state.overlay),
+        landed: landed.pathname + landed.search,
+        kind: last ? exploreKind(state, roles.get(last.selector)) : 'page',
+        triggers,
+      }
+    },
+  }
+}
+
 /**
  * Pure: a screen's name. The page title, unless another screen already has
  * that title (an SPA often keeps one <title>), then a name from the path:
@@ -207,15 +419,29 @@ export function pageLabel(title: string, path: string, others: ReadonlyArray<{ l
 }
 
 export async function discover(session: BrowserSession, opts: DiscoverOptions): Promise<Surface[]> {
-  const maxPages = opts.maxPages ?? 40
+  const now = opts.now ?? Date.now
+  // Explore mode (ADR 0137): deeper than one click, or the extended set of controls.
+  const exploring = (opts.maxDepth ?? 1) > 1 || opts.triggers === 'extended'
+  const stateBudget = opts.budget?.maxStates ?? Number.POSITIVE_INFINITY
+  const deadline = opts.budget?.deadline ?? Number.POSITIVE_INFINITY
+  const maxPages = Math.min(opts.maxPages ?? 40, stateBudget)
   const maxStates = opts.maxStatesPerPage ?? 8
   const exclude = opts.excludePaths ?? []
   const progress = opts.onProgress ?? (() => {})
   const only = Boolean(opts.onlyStartPaths && opts.startPaths?.length)
+  const record = opts.record
+  const origin = new Map<string, RouteOrigin>()
+  const seedAs = (paths: readonly string[], from: RouteOrigin) => {
+    for (const p of paths) if (!origin.has(p)) origin.set(p, from)
+    return paths
+  }
+  const sitemap = only ? [] : await sitemapPaths(opts.baseUrl)
+  if (record) record.sitemap = sitemap
   const seeded = [
-    ...(opts.startPaths?.length ? opts.startPaths : ['/']),
-    ...(only ? [] : (opts.sourceDir ? routesFromSource(opts.sourceDir) : []).filter(isWorthVisiting)),
-    ...(only ? [] : (await sitemapPaths(opts.baseUrl)).filter(isWorthVisiting)),
+    ...seedAs(opts.startPaths?.length ? opts.startPaths : ['/'], 'start'),
+    ...(only ? [] : seedAs((opts.sourceDir ? routesFromSource(opts.sourceDir) : []).filter(isWorthVisiting), 'code')),
+    ...(only ? [] : seedAs(sitemap.filter(isWorthVisiting), 'sitemap')),
+    ...(only ? [] : (opts.seeds ?? []).filter((s) => isWorthVisiting(s.path)).map((s) => seedAs([s.path], s.origin)[0]!)),
   ]
   // Out-of-scope paths never enter the queue: they would spend page loads (a site sitemap lists docs and landing pages).
   const scoped = (p: string) => inScope(new URL(p, opts.baseUrl).pathname, opts.scopePath)
@@ -227,10 +453,39 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
   const redirectsTo = new Map<string, number>()
   const surfaces: Surface[] = []
   let loads = 0
+  /** Coverage: how one path ended (the first word about a path wins, except a later "reached"). */
+  const note = (path: string, outcome: RouteOutcome, extra: { finalPath?: string; reason?: string } = {}) => {
+    if (!record) return
+    const prior = record.routes.get(path)
+    if (prior && prior.outcome !== 'not_tried' && outcome !== 'reached') return
+    record.routes.set(path, { path, outcome, origin: origin.get(path) ?? 'link', linked: prior?.linked ?? false, ...extra })
+  }
+  const enqueue = (next: string, from: RouteOrigin) => {
+    record?.linked.add(next)
+    if (!origin.has(next)) origin.set(next, from)
+    if (!only && scoped(next) && !visited.has(next) && !queue.includes(next)) queue.push(next)
+  }
   const page = await session.context.newPage()
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(opts.viewport ?? { width: 1440, height: 900 })
+  const driver = exploring ? pageDriver(page, opts.baseUrl, opts.dontClick ?? []) : null
+  const clicked = new Set<string>()
+  const stateKeys = new Set<string>()
 
   try {
+    // One made-up path per run: what this app shows for a page it does not have.
+    if (opts.notFound && record) {
+      const probe = notFoundProbePath(opts.scopePath ?? '', randomBytes(6))
+      const res = await gotoPatiently(page, surfaceUrl(opts.baseUrl, probe)).catch(() => undefined)
+      if (res !== undefined) {
+        await settle(page)
+        const landed = new URL(page.url())
+        // Only a page shown at the made-up address (or a 404) is the not-found page; a redirect home or to sign-in is not.
+        if (landed.pathname === new URL(probe, opts.baseUrl).pathname || (res && res.status() === 404)) {
+          const s = await readPageState(page).catch(() => null)
+          if (s) record.notFound = pageFingerprint({ finalPath: landed.pathname, title: s.title, heading: s.heading, text: s.mainText, mainAria: s.mainAria })
+        }
+      }
+    }
     // Pass 2 only re-tries pages the person named that pass 1 dropped (a slow
     // first compile, a navigation racing a click): glot.it lost /practice
     // inside a run while the same build found it on its own (2026-10-06).
@@ -250,9 +505,15 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
     }
     while (queue.length > 0 && surfaces.filter((s) => s.kind === 'page').length < maxPages) {
       if (opts.signal?.aborted) throw new Error('Stopped.')
+      if (surfaces.length >= stateBudget || now() >= deadline) {
+        if (record) record.stoppedBy ??= surfaces.length >= stateBudget ? 'states' : 'time'
+        progress(`stopped mapping: the ${surfaces.length >= stateBudget ? 'state' : 'time'} budget ran out; ${queue.length} path(s) not tried`)
+        break
+      }
       const path = queue.shift() as string
       if (++loads > maxPages * LOADS_PER_PAGE) {
         progress(`stopped mapping after ${loads - 1} page loads; ${queue.length + 1} path(s) not tried`)
+        queue.unshift(path)
         break
       }
       if (visited.has(path)) {
@@ -264,6 +525,7 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
 
       const failed = (err: Error) => {
         progress(`skipped ${path}: it did not load (${err.message.split('\n')[0].slice(0, 120)})`)
+        note(path, 'error', { reason: `It did not load: ${err.message.split('\n')[0].slice(0, 120)}` })
         return undefined
       }
       const res = await gotoPatiently(page, surfaceUrl(opts.baseUrl, path)).catch(failed)
@@ -272,12 +534,14 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
       // on with what is on screen rather than drop the page without a word.
       if (res && res.status() >= 400) {
         progress(`skipped ${path}: HTTP ${res.status()}`)
+        note(path, httpOutcome(res.status()) ?? 'error', { reason: `HTTP ${res.status()}` })
         continue
       }
       await settle(page)
       const landed = new URL(page.url())
       if (landed.origin !== new URL(opts.baseUrl).origin) {
         progress(`skipped ${path}: it leaves the app for ${landed.origin}`)
+        note(path, 'redirected', { finalPath: landed.origin, reason: 'It leaves the app.' })
         continue
       }
       const landedPath = landed.pathname + landed.search
@@ -294,6 +558,8 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
         // Redirected (sign-in wall, trailing slash): record the target instead.
         const n = (redirectsTo.get(landed.pathname) ?? 0) + 1
         redirectsTo.set(landed.pathname, n)
+        note(path, SIGN_IN_PATH_RE.test(landed.pathname) ? 'needs_sign_in' : 'redirected', { finalPath: landedPath })
+        if (!origin.has(landedPath)) origin.set(landedPath, 'redirect')
         // A target that keeps changing (a timestamp in the query) would be
         // followed forever: follow redirects to one path a few times only.
         if (!visited.has(landedPath) && n <= MAX_REDIRECT_FOLLOWS) queue.unshift(landedPath)
@@ -317,31 +583,81 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
       let shape: string
       let title: string
       let links: Array<{ href: string; label: string }>
+      let mainKey: string | null = null
       try {
         shape = await domHash(page)
+        if (record || driver || opts.dedupe === 'route+main') {
+          // The page as it loaded: its own overlays (a cookie banner) are background for every state of it.
+          const s = await readPageState(page)
+          driver?.roots.set(here, s.overlaySigs)
+          mainKey = stateKey(here, s.mainAria)
+          if (record) {
+            if (matchesNotFound(record.notFound, pageFingerprint({ finalPath: landed.pathname, title: s.title, heading: s.heading, text: s.mainText, mainAria: s.mainAria }))) {
+              note(path, 'not_found', { reason: "It shows the app's not-found page." })
+              progress(`skipped ${path}: it shows the app's not-found page`)
+              continue
+            }
+            if (looksForbidden(s.mainText)) {
+              note(path, 'forbidden', { reason: 'It says this account may not see it.' })
+              progress(`skipped ${path}: it says this account may not see it`)
+              continue
+            }
+          }
+        }
         // A page the person named is always worked on: in an app shell several
         // routes share one structure while loading, and glot.it lost /words,
         // /chat and /account to this check (2026-10-06).
-        if (opts.dedupe === 'route') {
-          if (seenShapes.has(`route:${routeKey(here)}`) && !only) continue
-        } else if (seenShapes.has(shape) && !only) continue
+        const dedupeKey = opts.dedupe === 'route' ? `route:${routeKey(here)}` : opts.dedupe === 'route+main' ? `main:${mainKey}` : shape
+        if (seenShapes.has(dedupeKey) && !only) {
+          note(path, 'same_as_another', here !== path ? { finalPath: here } : {})
+          continue
+        }
         title = pageLabel(await page.title(), here, surfaces)
         links = await page.$$eval('a[href]', (as) =>
           as.map((a) => ({ href: a.getAttribute('href') ?? '', label: (a as HTMLElement).innerText.trim() })),
         )
+        seenShapes.add(dedupeKey)
       } catch (err) {
         if (opts.signal?.aborted) throw err
         progress(`skipped ${path}: it changed while being read (${(err as Error).message.split('\n')[0].slice(0, 120)})`)
+        note(path, 'error', { reason: 'It changed while being read.' })
         continue
       }
-      seenShapes.add(opts.dedupe === 'route' ? `route:${routeKey(here)}` : shape)
+      if (mainKey) stateKeys.add(mainKey)
       surfaces.push({ key: surfaceKey(here, []), kind: 'page', path: here, steps: [], label: title, domHash: shape })
+      note(path, 'reached', here !== path ? { finalPath: here } : {})
+      if (here !== path) note(here, 'reached')
       progress(`page ${here}`)
 
       for (const { href, label } of links) {
         if (isDestructiveLabel(label)) continue
         const next = normalizeLink(href, page.url())
-        if (!only && next && scoped(next) && !visited.has(next) && !queue.includes(next)) queue.push(next)
+        if (next) enqueue(next, 'link')
+      }
+
+      if (driver) {
+        // Explore (ADR 0137): states up to maxDepth clicks deep, replayed from the page each time.
+        const triggers = await findExploreTriggers(page, opts.dontClick ?? [], driver.roots.get(here) ?? []).catch(() => [] as TriggerCandidate[])
+        for (const t of triggers) driver.roles.set(t.selector, t.role)
+        const walk = await walkStates(driver, { path: here, label: title, triggers }, {
+          maxDepth: opts.maxDepth ?? 1,
+          statesLeft: Math.max(0, stateBudget - surfaces.length),
+          deadline,
+          now,
+          seen: stateKeys,
+          clicked,
+          maxTriggers: Math.max(maxStates, 1),
+        })
+        for (const s of walk.states) {
+          surfaces.push({ key: surfaceKey(here, s.steps), kind: s.kind, path: here, steps: s.steps, label: s.label, domHash: s.key })
+          progress(`${s.kind} ${s.label}`)
+        }
+        for (const l of walk.links) {
+          const next = normalizeLink(l, opts.baseUrl)
+          if (next) enqueue(next, 'trigger')
+        }
+        if (walk.stoppedBy && record) record.stoppedBy ??= walk.stoppedBy
+        continue
       }
 
       // Same rule for its tabs and dialogs: a failed read skips that state only.
@@ -359,7 +675,7 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
         if (after.pathname + after.search !== here) {
           // The "tab" was a link in disguise; crawl it as a page.
           const next = normalizeLink(page.url(), opts.baseUrl)
-          if (!only && next && scoped(next) && !visited.has(next) && !queue.includes(next)) queue.push(next)
+          if (next) enqueue(next, 'trigger')
           continue
         }
         let kind: SurfaceKind | null
@@ -386,6 +702,9 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
       }
     }
     }
+    // Coverage: what a budget or the page cap left in the queue was never tried.
+    for (const p of queue) if (!visited.has(p)) note(p, 'not_tried')
+    if (record) for (const [p, r] of record.routes) if (record.linked.has(p)) record.routes.set(p, { ...r, linked: true })
   } finally {
     await page.close()
   }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-06T04:11:46.120Z",
+  "generatedAt": "2026-12-09T03:48:47.263Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -249,10 +249,10 @@
       "doc_path": "pages/screens.md",
       "section": "main",
       "title": "Screens",
-      "body": "# Screens\n\nEvery screen of your app on one map, each with Claude's review beside it; download them all; compare with the last check.\n\nRoute: /screens\nSection: Check\n\nKeywords: screens, screenshots, ui review, design review, emulator, zip, site map, claude review, ux\n\nUse this page when the user asks about: screens, screenshots, ui review, design review, emulator, zip",
+      "body": "# Screens\n\nYour app's screens on one map, each with Claude's review beside it and which pages the check reached; download them all; compare with the last check.\n\nRoute: /screens\nSection: Check\n\nKeywords: screens, screenshots, ui review, design review, emulator, zip, site map, claude review, ux\n\nUse this page when the user asks about: screens, screenshots, ui review, design review, emulator, zip",
       "route_path": "/screens",
       "kind": "page",
-      "content_hash": "80ae77989840849b8b245f3686100dc2c9bf66cc6ef5c27c1bdb39e8a10bbaf3"
+      "content_hash": "8f9c45c60db951991ba7275fcb860f919bc5504ba9652db379bd39aa63c0e665"
     },
     {
       "doc_path": "pages/security.md",

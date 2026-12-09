@@ -11,7 +11,7 @@
 > [`scripts/check-positioning-consistency.mjs`](../scripts/check-positioning-consistency.mjs)
 > and the pre-release checklist.
 
-*Owner: Kensaurus 合同会社 · Last ratified: June 2026 · Category, north star and buyer amended 2026-11-30 by the owner ([ADR 0075](./adr/0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md), superseding [ADR 0058](./adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md))*
+*Owner: Kensaurus 合同会社 · Last ratified: June 2026 · Category, product sentence and buyer amended 2026-11-30 by the owner ([ADR 0075](./adr/0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md), superseding [ADR 0058](./adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md))*
 
 ---
 
@@ -35,7 +35,7 @@ Mushi Mushi exists to close that gap — to make *improving* an app as fast as
 fix" — for the bugs, for the journeys people take through the app, and for the
 code itself — without the builder ever leaving their editor.**
 
-### 1.3 The one-sentence north star
+### 1.3 The product sentence
 
 > **The bug button for apps built with AI. A user taps it; you get the cause
 > in plain English with the file and line, and a fix prompt in your editor.
@@ -131,13 +131,14 @@ first-class, and no other page gets to answer the question differently.
    are identical across npm, repo, and landing — enforced by the pre-release
    consistency checklist.
 
-### 1.8 How we build: the experience promise
+### 1.8 How we build: the experience promise (the north star)
 
 > **Never take the user's flow away from their intent. When it happens, make it
 > visible and recoverable.**
 
-§1.3 says what we sell; this says how every page, check, worker and message is
-built ([ADR 0131](./adr/0131-the-experience-promise-and-seven-promises.md)). It
+§1.3, the product sentence, says what we build; the experience promise is the
+north star, the test for how every page, check, worker and message is
+built. "North star" means this promise only ([ADR 0131](./adr/0131-the-experience-promise-and-seven-promises.md)). It
 holds for the apps we diagnose and for Mushi itself. Seven promises (intent first,
 keep the time span, useful seams and a way back, displays that agree with reality,
 body and habit, visible and undoable AI with people keeping their judgement, user

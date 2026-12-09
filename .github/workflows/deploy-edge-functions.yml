@@ -199,7 +199,7 @@ jobs:
           # checked-out ref, not GITHUB_SHA (scripts/deploy-edge-function.mjs).
           MUSHI_DEPLOY_SHA=$(git rev-parse HEAD)
           export MUSHI_DEPLOY_SHA
-          # Forwarders last: api forwards route groups to api-ext, api-loop and api-more, so a
+          # Forwarders last: api forwards route groups to api-ext, api-loop, api-more and api-repo, so a
           # group moved to a new function is served there before api starts sending it there.
           FUNCTIONS=$(node scripts/edge-fns-affected.mjs --order $FUNCTIONS)
           echo "::notice::Deploy order: $FUNCTIONS"

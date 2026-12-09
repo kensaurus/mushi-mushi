@@ -400,8 +400,10 @@ describe('GET /v1/admin/fixes/:id/timeline — carries the review', () => {
 describe('POST /v1/admin/fixes/:id/review — re-run', () => {
   it('re-queues the review but KEEPS the hold: a merge right after is still a 409', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
-    const res = await call('POST', RERUN)
+    // The same head: only a forced re-run queues a new review (P2-14).
+    const res = await call('POST', RERUN, { force: true })
     expect(res.status).toBe(202)
+    expect(db.tables.fix_reviews.find((r) => r.fix_attempt_id === FIX)).toMatchObject({ person_requested: true, fresh_requested: true })
     const row = db.tables.fix_reviews.find((r) => r.fix_attempt_id === FIX)!
     expect(row).toMatchObject({ status: 'queued', verdict: 'hold', head_sha: 'sha1', run_id: null, attempts: 0 })
     expect(res.json.data.review).toMatchObject({ state: 'hold', rerunning: true })
@@ -422,7 +424,7 @@ describe('POST /v1/admin/fixes/:id/review — re-run', () => {
     expect(running.json.error.code).toBe('REVIEW_IN_PROGRESS')
     // A run that died long ago may be re-queued.
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ status: 'running', started_at: '2026-01-01T00:00:00Z' })] })
-    expect((await call('POST', RERUN)).status).toBe(202)
+    expect((await call('POST', RERUN, { force: true })).status).toBe(202)
   })
 
   it('refuses viewers and a burst of re-runs', async () => {
@@ -431,9 +433,28 @@ describe('POST /v1/admin/fixes/:id/review — re-run', () => {
     expect((await call('POST', RERUN)).status).toBe(403)
     mocks.role.value = 'member'
     mocks.rate.mockResolvedValue({ allowed: false, retryAfterSec: 1200 })
-    const limited = await call('POST', RERUN)
+    const limited = await call('POST', RERUN, { force: true })
     expect(limited.status).toBe(429)
     expect(db.tables.fix_reviews[0]).toMatchObject({ status: 'completed' })
+  })
+
+  it('keeps the review of a head it already read, for free, unless forced (P2-14)', async () => {
+    db = makeDb({ fix_attempts: [attempt({ check_run_status: 'completed', check_run_conclusion: 'success' })], fix_reviews: [review({ ci_state: 'passed' })] })
+    const res = await call('POST', RERUN)
+    expect(res.status).toBe(200)
+    expect(res.json.data).toMatchObject({ reused: true, review: { state: 'hold', rerunning: false } })
+    expect(res.json.data.message).toMatch(/Mushi Mushi already reviewed this commit/)
+    expect(mocks.rate).not.toHaveBeenCalled()
+    expect(db.tables.fix_reviews[0]).toMatchObject({ status: 'completed' })
+
+    // CI's verdict changed since the review: the inputs differ, so it queues.
+    db = makeDb({ fix_attempts: [attempt({ check_run_status: 'completed', check_run_conclusion: 'failure' })], fix_reviews: [review({ ci_state: 'passed' })] })
+    expect((await call('POST', RERUN)).status).toBe(202)
+    // A new head: it queues, as a person's request.
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
+    mocks.head.sha = 'pushed-since'
+    expect((await call('POST', RERUN)).status).toBe(202)
+    expect(db.tables.fix_reviews[0]).toMatchObject({ status: 'queued', person_requested: true, fresh_requested: false })
   })
 
   it('refuses a merged PR', async () => {
@@ -488,7 +509,7 @@ describe('a hold cannot be unlinked, re-rolled or merged before the review (seco
     expect(db.tables.fix_reviews[0]).toMatchObject({ status: 'completed', verdict: 'hold' })
 
     mocks.auth.method = 'jwt'
-    expect((await call('POST', RERUN)).status).toBe(202)
+    expect((await call('POST', RERUN, { force: true })).status).toBe(202)
 
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
     mocks.head.sha = 'pushed-since'
@@ -1155,7 +1176,7 @@ describe('the re-run route carries the experience findings (ADR 0131)', () => {
 
   it('a re-run keeps showing the last findings while the new review runs', async () => {
     db = projectExperience(makeDb({ fix_attempts: [attempt()], fix_reviews: [review({ experience: EXPERIENCE })] }))
-    const res = await call('POST', RERUN)
+    const res = await call('POST', RERUN, { force: true })
     expect(res.status).toBe(202)
     expect(res.json.data.review).toMatchObject({ state: 'hold', rerunning: true, experience: { restores_flow: 'partly' } })
   })

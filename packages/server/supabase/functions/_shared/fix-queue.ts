@@ -82,11 +82,50 @@ export interface FixQueueAttempt {
   combined_into?: string | null
 }
 
+/** One Sentry link of a report, as report_external_issues stores it. */
+export interface SentryLinkState {
+  archived_at: string | null
+  resolved_at: string | null
+  /** When Sentry last saw the issue (every repeat the alert, poll or import sees records it). */
+  last_seen_at: string | null
+}
+
+/** Every linked Sentry issue is archived or resolved, and Sentry has not seen any of them since. */
+export interface SentryQuiet {
+  /** 'resolved' only when every link is resolved. */
+  state: 'archived' | 'resolved'
+  /** The latest archive or resolve. */
+  since: string
+}
+
+/**
+ * Whether a report's Sentry issues went quiet: each archived or resolved, none seen after that
+ * (owner walk 2026-12-09, F8: MUSHI-MUSHI-ADMIN-8, ADMIN-9, SERVER-4H and SERVER-4E were archived
+ * after the agent's "not actionable", and their reports sat in Needs you as questions). Under ADR
+ * 0076 (not_actionable leaves the report unchanged) and ADR 0082 (a person confirms), nothing
+ * closes on its own: the row says it is quiet in Sentry and leads with the close. A repeat Sentry
+ * sees after it records a later last_seen_at, so the row turns back into the agent's question.
+ */
+export function sentryQuiet(links: readonly SentryLinkState[]): SentryQuiet | null {
+  if (links.length === 0) return null
+  let state: SentryQuiet['state'] = 'resolved'
+  let since = ''
+  for (const l of links) {
+    const closedAt = l.resolved_at ?? l.archived_at
+    const at = closedAt ? Date.parse(closedAt) : NaN
+    if (!closedAt || !Number.isFinite(at)) return null
+    if (l.last_seen_at && Date.parse(l.last_seen_at) > at) return null
+    if (!l.resolved_at) state = 'archived'
+    if (closedAt > since) since = closedAt
+  }
+  return { state, since }
+}
+
 export interface FixQueueRow {
   report_id: string
   title: string | null
   severity?: string | null
-  bug_state: { state: string; label: string; line: string; action: { kind: string; label: string; url?: string | null; provider?: string }; fix_offered: boolean; agent_verdict?: string }
+  bug_state: { state: string; label: string; line: string; action: { kind: string; label: string; url?: string | null; provider?: string }; fix_offered: boolean; agent_verdict?: string; sentry_quiet?: SentryQuiet | null }
   /** The latest attempt (the merged one for Done), for "Proposed fix". */
   attempt: FixQueueAttempt | null
   /** When the row last moved: the attempt's time, else the report's. */

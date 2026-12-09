@@ -22,9 +22,18 @@ const run = (over: Partial<NonNullable<UxScorecardData['run']>> = {}) =>
 describe('screensHomeLine', () => {
   const now = new Date('2026-12-02T09:00:00Z')
 
-  it('says the typical score, how many screens and when, like the Screens page', () => {
-    const data = { run: run(), summary: { typical: 6, screens: 35 } } as unknown as Data
-    expect(screensHomeLine(data, now)).toMatch(/^Typical score 6\/10 on 35 screens · last check \d{1,2} Dec \d{2}:\d{2}$/)
+  // ADR 0133, review P2-12 (2026-12-09): the spread over the bands, never one typical number.
+  it('says how the screens did over the bands, how many and when, like the Screens page', () => {
+    const data = { run: run(), summary: { typical: 6, screens: 35, bands: { needsWork: 0, ok: 14, good: 21 } } } as unknown as Data
+    expect(screensHomeLine(data, now)).toMatch(/^0 need work · 14 OK with problems · 21 good, 35 screens · last check \d{1,2} Dec \d{2}:\d{2}$/)
+    expect(screensHomeLine(data, now)).not.toMatch(/Typical|\/10/)
+  })
+
+  it('reads the stored band counts of the lite read, and says only the screens for an older check', () => {
+    const lite = { run: run({ counts: { typical: 6, scored: 35, bands: { needsWork: 2, ok: 3, good: 30 } } }) } as unknown as Data
+    expect(screensHomeLine(lite, now)).toMatch(/^2 need work · 3 OK with problems · 30 good, 35 screens · /)
+    const old = { run: run() } as unknown as Data
+    expect(screensHomeLine(old, now)).toMatch(/^35 screens · last check /)
   })
 
   it('draws nothing before a finished check', () => {

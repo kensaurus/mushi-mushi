@@ -463,8 +463,9 @@ export function ReportTriageBar({
         </div>
         )}
       </div>
+      {/* With the status bar on top, it already says why (BugStateBar's no-code line): once is enough. */}
       {!hasCodeLocation ? (
-        <p className="basis-full text-right text-xs text-fg-muted">{NO_CODE_LOCATION_REASON}</p>
+        reasonInHeader ? null : <p className="basis-full text-right text-xs text-fg-muted">{NO_CODE_LOCATION_REASON}</p>
       ) : !offerFix && !reasonInHeader ? (
         <p className="basis-full text-right text-xs text-fg-muted" data-testid="triage-machine-guess">
           {machineGuessReason()}

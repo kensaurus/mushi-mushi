@@ -770,9 +770,12 @@ Deno.serve(
       // Release flag ebt_sys1_shadow: a decision model's view of the breakdown,
       // stored only in experience.sys1 to compare. Not awaited; never throws.
       if (ebtOn) {
+        // The same input as Stage 2's breakdown (ADR 0133 addendum): the extract and the
+        // reporter's choice, never the raw description.
         const sys1 = sys1Shadow(db, { projectId, reportId, langfuseTraceId: trace.id }, {
           app: project?.name ?? null,
-          description: scrubbedReport.description ?? null,
+          symptom: (extraction as { symptom?: string | null } | null)?.symptom ?? null,
+          action: (extraction as { action?: string | null } | null)?.action ?? null,
           expected: (extraction as { expected?: string | null } | null)?.expected ?? null,
           actual: (extraction as { actual?: string | null } | null)?.actual ?? null,
           feeling: (report as { reporter_feeling?: string | null }).reporter_feeling ?? null,

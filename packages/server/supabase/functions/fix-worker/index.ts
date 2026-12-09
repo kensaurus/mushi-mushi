@@ -101,6 +101,8 @@ import {
   pinContextCandidate,
   rankContextCandidates,
   scanFlaggedPath,
+  dependencyFilePins,
+  dependencyFilesNote,
   fixPathInScope,
   unpinnedPackage,
   underRepoGlobs,
@@ -1448,7 +1450,7 @@ ${
       // Scope and the token scan read what the model proposed; the secret scan
       // covers only text the model wrote (replace strings, new files), so a
       // token-shaped string already in a file never blocks an unrelated fix.
-      validateFixProposal(fix, repo.pathGlobs, scanFlaggedPath(report));
+      validateFixProposal(fix, repo.pathGlobs, ownFixPaths(report));
 
       // The model flags its own low-confidence output with needsHumanReview.
       // PR #424 was a blind whole-file rewrite opened anyway. Fixes are now
@@ -1499,7 +1501,7 @@ ${
           const retried = await generateFix({ previous: fix, feedback: editRetryPrompt(applied.errors) });
           if (retried instanceof Response) return retried;
           fix = retried;
-          validateFixProposal(fix, repo.pathGlobs, scanFlaggedPath(report));
+          validateFixProposal(fix, repo.pathGlobs, ownFixPaths(report));
           await readMissing(fix);
           applied = materializeFixFiles(fix.files, baseStates);
           if (applied.errors.length > 0) {
@@ -2488,6 +2490,9 @@ async function dispatchToCloudAgent(
       err: err instanceof Error ? err.message : String(err),
     });
   }
+  // A dependency advisory: name its manifests and lockfiles, which no RAG hit finds (F31).
+  const depNote = dependencyFilesNote(report);
+  if (depNote) codeContext = codeContext ? `${depNote}\n\n${codeContext}` : depNote;
 
   // One PR per bug (ADR 0075 §6): a retry whose bug still has an open PR in
   // this repo asks the agent to push to that PR's branch. If it opens a new
@@ -3210,7 +3215,13 @@ const WEB_SEARCH_OFF_HINT =
  * files. Scanning whole patched files would block a fix for a token-shaped
  * string (e.g. a long kebab-case class name) that was already in the file.
  */
-function validateFixProposal(fix: FixOutput, pathGlobs: readonly string[] | null, scanPath: string | null = null): void {
+/** Files the report itself names, which a fix may write whatever the path globs say: a scan finding's file, an advisory's manifests and lockfiles (F31). */
+function ownFixPaths(report: Record<string, unknown>): string[] {
+  const scan = scanFlaggedPath(report);
+  return [...(scan ? [scan] : []), ...dependencyFilePins(report).map((p) => p.path)];
+}
+
+function validateFixProposal(fix: FixOutput, pathGlobs: readonly string[] | null, scanPath: string | readonly string[] | null = null): void {
   const errors: string[] = [];
   for (const f of fix.files) {
     // fixPathInScope (fix-context.ts): the repo's globs; an AI and agents scan finding's own file also passes.
@@ -3451,6 +3462,8 @@ async function assembleFullFileContext(
   // An AI and agents scan finding (ADR 0101) names its file the same way.
   const scanPath = scanFlaggedPath(report);
   const configPath = nativeConfigPath(report) ?? scanPath;
+  // A dependency advisory's manifests and lockfiles (F31): nothing else points the model at them.
+  const dependencyPins = dependencyFilePins(report);
   const configWhy = report.source === 'ai_scan' ? 'the file the AI and agents scan flagged' : 'the config file the Mushi Mushi check flagged';
   const evidence = rankContextCandidates({
     literalHits,
@@ -3486,7 +3499,8 @@ async function assembleFullFileContext(
   for (const path of [...(args.prFiles ?? [])].slice(0, 6).reverse()) {
     if (path !== configPath && attribute(path) !== 'other') candidates = pinContextCandidate(candidates, path, 'the open pull request already changes it');
   }
-  // The repo map re-sorts by score; the config file goes back to the front.
+  // The repo map re-sorts by score; an advisory's files, then the config file, go back to the front.
+  for (const pin of [...dependencyPins].reverse()) candidates = pinContextCandidate(candidates, pin.path, pin.why, pin.literals);
   if (configPath && (configPath === scanPath || attribute(configPath) !== 'other')) {
     candidates = pinContextCandidate(candidates, configPath, configWhy);
   }

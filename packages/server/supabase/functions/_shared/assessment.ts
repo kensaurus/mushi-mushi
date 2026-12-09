@@ -28,6 +28,7 @@
  */
 
 import {
+  EB_SOURCES,
   EVIDENCE_LEVELS,
   RELABEL_REASON_MAX,
   SIGN_KINDS,
@@ -36,12 +37,14 @@ import {
   normalizeRelabels,
   type AssessmentStatus,
   type EbCode,
+  type EbSource,
   type EvidenceLevel,
   type Experience,
   type Grade,
   type Relabel,
   type SignKind,
 } from './experience-breakdown.ts'
+import { isLocalDevUrl } from './report-origin.ts'
 
 /**
  * What a person reads for each level (the console mirror shows them).
@@ -189,6 +192,126 @@ export function gradeOf(r: AssessableReport, opts: { reproduced?: boolean; liveC
   return { level: evidenceLevel({ signs, ...opts, contradiction }), signs, ...(contradiction ? { contradiction } : {}) }
 }
 
+// ---- E4: confirmed live (ADR 0139) ----------------------------------------------------------
+
+/**
+ * Who proved the fix works in production:
+ *   person     — the report's status is `verified`: the reporter tapped "it works" in the app, or
+ *                someone on the team set it;
+ *   check      — `verified` by a re-run of the check that found it (`ai_rescan`, `ai_probe`);
+ *   acceptance — an acceptance check made from this report (a QA story with `origin_report_id`),
+ *                run by a cloud runner against a deployed address, passed after the fix went
+ *                live, and has not failed since;
+ *   signal     — the report came with a stop signal (linked Sentry issues) and Sentry has not seen
+ *                any of them since the fix went live, for at least SIGNAL_QUIET_MS.
+ */
+type ConfirmedBy = 'person' | 'check' | 'acceptance' | 'signal'
+
+export interface LiveConfirmation {
+  by: ConfirmedBy
+  /** When it was proved (ISO); null when the row does not say (a `verified` row with no `verified_at`). */
+  at: string | null
+}
+
+/**
+ * How long a stopped signal stays quiet after the fix went live: the 72 h regression watch (ADR 0116).
+ * @internal Exported for unit tests.
+ */
+export const SIGNAL_QUIET_MS = 72 * 60 * 60 * 1000
+
+/** Acceptance-check run statuses that are a verdict; pending, running and skipped runs say nothing. */
+const RUN_VERDICTS: ReadonlySet<string> = new Set(['passed', 'failed', 'error', 'timeout'])
+
+/**
+ * QA story runners that run in the cloud against the story's address. `local` runs on someone's
+ * machine through the CLI against any address, so it proves nothing about production.
+ */
+const CLOUD_RUNNERS: ReadonlySet<string> = new Set(['browserbase', 'firecrawl_actions'])
+
+/** The story ran in the cloud against a deployed http(s) address, never localhost or a dev host. */
+function againstProduction(run: { provider?: string | null; target_url?: string | null }): boolean {
+  const url = run.target_url ?? ''
+  return CLOUD_RUNNERS.has(run.provider ?? '') && /^https?:\/\//i.test(url) && !isLocalDevUrl(url)
+}
+
+interface LiveProofInput {
+  status?: string | null
+  verified_at?: string | null
+  /** `custom_metadata.resolution.kind` (ai_rescan, ai_probe, …). */
+  resolution_kind?: string | null
+  /** The first production deploy containing the fix (fix-live.ts `live_at`), ISO. */
+  live_at?: string | null
+  /** Someone reopened it (`reports.reopened_at`; the reporter's reply keeps the first one, COALESCE). */
+  reopened_at?: string | null
+  /** Times a reporter said "not fixed" (`reports.regression_count`); it carries no time of its own. */
+  regression_count?: number | null
+  /**
+   * Runs of the acceptance checks made from this report (`qa_story_runs` of its QA stories), each
+   * with its story's runner (`qa_stories.browser_provider`) and address (`target_url`).
+   */
+  acceptance_runs?: ReadonlyArray<{ status?: string | null; finished_at?: string | null; provider?: string | null; target_url?: string | null }> | null
+  /** The report's linked Sentry issues (`report_external_issues`). A report with none has no stop signal. */
+  sentry_links?: ReadonlyArray<{ last_seen_at?: string | null }> | null
+  now?: number
+}
+
+const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN)
+
+/**
+ * E4, or null. Kinds with no stop signal (lang, void, body, hab, most exp) reach it only through a
+ * person or an acceptance check; a report with a stop signal also through the signal stopping.
+ * Without a production deploy (`live_at`) only `verified` proves it: an acceptance check that passed
+ * before the fix was live proves nothing about the fix, and neither does one run on a dev machine.
+ * A reopen after the fix went live beats every automatic proof; so does any "not fixed" from a
+ * reporter, because the reply has no time of its own to compare with the deploy (fail closed:
+ * only a person can confirm such a report).
+ */
+export function liveConfirmation(input: LiveProofInput): LiveConfirmation | null {
+  const status = (input.status ?? '').toLowerCase()
+  if (status === 'verified') {
+    const kind = input.resolution_kind ?? ''
+    return { by: kind === 'ai_rescan' || kind === 'ai_probe' ? 'check' : 'person', at: input.verified_at ?? null }
+  }
+  if (status !== 'fixed' && status !== 'resolved') return null
+  const live = ms(input.live_at)
+  if (!Number.isFinite(live)) return null
+  const reopened = ms(input.reopened_at)
+  if (Number.isFinite(reopened) && reopened >= live) return null
+  if ((input.regression_count ?? 0) > 0) return null
+
+  // The newest verdict after the fix went live passed: the trailing passes since the last failure.
+  const runs = (input.acceptance_runs ?? [])
+    .filter(againstProduction)
+    .map((r) => ({ status: (r.status ?? '').toLowerCase(), at: ms(r.finished_at) }))
+    .filter((r) => RUN_VERDICTS.has(r.status) && Number.isFinite(r.at) && r.at >= live)
+    .sort((a, b) => a.at - b.at)
+  if (runs.length > 0 && runs[runs.length - 1].status === 'passed') {
+    let i = runs.length - 1
+    while (i > 0 && runs[i - 1].status === 'passed') i -= 1
+    return { by: 'acceptance', at: new Date(runs[i].at).toISOString() }
+  }
+
+  const links = input.sentry_links ?? []
+  const now = input.now ?? Date.now()
+  if (links.length > 0 && now - live >= SIGNAL_QUIET_MS) {
+    // Every linked issue was last seen before the fix went live. Unknown (no last_seen_at) is not quiet.
+    const quiet = links.every((l) => {
+      const seen = ms(l.last_seen_at)
+      return Number.isFinite(seen) && seen < live
+    })
+    if (quiet) return { by: 'signal', at: new Date(live + SIGNAL_QUIET_MS).toISOString() }
+  }
+  return null
+}
+
+/** What the bug page says for each kind of proof. @internal Exported for the console parity test. */
+export const CONFIRMED_BY_LINE: Readonly<Record<ConfirmedBy, string>> = {
+  person: 'A person confirmed it works.',
+  check: 'The check that found it ran again and passed.',
+  acceptance: 'Its acceptance check passed in production after the fix went live.',
+  signal: 'Sentry has not seen it since the fix went live, three days or more.',
+}
+
 // ---- A person's correction ------------------------------------------------------------------
 
 interface BreakdownUpdate {
@@ -232,13 +355,17 @@ export function personRelabel(
 ): { eb_primary: EbCode; eb_secondary: EbCode | null; experience: Experience } {
   const exp = obj(prev.experience)
   const fromPRaw = typeof exp.p_raw === 'number' && Number.isFinite(exp.p_raw) ? exp.p_raw : null
+  const from = isEbCode(prev.eb_primary) ? prev.eb_primary : null
+  // Who set the replaced label, read before `source` becomes `person` (judge-breakdown.ts personAgreement).
+  const fromSource = from && (EB_SOURCES as readonly unknown[]).includes(exp.source) ? (exp.source as EbSource) : null
   const relabel: Relabel = {
-    from: isEbCode(prev.eb_primary) ? prev.eb_primary : null,
+    from,
     to: update.primary,
     by: 'person',
     reason: update.reason,
     at,
     ...(fromPRaw !== null ? { from_p_raw: fromPRaw } : {}),
+    ...(fromSource ? { from_source: fromSource } : {}),
   }
   const n = normalizeExperience(
     { ...exp, primary: update.primary, secondary: update.secondary, p_raw: null, p_method: null, relabels: [...normalizeRelabels(exp.relabels), relabel] },

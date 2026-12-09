@@ -14,6 +14,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { stampCheckFindingBreakdown } from './experience-writeback.ts'
 import type { RecipeRepo, RecipeRepoResolution, TreeEntry } from './recipe-github.ts'
 import { lockfileKindFor, manifestPathsFor, parseLockfile } from './lockfiles/index.ts'
 import type { LockfileKind, ResolvedPackage } from './lockfiles/types.ts'
@@ -796,6 +797,8 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
       }
       budget--
       filed++
+      // ADR 0131 (ebt_v1): an advisory, not a moment someone lived through: `none` by fixed rule. Best effort.
+      await stampCheckFindingBreakdown(db, projectId, (report as { id: string }).id, { source: 'security_advisory' }, (m, meta) => vlog.warn(m, meta))
       // Every open row of the upgrade points at the new report, including rows that carried a closed one.
       await db.from('dependency_vulns').update({ report_id: (report as { id: string }).id }).eq('repo_id', repoId).eq('group_key', g.key).eq('status', 'open')
     }

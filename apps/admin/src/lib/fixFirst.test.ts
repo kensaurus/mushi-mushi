@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bugQuestions, fixFirstGroups, fixFirstOrder, machineFindingLabel, peopleHit } from './fixFirst'
+import { bugQuestions, compareFixFirst, fixFirstGroups, fixFirstOrder, fixGate, fixGateReason, machineFindingLabel, peopleHit } from './fixFirst'
 
 // Live walk 2026-12-01 (W5): code-audit findings read "High · 4 people" and topped "Fix first".
 describe('machine findings in Fix first', () => {
@@ -38,15 +38,16 @@ const r = (id: string, severity: string | null, users = 1, created_at = '2026-10
 })
 
 describe('fixFirstOrder', () => {
-  it('puts the worst severity first, then the bug that reached more people', () => {
+  // ADR 0139 §5 (owner review 2026-12-09, P1-6) replaced "worst severity first" (fresh-eyes sweep
+  // 2026-11-18): within a gate, people reached lead; severity is shown beside the row and breaks ties.
+  it('within one gate, the bug that reached more people first; severity only breaks a tie', () => {
     const order = fixFirstOrder([r('low-many', 'low', 40), r('high-one', 'high', 1), r('critical', 'critical', 1), r('high-ten', 'high', 10)])
-    expect(order.map((x) => x.id)).toEqual(['critical', 'high-ten', 'high-one', 'low-many'])
+    expect(order.map((x) => x.id)).toEqual(['low-many', 'high-ten', 'critical', 'high-one'])
   })
 
-  // Fresh-eyes sweep 2026-11-18: Mediums that reached 12 and 9 people sat above two Criticals.
-  it('never puts a medium above a critical, however many people it reached', () => {
-    const order = fixFirstOrder([r('med-12', 'medium', 12), r('med-9', 'medium', 9), r('crit-1', 'critical', 1), r('crit-1b', 'critical', 1, '2026-10-01T00:00:00Z')])
-    expect(order.map((x) => x.id)).toEqual(['crit-1', 'crit-1b', 'med-12', 'med-9'])
+  it('a tie on people goes to the worse severity, then the newest', () => {
+    const order = fixFirstOrder([r('med', 'medium', 1), r('crit-old', 'critical', 1, '2026-10-01T00:00:00Z'), r('crit', 'critical', 1)])
+    expect(order.map((x) => x.id)).toEqual(['crit', 'crit-old', 'med'])
   })
 
   it('shows one row per duplicate group, the best of it', () => {
@@ -122,5 +123,59 @@ describe('a backlog item in Fix first', () => {
     expect(machineFindingLabel(bl)).toBe('From the backlog')
     const person = { id: 'p', status: 'classified', severity: 'low', created_at: '2026-10-01T00:00:00Z', source: 'widget', environment: { platform: 'web' } }
     expect(fixFirstOrder([bl, person]).map((r) => r.id)).toEqual(['p', 'bl'])
+  })
+})
+
+// ADR 0139 §5: the action gate comes before people and severity.
+describe('the action gate in Fix first', () => {
+  const at = '2026-10-20T00:00:00Z'
+  const bug = (id: string, eb: string | null, extra: Record<string, unknown> = {}) => ({
+    id, status: 'classified', severity: 'low', unique_users: 1, created_at: at, source: 'widget', eb_primary: eb, ...extra,
+  })
+  const money = { experience: { harmed: ['money'] } }
+  const data = { experience: { harmed: ['data', 'time'] } }
+
+  it('mis is fix now; reg or dup touching money or data is fix next; none is last; the rest and the undiagnosed sit between', () => {
+    expect(fixGate({ eb_primary: 'mis' })).toBe('now')
+    expect(fixGate({ eb_primary: 'dup', ...money })).toBe('next')
+    expect(fixGate({ eb_primary: 'reg', ...data })).toBe('next')
+    expect(fixGate({ eb_primary: 'reg', experience: { harmed: ['time'] } })).toBe('default')
+    expect(fixGate({ eb_primary: 'dup' })).toBe('default')
+    expect(fixGate({ eb_primary: 'lang' })).toBe('default')
+    expect(fixGate({ eb_primary: null })).toBe('default')
+    expect(fixGate({ eb_primary: 'none' })).toBe('no_impact')
+  })
+
+  it('a low mis that reached one person goes above a critical crash that reached twenty', () => {
+    const order = fixFirstOrder([bug('crash', 'dead', { severity: 'critical', unique_users: 20 }), bug('mis', 'mis')], 10)
+    expect(order.map((x) => x.id)).toEqual(['mis', 'crash'])
+  })
+
+  it('a double charge is at least fix next, above a wider undiagnosed bug, below a mis', () => {
+    const order = fixFirstOrder([
+      bug('undiagnosed', null, { severity: 'high', unique_users: 30 }),
+      bug('charge', 'dup', { ...money }),
+      bug('mis', 'mis'),
+      bug('cleanup', 'none', { unique_users: 99 }),
+    ], 10)
+    expect(order.map((x) => x.id)).toEqual(['mis', 'charge', 'undiagnosed', 'cleanup'])
+  })
+
+  it('confusion (lang, void, exp) is not pushed down: it ranks with every other breakdown by people', () => {
+    const order = fixFirstOrder([bug('crash', 'dead', { severity: 'critical', unique_users: 2 }), bug('words', 'lang', { unique_users: 5 })], 10)
+    expect(order.map((x) => x.id)).toEqual(['words', 'crash'])
+  })
+
+  it('a machine finding stays below every bug a person ran into, whatever its breakdown', () => {
+    const check = { ...bug('check-mis', 'mis'), source: 'site_watch' }
+    expect(compareFixFirst(bug('person', 'lang'), check)).toBeLessThan(0)
+  })
+
+  it('says why a row sits above the rest', () => {
+    expect(fixGateReason({ eb_primary: 'mis' })).toBe("Numbers don't agree")
+    expect(fixGateReason({ eb_primary: 'dup', ...money })).toBe('Money or data, twice')
+    expect(fixGateReason({ eb_primary: 'reg', ...data })).toBe('Money or data went back')
+    expect(fixGateReason({ eb_primary: 'lang' })).toBeNull()
+    expect(fixGateReason({ eb_primary: null })).toBeNull()
   })
 })

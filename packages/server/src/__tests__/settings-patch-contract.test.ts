@@ -53,6 +53,20 @@ describe('reporter_notifications_enabled', () => {
   })
 })
 
+describe('reporter_fix_link', () => {
+  // "See the fix" in My reports: the PR page shows report summaries (plan A2, §I.5).
+  it('is on the allow-list', () => {
+    expect(route).toContain("'reporter_fix_link',")
+  })
+
+  it('is admin-only and boolean-only', () => {
+    const block = route.slice(route.indexOf("if (key === 'reporter_fix_link')"))
+    const body = block.slice(0, block.indexOf('continue;'))
+    expect(body).toContain('requireProjectAdmin(')
+    expect(body).toContain("typeof value !== 'boolean'")
+  })
+})
+
 describe('known_issues_search_enabled', () => {
   // It sends the scrubbed error message to Firecrawl, a third party.
   it('is on the allow-list', () => {

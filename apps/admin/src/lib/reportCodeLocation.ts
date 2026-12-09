@@ -34,9 +34,18 @@
  * that named file:line and on one an agent had already changed files for.
  * Live walk 2026-12-04 (P4): it showed on a scorecard cause that named the
  * page and the fix.
+ * Owner's live walk 2026-12-09 (F16, F16b, F6): it showed on a dependency
+ * advisory (the change is package.json and the lockfile), on a report whose
+ * agent had already opened a PR, and on a person's report with a screenshot.
+ * So it is also true when:
+ *   - the report is a dependency advisory or a dependency scan finding;
+ *   - any fix attempt opened a pull request (an agent acted on it);
+ *   - a person reported it with a screenshot or the steps to reproduce it:
+ *     an agent finds the page from what they saw, as from a scorecard route.
  */
 
 import type { ReportDetail } from '../components/report-detail/types'
+import { reportSourceKind } from './reportSourceKind'
 
 export interface ParsedStackFrame {
   fn?: string
@@ -100,7 +109,22 @@ type CodeLocationSource = Pick<
   ReportDetail,
   'console_logs' | 'network_logs' | 'component' | 'stage1_classification' | 'stage2_analysis' | 'custom_metadata'
 > &
-  Partial<Pick<ReportDetail, 'description' | 'environment' | 'fix_attempts'>>
+  Partial<Pick<ReportDetail, 'description' | 'environment' | 'fix_attempts' | 'source' | 'screenshot_url' | 'reproduction_steps'>>
+
+/** Dependency findings: the fix is the upgrade the report names, in the manifest and its lockfile. */
+const DEPENDENCY_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_scan'])
+
+function nonEmptyList(v: unknown): boolean {
+  return Array.isArray(v) && v.some((x) => typeof x === 'string' ? x.trim().length > 0 : x != null)
+}
+
+/** A person's report that shows what they saw or how to get there: a screenshot, or the steps. */
+function personShowedIt(report: CodeLocationSource): boolean {
+  if (reportSourceKind(report) !== 'user') return false
+  if (str(report.screenshot_url)) return true
+  const stage2 = report.stage2_analysis as { reproductionSteps?: unknown } | null | undefined
+  return nonEmptyList(report.reproduction_steps) || nonEmptyList(stage2?.reproductionSteps)
+}
 
 /** A source path with a line: `app/x.tsx:42`. The `:line` keeps an ordinary URL out. */
 const FILE_LINE_RE = /(?:^|[\s`'"(])[\w@.()[\]-]*(?:\/[\w@.()[\]-]+)*\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|go|rs|java|kt|kts|swift|dart|php|cs|ex|exs|scala):\d+/i
@@ -113,6 +137,9 @@ function str(v: unknown): string | null {
 }
 
 export function reportHasCodeLocation(report: CodeLocationSource): boolean {
+  if (report.source && DEPENDENCY_SOURCES.has(report.source)) return true
+  // An agent already opened a PR for it: it found something to change.
+  if ((report.fix_attempts ?? []).some((a) => Boolean(a.pr_url))) return true
   const stackHasFrame = (report.console_logs ?? []).some(
     (l) => (l.level === 'error' || l.level === 'warn') && !!l.stack && stackHasFirstPartyFrame(l.stack),
   )
@@ -145,7 +172,8 @@ export function reportHasCodeLocation(report: CodeLocationSource): boolean {
   // An agent already changed files for it: there was code to change.
   if ((report.fix_attempts ?? []).some((a) => (a.files_changed?.length ?? 0) > 0)) return true
 
-  return namesPageAndFix(report.description, report.component, page)
+  if (namesPageAndFix(report.description, report.component, page)) return true
+  return personShowedIt(report)
 }
 
 /** A `Fix:` line with a few words of what to change. */

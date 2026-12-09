@@ -2,9 +2,11 @@
  * Landing "Who it's for" strip: the three groups from /who-its-for, one pain
  * each, linking to their section. Added on the owner's instruction of
  * 2026-10-29 (ADR 0052 amendment); the hero keeps its two actions (ADR 0056).
+ * Since 2026-12-09 a typographic list, not cards: who (display type) → the
+ * pain in one line → the link, one row each, hairlines between.
  */
 import Link from 'next/link'
-import { LANDING_AUDIENCE_JA, type LandingLang } from '@/lib/landing-copy-ja'
+import { LANDING_AUDIENCE_JA, type LandingLang } from '../../lib/landing-copy-ja'
 
 const GROUPS = [
   {
@@ -35,27 +37,30 @@ export function LandingAudience({ lang = 'en' }: { lang?: LandingLang } = {}) {
   const ja = lang === 'ja'
   const J = LANDING_AUDIENCE_JA
   return (
-    <section className="landing-pricing not-prose" aria-labelledby="landing-audience-heading">
+    <section className="landing-pricing landing-audience not-prose" aria-labelledby="landing-audience-heading">
       <h2 id="landing-audience-heading" className="landing-section-title">
         {ja ? J.heading : 'Who it’s for'}
       </h2>
-      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-3">
-        {GROUPS.map((g) => (
-          <li key={g.id} className="landing-diagnosis-card">
-            <span className="landing-diagnosis-name">{ja ? J.groups[g.id].who : g.who}</span>
-            <span className="landing-diagnosis-role">{ja ? J.groups[g.id].pain : g.pain}</span>
-            <Link href={`/who-its-for#${g.id}`} className="text-sm font-medium text-mushi-vermillion hover:underline">
+      <ol className="landing-audience__list">
+        {GROUPS.map((g, i) => (
+          <li key={g.id} className="landing-audience__row">
+            <span className="landing-audience__num" aria-hidden="true">
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <h3 className="landing-audience__who">{ja ? J.groups[g.id].who : g.who}</h3>
+            <p className="landing-audience__pain">{ja ? J.groups[g.id].pain : g.pain}</p>
+            <Link href={`/who-its-for#${g.id}`} className="landing-audience__link">
               {ja ? J.more : 'What it does for you →'}
             </Link>
           </li>
         ))}
-      </ul>
-      <p className="landing-section-lead">
+      </ol>
+      <p className="landing-section-lead landing-audience__situations">
         {ja ? J.situationsLead : 'Your situation:'}{' '}
         {SITUATIONS.map((s, i) => (
           <span key={s.href}>
             {i > 0 ? ' · ' : null}
-            <Link href={s.href} className="text-mushi-vermillion hover:underline">
+            <Link href={s.href}>
               {ja ? J.situations[s.href] : s.label}
             </Link>
           </span>

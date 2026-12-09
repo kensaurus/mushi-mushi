@@ -101,10 +101,19 @@ data, the owner wants a person's eyes on the diff before it merges, on every pat
    places: the diff view ends itself at one minute, and the merge dialog may end an open view
    early. It is still one request per view, with no name.
 7. **Supervision, show only.** The Fixes queue shows the last 30 days, from `fix_decisions`,
-   `fix_attention_events` and `fix_attempts.regressed_at`, with no new tables:
+   `fix_attention_events`, `fix_attempts` (`agent`, `regressed_at`) and `fix_merge_gates`, with no
+   new tables:
    - fixes shipped (merged or folded) with no person's read before the decision;
    - decisions by person, fold agent, Mushi policy and external;
-   - shipped fixes the regression watch flagged (ADR 0035).
+   - shipped fixes the regression watch flagged (ADR 0035);
+   - the share of shipped fixes a person made themselves. A hand fix is an attempt with
+     `fix_attempts.agent = 'outside'`: a person's own pull request that names the report
+     (`outside-fix-pr.ts`). Every other agent counts as AI. Such PRs are adopted only in the
+     `outside_fix_pr_adopt` ring, a "Copy fix prompt" PR may have been written by the person's own
+     AI editor, and a bug closed without a PR is not counted;
+   - regressions of AI fixes against hand fixes, each over the shipped fixes the regression watch
+     followed (a merge row in `fix_merge_gates`). A PR a person merged on GitHub is not watched.
+     Under 10 watched fixes the cell says "few" beside the count, and never shows a percentage.
 
    A number the server could not read says "Not checked yet". Nothing reads these numbers to
    merge, hold or dispatch.

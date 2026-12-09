@@ -47,7 +47,7 @@ import {
   type FixTimelineEvent,
 } from '../../_shared/fix-timeline.ts';
 import { isFixCountedFailed } from '../../_shared/fix-loop-status.ts';
-import { REVIEW_RERUNS_PER_HOUR, REVIEW_RUN_STALE_MS, toPublicReview } from '../../_shared/fix-review.ts';
+import { ciTextFailed, describeCi, REVIEW_RERUNS_PER_HOUR, REVIEW_RUN_STALE_MS, toPublicReview } from '../../_shared/fix-review.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { enqueueFixReview, loadFixReview, loadFixReviewRow, withReviewExperience } from '../../_shared/fix-review-db.ts';
@@ -58,7 +58,7 @@ import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
 import { loadDiffReadView } from '../../_shared/diff-read-db.ts';
 import { loadFixSupervision } from '../../_shared/fix-supervision.ts';
-import { loadOpenStopsByCause } from '../../_shared/fix-queue-stops.ts';
+import { loadHeldByCheck, loadOpenStopsByCause } from '../../_shared/fix-queue-stops.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
 import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
@@ -860,12 +860,14 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const countsOnly = c.req.query('counts') === '1'
     // ADR 0132: the supervision strip (show only), never on the sidebar's counts read.
     // ADR 0092: open safety stops by cause, the queue's andon (same rule: not on counts).
-    const [queue, supervision, stops] = await Promise.all([
+    // Plan B4: held fixes (ADR 0102 quality holds) by the check that failed, beside the stops.
+    const [queue, supervision, stops, held] = await Promise.all([
       loadFixQueue(db, pid, { limit: countsOnly ? 1 : limit, countsOnly }),
       countsOnly ? Promise.resolve(null) : loadFixSupervision(db, pid).catch(() => null),
       countsOnly ? Promise.resolve(null) : loadOpenStopsByCause(db, pid).catch(() => null),
+      countsOnly ? Promise.resolve(null) : loadHeldByCheck(db, pid).catch(() => null),
     ])
-    return c.json({ ok: true, data: { projectId: pid, ...queue, ...(countsOnly ? {} : { supervision, stops }) } })
+    return c.json({ ok: true, data: { projectId: pid, ...queue, ...(countsOnly ? {} : { supervision, stops, held }) } })
   })
 
   // Aggregate KPIs for the Fixes page header — last 30 days.
@@ -1128,16 +1130,21 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
   // review completes: a re-run never clears a hold. Billed to the project's
   // Anthropic key, so viewers cannot start one, a review already queued or
   // running is a 409, and each fix is limited to 3 re-runs an hour.
+  // P2-14 (ADR 0030 amendment 2026-12-09): a re-run of the head the review
+  // already read, with the same CI verdict, returns that review (200,
+  // `reused: true`) unless the body says `{ "force": true }`. A re-run is a
+  // person's request, so the automatic round cap never stops it.
   // ---------------------------------------------------------------------------
   app.post('/v1/admin/fixes/:id/review', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
     // A combined fix (ADR 0111) is reviewed once, on its lead.
     const fixId = await leadAttemptId(db, c.req.param('id')!);
+    const force = ((await c.req.json().catch(() => null)) as { force?: unknown } | null)?.force === true;
 
     const { data: attempt, error: fetchErr } = await db
       .from('fix_attempts')
-      .select('id, project_id, report_id, pr_url, pr_state, merged_at, repo_id')
+      .select('id, project_id, report_id, pr_url, pr_state, merged_at, repo_id, check_run_status, check_run_conclusion, ci_infra')
       .eq('id', fixId)
       .maybeSingle();
     if (fetchErr) return dbError(c, fetchErr);
@@ -1173,15 +1180,19 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // The head is read LIVE from GitHub (C2): fix_attempts.commit_sha is a
     // cache a caller could once write. If GitHub cannot be read, assume the
     // hold is still on the current head.
+    // Any verdict: the head also decides whether the stored review already answers this re-run.
     let headNow: string | null = null;
-    if (current.row?.verdict === 'hold') {
+    let draftNow = false;
+    if (current.row?.verdict) {
       const prRef = parsePrRepoRef(attempt.pr_url);
       const prNumber = parsePullRequestUrl(canonicalPrUrl(attempt.pr_url) ?? '')?.number ?? null;
       if (prRef && prNumber) {
         const installationId = await installationIdForAttempt(db, attempt);
         const token = await resolveProjectGithubToken(db, attempt.project_id, installationId);
         if (token) {
-          headNow = await fetchPullRequest(token, prRef, prNumber).then((p) => p?.headSha ?? null).catch(() => null);
+          const live = await fetchPullRequest(token, prRef, prNumber).catch(() => null);
+          headNow = live?.headSha ?? null;
+          draftNow = live?.draft === true;
         }
       }
     }
@@ -1211,6 +1222,19 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         409,
       );
     }
+    // The same head and the same CI verdict: the review already read exactly this. Free, so it
+    // comes before the rate limit; `force` asks for a new paid review anyway.
+    const ciNow = describeCi(attempt.check_run_conclusion, attempt.check_run_status, attempt.ci_infra, draftNow);
+    if (!force && current.row?.verdict && headNow && headNow === current.row.head_sha && ciTextFailed(current.row.ci_state) === ciNow.failed) {
+      return c.json({
+        ok: true,
+        data: {
+          review: toPublicReview(await withReviewExperience(db, current.row), headNow),
+          reused: true,
+          message: 'Mushi Mushi already reviewed this commit, and nothing the review reads has changed since, so it kept that review. Ask again with "Review it again anyway" to pay for a new one.',
+        },
+      }, 200);
+    }
     const rate = await claimTenantRateLimit(db, `fix:${attempt.id}:pr_review_rerun`, REVIEW_RERUNS_PER_HOUR, 3600);
     if (!rate.allowed) {
       return c.json(
@@ -1229,7 +1253,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const queued = await enqueueFixReview(
       db,
       { fixAttemptId: attempt.id, projectId: attempt.project_id, reportId: attempt.report_id, prUrl: attempt.pr_url },
-      { force: true },
+      // A person's request: past the round cap; `fresh` reads the whole pull request again.
+      { force: true, person: true, fresh: force, headSha: headNow },
     );
     if (!queued.queued) {
       return c.json({ ok: false, error: { code: 'REVIEW_NOT_QUEUED', message: queued.error ?? 'Could not queue the review' } }, 500);

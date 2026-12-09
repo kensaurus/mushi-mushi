@@ -159,10 +159,19 @@ export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWit
 export function reviewRefusal(
   code: string,
   message: string,
-  review: { verdict?: string | null; stale?: boolean; rerunning?: boolean; needsHumanDecision?: string | null } | null,
+  review: { verdict?: string | null; stale?: boolean; rerunning?: boolean; needsHumanDecision?: string | null; skipReason?: string | null } | null,
 ): { state: 'waiting' | 'blocked'; detail: string; requeueReview: boolean } {
   if (code === 'HEAD_MOVED' || code === 'REVIEW_PENDING') return { state: 'waiting', detail: message, requeueReview: false }
   if (code === 'GITHUB_READ_FAILED') return { state: 'waiting', detail: message, requeueReview: false }
+  // The automatic reviews of this PR are used up (ADR 0030 amendment 2026-12-09): nothing is
+  // coming on its own, so the row says a person asks instead of "the review is checking".
+  if (review?.skipReason === 'round_cap' && !review.rerunning) {
+    return {
+      state: 'blocked',
+      detail: 'Mushi Mushi reviewed this pull request 3 times on its own, which is the limit, and the newest commits are not reviewed. Open the fix and press Re-run review; it merges once the review says merge.',
+      requeueReview: false,
+    }
+  }
   if (code === 'NO_CI' || code === 'TESTS_WEAKENED') return { state: 'blocked', detail: message, requeueReview: false }
   const verdict = review?.verdict ?? null
   if (verdict === 'merge' && (review?.stale || review?.rerunning)) {

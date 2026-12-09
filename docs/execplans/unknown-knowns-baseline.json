@@ -1,0 +1,245 @@
+{
+  "measuredOn": "2026-12-09",
+  "totals": {
+    "eslintDisable": 81,
+    "tsSuppress": 53,
+    "skippedTests": 109,
+    "emptyCatch": 381,
+    "todo": 52,
+    "knownIssue": 17
+  },
+  "byArea": {
+    "apps/admin": {
+      "eslintDisable": 3,
+      "tsSuppress": 8,
+      "skippedTests": 10,
+      "emptyCatch": 9,
+      "todo": 1,
+      "knownIssue": 0
+    },
+    "apps/docs": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 5,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "docs/adr": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 0,
+      "knownIssue": 3
+    },
+    "docs/archive": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 0,
+      "knownIssue": 8
+    },
+    "docs/experience": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 0,
+      "knownIssue": 3
+    },
+    "docs/operators": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 0,
+      "knownIssue": 1
+    },
+    "docs/templates": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 1,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "examples/e2e-dogfood": {
+      "eslintDisable": 2,
+      "tsSuppress": 1,
+      "skippedTests": 45,
+      "emptyCatch": 9,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "examples/realworld": {
+      "eslintDisable": 1,
+      "tsSuppress": 0,
+      "skippedTests": 1,
+      "emptyCatch": 0,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/agents": {
+      "eslintDisable": 0,
+      "tsSuppress": 1,
+      "skippedTests": 0,
+      "emptyCatch": 1,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/angular": {
+      "eslintDisable": 5,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 1,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/cli": {
+      "eslintDisable": 10,
+      "tsSuppress": 0,
+      "skippedTests": 19,
+      "emptyCatch": 12,
+      "todo": 1,
+      "knownIssue": 0
+    },
+    "packages/core": {
+      "eslintDisable": 5,
+      "tsSuppress": 1,
+      "skippedTests": 0,
+      "emptyCatch": 1,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/eslint-plugin-mushi-mushi": {
+      "eslintDisable": 0,
+      "tsSuppress": 13,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 1,
+      "knownIssue": 0
+    },
+    "packages/inventory-auth-runner": {
+      "eslintDisable": 2,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 1,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/mcp": {
+      "eslintDisable": 1,
+      "tsSuppress": 1,
+      "skippedTests": 0,
+      "emptyCatch": 11,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/plugin-discord": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 0,
+      "knownIssue": 1
+    },
+    "packages/plugin-msteams": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 0,
+      "knownIssue": 1
+    },
+    "packages/react-native": {
+      "eslintDisable": 3,
+      "tsSuppress": 0,
+      "skippedTests": 1,
+      "emptyCatch": 14,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/server": {
+      "eslintDisable": 26,
+      "tsSuppress": 18,
+      "skippedTests": 31,
+      "emptyCatch": 196,
+      "todo": 45,
+      "knownIssue": 0
+    },
+    "packages/svelte": {
+      "eslintDisable": 5,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 2,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/ux": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 1,
+      "emptyCatch": 52,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/vue": {
+      "eslintDisable": 6,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 1,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/wasm-classifier": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 2,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "packages/web": {
+      "eslintDisable": 4,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 3,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "scripts": {
+      "eslintDisable": 8,
+      "tsSuppress": 10,
+      "skippedTests": 1,
+      "emptyCatch": 38,
+      "todo": 3,
+      "knownIssue": 0
+    },
+    "scripts/docs-walkthroughs": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 1,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "scripts/marketing": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 21,
+      "todo": 0,
+      "knownIssue": 0
+    },
+    "tooling/eslint-config": {
+      "eslintDisable": 0,
+      "tsSuppress": 0,
+      "skippedTests": 0,
+      "emptyCatch": 0,
+      "todo": 1,
+      "knownIssue": 0
+    }
+  }
+}

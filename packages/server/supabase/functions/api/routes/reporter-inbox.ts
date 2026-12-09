@@ -10,7 +10,8 @@
  *   GET  /v1/reporter/updates[?since=]     unread total + up to 3 latest (badge / toast)
  *
  * Privacy rules (Plan 018 §3):
- * - Never returns severity, category, PR / branch / agent, or LLM text.
+ * - Never returns severity, category, branch / commit / agent, internal ids
+ *   of the fix, or LLM text. One exception for PRs: `fix_url` (below).
  * - A report the reporter follows (theirs was grouped under or closed as a
  *   duplicate of it) is shown THROUGH their own row: the canonical report's
  *   status and version overlay the reporter's own title and text. Another
@@ -21,7 +22,15 @@
  * - `fix_rollout` on a fixed row says where its merged fix is ('checking' =
  *   merged, not seen in the app yet), so the widget reads "Fix merged ·
  *   checking it's live" instead of "Fixed" (ADR 0131 N4). One extra read of
- *   fix_attempts per list; no PR, branch or commit is returned.
+ *   fix_attempts per list.
+ * - `fix_url` on a fixed row is the link to the change that fixed it (plan A2,
+ *   §I.5): the fix's own PR when it merged, else the PR it shipped through.
+ *   Off unless the project turned on `project_settings.reporter_fix_link`
+ *   (default off): the PR page shows report summaries, other reporters'
+ *   included for a combined fix, and nothing records whether the repo is
+ *   public. Only a plain https://github.com/<owner>/<repo>/pull/<n> URL in one
+ *   of the project's connected repos (reporterFixUrl); no branch, commit or id
+ *   is returned. Up to two small reads (project_settings, project_repos) per list.
  */
 
 import type { Context, Hono } from 'npm:hono@4';
@@ -43,7 +52,7 @@ import {
 import { dbError, jsonError } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts';
-import { fixRollout, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
+import { fixRollout, githubRepoKeys, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -219,32 +228,76 @@ async function groupSizes(db: Db, groupIds: string[]): Promise<Map<string, numbe
 
 const FIXED_STATUSES = new Set(['fixed', 'resolved']);
 
+/** Where a fixed report's fix is, and the link to the change that fixed it. */
+interface FixState {
+  rollout: FixRollout | null;
+  fixUrl: string | null;
+}
+
+type ShippedAttempt = FixLinkAttempt & { report_id: string; live_at: string | null };
+
+/**
+ * The repos a fix link may point into, as `owner/repo`: the project's connected
+ * GitHub repos, and none unless the project turned the link on
+ * (`reporter_fix_link`, default off). A read error gives an empty set: no link,
+ * never a wrong one.
+ */
+async function fixLinkRepoKeys(db: Db, projectId: string): Promise<Set<string>> {
+  const settings = await db
+    .from('project_settings')
+    .select('github_repo_url, reporter_fix_link')
+    .eq('project_id', projectId)
+    .maybeSingle();
+  if (settings.error) {
+    inboxLog.warn('fix_link_settings_read_failed', { error: settings.error.message });
+    return new Set();
+  }
+  const row = settings.data as { github_repo_url?: string | null; reporter_fix_link?: boolean | null } | null;
+  if (row?.reporter_fix_link !== true) return new Set();
+  const repos = await db.from('project_repos').select('repo_url').eq('project_id', projectId).limit(50);
+  if (repos.error) {
+    inboxLog.warn('fix_link_repos_read_failed', { error: repos.error.message });
+    return new Set();
+  }
+  return githubRepoKeys([
+    ...((repos.data ?? []) as Array<{ repo_url: string | null }>).map((r) => r.repo_url),
+    row.github_repo_url,
+  ]);
+}
+
 /**
  * Where each fixed report's merged fix is, from its shipped attempts (a combined
- * fix's children carry the lead's live_at). A read error leaves every row null:
- * the widget then shows its old "Fixed" wording, never a wrong "live".
+ * fix's children carry the lead's live_at), and the PR that fixed it. A read
+ * error leaves every row null: the widget then shows its old "Fixed" wording,
+ * never a wrong "live", and no link.
  */
-async function fixRollouts(db: Db, entries: InboxEntry[]): Promise<Map<string, FixRollout | null>> {
-  const out = new Map<string, FixRollout | null>();
+async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[]): Promise<Map<string, FixState>> {
+  const out = new Map<string, FixState>();
   const ids = [...new Set(entries.map((e) => e.canonical ?? e.own).filter((r) => FIXED_STATUSES.has(r.status)).map((r) => r.id))];
   if (ids.length === 0) return out;
-  const { data, error } = await db
-    .from('fix_attempts')
-    .select('report_id, shipped_at, live_at')
-    .in('report_id', ids)
-    .not('shipped_at', 'is', null);
+  const [{ data, error }, repos] = await Promise.all([
+    db
+      .from('fix_attempts')
+      .select('report_id, shipped_at, live_at, pr_url, pr_state, merged_at, merged_via_pr_url')
+      .in('report_id', ids)
+      .not('shipped_at', 'is', null),
+    fixLinkRepoKeys(db, projectId),
+  ]);
   if (error) {
     inboxLog.warn('fix_rollout_read_failed', { error: error.message });
     return out;
   }
-  const byReport = new Map<string, Array<{ shipped_at: string | null; live_at: string | null }>>();
-  for (const a of (data ?? []) as Array<{ report_id: string; shipped_at: string | null; live_at: string | null }>) {
+  const byReport = new Map<string, ShippedAttempt[]>();
+  for (const a of (data ?? []) as ShippedAttempt[]) {
     const list = byReport.get(a.report_id) ?? [];
     list.push(a);
     byReport.set(a.report_id, list);
   }
   const now = new Date();
-  for (const id of ids) out.set(id, fixRollout(byReport.get(id) ?? [], now));
+  for (const id of ids) {
+    const attempts = byReport.get(id) ?? [];
+    out.set(id, { rollout: fixRollout(attempts, now), fixUrl: reporterFixUrl(attempts, repos) });
+  }
   return out;
 }
 
@@ -254,7 +307,7 @@ async function shapeRow(
   notifications: ReporterNotificationRow[],
   sizes: Map<string, number>,
   projectId: string,
-  rollouts: Map<string, FixRollout | null>,
+  rollouts: Map<string, FixState>,
 ): Promise<Record<string, unknown>> {
   const { own, canonical } = entry;
   const effective = canonical ?? own;
@@ -280,7 +333,9 @@ async function shapeRow(
     group_bucket: groupBucket(groupId ? sizes.get(groupId) : 0),
     closed_reason: canonical ? canonical.closed_reason : own.closed_reason,
     fixed_in_version: effective.fixed_in_version,
-    fix_rollout: rollouts.get(effective.id) ?? null,
+    fix_rollout: rollouts.get(effective.id)?.rollout ?? null,
+    // Link to the change that fixed it (§I.5); a followed report shows the canonical report's fix.
+    fix_url: rollouts.get(effective.id)?.fixUrl ?? null,
     awaiting_reporter: Boolean(own.awaiting_reporter_at),
     followed: Boolean(canonical),
     created_at: own.created_at,
@@ -338,7 +393,7 @@ export function registerReporterInboxRoutes(
     if (notifErr) return dbError(c, notifErr);
 
     const groupIds = [...new Set(entries.map((e) => (e.canonical ?? e.own).report_group_id).filter((g): g is string => Boolean(g)))];
-    const [sizes, rollouts] = await Promise.all([groupSizes(db, groupIds), fixRollouts(db, entries)]);
+    const [sizes, rollouts] = await Promise.all([groupSizes(db, groupIds), fixRollouts(db, projectId, entries)]);
 
     let reports = await Promise.all(entries.map((e) => shapeRow(e, notifications, sizes, projectId, rollouts)));
     if (onlyOpen) reports = reports.filter((r) => !CLOSED_STATUSES.has(r.status as string));
@@ -389,7 +444,7 @@ export function registerReporterInboxRoutes(
       db,
       [(entry.canonical ?? entry.own).report_group_id].filter((g): g is string => Boolean(g)),
     );
-    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, [entry]));
+    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, projectId, [entry]));
     const timeline = buildReporterTimeline({
       reportCreatedAt: entry.own.created_at,
       notifications: [...notifications].reverse(),

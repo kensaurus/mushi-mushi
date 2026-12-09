@@ -1,5 +1,6 @@
 import { cursorModelLabel } from './cursorModelLabel'
 import { humanizeApiError, type HumanizedApiError } from './humanizeApiError'
+import { ALLOW_ASKED_FIXES_CHECK } from './dispatchSetupSteps'
 
 /**
  * Copy for the report-detail "Start a fix" confirm. One click used to spend
@@ -82,7 +83,7 @@ const SIGNAL_DISPATCH_REASON = 'No person reported this. Promote it to a bug fir
 
 export function dispatchBlock(input: {
   report: Parameters<typeof featureRequestDispatchBlock>[0] & { status: string; lane?: string | null }
-  preflight?: { loading: boolean; ready: boolean; failing: ReadonlyArray<{ label: string }> } | null
+  preflight?: { loading: boolean; ready: boolean; failing: ReadonlyArray<{ label: string; key?: string }> } | null
   busy?: boolean
   /** The report's fix PR that is still open: a second paid fix of the same bug is not offered (report 9831ade8). */
   openPr?: { number: number | null } | null
@@ -100,7 +101,8 @@ export function dispatchBlock(input: {
   const feature = featureRequestDispatchBlock(report)
   if (feature) return { blocked: true, reason: feature }
   if (preflight && !preflight.loading && !preflight.ready) {
-    const missing = preflight.failing.map((c) => c.label).join(', ')
+    // The dial's "Diagnose only" (ADR 0075 §5) in its own words, never "Autofix enabled" (F29).
+    const missing = preflight.failing.map((c) => (c.key === 'autofix' ? ALLOW_ASKED_FIXES_CHECK : c.label)).join(', ')
     return { blocked: true, reason: missing ? `Set up first: ${missing}.` : 'Finish the fix setup first.' }
   }
   if (busy) return { blocked: true, reason: null }
