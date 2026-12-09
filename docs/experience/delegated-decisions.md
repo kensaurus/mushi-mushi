@@ -205,6 +205,30 @@ or amended ADR.
   `stampCheckFindingBreakdown` in `packages/server/supabase/functions/_shared/experience-writeback.ts`.
 - **Owner:** confirm / change
 
+### D19. Mushi Mushi does not read a contract's `reality` block yet (2026-12-09)
+
+- **Decision:** The experience contract's `reality` block (consistency, read-your-writes, the
+  displays and their source of truth) stays a design aid in the host app's repo. The skills lint
+  checks it; Mushi Mushi does not read it.
+- **Why:** Contracts live in the host app's repo, and no app has written one yet, so a reader would
+  have nothing to read. The same promise is already checked from the outside: `mis` reports, the
+  Home "Where flow breaks" grid and the one-source checks (ADR 0118) catch a display that
+  disagrees. Build the reader when the first app commits a contract.
+- **Written in:** [experience-contract.md](experience-contract.md); review answer P2-15.
+- **Owner:** confirm / change
+
+### D20. E4 by a stop signal is Sentry-only, and acceptance checks are not generated (2026-12-09)
+
+- **Decision:** Only Sentry counts as a stop signal for E4 (quiet 72 h after live). Only QA stories
+  already made from the report count as acceptance checks; none is generated from a report's
+  acceptance criteria at merge.
+- **Why:** Sentry is the one stop signal with per-issue identity that the fix-verifier can tie to a
+  report. CloudWatch alarms and rage clicks have no such link yet, and a generated check that has
+  never run once before the fix would prove nothing. Both fall back to Live, which says less, never
+  more.
+- **Written in:** ADR 0139 (owed list); `packages/server/supabase/functions/_shared/live-proof.ts`.
+- **Owner:** confirm / change
+
 ## Text and publishing
 
 ### D16. The full plan is not committed
