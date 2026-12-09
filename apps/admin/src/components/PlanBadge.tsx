@@ -11,9 +11,9 @@
  */
 
 import { Link } from 'react-router-dom'
+import { accountPlanChipLabel } from '../lib/accountPlan'
 import { useActivePlan } from '../lib/useActivePlan'
 import { CHIP_TONE } from '../lib/chipTone'
-import { Badge } from './ui/layout'
 
 // A plan is a tag, not a state: every tier is the outlined neutral tag and the
 // glyph tells them apart (ADR 0077). A green "Studio" read as "healthy".
@@ -100,14 +100,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
         <span aria-hidden="true" className="leading-none shrink-0 text-brand/80 text-2xs">◆</span>
         {/* "Studio · free", not "Admin Studio": "Admin" read as a role or a
             second product (journey walk, 2026-11-28). */}
-        <span className={sidebar ? 'truncate font-semibold text-fg-secondary' : ''}>{plan.displayName}</span>
-        {sidebar ? (
-          <span className="text-fg-muted text-2xs shrink-0">· free</span>
-        ) : (
-          <span aria-hidden="true" className="shrink-0">
-            <Badge tone="neutral">free</Badge>
-          </span>
-        )}
+        <span className={sidebar ? 'truncate font-semibold text-fg-secondary' : ''}>{accountPlanChipLabel(plan.displayName, true)}</span>
       </Link>
     )
   }
@@ -130,7 +123,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
       className={`inline-flex items-center font-medium motion-safe:transition-opacity hover:brightness-110 min-w-0 ${tone} ${densityClasses(sidebar)}`}
     >
       <span aria-hidden="true" className={`leading-none shrink-0 ${sidebar ? 'scale-90' : ''}`}>{glyph}</span>
-      <span className={sidebar ? 'truncate min-w-0' : ''}>{label}</span>
+      <span className={sidebar ? 'truncate min-w-0' : ''}>{accountPlanChipLabel(label, false)}</span>
       {plan.overQuota && (
         <span className="ml-0.5 shrink-0 text-2xs font-bold text-danger-foreground" aria-label="Over quota">
           !

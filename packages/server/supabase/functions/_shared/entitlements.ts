@@ -41,6 +41,21 @@ import { log } from './logger.ts'
 import { isSalesLedPlan, SALES_CONTACT_EMAIL } from './billing-rules.ts'
 import { projectOrgRow } from './project-org.ts'
 
+/** The console sends the team it is showing. A non-uuid is ignored. */
+const ACTIVE_TEAM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+/**
+ * Team id from `X-Mushi-Org-Id` for a console session. An API key stays on
+ * the project it is bound to: the header must not switch its plan.
+ */
+function activeTeamId(c: Context): string | null {
+  if (c.get('authMethod') === 'apiKey') return null
+  const read = c.req?.header
+  if (typeof read !== 'function') return null
+  const raw = read('x-mushi-org-id') ?? read('X-Mushi-Org-Id')
+  return typeof raw === 'string' && ACTIVE_TEAM_ID.test(raw) ? raw : null
+}
+
 export type FeatureFlag =
   | 'sso'
   | 'byok'
@@ -120,10 +135,19 @@ export async function resolveActiveEntitlement(
       .select('organization_id')
       .eq('user_id', userId)
 
-    const orgIds = (memberships ?? []).map((m) => m.organization_id).filter(Boolean)
+    const orgIds = (memberships ?? [])
+      .map((m: { organization_id?: string }) => m.organization_id)
+      .filter((id: string | undefined): id is string => Boolean(id))
+    // The header, the sidebar and Team pages name THIS team. Taking the
+    // first membership made a Studio team read as Free whenever an older
+    // Free team sorted first (mushi-report 9db915d0-769f-4c33-9751-728515022d02).
+    const named = activeTeamId(c)?.toLowerCase()
+    const scope = named && orgIds.some((id) => id.toLowerCase() === named)
+      ? orgIds.filter((id) => id.toLowerCase() === named)
+      : orgIds
     let projectQuery = db.from('projects').select('id, organization_id').limit(1)
-    if (orgIds.length > 0) {
-      projectQuery = projectQuery.in('organization_id', orgIds)
+    if (scope.length > 0) {
+      projectQuery = projectQuery.in('organization_id', scope)
     } else {
       projectQuery = projectQuery.eq('owner_id', userId)
     }

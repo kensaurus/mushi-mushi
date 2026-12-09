@@ -319,9 +319,23 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       .eq('user_id', userId)
       .order('created_at', { ascending: true });
     if (error) return dbError(c, error);
-    const orgs = (data ?? []).map((row) => ({
-      ...(row.organizations as unknown as Record<string, unknown>),
-      role: row.role,
+    // The header chip used organizations.plan_id, which lags the live
+    // subscription. Team pages read resolveOrgPlan and said Studio while
+    // the chip still said Free. Same resolver here.
+    const orgs = await Promise.all((data ?? []).map(async (row) => {
+      const org = row.organizations as unknown as { id?: string; plan_id?: string | null } & Record<string, unknown>;
+      let plan_id = org.plan_id ?? null;
+      let plan_display_name: string | null = null;
+      if (org.id) {
+        try {
+          const plan = await resolveOrgPlan(db, org.id);
+          plan_id = plan.id;
+          plan_display_name = plan.display_name;
+        } catch {
+          plan_display_name = null;
+        }
+      }
+      return { ...org, plan_id, plan_display_name, role: row.role };
     }));
     return c.json({ ok: true, data: { organizations: orgs } });
   });

@@ -127,6 +127,8 @@ interface BannerProps extends CommonProps {
   ctaLabel?: string
   /** Visual density. `compact` is one row, `comfy` adds a sub-line. */
   density?: 'compact' | 'comfy'
+  /** Plan name from the same read as the page's plan chip. */
+  currentPlan?: string | null
 }
 
 export function UpgradeBanner({
@@ -135,6 +137,7 @@ export function UpgradeBanner({
   upgradeTo,
   showWhileLoading,
   density = 'compact',
+  currentPlan,
 }: BannerProps) {
   const ent = useEntitlements()
   // Render only when the plan actually lacks the feature. Safe-noop
@@ -170,7 +173,7 @@ export function UpgradeBanner({
           {density === 'comfy' && (
             <p className="text-2xs text-fg-muted mt-0.5">
               You're on{' '}
-              <span className="font-medium text-fg">{ent.planName ?? 'your current plan'}</span>.
+              <span className="font-medium text-fg">{currentPlan || ent.planName || 'your current plan'}</span>.
             </p>
           )}
         </div>
