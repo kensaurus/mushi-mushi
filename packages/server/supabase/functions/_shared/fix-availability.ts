@@ -23,6 +23,7 @@
  */
 import { effectiveAutofixMode } from './autofix-mode.ts'
 import { byokKeyHealth, type ByokKeyHealthInput } from './byok-key-health.ts'
+import { keyOwnerFilter } from './byok-scope.ts'
 import { healthSeverity, loadIntegrationHealth } from './integration-health-rollup.ts'
 import { hostOnline } from './work-lanes.ts'
 
@@ -196,25 +197,22 @@ export async function readFixerOnRequest(db: Db, projectId: string, now = new Da
   })
 }
 
-/** Active Cursor keys that can serve this one app. Not every key in the table. */
-function eligibleCursorKeyOr(app: { id: string; organization_id: string | null; owner_id: string | null }): string {
-  const parts = [`project_id.eq.${app.id}`]
-  if (app.organization_id) parts.push(`and(project_id.is.null,organization_id.eq.${app.organization_id})`)
-  if (app.owner_id) parts.push(`and(project_id.is.null,organization_id.is.null,owner_user_id.eq.${app.owner_id})`)
-  return parts.join(',')
-}
-
 const CURSOR_KEY_COLUMNS = 'project_id, organization_id, owner_user_id, status, exhausted_until, test_status, cooldown_until, expires_at'
 
 /**
  * Active Cursor keys eligible for this app: its own, its team's, or its owner's.
- * undefined when the read failed.
+ * `keyOwnerFilter` is the shared byok_keys filter, then `cursorFactsForApp` drops
+ * an exhausted key and a key that does not serve this app. undefined when the read failed.
  */
 export async function readEligibleCursorKeys(
   db: Db,
   app: { id: string; organization_id: string | null; owner_id: string | null },
 ): Promise<CursorKeyRow[] | undefined> {
-  const keys = await (db.from('byok_keys').select(CURSOR_KEY_COLUMNS).eq('provider_slug', 'cursor').eq('status', 'active').or(eligibleCursorKeyOr(app)) as Read<CursorKeyRow[]>)
+  const keys = await (db.from('byok_keys').select(CURSOR_KEY_COLUMNS).eq('provider_slug', 'cursor').eq('status', 'active').or(keyOwnerFilter({
+    projectId: app.id,
+    organizationId: app.organization_id,
+    universalUserIds: app.owner_id ? [app.owner_id] : [],
+  })) as Read<CursorKeyRow[]>)
   if (keys.error) return undefined
   return keys.data ?? []
 }
