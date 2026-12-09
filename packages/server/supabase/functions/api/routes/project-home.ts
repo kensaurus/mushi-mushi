@@ -484,7 +484,7 @@ export async function readProjectHome(
   const judgeAgreementP = settle(
     rows<JudgeGradeRow>(
       'judge grades',
-      db.from('classification_evaluations').select('created_at, classification_agreed').eq('project_id', id).gte('created_at', iso(JUDGE_AGREEMENT_DAYS * DAY)).order('created_at', { ascending: false }).limit(1000),
+      db.from('classification_evaluations').select('created_at, classification_agreed, report_id').eq('project_id', id).gte('created_at', iso(JUDGE_AGREEMENT_DAYS * DAY)).order('created_at', { ascending: false }).limit(1000),
     ).then(diagnosisAgreement),
   )
   // The site light's latency, read beside the watch rather than after it.

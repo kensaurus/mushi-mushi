@@ -144,7 +144,7 @@ async function readJudgeGrades(db: SupabaseClient, projectId: string, since: str
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('classification_evaluations')
-      .select('created_at, classification_agreed')
+      .select('created_at, classification_agreed, report_id')
       .eq('project_id', projectId)
       .gte('created_at', since)
       .order('created_at', { ascending: false })

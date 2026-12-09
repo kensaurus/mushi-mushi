@@ -7,6 +7,7 @@ import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, judgeWeekLabel, onlyJudgeabl
 import { graderPatch, readSubstantiveDisagreements, reviewedAfterGrade, SUBSTANTIVE_DISAGREEMENT_DAYS } from '../../_shared/judge-review.ts';
 import { isClassifierCategory } from '../../_shared/report-category.ts';
 import { personAgreement, storedBreakdownAgreed, type CorrectedReportRow } from '../../_shared/judge-breakdown.ts';
+import { latestGradePerReport } from '../../_shared/judge-agreement.ts';
 
 /** A valid ISO instant from a query value, or null (never a raw filter string). */
 function isoOrNull(raw: string | undefined): string | null {
@@ -87,8 +88,10 @@ function weekStartUtc(ms: number): string {
 
 /**
  * Agreement per week (oldest first) and over the last RECENT_DAYS, from
- * (created_at, classification_agreed) rows. `capped` is true when the read
- * hit AGREEMENT_ROW_CAP, so the oldest weeks may be partial.
+ * (created_at, classification_agreed) rows. Every number counts reports, not
+ * grade rows: the recent window counts each report by its latest grade, and
+ * each week by its latest grade that week. `capped` is true when the read hit AGREEMENT_ROW_CAP, so the oldest weeks
+ * may be partial.
  */
 function agreementSummary(rows: AgreementRow[], now: number) {
   const weeks = new Map<string, { weekStart: string; graded: number; agreed: number }>();
@@ -99,25 +102,37 @@ function agreementSummary(rows: AgreementRow[], now: number) {
   let recentBreakdownGraded = 0;
   let recentBreakdownAgreed = 0;
   const recentDisagreementRows: Array<{ reportId: string; gradedAt: string }> = [];
+  // Each week counts each report once, by its latest grade that week (the same rule as below).
+  const byWeek = new Map<string, AgreementRow[]>();
   for (const r of rows) {
     const t = Date.parse(r.created_at);
     if (!Number.isFinite(t)) continue;
     const key = weekStartUtc(t);
-    const w = weeks.get(key) ?? { weekStart: key, graded: 0, agreed: 0 };
-    w.graded += 1;
-    if (r.classification_agreed !== false) w.agreed += 1;
-    weeks.set(key, w);
-    if (t >= recentFrom) {
-      recentGraded += 1;
-      const eb = storedBreakdownAgreed(r.eb_agreed);
-      if (eb !== null) {
-        recentBreakdownGraded += 1;
-        if (eb) recentBreakdownAgreed += 1;
-      }
-      if (r.classification_agreed === false) {
-        recentDisagreed += 1;
-        if (r.report_id) recentDisagreementRows.push({ reportId: r.report_id, gradedAt: r.created_at });
-      }
+    const list = byWeek.get(key) ?? [];
+    list.push(r);
+    byWeek.set(key, list);
+  }
+  for (const [key, list] of byWeek) {
+    const counted = latestGradePerReport(list);
+    weeks.set(key, { weekStart: key, graded: counted.length, agreed: counted.filter((r) => r.classification_agreed !== false).length });
+  }
+  // The recent window counts each report once, by its latest grade (judge-agreement.ts): a
+  // re-grade adds a row, and counting both said one report twice. Promise health's N7 and Home's
+  // Needs you row use the same rule, so the three numbers agree.
+  const recent = latestGradePerReport(rows.filter((r) => {
+    const t = Date.parse(r.created_at);
+    return Number.isFinite(t) && t >= recentFrom;
+  }));
+  for (const r of recent) {
+    recentGraded += 1;
+    const eb = storedBreakdownAgreed(r.eb_agreed);
+    if (eb !== null) {
+      recentBreakdownGraded += 1;
+      if (eb) recentBreakdownAgreed += 1;
+    }
+    if (r.classification_agreed === false) {
+      recentDisagreed += 1;
+      if (r.report_id) recentDisagreementRows.push({ reportId: r.report_id, gradedAt: r.created_at });
     }
   }
   return {
