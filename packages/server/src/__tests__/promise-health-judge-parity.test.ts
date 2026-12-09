@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 import { buildNeedsYou } from '../../supabase/functions/_shared/project-home.ts'
-import { diagnosisAgreement, judgeAgreementNeedsYou } from '../../supabase/functions/_shared/judge-agreement.ts'
+import { diagnosisAgreement, judgeAgreementNeedsYou, latestGradePerReport } from '../../supabase/functions/_shared/judge-agreement.ts'
 
 const P = '1000000f-0000-4000-8000-000000000000'
 let db: FakeDb
@@ -94,6 +94,47 @@ describe("the grader's agreement: one number on the Judge page, in promise healt
     expect(await n7()).toEqual({ value: 0.8, of: 10, state: 'ok' })
     expect(judgeAgreementNeedsYou(header)).toBe(false)
     expect(buildNeedsYou({ projectId: P, health: [], criticalWaiting: 0, pipeline: [], sdk: null, judgeAgreement: header }).some((i) => i.id === 'judge_agreement')).toBe(false)
+  })
+
+  it('a re-graded report counts once, by its latest grade, on the Judge page, in N7 and on Home', async () => {
+    const grades = [
+      // r-a: disagreed, then agreed on a re-grade. Counts once, as agreed.
+      grade(false, { report_id: 'r-a', created_at: ago(6) }),
+      grade(true, { report_id: 'r-a', created_at: ago(1) }),
+      // r-b: agreed, then disagreed. Counts once, as disagreed.
+      grade(true, { report_id: 'r-b', created_at: ago(5) }),
+      grade(false, { report_id: 'r-b', created_at: ago(2) }),
+      // r-c: graded three times, all disagreeing. Counts once.
+      grade(false, { report_id: 'r-c', created_at: ago(9) }),
+      grade(false, { report_id: 'r-c', created_at: ago(4) }),
+      grade(false, { report_id: 'r-c', created_at: ago(3) }),
+      // r-d: a grade older than the 14 days neither replaces nor adds to the recent one.
+      grade(false, { report_id: 'r-d', created_at: ago(30) }),
+      grade(true, { report_id: 'r-d', created_at: ago(2) }),
+      ...Array.from({ length: 8 }, (_, i) => grade(true, { report_id: `r-x${i}` })),
+    ]
+    db = makeFakeDb({ classification_evaluations: grades, reports: [], prompt_versions: [] }, { rpc: () => [] })
+    const header = await judgeHeader()
+    // 12 reports: r-a, r-b, r-c, r-d and 8 more; r-b and r-c disagree.
+    expect(header).toEqual({ graded: 12, agreed: 10 })
+    expect(await n7()).toEqual({ value: 0.833, of: 12, state: 'ok' })
+    // Home reads the 14 days' rows (project-home.ts) and counts them with the same rule.
+    const homeRead = grades
+      .filter((g) => Date.parse(String(g.created_at)) >= Date.now() - 14 * 86_400_000)
+      .map((g) => ({ created_at: String(g.created_at), classification_agreed: g.classification_agreed as boolean | null, report_id: String(g.report_id) }))
+    expect(diagnosisAgreement(homeRead)).toMatchObject(header)
+  })
+
+  it("latestGradePerReport keeps each report's newest row, in order, and every row with no report", () => {
+    const rows = [
+      { id: 1, report_id: 'a', created_at: ago(1) },
+      { id: 2, report_id: 'a', created_at: ago(3) },
+      { id: 3, report_id: null, created_at: ago(2) },
+      { id: 4, report_id: 'b', created_at: ago(4) },
+      { id: 5, report_id: null, created_at: ago(5) },
+      { id: 6, report_id: 'b', created_at: ago(1) },
+    ]
+    expect(latestGradePerReport(rows).map((r) => r.id)).toEqual([1, 3, 5, 6])
   })
 
   it("N3's closes: end users' dismissed reports, told only by a sent close message", async () => {
