@@ -33,7 +33,7 @@ import type { CaptureRequest } from './capture-request.js'
 import { discover, newDiscoverRecord } from './discover.js'
 import { captureOrder, coverageFile, EXPLORE_TRIGGERS_PER_STATE, stateUploadKey, underBase } from './explore-plan.js'
 import { redact } from './fresh-eyes.js'
-import { routePatternsFromSource, routesFromSource } from './routes.js'
+import { routePatternsFromSource, routesFromSource, trimTrailingSlashes } from './routes.js'
 import { capturePage, readWebBuild, writeCapture } from './scorecard.js'
 import { SignInError, signIn } from './sign-in.js'
 import { webBuild, type UploadBuild } from './build-info.js'
@@ -58,7 +58,7 @@ const EXPLORE_CAPTURE_SHARE = 0.92
 async function exploreAndCapture(req: CaptureRequest, out: string, session: BrowserSession, identity: { email: string; password: string } | null, progress: (m: string) => void, result: CaptureRunResult): Promise<void> {
   const started = Date.now()
   const total = req.budget.minutes * 60_000
-  const base = new URL(req.url).pathname.replace(/\/+$/, '')
+  const base = trimTrailingSlashes(new URL(req.url).pathname)
   const record = newDiscoverRecord()
   progress(`exploring${req.persona ? ` as ${req.persona.label}` : ''}: at most ${req.budget.maxStates} states, ${req.budget.maxDepth} clicks deep, ${req.budget.minutes} minutes`)
   const surfaces = await discover(session, {

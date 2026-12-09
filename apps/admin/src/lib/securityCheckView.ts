@@ -77,6 +77,8 @@ interface SecRunSummary {
 
 export interface SecurityCheckResponse {
   available: boolean
+  /** Release flag pq_readiness is on (ADR 0136): show the Encryption view. Older servers leave it out. */
+  encryptionAvailable?: boolean
   supabaseConnected?: boolean
   /** Other apps use this Supabase project too: the drift finding is read-only (null: not shared). */
   sharedDatabase?: { apps: string[]; elsewhere: number } | null

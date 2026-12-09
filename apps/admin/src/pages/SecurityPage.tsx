@@ -120,8 +120,9 @@ export function SecurityPage() {
   const qFixes = usePageData<{ rows: QualityFixRow[] }>(projectId ? `/v1/admin/quality/fixes?projectId=${projectId}` : null)
   const qPolicy = usePageData<{ installed: boolean; freezes: Array<{ message?: string | null }> }>(projectId ? `/v1/admin/projects/${projectId}/quality-policy` : null)
   // ADR 0136: post-quantum readiness by layer (release flag pq_readiness). Not a "Ready to ship?" row.
-  const pq = usePageData<PqReadinessResponse>(projectId ? `/v1/admin/projects/${projectId}/pq-readiness` : null)
-  const pqAvailable = Boolean(pq.data?.available)
+  // Whether to show the tab comes with the security check's own answer; the view's data loads only
+  // while the view is open (page budget: one job per view).
+  const pqAvailable = Boolean(data?.encryptionAvailable)
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
@@ -135,7 +136,8 @@ export function SecurityPage() {
   // One job per view (r13): ?view= picks Findings, AI and agents, Endpoint probes or History.
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const pageView = effectiveSecurityView(resolveSecurityView(searchParams.get('view'), location.hash), { available: pqAvailable, loading: pq.loading && !pq.data })
+  const pageView = effectiveSecurityView(resolveSecurityView(searchParams.get('view'), location.hash), { available: pqAvailable, loading: loading && !data })
+  const pq = usePageData<PqReadinessResponse>(projectId && pageView === 'encryption' ? `/v1/admin/projects/${projectId}/pq-readiness` : null)
   // A finding opens in a drawer from its row; its decisions live there.
   const [openId, setOpenId] = useState<string | null>(null)
 

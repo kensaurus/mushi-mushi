@@ -985,6 +985,28 @@ describe('security check routes', () => {
     expect(findingState({ status: 'fixed', custom_metadata: null, closed_reason: null }, NOW, true)).toBe('merged_retest_pending')
   })
 
+  it('says whether the Encryption view is on, so the page loads that view only when it is opened', async () => {
+    const db = seed({ reports: [] })
+    const read = async (encryptionOn: (db: unknown, p: string) => Promise<boolean>) => {
+      const b = new HonoCtor()
+      routes.registerSecurityCheckRoutes(b as never, {
+        ...routes.defaultSecurityRouteDeps,
+        getServiceClient: () => db as never,
+        adminOrApiKeyRead: async (_c, next) => next(),
+        callerCanAccessProject: (async () => ({ allowed: true, role: 'owner' })) as never,
+        now: () => NOW,
+        beingFixed: (async () => new Set<string>()) as never,
+        encryptionOn: encryptionOn as never,
+      })
+      const res = await b.request(`/v1/admin/projects/${P}/security-check`)
+      return ((await res.json()) as { data: { encryptionAvailable?: boolean } }).data.encryptionAvailable
+    }
+    expect(await read(async () => true)).toBe(true)
+    expect(await read(async () => false)).toBe(false)
+    // A failed flag read hides the view rather than failing the page.
+    expect(await read(async () => { throw new Error('flag read failed') })).toBe(false)
+  })
+
   describe('decide: accept, later and reopen in one request', () => {
     const LINT = 'authenticated_security_definer_function_executable'
     const R = (n: number) => `5000000c-0000-4000-8000-00000000000${n}`

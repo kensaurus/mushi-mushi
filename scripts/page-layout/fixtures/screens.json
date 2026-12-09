@@ -2,6 +2,15 @@
  "route": "/screens",
  "scenario": "owner shot 2026-12-07: 25 screens, 23 not scored, 7 fell back to the launch screen",
  "responses": {
+  "GET /v1/admin/projects/:project/ux-captures/coverage": {
+   "ok": true,
+   "data": {
+    "available": true,
+    "run": null,
+    "summary": null,
+    "rows": []
+   }
+  },
   "GET /health": {
    "status": "ok",
    "version": "abcdef0123456789abcdef0123456789abcdef01",

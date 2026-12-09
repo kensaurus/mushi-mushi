@@ -25,6 +25,7 @@
 
 import { createHash } from 'node:crypto'
 import { exploreClickVerdict } from './guard.js'
+import { trimTrailingSlashes } from './routes.js'
 import type { ReplayStep } from './types.js'
 
 // ── Budgets ─────────────────────────────────────────────────────────────────
@@ -120,8 +121,7 @@ export function pageFingerprint(input: { finalPath: string; title: string; headi
 /** Pure: a made-up path no app serves, one per run (`/__mushi_nf_<random>`), under the app's base path. */
 export function notFoundProbePath(basePath: string, random: Uint8Array): string {
   const id = [...random].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 12) || '0'
-  const base = basePath.replace(/\/+$/, '')
-  return `${base}/__mushi_nf_${id}`
+  return `${trimTrailingSlashes(basePath)}/__mushi_nf_${id}`
 }
 
 /**
@@ -330,7 +330,7 @@ export async function walkStates(driver: ExploreDriver, page: { path: string; la
 
 /** Pure: a path under the app's base path (`/me` → `/glot-it/me`), unchanged when it already is. */
 export function underBase(basePath: string, path: string): string {
-  const base = basePath.replace(/\/+$/, '')
+  const base = trimTrailingSlashes(basePath)
   if (!base || path === base || path.startsWith(`${base}/`) || path.startsWith(`${base}?`)) return path
   return `${base}${path === '/' ? '/' : path}`
 }
