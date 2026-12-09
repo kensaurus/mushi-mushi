@@ -6,13 +6,24 @@
  * - React Router: absolute `path="/x"` props and `path: '/x'` route objects.
  *   Relative child paths are left to the crawler, which follows the links
  *   their layouts render.
- * - Next.js: `app/**\/page.*` and `pages/**\/*.*` files.
+ * - Next.js: `app/**\/page.*` files, and `pages/**\/*.*` files only where
+ *   that folder is a Next pages router (`pages/` or `src/pages/` of an app
+ *   with `next.config.*`, or a `pages/` holding `_app.*`). A Vite app's
+ *   `src/pages/ActivityPage.tsx` is a component, not the route `/ActivityPage`.
  * - Expo Router: every file under an `app/` folder that holds `_layout.*`
  *   (groups like `(tabs)` dropped, `index` is its folder, `_layout` and
  *   `+not-found` skipped).
  * - Anything with a parameter (`:id`, `[id]`, `*`) is skipped as a start
  *   path: there is no safe value to invent for it. routePatternsFromSource
  *   keeps them, for Screens' coverage (ADR 0137).
+ * - String literals that are not page paths are dropped: unfilled templates
+ *   (`/${path}`), OpenAPI `{param}`, API paths (`/v1/`, `/api/`,
+ *   `/functions/v1/`, `/rest/v1/`, `/auth/v1/`, GitHub's `/repos/`), files
+ *   (`/og.png`), and component names (`/ActivityPage`).
+ * - In a monorepo the routes of one app come back, never a mix: the app (the
+ *   nearest folder with a package.json) whose routes match the known paths
+ *   best, then the one declaring the most routes. A catch-all
+ *   (`[[...mdxPath]]`) matches everything, so it never counts as a match.
  */
 
 import { closeSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -125,25 +136,138 @@ export function isWorthVisiting(route: string): boolean {
   return route.startsWith('/') && !/[$[{:*]/.test(route) && !/^\/(api|_|404|500)(\/|$)|\/callback(\/|$)|^\/dev(\/|$)/.test(route)
 }
 
+/** First segments of API paths, never pages: Mushi's and Supabase's own, and GitHub's REST API. */
+const API_PATH_RE = /^\/(?:(?:v\d+|api|graphql)(?:\/|$)|(?:functions|rest|auth|storage|realtime)\/v\d+(?:\/|$)|repos\/)/i
+/** A file, not a page: the last segment ends in an asset or data extension. */
+const FILE_PATH_RE = /\.(?:json|xml|txt|csv|png|jpe?g|gif|webp|avif|svg|ico|css|js|mjs|map|webmanifest|pdf|zip|woff2?|ttf|mp4|webm|mp3|wav|md|mdx|html?|ya?ml)$/i
+/** A component's name (`ActivityPage`, `AcceptInvitePage`), not an address segment. */
+const COMPONENT_SEGMENT_RE = /^[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*$/
+
+/**
+ * A string literal that can be a page of the app: no unfilled template, no
+ * OpenAPI `{param}`, no API or file path, no spaces, no component name.
+ * Route parameters (`:id`, `[id]`) are allowed; callers decide on them.
+ * @internal Exported for tests.
+ */
+export function isPagePath(path: string): boolean {
+  if (!path.startsWith('/') || path.length > 300 || path.includes('//')) return false
+  if (/[\s{}$?#\\]/.test(path) || API_PATH_RE.test(path)) return false
+  const segs = path.split('/').filter(Boolean)
+  const last = segs[segs.length - 1] ?? ''
+  if (FILE_PATH_RE.test(last)) return false
+  return !segs.some((s) => COMPONENT_SEGMENT_RE.test(s))
+}
+
+/** What the caller knows the checked app serves, so a monorepo's right app is chosen. */
+interface SourceRouteHints {
+  /** App-relative paths known to be pages of the checked address (start pages, routes visitors reached). */
+  knownPaths?: readonly string[]
+}
+
 /** Static routes declared in the source (React Router, Next.js, Expo Router): discovery's start paths. */
-export function routesFromSource(root: string): string[] {
-  return collectRoutes(root, false)
+export function routesFromSource(root: string, hints: SourceRouteHints = {}): string[] {
+  return sourceRoutes(root, hints).routes
 }
 
 /**
  * Every route the source declares, parameters kept (`/words/[id]`,
  * `/team/:id`): the code map that Screens' coverage is reconciled against
  * (ADR 0137). A pattern has no page to open until a real visit fills it in.
+ * @internal Exported for tests. Callers that also seed start paths use sourceRoutes.
  */
-export function routePatternsFromSource(root: string): string[] {
-  return collectRoutes(root, true)
+export function routePatternsFromSource(root: string, hints: SourceRouteHints = {}): string[] {
+  return sourceRoutes(root, hints).patterns
 }
 
-function collectRoutes(root: string, patterns: boolean): string[] {
-  const found = new Set<string>()
+/**
+ * One walk, one app: the start paths (static routes) and the code map
+ * (patterns) of the same app, so the two never come from different apps of a
+ * monorepo.
+ */
+export function sourceRoutes(root: string, hints: SourceRouteHints = {}): { routes: string[]; patterns: string[] } {
+  const groups = collectRoutes(root)
+  const app = chooseApp(groups, hints.knownPaths ?? [])
+  const patterns = app ? [...app].sort() : []
+  return { patterns, routes: patterns.filter(isStatic) }
+}
+
+const CATCH_ALL_SEG_RE = /^\[\[?\.\.\.[^\]]*\]\]?$|^\*$/
+const PARAM_SEG_RE = /^\[[^\].]+\]$|^:[^/]+$/
+
+function normalizePath(p: string): string {
+  return trimTrailingSlashes(p.split(/[?#]/)[0]!) || '/'
+}
+
+/** A pattern that matches every path below it (`/[[...mdxPath]]`, `/docs/*`). */
+function isCatchAll(pattern: string): boolean {
+  return pattern.split('/').some((s) => CATCH_ALL_SEG_RE.test(s))
+}
+
+/** Whether `pattern` (no catch-all) serves `path`: same segment count, parameters match any one segment. */
+function patternMatches(pattern: string, path: string): boolean {
+  const a = normalizePath(pattern).split('/')
+  const b = normalizePath(path).split('/')
+  if (a.length !== b.length) return false
+  return a.every((s, i) => s === b[i] || (PARAM_SEG_RE.test(s) && b[i] !== ''))
+}
+
+/** The one app whose routes are returned: most known paths matched, then most routes declared (catch-alls never count). */
+function chooseApp(groups: Map<string, Set<string>>, knownPaths: readonly string[]): Set<string> | null {
+  const known = [...new Set(knownPaths.filter((p) => p.startsWith('/')).map(normalizePath))]
+  let best: { set: Set<string>; score: number; size: number; key: string } | null = null
+  for (const [key, set] of groups) {
+    const concrete = [...set].filter((p) => !isCatchAll(p))
+    const score = known.filter((k) => concrete.some((p) => patternMatches(p, k))).length
+    const size = concrete.length
+    if (!set.size) continue
+    if (!best || score > best.score || (score === best.score && (size > best.size || (size === best.size && key < best.key)))) best = { set, score, size, key }
+  }
+  return best?.set ?? null
+}
+
+const NEXT_CONFIG_RE = /^next\.config\.(?:js|mjs|cjs|ts|mts)$/
+const NEXT_APP_FILE_RE = /^_app\.(?:tsx|jsx|ts|js)$/
+const APP_ROUTER_PAGE_RE = /^page\.(tsx|jsx|ts|js|mdx)$/
+
+function listDir(dir: string, cache: Map<string, string[]>): string[] {
+  let names = cache.get(dir)
+  if (!names) {
+    try {
+      names = readdirSync(dir)
+    } catch {
+      names = []
+    }
+    cache.set(dir, names)
+  }
+  return names
+}
+
+/**
+ * Whether a `pages/` file belongs to a real Next.js pages router: the folder
+ * is `pages/` or `src/pages/` of an app with `next.config.*`, or it holds
+ * `_app.*`. A Vite app's `src/pages/*Page.tsx` components are not routes.
+ */
+function isNextPagesFile(root: string, relFile: string, cache: Map<string, string[]>): boolean {
+  const parts = relFile.split(/[\\/]/)
+  const pagesAt = parts.lastIndexOf('pages')
+  if (pagesAt < 0) return false
+  if (listDir(join(root, ...parts.slice(0, pagesAt + 1)), cache).some((n) => NEXT_APP_FILE_RE.test(n))) return true
+  const appParts = pagesAt > 0 && parts[pagesAt - 1] === 'src' ? parts.slice(0, pagesAt - 1) : parts.slice(0, pagesAt)
+  return listDir(join(root, ...appParts), cache).some((n) => NEXT_CONFIG_RE.test(n))
+}
+
+/** Routes per app: the key is the app folder (nearest package.json, relative to root; '' for the root itself). */
+function collectRoutes(root: string): Map<string, Set<string>> {
+  const groups = new Map<string, Set<string>>()
+  const add = (app: string, path: string) => {
+    let set = groups.get(app)
+    if (!set) groups.set(app, (set = new Set<string>()))
+    set.add(path)
+  }
   const expoCache = new Map<string, boolean>()
+  const dirCache = new Map<string, string[]>()
   let files = 0
-  const walk = (dir: string, depth: number) => {
+  const walk = (dir: string, depth: number, parentApp: string) => {
     if (depth > 8 || files > MAX_FILES) return
     let names: string[]
     try {
@@ -151,6 +275,7 @@ function collectRoutes(root: string, patterns: boolean): string[] {
     } catch {
       return
     }
+    const app = names.includes('package.json') ? relative(root, dir) : parentApp
     for (const name of names) {
       if (SKIP_DIRS.has(name)) continue
       const abs = join(dir, name)
@@ -176,26 +301,28 @@ function collectRoutes(root: string, patterns: boolean): string[] {
         closeSync(fd)
       }
       if (isDir) {
-        walk(abs, depth + 1)
+        walk(abs, depth + 1, app)
         continue
       }
       if (!SOURCE_RE.test(name) && !name.endsWith('.mdx')) continue
       if (/\.(test|spec|stories)\./.test(name)) continue
       files++
       const rel = relative(root, abs)
-      const next = patterns ? nextRoutePattern(rel) : nextRoutePath(rel)
-      if (next) found.add(next)
+      const parts = rel.split(/[\\/]/)
+      const appRouter = parts.includes('app') && APP_ROUTER_PAGE_RE.test(name)
+      const next = appRouter || isNextPagesFile(root, rel, dirCache) ? nextRoutePattern(rel) : null
+      if (next) add(app, next)
       else if (expoAppDir(root, rel, expoCache)) {
         const expo = expoRoutePath(rel)
-        if (expo && (patterns || isStatic(expo))) found.add(expo)
+        if (expo) add(app, expo)
       }
       if (text.includes('Route') || text.includes('createBrowserRouter') || text.includes('createRoutesFromElements')) {
-        for (const p of patterns ? reactRouterPatterns(text) : reactRouterPaths(text)) found.add(p)
+        for (const p of reactRouterPatterns(text)) if (isPagePath(p)) add(app, p)
       }
     }
   }
-  walk(root, 0)
-  return [...found].sort()
+  walk(root, 0, '')
+  return groups
 }
 
 /** Paths listed in /sitemap.xml on the same origin; empty when there is none. */
