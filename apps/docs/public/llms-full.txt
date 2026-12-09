@@ -32718,7 +32718,8 @@ has no stop, so its run may still finish: the result says so. Close any PR it op
 and **What's stuck**) and the bulk **Close as fixed** have an optional field for a commit, a PR
 link or a short note. It is kept as a team note on the report. The reporter does not see it.
 When a bug's fix PR was closed without merging, its status bar also has **Close as fixed**,
-with the same question.
+with the same question. A fix folded into a batch offers that close only once the batch
+has merged. Until then the bug stays in Fixing.
 Setting the **Status** select to **Live** closes without one.
 
 **Check this commit.** When a coding agent says a bug is already fixed and names a commit, the

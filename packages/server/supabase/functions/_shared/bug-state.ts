@@ -125,10 +125,12 @@ interface BugState {
    */
   agent_verdict?: string
   /**
-   * Its fix PR closed without merging and the line says "or close the bug":
-   * the bug page offers "Close as fixed" beside the main button, asking how it
+   * The bug page offers "Close as fixed" beside the main button, asking how it
    * was fixed (P-SBC2, live walk 2026-12-04: the only close was the Status
-   * select further down, with no place for the evidence).
+   * select further down, with no place for the evidence). A pull request
+   * closed without merging, or a batch that has already merged and left the
+   * report in Fixing. An open batch does not: closing before that pull request
+   * merges marks the bug fixed before the change is live (ADR 0139).
    */
   close_offered?: boolean
   /**
@@ -744,14 +746,19 @@ function failedState(
   if (latest.pr_state === 'closed' && report.folded_into_pr != null && (report.status ?? '').toLowerCase() === 'fixing') {
     // R11: the batch merged and Mushi found no proof it carried this fix (a reworked fix needs a
     // person's word). Ask now instead of holding it in Fixing until the 14-day hold lets go.
+    // Close as fixed waits until that batch has merged (ADR 0139). Closing while it is still
+    // open would mark the bug fixed before the change is on the default branch.
     if (report.folded_into_merged) {
       const n = report.folded_into_pr
-      return make(
-        'needs_you',
-        `PR #${n} merged, but Mushi can't find the lines of ${prName(latest)} in it. Did #${n} ship this fix? Say so, or try the fix again.`,
-        { kind: 'link_shipped', label: `Say if #${n} shipped it` },
-        fixOffered,
-      )
+      return {
+        ...make(
+          'needs_you',
+          `PR #${n} merged, but Mushi can't find the lines of ${prName(latest)} in it. Say if #${n} shipped this fix, close the bug, or try the fix again.`,
+          { kind: 'link_shipped', label: `Say if #${n} shipped it` },
+          fixOffered,
+        ),
+        close_offered: true,
+      }
     }
     return {
       ...make(
@@ -761,8 +768,6 @@ function failedState(
         fixOffered,
       ),
       label: 'Fixing',
-      // The batch may already have merged. The page offers Close as fixed (report 17d139cb).
-      close_offered: true,
     }
   }
   // A closed PR is a decision someone already made (closed by hand, or by

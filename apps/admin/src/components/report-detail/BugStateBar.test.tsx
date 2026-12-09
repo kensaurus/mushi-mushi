@@ -211,7 +211,7 @@ describe('BugStateBar', () => {
     render({
       state: 'needs_you',
       label: 'Needs you',
-      line: "PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, or try the fix again.",
+      line: "PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Say if #1698 shipped this fix, close the bug, or try the fix again.",
       action: { kind: 'link_shipped', label: 'Say if #1698 shipped it' },
       fix_offered: true,
     })
@@ -318,21 +318,21 @@ describe('BugStateBar', () => {
     expect(onReopen).toHaveBeenCalledWith('Closed by a batch that did not list it')
   })
 
-  // mushi-report: 17d139cb-8262-4eae-8036-d9e8100c3248
-  it('a report in Fixing offers Close as fixed, and confirming it closes the report', async () => {
+  // mushi-report: 17d139cb-8262-4eae-8036-d9e8100c3248. Close as fixed waits until the batch has merged (ADR 0139).
+  it('a merged batch offers Close as fixed, and confirming it closes the report', async () => {
     const onDone = vi.fn()
     render(
       {
-        state: 'drafting',
-        label: 'Fixing',
-        line: 'PR #1348 closed, folded into PR #1354. The bug stays in Fixing until #1354 ships.',
-        action: { kind: 'none', label: '' },
+        state: 'needs_you',
+        label: 'Needs you',
+        line: "PR #1354 merged, but Mushi can't find the lines of PR #1348 in it. Say if #1354 shipped this fix, close the bug, or try the fix again.",
+        action: { kind: 'link_shipped', label: 'Say if #1354 shipped it' },
         fix_offered: true,
         close_offered: true,
       },
       { decide: { reportId: 'r1', projectId: 'p1', onDone } },
     )
-    expect(q('bug-state-fixing-menu')).toBeNull()
+    expect(q('bug-state-action')?.textContent).toBe('Say if #1354 shipped it')
     expect(q('bug-state-close-fixed')?.textContent).toBe('Close as fixed')
     act(() => (q('bug-state-close-fixed') as HTMLButtonElement).click())
     const field = document.body.querySelector('[data-testid="fixed-how"]') as HTMLInputElement
@@ -346,6 +346,18 @@ describe('BugStateBar', () => {
     await act(async () => confirm.click())
     expect(vi.mocked(apiFetch)).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'fixed', fixed_how: 'shipped in #1354' }) }))
     expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('a batch that has not merged offers no Close as fixed', () => {
+    render({
+      state: 'drafting',
+      label: 'Fixing',
+      line: 'PR #1348 closed, folded into PR #1354. The bug stays in Fixing until #1354 ships.',
+      action: { kind: 'none', label: '' },
+      fix_offered: true,
+    })
+    expect(q('bug-state-chip')?.textContent).toBe('Fixing')
+    expect(q('bug-state-close-fixed')).toBeNull()
   })
 
   // P-SBC2 (live walk 2026-12-04): the line said "or close the bug" with no button beside it.

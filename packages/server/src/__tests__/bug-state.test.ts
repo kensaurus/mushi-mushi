@@ -250,7 +250,8 @@ describe('every state', () => {
   it('Fixing, not Diagnosed: a PR closed because it was folded into a batch that has not shipped', () => {
     const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' })
     const s = stateOf({ ...PERSON, status: 'fixing', folded_into_pr: 1698 }, [closed])
-    expect(s).toMatchObject({ state: 'drafting', label: 'Fixing', action: { kind: 'none' }, close_offered: true })
+    expect(s).toMatchObject({ state: 'drafting', label: 'Fixing', action: { kind: 'none' } })
+    expect(s.close_offered).toBeFalsy()
     expect(s.line).toBe('PR #1692 closed, folded into PR #1698. The bug stays in Fixing until #1698 ships.')
     // Not folded, or no longer in Fixing: the closed PR reads as before.
     expect(stateOf({ ...PERSON, status: 'classified', folded_into_pr: 1698 }, [closed]).state).toBe('diagnosed')
@@ -271,8 +272,8 @@ describe('every state', () => {
   it('Needs you: the batch merged without this fix\'s lines, so a person says whether it shipped', () => {
     const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' })
     const s = stateOf({ ...PERSON, status: 'fixing', folded_into_pr: 1698, folded_into_merged: true }, [closed])
-    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'link_shipped', label: 'Say if #1698 shipped it' } })
-    expect(s.line).toBe("PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, or try the fix again.")
+    expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'link_shipped', label: 'Say if #1698 shipped it' }, close_offered: true })
+    expect(s.line).toBe("PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Say if #1698 shipped this fix, close the bug, or try the fix again.")
   })
 
   // Lead, R11: never asked twice for the same batch and fix. Answered "It didn't ship" (the bug leaves

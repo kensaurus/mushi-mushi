@@ -22,8 +22,9 @@
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
- *   - while the chip says Fixing (a fix folded into a batch), Close as fixed
- *     is the same button as a pull request closed without merging (report 17d139cb).
+ *   - once a folded fix's batch has merged, Close as fixed is the same button
+ *     as a pull request closed without merging (report 17d139cb, ADR 0139).
+ *     While that batch is still open the chip stays Fixing and the button is absent.
  *   - a failed fix (ADR 0131 N3/N4, live walk 2026-12-08): the server's line says the reason in
  *     plain words; "See the details" opens the closed Details with the full output. When the repo's
  *     own check refused other bugs' fixes too (`repo_check`), the main button opens that check and

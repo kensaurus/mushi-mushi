@@ -6,8 +6,9 @@
  *          further down, which had no place for the evidence, so a second step
  *          (a team note) carried it. This asks "How was it fixed?" in the same
  *          dialog, through the same PATCH as "It is fixed: close" (ADR 0104).
- *          The same button is shown while the chip says Fixing (a fold waiting
- *          on its batch, report 17d139cb).
+ *          The same button is shown once a folded batch has merged (ADR 0139,
+ *          report 17d139cb). While that batch is still open the report stays
+ *          in Fixing and this button is not offered.
  */
 
 import { useState } from 'react'

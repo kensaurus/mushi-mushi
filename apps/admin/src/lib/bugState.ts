@@ -47,7 +47,7 @@ export interface BugState {
   agent_reason?: string | null
   /** The agent gave the same answer twice in a row, so Mushi Mushi stopped retrying (server repeated-verdict.ts). */
   agent_repeated?: boolean
-  /** Its fix PR closed unmerged: the bar offers "Close as fixed" beside its main button (P-SBC2). */
+  /** Its fix PR closed unmerged, or its batch has merged: the bar offers "Close as fixed" (P-SBC2, ADR 0139). */
   close_offered?: boolean
   /**
    * Fixes queue only (server fix-queue.ts sentryQuiet, F8): the agent answered without a PR, and every
