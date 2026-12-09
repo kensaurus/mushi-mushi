@@ -22,6 +22,9 @@
  * NOTES:
  * - Keep label geometry conditional on showAxes because full charts and
  *   short axis-less tiles have different overflow constraints.
+ * - A sparse bar and its value label share one slot. The slot is capped at
+ *   the bar width and shrinks to the column, so the label stays centered
+ *   when the column is narrower than that cap.
  * - The hover dot uses the selected point's Y. The tooltip keeps the offset.
  * - An axis idle zero is 1px so it sits on the gridline. A compact chart
  *   keeps the 4px mark.
@@ -658,6 +661,7 @@ export function BarSparkline({
       style={barGridStyle}
       role="img"
       aria-label={ariaLabel}
+      data-bar-max-width={sparseBars ? barMaxWidthPx : undefined}
       onMouseMove={(e) => {
         if (!brush.isDragging) onMouseMove(e)
       }}
@@ -693,54 +697,60 @@ export function BarSparkline({
             title={barTitles?.[i]}
             className={`group relative flex h-full min-w-0 flex-col items-start justify-end ${isHovered ? 'z-10' : ''}`}
           >
-            {label && !isHovered && (
-              <span
-                className={`pointer-events-none absolute z-10 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
-                  isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
-                } ${showAxes ? '' : 'bottom-full left-1/2 mb-1 -translate-x-1/2'}`}
-                style={
-                  showAxes
-                    ? {
-                        // Keep the label's bottom edge 2px above the bar top.
-                        left: sparseBars ? `${barMaxWidthPx / 2}px` : '50%',
-                        bottom: `${barPx + 2}px`,
-                        transform: 'translateX(-50%)',
-                      }
-                    : undefined
-                }
-                aria-hidden="true"
-              >
-                {label}
-              </span>
-            )}
+            {/* The slot is the rendered bar's width: the cap, or the column when that is narrower. */}
+            <div
+              className={`relative flex h-full max-w-full min-w-0 flex-col justify-end ${sparseBars ? '' : 'w-full'}`}
+              style={sparseBars ? { width: `${barMaxWidthPx}px` } : undefined}
+              data-bar-slot=""
+            >
+              {label && !isHovered && (
+                <span
+                  className={`pointer-events-none absolute z-10 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
+                    isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
+                  } ${showAxes ? '' : 'bottom-full left-1/2 mb-1 -translate-x-1/2'}`}
+                  style={
+                    showAxes
+                      ? {
+                          // Keep the label's bottom edge 2px above the bar top.
+                          left: '50%',
+                          bottom: `${barPx + 2}px`,
+                          transform: 'translateX(-50%)',
+                        }
+                      : undefined
+                  }
+                  aria-hidden="true"
+                >
+                  {label}
+                </span>
+              )}
+              {isIdle && showIdleBaseline ? (
+                <div
+                  className={`${idleZeroMarkerClass(showAxes)} rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
+                    sparseBars ? 'w-[6px]' : 'w-full max-w-[6px]'
+                  } ${
+                    isToday ? 'ring-1 ring-edge-subtle ring-offset-1 ring-offset-transparent' : ''
+                  } ${isHovered ? 'bg-fg-faint/60' : ''}`}
+                />
+              ) : (
+                <div
+                  className={`w-full min-w-[3px] ${accent} rounded-t-sm motion-safe:transition-[transform,opacity] ${
+                    isPeak || isHovered
+                      ? 'opacity-100 shadow-sm shadow-brand/40'
+                      : 'opacity-80 group-hover:opacity-100'
+                  } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}
+                  style={{
+                    height: barPx > 0 ? `${barPx}px` : undefined,
+                    ...(!showAxes ? { minHeight: v > 0 ? '4px' : 0 } : {}),
+                  }}
+                />
+              )}
+            </div>
             <ChartHoverPopover
               dayLabel={dayLabel}
               valueLabel={valueLabel}
               visible={isHovered}
               style={{ left: '50%', bottom: '100%', marginBottom: '4px' }}
             />
-            {isIdle && showIdleBaseline ? (
-              <div
-                className={`${idleZeroMarkerClass(showAxes)} rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
-                  sparseBars ? 'w-[6px]' : 'w-full max-w-[6px]'
-                } ${
-                  isToday ? 'ring-1 ring-edge-subtle ring-offset-1 ring-offset-transparent' : ''
-                } ${isHovered ? 'bg-fg-faint/60' : ''}`}
-              />
-            ) : (
-              <div
-                className={`${sparseBars ? '' : 'w-full'} min-w-[3px] ${accent} rounded-t-sm motion-safe:transition-[transform,opacity] ${
-                  isPeak || isHovered
-                    ? 'opacity-100 shadow-sm shadow-brand/40'
-                    : 'opacity-80 group-hover:opacity-100'
-                } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}
-                style={{
-                  height: barPx > 0 ? `${barPx}px` : undefined,
-                  ...(!showAxes ? { minHeight: v > 0 ? '4px' : 0 } : {}),
-                  ...(sparseBars ? { width: `${barMaxWidthPx}px`, maxWidth: '100%' } : undefined),
-                }}
-              />
-            )}
           </div>
         )
       })}

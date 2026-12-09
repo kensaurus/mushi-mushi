@@ -7,7 +7,9 @@
  *   BarSparkline and ChartFrame
  * - Zero is the baseline, a middle value is that fraction up, the top tick is the top
  * - A Playwright Chromium pass measures the rendered grid, tick labels and marks
- *   with the admin console's compiled Tailwind stylesheet
+ *   with the admin console's compiled Tailwind stylesheet, including a sparse
+ *   bar label in a column narrower than the bar cap and a baseline under a
+ *   mid-plot tick
  *
  * DEPENDENCIES:
  * - react-dom/server renderToStaticMarkup
@@ -178,7 +180,11 @@ describe('chart marks align with axis labels', () => {
       (m) => m[2]!.trim() === String(peak),
     )
     expect(label?.[1]).toMatch(new RegExp(`bottom:\\s*${peakHeight + 2}px`))
+    expect(label?.[1]).toMatch(/left:\s*50%/)
+    expect(label?.[1]).not.toMatch(/left:\s*\d+px/)
     expect(label?.[1]).toMatch(/transform:\s*translateX\(-50%\)/)
+    expect(html).toContain('data-bar-slot')
+    expect(html).toContain('data-bar-max-width="40"')
   })
 })
 
@@ -258,6 +264,8 @@ describe('a lone tick', () => {
     const tops = [...html.matchAll(/top:\s*([\d.]+)%/g)].map((m) => Number(m[1]))
     expect(tops.length).toBeGreaterThan(0)
     expect(tops.every((top) => top === 100)).toBe(true)
+    expect(html).not.toContain('data-plot-baseline')
+    expect(topsFor(html, 'h-px')).toEqual([100])
   })
 
   it('keeps an explicit lone tick on the line of its plotted value', () => {
@@ -273,7 +281,8 @@ describe('a lone tick', () => {
     )
     expect(html).toContain('>4<')
     expect(topsFor(html, 'text-right')).toEqual([y])
-    expect(topsFor(html, 'h-px')).toEqual([y])
+    expect(topsFor(html, 'h-px')).toEqual([y, 100])
+    expect(html).toContain('data-plot-baseline')
     expect(polylineYs(html)[0]).toBeCloseTo(y, 5)
   })
 
@@ -288,8 +297,20 @@ describe('a lone tick', () => {
       </ChartFrame>,
     )
     expect(topsFor(html, 'text-right')).toEqual([y])
-    expect(topsFor(html, 'h-px')).toEqual([y])
+    expect(topsFor(html, 'h-px')).toEqual([y, 100])
+    expect(html).toContain('data-plot-baseline')
     expect(polylineYs(html)[0]).toBeCloseTo(y, 5)
+  })
+
+  it('does not draw a second baseline when the lone tick already sits at the bottom', () => {
+    const html = renderToStaticMarkup(
+      <ChartFrame height={80} yTickLabels={['0']} yTickTops={[100]}>
+        <div />
+      </ChartFrame>,
+    )
+    expect(topsFor(html, 'text-right')).toEqual([100])
+    expect(topsFor(html, 'h-px')).toEqual([100])
+    expect(html).not.toContain('data-plot-baseline')
   })
 
   it('gives a chart with one tick that tick’s scale position and leaves several ticks alone', () => {
@@ -308,6 +329,7 @@ describe('a lone tick', () => {
     )
     const tops = [...html.matchAll(/top:\s*([\d.]+)%/g)].map((m) => Number(m[1]))
     expect(tops).toEqual([0, 50, 100, 0, 50, 100])
+    expect(html).not.toContain('data-plot-baseline')
   })
 
   it('keeps an in-flow copy of the widest tick to size the gutter', () => {
@@ -354,6 +376,7 @@ interface TickBox extends Box {
 interface MarkBox {
   bar: Box | null
   label: Box | null
+  slot: Box | null
 }
 
 interface LayoutReport {
@@ -375,6 +398,17 @@ interface LayoutReport {
   narrowBar: {
     ticks: TickBox[]
     columns: MarkBox[]
+  }
+  tightBar: {
+    max: number
+    columns: MarkBox[]
+  }
+  lone: {
+    frameTop: number
+    frameBottom: number
+    lines: Box[]
+    baselineCy: number | null
+    tickCy: number | null
   }
   wideAxis: {
     gutter: Box
@@ -490,9 +524,18 @@ function circlesOf(plot) {
 }
 function columnsOf(plot) {
   return [...plot.children].filter((el) => String(el.className).includes('flex-col')).map((col) => {
-    const bar = [...col.children].reverse().find((el) => el.tagName === 'DIV')
-    const label = [...col.children].find((el) => el.tagName === 'SPAN')
-    return { bar: bar ? box(bar) : null, label: label ? box(label) : null }
+    const slot = col.querySelector('[data-bar-slot]')
+    const scope = slot || col
+    const bar = [...scope.querySelectorAll('div')].find((el) => {
+      const name = String(el.className)
+      return name.includes('rounded-t-sm') || name.includes('rounded-full')
+    })
+    const label = [...scope.querySelectorAll('span')].find((el) => String(el.className).includes('tabular-nums'))
+    return {
+      bar: bar ? box(bar) : null,
+      label: label ? box(label) : null,
+      slot: slot ? box(slot) : null,
+    }
   })
 }
 function valueLabelsOf(plot) {
@@ -537,6 +580,28 @@ function emptyFrame() {
     tickCy: tick ? tick.cy : null,
   }
 }
+function tightBar() {
+  const root = document.getElementById('tight-bar')
+  const plot = root.querySelector('[role="img"]')
+  return {
+    max: plot ? Number(plot.getAttribute('data-bar-max-width')) : 0,
+    columns: plot ? columnsOf(plot) : [],
+  }
+}
+function loneFrame() {
+  const root = document.getElementById('lone')
+  const frame = root.querySelector('[class~="rounded-sm"]')
+  const frameBox = frame ? box(frame) : null
+  const baseline = root.querySelector('[data-plot-baseline]')
+  const tick = ticksOf(root)[0]
+  return {
+    frameTop: frameBox ? frameBox.top : 0,
+    frameBottom: frameBox ? frameBox.bottom : 0,
+    lines: [...root.querySelectorAll('[class~="h-px"]')].map((el) => box(el)),
+    baselineCy: baseline ? box(baseline).cy : null,
+    tickCy: tick ? tick.cy : null,
+  }
+}
 const line = chart('line')
 const bar = chart('bar')
 const narrowBar = chart('narrow-bar')
@@ -545,8 +610,10 @@ document.getElementById('layout').textContent = JSON.stringify({
   line: { paddingTop: line.paddingTop, paddingBottom: line.paddingBottom, ticks: line.ticks, grids: line.grids, points: line.points, circles: line.circles },
   bar: { paddingTop: bar.paddingTop, paddingBottom: bar.paddingBottom, ticks: bar.ticks, grids: bar.grids, columns: bar.columns },
   narrowBar: { ticks: narrowBar.ticks, columns: narrowBar.columns },
+  tightBar: tightBar(),
   wideAxis: wideAxis(),
   users: { ticks: users.ticks, points: users.points, labels: users.labels },
+  lone: loneFrame(),
   empty: emptyFrame(),
 })
 `
@@ -607,6 +674,22 @@ function renderLayoutFixture(): string {
       <div />
     </ChartFrame>,
   )
+  const tightBar = renderToStaticMarkup(
+    <BarSparkline
+      values={[2, 4, 6, 8, 3, 5, 7, 1]}
+      xLabels={['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08']}
+      height={80}
+      showAxes
+      showBarLabels
+      valueFormat="count"
+      ariaLabel="Tight bars"
+    />,
+  )
+  const lone = renderToStaticMarkup(
+    <ChartFrame height={80} yTickLabels={['4']} yTickTops={[50]}>
+      <div />
+    </ChartFrame>,
+  )
   return `<!doctype html>
 <html>
 <head><meta charset="utf-8" /><style>__ADMIN_CSS__</style></head>
@@ -614,8 +697,10 @@ function renderLayoutFixture(): string {
 <section id="line" style="width:480px">${line}</section>
 <section id="bar" style="width:480px">${bar}</section>
 <section id="narrow-bar" style="width:180px">${narrowBar}</section>
+<section id="tight-bar" style="width:160px">${tightBar}</section>
 <section id="users" style="width:480px">${users}</section>
 <section id="wide-axis" style="width:320px">${wideAxis}</section>
+<section id="lone" style="width:320px">${lone}</section>
 <section id="empty" style="width:320px">${empty}</section>
 <pre id="layout"></pre>
 <script>
@@ -777,6 +862,30 @@ describe.skipIf(!browserLaunch.requested)('rendered axis alignment with compiled
 
   it('sizes the Y-axis gutter for its widest tick', () => {
     expect(layout.wideAxis.gutter.width).toBeGreaterThanOrEqual(layout.wideAxis.widestTick.width)
+  })
+
+  it('centers a sparse bar label on the bar when the column is narrower than the cap', () => {
+    expect(layout.tightBar.max).toBe(40)
+    const labeled = layout.tightBar.columns.filter((column) => column.label && column.bar && column.slot)
+    expect(labeled.length).toBeGreaterThan(0)
+    for (const column of labeled) {
+      expect(column.slot!.width).toBeLessThan(layout.tightBar.max)
+      expect(column.bar!.width).toBeLessThan(layout.tightBar.max)
+      const barCenter = (column.bar!.left + column.bar!.right) / 2
+      const labelCenter = (column.label!.left + column.label!.right) / 2
+      expect(Math.abs(labelCenter - barCenter)).toBeLessThan(1.5)
+    }
+  })
+
+  it('draws the tick line and a bottom baseline when the lone tick is mid-plot', () => {
+    expect(layout.lone.lines.length).toBeGreaterThanOrEqual(2)
+    const mid = (layout.lone.frameTop + layout.lone.frameBottom) / 2
+    expect(layout.lone.tickCy).not.toBeNull()
+    expect(Math.abs(layout.lone.tickCy! - mid)).toBeLessThan(1.5)
+    expect(layout.lone.lines.some((line) => Math.abs(line.cy - mid) < 1.5)).toBe(true)
+    expect(layout.lone.baselineCy).not.toBeNull()
+    expect(Math.abs(layout.lone.baselineCy! - layout.lone.frameBottom)).toBeLessThan(1.5)
+    expect(layout.lone.lines.some((line) => Math.abs(line.cy - layout.lone.frameBottom) < 1.5)).toBe(true)
   })
 
   it('seats the empty-list zero and its gridline on the baseline', () => {

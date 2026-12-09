@@ -19,6 +19,7 @@
  * - The plot box is the axis box: 0% is the top tick and 100% is the baseline
  * - An empty label list draws the fallback 0 on the baseline
  * - One explicit label stays at the top unless yTickTops gives it a scale position
+ * - When no tick sits on the bottom edge, a separate baseline closes the plot
  * - An invisible in-flow widest tick sizes the Y-axis gutter
  *
  * NOTES:
@@ -32,6 +33,11 @@ import {
   ChartAccessibleSummary,
   type ChartAccessibleColumn,
 } from './ChartAccessibleSummary'
+
+/** A tick this close to the bottom edge already draws the plot boundary. */
+function tickSitsOnBaseline(top: number): boolean {
+  return Number.isFinite(top) && Math.abs(top - 100) < 0.05
+}
 
 export interface ChartFrameProps {
   children: ReactNode
@@ -105,6 +111,8 @@ export function ChartFrame({
     if (ticks.length === 1) return 0
     return (index / (ticks.length - 1)) * 100
   }
+  const tickTops = ticks.map((_, index) => tickTop(index))
+  const tickDrawsBaseline = tickTops.some((top) => tickSitsOnBaseline(top))
 
   const chartVisual = (
     <>
@@ -141,15 +149,22 @@ export function ChartFrame({
             style={{ height: `${height}px` }}
           >
             <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-              {ticks.map((label, i) => (
+              {tickTops.map((top, i) => (
                 <div
-                  key={`grid-${label}-${i}`}
+                  key={`grid-${ticks[i]}-${i}`}
                   className={`absolute inset-x-0 h-px -translate-y-1/2 ${
-                    i === ticks.length - 1 ? 'bg-edge-subtle/80' : 'bg-edge-subtle/70'
+                    tickSitsOnBaseline(top) ? 'bg-edge-subtle/80' : 'bg-edge-subtle/70'
                   }`}
-                  style={{ top: `${tickTop(i)}%` }}
+                  style={{ top: `${top}%` }}
                 />
               ))}
+              {tickDrawsBaseline ? null : (
+                <div
+                  data-plot-baseline=""
+                  className="absolute inset-x-0 h-px -translate-y-1/2 bg-edge-subtle/80"
+                  style={{ top: '100%' }}
+                />
+              )}
             </div>
             {/* Same rectangle as the grid. Vertical padding here lifted every
                 mark off its tick (a zero sat above the baseline). */}
