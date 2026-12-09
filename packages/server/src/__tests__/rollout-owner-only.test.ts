@@ -27,14 +27,23 @@ const on = (o: { owner?: string; ring?: number; stage?: string; flag?: string })
 describe('an ownerOnly flag', () => {
   beforeEach(() => resetRolloutCache())
   it("the owner's app in ring 0", async () => expect(await on({})).toBe(true))
-  it('not another account that opted into ring 0', async () => expect(await on({ owner: 'someone-else' })).toBe(false))
+  // mushi-report: 078fccc7-1c3a-488b-b8f2-253c499594f7
+  it('Ask for changes continues for every app, and off still stops it', async () => {
+    expect(RELEASE_FLAGS.find((f) => f.name === 'ask_continues_pr')?.stage).toBe('everyone')
+    expect(await on({ owner: 'someone-else', ring: 1 })).toBe(true)
+    resetRolloutCache()
+    expect(await on({ stage: 'off' })).toBe(false)
+  })
+  it('ownerOnly still holds when the stage is put back to ring 0', async () => {
+    expect(await on({ owner: 'someone-else', stage: 'ring0' })).toBe(false)
+    resetRolloutCache()
+    expect(await on({ stage: 'ring0' })).toBe(true)
+  })
   it('an early-access flag still reaches every app that opted in', async () => expect(await on({ owner: 'someone-else', flag: 'public_reports_wait' })).toBe(true))
   it('the flags that can spend our money, or merge or close by themselves, are ownerOnly', () => {
     expect(RELEASE_FLAGS.filter((f) => f.ownerOnly).map((f) => f.name).sort()).toEqual(['ask_continues_pr', 'ebt_sys1_shadow', 'ebt_v1', 'outside_fix_pr_adopt', 'pairwise_screen_hold', 'scan_closes_advisory'])
   })
-  it("not the owner's app outside ring 0, nor when switched off", async () => {
-    expect(await on({ ring: 1 })).toBe(false)
-    resetRolloutCache()
+  it('switched off reaches nobody', async () => {
     expect(await on({ stage: 'off' })).toBe(false)
   })
   it('every app once it is for everyone', async () => expect(await on({ owner: 'someone-else', ring: 1, stage: 'everyone' })).toBe(true))

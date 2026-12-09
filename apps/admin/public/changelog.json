@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-ask-for-changes-keeps-the-pull-request",
+      "date": "2026-12-09",
+      "title": "Ask for changes stays on the open pull request",
+      "summary": "Ask for changes sends your words to the agent on the same pull request and branch. It does not close that pull request. Start over is a separate choice, and it says the pull request will be closed before it does. You can write up to 8,000 characters, the same as Start a fix. On Fixes, All attempts, a finished fix's row says Details, and Ask for changes is on the row.",
+      "upgrade": {
+        "change": "Ask for changes on an open fix adds to that pull request instead of closing it and starting again from the base branch. Start over is the choice that closes it. The text you type is kept for 400 days (see the privacy policy), or until the bug is deleted, and a legal hold keeps it.",
+        "default": "safer",
+        "turnOff": "Use Start over when you want the pull request closed and the fix done again. An operator can set the release flag ask_continues_pr to off; Ask for changes then says it cannot continue and leaves the pull request open."
+      }
+    },
+    {
       "id": "2026-12-08-fix-offers-follow-what-shipped",
       "date": "2026-12-08",
       "title": "Fix offers follow which fixes shipped, not how sure the model said it was",

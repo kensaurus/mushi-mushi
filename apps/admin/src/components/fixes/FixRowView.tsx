@@ -28,6 +28,7 @@ import { fixRowDomId } from '../../lib/fixDeepLink'
 import { plainTitle } from '../../lib/plainTitle'
 import { canLinkShippedIn, shippedInPr } from '../../lib/shippedIn'
 import { ShippedInLink } from './ShippedInForm'
+import { AskForChanges, canAskForChanges } from './AskForChanges'
 
 const AGENT_LABEL: Record<string, string> = {
   cursor_cloud: 'Cursor',
@@ -51,6 +52,8 @@ interface Props {
   isInFlight: boolean
   onToggle: () => void
   onRetry: () => void
+  /** Refresh the list after Ask for changes is sent. */
+  onAsked?: () => void
   /** Bulk selection (console QA 92): shown when the page passes a handler. */
   selected?: boolean
   onSelectChange?: (selected: boolean) => void
@@ -292,6 +295,7 @@ function FixRowActions({
   isInFlight,
   onToggle,
   onRetry,
+  onAsked,
   actionLabels,
 }: {
   fix: FixAttempt
@@ -300,6 +304,7 @@ function FixRowActions({
   isInFlight: boolean
   onToggle: () => void
   onRetry: () => void
+  onAsked?: () => void
   actionLabels?: ActionLabels
 }) {
   const labels = rowLabels(actionLabels)
@@ -336,13 +341,16 @@ function FixRowActions({
           {fix.pr_number ? `${labels.openPr} #${fix.pr_number}` : labels.openPr}
         </a>
       )}
+      {!isInFlight && canAskForChanges(fix) ? <AskForChanges fix={fix} onDone={onAsked} /> : null}
       <button
         type="button"
         onClick={onToggle}
-        className="p-1 rounded text-fg-muted hover:text-fg hover:bg-surface-overlay"
+        className="inline-flex items-center gap-0.5 rounded px-1 py-1 text-2xs text-fg-muted hover:text-fg hover:bg-surface-overlay"
         aria-expanded={isExpanded}
         aria-label={isExpanded ? labels.collapse : labels.expand}
+        data-testid="fix-row-details"
       >
+        <span>{isExpanded ? 'Hide' : 'Details'}</span>
         {isExpanded ? <IconChevronUp className="h-3.5 w-3.5" /> : <IconChevronDown className="h-3.5 w-3.5" />}
       </button>
     </div>
@@ -356,6 +364,7 @@ function FixRowViewInner({
   isInFlight,
   onToggle,
   onRetry,
+  onAsked,
   selected = false,
   onSelectChange,
   selectionDisabled = false,
@@ -405,6 +414,7 @@ function FixRowViewInner({
           isInFlight={isInFlight}
           onToggle={onToggle}
           onRetry={onRetry}
+          onAsked={onAsked}
           actionLabels={actionLabels}
         />
       </td>
@@ -426,6 +436,7 @@ function FixRowCardInner({
   isInFlight,
   onToggle,
   onRetry,
+  onAsked,
   selected = false,
   onSelectChange,
   selectionDisabled = false,
@@ -468,6 +479,7 @@ function FixRowCardInner({
                 isInFlight={isInFlight}
                 onToggle={onToggle}
                 onRetry={onRetry}
+                onAsked={onAsked}
                 actionLabels={actionLabels}
               />
             </div>

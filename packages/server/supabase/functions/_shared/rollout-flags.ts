@@ -91,10 +91,11 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
     name: 'ask_continues_pr',
     description: "Ask for changes adds to a fix's open pull request, on its own branch, instead of closing it and starting again. Starting over is a separate choice.",
-    // Before any other app gets this, early access included, tell the Privacy policy's owner: it must
-    // first say how long what people ask for is kept.
+    // Everyone since 2026-12-09 (report 078fccc7). What a person types is kept 400 days
+    // (privacy policy, retention section). An operator can set this flag off; Ask for changes
+    // then refuses and leaves the pull request open. Start over is the choice that closes it.
     ownerOnly: true,
-    stage: 'ring0',
+    stage: 'everyone',
     added: '2026-12-07',
     removeBy: '2027-01-06',
   },

@@ -170,6 +170,25 @@ describe('a fix that shipped in another PR (F1)', () => {
   })
 })
 
+// mushi-report: 078fccc7-1c3a-488b-b8f2-253c499594f7
+describe('a finished fix row', () => {
+  const finished = fix({
+    status: 'completed',
+    project_id: 'p1',
+    pr_url: 'https://github.com/o/r/pull/1435',
+    pr_number: 1435,
+    pr_state: 'open',
+    merged_at: null,
+  })
+
+  it('labels the row control and shows Ask for changes', () => {
+    render(finished)
+    const toggle = host.querySelector('button[aria-expanded="false"]')
+    expect(toggle?.textContent).toContain('Details')
+    expect(host.querySelector('[data-testid="fix-ask-for-changes"]')?.textContent).toBe('Ask for changes')
+  })
+})
+
 // MB-007: the row says what became of "Ask for changes".
 describe('changes a person asked for', () => {
   it('says needs you with the reason, and who is making them', () => {

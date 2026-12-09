@@ -8,9 +8,9 @@
  *
  *          Start over is its own step, reached from this dialog: it closes
  *          the pull request and does the fix again (POST .../fixes/redo),
- *          and says so before anything happens. An app that does not
- *          continue pull requests yet (release flag ask_continues_pr) only
- *          has that one.
+ *          and says so before anything happens. Ask for changes never does
+ *          that, including when the server says this app does not continue
+ *          pull requests yet (it refuses, and the pull request stays open).
  *
  *          A refusal leaves the pull request open and the text in the box.
  */
@@ -97,8 +97,8 @@ function AskDialog(props: DialogProps) {
   const { fix, projectId, onClose } = props
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
-  // Only a server that says it continues gets the continue step. Every other answer (an older server) starts over.
-  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} options={options.data ?? null} onBack={startOver ? () => setStartOver(false) : undefined} />
+  // Asking always stays on this pull request. Closing it is Start over, named as its own step.
+  if (startOver) return <StartOverDialog {...props} options={options.data ?? null} onBack={() => setStartOver(false)} />
   if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (
     <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>

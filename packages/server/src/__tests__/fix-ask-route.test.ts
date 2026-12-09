@@ -58,6 +58,15 @@ function setup(o: { fixes?: unknown[]; takes?: string[]; pull?: Record<string, u
 }
 
 describe('asking for changes', () => {
+  // mushi-report: 078fccc7-1c3a-488b-b8f2-253c499594f7
+  it('keeps 8000 characters whole on the open pull request and does not touch GitHub', async () => {
+    const words = 'x'.repeat(8000)
+    const s = setup()
+    expect((await s.post({ answer: words })).status).toBe(200)
+    expect(s.rpcs[0]).toMatchObject({ p_body: words, p_pr_url: PR })
+    expect(s.github).toEqual([])
+  })
+
   it('stores one ask for every report of the fix, with the chosen account, starts it, and leaves GitHub alone', async () => {
     const s = setup({ fixes: combined })
     expect(await s.post({ fixId: F2, cursorKeyId: KEY })).toMatchObject({ status: 200, data: { askId: ASK, runner: 'cursor_cloud', pr: { number: 7 } } })
