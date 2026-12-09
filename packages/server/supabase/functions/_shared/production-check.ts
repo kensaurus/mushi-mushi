@@ -48,6 +48,7 @@
 
 import { crawlerAntibotError, errorPageReason } from './home-thumbnail.ts'
 import { monitorScrapeBody, untagMonitorUrl } from './monitor-url.ts'
+import { assertProviderAddress, webFetchProviderOf } from './web-fetch-provider.ts'
 import { BlockedUrlError, checkPublicUrl, guardedFetch, type DnsResolver } from './public-url-guard.ts'
 import { htmlImageSrcs, isBrokenStatus, isUnreadableRender } from './site-audit.ts'
 
@@ -807,6 +808,8 @@ async function dnsMissing(hostname: string, resolver: DnsResolver | null | undef
 
 export interface CheckDeps {
   firecrawlKey: string
+  /** The key's own Firecrawl server, when it was saved with one (web-fetch-provider.ts); the cloud otherwise. */
+  firecrawlBaseUrl?: string
   fetchImpl?: typeof fetch
   resolver?: DnsResolver | null
   now?: () => number
@@ -828,8 +831,11 @@ export const FIRECRAWL_FORMATS = ['markdown', 'links', 'rawHtml'] as const
 
 /** One Firecrawl scrape: 1 credit (markdown + links + rawHtml, no PDF parsing). */
 export async function scrapePage(url: string, deps: CheckDeps, signal: AbortSignal, timeoutMs: number): Promise<PageResult> {
-  const res = await (deps.fetchImpl ?? fetch)('https://api.firecrawl.dev/v2/scrape', {
+  const provider = webFetchProviderOf(deps.firecrawlBaseUrl)
+  await assertProviderAddress(provider, deps.resolver === undefined ? undefined : deps.resolver)
+  const res = await (deps.fetchImpl ?? fetch)(`${provider.baseUrl}/v2/scrape`, {
     method: 'POST',
+    redirect: 'manual',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${deps.firecrawlKey}` },
     body: JSON.stringify(
       monitorScrapeBody('audit', {

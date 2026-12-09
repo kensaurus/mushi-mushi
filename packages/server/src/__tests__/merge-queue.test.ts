@@ -188,6 +188,13 @@ describe('reviewRefusal', () => {
     expect(reviewRefusal('REVIEW_NOT_MERGE', 'x', { verdict: 'merge', stale: true, rerunning: true })).toMatchObject({ state: 'waiting', requeueReview: false })
     expect(reviewRefusal('HEAD_MOVED', 'moved', null)).toEqual({ state: 'waiting', detail: 'moved', requeueReview: false })
   })
+  it('says a person asks once the automatic reviews are used up, instead of waiting forever (P2-14)', () => {
+    const capped = reviewRefusal('REVIEW_STALE', 'x', { verdict: 'merge', stale: true, rerunning: false, skipReason: 'round_cap' })
+    expect(capped).toMatchObject({ state: 'blocked', requeueReview: false })
+    expect(capped.detail).toMatch(/Mushi Mushi reviewed this pull request 3 times on its own.*Re-run review/)
+    // A person's re-run is under way: back to waiting for it.
+    expect(reviewRefusal('REVIEW_STALE', 'x', { verdict: 'merge', stale: true, rerunning: true, skipReason: 'round_cap' })).toMatchObject({ state: 'waiting', requeueReview: false })
+  })
   it('holds a fix-first, a hold and a PR without review, each saying what happens next', () => {
     expect(reviewRefusal('REVIEW_NOT_MERGE', 'x', { verdict: 'fix_first' }).detail).toMatch(/asked for changes.*an agent makes them/)
     expect(reviewRefusal('REVIEW_HOLD', 'x', { verdict: 'hold' })).toMatchObject({ state: 'blocked', detail: expect.stringMatching(/only you can override/) })

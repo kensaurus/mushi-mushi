@@ -1009,7 +1009,8 @@ export async function pollOne(db: SupabaseClient, row: FollowupRow, deps: Follow
     const res = await d.enqueueReview(
       db,
       { fixAttemptId: row.fix_attempt_id, projectId: row.project_id, reportId: row.report_id, prUrl: attempt?.pr_url ?? row.pr_url },
-      { force: true, now },
+      // The pushed head, so the review never reads a lagging GitHub head (P2-14).
+      { force: true, now, headSha: headAfter },
     )
     if (!res.queued) log.warn('re-review not queued after follow-up push', { followupId: row.id, err: res.error ?? null })
   } else if (!headKnown) {

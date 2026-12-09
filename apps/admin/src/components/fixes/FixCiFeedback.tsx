@@ -36,6 +36,10 @@ interface Props {
   projectId?: string | null
   onRefresh?: (next: { conclusion: string | null; status: string | null; updatedAt: string | null }) => void
   compact?: boolean
+  /** GitHub's mergeable_state of the PR ('dirty': the chip says "Conflicts with <base>", F4). */
+  mergeableState?: string | null
+  /** The PR's base branch, for that chip. */
+  baseRef?: string | null
 }
 
 function checksUrl(prUrl: string): string {
@@ -53,6 +57,8 @@ export function FixCiFeedback({
   projectId,
   onRefresh,
   compact = false,
+  mergeableState = null,
+  baseRef = null,
 }: Props) {
   const [conclusion, setConclusion] = useState(ciConclusion ?? null)
   const [status, setStatus] = useState(ciStatus ?? null)
@@ -70,7 +76,7 @@ export function FixCiFeedback({
   const [rerunRefused, setRerunRefused] = useState<string | null>(null)
   const [repairRefused, setRepairRefused] = useState<string | null>(null)
 
-  const reading = readFixCi({ check_run_conclusion: conclusion, check_run_status: status, ci_infra: infra })
+  const reading = readFixCi({ check_run_conclusion: conclusion, check_run_status: status, ci_infra: infra, pr_mergeable_state: mergeableState, pr_base_ref: baseRef })
   const repo = repoFromPrUrl(prUrl)
   const waiting = reading.state === 'waiting_for_runner' || status?.toLowerCase() === 'queued'
   const ciRed = reading.state === 'code_failure' || reading.state === 'timed_out'
@@ -190,7 +196,7 @@ export function FixCiFeedback({
       data-ci-state={reading.state}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={reading.tone} icon={reading.infra ? '⚠' : undefined} data-testid="fix-ci-chip">
+        <Badge tone={reading.tone} icon={reading.infra || reading.state === 'conflict' ? '⚠' : undefined} data-testid="fix-ci-chip">
           {reading.label}
           {prNumber ? ` · PR #${prNumber}` : ''}
           {failingLabel}

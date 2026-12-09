@@ -109,14 +109,22 @@ export function affectedFunctions({ root, changed }) {
 
 /**
  * Functions that forward paths to other functions of this project
- * (_shared/edge-proxy.ts): `api` forwards route groups to api-ext, api-loop
- * and api-more.
+ * (_shared/edge-proxy.ts): `api` forwards route groups to api-ext, api-loop,
+ * api-more and api-repo.
  */
 const FORWARDERS = ['api']
 
 /**
- * The order to deploy `names` in: every other function first, the forwarders
- * last. A route group that moved to a new overflow function is forwarded by
+ * Functions other overflow functions pass moved paths on to: api-ext and
+ * api-more send the groups that moved to api-repo (2026-12-09) there for
+ * callers still on the previous `api`. Deployed first, so that pass-through
+ * never reaches a function that is not there yet.
+ */
+const PASS_THROUGH_TARGETS = ['api-repo']
+
+/**
+ * The order to deploy `names` in: pass-through targets first, then every other
+ * function, the forwarders last. A route group that moved to a new overflow function is forwarded by
  * the new `api`; deployed first, `api` would send those paths to a function
  * that is not there yet (404) until the next upload finished (2026-12-04 r2,
  * api-more).
@@ -124,7 +132,9 @@ const FORWARDERS = ['api']
  * @returns {string[]}
  */
 export function deployOrder(names) {
-  return [...names.filter((n) => !FORWARDERS.includes(n)), ...FORWARDERS.filter((f) => names.includes(f))]
+  const first = PASS_THROUGH_TARGETS.filter((t) => names.includes(t))
+  const middle = names.filter((n) => !FORWARDERS.includes(n) && !PASS_THROUGH_TARGETS.includes(n))
+  return [...first, ...middle, ...FORWARDERS.filter((f) => names.includes(f))]
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -25,9 +25,11 @@ const QUEUED_TTL_MS = 24 * 3_600_000
  * (`screens_capture`), a website's signed-in pages at once (`screens_web`, ADR 0110).
  */
 const captureReady = (p: unknown, takes: readonly string[]) => {
-  const x = p as { kind?: unknown; artifactId?: unknown; platform?: unknown } | null
+  const x = p as { kind?: unknown; artifactId?: unknown; platform?: unknown; explore?: unknown } | null
   if (!x || x.kind !== 'worker_capture') return false
-  return x.platform === 'web' ? takes.includes('screens_web') : takes.includes('screens_capture') && typeof x.artifactId === 'number'
+  // An explore run (ADR 0137) wakes only a daemon that explores.
+  if (x.platform === 'web') return takes.includes(x.explore ? 'screens_explore' : 'screens_web')
+  return takes.includes('screens_capture') && typeof x.artifactId === 'number'
 }
 
 /**

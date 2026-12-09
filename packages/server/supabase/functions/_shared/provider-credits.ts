@@ -78,6 +78,8 @@ export async function fetchProviderCredits(
   fetchImpl: FetchLike = (u, i) => fetch(u, i),
 ): Promise<CreditsResult> {
   if (provider === 'firecrawl') {
+    // A key saved with its own Firecrawl server: that server counts no credits, and the key never goes to the cloud.
+    if (baseUrl && !/^https:\/\/api\.firecrawl\.dev\/?$/i.test(baseUrl.trim())) return { kind: 'unavailable', reason: 'Your own Firecrawl server counts no credits.' }
     const r = await getJson(fetchImpl, 'https://api.firecrawl.dev/v2/team/credit-usage', { Authorization: `Bearer ${secret}` })
     if (!r.ok) return { kind: 'error', message: `Firecrawl answered ${r.status || 'no response'}: ${r.message}` }
     const d = (r.body.data ?? {}) as Record<string, unknown>

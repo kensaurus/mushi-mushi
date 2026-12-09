@@ -2156,6 +2156,14 @@ export interface MushiReporterReport {
    * merged fix is known. Absent from older servers. ADR 0131 N4.
    */
   fix_rollout?: 'live' | 'checking' | 'unproven' | null;
+  /**
+   * Link to the pull request that fixed the report: its own PR when that
+   * merged, else the batch or release PR it shipped through. Only ever a
+   * `https://github.com/<owner>/<repo>/pull/<n>` URL; null when no shipped fix
+   * is known or the project has not turned the link on (`reporter_fix_link`,
+   * off by default). Absent from older servers. Plan A2, §I.5.
+   */
+  fix_url?: string | null;
   /** The developer asked a question and is waiting on the reporter. */
   awaiting_reporter?: boolean;
   /** True when this row is a report the reporter follows (theirs was a duplicate of it). */

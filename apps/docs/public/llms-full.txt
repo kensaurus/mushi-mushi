@@ -23625,7 +23625,7 @@ AI で作ったアプリに、バグ報告ボタンを。</>}
   lead={LANDING_HERO_JA.lead}
 />
 
-  管理画面と AI による診断は、いまは英語のみです。報告ボタン（ウィジェット）は日本語で表示されます。リンク先のドキュメントも、[特定商取引法に基づく表記](/legal/tokushoho)を除いて英語です。
+管理画面と AI による診断は、いまは英語のみです。報告ボタン（ウィジェット）は日本語で表示されます。リンク先のドキュメントも、[特定商取引法に基づく表記](/legal/tokushoho)を除いて英語です。
 
 このページに出てくる言葉
 
@@ -23779,7 +23779,7 @@ description: Every REST route an API key can call, generated from the server cod
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
 - **The contract** (OpenAPI 2.1.0): 67 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (419 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The reference**: every other route an API key or nobody can call (420 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
@@ -23789,7 +23789,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | `contract-debt` | 357 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
-| `worker` | 10 | Called by a Mushi Mushi worker daemon with its worker:run key. |
+| `worker` | 11 | Called by a Mushi Mushi worker daemon with its worker:run key. |
 
 ## The contract
 
@@ -24152,33 +24152,33 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/audit` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/autofix` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/projects/{id}/autofix/toggle` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{id}/codebase/analyze` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/analyze/{jobId}` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/chat` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/chat/stream` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/chat/threads` | API key or console session | `contract-debt` | api-more |
-| DELETE | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-more |
-| PATCH | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/diagram/overlay` | API key or console session | `contract-debt` | api-more |
-| DELETE | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/diagram/publish-preview` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/domains` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/impact` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/knowledge/graph` | API key or console session | `contract-debt` | api-more |
+| POST | `/v1/admin/projects/{id}/codebase/analyze` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/analyze/{jobId}` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/chat` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/chat/stream` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/chat/threads` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/diagram/overlay` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/diagram/publish-preview` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/domains` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/impact` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/knowledge/graph` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/codebase/search` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-more |
-| PATCH | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/tour` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry` | API key or console session | `contract-debt` | api-more |
+| GET | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/tour` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/design` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/projects/{id}/design/changes` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/design/deviance` | API key or console session | `contract-debt` | api |
@@ -24255,9 +24255,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{pid}/qa-stories/{sid}/run` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{pid}/qa-stories/{sid}/runs` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{pid}/safety` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{pid}/sdk-upgrade` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/stream` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/sync` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/projects/{pid}/sdk-upgrade` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/stream` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/sync` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/timeline` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/timeline/baselines` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/projects/{pid}/timeline/baselines/{id}` | API key or console session | `contract-debt` | api-loop |
@@ -24396,9 +24396,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/cli/auth/device/start` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
-| POST | `/v1/cli/auth/device/token` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
-| POST | `/v1/cli/funnel` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
+| POST | `/v1/cli/auth/device/start` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-repo |
+| POST | `/v1/cli/auth/device/token` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-repo |
+| POST | `/v1/cli/funnel` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-repo |
 
 ### content-quality
 
@@ -24471,7 +24471,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/public/diagrams/{owner}/{repo}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
+| GET | `/v1/public/diagrams/{owner}/{repo}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/email/unsubscribe` | No API key (checked inside the route) | `no-api-key` | api |
 | GET | `/v1/public/marketplace/apps` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
@@ -24581,6 +24581,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | POST | `/v1/ux/captures` | API key or console session | `contract-debt` | api-loop |
+| POST | `/v1/ux/captures/{runId}/coverage` | API key or console session | `worker` | api-loop |
 | POST | `/v1/ux/captures/build-ready` | API key or console session | `contract-debt` | api-loop |
 
 ### webhooks
@@ -33005,7 +33006,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/screens
 
 ---
 title: Screens
-description: Every screen of your app on one map, with Claude's review beside each. Check a website or a phone app in one click, see which build each check shows.
+description: Your app's screens on one map, with Claude's review beside each and the pages each check reached. Check a website or a phone app in one click.
 ---
 
 # Screens
@@ -33029,7 +33030,7 @@ description: Every screen of your app on one map, with Claude's review beside ea
 | An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. Its numbers say which day they are from |
 | A check of an old address | When the check looked where your app no longer runs (Mushi stopped hearing from it there two weeks ago, and hears from another address now), the page says where it runs now and offers **Check** that address |
 | A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
-| Numbers at the top | How many screens, the typical score with how many need work, are OK with problems or are good, the serious problems, and the problems seen on 2 or more screens |
+| Numbers at the top | How many screens, how they spread over the three bands ("0 need work · 14 OK with problems · 56 good"), the serious problems, and the problems seen on 2 or more screens |
 | Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
 | Fix these first | The five problems to fix first: serious ones first, then the ones seen on the most screens. A problem you made a bug, whose fix shipped after the check, moves to **Fixed since this check** with its pull request ("Fixed in PR #1346 on 3 Dec. Check again to confirm") and is not counted. A fix that shipped before the check that still sees the problem stays open: it did not clear it |
 | The map | Every screen, grouped by section (Home, Practice, Chat…), with its score. A screen that is the same as another is greyed out |
@@ -33039,7 +33040,8 @@ description: Every screen of your app on one map, with Claude's review beside ea
 ## How the numbers work
 
 - **Duplicates are set aside.** Two screens with the same picture, or the same text and buttons, count once. The other one shows "Same as …" and is not in any number.
-- **Typical score** is the middle score of your screens, out of 10. 4 or less needs work, 5 or 6 is OK with problems, 7 or more is good.
+- **No single score for a check.** A check says how its screens spread over three bands: 4 or less needs work, 5 or 6 is OK with problems, 7 or more is good. A score out of 10 is shown only on each screen. One number would hide a few broken screens behind many good ones.
+- **What a website check covered** leads its line: "Your app, signed out" (the pages your code defines and visitors open), or "Public pages" (only your site map). Public pages such as marketing and blog pages are added only with **Public pages too**. A tile says when a page is a public page, showed a sign-in screen, opened another address, or stands for several pages like it. A page that shows your site's not-found page is shown, never scored.
 - **Not measured is left out.** A screenshot has no load time, so speed is not part of its score. Accessibility from the picture alone is reviewed, but not scored.
 - **Serious** means a problem that misleads people or stops the screen working, and that Claude could see on the screen. Every other problem is "other". The map, the card and the review all count them this way.
 - **Better or worse** only counts a screen whose score moved by 2 or more. Smaller changes are the same score read twice.
@@ -33875,6 +33877,50 @@ probe of its kind and each one holds. After its fix merges, run the probes
 again once the fix is live; a run before the deploy would test the old code.
 Changing the endpoint address or the sign-in asks for proof and your agreement
 again. **Stop probing this endpoint** removes it; findings stay.
+
+## Encryption
+
+**Security › Encryption** checks each layer of your app for the move to
+post-quantum encryption and says what to do, one layer per row. Mushi Mushi
+only checks: it never encrypts your traffic, puts anything in front of your
+app, rotates a key or changes a setting. Nothing here is urgent: US agencies
+said on 2 December 2026 that recent reports are no immediate threat, and NIST
+retires today's key exchange and signatures after 2030 (NIST IR 8547). The view
+is in early access (release flag `pq_readiness`), and it is not a row of
+**Ready to ship?**, so a layer that was not checked never holds a release.
+
+| Layer | What Mushi Mushi reads | Needs you when |
+| --- | --- | --- |
+| Your site's key exchange | A TLS handshake with each site address you declared, offering only the new hybrid key exchange (X25519MLKEM768) | your server does not offer it (turn it on at your host or CDN; not urgent) |
+| Certificate chain | The certificates your server sends | a CA in your own chain uses a P-256 key, from 60 days before Chrome stops trusting such chains on 15 March 2027. Supabase's chain has the same issue; Supabase has to replace it, so that row stays OK |
+| Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
+| Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
+| Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
+| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime, CI `node-version`) | Node.js is older than 22.20 or 24.5 |
+| Mobile app | Capacitor, React Native, OkHttp and Conscrypt settings | the Android app's own requests use Android's built-in TLS (it needs an app update) |
+| Certificate pins | Pins in the app | any pin: add a backup pin before a host changes its certificate |
+| Keys your code makes | Signing and key code | never: it is listed for later |
+
+A row reads **Not checked** when Mushi Mushi could not look (no site declared,
+no GitHub access, a server that dropped the connection) or the last check is
+over 7 days old. **Copy fix prompt** gives your editor the change to make.
+**Check now** runs it again (owners and admins, 6 times an hour); it also runs
+with the daily checks.
+
+### Check it yourself
+
+- **Chrome:** DevTools → Security. Connection should read
+  "TLS 1.3, X25519MLKEM768, …". Open the certificate and check that each CA
+  above your site does not use a P-256 public key.
+- **macOS Tahoe 26:** `nscurl --tls-diagnostics https://<host>` prints
+  "Negotiated TLS key exchange group (name): X25519MLKEM768".
+- **OpenSSL 3.5 or later:**
+  `openssl s_client -connect <host>:443 -servername <host> -groups X25519MLKEM768 -tls1_3 </dev/null`
+- **Android debug build:** log the negotiated group with bundled Conscrypt 2.9
+  or later (`Conscrypt.getGroupName(socket)`), or capture the ClientHello in
+  Wireshark and look for group 0x11EC.
+- **Supabase dashboard:** Auth → Signing keys shows which key is in use and its
+  algorithm; Database → Settings → SSL enforcement shows whether SSL is enforced.
 
 ---
 

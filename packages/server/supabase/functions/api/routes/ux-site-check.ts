@@ -76,6 +76,15 @@ import {
   allowedSiteUrl,
   browserPageVisits,
   canStartStep,
+  findLookAlike,
+  lookAlikeNote,
+  matchesNotFound,
+  notFoundFingerprint,
+  notFoundProbeUrl,
+  trimNotFoundPrint,
+  pageKeyOfAddress,
+  signedOutGuestState,
+  siteCheckScopeLabel,
   captureReadiness,
   newSiteCheckProgress,
   nextSiteCheckStep,
@@ -99,8 +108,10 @@ import {
   siteVersionFromPage,
   versionFromReports,
   versionFromText,
+  type NotFoundPrint,
   type PageVisits,
   type SiteCheckProgress,
+  type SiteCheckScope,
   type SiteCheckVersion,
 } from '../../_shared/ux-site-check.ts'
 import { callerCanAccessProject, dbError, jsonError, userCanAccessProject } from '../shared.ts'
@@ -111,6 +122,9 @@ import { CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
 import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
 import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, movedSiteOrigin, suggestSiteUrl } from '../../_shared/site-address.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
+import { codeRoutesFromFiles, CODE_ROUTE_FILES_MAX } from '../../_shared/code-routes.ts'
+import { canDo, providerCannotMessage } from '../../_shared/web-fetch-provider.ts'
+import { readScreenshot } from '../../_shared/screenshot-read.ts'
 
 const slog = log.child('ux-site-check')
 const CHECKS_PER_HOUR = 6
@@ -192,6 +206,8 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
         moved: movedSiteOrigin(sources.stored, sources.sdkSeen ?? [], new Date()),
         canSave: canSave(access.role),
         firecrawl: !!firecrawl,
+        // A self-hosted Firecrawl reads pages but takes no screenshots: the card says so instead of failing (web-fetch-provider.ts).
+        firecrawlCannot: firecrawl && !canDo(firecrawl.provider, 'screenshot') ? providerCannotMessage('screenshot') : null,
         maxPages: SITE_CHECK_MAX_PAGES,
         perPageUsd: UX_SCORE_CALL_RESERVE_USD,
         groupUsd: UX_GROUP_CALL_RESERVE_USD,
@@ -228,9 +244,9 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot start a check.', 403)
     const parsed = SiteCheckStart.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Give the address of your app.')
-    const { url, viewport, save } = parsed.data
+    const { url, viewport, save, publicPages } = parsed.data
 
-    const r = await startSiteCheck(db, deps, { projectId, userId, role: access.role, url, viewport, save: save === true, actorType: 'user' })
+    const r = await startSiteCheck(db, deps, { projectId, userId, role: access.role, url, viewport, save: save === true, publicPages, actorType: 'user' })
     if (!r.ok) return r.dbError ? dbError(c, r.dbError) : jsonError(c, r.code, r.message, r.status)
     return c.json({ ok: true, data: r.data }, 201)
   })
@@ -282,7 +298,7 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
 // ── Starting a check ────────────────────────────────────────────────────────
 
 type StartResult =
-  | { ok: true; data: { runId: string; pages: number; known: number; address: string; version: SiteCheckVersion | null; reservedUsd: number } }
+  | { ok: true; data: { runId: string; pages: number; known: number; address: string; version: SiteCheckVersion | null; reservedUsd: number; scope: SiteCheckScope; scopeLabel: string | null } }
   | { ok: false; code: string; message: string; status: 400 | 402 | 403 | 409 | 429 | 500 | 503; dbError?: { message?: string; code?: string; details?: string | null; hint?: string | null } }
 
 /**
@@ -294,7 +310,7 @@ type StartResult =
 async function startSiteCheck(
   db: Db,
   deps: SiteCheckDeps,
-  input: { projectId: string; userId: string; role: string | null | undefined; url: string; viewport: 'phone' | 'desktop'; save: boolean; actorType: 'user' | 'system'; afterDeploy?: RecheckDeploy },
+  input: { projectId: string; userId: string; role: string | null | undefined; url: string; viewport: 'phone' | 'desktop'; save: boolean; publicPages?: boolean; actorType: 'user' | 'system'; afterDeploy?: RecheckDeploy },
 ): Promise<StartResult> {
   const { projectId, userId, role, url, viewport, save } = input
   const sources = await loadSiteAddresses(db, projectId)
@@ -309,14 +325,16 @@ async function startSiteCheck(
     if (saveErr) return { ok: false, code: 'DB_ERROR', message: saveErr.message, status: 500, dbError: saveErr }
     await logAudit(db, projectId, userId, 'settings.updated', 'project_settings', projectId, { fields: ['crawler_base_url'], source: 'screens_site_check' }, { actorType: 'user' })
   }
-  if (!(await resolveFirecrawl(db, projectId).catch(() => null))) {
+  const firecrawl = await resolveFirecrawl(db, projectId).catch(() => null)
+  if (!firecrawl) {
     return { ok: false, code: 'FIRECRAWL_NOT_CONFIGURED', message: 'Checking a site needs a Firecrawl key. Add one in Settings → Keys.', status: 409 }
   }
+  if (!canDo(firecrawl.provider, 'screenshot')) return { ok: false, code: 'PROVIDER_CANNOT', message: providerCannotMessage('screenshot'), status: 409 }
   const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_site_check`, CHECKS_PER_HOUR, 3600)
   if (!rate.allowed) return { ok: false, code: 'RATE_LIMITED', message: `At most ${CHECKS_PER_HOUR} site checks an hour. Try again later.`, status: 429 }
 
   const now = new Date()
-  const [links, visits, version] = await Promise.all([
+  const [links, visits, version, codeRoutes] = await Promise.all([
     // An address with a path shares its host with other apps: read more links, then keep its own (rankSitePages).
     firecrawlMapOwnSite(db, projectId, url, { limit: new URL(url).pathname.length > 1 ? 500 : 100 }).catch((err) => {
       // The address alone is still worth a check.
@@ -325,8 +343,10 @@ async function startSiteCheck(
     }),
     pageVisits(db, projectId, now),
     siteVersion(db, projectId, url, now, deps),
+    appCodeRoutes(db, projectId),
   ])
-  const { pages, known } = rankSitePages(url, { visits, links })
+  // The app's own pages (its code, its visitors), and public pages only when asked or when no app page is known.
+  const { pages, known, kinds, like, scope } = rankSitePages(url, { visits, links, codeRoutes, include: input.publicPages ? 'app+public' : 'app' })
   if (!pages.length) return { ok: false, code: 'VALIDATION_ERROR', message: 'No page to check at that address.', status: 400 }
 
   const runRowId = crypto.randomUUID()
@@ -349,13 +369,13 @@ async function startSiteCheck(
     platform: 'web',
     device: viewport === 'phone' ? 'Phone size' : 'Computer size',
     capture_source: 'other',
-    detail: input.afterDeploy ? recheckDetail(input.afterDeploy, `Check my site · viewport ${vp.width}x${vp.height}`) : `Check my site · viewport ${vp.width}x${vp.height}`,
+    detail: input.afterDeploy ? recheckDetail(input.afterDeploy, `Check my site · ${siteCheckScopeLabel(scope)} · viewport ${vp.width}x${vp.height}`) : `Check my site · ${siteCheckScopeLabel(scope)} · viewport ${vp.width}x${vp.height}`,
     env_url: url,
     captured_at: at,
     ...(version?.appVersion ? { app_version: version.appVersion } : {}),
     ...(version?.buildNumber ? { build_number: version.buildNumber } : {}),
     counts: { pages: pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
-    current_progress: newSiteCheckProgress(pages, viewport, { address: url, known, version }),
+    current_progress: newSiteCheckProgress(pages, viewport, { address: url, known, version, scope, kinds, like, probe: true }),
     started_at: at,
     finished_at: null,
     updated_at: at,
@@ -367,7 +387,7 @@ async function startSiteCheck(
   await logAudit(db, projectId, userId, 'ux_captures.uploaded', 'ux_run', localRunId, { source: 'site_check', pages: pages.length, viewport, reserved_usd: held.reservedUsd, ...(input.afterDeploy ? { after_deploy: recheckDeployLabel(input.afterDeploy) } : {}) }, { actorType: input.actorType })
   // The server runs the check from here; the open page only watches.
   startLoop(db, runRowId, deps)
-  return { ok: true, data: { runId: localRunId, pages: pages.length, known, address: url, version, reservedUsd: held.reservedUsd } }
+  return { ok: true, data: { runId: localRunId, pages: pages.length, known, address: url, version, reservedUsd: held.reservedUsd, scope, scopeLabel: siteCheckScopeLabel(scope) } }
 }
 
 // ── Checking again after a deploy ───────────────────────────────────────────
@@ -548,10 +568,44 @@ async function advanceOnce(db: Db, run: RunRow, own: OwnCall, opts: { ownedUpdat
   const step = nextSiteCheckStep(progress)
   const next: SiteCheckProgress = { ...progress, scored: [...progress.scored], failed: [...progress.failed], leaseUntil: null }
   try {
+    if (step.step === 'probe') {
+      // One random address first: what the site shows for a page it does not have.
+      next.nfPrint = await probeNotFound(db, { projectId, siteUrl: run.start_url!, viewport: SITE_CHECK_VIEWPORTS[progress.viewport], mobile: progress.viewport === 'phone' })
+      next.probed = true
+      const at = await save(next)
+      return { outcome: at ? 'stepped' : 'held', status: 'running', progress: next, updatedAt: at }
+    }
     if (step.step === 'capture') {
       const vp = SITE_CHECK_VIEWPORTS[progress.viewport]
-      const results = await Promise.all(step.pages.map((page) => capturePage(db, { projectId, runRowId: run.id, page, siteUrl: run.start_url!, viewport: vp, mobile: progress.viewport === 'phone' })))
+      const results = await Promise.all(
+        step.pages.map((page) =>
+          capturePage(db, { projectId, runRowId: run.id, page, siteUrl: run.start_url!, viewport: vp, mobile: progress.viewport === 'phone', nfPrint: progress.nfPrint, kind: progress.info[page]?.kind ?? null }),
+        ),
+      )
       const extra: Record<string, unknown> = {}
+      next.info = { ...progress.info }
+      // In page order, so a page folds into an earlier one of the same step too.
+      for (const [i, r] of results.entries()) {
+        const page = step.pages[i]!
+        // The address shares nothing with the not-found page: what it does share leaves the fingerprint.
+        if (r.addressPrint && next.nfPrint) next.nfPrint = trimNotFoundPrint(next.nfPrint, r.addressPrint)
+        if (!r.shot) continue
+        const info = { ...(next.info[page] ?? { kind: 'app' as const }), ...(r.final ? { final: r.final } : {}), ...(r.guest ? { guest: true } : {}) }
+        next.info[page] = info
+        if (r.code) continue
+        const same = findLookAlike(next, page, { shot: r.shot, final: r.final ?? null })
+        if (!same) {
+          next.info[page] = { ...info, shot: r.shot }
+          continue
+        }
+        // The same picture, or the same page by a redirect: one tile, "1 of N pages like this".
+        const note = lookAlikeNote(same.key, same.redirected)
+        next.info[page] = { ...info, same: same.key }
+        const first = next.pages.find((u) => pageKeyOfUrl(u) === same.key)
+        if (first && next.info[first]) next.info[first] = { ...next.info[first]!, like: (next.info[first]!.like ?? 1) + 1 }
+        results[i] = { ...r, why: note, code: 'look_alike' }
+        await db.from('ux_surfaces').update({ status: 'blocked', note }).eq('run_id', run.id).eq('path', pageKeyOfUrl(page))
+      }
       results.forEach((r, i) => {
         if (r.why) next.failed.push({ page: step.pages[i]!, why: r.why, ...(r.code ? { code: r.code } : {}) })
         // The site said which version it is: that beats the reports' guess.
@@ -748,6 +802,26 @@ async function pageVisits(db: Db, projectId: string, now: Date): Promise<PageVis
 }
 
 /**
+ * The web pages the app's code defines, from its indexed file paths
+ * (code-routes.ts: Next.js only). Best effort: none when the app has no index
+ * or the read fails, and the check then knows the app's pages from visits only.
+ */
+async function appCodeRoutes(db: Db, projectId: string): Promise<string[]> {
+  const { data, error } = await db
+    .from('project_codebase_files')
+    .select('file_path')
+    .eq('project_id', projectId)
+    // Both routers' files say "page": app/**/page.tsx and pages/** (pages/_app marks a pages-router app).
+    .like('file_path', '%page%')
+    .limit(CODE_ROUTE_FILES_MAX)
+  if (error) {
+    slog.warn('code routes unreadable; app pages from visits only', { projectId, err: error.message })
+    return []
+  }
+  return codeRoutesFromFiles(((data ?? []) as Array<{ file_path: string }>).map((r) => r.file_path))
+}
+
+/**
  * The version the site shows: its version.txt (next to the address, marked as
  * Mushi's traffic), else the highest version in the app's bug reports of the
  * last 24 hours ("from reports"). A page's own <meta name="version"> or build
@@ -790,9 +864,17 @@ async function versionTxt(url: string): Promise<string | null> {
 interface CaptureResult {
   /** Why the page could not be used, or null. */
   why: string | null
-  code?: 'not_loaded' | 'not_found'
+  code?: 'not_loaded' | 'not_found' | 'look_alike'
   /** The version the page states about itself, when it does. */
   version?: { appVersion: string | null; buildNumber: string | null } | null
+  /** The stored picture's hash, to fold identical pictures (none when no picture was kept). */
+  shot?: string
+  /** Where the page ended up (page key), when it moved: a redirect. */
+  final?: string
+  /** Signed out, an app page showed a sign-in or guest state. */
+  guest?: boolean
+  /** The check's own address, fingerprinted like the not-found probe (to trim what they share). */
+  addressPrint?: NotFoundPrint
 }
 
 /**
@@ -804,7 +886,7 @@ interface CaptureResult {
  */
 async function capturePage(
   db: Db,
-  input: { projectId: string; runRowId: string; page: string; siteUrl: string; viewport: { width: number; height: number }; mobile: boolean },
+  input: { projectId: string; runRowId: string; page: string; siteUrl: string; viewport: { width: number; height: number }; mobile: boolean; nfPrint?: NotFoundPrint | null; kind?: 'app' | 'public' | null },
 ): Promise<CaptureResult> {
   try {
     const shoot = (wait: 'normal' | 'long') => firecrawlScreenshotOwnSite(db, input.projectId, input.page, input.siteUrl, { ...input.viewport, mobile: input.mobile, wait })
@@ -827,21 +909,34 @@ async function capturePage(
     const { scrape, facts, ready } = got
     const version = siteVersionFromPage({ metadata: scrape.metadata, html: scrape.html })
     let shots: string[] = []
+    let shot: string | undefined
     if (scrape.screenshot) {
-      const res = await fetch(scrape.screenshot, { signal: AbortSignal.timeout(20_000) })
-      const type = res.headers.get('content-type') ?? ''
-      if (!res.ok || !/^image\/(png|jpeg)/i.test(type)) return { why: `The screenshot could not be read (${res.status}).`, version }
-      const bytes = new Uint8Array(await res.arrayBuffer())
-      if (bytes.byteLength > SHOT_MAX_BYTES) return { why: 'The screenshot is over 8 MB.', version }
-      const name = `${scorecardSurfaceKey(facts.key)}/settled.${/jpeg/i.test(type) ? 'jpg' : 'png'}`
+      // Only an inline picture or a public https address, no redirects: a provider's answer is never fetched blindly (web-fetch-provider.ts).
+      const pic = await readScreenshot(scrape.screenshot, { maxBytes: SHOT_MAX_BYTES })
+      if (!pic.ok) return { why: pic.why, version }
+      const { bytes, type } = pic
+      shot = await shotHashOfBytes(bytes)
+      const name = `${scorecardSurfaceKey(facts.key)}/settled.${type === 'image/jpeg' ? 'jpg' : 'png'}`
       const path = scorecardShotPath(input.projectId, input.runRowId, name)
       if (!path) return { why: 'The page makes no valid screenshot name.', version }
-      const { error } = await db.storage.from(UX_CAPTURES_BUCKET).upload(path, bytes, { contentType: type.split(';')[0], upsert: true })
+      const { error } = await db.storage.from(UX_CAPTURES_BUCKET).upload(path, bytes, { contentType: type, upsert: true })
       if (error) return { why: 'The screenshot could not be stored.', version }
       shots = [name]
     }
+    // Where the page ended up: "/settings" opened "/account?tab=preferences".
+    const ownKey = pageKeyOfUrl(input.page)
+    const landed = pageKeyOfAddress(scrape.finalUrl)
+    const final = landed && landed !== ownKey && sameOrigin(scrape.finalUrl!, input.page) ? landed : undefined
     // The site's own not-found page is shown, never scored: an address the site does not have is not a bad page.
-    const notFound = shots.length > 0 && siteNotFound({ statusCode: scrape.metadata?.statusCode, title: scrape.title ?? facts.title, headings: facts.headings })
+    // The check's probe is its fingerprint (glot.it's "You wandered off the path"); the wording rule is the fallback. The address itself never is one.
+    const isAddress = ownKey === pageKeyOfUrl(input.siteUrl)
+    const notFound =
+      shots.length > 0 &&
+      (siteNotFound({ statusCode: scrape.metadata?.statusCode, title: scrape.title ?? facts.title, headings: facts.headings }) ||
+        (!isAddress && matchesNotFound(input.nfPrint, { title: scrape.title ?? facts.title, headings: facts.headings, text: facts.text, path: new URL(input.page).pathname, shotHash: shot })))
+    const guest = input.kind === 'app' && !notFound && signedOutGuestState({ requestedPath: ownKey, finalPath: final ?? null, text: facts.text })
+    const addressPrint = isAddress && input.nfPrint ? notFoundFingerprint({ title: scrape.title ?? facts.title, headings: facts.headings, text: facts.text, path: new URL(input.page).pathname, shotHash: shot ?? null }) : undefined
+    const seen = { ...(shot ? { shot } : {}), ...(final ? { final } : {}), ...(guest ? { guest } : {}), ...(addressPrint ? { addressPrint } : {}) }
     const notLoaded = shots.length > 0 && !notFound && !ready.ready ? `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons.join(' ')}`.slice(0, 1000) : null
     const base = scorecardSurfaceRow({ facts, shots }, { projectId: input.projectId, runRowId: input.runRowId, now: new Date() })
     const row = {
@@ -853,15 +948,54 @@ async function capturePage(
     const { error } = await db.from('ux_surfaces').upsert(row, { onConflict: 'run_id,surface_key' })
     if (error) return { why: 'The page could not be saved.', version }
     if (!shots.length) return { why: 'No screenshot came back for this page.', version }
-    if (notFound) return { why: SITE_CHECK_NOT_FOUND_NOTE, code: 'not_found', version }
-    if (notLoaded) return { why: `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons[0] ?? ''}`.trim(), code: 'not_loaded', version }
-    return { why: null, version }
+    if (notFound) return { why: SITE_CHECK_NOT_FOUND_NOTE, code: 'not_found', version, ...seen }
+    if (notLoaded) return { why: `${SITE_CHECK_NOT_LOADED_NOTE} ${ready.reasons[0] ?? ''}`.trim(), code: 'not_loaded', version, ...seen }
+    return { why: null, version, ...seen }
   } catch (err) {
     const m = String(err instanceof Error ? err.message : err)
     if (m === 'FIRECRAWL_DOMAIN_NOT_ALLOWED') return { why: 'That page is not on your app.' }
     if (m === 'FIRECRAWL_RATE_LIMITED') return { why: 'Firecrawl is busy. Try again in a minute.' }
     if (m === 'FIRECRAWL_AUTH_FAILED') return { why: 'The Firecrawl key was refused.' }
     return { why: `Not captured: ${m.slice(0, 200)}` }
+  }
+}
+
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The site's not-found page: one random address under the check's address,
+ * captured like any page (Mushi's monitor marker and user agent, so the app's
+ * analytics and site watch never count it), and kept as a fingerprint, never as
+ * a screen. Null when it shows nothing to compare, or when the address
+ * redirected (an app that sends unknown addresses home has no not-found page,
+ * and its home page must not match). Best effort: a failed probe costs only
+ * the fingerprint.
+ */
+async function probeNotFound(db: Db, input: { projectId: string; siteUrl: string; viewport: { width: number; height: number }; mobile: boolean }): Promise<NotFoundPrint | null> {
+  try {
+    const random = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('')
+    const probe = notFoundProbeUrl(input.siteUrl, random)
+    const s = await firecrawlScreenshotOwnSite(db, input.projectId, probe, input.siteUrl, { ...input.viewport, mobile: input.mobile, wait: 'normal' })
+    const path = new URL(probe).pathname
+    const landed = pageKeyOfAddress(s.finalUrl)
+    if (landed && landed !== pageKeyOfUrl(probe)) return null
+    const facts = siteCheckFacts({ url: probe, title: s.title, markdown: s.markdown, html: s.html }, input.viewport)
+    let shotHash: string | null = null
+    if (s.screenshot) {
+      const pic = await readScreenshot(s.screenshot, { maxBytes: SHOT_MAX_BYTES })
+      if (pic.ok) shotHash = await shotHashOfBytes(pic.bytes)
+    }
+    const print = notFoundFingerprint({ title: s.title ?? facts.title, headings: facts.headings, text: facts.text, path, shotHash })
+    return print.textHash || print.shotHash || print.heading ? print : null
+  } catch (err) {
+    slog.info('not-found probe failed; the wording rule alone tells not-found pages', { projectId: input.projectId, err: String(err instanceof Error ? err.message : err).slice(0, 200) })
+    return null
   }
 }
 

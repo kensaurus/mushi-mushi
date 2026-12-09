@@ -96,7 +96,7 @@ export function abortReason(): string | null {
 }
 
 /** Stop the run: this and every later test fail before sending anything. */
-export function abortRun(reason: string): void {
+function abortRun(reason: string): void {
   const s = read()
   if (s.aborted) return
   s.aborted = reason

@@ -8,3 +8,5 @@ export const RADAR_GATE = 'portfolio_radar'
 export const RADAR_CI_GATE = 'portfolio_radar_ci'
 /** vuln-watch's run (ADR 0038): known holes in dependencies and the runtime. */
 export const RADAR_VULN_GATE = 'portfolio_radar_vulns'
+/** Post-quantum readiness by layer (ADR 0136, release flag pq_readiness); never mixed into portfolio_radar. */
+export const RADAR_PQ_GATE = 'portfolio_radar_pq'

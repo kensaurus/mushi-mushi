@@ -36,6 +36,7 @@ import {
 import { projectOrgRow } from '../project-org.ts'
 import { RADAR_CI_GATE, RADAR_GATE, RADAR_VULN_GATE } from './gates.ts'
 import { recordRun, type RadarRunSummary } from './record.ts'
+import { log } from '../logger.ts'
 export { recordRun, runStatus, type RadarRunSummary } from './record.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -193,6 +194,13 @@ export interface RadarRunDeps {
   listTree: (repo: RecipeRepo, sha: string) => Promise<{ entries: Array<{ path: string; size: number }>; truncated: boolean }>
   readBlobs: (repo: RecipeRepo, sha: string, paths: readonly string[]) => Promise<Map<string, string | null>>
   now: () => Date
+  /**
+   * Post-quantum readiness (ADR 0136), run after the radar is recorded and stored on its own gate.
+   * Absent (tests, the CI push) = not run. `flagOn` is release flag pq_readiness for the app.
+   * Injected (radar/default-deps.ts), never imported here: run.ts is reachable from other functions
+   * through connectors/public-probe.ts, and the pq modules must not ride their uploads.
+   */
+  pq?: { flagOn: (db: Db, projectId: string) => Promise<boolean>; run: (db: Db, projectId: string, triggeredBy: string) => Promise<unknown> }
 }
 
 function errMessage(err: unknown): string {
@@ -270,7 +278,18 @@ export async function runRadar(db: Db, projectId: string, deps: RadarRunDeps, tr
     results.push(...repo.results)
     commitSha = repo.commitSha
   }
-  return recordRun(db, projectId, RADAR_GATE, triggeredBy, commitSha, results, extra, now)
+  const summary = await recordRun(db, projectId, RADAR_GATE, triggeredBy, commitSha, results, extra, now)
+  // ADR 0136: post-quantum readiness rides the DAILY run (cron) on its own gate. It runs after the
+  // radar is stored, and a failure here never turns the radar run into an error. A manual radar run
+  // (any member, or an mcp:write key) does not start it: its own route is owner or admin, 6/h.
+  if (deps.pq && triggeredBy === 'cron') {
+    try {
+      if (await deps.pq.flagOn(db, projectId)) await deps.pq.run(db, projectId, triggeredBy)
+    } catch (err) {
+      log.child('radar').warn('pq readiness run failed', { projectId, err: errMessage(err) })
+    }
+  }
+  return summary
 }
 
 // ── host-CI push ─────────────────────────────────────────────────────────────

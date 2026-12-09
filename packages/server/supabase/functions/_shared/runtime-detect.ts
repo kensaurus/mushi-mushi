@@ -24,6 +24,8 @@ export interface RuntimePin {
   source: string
   line: number | null
   how: 'dockerfile' | 'composer_platform' | 'composer_require' | 'nvmrc' | 'node_version' | 'tool_versions' | 'python_version' | 'runtime_txt' | 'requires_python' | 'engines' | 'go_toolchain' | 'go_directive'
+    // Only from detectDeployRuntimes (ADR 0136), never from detectRuntimes: vuln-watch is unchanged.
+    | 'lambda_runtime' | 'workflow_node_version'
 }
 
 /**
@@ -207,4 +209,35 @@ export function detectRuntimes(files: Record<string, string>): RuntimePin[] {
     }
   }
   return out.sort((a, b) => a.runtime.localeCompare(b.runtime) || a.source.localeCompare(b.source) || (a.line ?? 0) - (b.line ?? 0))
+}
+
+/**
+ * Deploy-time Node.js pins detectRuntimes does not read (ADR 0136, the post-quantum runtime
+ * layer): a SAM or Serverless Lambda `Runtime: nodejs22.x` / `runtime: nodejs20.x`, and a GitHub
+ * workflow's `node-version: 22` / `'24.5.0'`. Opt-in and separate, so vuln-watch's end-of-life
+ * check reads exactly what it read before. A Lambda `nodejsNN.x` is a release line AWS patches,
+ * never exact.
+ */
+export function isDeployRuntimeFile(path: string): boolean {
+  const base = path.split('/').pop() ?? path
+  return /^(?:template|serverless|samconfig)\.(?:ya?ml|json)$/i.test(base) || /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)
+}
+
+export function detectDeployRuntimes(files: Record<string, string>): RuntimePin[] {
+  const out: RuntimePin[] = []
+  for (const [path, text] of Object.entries(files)) {
+    if (typeof text !== 'string' || !isDeployRuntimeFile(path) || /node_modules\//.test(path)) continue
+    const workflow = /^\.github\/workflows\//.test(path)
+    lines(text).forEach((raw, i) => {
+      const l = raw.replace(/\s+#.*$/, '')
+      if (/^\s*#/.test(l)) return
+      const lambda = /\b[Rr]untime\s*:\s*["']?nodejs(\d+)\.x\b/.exec(l)
+      if (lambda) out.push(pin('node', lambda[1], false, path, i + 1, 'lambda_runtime'))
+      if (workflow) {
+        const nv = /\bnode-version\s*:\s*["']?v?(\d+(?:\.\d+){0,2})(?:\.x)?["']?\s*$/.exec(l)
+        if (nv) out.push(pin('node', nv[1], isFull(nv[1]), path, i + 1, 'workflow_node_version'))
+      }
+    })
+  }
+  return out
 }

@@ -28,6 +28,7 @@ vi.mock('../../lib/usePageData', () => ({
 import { JudgeAgreementOverview, agreementPoints, agreementStatus } from './JudgeAgreementOverview'
 import { judgeStatusSentence } from './JudgeSnapshotStrip'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from './JudgeStatsTypes'
+import type { PeopleAgreement } from '../../lib/judgeReview'
 
 let host: HTMLDivElement
 let root: Root
@@ -240,5 +241,58 @@ describe('JudgeAgreementOverview: how the experience broke', () => {
     mocks.evaluations = []
     draw(null)
     expect(host.querySelector('[data-testid="judge-breakdown-agreement"]')).toBeNull()
+  })
+})
+
+// ADR 0133: agreement with people, beside the grader's rate.
+describe('JudgeAgreementOverview: agreement with people', () => {
+  const draw = (people: PeopleAgreement | null, breakdown: { pct: number; agreed: number; graded: number } | null = null) =>
+    act(() =>
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(JudgeAgreementOverview, {
+            weeks: [
+              { weekStart: '2026-10-12', graded: 4, agreed: 4 },
+              { weekStart: '2026-10-19', graded: 10, agreed: 6 },
+            ],
+            windowDays: 14,
+            breakdown,
+            people,
+          }),
+        ),
+      ),
+    )
+
+  it('draws the same-kind and same-label shares as bars with their counts and window', () => {
+    mocks.evaluations = []
+    draw({ corrected: 12, windowDays: 84, family: { pct: 75, agreed: 9 }, code: { pct: 8, agreed: 1 } }, { pct: 80, agreed: 8, graded: 10 })
+    const line = host.querySelector('[data-testid="judge-people-agreement"]')!
+    expect(line.textContent).toContain('Agreement with people:')
+    expect(line.textContent).toContain('Same kind75%(9 of 12)')
+    expect(line.textContent).toContain('Same label8%(1 of 12)')
+    expect(line.textContent).toContain('last 12 weeks')
+    const bars = line.querySelectorAll('[role="meter"]')
+    expect(bars).toHaveLength(2)
+    expect(bars[0]!.getAttribute('aria-label')).toBe('Same kind: 75%')
+    expect(bars[0]!.getAttribute('aria-valuenow')).toBe('75')
+    // Beside the grader's line, not instead of it.
+    expect(host.querySelector('[data-testid="judge-breakdown-agreement"]')).not.toBeNull()
+  })
+
+  it('shows the count and "too few to rate", never a percentage, under 10 corrections', () => {
+    mocks.evaluations = []
+    draw({ corrected: 4, windowDays: 84, family: null, code: null })
+    const line = host.querySelector('[data-testid="judge-people-agreement"]')!
+    expect(line.textContent).toContain('4 corrected · too few to rate · last 12 weeks')
+    expect(line.textContent).not.toMatch(/%/)
+    expect(line.querySelector('[role="meter"]')).toBeNull()
+  })
+
+  it('is absent when the server sent nothing', () => {
+    mocks.evaluations = []
+    draw(null)
+    expect(host.querySelector('[data-testid="judge-people-agreement"]')).toBeNull()
   })
 })

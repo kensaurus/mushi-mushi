@@ -21,9 +21,11 @@
  */
 
 export const FIXED_NAMES = {
-  mushiFix30d: 'Fixed by a Mushi fix, last 30 days',
-  marked30d: 'Marked fixed, last 30 days',
-  markedAllTime: 'Marked fixed, all time',
+  // ADR 0139: a shipped fix is not a confirmed one, so this never says "Fixed".
+  mushiFix30d: 'Shipped by a Mushi fix, last 30 days',
+  // The Bugs page's Live chip (ADR 0139: never "Fixed" below E4).
+  marked30d: 'Live, last 30 days',
+  markedAllTime: 'Live, all time',
 } as const
 
 export const VISIT_NAMES = {
@@ -37,5 +39,5 @@ function plural(n: number, one: string, many: string): string {
 
 /** "7 bugs fixed by a Mushi fix in the last 30 days." — the Fixes queue's Done count in words. */
 export function mushiFixedLine(n: number): string {
-  return `${plural(n, 'bug', 'bugs')} fixed by a Mushi fix in the last 30 days.`
+  return `${plural(n, 'bug', 'bugs')} with a Mushi fix shipped in the last 30 days.`
 }

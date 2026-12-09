@@ -113,7 +113,7 @@ export function goldenSetProblems(stage, set) {
     } else {
       if (!Array.isArray(e.category) || !e.category.length || !e.category.every((x) => CATEGORIES.has(x))) problems.push(`${where}: expected.category must list valid categories`)
       if (!Array.isArray(e.severity) || !e.severity.length || !e.severity.every((x) => SEVERITIES.has(x))) problems.push(`${where}: expected.severity must list valid severities`)
-      if (e.eb_primary !== undefined && (stage !== 'stage2' || !Array.isArray(e.eb_primary) || !e.eb_primary.length || !e.eb_primary.every((x) => EB_CODE_SET.has(x)))) problems.push(`${where}: expected.eb_primary must list valid breakdown codes (stage 2 only)`)
+      if (e.eb_primary !== undefined && ((stage !== 'stage1' && stage !== 'stage2') || !Array.isArray(e.eb_primary) || !e.eb_primary.length || !e.eb_primary.every((x) => EB_CODE_SET.has(x)))) problems.push(`${where}: expected.eb_primary must list valid breakdown codes (stages 1 and 2 only)`)
     }
     problems.push(...privateDataProblems(JSON.stringify(c?.input ?? {})).map((p) => `${where}: ${p}`))
   }

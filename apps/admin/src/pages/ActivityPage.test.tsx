@@ -155,7 +155,8 @@ describe('Home views', () => {
     // "User activity → Open bugs Home" on every card, no slug under the name.
     expect(container.querySelector('a[href="/reports?status=open"]')?.textContent).toBe('65 open')
     expect(container.querySelector('a[href="/portfolio?view=users"]')?.textContent).toContain('75 sessions')
-    expect(text).not.toContain('Open bugs')
+    // "Open bugs" is the portfolio total's label (same word as the Bugs page); never a per-card footer.
+    expect(text.match(/Open bugs/g)?.length ?? 0).toBe(1)
     expect(text.match(/mushi-mushi/g)?.length).toBe(1)
   })
 

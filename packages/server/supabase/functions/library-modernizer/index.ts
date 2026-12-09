@@ -33,6 +33,7 @@ import { reconcileFixedFindings } from '../_shared/modernization-dispatch-db.ts'
 import { z } from 'npm:zod@3'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { stampCheckFindingBreakdown } from '../_shared/experience-writeback.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { LlmFailoverError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { firecrawlScrapeChangelog } from '../_shared/firecrawl.ts'
@@ -415,6 +416,8 @@ async function processRepo(
       if (reportErr) log.warn('modernization report insert failed', { dep: f.name, error: reportErr.message })
 
       if (report) {
+        // ADR 0131 (ebt_v1): a library update names no broken flow: `none` by fixed rule. Best effort.
+        await stampCheckFindingBreakdown(db, row.project_id, report.id, { source: 'library_modernizer' }, (m, meta) => log.warn(m, meta))
         await db
           .from('modernization_findings')
           .update({ related_report_id: report.id })

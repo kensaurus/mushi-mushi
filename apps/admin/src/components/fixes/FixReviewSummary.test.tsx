@@ -45,6 +45,18 @@ function render(review: FixReview) {
 const pillStatus = () => host.querySelector('[data-testid="status-pill"]')?.getAttribute('data-status')
 
 describe('FixReviewSummary', () => {
+  it('says when the server kept the review of this commit, and offers a paid one anyway (P2-14)', () => {
+    const anyway = vi.fn()
+    const note = 'Mushi Mushi already reviewed this commit, and nothing the review reads has changed since.'
+    act(() => root.render(createElement(FixReviewSummary, { review: base, loading: false, error: null, rerunning: false, onRerun: vi.fn(), reusedNote: note, onRerunAnyway: anyway })))
+    expect(host.textContent).toContain(note)
+    const button = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Review it again anyway'))!
+    act(() => button.click())
+    expect(anyway).toHaveBeenCalledOnce()
+    render(base)
+    expect(host.textContent).not.toContain('Review it again anyway')
+  })
+
   it('draws the verdict as a status pill', () => {
     render(base)
     expect(pillStatus()).toBe('passed')

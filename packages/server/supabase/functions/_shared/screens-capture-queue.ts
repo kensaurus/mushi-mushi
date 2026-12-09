@@ -27,6 +27,15 @@ export const CAPTURE_TAKE = 'screens_capture'
  * one would read the claim as a phone app's.
  */
 export const CAPTURE_WEB_TAKE = 'screens_web'
+/**
+ * A daemon whose mushi-ux explores a website as a persona (ADR 0137): every
+ * page it can reach and the tabs, dialogs, menus and sections they open, with
+ * a coverage map. A new take, never a new meaning of 'screens_web': an older
+ * daemon offered an explore run would take the pages only and say nothing.
+ */
+export const CAPTURE_EXPLORE_TAKE = 'screens_explore'
+/** The release flag explore ships behind (rollout-flags.ts, ADR 0122). */
+export const SCREENS_EXPLORE_FLAG = 'screens_explore'
 export const CAPTURE_CLAIM_KIND = 'capture'
 export const WORKER_CAPTURE_KIND = 'worker_capture'
 /** The artifact the workflow uploads the debug APK as. */
@@ -74,15 +83,67 @@ export interface WorkerCaptureProgress {
   buildReadyAt: string | null
   /** Screens the app has that the plan knew of (the launch screen and every visited route), the "M" of "N of M screens"; null on a capture queued before 2026-12-02. */
   known: number | null
+  /** web only: explore the app as a persona (ADR 0137) instead of taking the planned pages; null = the planned pages. */
+  explore: WebExploreProgress | null
+}
+
+/** What an explore run carries from the queue to the claim (current_progress is capped at 16 KB). */
+export interface WebExploreProgress {
+  budget: ExploreBudget
+  /** Who the check plays: a project persona (its device and language), or null for a plain visitor. */
+  persona: { id: string; label: string; locale: string } | null
+  /** Routes real visitors opened, most visited first, as extra start paths (at most EXPLORE_VISITOR_ROUTES). */
+  visitorRoutes: string[]
+}
+
+export interface ExploreBudget {
+  maxStates: number
+  maxDepth: number
+  minutes: number
+}
+
+/** The default and the most an explore run may ask for: 200 states is the upload's cap per run; 18 minutes stays under the worker's 20-minute timeout. */
+export const EXPLORE_BUDGET_DEFAULT: ExploreBudget = { maxStates: 150, maxDepth: 3, minutes: 15 }
+export const EXPLORE_BUDGET_MAX: ExploreBudget = { maxStates: 200, maxDepth: 4, minutes: 18 }
+export const EXPLORE_VISITOR_ROUTES = 100
+/** Their characters together, at most: current_progress must stay under its 16 KB CHECK beside 25 planned pages. */
+export const EXPLORE_VISITOR_ROUTES_CHARS = 6000
+
+/** Pure: a budget inside the limits, defaults for what is missing or out of range. */
+export function exploreBudget(raw: unknown): ExploreBudget {
+  const b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const pick = (v: unknown, max: number, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : d)
+  return {
+    maxStates: pick(b.maxStates, EXPLORE_BUDGET_MAX.maxStates, EXPLORE_BUDGET_DEFAULT.maxStates),
+    maxDepth: pick(b.maxDepth, EXPLORE_BUDGET_MAX.maxDepth, EXPLORE_BUDGET_DEFAULT.maxDepth),
+    minutes: pick(b.minutes, EXPLORE_BUDGET_MAX.minutes, EXPLORE_BUDGET_DEFAULT.minutes),
+  }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LOCALE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/
+const VISITOR_ROUTE_RE = /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,299}$/
+
+/** Pure: an explore block read back from current_progress, or null. */
+export function readWebExplore(raw: unknown): WebExploreProgress | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const e = raw as Record<string, unknown>
+  const p = e.persona as Record<string, unknown> | null | undefined
+  const persona =
+    p && typeof p === 'object' && typeof p.id === 'string' && UUID_RE.test(p.id) && typeof p.label === 'string' && p.label.trim()
+      ? { id: p.id, label: p.label.trim().slice(0, 80), locale: typeof p.locale === 'string' && LOCALE_RE.test(p.locale) ? p.locale : 'en-US' }
+      : null
+  const visitorRoutes = Array.isArray(e.visitorRoutes) ? (e.visitorRoutes as unknown[]).filter((r): r is string => typeof r === 'string' && VISITOR_ROUTE_RE.test(r)).slice(0, EXPLORE_VISITOR_ROUTES) : []
+  return { budget: exploreBudget(e.budget), persona, visitorRoutes }
 }
 
 export function newWorkerCaptureProgress(input: { pages: CapturePage[]; repo: string; hostname: string | null; known?: number | null }): WorkerCaptureProgress {
-  return { kind: WORKER_CAPTURE_KIND, platform: 'android', pages: input.pages, appId: null, repo: input.repo, url: null, viewport: null, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null }
+  return { kind: WORKER_CAPTURE_KIND, platform: 'android', pages: input.pages, appId: null, repo: input.repo, url: null, viewport: null, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null, explore: null }
 }
 
 /** A website's signed-in pages, taken by a computer of the person's (ADR 0110): nothing to build, ready when queued. */
-export function newWebCaptureProgress(input: { pages: CapturePage[]; url: string; viewport: { width: number; height: number }; hostname: string | null; known?: number | null }): WorkerCaptureProgress {
-  return { kind: WORKER_CAPTURE_KIND, platform: 'web', pages: input.pages, appId: null, repo: null, url: input.url, viewport: input.viewport, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null }
+export function newWebCaptureProgress(input: { pages: CapturePage[]; url: string; viewport: { width: number; height: number }; hostname: string | null; known?: number | null; explore?: WebExploreProgress | null }): WorkerCaptureProgress {
+  return { kind: WORKER_CAPTURE_KIND, platform: 'web', pages: input.pages, appId: null, repo: null, url: input.url, viewport: input.viewport, hostname: input.hostname, githubRunId: null, artifactId: null, buildReadyAt: null, known: input.known ?? null, explore: input.explore ?? null }
 }
 
 /** Pure: the address a web capture may open: https, or http on this computer only; no sign-in details in it. */
@@ -139,6 +200,7 @@ export function readWorkerCaptureProgress(raw: unknown): WorkerCaptureProgress |
     artifactId: isInt(p.artifactId) ? p.artifactId : null,
     buildReadyAt: typeof p.buildReadyAt === 'string' && Number.isFinite(Date.parse(p.buildReadyAt)) ? p.buildReadyAt : null,
     known: isInt(p.known) ? p.known : null,
+    explore: platform === 'web' ? readWebExplore(p.explore) : null,
   }
 }
 
@@ -150,7 +212,8 @@ export function captureBuildReady(p: WorkerCaptureProgress | null): boolean {
 
 /** The `work_hosts.takes` a computer needs to be offered this capture. */
 export function captureTakeFor(p: WorkerCaptureProgress): string {
-  return p.platform === 'web' ? CAPTURE_WEB_TAKE : CAPTURE_TAKE
+  if (p.platform === 'web') return p.explore ? CAPTURE_EXPLORE_TAKE : CAPTURE_WEB_TAKE
+  return CAPTURE_TAKE
 }
 
 // ── The plan ────────────────────────────────────────────────────────────────
@@ -200,6 +263,21 @@ export function captureBudgetPages(planned: number, lastTaken: number | null | u
 /** Pure: every screen the plan could have taken: the launch screen and each visited route, once. The "M" of "N of M screens". */
 export function captureScreensKnown(visits: ReadonlyArray<{ route: string | null; visits: number }>, opts: { webBasePath?: string | null } = {}): number {
   return 1 + rankedRoutes(visits, opts.webBasePath ?? null).length
+}
+
+/**
+ * Pure: an explore run's extra start paths (ADR 0137): the visited routes, most visited first,
+ * without the base path, at most EXPLORE_VISITOR_ROUTES and EXPLORE_VISITOR_ROUTES_CHARS together.
+ */
+export function exploreVisitorRoutes(visits: ReadonlyArray<{ route: string | null; visits: number }>, opts: { webBasePath?: string | null } = {}): string[] {
+  const out: string[] = []
+  let chars = 0
+  for (const r of rankedRoutes(visits, opts.webBasePath ?? null)) {
+    if (out.length >= EXPLORE_VISITOR_ROUTES || chars + r.length + 3 > EXPLORE_VISITOR_ROUTES_CHARS) break
+    out.push(r)
+    chars += r.length + 3
+  }
+  return out
 }
 
 /** The visited routes, each once, most visited first. */
@@ -316,10 +394,20 @@ export interface WebCaptureClaimTarget {
   viewport: { width: number; height: number }
   pages: Array<{ key: string; path: string; label: string }>
   account: ClaimAccount | null
+  /** Only for a 'screens_explore' daemon (ADR 0137). */
+  mode?: 'explore'
+  explore?: {
+    budget: ExploreBudget
+    visitorRoutes: string[]
+    persona: { id: string; label: string; locale: string } | null
+    /** Read-only POSTs and "don't click" selectors: the protocol carries them; phase 1 sends none (no project setting yet). */
+    allowRead: string[]
+    dontClick: string[]
+  }
 }
 
 export function webCaptureClaimTarget(row: { local_run_id: string }, p: WorkerCaptureProgress, account: ClaimAccount | null): WebCaptureClaimTarget {
-  return {
+  const base: WebCaptureClaimTarget = {
     runId: row.local_run_id,
     platform: 'web',
     url: p.url!,
@@ -327,6 +415,8 @@ export function webCaptureClaimTarget(row: { local_run_id: string }, p: WorkerCa
     pages: p.pages.map((x) => ({ key: x.key, path: x.path ?? '/', label: x.label })),
     account,
   }
+  if (!p.explore) return base
+  return { ...base, mode: 'explore', explore: { budget: p.explore.budget, visitorRoutes: p.explore.visitorRoutes, persona: p.explore.persona, allowRead: [], dontClick: [] } }
 }
 
 /**
@@ -435,6 +525,8 @@ export function workerCaptureView(row: { local_run_id: string; status: string; s
   startedAt: string
   pages: number
   why: string | null
+  /** An explore run (ADR 0137): the card says it is exploring, not how many planned pages it takes. */
+  explore: boolean
 } | null {
   const p = readWorkerCaptureProgress(row.current_progress)
   if (!p) return null
@@ -444,5 +536,5 @@ export function workerCaptureView(row: { local_run_id: string; status: string; s
       : row.status === 'done' ? 'done'
       : row.status === 'stopped' ? 'stopped'
       : 'failed'
-  return { runId: row.local_run_id, status: row.status, step, startedAt: row.started_at, pages: p.pages.length, why: step === 'failed' || step === 'stopped' ? (row.error ?? null) : null }
+  return { runId: row.local_run_id, status: row.status, step, startedAt: row.started_at, pages: p.pages.length, why: step === 'failed' || step === 'stopped' ? (row.error ?? null) : null, explore: !!p.explore }
 }

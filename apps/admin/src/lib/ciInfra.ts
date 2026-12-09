@@ -19,9 +19,14 @@ export interface CiSignals {
   check_run_conclusion?: string | null
   check_run_status?: string | null
   ci_infra?: CiInfraVerdict | null
+  /** GitHub's mergeable_state of the open PR, as ci-sync last read it ('dirty' = conflicts with its base). */
+  pr_mergeable_state?: string | null
+  /** The PR's base branch, as ci-sync last read it. */
+  pr_base_ref?: string | null
 }
 
 type CiState =
+  | 'conflict'
   | 'passed'
   | 'running'
   | 'waiting_for_runner'
@@ -54,8 +59,27 @@ function machine(runner: string | null | undefined): string {
   return runner ? `the test machine (${runner})` : 'the test machine'
 }
 
-/** Read a fix's CI. An infra verdict wins over the raw check-run conclusion. */
+/**
+ * Read a fix's CI. A conflict with the base wins over everything: "CI passed" over a PR GitHub
+ * marked CONFLICTING said it could merge when it could not (owner's live walk 2026-12-09, F4).
+ * The CI's own result stays in the sentence.
+ */
 export function readFixCi(fix: CiSignals): CiReading {
+  const ci = readCiOnly(fix)
+  if ((fix.pr_mergeable_state ?? '').toLowerCase() !== 'dirty') return ci
+  const base = fix.pr_base_ref?.trim() || 'its base branch'
+  return {
+    state: 'conflict',
+    tone: 'danger',
+    label: `Conflicts with ${base}`,
+    detail: `It cannot merge until the conflict with ${base} is resolved: update the branch on GitHub, or close the PR and start the fix again. CI: ${ci.label}.`,
+    infra: false,
+    canRerun: false,
+  }
+}
+
+/** The check runs and the infra verdict alone. */
+function readCiOnly(fix: CiSignals): CiReading {
   const infra = fix.ci_infra?.infra ? fix.ci_infra : null
   if (infra) {
     if (infra.kind === 'waiting_for_runner') {

@@ -116,6 +116,15 @@ jobs:
           echo "=== DRY RUN: would create release ${WEEK_TAG} ==="
           printf '%s\n' "$BODY"
 
+      # Unknown knowns (owner's review 2026-12-09, P2-11): suppressed lints and types, skipped
+      # tests, swallowed errors, TODOs and "known issue" lines, against the committed baseline
+      # (docs/execplans/unknown-knowns-baseline.json). A step here, not a new job (CI cost rules);
+      # it runs every week whether or not packages shipped, needs only the checkout above and
+      # Node's built-ins, and never fails the run.
+      - name: Unknown knowns (advisory)
+        continue-on-error: true
+        run: node scripts/unknown-knowns.mjs --summary >> "$GITHUB_STEP_SUMMARY"
+
       - name: Summary
         if: steps.digest.outputs.no_releases == 'false'
         env:

@@ -758,7 +758,7 @@ export function FixesPage() {
     setBulkProgress(null)
     setMergeFailures(failures)
     if (failures.length === 0) {
-      toast.push({ tone: 'success', message: `Merged ${ok} ${pluralize(ok, 'PR', 'PRs')} · linked reports marked Fixed` })
+      toast.push({ tone: 'success', message: `Merged ${ok} ${pluralize(ok, 'PR', 'PRs')} · linked reports closed as merged` })
     } else {
       toast.push({ tone: 'warning', message: `Merged ${ok} · ${failures.length} did not merge; the reasons are listed above the table` })
     }
@@ -1305,7 +1305,7 @@ export function FixesPage() {
       {bulkMergeConfirm && selectedMergeable.length > 0 ? (
         <ConfirmDialog confirmKind="send"
           title={`Merge ${selectedMergeable.length} ${pluralize(selectedMergeable.length, 'PR', 'PRs')}`}
-          body={`Merge when ready: Mushi Mushi updates each branch with your default branch, waits for CI and for an AI review "merge" on the final commit, then squash-merges, one PR per repo at a time, so a merge never leaves the next PR behind. A merge conflict goes to a Cursor agent when agents may make review changes. Each merged fix marks its report Fixed and tells the reporter. You can leave this page.${selectedFixes.length > selectedMergeable.length ? ` ${selectedFixes.length - selectedMergeable.length} selected ${pluralize(selectedFixes.length - selectedMergeable.length, 'fix has', 'fixes have')} no open PR and ${pluralize(selectedFixes.length - selectedMergeable.length, 'is', 'are')} skipped.` : ''}`}
+          body={`Merge when ready: Mushi Mushi updates each branch with your default branch, waits for CI and for an AI review "merge" on the final commit, then squash-merges, one PR per repo at a time, so a merge never leaves the next PR behind. A merge conflict goes to a Cursor agent when agents may make review changes. Each merged fix closes its report as merged and tells the reporter. You can leave this page.${selectedFixes.length > selectedMergeable.length ? ` ${selectedFixes.length - selectedMergeable.length} selected ${pluralize(selectedFixes.length - selectedMergeable.length, 'fix has', 'fixes have')} no open PR and ${pluralize(selectedFixes.length - selectedMergeable.length, 'is', 'are')} skipped.` : ''}`}
           details={
             <ul className="max-h-40 overflow-y-auto space-y-0.5">
               {selectedMergeable.map((f) => (

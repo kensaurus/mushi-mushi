@@ -46,3 +46,35 @@ test('kappas: perfect agreement is 1, chance-level is about 0', () => {
 test('consensus needs a strict majority', () => {
   assert.deepEqual(consensus({ 1: ['a', 'a', 'b'], 2: ['a', 'b'], 3: ['a', 'b', 'c', 'a'] }), { 1: 'a', 2: null, 3: null })
 })
+
+test('--input sends only the chosen input, never the expected label, and fails loudly when an item lacks it', async () => {
+  const { buildPrompt, itemForRater } = await import('./run.mjs')
+  const { readFileSync } = await import('node:fs')
+  const synthetic = JSON.parse(readFileSync(new URL('./samples/synthetic-ack-con-dup-hab.json', import.meta.url), 'utf8'))
+  const it = synthetic.items[0]
+  assert.deepEqual(Object.keys(itemForRater(it)), ['no', 'app', 'summary'])
+  assert.deepEqual(Object.keys(itemForRater(it, 'raw')), ['no', 'app', 'report'])
+  const x = itemForRater({ ...it, extract: { ...it.extract, feeling: 'nothing_happened', secret: 'x' } }, 'extract')
+  assert.deepEqual(x.extract, { ...it.extract, what_happened: 'nothing happened' })
+  for (const input of ['summary', 'extract', 'raw']) {
+    const prompt = buildPrompt('RUBRIC', synthetic.items, input)
+    assert.ok(!prompt.includes('"expected":"ack"'), `${input}: the label must never reach a rater`)
+  }
+  assert.match(buildPrompt('RUBRIC', [it], 'extract'), /structured extract/)
+  assert.throws(() => itemForRater({ no: 9, app: 'a', summary: 's' }, 'extract'), /no extract/)
+  assert.throws(() => itemForRater({ no: 9, app: 'a', summary: 's' }, 'raw'), /no raw text/)
+  assert.throws(() => itemForRater(it, 'html'), /--input must be/)
+})
+
+test('the synthetic sample covers ack, con, dup and hab, 4 to 6 items each, and is marked synthetic', async () => {
+  const { readFileSync } = await import('node:fs')
+  const s = JSON.parse(readFileSync(new URL('./samples/synthetic-ack-con-dup-hab.json', import.meta.url), 'utf8'))
+  assert.equal(s.synthetic, true)
+  assert.equal(s.items.length, 20)
+  const by = {}
+  for (const i of s.items) by[i.expected] = (by[i.expected] ?? 0) + 1
+  assert.deepEqual(Object.keys(by).sort(), ['ack', 'con', 'dup', 'hab'])
+  for (const n of Object.values(by)) assert.ok(n >= 4 && n <= 6)
+  assert.deepEqual(new Set(s.items.map((i) => i.no)).size, 20)
+  for (const i of s.items) assert.match(i.app, /^example-/)
+})

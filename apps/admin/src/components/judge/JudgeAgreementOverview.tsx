@@ -8,6 +8,9 @@
  *               buttons (JudgeReviewRows);
  *            3. (ADR 0131) one line: how often it agreed with how the person's experience broke,
  *               once a grade in the window graded one.
+ *            4. (ADR 0133) agreement with people: of the reports a person corrected, how often the
+ *               diagnosis had the same kind of breakdown and the same label, as bars with n;
+ *               under 10 corrections, the count and "too few to rate", never a percentage.
  *
  * Data: `agreementWeeks` from GET /v1/admin/judge/stats, and
  *       GET /v1/admin/judge/evaluations?disagreement=1&sort=score_asc&limit=3&from&to
@@ -17,7 +20,8 @@ import { useState } from 'react'
 import { Loading, Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { judgeEvaluationsPath } from '../../lib/judgeFilters'
-import { AGREEMENT_TARGET_PCT } from '../../lib/judgeReview'
+import { AGREEMENT_TARGET_PCT, type PeopleAgreement } from '../../lib/judgeReview'
+import { MiniInlineBar } from '../ui/metrics'
 import { STATUS_FILL, type RunStatus } from '../signal/StatusMark'
 import { JudgeReviewRows, type ReviewRow } from './JudgeReviewRows'
 import { consoleDate } from '../../lib/format'
@@ -87,6 +91,50 @@ function AgreementBars({ weeks }: { weeks: readonly AgreementWeek[] }) {
   )
 }
 
+/** "last 12 weeks" for a whole number of weeks, else "last N days". */
+function windowWords(days: number): string {
+  return days > 0 && days % 7 === 0 ? `last ${days / 7} weeks` : `last ${days} days`
+}
+
+function PeopleShare({ label, share, of, fill, title }: { label: string; share: { pct: number; agreed: number }; of: number; fill: string; title?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5" title={title}>
+      <span>{label}</span>
+      <MiniInlineBar value={share.pct} barClassName={fill} aria-label={`${label}: ${share.pct}%`} />
+      <span className="font-semibold tabular-nums">{share.pct}%</span>
+      <span className="text-fg-muted tabular-nums">
+        ({share.agreed} of {of})
+      </span>
+    </span>
+  )
+}
+
+/** Stage 2's breakdown against people's corrections (ADR 0133). */
+function PeopleAgreementLine({ people }: { people: PeopleAgreement }) {
+  return (
+    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary lg:col-span-2" data-testid="judge-people-agreement">
+      <span>Agreement with people:</span>
+      {people.family && people.code ? (
+        <>
+          <PeopleShare label="Same kind" share={people.family} of={people.corrected} fill={STATUS_FILL[agreementStatus(people.family.pct)]} />
+          <PeopleShare
+            label="Same label"
+            share={people.code}
+            of={people.corrected}
+            fill="bg-fg-muted"
+            title="People correct only labels they think are wrong, so an exact match is rare."
+          />
+          <span className="text-fg-muted">{windowWords(people.windowDays)}</span>
+        </>
+      ) : (
+        <span className="text-fg-muted tabular-nums">
+          {people.corrected} corrected · too few to rate · {windowWords(people.windowDays)}
+        </span>
+      )}
+    </p>
+  )
+}
+
 export function JudgeAgreementOverview({
   weeks,
   windowDays,
@@ -94,6 +142,7 @@ export function JudgeAgreementOverview({
   canEdit = false,
   onChanged = () => {},
   breakdown = null,
+  people = null,
 }: {
   weeks: readonly AgreementWeek[]
   windowDays: number
@@ -104,6 +153,8 @@ export function JudgeAgreementOverview({
   onChanged?: () => void
   /** Agreement on how the experience broke over windowDays (lib/judgeReview breakdownAgreement); null hides the line. */
   breakdown?: { pct: number; agreed: number; graded: number } | null
+  /** The diagnosis's breakdown against people's corrections (lib/judgeReview peopleAgreement); null hides the line. */
+  people?: PeopleAgreement | null
 }) {
   // Fixed once per mount: a moving `from` would change the path every render.
   const [range] = useState(() => {
@@ -130,6 +181,7 @@ export function JudgeAgreementOverview({
           </span>
         </p>
       ) : null}
+      {people ? <PeopleAgreementLine people={people} /> : null}
       {single ? null : (
         <Section title="How often the grader agrees">
           {points.length > 0 ? (

@@ -622,7 +622,19 @@ export interface ReviewPromptInput {
   diff: ReviewDiff
   /** Scrubs user-written report text (sanitizeForLLM in the worker). */
   scrub: (text: string) => string
+  /**
+   * A re-review of the whole diff after an earlier review found the fix: the report's summary,
+   * diagnosis and evidence only (no description, steps or suggested fix: the first review read
+   * them), and a shorter pull request description (P2-14).
+   */
+  brief?: boolean
 }
+
+/**
+ * Characters of report and pull request text a full review sends, at most. Until 2026-12-09 they
+ * were 4000 / 3000 / 2000 / 2000 / 6000; the diff is the evidence, these are context (P2-14).
+ */
+export const REVIEW_TEXT_CAPS = { description: 1500, steps: 1500, rootCause: 2000, suggestedFix: 1200, prBody: 2500 } as const
 
 function capText(text: string | null | undefined, max: number): string {
   const t = (text ?? '').trim()
@@ -637,16 +649,16 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
   const share = all.length > 1 ? Math.max(0.25, 1 / all.length) : 1
   const linesFor = (report: ReviewReportContext): string[] => {
     const steps = (report.reproductionSteps ?? []).slice(0, 15).map((s, i) => `${i + 1}. ${String(s)}`).join('\n')
+    // Bounded, never the whole report (P2-14, 2026-12-09): the diagnosis carries the cause; the
+    // reporter's own words and steps are context, capped at REVIEW_TEXT_CAPS.
     const out = [
       `Summary: ${scrub(report.summary, 500) || '(none)'}`,
       `Category: ${scrub(report.category, 60) || 'unknown'} · Severity: ${scrub(report.severity, 30) || 'unknown'} · Component: ${scrub(report.component, 200) || 'unknown'}`,
-      '',
-      'Description:',
-      scrub(report.description, Math.round(4000 * share)) || '(none)',
     ]
-    if (steps) out.push('', 'Reproduction steps:', scrub(steps, Math.round(3000 * share)))
-    if (report.rootCause) out.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, Math.round(2000 * share)))
-    if (report.suggestedFix) out.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(2000 * share)))
+    if (!input.brief) out.push('', 'Description:', scrub(report.description, Math.round(REVIEW_TEXT_CAPS.description * share)) || '(none)')
+    if (steps && !input.brief) out.push('', 'Reproduction steps:', scrub(steps, Math.round(REVIEW_TEXT_CAPS.steps * share)))
+    if (report.rootCause) out.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, Math.round(REVIEW_TEXT_CAPS.rootCause * share)))
+    if (report.suggestedFix && !input.brief) out.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(REVIEW_TEXT_CAPS.suggestedFix * share)))
     const failed = (report.failedRequests ?? []).slice(0, 10)
     if (failed.length) out.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), Math.round(1500 * share)))
     const exp = report.experience
@@ -671,7 +683,7 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     `Opened by: ${pr.agent}${pr.branch ? ` on branch ${fenceUntrusted(pr.branch.slice(0, 200))}` : ''}`,
     '',
     'Description:',
-    scrub(pr.body, 6000) || '(none)',
+    scrub(pr.body, input.brief ? 800 : REVIEW_TEXT_CAPS.prBody) || '(none)',
   ]
 
   // File names are chosen by the agent under review: they are listed inside
@@ -741,6 +753,11 @@ export function describeCi(
   const s = (status ?? '').toLowerCase()
   if (s === 'queued' || s === 'in_progress' || s === 'pending') return { text: 'still running', failed: false }
   return { text: 'unknown (Mushi has not seen a check run)', failed: false }
+}
+
+/** CI's verdict bit in describeCi's text ("failed (failure)"): the only part of CI the verdict rules read. */
+export function ciTextFailed(text: string | null | undefined): boolean {
+  return /^failed \(/.test(text ?? '')
 }
 
 /** The CI line of the review prompt: an infra verdict says the tests never ran. */
@@ -832,6 +849,8 @@ export function formatReviewComment(
     diff: Pick<ReviewDiff, 'shownFiles' | 'totalFiles' | 'truncated'>
     /** The report in the Mushi console (members only). */
     reportUrl: string | null
+    /** A re-review that read only the commits since this one (fix-review-incremental.ts). */
+    sinceSha?: string | null
   },
 ): string {
   const lines: string[] = [
@@ -861,9 +880,10 @@ export function formatReviewComment(
     lines.push(`_Mushi set the verdict to "${personDecides ? PERSON_DECIDES : VERDICT_LABEL[review.verdict]}": ${review.rules_applied.join(' ')}_`, '')
   }
   if (meta.reportUrl) lines.push(`[Open the full review and the bug report in the Mushi console](${meta.reportUrl})`, '')
-  const coverage = meta.diff.truncated
+  const files = meta.diff.truncated
     ? `${meta.diff.shownFiles} of ${meta.diff.totalFiles} files reviewed (the rest was too large)`
     : `${meta.diff.totalFiles} file${meta.diff.totalFiles === 1 ? '' : 's'} reviewed`
+  const coverage = meta.sinceSha ? `${files} in the commits since ${meta.sinceSha.slice(0, 7)}; the earlier review read the rest` : files
   // The review is model-written (EU AI Act Art. 50(2)): the line, then the
   // machine-readable marker, then the upsert marker, which stays last.
   const aiMark = `<sub>${aiNotice(AI_PART.review)}</sub>\n${AI_MARKDOWN_MARKER}`
@@ -899,6 +919,8 @@ export const REVIEW_SKIP_REASONS = {
   pr_not_found: 'GitHub did not find the pull request',
   no_files: 'The pull request changes no files',
   attempt_missing: 'The fix attempt no longer exists',
+  // The automatic-round cap (ADR 0030 amendment 2026-12-09; REVIEW_AUTO_ROUND_CAP in fix-review-incremental.ts).
+  round_cap: 'Mushi Mushi reviewed this pull request 3 times on its own, which is the limit. Press Re-run review to have the newest commits reviewed.',
 } as const
 export type ReviewSkipReason = keyof typeof REVIEW_SKIP_REASONS
 
@@ -932,6 +954,8 @@ export interface FixReviewRow {
   error: string | null
   /** The commit the verdict is about. */
   head_sha: string | null
+  /** CI as the review read it (describeCi text); a re-run on the same head and CI verdict reuses the review. */
+  ci_state?: string | null
   diff_truncated: boolean | null
   model: string | null
   cost_usd: number | string | null
@@ -944,7 +968,7 @@ export interface FixReviewRow {
 }
 
 export const FIX_REVIEW_PUBLIC_COLUMNS =
-  'id, fix_attempt_id, status, verdict, fixes_report, risk, findings, scope_creep, removes_behavior, needs_human_decision, summary, rules_applied, members, skip_reason, error, head_sha, diff_truncated, model, cost_usd, comment_url, reviewed_at, completed_at, queued_at, started_at'
+  'id, fix_attempt_id, status, verdict, fixes_report, risk, findings, scope_creep, removes_behavior, needs_human_decision, summary, rules_applied, members, skip_reason, error, head_sha, ci_state, diff_truncated, model, cost_usd, comment_url, reviewed_at, completed_at, queued_at, started_at'
 
 /**
  * "not_reviewed" | "queued" (first review running) | "merge" | "fix_first"
@@ -985,6 +1009,8 @@ export interface PublicFixReview {
   rulesApplied: string[]
   /** Why there is no verdict (skipped / failed), in a sentence. */
   reason: string | null
+  /** The last run's skip code (`round_cap`: automatic reviews are used up, a person asks). Null when it was not skipped. */
+  skipReason: string | null
   headSha: string | null
   diffTruncated: boolean
   model: string | null
@@ -1069,6 +1095,7 @@ export function toPublicReview(row: FixReviewRow | null, currentHead?: string | 
     untrustedFields: UNTRUSTED_REVIEW_FIELDS,
     rulesApplied: Array.isArray(row?.rules_applied) ? row!.rules_applied! : [],
     reason: row?.status === 'skipped' ? skip : row?.status === 'failed' ? (row?.error ?? 'The review did not finish') : null,
+    skipReason: row?.status === 'skipped' ? (row.skip_reason ?? null) : null,
     headSha: row?.head_sha ?? null,
     diffTruncated: row?.diff_truncated === true,
     model: row?.model ?? null,

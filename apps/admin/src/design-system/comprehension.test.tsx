@@ -133,6 +133,14 @@ const COVERED_PAGE_TESTS = [
   'components/fixes/RepoCheckBlockNote.test.tsx',
   'components/report-detail/AgentTracePanel.test.tsx',
   'pages/FixesQueuePage.repoCheck.test.tsx',
+  // ADR 0131, repair.md: the bug page's repair line (who noticed, how it was fixed, the reporter told).
+  'components/report-detail/RepairTrail.test.tsx',
+  // ADR 0136: Security › Encryption, post-quantum readiness one row per layer.
+  'components/security/EncryptionSection.test.tsx',
+  // Owner's live walk 2026-12-09 (F5): the bug page's held PR, with the review's findings and Ask for changes.
+  'components/report-detail/ReportFixActions.review.test.tsx',
+  // Owner's review 2026-12-09 (P1-8): the Judge page's Promise health, N1–N7 with what is computed.
+  'components/judge/PromiseHealthSection.test.tsx',
 ] as const
 
 describe('comprehension ratchet', () => {

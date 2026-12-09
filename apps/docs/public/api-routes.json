@@ -1825,7 +1825,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1836,7 +1836,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1847,7 +1847,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1858,7 +1858,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1869,7 +1869,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1880,7 +1880,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1891,7 +1891,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1902,7 +1902,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -1913,7 +1913,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-diagram.ts"
     },
@@ -1924,7 +1924,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-diagram.ts"
     },
@@ -1935,7 +1935,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-diagram.ts"
     },
@@ -1946,7 +1946,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-diagram.ts"
     },
@@ -1957,7 +1957,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-diagram.ts"
     },
@@ -1968,7 +1968,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-diagram.ts"
     },
@@ -1979,7 +1979,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-digest.ts"
     },
@@ -1990,7 +1990,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2001,7 +2001,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2012,7 +2012,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2034,7 +2034,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2045,7 +2045,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2056,7 +2056,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2067,7 +2067,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2078,7 +2078,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2089,7 +2089,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2100,7 +2100,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -2111,7 +2111,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/codebase-understand.ts"
     },
@@ -3053,7 +3053,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/sdk-upgrade.ts"
     },
@@ -3064,7 +3064,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/sdk-upgrade.ts"
     },
@@ -3075,7 +3075,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/sdk-upgrade.ts"
     },
@@ -3859,7 +3859,7 @@
       "operationId": null,
       "servedBy": [
         "api",
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/cli-auth.ts"
     },
@@ -3871,7 +3871,7 @@
       "operationId": null,
       "servedBy": [
         "api",
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/cli-auth.ts"
     },
@@ -3883,7 +3883,7 @@
       "operationId": null,
       "servedBy": [
         "api",
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/cli-auth.ts"
     },
@@ -4214,7 +4214,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/repo-diagram.ts"
     },
@@ -5042,6 +5042,17 @@
         "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/ux-captures.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/ux/captures/{runId}/coverage",
+      "auth": "adminOrApiKey",
+      "status": "worker",
+      "operationId": null,
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/ux-capture-coverage.ts"
     },
     {
       "method": "POST",

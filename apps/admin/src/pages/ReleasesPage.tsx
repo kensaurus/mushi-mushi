@@ -125,7 +125,6 @@ const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [
 
 /**
  * A release id from the URL (`?release=`), or null for anything that is not a uuid.
- * @internal Exported for tests.
  */
 export function releaseIdParam(value: string | null): string | null {
   return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null
@@ -349,7 +348,7 @@ function ReleaseDrawer({
 
         {release.fixed_report_ids.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-muted">
-            <span>Fixed reports:</span>
+            <span>Reports it fixes:</span>
             {release.fixed_report_ids.slice(0, 12).map((id) => (
               <Link key={id} to={`/reports/${id}`} className={`font-mono ${LINK_ACCENT}`}>
                 {id.slice(0, 8)}

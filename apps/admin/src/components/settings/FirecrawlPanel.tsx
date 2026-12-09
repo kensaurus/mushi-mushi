@@ -11,6 +11,12 @@
  *          tab: both used to write the same saved-keys pool, so two editors
  *          for one key was a duplicate. This row shows the same status
  *          (keyStatus.ts) and links there.
+ *
+ *          Where pages are read (owner 2026-12-09): Firecrawl cloud, or the
+ *          person's own Firecrawl server saved with the key. A self-hosted
+ *          Firecrawl reads, maps and searches but takes no screenshots, runs no
+ *          page actions and has no monitors; the row says so (the server's
+ *          web-fetch-provider.ts holds the same table).
  */
 
 import { useState } from 'react';
@@ -31,6 +37,7 @@ import { providerPoolKeys, selectPrimaryProviderKey } from './byokPool';
 import { useByokPool } from './ByokPoolContext';
 import { duplicateKeyCopies, providerStatusView } from './keyStatus';
 import { SettingsList, SettingsRow } from './SettingsRow';
+import { firecrawlServerLine } from '../../lib/firecrawlServer';
 
 interface FirecrawlConfig {
   configured: boolean;
@@ -46,6 +53,7 @@ interface FirecrawlConfig {
 }
 
 const NAME = 'Firecrawl';
+
 /** Where the Firecrawl key is managed. */
 const FIRECRAWL_KEY_HREF = '/settings?tab=byok#key-firecrawl';
 
@@ -185,6 +193,27 @@ export function FirecrawlPanel() {
             </Btn>
           }
         />
+
+        {configured ? (
+          <SettingsRow
+            icon={<IconGlobe size={16} />}
+            title="Where pages are read"
+            purpose={(() => {
+              const s = firecrawlServerLine(poolKey?.base_url);
+              return (
+                <>
+                  <span className="font-medium text-fg">{s.where}.</span> {s.can}
+                  {s.cannot ? <span className="block text-fg-secondary">{s.cannot}</span> : null}
+                </>
+              );
+            })()}
+            action={
+              <Btn kind="open" size="sm" variant="ghost" to={FIRECRAWL_KEY_HREF}>
+                Change in AI keys
+              </Btn>
+            }
+          />
+        ) : null}
 
         <SettingsRow
           icon={<IconGlobe size={16} />}

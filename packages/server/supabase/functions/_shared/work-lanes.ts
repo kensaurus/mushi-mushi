@@ -403,10 +403,11 @@ export interface HeartbeatLane {
  * what a person asked for, and keeps a text of up to 8,000 characters whole
  * (MB-007). A daemon that predates the list sends none and is offered none.
  */
-export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer', 'local_infer', 'continue_pr'] as const
+// screens_explore (ADR 0137): its mushi-ux explores a website as a persona and writes a coverage map.
+export const HOST_TAKES = ['fresh_eyes', 'fresh_eyes_persona', 'screens_capture', 'screens_web', 'fix_together', 'screens_branch', 'person_answer', 'local_infer', 'continue_pr', 'screens_explore'] as const
 export type HostTake = (typeof HOST_TAKES)[number]
 /** Abilities a database may not accept yet (work_hosts_takes_check): a heartbeat is then stored without them, never refused. */
-export const NEWER_TAKES: readonly HostTake[] = ['local_infer', 'continue_pr']
+export const NEWER_TAKES: readonly HostTake[] = ['local_infer', 'continue_pr', 'screens_explore']
 /** What the daemon can do when the console asks (ADR 0048 amendment 2026-10-28): a closed list, stored in the host's status as `can`. */
 export const HOST_CAN = ['cursor_login', 'lane_agent'] as const
 export type HostCan = (typeof HOST_CAN)[number]

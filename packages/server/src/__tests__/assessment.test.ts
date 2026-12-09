@@ -6,8 +6,11 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  CONFIRMED_BY_LINE,
   EVIDENCE_LABEL,
+  SIGNAL_QUIET_MS,
   evidenceLevel,
+  liveConfirmation,
   gradeOf,
   parseBreakdownUpdate,
   personRelabel,
@@ -204,7 +207,7 @@ describe('a person’s correction', () => {
     expect(out.experience.intent).toBe('save')
     expect(out.experience.grade).toEqual({ level: 'E2', signs: ['symbol', 'index'] })
     expect(out.experience.relabels).toEqual([
-      { from: 'exp', to: 'mis', by: 'person', reason: 'the total is wrong', at: '2026-12-08T10:00:00.000Z', from_p_raw: 0.95 },
+      { from: 'exp', to: 'mis', by: 'person', reason: 'the total is wrong', at: '2026-12-08T10:00:00.000Z', from_p_raw: 0.95, from_source: 'stage2' },
     ])
     // The System One shadow answer is not this module's to drop.
     expect((out.experience as unknown as { sys1: unknown }).sys1).toEqual({ code: 'mis', p: 0.7 })
@@ -241,5 +244,99 @@ describe('the console mirror (apps/admin/src/lib/assessment.ts)', () => {
       expect(admin.evidenceLevel({ signs: signsOf(r) })).toBe(evidenceLevel({ signs: signsOf(r) }))
     }
     for (const p of [null, 0.1, 0.2, 0.5, 0.8, 0.95, 1]) expect(admin.qualifierFor(p)).toBe(qualifierFor(p))
+  })
+})
+
+// ADR 0139 (owner review 2026-12-09, P0-2): "Fixed" only at E4. E4 for a kind with no stop signal
+// (lang, void, body, hab, most exp) comes from a person or an acceptance check; a stop signal also counts.
+describe('liveConfirmation: E4, confirmed live', () => {
+  const LIVE = '2026-12-01T00:00:00Z'
+  const NOW = Date.parse(LIVE) + SIGNAL_QUIET_MS + 60_000
+  const after = (h: number) => new Date(Date.parse(LIVE) + h * 3_600_000).toISOString()
+  // A cloud runner against the deployed app: the only runs that say anything about production.
+  const PROD = { provider: 'browserbase', target_url: 'https://app.example.com/checkout' }
+
+  it('a verified report is confirmed by a person, or by its check when a re-check verified it', () => {
+    expect(liveConfirmation({ status: 'verified', verified_at: LIVE })).toEqual({ by: 'person', at: LIVE })
+    expect(liveConfirmation({ status: 'verified', resolution_kind: 'ai_probe' })).toEqual({ by: 'check', at: null })
+    expect(liveConfirmation({ status: 'verified', resolution_kind: 'ai_rescan' })?.by).toBe('check')
+  })
+
+  it('shipped and live is not confirmed on its own: Live, not Fixed', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'classified', live_at: LIVE, acceptance_runs: [{ status: 'passed', finished_at: after(1), ...PROD }] })).toBeNull()
+  })
+
+  it('an acceptance check made from the report that passed after the fix went live confirms it', () => {
+    const c = liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [
+      { status: 'failed', finished_at: after(-5), ...PROD },
+      { status: 'passed', finished_at: after(2), ...PROD },
+      { status: 'passed', finished_at: after(3), ...PROD },
+    ] })
+    expect(c).toEqual({ by: 'acceptance', at: after(2) })
+    expect(liveConfirmation({ status: 'resolved', live_at: LIVE, acceptance_runs: [{ status: 'passed', finished_at: after(1), ...PROD }] })?.by).toBe('acceptance')
+  })
+
+  it('a pass before the fix was live, a failure after the last pass, or no live deploy proves nothing', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [{ status: 'passed', finished_at: after(-1), ...PROD }] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [
+      { status: 'passed', finished_at: after(1), ...PROD }, { status: 'failed', finished_at: after(2), ...PROD },
+    ] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [
+      { status: 'passed', finished_at: after(1), ...PROD }, { status: 'timeout', finished_at: after(2), ...PROD }, { status: 'running', finished_at: null, ...PROD },
+    ] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: null, acceptance_runs: [{ status: 'passed', finished_at: after(1), ...PROD }] })).toBeNull()
+    // pending and skipped runs are not verdicts: the newest verdict still decides.
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [
+      { status: 'passed', finished_at: after(1), ...PROD }, { status: 'skipped', finished_at: after(2), ...PROD },
+    ] })?.by).toBe('acceptance')
+  })
+
+  it('a report with a stop signal is confirmed when Sentry has not seen it since the fix went live, for 72 hours', () => {
+    const quiet = [{ last_seen_at: after(-2) }]
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: quiet, now: NOW })).toEqual({ by: 'signal', at: after(72) })
+    // Too soon after the deploy.
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: quiet, now: Date.parse(after(10)) })).toBeNull()
+    // Seen again after the fix went live, or never recorded: not stopped.
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [{ last_seen_at: after(5) }], now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [{ last_seen_at: null }], now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [...quiet, { last_seen_at: after(1) }], now: NOW })).toBeNull()
+  })
+
+  it('a pass on a dev machine or against a dev address says nothing about production', () => {
+    const pass = { status: 'passed', finished_at: after(1) }
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [{ ...pass, provider: 'local', target_url: 'https://app.example.com' }] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [{ ...pass, provider: 'browserbase', target_url: 'http://localhost:3000' }] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [{ ...pass, provider: 'firecrawl_actions', target_url: null }] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [pass] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [{ ...pass, provider: 'firecrawl_actions', target_url: 'https://app.example.com' }] })?.by).toBe('acceptance')
+  })
+
+  it('a reporter who said "not fixed" is never overruled by a check or a quiet signal', () => {
+    // The reply keeps the first reopened_at (COALESCE) and has no time of its own: fail closed.
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, regression_count: 1, acceptance_runs: [{ status: 'passed', finished_at: after(5), ...PROD }] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, regression_count: 2, sentry_links: [{ last_seen_at: after(-1) }], now: NOW })).toBeNull()
+    // A person can still confirm it.
+    expect(liveConfirmation({ status: 'verified', regression_count: 1 })?.by).toBe('person')
+  })
+
+  it('a kind with no stop signal never reaches E4 by waiting: only a person or an acceptance check', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [], now: NOW + 30 * 86_400_000 })).toBeNull()
+  })
+
+  it('a reopen after the fix went live beats every automatic proof', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(4), acceptance_runs: [{ status: 'passed', finished_at: after(5), ...PROD }] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(4), sentry_links: [{ last_seen_at: after(-1) }], now: NOW })).toBeNull()
+    // A reopen before this fix went live is an older story.
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(-48), acceptance_runs: [{ status: 'passed', finished_at: after(5), ...PROD }] })?.by).toBe('acceptance')
+  })
+
+  it('the console says the same thing for each proof, and treats verified or a proof as E4', () => {
+    expect(admin.CONFIRMED_BY_LINE).toEqual(CONFIRMED_BY_LINE)
+    for (const line of Object.values(CONFIRMED_BY_LINE)) expect(line).not.toMatch(/\bfixed\b/i)
+    expect(admin.reportEvidence({ ...PERSON_TEXT, status: 'verified' }).level).toBe('E4')
+    expect(admin.reportEvidence({ ...PERSON_TEXT, status: 'fixed', live_confirmation: { by: 'acceptance', at: LIVE } }).level).toBe('E4')
+    expect(admin.reportEvidence({ ...PERSON_TEXT, status: 'fixed', screenshot_url: 'https://x/s.png' }).level).toBe('E2')
   })
 })

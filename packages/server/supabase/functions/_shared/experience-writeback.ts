@@ -3,10 +3,15 @@
  * PURPOSE: Where the experience breakdown (ADR 0131) is written to a report:
  *          `reports.eb_primary`, `eb_secondary` and `experience`
  *          (migration 20261213300000_reports_experience_breakdown.sql).
- *          Three writers, all behind release flag ebt_v1 (ADR 0122):
+ *          Five writers, all behind release flag ebt_v1 (ADR 0122):
+ *            - Stage 1 (fast-filter), a provisional first read from the quick sort, at most E1,
+ *              so every report has a breakdown even when Stage 2 never runs; Stage 2 refines it
+ *              and the change is kept as a relabel (stage1ExperienceColumns);
  *            - Stage 2 (classify-report), from the model's `experience` object;
  *            - the dedup clone, which copies the group head's breakdown;
- *            - Signals (fast-filter), from a rule with no model (breakdownForSignal).
+ *            - Signals (fast-filter), from a rule with no model (breakdownForSignal);
+ *            - Mushi Mushi's own check findings (security check, advisories, library updates),
+ *              `none` by fixed rule when they are filed (stampCheckFindingBreakdown).
  *
  * WHY a separate, best-effort update and not columns on the main write: the
  * main Stage 2 write throws on any error, so a column the migration has not
@@ -18,8 +23,11 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { releaseFlagOn } from './rollout.ts'
 import {
+  auditCategoryOf,
+  breakdownForCheckFinding,
   breakdownForSignal,
   EB_SOURCES,
+  EVIDENCE_LEVELS,
   isEbCode,
   isProvisional,
   normalizeExperience,
@@ -27,10 +35,11 @@ import {
   type EbCode,
   type EbSource,
   type Experience,
+  type Grade,
   type PMethod,
   type Relabel,
 } from './experience-breakdown.ts'
-import { gradeOf, statusFor, type AssessableReport } from './assessment.ts'
+import { evidenceLevel, gradeOf, statusFor, type AssessableReport } from './assessment.ts'
 
 /** The release flag that turns the breakdown on for an app. */
 export const EBT_FLAG = 'ebt_v1'
@@ -50,7 +59,24 @@ export interface ExperienceColumns {
 /** The report a breakdown is written to: its evidence, and the breakdown it has now. */
 export type ExperienceTarget = AssessableReport & { eb_primary?: unknown; experience?: unknown }
 
-const P_METHOD_OF: Partial<Record<EbSource, PMethod>> = { stage2: 'self_report', signal_rule: 'rule' }
+const P_METHOD_OF: Partial<Record<EbSource, PMethod>> = { stage2: 'self_report', signal_rule: 'rule', check_rule: 'rule' }
+
+/** The highest evidence level a Stage 1 breakdown may claim (ADR 0133): one sign, never more. @internal Exported for unit tests. */
+export const STAGE1_MAX_LEVEL = 'E1' as const
+
+/**
+ * The grade of a Stage 1 breakdown. Stage 1 reads text only (the report's words, console errors,
+ * failed requests), never a picture, so `icon` is not one of its signs; and a quick sort is a
+ * first read, so the level is held at E1 even when words and a failing trace both point the same
+ * way. Stage 2, when it runs, grades the report afresh.
+ */
+function stage1Grade(report: ExperienceTarget): Grade {
+  const full = gradeOf(report)
+  const signs = full.signs.filter((s) => s !== 'icon')
+  const seen = evidenceLevel({ signs, contradiction: full.contradiction ?? null })
+  const level = EVIDENCE_LEVELS.indexOf(seen) > EVIDENCE_LEVELS.indexOf(STAGE1_MAX_LEVEL) ? STAGE1_MAX_LEVEL : seen
+  return { level, signs, ...(full.contradiction ? { contradiction: full.contradiction } : {}) }
+}
 
 /**
  * The honest-confidence envelope (ADR 0133) for a breakdown about to be written to `report`:
@@ -64,12 +90,14 @@ const P_METHOD_OF: Partial<Record<EbSource, PMethod>> = { stage2: 'self_report',
 function envelopeFor(raw: unknown, source: EbSource, report: ExperienceTarget, primary: EbCode): Record<string, unknown> {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const own = r.confidence ?? r.eb_confidence
-  const grade = gradeOf(report)
+  const grade = source === 'stage1' ? stage1Grade(report) : gradeOf(report)
   const prevExp = (report.experience && typeof report.experience === 'object' ? report.experience : {}) as Record<string, unknown>
   const relabels: Relabel[] = normalizeRelabels(prevExp.relabels)
   const from = isEbCode(report.eb_primary) ? report.eb_primary : null
   if (source === 'stage2' && from && from !== primary) {
-    relabels.push({ from, to: primary, by: 'stage2', reason: null, at: new Date().toISOString() })
+    // Who set the label stage 2 replaced (Stage 1's first read, a Signals rule): how often it held.
+    const fromSource = (EB_SOURCES as readonly unknown[]).includes(prevExp.source) ? (prevExp.source as EbSource) : null
+    relabels.push({ from, to: primary, by: 'stage2', reason: null, at: new Date().toISOString(), ...(fromSource ? { from_source: fromSource } : {}) })
   }
   // A copy (the dedup clone) keeps the number and method it was written with.
   return {
@@ -151,8 +179,9 @@ const SIGNAL_RULE_EVIDENCE: Partial<Record<EbCode, string>> = {
 export const SIGNAL_RULE_CONFIDENCE = 0.6
 
 /**
- * The breakdown of a Signal from its kind and title, with no model, or null
- * when no rule applies (stage 2 may classify it once a person promotes it).
+ * The breakdown of a Signal from its kind and title (a code-audit finding: from its fixed
+ * category), with no model, or null when no rule applies (stage 2 may classify it once a person
+ * promotes it).
  */
 export function signalExperienceColumns(row: ExperienceTarget & {
   signal_kind?: string | null
@@ -161,11 +190,75 @@ export function signalExperienceColumns(row: ExperienceTarget & {
 }): ExperienceColumns | null {
   const code = breakdownForSignal(row)
   if (!code) return null
+  const evidence = row.source === 'code_audit'
+    ? `Code audit rule: ${auditCategoryOf(row.custom_metadata)}`
+    : SIGNAL_RULE_EVIDENCE[code] ?? 'Signals rule'
   return experienceColumns(
-    { primary: code, confidence: SIGNAL_RULE_CONFIDENCE, evidence: [SIGNAL_RULE_EVIDENCE[code] ?? 'Signals rule'] },
+    { primary: code, confidence: SIGNAL_RULE_CONFIDENCE, evidence: [evidence] },
     'signal_rule',
     row,
   )
+}
+
+/**
+ * Stage 1's provisional breakdown (P0-1, 2026-12-09): the quick sort's `eb_primary`,
+ * `eb_secondary` and one line of `eb_evidence`, as columns with source `stage1`, or null when it
+ * named no known code. Only those three fields are read: Stage 1's own `confidence` is about how
+ * clear the report was, not about the breakdown, so it is neither the breakdown's confidence nor
+ * its `p_raw`. The grade is held at E1 (stage1Grade). The family is derived from the code
+ * (EB_FAMILY), never asked of the model. Written only when the report has no breakdown yet.
+ */
+export function stage1ExperienceColumns(classification: unknown, report: ExperienceTarget): ExperienceColumns | null {
+  const c = (classification && typeof classification === 'object' ? classification : {}) as Record<string, unknown>
+  if (!isEbCode(c.eb_primary)) return null
+  // One short clause: the prompt asks for one; anything longer is cut at 160 characters.
+  const evidence = typeof c.eb_evidence === 'string' && c.eb_evidence.trim() ? [`Quick sort: ${c.eb_evidence.trim().slice(0, 160)}`] : []
+  return experienceColumns(
+    {
+      primary: c.eb_primary,
+      secondary: isEbCode(c.eb_secondary) && c.eb_primary !== 'none' ? c.eb_secondary : null,
+      evidence,
+      p_raw: null,
+      p_method: null,
+    },
+    'stage1',
+    report,
+  )
+}
+
+/** The evidence line of a check finding's breakdown, in plain words. */
+export const CHECK_RULE_EVIDENCE = 'A check found this; nobody ran into it'
+
+/**
+ * The breakdown of one of Mushi Mushi's own check findings (CHECK_RULE_SOURCES): `none` by fixed
+ * rule, no model. Null for any other source, ai_scan included.
+ */
+export function checkFindingExperienceColumns(row: ExperienceTarget): ExperienceColumns | null {
+  const code = breakdownForCheckFinding(row.source)
+  if (!code) return null
+  return experienceColumns({ primary: code, confidence: 1, evidence: [CHECK_RULE_EVIDENCE] }, 'check_rule', row)
+}
+
+/**
+ * Stamp a check finding's breakdown right after it is filed (release flag ebt_v1). Best effort:
+ * never throws, writes only while the report has no breakdown, and returns whether it wrote.
+ */
+export async function stampCheckFindingBreakdown(
+  db: SupabaseClient,
+  projectId: string,
+  reportId: string,
+  row: ExperienceTarget,
+  warn: Warn,
+): Promise<boolean> {
+  try {
+    const cols = checkFindingExperienceColumns(row)
+    if (!cols) return false
+    if (!(await experienceFlagOn(db, projectId))) return false
+    return await writeExperience(db, reportId, cols, warn, { onlyIfEmpty: true })
+  } catch (e) {
+    warn('Check finding breakdown not stored', { reportId, err: String(e) })
+    return false
+  }
 }
 
 /** A stored breakdown a writer must leave alone: a person set it. */

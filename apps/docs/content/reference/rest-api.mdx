@@ -14,7 +14,7 @@ import { Callout } from 'nextra/components'
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
 - **The contract** (OpenAPI 2.1.0): 67 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (419 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The reference**: every other route an API key or nobody can call (420 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
@@ -24,7 +24,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | `contract-debt` | 357 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
-| `worker` | 10 | Called by a Mushi Mushi worker daemon with its worker:run key. |
+| `worker` | 11 | Called by a Mushi Mushi worker daemon with its worker:run key. |
 
 ## The contract
 
@@ -387,33 +387,33 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/audit` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/autofix` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/projects/{id}/autofix/toggle` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{id}/codebase/analyze` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/analyze/{jobId}` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/chat` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/chat/stream` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/chat/threads` | API key or console session | `contract-debt` | api-more |
-| DELETE | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-more |
-| PATCH | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/diagram/overlay` | API key or console session | `contract-debt` | api-more |
-| DELETE | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/diagram/publish-preview` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/domains` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/impact` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/knowledge/graph` | API key or console session | `contract-debt` | api-more |
+| POST | `/v1/admin/projects/{id}/codebase/analyze` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/analyze/{jobId}` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/chat` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/chat/stream` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/chat/threads` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/diagram/overlay` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/diagram/publish` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/diagram/publish-preview` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/digest` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/domains` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/impact` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/knowledge/graph` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/codebase/search` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-more |
-| PATCH | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/tour` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry` | API key or console session | `contract-debt` | api-more |
+| GET | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/tour` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/design` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/projects/{id}/design/changes` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/design/deviance` | API key or console session | `contract-debt` | api |
@@ -490,9 +490,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{pid}/qa-stories/{sid}/run` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{pid}/qa-stories/{sid}/runs` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{pid}/safety` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{pid}/sdk-upgrade` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/stream` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/sync` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/projects/{pid}/sdk-upgrade` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/stream` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/sync` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/timeline` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/timeline/baselines` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/projects/{pid}/timeline/baselines/{id}` | API key or console session | `contract-debt` | api-loop |
@@ -631,9 +631,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/cli/auth/device/start` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
-| POST | `/v1/cli/auth/device/token` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
-| POST | `/v1/cli/funnel` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-more |
+| POST | `/v1/cli/auth/device/start` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-repo |
+| POST | `/v1/cli/auth/device/token` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-repo |
+| POST | `/v1/cli/funnel` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-repo |
 
 ### content-quality
 
@@ -706,7 +706,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/public/diagrams/{owner}/{repo}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
+| GET | `/v1/public/diagrams/{owner}/{repo}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/email/unsubscribe` | No API key (checked inside the route) | `no-api-key` | api |
 | GET | `/v1/public/marketplace/apps` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
@@ -816,6 +816,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | POST | `/v1/ux/captures` | API key or console session | `contract-debt` | api-loop |
+| POST | `/v1/ux/captures/{runId}/coverage` | API key or console session | `worker` | api-loop |
 | POST | `/v1/ux/captures/build-ready` | API key or console session | `contract-debt` | api-loop |
 
 ### webhooks

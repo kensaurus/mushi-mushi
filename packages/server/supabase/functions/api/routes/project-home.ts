@@ -810,9 +810,11 @@ export async function readProjectHome(
     assertSafeOutboundUrl(liveUrl).ok
   ) {
     const key = firecrawl.value.key
+    // The key goes only to its own provider (the cloud, or the server saved with it).
+    const provider = firecrawl.value.provider
     runInBackground(
       (async () => {
-        if (await claimCapture(db, id, now, THUMBNAIL_AUTO_GAP_MS)) await deps.captureThumbnail(db, id, liveUrl, key)
+        if (await claimCapture(db, id, now, THUMBNAIL_AUTO_GAP_MS)) await deps.captureThumbnail(db, id, liveUrl, key, { provider })
       })(),
       'home-thumbnail-auto',
     )
@@ -1019,7 +1021,7 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     }
     if (!claimed) return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'A screenshot was taken in the last 10 minutes. Try again shortly.' } }, 429)
     try {
-      const path = await deps.captureThumbnail(db, id, pageUrl, fc.key)
+      const path = await deps.captureThumbnail(db, id, pageUrl, fc.key, { provider: fc.provider })
       await logAudit(db, id, c.get('userId') as string, 'settings.updated', 'home_thumbnail', id, { pageUrl }).catch(() => {})
       const { data } = await db.storage.from(THUMBNAIL_BUCKET).createSignedUrl(path, THUMBNAIL_URL_TTL_SEC)
       return c.json({ ok: true, data: { url: toPublicSupabaseUrl(data?.signedUrl ?? null), capturedAt: now.toISOString(), pageUrl } })

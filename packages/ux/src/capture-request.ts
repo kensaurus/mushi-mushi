@@ -10,6 +10,10 @@
  * password: it is never echoed, not even in an error.
  */
 
+import { isAbsolute } from 'node:path'
+import { EXPLORE_DEFAULTS, EXPLORE_LIMITS, type ExploreBudget } from './explore-plan.js'
+import { parseReadAllowRules } from './guard.js'
+
 /** Pages one capture takes, as the server plans a worker capture. */
 const CAPTURE_REQUEST_MAX_PAGES = 25
 
@@ -24,7 +28,30 @@ export interface CaptureRequest {
   viewport: { width: number; height: number }
   pages: CaptureRequestPage[]
   account: { email: string; password: string; name?: string } | null
+  /**
+   * 'pages' (default): photograph the named pages. 'explore' (ADR 0137):
+   * start from them and explore the app as the persona: every page it can
+   * reach, and the tabs, dialogs, menus and sections each one opens.
+   */
+  mode: 'pages' | 'explore'
+  /** Explore only: how far and how long. */
+  budget: ExploreBudget
+  /** Explore only: the worker's clone of the app, to read its routes from (never sent anywhere). */
+  sourceDir: string | null
+  /** Explore only: routes real visitors opened (the server's), as start paths. */
+  visitorRoutes: string[]
+  /** Explore only: who the check plays. The account comes from the claim; the persona names the run. */
+  persona: { id: string | null; label: string; locale: string | null } | null
+  /** Explore only: read-only POSTs the project allows (guard.ts parseReadAllowRules). */
+  allowRead: string[]
+  /** Explore only: CSS selectors never clicked. */
+  dontClick: string[]
 }
+
+const MODES = new Set(['pages', 'explore'])
+const MAX_VISITOR_ROUTES = 200
+const MAX_DONT_CLICK = 50
+const LOCALE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -85,5 +112,71 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
     account = { email, password, ...(name ? { name } : {}) }
   }
 
-  return { url: url.toString(), viewport: { width, height }, pages, account }
+  // An unknown mode is refused, never read as pages: a newer server's request must not run as something else.
+  const mode = r.mode === undefined || r.mode === null ? 'pages' : r.mode
+  if (typeof mode !== 'string' || !MODES.has(mode)) throw new Error('mode must be pages or explore. Update @mushi-mushi/ux if the server asked for something newer.')
+  const explore = mode === 'explore'
+
+  const b = (r.budget ?? {}) as Record<string, unknown>
+  const whole = (v: unknown, min: number, max: number, fallback: number, what: string): number => {
+    if (v === undefined || v === null) return fallback
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw new Error(`budget.${what} must be a whole number from ${min} to ${max}.`)
+    return v
+  }
+  const budget: ExploreBudget = {
+    maxStates: whole(b.maxStates, 1, EXPLORE_LIMITS.maxStates, EXPLORE_DEFAULTS.maxStates, 'maxStates'),
+    maxDepth: whole(b.maxDepth, 1, EXPLORE_LIMITS.maxDepth, EXPLORE_DEFAULTS.maxDepth, 'maxDepth'),
+    minutes: whole(b.minutes, 1, EXPLORE_LIMITS.minutes, EXPLORE_DEFAULTS.minutes, 'minutes'),
+  }
+
+  let sourceDir: string | null = null
+  if (r.sourceDir !== undefined && r.sourceDir !== null) {
+    sourceDir = plain(r.sourceDir, 1000)
+    if (!sourceDir || !isAbsolute(sourceDir)) throw new Error('sourceDir must be an absolute folder path.')
+  }
+
+  const paths = (v: unknown, max: number, what: string): string[] => {
+    if (v === undefined || v === null) return []
+    if (!Array.isArray(v)) throw new Error(`${what} must be a list of paths.`)
+    const out: string[] = []
+    for (const x of v.slice(0, max)) {
+      const p = plain(x, 300)
+      if (p && p.startsWith('/') && !p.startsWith('//') && !/\s/.test(p) && !out.includes(p)) out.push(p)
+    }
+    return out
+  }
+  const visitorRoutes = paths(r.visitorRoutes, MAX_VISITOR_ROUTES, 'visitorRoutes')
+
+  let persona: CaptureRequest['persona'] = null
+  if (r.persona !== undefined && r.persona !== null) {
+    const p = r.persona as Record<string, unknown>
+    if (typeof p !== 'object' || Array.isArray(p)) throw new Error('persona must be an object with a label.')
+    const label = plain(p.label, 80)
+    if (!label) throw new Error('persona needs a label.')
+    const id = p.id === undefined || p.id === null ? null : plain(p.id, 64)
+    const locale = typeof p.locale === 'string' && LOCALE_RE.test(p.locale) ? p.locale : null
+    persona = { id: id && /^[0-9a-f-]{8,64}$/i.test(id) ? id : null, label, locale }
+  }
+
+  const allowRead = parseReadAllowRules(r.allowRead)
+  if (r.dontClick !== undefined && r.dontClick !== null && !Array.isArray(r.dontClick)) throw new Error('dontClick must be a list of CSS selectors.')
+  const dontClick: string[] = []
+  for (const s of ((r.dontClick as unknown[] | undefined) ?? []).slice(0, MAX_DONT_CLICK)) {
+    const sel = plain(s, 200)
+    if (sel && !dontClick.includes(sel)) dontClick.push(sel)
+  }
+
+  return {
+    url: url.toString(),
+    viewport: { width, height },
+    pages,
+    account,
+    mode: explore ? 'explore' : 'pages',
+    budget,
+    sourceDir: explore ? sourceDir : null,
+    visitorRoutes: explore ? visitorRoutes : [],
+    persona: explore ? persona : null,
+    allowRead: explore ? allowRead : [],
+    dontClick: explore ? dontClick : [],
+  }
 }

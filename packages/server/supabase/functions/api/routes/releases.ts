@@ -143,7 +143,7 @@ async function loadReleaseStatsCounts(db: ReleaseStatsDb, pid: string): Promise<
     releaseCount(),
     releaseCount('draft'),
     releaseCount('published'),
-    // "Marked fixed, all time": the Bugs page's Fixed chip, row for row (open-bugs.ts).
+    // "Live, all time": the Bugs page's Live chip, row for row (open-bugs.ts, ADR 0139).
     headCount(
       db
         .from('reports')

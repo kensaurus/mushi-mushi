@@ -7,13 +7,16 @@
  *              closed);
  *            - refreshFixOutcomeStrata(db): the nightly fit, run at the end of judge-batch. It
  *              reads fix_outcome_strata_counts(60, 28), certifies each kind with yesterday's flags
- *              for the hysteresis, and upserts one row per kind;
+ *              for the hysteresis, and upserts one row per kind. Its cron_runs row also stores
+ *              the evidence for Stage 2's ambiguous veto (`metadata.ambiguousRefusal`, ADR 0134
+ *              "Evidence for the ambiguous refusal"), from the same counts, so the monthly
+ *              re-measure reads a stored number instead of an ad hoc query;
  *            - wantsStrataOnly(body): judge-batch's `{ "mode": "strata_only" }` runs only the fit,
  *              with no LLM judging (right after a deploy, so the kinds need not wait for 03:14 UTC).
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { certifyStrata, strataMap, type FixOutcomeStrata, type StrataCountRow, type StratumVerdict } from './fix-outcome-strata.ts'
+import { ambiguousRefusalEvidence, certifyStrata, strataMap, type FixOutcomeStrata, type StrataCountRow, type StratumVerdict } from './fix-outcome-strata.ts'
 import { startCronRun } from './telemetry.ts'
 import { log as rootLog } from './logger.ts'
 
@@ -88,7 +91,7 @@ export async function refreshFixOutcomeStrata(db: SupabaseClient, trigger: 'cron
       spendCertified: rows.filter((r) => r.spend_certified).map((r) => `${r.method}:${r.source_kind}`),
       lookFirst: rows.filter((r) => r.look_first).map((r) => `${r.method}:${r.source_kind}`),
     }
-    await run.finish({ rowsAffected: rows.length, metadata: { ...result } })
+    await run.finish({ rowsAffected: rows.length, metadata: { ...result, ambiguousRefusal: ambiguousRefusalEvidence(counts, WINDOW_DAYS) } })
     return result
   } catch (err) {
     log.error('fix_outcome_strata refresh failed', { err: String(err) })

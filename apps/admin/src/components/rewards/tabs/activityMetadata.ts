@@ -60,7 +60,7 @@ const ACTION_LABELS: Record<string, string> = {
   quest_completed: 'Quest completed',
   submit: 'Report submitted',
   confirmed: 'Confirmed',
-  fixed: 'Fixed',
+  fixed: 'Fix is in the app',
   screenshot: 'Screenshot',
   dismissed: 'Dismissed',
 }

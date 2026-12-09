@@ -6,7 +6,12 @@
  *            - shipped without a person reading the diff, out of shipped;
  *            - who decided each fix (person, fold agent, Mushi policy,
  *              external: ADR 0124's four kinds);
- *            - shipped fixes the regression watch flagged (ADR 0035).
+ *            - shipped fixes the regression watch flagged (ADR 0035);
+ *            - shipped fixes a person made themselves (a hand fix: their
+ *              own pull request, fix_attempts.agent `outside`), out of shipped;
+ *            - regressions of AI fixes against hand fixes, each over the
+ *              fixes the regression watch followed. Under 10 watched, the
+ *              cell says "few" beside the count; it never shows a percentage.
  *          Data: `supervision` on GET /v1/admin/fixes/queue. A number the
  *          server could not read is "Not checked yet", never 0.
  */
@@ -20,11 +25,46 @@ export interface FixSupervision {
   shippedUnread: number | null
   byKind: { person: number; fold_agent: number; mushi_policy: number; external: number }
   regressed: number | null
+  /** Absent from a server before the hand-fix split; null when the attempts could not be read. */
+  byAuthor?: { hand: AuthorSide; ai: AuthorSide } | null
 }
+
+interface AuthorSide {
+  shipped: number
+  watched: number | null
+  regressed: number | null
+}
+
+/** Fewer watched fixes than this and a rate is not worth comparing: the cell says "few". */
+const SMALL_SAMPLE = 10
 
 function ratio(n: number | null, of: number, tone: 'danger' | 'warn', label: string) {
   if (n === null) return <span className="text-2xs text-fg-muted">Not checked yet</span>
   return <BarCell value={n} max={Math.max(of, 1)} tone={n > 0 ? tone : 'ok'} text={`${n}/${of}`} label={label} widthClass="w-12" />
+}
+
+/** Regressions over the watched fixes of one side, with its sample size in view. */
+function regressionCell(side: AuthorSide, label: string, testId: string) {
+  let body
+  if (side.watched === null || side.regressed === null) body = <span className="text-2xs text-fg-muted">Not checked yet</span>
+  else if (side.watched === 0) body = <span className="text-2xs text-fg-muted">None watched</span>
+  else
+    body = (
+      <>
+        <BarCell value={side.regressed} max={side.watched} tone={side.regressed > 0 ? 'warn' : 'ok'} text={`${side.regressed}/${side.watched}`} label={`${label} that regressed`} widthClass="w-10" />
+        {side.watched < SMALL_SAMPLE && (
+          <span className="text-2xs text-fg-muted" title={`Only ${side.watched} watched: too few to compare`} data-testid={`${testId}-few`}>
+            few
+          </span>
+        )}
+      </>
+    )
+  return (
+    <span className="inline-flex items-center gap-1.5" data-testid={testId}>
+      <span className="text-fg-secondary">{label}</span>
+      {body}
+    </span>
+  )
 }
 
 export function FixSupervisionStrip({ data }: { data: FixSupervision | null | undefined }) {
@@ -57,6 +97,33 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
           <dt className="text-fg-secondary">Regressed</dt>
           <dd data-testid="fix-supervision-regressed">{ratio(data.regressed, data.shipped, 'warn', 'Shipped fixes that regressed')}</dd>
         </div>
+        {data.byAuthor !== undefined && (
+          <>
+            <div className="flex items-center gap-2">
+              <dt className="text-fg-secondary">Fixed by hand</dt>
+              <dd data-testid="fix-supervision-hand">
+                {data.byAuthor === null ? (
+                  <span className="text-2xs text-fg-muted">Not checked yet</span>
+                ) : (
+                  <BarCell value={data.byAuthor.hand.shipped} max={Math.max(data.shipped, 1)} tone="info" text={`${data.byAuthor.hand.shipped}/${data.shipped}`} label="Shipped fixes a person made themselves" widthClass="w-12" />
+                )}
+              </dd>
+            </div>
+            <div className="flex items-center gap-2">
+              <dt className="text-fg-secondary">Regressed by maker</dt>
+              <dd className="flex flex-wrap items-center gap-x-3" data-testid="fix-supervision-by-maker">
+                {data.byAuthor === null ? (
+                  <span className="text-2xs text-fg-muted">Not checked yet</span>
+                ) : (
+                  <>
+                    {regressionCell(data.byAuthor.ai, 'AI', 'fix-supervision-ai-regressed')}
+                    {regressionCell(data.byAuthor.hand, 'Hand', 'fix-supervision-hand-regressed')}
+                  </>
+                )}
+              </dd>
+            </div>
+          </>
+        )}
       </dl>
     </section>
   )

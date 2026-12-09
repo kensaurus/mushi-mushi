@@ -11,7 +11,8 @@ export const TEMPLATE_KEYS: readonly TemplateKey[] = ['reviewing', 'fix_started'
 export const TEMPLATE_LABEL: Record<TemplateKey, string> = {
   reviewing: 'Looking into it',
   fix_started: 'Fix in progress',
-  fixed: 'Fixed',
+  // The notice that the fix is in the app; it asks the reporter to confirm (ADR 0139).
+  fixed: 'Fix is in the app',
   released: 'Shipped in a release',
   closed: 'Closed',
   duplicate_linked: 'Same as another report',

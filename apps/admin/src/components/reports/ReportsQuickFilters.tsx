@@ -101,8 +101,8 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
                   b.value === ''
                     ? 'Show every report regardless of status'
                     : b.value === 'open'
-                      ? 'Show every report still waiting on a decision — anything not yet fixing, fixed or dismissed'
-                      : `Show reports with status "${b.value}"`
+                      ? 'Show every report still waiting on a decision — anything not being fixed, done or dismissed'
+                      : (b.hint ?? `Show reports with status "${b.value}"`)
                 }
               />
             </FilterChipCell>

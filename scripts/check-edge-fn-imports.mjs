@@ -35,7 +35,7 @@
  *      Functions are deployed independently, so cross-function imports
  *      have the same missing-bundle-file risk.
  *
- *   Exception: `api-ext`, `api-loop` and `api-more` may import from `api/` (CROSS_FUNCTION_ALLOW). They are
+ *   Exception: `api-ext`, `api-loop`, `api-more` and `api-repo` may import from `api/` (CROSS_FUNCTION_ALLOW). They are
  *   the overflow halves of `api`. `api-ext`
  *   is the overflow half of `api` (deploy size limit, HTTP 413 on 2026-10-21)
  *   and runs route groups whose files stay under `api/routes/`. The deploy
@@ -52,6 +52,7 @@ const CROSS_FUNCTION_ALLOW = new Map([
   ['api-ext', new Set(['api'])],
   ['api-loop', new Set(['api'])],
   ['api-more', new Set(['api'])],
+  ['api-repo', new Set(['api'])],
 ])
 
 import { readFileSync } from 'node:fs'

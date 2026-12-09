@@ -27,6 +27,7 @@
 import { z } from 'npm:zod@3'
 import { scorecardPageKey, type UxPageFacts } from './ux-scorecard.ts'
 import { compareSemver } from './sdk-version-compare.ts'
+import { codePatternMatcher, isCodePattern } from './code-routes.ts'
 
 /** Pages one check takes (each is a Firecrawl scrape and one model call). */
 export const SITE_CHECK_MAX_PAGES = 25
@@ -68,6 +69,141 @@ export function siteNotFound(input: { statusCode?: unknown; title?: string | nul
   if (code === 404 || code === 410) return true
   return [input.title ?? '', input.headings?.[0] ?? ''].some((t) => NOT_FOUND_TEXT_RE.test(t.trim()))
 }
+// ── The site's own not-found page, by fingerprint ───────────────────────────
+
+/**
+ * What the site shows for an address it does not have: one random address is
+ * opened per check (Mushi's own traffic, like every capture), and every page
+ * is compared with it. A custom not-found page ("You wandered off the path",
+ * glot.it 5 Dec 2026) is caught with no wording rule; siteNotFound stays the
+ * fallback when the probe found nothing to compare.
+ */
+export interface NotFoundPrint {
+  title: string
+  heading: string
+  /** visibleTextHash of its text, the probed path taken out. */
+  textHash: string | null
+  /** shotHashOfBytes of its picture (exact bytes; a perceptual hash needs a PNG decoder the edge has no CPU for). */
+  shotHash: string | null
+}
+
+/** Pure: the random address a check opens to see the site's not-found page. */
+export function notFoundProbeUrl(base: string, random: string): string {
+  const u = new URL(base)
+  u.pathname = `${u.pathname.replace(/\/+$/, '')}/__mushi_nf_${random.replace(/[^a-z0-9]/gi, '').slice(0, 16)}`
+  u.search = ''
+  u.hash = ''
+  return u.toString()
+}
+
+/** FNV-1a, 32 bit, as 8 hex digits. */
+function fnv(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+/**
+ * Pure: a hash of a page's visible text that is the same for two showings of
+ * one not-found page: lower case, the page's own address taken out (many
+ * echo it: "No page at /x"), digits and spacing folded. Null for a page with
+ * almost no text, which says nothing.
+ */
+export function visibleTextHash(text: string, path?: string | null): string | null {
+  let t = text.toLowerCase()
+  if (path) {
+    for (const p of new Set([path, path.replace(/\/+$/, ''), safeDecode(path)].filter((x) => x.length > 1))) t = t.split(p.toLowerCase()).join(' ')
+  }
+  t = t.replace(/\d+/g, '0').replace(/\s+/g, ' ').trim().slice(0, 4000)
+  return t.length >= 24 ? fnv(t) : null
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+
+/** Pure: the probe's fingerprint from its facts and picture hash. */
+export function notFoundFingerprint(input: { title?: string | null; headings?: readonly string[] | null; text: string; path: string; shotHash?: string | null }): NotFoundPrint {
+  return {
+    title: (input.title ?? '').trim().slice(0, 200),
+    heading: (input.headings?.[0] ?? '').trim().slice(0, 200),
+    textHash: visibleTextHash(input.text, input.path),
+    shotHash: input.shotHash ?? null,
+  }
+}
+
+/**
+ * Pure: the page is the site's not-found page: the same picture, or the same
+ * text, or the same title and first heading as the probe's. A heading that
+ * only repeats the title (a logo, the site's name) is not enough on its own.
+ */
+export function matchesNotFound(print: NotFoundPrint | null | undefined, page: { title?: string | null; headings?: readonly string[] | null; text: string; path: string; shotHash?: string | null }): boolean {
+  if (!print) return false
+  if (print.shotHash && page.shotHash && print.shotHash === page.shotHash) return true
+  const textHash = visibleTextHash(page.text, page.path)
+  if (print.textHash && textHash && print.textHash === textHash) return true
+  const title = (page.title ?? '').trim()
+  const heading = (page.headings?.[0] ?? '').trim()
+  return !!print.heading && print.heading !== print.title && heading === print.heading && title === print.title
+}
+
+/**
+ * Pure: the probe's fingerprint less whatever the app's own address shares
+ * with it. A single-page app with one static title and the same first heading
+ * on every page ("Shop" / "Shop menu") would otherwise mark every page not
+ * found. The address is captured first, alone, so later pages meet only what
+ * is truly the not-found page's own. Null when nothing is left to compare.
+ */
+export function trimNotFoundPrint(print: NotFoundPrint, address: NotFoundPrint): NotFoundPrint | null {
+  const out: NotFoundPrint = {
+    title: print.title,
+    heading: print.heading && print.heading === address.heading && print.title === address.title ? '' : print.heading,
+    textHash: print.textHash && print.textHash === address.textHash ? null : print.textHash,
+    shotHash: print.shotHash && print.shotHash === address.shotHash ? null : print.shotHash,
+  }
+  return out.heading || out.textHash || out.shotHash ? out : null
+}
+
+// ── Signed out: a sign-in or guest screen ───────────────────────────────────
+
+const SIGN_IN_PATH_RE = /(?:^|\/)(?:log-?in|sign-?in|signin|auth|account\/log-?in|welcome|onboarding|get-started|start)(?:\/|$|\?)/i
+const SIGN_IN_TEXT_RE = /\b(?:sign in|log in|login|sign up|create (?:an|your) account|continue as (?:a )?guest|continue with (?:google|apple|email|github))\b|ログイン|サインイン|新規登録|ゲストとして/i
+
+/**
+ * Pure: a signed-out check of an app page landed on a sign-in or guest state:
+ * it was sent to a sign-in or start address it did not ask for, or a short
+ * page that offers to sign in. The tile then says "Signed out" so nobody reads
+ * it as the page's real content.
+ */
+export function signedOutGuestState(input: { requestedPath: string; finalPath?: string | null; text: string }): boolean {
+  const final = input.finalPath ?? input.requestedPath
+  if (final !== input.requestedPath && SIGN_IN_PATH_RE.test(final) && !SIGN_IN_PATH_RE.test(input.requestedPath)) return true
+  return input.text.length <= 1200 && SIGN_IN_TEXT_RE.test(input.text)
+}
+
+/** Pure: the path and query of an address as the page key reads it, or null. */
+export function pageKeyOfAddress(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    return scorecardPageKey(`${u.pathname}${u.search}`)
+  } catch {
+    return null
+  }
+}
+
+/** Why a page is shown but not scored: it is the same as another page of the check. */
+export function lookAlikeNote(otherKey: string, redirected: boolean): string {
+  return redirected ? `Opens ${otherKey}, which this check already has, so it was not scored again.` : `Looks the same as ${otherKey}, so it was not scored again.`
+}
+
 /** Why a page has no picture when Mushi's own report sheet stayed over it on both tries (R1). */
 export const SITE_CHECK_SHEET_NOTE = "Mushi's own report sheet stayed open over this page on both tries, so its picture was not kept."
 
@@ -97,6 +233,8 @@ export const SiteCheckStart = z
     viewport: z.enum(['phone', 'desktop']).default('phone'),
     /** Save this address as the app's own first (owners and admins; the address must be on the app's own host). */
     save: z.boolean().optional(),
+    /** Also take the public pages the site map lists (marketing, SEO). Off: the app's own pages only. */
+    publicPages: z.boolean().default(false),
   })
   .strict()
 export type SiteCheckStart = z.infer<typeof SiteCheckStart>
@@ -132,9 +270,28 @@ export function isRoutePattern(route: string): boolean {
   return route.includes(':') || /\[[^\]]*\]/.test(route) || /(^|\/)\([^)/]*\)(\/|$)/.test(route)
 }
 
-/** A browser's user agent. A native app's own HTTP client (okhttp, CFNetwork, Dart) is not one. */
+/** In-app browsers of social apps (a link opened in Facebook, Instagram, LINE…): real web visits, though they run in a WebView. */
+const IN_APP_BROWSER_RE = /\b(?:FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|LinkedInApp|MicroMessenger|Snapchat|Pinterest|TikTok|musical_ly|BytedanceWebview)\b/i
+
+/**
+ * A browser's user agent. A native app's own HTTP client (okhttp, CFNetwork,
+ * Dart) is not one, and neither is the WebView a Capacitor or other hybrid app
+ * runs in (glot.it, 5 Dec 2026: its app-only routes entered the website check
+ * as "visited"). The SDK sends navigator.userAgent, and a WebView's starts
+ * with "Mozilla/5.0" too:
+ *   - Android WebView adds "; wv)";
+ *   - iOS WKWebView (and any WebKit with no "Safari/" token) is an embedded
+ *     view: Safari, Chrome, Firefox and Edge on iOS all keep "Safari/".
+ * Social apps' in-app browsers are WebViews too but show the public site, so
+ * they still count. Another app's own WebView with none of those tokens is
+ * left out; that is the trade-off.
+ */
 export function isBrowserUserAgent(ua: string | null | undefined): boolean {
-  return typeof ua === 'string' && /^Mozilla\/\d/.test(ua.trim())
+  if (typeof ua !== 'string' || !/^Mozilla\/\d/.test(ua.trim())) return false
+  if (IN_APP_BROWSER_RE.test(ua)) return true
+  if (/;\s*wv\)/.test(ua)) return false
+  if (/AppleWebKit\//.test(ua) && !/Safari\//.test(ua)) return false
+  return true
 }
 
 /**
@@ -171,7 +328,18 @@ export function browserPageVisits(
  * patterns (`:param`, `[id]`, a `(group)`) are left out: they are not pages. `known` is every page the
  * check could have taken (the "M" of "checked N of M").
  */
-export function rankSitePages(base: string, input: { visits?: readonly PageVisits[]; links?: readonly string[] }, max = SITE_CHECK_MAX_PAGES): { pages: string[]; known: number } {
+export function rankSitePages(
+  base: string,
+  input: {
+    visits?: readonly PageVisits[]
+    links?: readonly string[]
+    /** Routes the app's code defines, without the deploy prefix (code-routes.ts): plain ones are pages, patterns fold look-alikes. */
+    codeRoutes?: readonly string[]
+    /** 'app': the app's own pages only, public pages only when no app page is known. Omitted: both (the older behaviour). */
+    include?: SiteCheckInclude
+  },
+  max = SITE_CHECK_MAX_PAGES,
+): RankedSitePages {
   let origin: string
   let prefix: string
   try {
@@ -179,15 +347,19 @@ export function rankSitePages(base: string, input: { visits?: readonly PageVisit
     origin = b.origin
     prefix = b.pathname.replace(/\/+$/, '')
   } catch {
-    return { pages: [], known: 0 }
+    return { pages: [], known: 0, kinds: [], like: [], scope: 'public' }
+  }
+  /** A route as a full address: with the deploy prefix whichever way it was written ("/ja/x" and "/app/ja/x" are one page). */
+  const fullOf = (route: string) => {
+    const inside = !prefix || route === prefix || route.startsWith(`${prefix}/`) || route.startsWith(`${prefix}?`)
+    return inside ? `${origin}${route}` : `${origin}${prefix}${route === '/' ? '' : route}`
   }
   // Visits per page, whichever way the route was written.
   const visited = new Map<string, { url: string; visits: number }>()
   for (const v of input.visits ?? []) {
     const route = (v.route ?? '').trim()
     if (!route.startsWith('/') || isRoutePattern(route) || !(v.visits > 0)) continue
-    const inside = !prefix || route === prefix || route.startsWith(`${prefix}/`) || route.startsWith(`${prefix}?`)
-    const full = inside ? `${origin}${route}` : `${origin}${prefix}${route === '/' ? '' : route}`
+    const full = fullOf(route)
     let key: string
     try {
       const u = new URL(full)
@@ -200,26 +372,107 @@ export function rankSitePages(base: string, input: { visits?: readonly PageVisit
     else visited.set(key, { url: full, visits: v.visits })
   }
   const byVisits = [...visited.values()].sort((a, b) => b.visits - a.visits || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0)).map((x) => x.url)
-  const out: string[] = []
+  const code = (input.codeRoutes ?? []).map((r) => r.trim()).filter((r) => r.startsWith('/'))
+  const codePages = code.filter((r) => !isCodePattern(r)).map(fullOf)
+  // Patterns as full-address matchers (the prefix added), so "/glot-it/words/42" matches "/words/[id]".
+  // A pattern that starts with a parameter ("/[locale]", "/[...slug]") matches nearly any page, so it folds nothing.
+  const patterns = code
+    .filter((r) => isCodePattern(r) && !/^\/\[/.test(r))
+    .map((r) => ({ route: r, re: codePatternMatcher(`${prefix}${r}`) }))
+  const patternOf = (path: string) => patterns.find((p) => p.re.test(path))?.route ?? null
+
+  type Cand = { url: string; key: string; path: string; kind: SitePageKind }
+  const cands: Cand[] = []
   const seen = new Set<string>()
-  for (const raw of [base, ...byVisits, ...(input.links ?? [])]) {
+  const add = (raw: string, kind: SitePageKind) => {
     let u: URL
     try {
       u = new URL(raw, base)
     } catch {
-      continue
+      return
     }
-    if (u.origin !== origin) continue
-    if (prefix && u.pathname !== prefix && !u.pathname.startsWith(`${prefix}/`)) continue
+    if (u.origin !== origin) return
+    if (prefix && u.pathname !== prefix && !u.pathname.startsWith(`${prefix}/`)) return
     const pathAndQuery = `${u.pathname}${u.search}`
-    if (SKIP_PATH_RE.test(pathAndQuery) || FILE_RE.test(u.pathname)) continue
+    if (SKIP_PATH_RE.test(pathAndQuery) || FILE_RE.test(u.pathname)) return
     const key = scorecardPageKey(pathAndQuery)
-    if (seen.has(key)) continue
+    if (seen.has(key)) return
     seen.add(key)
     u.hash = ''
-    out.push(u.toString())
+    const path = u.pathname.replace(/\/+$/, '') || '/'
+    // A site-map page the code defines (a pattern's page) is the app's own.
+    cands.push({ url: u.toString(), key, path, kind: kind === 'public' && patternOf(path) ? 'app' : kind })
   }
-  return { pages: out.slice(0, Math.max(0, max)), known: out.length }
+  add(base, 'app')
+  for (const u of byVisits) add(u, 'app')
+  for (const u of codePages) add(u, 'app')
+  for (const u of input.links ?? []) add(u, 'public')
+
+  const appKnown = cands.some((c, i) => i > 0 && c.kind === 'app')
+  const include = input.include ?? 'app+public'
+  const scope: SiteCheckScope = !appKnown ? 'public' : include === 'app' ? 'app' : 'app+public'
+  const inScope = scope === 'app' ? cands.filter((c) => c.kind === 'app') : cands
+
+  // Look-alike pages fold into one: pages of one code pattern, and site-map pages that are
+  // more than TEMPLATE_SIBLINGS siblings under one folder below the app's own root.
+  const groupOf = (c: Cand): string | null => {
+    const pat = patternOf(c.path)
+    if (pat) return `p:${pat}`
+    if (c.kind !== 'public') return null
+    const parent = c.path.slice(0, c.path.lastIndexOf('/'))
+    return parent && parent !== prefix ? `d:${parent}` : null
+  }
+  // The address itself never folds.
+  const groupAt = (c: Cand, i: number) => (i === 0 ? null : groupOf(c))
+  const groupSize = new Map<string, number>()
+  inScope.forEach((c, i) => {
+    const g = groupAt(c, i)
+    if (g) groupSize.set(g, (groupSize.get(g) ?? 0) + 1)
+  })
+  const out: Cand[] = []
+  const like: number[] = []
+  const taken = new Set<string>()
+  for (const [i, c] of inScope.entries()) {
+    const g = groupAt(c, i)
+    const n = g ? (groupSize.get(g) ?? 1) : 1
+    const fold = g && (g.startsWith('p:') ? n > 1 : n > TEMPLATE_SIBLINGS)
+    if (fold) {
+      if (taken.has(g!)) continue
+      taken.add(g!)
+    }
+    out.push(c)
+    like.push(fold ? n : 1)
+  }
+  const cut = Math.max(0, max)
+  return { pages: out.slice(0, cut).map((c) => c.url), known: inScope.length, kinds: out.slice(0, cut).map((c) => c.kind), like: like.slice(0, cut), scope }
+}
+
+/** Site-map pages under one folder past this many are one template ("How to say hello in …" × 20). */
+const TEMPLATE_SIBLINGS = 3
+
+export type SiteCheckInclude = 'app' | 'app+public'
+/** What a check covered: the app's own pages, the app and its public pages, or public pages only (no app page known). */
+export type SiteCheckScope = 'app' | 'app+public' | 'public'
+/** Where a page came from: the app's own (its code, its visitors, its address) or only the site map. */
+export type SitePageKind = 'app' | 'public'
+
+export interface RankedSitePages {
+  pages: string[]
+  /** Every page in scope the check could have taken (the "M" of "checked N of M"), look-alikes included. */
+  known: number
+  /** Per page (same order): the app's own, or a public page. */
+  kinds: SitePageKind[]
+  /** Per page: how many look-alike pages it stands for (1 when none). */
+  like: number[]
+  scope: SiteCheckScope
+}
+
+/** Pure: the check's scope in words, for the run and its line. Signed out always: this check never signs in. */
+export function siteCheckScopeLabel(scope: SiteCheckScope | null | undefined): string | null {
+  if (scope === 'app') return 'Your app, signed out'
+  if (scope === 'app+public') return 'Your app and public pages, signed out'
+  if (scope === 'public') return 'Public pages'
+  return null
 }
 
 /** One scrape of a page, as _shared/firecrawl.ts returns it. */
@@ -490,14 +743,43 @@ export interface SiteCheckProgress {
   known: number | null
   /** The version the screens show, and where it was read: the site itself, or the app's bug reports of the last 24 hours. */
   version: SiteCheckVersion | null
+  /** What the check covered (null on checks from before 2026-12-09). */
+  scope: SiteCheckScope | null
+  /** Per page address: where it came from, and what its capture showed. */
+  info: Record<string, SitePageInfo>
+  /** The site's not-found page, once probed (null when the probe found nothing to compare). */
+  nfPrint: NotFoundPrint | null
+  /** The not-found probe ran (true on checks from before 2026-12-09: they never probe). */
+  probed: boolean
+}
+
+/** One page of a check: where it came from, and what its capture showed. */
+export interface SitePageInfo {
+  kind: SitePageKind
+  /** Pages this tile stands for: look-alikes folded into it (1 when none). */
+  like?: number
+  /** Where the address ended up, when it moved (path and query): "/settings" opened "/account?tab=preferences". */
+  final?: string
+  /** Signed out, the page showed a sign-in or guest state. */
+  guest?: boolean
+  /** The picture's hash, to fold identical pictures. */
+  shot?: string
+  /** The page key of the page this one is the same as (code look_alike). */
+  same?: string
 }
 
 export interface SiteCheckFailure {
   page: string
   why: string
-  /** not_loaded: never finished loading; not_found: showed the site's not-found page. Both are shown, never scored. */
-  code?: 'not_loaded' | 'not_found'
+  /**
+   * not_loaded: never finished loading; not_found: showed the site's not-found
+   * page; look_alike: the same picture or final page as another page of the
+   * check. All are shown, never scored.
+   */
+  code?: SiteCheckFailureCode
 }
+export type SiteCheckFailureCode = 'not_loaded' | 'not_found' | 'look_alike'
+const FAILURE_CODES: readonly SiteCheckFailureCode[] = ['not_loaded', 'not_found', 'look_alike']
 
 export interface SiteCheckVersion {
   appVersion: string | null
@@ -509,8 +791,15 @@ export interface SiteCheckVersion {
 export function newSiteCheckProgress(
   pages: readonly string[],
   viewport: SiteCheckViewport,
-  extra: { address?: string | null; known?: number | null; version?: SiteCheckVersion | null } = {},
+  extra: { address?: string | null; known?: number | null; version?: SiteCheckVersion | null; scope?: SiteCheckScope | null; kinds?: readonly SitePageKind[]; like?: readonly number[]; probe?: boolean } = {},
 ): SiteCheckProgress {
+  const info: Record<string, SitePageInfo> = {}
+  pages.forEach((u, i) => {
+    const kind = extra.kinds?.[i]
+    if (!kind) return
+    const like = extra.like?.[i] ?? 1
+    info[u] = { kind, ...(like > 1 ? { like } : {}) }
+  })
   return {
     kind: 'site_check',
     viewport,
@@ -523,7 +812,38 @@ export function newSiteCheckProgress(
     address: extra.address ?? null,
     known: extra.known ?? null,
     version: extra.version ?? null,
+    scope: extra.scope ?? null,
+    info,
+    nfPrint: null,
+    // probe: true opens one random address before the pages, to know the site's not-found page.
+    probed: extra.probe !== true,
   }
+}
+
+function readInfo(raw: unknown, pages: readonly string[]): Record<string, SitePageInfo> {
+  const out: Record<string, SitePageInfo> = {}
+  if (!raw || typeof raw !== 'object') return out
+  const str = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined)
+  for (const page of pages) {
+    const v = (raw as Record<string, unknown>)[page]
+    if (!v || typeof v !== 'object') continue
+    const o = v as Record<string, unknown>
+    if (o.kind !== 'app' && o.kind !== 'public') continue
+    const like = typeof o.like === 'number' && Number.isFinite(o.like) && o.like > 1 ? Math.floor(o.like) : undefined
+    const final = str(o.final, 300)
+    const shot = str(o.shot, 64)
+    const same = str(o.same, 300)
+    out[page] = { kind: o.kind, ...(like ? { like } : {}), ...(final ? { final } : {}), ...(o.guest === true ? { guest: true } : {}), ...(shot ? { shot } : {}), ...(same ? { same } : {}) }
+  }
+  return out
+}
+
+function readPrint(v: unknown): NotFoundPrint | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  const s = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '')
+  const print = { title: s(o.title, 200), heading: s(o.heading, 200), textHash: s(o.textHash, 16) || null, shotHash: s(o.shotHash, 64) || null }
+  return print.textHash || print.shotHash || print.heading ? print : null
 }
 
 function readVersion(v: unknown): SiteCheckVersion | null {
@@ -540,16 +860,17 @@ export function readSiteCheckProgress(raw: unknown): SiteCheckProgress | null {
   if (!raw || typeof raw !== 'object') return null
   const p = raw as Partial<SiteCheckProgress>
   if (p.kind !== 'site_check' || !Array.isArray(p.pages) || (p.viewport !== 'phone' && p.viewport !== 'desktop')) return null
+  const pages = p.pages.filter((x): x is string => typeof x === 'string').slice(0, SITE_CHECK_MAX_PAGES)
   return {
     kind: 'site_check',
     viewport: p.viewport,
-    pages: p.pages.filter((x): x is string => typeof x === 'string').slice(0, SITE_CHECK_MAX_PAGES),
+    pages,
     captured: typeof p.captured === 'number' ? p.captured : 0,
     scored: Array.isArray(p.scored) ? p.scored.filter((x): x is string => typeof x === 'string') : [],
     failed: Array.isArray(p.failed)
       ? p.failed
           .filter((f) => f && typeof f.page === 'string' && typeof f.why === 'string')
-          .map((f) => ({ page: f.page, why: f.why, ...(f.code === 'not_loaded' || f.code === 'not_found' ? { code: f.code } : {}) }))
+          .map((f) => ({ page: f.page, why: f.why, ...(f.code && FAILURE_CODES.includes(f.code) ? { code: f.code } : {}) }))
           .slice(0, SITE_CHECK_MAX_PAGES)
       : [],
     grouped: p.grouped === true,
@@ -557,14 +878,21 @@ export function readSiteCheckProgress(raw: unknown): SiteCheckProgress | null {
     address: typeof p.address === 'string' ? p.address : null,
     known: typeof p.known === 'number' && Number.isFinite(p.known) ? p.known : null,
     version: readVersion(p.version),
+    scope: p.scope === 'app' || p.scope === 'app+public' || p.scope === 'public' ? p.scope : null,
+    info: readInfo(p.info, pages),
+    nfPrint: readPrint(p.nfPrint),
+    // Checks from before the probe existed never probe (no field): only an explicit false waits for one.
+    probed: p.probed !== false,
   }
 }
 
-export type SiteCheckStep = { step: 'capture'; pages: string[] } | { step: 'score' } | { step: 'group' } | { step: 'done' }
+export type SiteCheckStep = { step: 'probe' } | { step: 'capture'; pages: string[] } | { step: 'score' } | { step: 'group' } | { step: 'done' }
 
-/** Pure: what the next advance call does: capture the next pages, score, group and close, or nothing. */
+/** Pure: what the next advance call does: probe the not-found page, capture the next pages, score, group and close, or nothing. */
 export function nextSiteCheckStep(p: SiteCheckProgress): SiteCheckStep {
-  if (p.captured < p.pages.length) return { step: 'capture', pages: p.pages.slice(p.captured, p.captured + SITE_CHECK_BATCH) }
+  if (!p.probed && p.captured === 0) return { step: 'probe' }
+  // With a not-found fingerprint, the address goes first and alone: it trims the fingerprint (trimNotFoundPrint) before any other page meets it.
+  if (p.captured < p.pages.length) return { step: 'capture', pages: p.pages.slice(p.captured, p.captured + (p.nfPrint && p.captured === 0 ? 1 : SITE_CHECK_BATCH)) }
   if (!p.grouped) {
     const failedPages = new Set(p.failed.map((f) => f.page))
     const waiting = p.pages.filter((u) => !failedPages.has(u) && !p.scored.includes(pageKeyOfUrl(u)))
@@ -617,6 +945,11 @@ export interface SiteCheckStatus {
   /** Pages the check knew of: "checked `total` of `known`". */
   known: number | null
   version: SiteCheckVersion | null
+  /** What the check covers, and its words ("Your app, signed out"); null on checks from before 2026-12-09. */
+  scope: SiteCheckScope | null
+  scopeLabel: string | null
+  /** Pages folded into another because they look the same (also in `failed`, with code 'look_alike'). */
+  lookAlike: number
 }
 
 /** Pure: "the check's progress" for the console: where it is and what it took. */
@@ -632,7 +965,57 @@ export function siteCheckStatus(p: SiteCheckProgress): SiteCheckStatus {
     address: p.address,
     known: p.known,
     version: p.version,
+    scope: p.scope,
+    scopeLabel: siteCheckScopeLabel(p.scope),
+    lookAlike: p.failed.filter((f) => f.code === 'look_alike').length,
   }
+}
+
+/** What a tile of a website check says about its page, by page key (the console's MapScreen.site). */
+export interface SitePageTag {
+  kind: SitePageKind
+  /** "Signed out": the page showed a sign-in or guest state. */
+  guest?: boolean
+  /** Where the address ended up, when it moved. */
+  final?: string
+  /** Pages this tile stands for, when more than one. */
+  like?: number
+  /** The page key this one is the same as. */
+  same?: string
+}
+
+/** Pure: each page's tag for the console, by page key; empty for checks from before 2026-12-09. */
+export function siteCheckPageTags(p: SiteCheckProgress): Record<string, SitePageTag> {
+  const out: Record<string, SitePageTag> = {}
+  for (const page of p.pages) {
+    const i = p.info[page]
+    if (!i) continue
+    out[pageKeyOfUrl(page)] = { kind: i.kind, ...(i.guest ? { guest: true } : {}), ...(i.final ? { final: i.final } : {}), ...(i.like && i.like > 1 ? { like: i.like } : {}), ...(i.same ? { same: i.same } : {}) }
+  }
+  return out
+}
+
+/**
+ * Pure: fold a just-captured page into an earlier one when it is the same:
+ * the same picture, or it opened (redirected to) a page the check already has
+ * or another page already opened. Returns the page key it is the same as, and
+ * whether it got there by a redirect; null when it is its own page. Earlier
+ * pages are those with a stored picture hash or final address in `info`.
+ */
+export function findLookAlike(p: Pick<SiteCheckProgress, 'pages' | 'info'>, page: string, got: { shot?: string | null; final?: string | null }): { key: string; redirected: boolean } | null {
+  const ownKey = pageKeyOfUrl(page)
+  // Where each page really ended up: its final address, else its own.
+  const landed = got.final || ownKey
+  const redirected = landed !== ownKey
+  for (const other of p.pages) {
+    if (other === page) break
+    const i = p.info[other]
+    if (!i || i.same || (!i.shot && !i.final)) continue
+    const otherKey = pageKeyOfUrl(other)
+    if (got.shot && i.shot && got.shot === i.shot) return { key: otherKey, redirected }
+    if (landed === (i.final || otherKey)) return { key: otherKey, redirected }
+  }
+  return null
 }
 
 /** Pure: whether the server's own loop may start another step: one more step must still fit in the edge time limit. */

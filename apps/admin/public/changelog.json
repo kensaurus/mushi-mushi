@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "id": "2026-12-09-pr-review-reads-what-changed",
+      "date": "2026-12-09",
+      "title": "Fixes › AI review: re-reviews read only what changed",
+      "summary": "The AI review of a fix's pull request costs less on your AI key. A commit it already reviewed is not reviewed again: Re-run review shows the same review for free, and \"Review it again anyway\" pays for a new one. New commits are read on their own, with the earlier findings to check off, instead of the whole pull request each time. After 3 automatic reviews of one pull request, Mushi Mushi waits for you to press Re-run review. The verdicts mean what they meant before, and a hold still blocks merging.",
+      "upgrade": {
+        "change": "Automatic AI reviews of one pull request stop after 3 (new pull requests and every pull request already open start at 0); the next one runs when a person presses Re-run review or uses Ask for changes. Until then the last verdict stays, and Mushi Mushi does not merge commits no review has read. Re-run review on a commit that was already reviewed, with the same CI result, returns that review without a new paid call.",
+        "default": "safer",
+        "turnOff": "There is no switch. Press Re-run review to review the newest commits at any time, and \"Review it again anyway\" for a fresh full review of the same commit."
+      }
+    },
+    {
+      "id": "2026-12-09-encryption-readiness-by-layer",
+      "date": "2026-12-09",
+      "title": "Security › Encryption: is your app ready for post-quantum encryption, layer by layer",
+      "summary": "Mushi Mushi checks each layer of your app for the move to post-quantum encryption: your site's key exchange and certificate chain, Supabase sign-in keys and SSL enforcement, database connections in your code, your server runtime, your mobile app, certificate pins and keys your code makes. Each row says what it found in one sentence, gives a fix prompt when there is something to do, and shows how to check it yourself. Nothing here is urgent, and Mushi Mushi changes nothing.",
+      "upgrade": {
+        "change": "In early access for apps a Mushi Mushi operator owns (release flag pq_readiness, ring 0): the daily checks and Check now open two TLS connections to each site address the app declares and to its Supabase address, read the public Supabase key list, read up to 80 repo files (never .env files), and, when the app already saved a Supabase token, read two Supabase settings. Nothing is changed, rotated or sent anywhere new, and it is not part of Ready to ship?.",
+        "default": "opt-in",
+        "turnOff": "An operator moves release flag pq_readiness to off (the release_flags row); the Encryption tab disappears and the checks stop. Other apps never get it until the flag moves to everyone."
+      }
+    },
+    {
       "id": "2026-12-08-fix-offers-follow-what-shipped",
       "date": "2026-12-08",
       "title": "Fix offers follow which fixes shipped, not how sure the model said it was",

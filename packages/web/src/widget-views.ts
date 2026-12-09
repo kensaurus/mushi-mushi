@@ -19,6 +19,7 @@ import {
   fillReporterTemplate,
   isReporterConversation,
   reporterCopy,
+  reporterFixLink,
   reporterStatus,
   reporterTimelineEntryText,
 } from '@mushi-mushi/core/reporter-ui';
@@ -192,7 +193,12 @@ export function detailView(ctx: WidgetRenderCtx): ViewRegions {
   const st = reporterStatus(report ?? { status: 'new' }, ctx.lang);
   const meta = [report?.page, report?.app_version ? `v${report.app_version}` : '', report ? formatRelativeTime(report.created_at) : '']
     .filter(Boolean).map((x) => esc(String(x))).join(' · ');
-  const lead = `<div class="mushi-thread-summary"><p class="mushi-card-status">${statusPill(st.label, st.tone)}</p><p class="mushi-note">${esc(st.detail)}${st.othersNote ? ` ${esc(st.othersNote)}.` : ''}</p><p class="mushi-summary-text">${esc(report ? (report.description ?? reportTitle(report)) : `#${(ctx.selectedReportId ?? '').slice(0, 8)}`)}</p>${report?.screenshot_thumb_url ? `<img class="mushi-card-thumb" src="${esc(report.screenshot_thumb_url)}" alt="" />` : ''}${meta ? `<p class="mushi-note">${meta}</p>` : ''}</div>`;
+  // The change that fixed it (plan A2, §I.5). A link, not a row action: the list row is a <button>.
+  const fixUrl = report ? reporterFixLink(report) : null;
+  const fixLink = fixUrl
+    ? `<p class="mushi-note"><a class="mushi-link-btn mushi-fix-link" href="${esc(fixUrl)}" target="_blank" rel="noopener noreferrer">${esc(rc.ui.seeFix)}<span aria-hidden="true"> ↗</span></a></p>`
+    : '';
+  const lead = `<div class="mushi-thread-summary"><p class="mushi-card-status">${statusPill(st.label, st.tone)}</p><p class="mushi-note">${esc(st.detail)}${st.othersNote ? ` ${esc(st.othersNote)}.` : ''}</p>${fixLink}<p class="mushi-summary-text">${esc(report ? (report.description ?? reportTitle(report)) : `#${(ctx.selectedReportId ?? '').slice(0, 8)}`)}</p>${report?.screenshot_thumb_url ? `<img class="mushi-card-thumb" src="${esc(report.screenshot_thumb_url)}" alt="" />` : ''}${meta ? `<p class="mushi-note">${meta}</p>` : ''}</div>`;
 
   const entries = buildTimeline(ctx, report);
   const hasDev = entries.some((e) => e.talk && !e.mine);

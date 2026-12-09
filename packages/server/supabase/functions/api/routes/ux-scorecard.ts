@@ -97,7 +97,7 @@ import {
   UxScorecardSnapshot,
 } from '../../_shared/ux-scorecard-io.ts'
 import {
-  comparableRuns,
+  compareCandidates,
   compareChecks,
   consolidateCauses,
   findDuplicates,
@@ -111,7 +111,7 @@ import {
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
 import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
-import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
+import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckPageTags, siteCheckScopeLabel, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
@@ -868,6 +868,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
             notFound: p.failed.filter((f) => f.code === 'not_found').length,
             version: p.version,
             versionLabel: siteCheckVersionLabel(p.version),
+            // What the check covered ("Your app, signed out"), and each page's tag: where it came from, a redirect, a guest state, look-alikes.
+            scope: p.scope,
+            scopeLabel: siteCheckScopeLabel(p.scope),
+            lookAlike: p.failed.filter((f) => f.code === 'look_alike').length,
+            pages: siteCheckPageTags(p),
           }
         : null
       // A phone capture's coverage (R4): the screens it planned, of the screens the app is known to have.
@@ -1009,7 +1014,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // Compared only with the latest earlier check of the same platform, viewport and rubric (and model, when both say).
     let compare: CheckComparison | null = null
     const model = runModel(scored.map((p) => p.score))
-    for (const cand of list.filter((r) => comparableRuns(run as never, r as never)).slice(0, 3)) {
+    for (const cand of compareCandidates(run as never, list, partial)) {
       const { data: prev, error: prevErr } = await db.from('ux_surfaces').select('path, label, scorecard, facts').eq('run_id', cand.id).not('score', 'is', null).limit(200)
       if (prevErr) {
         slog.warn('earlier check unreadable; not compared', { projectId, run: cand.local_run_id, err: prevErr.message })

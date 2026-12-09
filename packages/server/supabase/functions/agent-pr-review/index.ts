@@ -37,6 +37,26 @@
  *   A skipped or failed run keeps the last completed verdict, so a hold stays
  *   a hold. A model error retries after 10 min × tries.
  *
+ * Re-reviews (ADR 0030 amendment 2026-12-09, P2-14; fix-review-incremental.ts):
+ *   - the newest head: a caller that pushed wrote it to fix_attempts.commit_sha;
+ *     when GitHub does not show it yet, the first try waits 2 minutes instead
+ *     of reviewing the old head; after the save the head is read again, and a
+ *     head that moved during the review is queued for review;
+ *   - reused: the same head with the same CI verdict is never reviewed twice
+ *     unless a person forced a fresh review (no model call, no comment);
+ *   - carried: new commits that change none of the PR's own files (a base
+ *     merge) keep the verdict for the new head (no model call);
+ *   - incremental: a later head reads only the commits since the reviewed one,
+ *     the earlier must-fix list to check off, and the report's summary and
+ *     diagnosis; earlier blocker and major findings on files the commits did
+ *     not touch are kept in code. A full review for the first pass, a
+ *     person's forced run, a combined fix, an earlier review that was cut,
+ *     did not fix the report or said hold, a history GitHub cannot compare,
+ *     and a rewrite of more than half the PR's changed lines;
+ *   - the round cap: after 3 automatic model reviews of a PR, an automatic run
+ *     is skipped ("round_cap") until a person asks for the next one;
+ *   - each run adds its tokens and cost to the row's totals.
+ *
  * Readying (host repos skip CI on drafts, ADR 0047): a draft PR is marked
  * ready only on "merge", and only while the reviewed commit is still the PR's
  * head. "fix_first" leaves it a draft: its follow-up (ADR 0032) pushes a new
@@ -91,7 +111,17 @@ import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
 import { githubJobScope } from '../_shared/github-job-scope.ts'
 import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
 import { AGENT_PR_REVIEW_EFFORT, AGENT_PR_REVIEW_MODEL, OPENAI_PRIMARY } from '../_shared/models.ts'
-import { enqueueFixReview } from '../_shared/fix-review-db.ts'
+import { enqueueFixReview, isMissingRoundColumn, REVIEW_ROUND_COLUMNS, requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
+import {
+  buildIncrementalReviewPrompt,
+  carriedFindings,
+  overRoundCap,
+  planReview,
+  reviewReusable,
+  type ReviewCompare,
+  type ReviewMemory,
+  type ReviewPlan,
+} from '../_shared/fix-review-incremental.ts'
 import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
@@ -112,6 +142,7 @@ import {
   type NormalizedReview,
   type ReviewSkipReason,
   type ReviewExperienceContext,
+  type ReviewDiff,
   type ReviewVerdict,
 } from '../_shared/fix-review.ts'
 
@@ -154,8 +185,11 @@ export const BACKFILL_MAX_LIMIT = 200
 /** Pages of open PRs one backfill reads at most (pageSize = max(limit, default)). */
 const BACKFILL_MAX_PAGES = 10
 
+/** GitHub's API can lag a fresh push by seconds: the first try waits this long for the head a caller pushed. */
+export const HEAD_LAG_RETRY_MS = 2 * 60_000
+
 const ATTEMPT_COLUMNS =
-  'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, branch, branch_name, repo_id, check_run_status, check_run_conclusion, ci_infra, review_passed'
+  'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, branch, branch_name, repo_id, commit_sha, check_run_status, check_run_conclusion, ci_infra, review_passed'
 const REPORT_COLUMNS = 'id, summary, description, category, severity, component, reproduction_steps, stage2_analysis, network_logs'
 const QUEUE_COLUMNS = 'id, fix_attempt_id, project_id, report_id, attempts, comment_id'
 
@@ -181,6 +215,8 @@ interface AttemptRow {
   branch: string | null
   branch_name: string | null
   repo_id: string | null
+  /** The newest head Mushi knows of (a push it made, the webhook, a review). */
+  commit_sha?: string | null
   check_run_status: string | null
   check_run_conclusion: string | null
   /** The CI verdict for the PR head (Plan 022); an infra verdict never holds a merge. */
@@ -217,6 +253,8 @@ export interface ReviewDeps {
   resolveGithubToken?: (db: SupabaseClient, attempt: AttemptRow) => Promise<string | null>
   fetchPr?: (token: string, ref: GithubRepoRef, n: number) => Promise<PullRequestDetails | null>
   fetchFiles?: (token: string, ref: GithubRepoRef, n: number) => Promise<{ files: PullRequestFile[]; complete: boolean } | null>
+  /** GitHub's compare of the reviewed head with the new one (a re-review's delta); null when it cannot be read. */
+  fetchCompare?: (db: SupabaseClient, attempt: AttemptRow, ref: GithubRepoRef, base: string, head: string) => Promise<ReviewCompare | null>
   callModel?: (input: ModelCallInput) => Promise<ModelCallResult>
   /** The platform reviewer model (env `AGENT_PR_REVIEW_MODEL`); tests pin it. */
   platformModel?: string | null
@@ -236,7 +274,11 @@ export interface ReviewDeps {
 }
 
 export type ReviewOutcome =
-  | { outcome: 'completed'; verdict: ReviewVerdict }
+  | { outcome: 'completed'; verdict: ReviewVerdict; mode?: 'full' | 'incremental' }
+  /** The stored verdict answers this run (same head, same CI verdict): no model call. */
+  | { outcome: 'reused'; verdict: ReviewVerdict }
+  /** The new commits change none of the PR's own files: the verdict holds for the new head. */
+  | { outcome: 'carried'; verdict: ReviewVerdict }
   | { outcome: 'skipped'; reason: ReviewSkipReason }
   | { outcome: 'retry' | 'failed'; error: string }
   | { outcome: 'not_claimed' }
@@ -254,6 +296,9 @@ export interface ReviewRunSummary {
   retried: number
   failed: number
   superseded: number
+  /** Runs answered without a model call: the same inputs (reused) or a base merge (carried). */
+  reused: number
+  carried: number
   verdicts: Record<ReviewVerdict, number>
   results: Array<{ reviewId: string; fixAttemptId: string } & ReviewOutcome>
 }
@@ -275,6 +320,112 @@ async function defaultResolveGithubToken(db: SupabaseClient, attempt: AttemptRow
   if (!pr) return null
   const installationId = await installationIdForAttempt(db, attempt)
   return resolveProjectGithubToken(db, attempt.project_id, installationId, { scope: githubJobScope('pr_review', `${pr.owner}/${pr.repo}`) })
+}
+
+/**
+ * GitHub's compare of `base...head` for a re-review. GitHub serves it under
+ * Contents, which the review token (pull requests only, ADR 0088) does not
+ * carry, so it reads with the `read` job scope. Null on any failure: the
+ * review then reads the whole pull request.
+ *
+ * @internal Exported for tests only.
+ */
+export async function defaultFetchCompare(db: SupabaseClient, attempt: AttemptRow, ref: GithubRepoRef, base: string, head: string): Promise<ReviewCompare | null> {
+  try {
+    const installationId = await installationIdForAttempt(db, attempt)
+    const token = await resolveProjectGithubToken(db, attempt.project_id, installationId, { scope: githubJobScope('read', `${ref.owner}/${ref.repo}`) })
+    if (!token) return null
+    const res = await fetchWithTimeout(
+      `https://api.github.com/repos/${ref.owner}/${ref.repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+      { headers: githubHeaders(token) },
+    )
+    if (!res.ok) return null
+    return parseCompare(await res.json().catch(() => null))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A compare response as a re-review reads it. GitHub lists at most 300 files
+ * and 250 commits; either limit marks it incomplete.
+ *
+ * @internal Exported for tests only.
+ */
+export function parseCompare(body: unknown): ReviewCompare | null {
+  const b = body as {
+    status?: unknown
+    total_commits?: unknown
+    commits?: Array<{ parents?: unknown[] } | null>
+    files?: Array<{ filename?: unknown; status?: unknown; additions?: unknown; deletions?: unknown; patch?: unknown } | null>
+  } | null
+  if (!b || typeof b.status !== 'string') return null
+  const commits = Array.isArray(b.commits) ? b.commits : []
+  const files = (Array.isArray(b.files) ? b.files : [])
+    .filter((f): f is NonNullable<typeof f> => !!f && typeof f.filename === 'string')
+    .map((f) => ({
+      filename: f.filename as string,
+      status: typeof f.status === 'string' ? f.status : 'modified',
+      additions: typeof f.additions === 'number' ? f.additions : 0,
+      deletions: typeof f.deletions === 'number' ? f.deletions : 0,
+      patch: typeof f.patch === 'string' ? f.patch : null,
+    }))
+  const total = typeof b.total_commits === 'number' ? b.total_commits : commits.length
+  return {
+    status: b.status,
+    files,
+    complete: files.length < 300 && total <= commits.length,
+    mergedBase: commits.some((c) => Array.isArray(c?.parents) && c!.parents!.length > 1),
+  }
+}
+
+const MEMORY_BASE = 'verdict, head_sha, fixes_report, findings, removes_behavior, needs_human_decision, summary, ci_state, diff_truncated, diff_stats'
+
+/**
+ * The row's last review and its rounds, read apart from QUEUE_COLUMNS: a
+ * database before migration 20261215171500 has no round columns (then no
+ * cap, no force), one before 20261207150200 no members. `rounds` says whether
+ * the round columns exist, so the save writes them only then. Null memory on
+ * any other failure: the run is a plain full review.
+ *
+ * @internal Exported for tests only.
+ */
+export async function readReviewMemory(db: SupabaseClient, reviewId: string): Promise<{ memory: (ReviewMemory & { diff_stats?: unknown }) | null; rounds: boolean }> {
+  const read = async (columns: string) => {
+    try {
+      const { data, error } = await db.from('fix_reviews').select(columns).eq('id', reviewId).maybeSingle()
+      if (error || !data || typeof data !== 'object' || Array.isArray(data)) return null
+      return data as Record<string, unknown>
+    } catch {
+      return null
+    }
+  }
+  const shape = (r: Record<string, unknown>, rounds: boolean) => ({
+    memory: {
+      verdict: (r.verdict as ReviewVerdict | null) ?? null,
+      head_sha: typeof r.head_sha === 'string' ? r.head_sha : null,
+      fixes_report: typeof r.fixes_report === 'boolean' ? r.fixes_report : null,
+      findings: Array.isArray(r.findings) ? (r.findings as ReviewMemory['findings']) : null,
+      removes_behavior: Array.isArray(r.removes_behavior) ? (r.removes_behavior as string[]) : null,
+      needs_human_decision: typeof r.needs_human_decision === 'string' ? r.needs_human_decision : null,
+      summary: typeof r.summary === 'string' ? r.summary : null,
+      ci_state: typeof r.ci_state === 'string' ? r.ci_state : null,
+      diff_truncated: typeof r.diff_truncated === 'boolean' ? r.diff_truncated : null,
+      members: Array.isArray(r.members) ? r.members : null,
+      diff_stats: r.diff_stats,
+      auto_rounds: rounds && typeof r.auto_rounds === 'number' ? r.auto_rounds : null,
+      person_requested: rounds ? r.person_requested === true : null,
+      fresh_requested: rounds ? r.fresh_requested === true : null,
+      total_input_tokens: rounds ? ((r.total_input_tokens as number | string | null) ?? null) : null,
+      total_output_tokens: rounds ? ((r.total_output_tokens as number | string | null) ?? null) : null,
+      total_cost_usd: rounds ? ((r.total_cost_usd as number | string | null) ?? null) : null,
+    },
+    rounds,
+  })
+  const full = await read(`${MEMORY_BASE}, members, ${REVIEW_ROUND_COLUMNS.join(', ')}`)
+  if (full) return shape(full, true)
+  const base = (await read(`${MEMORY_BASE}, members`)) ?? (await read(MEMORY_BASE))
+  return base ? shape(base, false) : { memory: null, rounds: false }
 }
 
 /**
@@ -876,30 +1027,112 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   if (!listed) return finishSkipped(attempt, 'pr_not_found')
   if (listed.files.length === 0) return finishSkipped(attempt, 'no_files')
 
-  const diff = buildReviewDiff(listed.files, { complete: listed.complete })
+  // The newest head (P2-14): a caller that pushed wrote it to commit_sha. GitHub's API can lag a
+  // fresh push; the first try waits for it rather than review, reuse or carry the old head. A later
+  // try takes GitHub's head as the truth (commit_sha may simply be older).
+  const knownHead = attempt.commit_sha ?? null
+  if (knownHead && knownHead !== details.headSha && tries === 1) {
+    const { data } = await ownWrite({ status: 'queued', run_id: null, queued_at: new Date(now.getTime() + HEAD_LAG_RETRY_MS).toISOString() })
+    return data && data.length ? { outcome: 'retry', error: 'GitHub does not show the newest commit yet.' } : { outcome: 'superseded' }
+  }
+  if (knownHead !== details.headSha) {
+    await db.from('fix_attempts').update({ commit_sha: details.headSha }).eq('id', attempt.id).then(() => null, () => null)
+  }
+
   const ci = describeCi(attempt.check_run_conclusion, attempt.check_run_status, attempt.ci_infra, details.draft === true)
+  const { memory, rounds } = await readReviewMemory(db, row.id)
+  /** Clears a person's request once a run answered it (only where the columns exist). */
+  const roundsDone = rounds ? { person_requested: false, fresh_requested: false } : {}
+
+  // The same head with the same CI verdict: the stored review already answers it. Only once the
+  // round columns exist: before them a person's "review it again anyway" could not be told apart.
+  if (rounds && memory?.verdict && reviewReusable(memory, { headSha: details.headSha, ciText: ci.text })) {
+    const { data } = await ownWrite({ status: 'completed', run_id: null, skip_reason: null, error: null, completed_at: nowIso, ...roundsDone })
+    return data && data.length ? { outcome: 'reused', verdict: memory.verdict } : { outcome: 'superseded' }
+  }
+
+  // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.
+  const members = await memberReports(db, attempt.id)
+  let compare: ReviewCompare | null = null
+  if (memory?.verdict && memory.head_sha && memory.head_sha !== details.headSha && memory.fresh_requested !== true) {
+    compare = await (deps.fetchCompare ?? defaultFetchCompare)(db, attempt, ref, memory.head_sha, details.headSha).catch(() => null)
+  }
+  const plan: ReviewPlan = planReview({ memory, headSha: details.headSha, prFiles: listed.files, compare, ciText: ci.text, combined: members.length > 0 })
+
+  // New commits that change none of the PR's own files (the base branch merged in): the PR's
+  // change is the one the verdict judged, so it holds for the new head. No model call.
+  if (plan.mode === 'carry' && memory?.verdict && memory.head_sha) {
+    const stats = memory.diff_stats && typeof memory.diff_stats === 'object' ? (memory.diff_stats as Record<string, unknown>) : {}
+    const { data } = await ownWrite({
+      status: 'completed', run_id: null, skip_reason: null, error: null, completed_at: nowIso,
+      head_sha: details.headSha, ci_state: ci.text,
+      diff_stats: { ...stats, mode: 'carried', base: memory.head_sha },
+      ...roundsDone,
+    })
+    if (!data || data.length === 0) return { outcome: 'superseded' }
+    await insertReviewEvent(db, row, {
+      status: EVENT_STATUS[memory.verdict],
+      label: `AI review kept: ${VERDICT_LABEL[memory.verdict]}`,
+      detail: `The new commits only bring in the base branch; the pull request's own changes are the ones reviewed at ${memory.head_sha.slice(0, 7)}.`,
+      dedupe: `review-carry:${row.id}:${details.headSha}`,
+      payload: { reviewId: row.id, verdict: memory.verdict, headSha: details.headSha, base: memory.head_sha, carried: true },
+    })
+    return { outcome: 'carried', verdict: memory.verdict }
+  }
+
+  // After REVIEW_AUTO_ROUND_CAP automatic reviews a person asks for the next one; the last verdict stays.
+  if (overRoundCap(memory)) return finishSkipped(attempt, 'round_cap')
+
   let report: Record<string, unknown> | null = null
   if (attempt.report_id) {
     const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).is('restricted_at', null).maybeSingle()
     report = reportForModel((data as Record<string, unknown> | null) ?? null)
   }
-  // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.
-  const members = await memberReports(db, attempt.id)
   const experienceById = await readReportExperience(db, [...(attempt.report_id ? [attempt.report_id] : []), ...members.map((m) => m.id)])
-  const prompt = buildReviewPrompt({
-    report: reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null),
-    otherReports: members.map((m) => reportContext(m.report, experienceById.get(m.id) ?? null)),
-    pr: {
-      title: details.title ?? null,
-      body: details.body ?? null,
-      agent: attempt.agent,
-      branch: details.headRef ?? attempt.branch_name ?? attempt.branch,
-      headSha: details.headSha,
-    },
-    ci: ciPromptText(ci),
-    diff,
-    scrub: (t) => sanitizeForLLM(textForModel(t)).text,
-  })
+  const scrub = (t: string) => sanitizeForLLM(textForModel(t)).text
+  const leadContext = reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null)
+  const incremental = plan.mode === 'incremental' && memory?.verdict && memory.head_sha ? { plan, memory, base: memory.head_sha, verdict: memory.verdict } : null
+  let diff: ReviewDiff
+  let prompt: string
+  if (incremental) {
+    diff = buildReviewDiff(incremental.plan.files, { complete: true })
+    prompt = buildIncrementalReviewPrompt({
+      report: leadContext,
+      pr: { title: details.title ?? null, agent: attempt.agent, headSha: details.headSha },
+      earlier: {
+        headSha: incremental.base,
+        verdict: incremental.verdict,
+        fixesReport: memory!.fixes_report,
+        findings: memory!.findings ?? [],
+        removesBehavior: memory!.removes_behavior ?? [],
+        needsHumanDecision: memory!.needs_human_decision,
+        summary: memory!.summary,
+      },
+      prFiles: listed.files,
+      ci: ciPromptText(ci),
+      delta: diff,
+      scrub,
+    })
+  } else {
+    diff = buildReviewDiff(listed.files, { complete: listed.complete })
+    prompt = buildReviewPrompt({
+      report: leadContext,
+      otherReports: members.map((m) => reportContext(m.report, experienceById.get(m.id) ?? null)),
+      pr: {
+        title: details.title ?? null,
+        body: details.body ?? null,
+        agent: attempt.agent,
+        branch: details.headRef ?? attempt.branch_name ?? attempt.branch,
+        headSha: details.headSha,
+      },
+      ci: ciPromptText(ci),
+      diff,
+      scrub,
+      // A re-review of the whole diff after a review that found the fix: summary and diagnosis only.
+      // A person's forced review and a first review read the whole report.
+      brief: memory !== null && !!memory.verdict && memory.fixes_report === true && memory.fresh_requested !== true && memory.head_sha !== details.headSha && members.length === 0,
+    })
+  }
 
   const usageCtx = {
     functionName: 'agent-pr-review',
@@ -952,12 +1185,23 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // Record the spend first: everything below may throw.
   void recordLlmUsage(db, usageCtx, { result })
 
-  const normalized: NormalizedReview = normalizeReview(result.object, {
+  // A re-review saw only the new commits: an earlier blocker or major finding on a file they did
+  // not touch is kept (fix-review-incremental.ts), so a push elsewhere cannot clear it.
+  const raw = incremental
+    ? {
+        ...result.object,
+        findings: [
+          ...(result.object.findings ?? []),
+          ...carriedFindings(incremental.memory.findings, incremental.plan.files.map((f) => f.filename), result.object.findings ?? [], incremental.base),
+        ],
+      }
+    : result.object
+  const normalized: NormalizedReview = normalizeReview(raw, {
     ciFailed: ci.failed,
     diffTruncated: diff.truncated,
     changedFiles: listed.files.map((f) => f.filename),
     sourceOmitted: diff.sourceOmitted.length > 0,
-    fileListIncomplete: diff.fileListIncomplete,
+    fileListIncomplete: diff.fileListIncomplete || !listed.complete,
     ...(members.length && attempt.report_id ? { memberReportIds: [attempt.report_id, ...members.map((m) => m.id)] } : {}),
   })
   const model = servedModel(result, reviewModel)
@@ -999,6 +1243,10 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       omittedForBudget: diff.omittedForBudget.slice(0, 50),
       sourceOmitted: diff.sourceOmitted.slice(0, 50),
       fileListIncomplete: diff.fileListIncomplete,
+      // P2-14: how much this run read, for the cost views. `base`: the head an incremental run compared with.
+      mode: incremental ? 'incremental' : 'full',
+      ...(incremental ? { base: incremental.base, prFiles: listed.files.length } : plan.mode === 'full' ? { fullReason: plan.reason } : {}),
+      promptChars: prompt.length,
     },
     ci_state: ci.text,
     model,
@@ -1011,9 +1259,21 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // A database before 20261207150200 has no members column, one before the ADR 0131 column no
   // experience column: keep the verdict, drop the detail the error names, once per column.
   // experience is show-only until 2027-01-05 (fix-review.ts): it is stored and shown, nothing else.
-  const fields: Record<string, unknown> = { ...savedFields, members: review.members, experience: review.experience }
+  const fields: Record<string, unknown> = {
+    ...savedFields,
+    members: review.members,
+    experience: review.experience,
+    // The cost centre (P2-14): every run's tokens and cost add up per pull request, and an
+    // automatic run counts toward the round cap. Only where migration 20261215171500 is applied.
+    ...(rounds ? roundTotals(memory, tokens, cost) : {}),
+  }
   let write = await ownWrite(fields)
-  for (let i = 0; i < OPTIONAL_REVIEW_COLUMNS.length; i++) {
+  for (let i = 0; i <= OPTIONAL_REVIEW_COLUMNS.length; i++) {
+    if (isMissingRoundColumn(write.error) && 'auto_rounds' in fields) {
+      for (const c of REVIEW_ROUND_COLUMNS) delete fields[c]
+      write = await ownWrite(fields)
+      continue
+    }
     const missing = missingReviewColumn(write.error)
     if (!missing || !(missing in fields)) break
     delete fields[missing]
@@ -1060,7 +1320,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
 
   try {
     const reportUrl = attempt.report_id ? `${(deps.consoleBaseUrl ?? defaultConsoleBaseUrl)()}/reports/${attempt.report_id}` : null
-    const body = formatReviewComment(review, { model, headSha: details.headSha, diff, reportUrl })
+    const body = formatReviewComment(review, { model, headSha: details.headSha, diff, reportUrl, sinceSha: incremental?.base ?? null })
     const existing = row.comment_id == null ? null : Number(row.comment_id) || null
     const posted = await (deps.upsertComment ?? defaultUpsertComment)(token, ref, pr.number, body, existing)
     if (posted) {
@@ -1071,6 +1331,25 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     log.warn('review comment not posted', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
   }
 
+  // The newest head (P2-14): read it again. A push during the review that no webhook reported
+  // (a repo without one, or a run that read a lagging head) is queued for review here, so the
+  // verdict never stays on an older commit with nothing coming.
+  let current: PullRequestDetails | null = null
+  try {
+    current = await (deps.fetchPr ?? fetchPullRequestDetails)(token, ref, pr.number)
+  } catch (err) {
+    log.warn('PR head not re-read after the review', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+  }
+  if (current?.headSha && current.headSha !== details.headSha && !current.merged && current.state !== 'closed') {
+    const requeued = await requeueReviewForNewHead(
+      db,
+      { fixAttemptId: row.fix_attempt_id, projectId: attempt.project_id, reportId: attempt.report_id, prUrl: attempt.pr_url },
+      current.headSha,
+      now,
+    ).catch(() => 'error' as const)
+    log.info('PR head moved during the review', { reviewId: row.id, review: requeued })
+  }
+
   // Host repos skip CI on draft PRs and run it on ready_for_review (glot.it,
   // 2026-10-20: 131 queued runs on one runner). A PR the review would let
   // through is marked ready so its CI runs; fix_first and hold stay drafts
@@ -1079,7 +1358,6 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     try {
       // Only the reviewed commit: a push during the review re-queued it, and
       // the next review decides about the new head.
-      const current = await (deps.fetchPr ?? fetchPullRequestDetails)(token, ref, pr.number)
       if (!current || current.headSha !== details.headSha || current.merged || current.state === 'closed') {
         log.info('PR not marked ready: its head moved or it closed during the review', { reviewId: row.id })
       } else if (current.draft === true && !(await mayReadyDraft(db, attempt))) {
@@ -1110,7 +1388,30 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     }
   }
 
-  return { outcome: 'completed', verdict: review.verdict }
+  return { outcome: 'completed', verdict: review.verdict, mode: incremental ? 'incremental' : 'full' }
+}
+
+/**
+ * The round and cost columns a completed model run writes: one more automatic round unless a
+ * person asked for it, the person's request cleared, and this run's tokens and cost added to the
+ * pull request's totals.
+ *
+ * @internal Exported for tests only.
+ */
+export function roundTotals(
+  memory: Pick<ReviewMemory, 'auto_rounds' | 'person_requested' | 'total_input_tokens' | 'total_output_tokens' | 'total_cost_usd'> | null,
+  tokens: { inputTokens?: number | null; outputTokens?: number | null },
+  cost: number | null,
+): Record<(typeof REVIEW_ROUND_COLUMNS)[number], number | boolean> {
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+  return {
+    auto_rounds: n(memory?.auto_rounds) + (memory?.person_requested === true ? 0 : 1),
+    person_requested: false,
+    fresh_requested: false,
+    total_input_tokens: n(memory?.total_input_tokens) + n(tokens.inputTokens),
+    total_output_tokens: n(memory?.total_output_tokens) + n(tokens.outputTokens),
+    total_cost_usd: Math.round((n(memory?.total_cost_usd) + n(cost)) * 10_000) / 10_000,
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1135,6 +1436,8 @@ export async function runAgentPrReview(
     retried: 0,
     failed: 0,
     superseded: 0,
+    reused: 0,
+    carried: 0,
     verdicts: { merge: 0, fix_first: 0, hold: 0 },
     results: [],
   }
@@ -1204,7 +1507,9 @@ export async function runAgentPrReview(
     if (o.outcome === 'completed') {
       summary.completed++
       summary.verdicts[o.verdict]++
-    } else if (o.outcome === 'skipped') summary.skipped++
+    } else if (o.outcome === 'reused') summary.reused++
+    else if (o.outcome === 'carried') summary.carried++
+    else if (o.outcome === 'skipped') summary.skipped++
     else if (o.outcome === 'retry') summary.retried++
     else if (o.outcome === 'superseded') summary.superseded++
     else summary.failed++

@@ -211,7 +211,8 @@ describe('ReportTriageBar dispatch gate (#19)', () => {
     })
     const btn = buttonByText('Start a fix')
     expect(btn?.disabled).toBe(true)
-    expect(btn?.title).toBe('Set up first: Autofix enabled.')
+    // F29: the dial's own words; a fix you ask for never needs automatic fixes.
+    expect(btn?.title).toBe('Set up first: Fixes allowed when you ask.')
     expect(onDispatch).not.toHaveBeenCalled()
   })
 
@@ -239,16 +240,16 @@ describe('ReportTriageBar dispatch gate (#19)', () => {
     const btn = buttonByText('Start a fix')
     expect(btn?.disabled).toBe(true)
     const line = container.querySelector('[data-testid="report-dispatch-setup"]')
-    expect(line?.textContent).toBe('To start a fix: Connect GitHub, · Index your code, · Turn on Autofix (1 of 4 done)')
+    expect(line?.textContent).toBe('To start a fix: Connect GitHub, · Index your code, · Allow fixes when you ask (1 of 4 done)')
     expect(Array.from(line!.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Connect GitHub', '/integrations/config#platform-card-github'],
       ['Index your code', '/integrations/config#integrations-codebase'],
-      ['Turn on Autofix', '/integrations/config#integrations-codebase'],
+      ['Allow fixes when you ask', '/settings?tab=general#autofix-mode'],
     ])
     expect(btn?.getAttribute('aria-describedby')).toBe(line?.id)
     // The disabled Btn takes no pointer events; its wrapper carries the hover text.
     expect(container.querySelector('[data-testid="report-dispatch-wrap"]')?.getAttribute('title')).toBe(
-      'Set up first: GitHub repo connected, Codebase indexed, Autofix enabled.',
+      'Set up first: GitHub repo connected, Codebase indexed, Fixes allowed when you ask.',
     )
   })
 
@@ -517,6 +518,13 @@ describe('ReportTriageBar with no code location', () => {
     const confirm = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Start a fix')
     await act(async () => confirm?.click())
     expect(onDispatch).toHaveBeenCalledTimes(1)
+  })
+
+  // F16: the status bar on top already says why; the sentence shows once on the page.
+  it('with the status bar on top, leaves the reason to it', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { hasCodeLocation: false, reasonInHeader: true })
+    expect(container.textContent).not.toContain('no stack trace or file to change')
+    expect(buttonByText('Not a code bug')).toBeDefined()
   })
 
   // ADR 0069: Copy fix prompt (in the fix card) is the page's one primary; the bar stays secondary.

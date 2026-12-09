@@ -247,3 +247,18 @@ export function fixCiInfraLabel(a: { ci_infra?: unknown }): string | null {
   if (!ci?.infra) return null
   return ci.kind === 'waiting_for_runner' ? CI_INFRA_WAITING_LABEL : CI_INFRA_STOPPED_LABEL
 }
+
+/**
+ * Whether an open PR conflicts with its base, as GitHub said on this read (F4): the two columns
+ * to write, or null. GitHub computes `mergeable_state` lazily, so 'unknown' (and none) keeps what
+ * was stored; a PR that ended needs no answer.
+ */
+export function prConflictColumns(
+  state: PrLifecycle,
+  pr: { mergeableState?: string | null; baseRef?: string | null },
+): { pr_mergeable_state: string; pr_base_ref: string | null } | null {
+  if (state !== 'open' && state !== 'draft') return null
+  const s = typeof pr.mergeableState === 'string' ? pr.mergeableState.trim().toLowerCase() : ''
+  if (!s || s === 'unknown') return null
+  return { pr_mergeable_state: s, pr_base_ref: pr.baseRef ?? null }
+}

@@ -38,6 +38,10 @@ import { useToast } from '../../lib/toast'
 import { useWhoPays } from '../../lib/useWhoPays'
 import { AGENT_WORDS_MAX } from '../../lib/fixTogether'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
+import { REPORT_CLOSE_LABEL, ReportCloseDialog, type ReportCloseKind } from '../report-detail/ReportCloseDialog'
+
+/** Security findings (server ACCEPTED_RISK_SOURCES): "Accept the risk" joins the menu (F14). */
+const ACCEPTED_RISK_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_scan', 'security_check'])
 
 type Close = 'fixed' | 'dismissed'
 
@@ -87,6 +91,9 @@ export function AgentVerdictChoices({
   lead = true,
   checkCommit = false,
   question = null,
+  source = null,
+  saysFixed = false,
+  quietClose = null,
 }: {
   reportId: string
   projectId: string | null
@@ -98,6 +105,12 @@ export function AgentVerdictChoices({
   checkCommit?: boolean
   /** The agent's question in its own words, shown above the answer box. */
   question?: string | null
+  /** The report's source: a security finding also offers "Accept the risk" (F14). */
+  source?: string | null
+  /** Its notes say the default branch already has the fix (lib/fixQueue agentSaysFixed): lead with the close (F10). */
+  saysFixed?: boolean
+  /** Sentry archived or resolved it and has not seen it since (lib/fixQueue sentryQuietClose, F8): that close leads. */
+  quietClose?: 'fixed' | 'dismissed' | null
 }) {
   const toast = useToast()
   const [asking, setAsking] = useState<Close | null>(null)
@@ -107,11 +120,14 @@ export function AgentVerdictChoices({
   const [check, setCheck] = useState<CommitCheck | null>(null)
   const [answering, setAnswering] = useState(false)
   const [answer, setAnswer] = useState('')
+  // F1/F14 (owner's live walk 2026-12-09): the other ways to close, each with its own reason.
+  const [closingAs, setClosingAs] = useState<ReportCloseKind | null>(null)
+  const moreCloses: ReportCloseKind[] = ['not_reproducible', ...(source && ACCEPTED_RISK_SOURCES.has(source) ? (['accepted_risk'] as const) : [])]
   const who = useWhoPays({ open: answering, projectId, agent: 'project' })
   const answerable = ANSWERABLE.has(verdict) && projectId !== null
   // The row's one recommended action, from its state: the agent asked a question, so answer it;
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
-  const recommended: RowAction = answerable ? 'answer' : verdict === 'already_fixed' ? 'fixed' : 'dismissed'
+  const recommended: RowAction = quietClose ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable ? 'answer' : 'dismissed')
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   const runAction = (action: RowAction) => {
     if (action === 'answer') return setAnswering(true)
@@ -194,6 +210,7 @@ export function AgentVerdictChoices({
             title: `Fix next on lane ${l.name}: top of its queue`,
             testId: worker.lanes.length === 1 ? 'fixes-queue-decide-worker' : `fixes-queue-decide-worker-lane-${l.id}`,
           })),
+          ...moreCloses.map((k) => ({ key: k, label: REPORT_CLOSE_LABEL[k], onSelect: () => setClosingAs(k), disabled: busy, testId: `fixes-queue-decide-${k}` })),
           ...(recommended !== 'dismissed' ? [{ key: 'dismissed', label: ACTION_LABEL.dismissed, onSelect: () => runAction('dismissed'), disabled: busy, danger: true, testId: 'fixes-queue-decide-dismissed' }] : []),
         ]}
       />
@@ -243,6 +260,17 @@ export function AgentVerdictChoices({
             <WhoPaysField who={who} />
           </div>
         </ConfirmDialog>
+      )}
+      {closingAs && (
+        <ReportCloseDialog
+          reportId={reportId}
+          kind={closingAs}
+          onCancel={() => setClosingAs(null)}
+          onClosed={() => {
+            setClosingAs(null)
+            onDone()
+          }}
+        />
       )}
       {asking && (
         <ConfirmDialog confirmKind="send"

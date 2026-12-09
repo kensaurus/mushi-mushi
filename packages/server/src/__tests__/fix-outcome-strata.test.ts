@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   STRATA_RULES,
+  ambiguousRefusalEvidence,
   certifiedFor,
   certifyStrata,
   cpLower,
@@ -180,5 +181,31 @@ describe('the gates read the stored verdicts', () => {
   it('names a kind of report in words for the autonomy dial', () => {
     expect(kindWords('stage2', 'check')).toBe("Mushi Mushi's own check findings with a deep diagnosis")
     expect(kindWords('stage1', 'widget')).toBe('Reports from your app read by the first check')
+  })
+})
+
+describe("Stage 2's ambiguous veto, re-measured (ADR 0134, 2026-12-09)", () => {
+  const row = (p_raw: number | null, n: number, shipped_ok: number, method = 'stage2'): StrataCountRow =>
+    ({ method, source_kind: 'widget', project_id: 'a', p_raw, recent: false, n, shipped_ok })
+
+  it("reproduces the owner's 60-day numbers: 175 of 427 against 3 of 25, upper bound about 31%", () => {
+    const e = ambiguousRefusalEvidence([row(0.9, 300, 130), row(0.5, 127, 45), row(0.3, 20, 2), row(0.49, 5, 1)], 60)
+    expect(e.confident).toMatchObject({ n: 427, shippedOk: 175, rate: 0.41 })
+    expect(e.ambiguous).toMatchObject({ n: 25, shippedOk: 3, rate: 0.12, upper95: 0.312 })
+    // Even the confident side's own lower bound sits above the ambiguous upper bound.
+    expect(e.confident.lower95).toBeGreaterThan(e.ambiguous.upper95!)
+    expect(e.holds).toBe(true)
+  })
+
+  it('says drop the veto once the ambiguous upper bound reaches the confident rate', () => {
+    const e = ambiguousRefusalEvidence([row(0.9, 100, 40), row(0.2, 10, 3)], 60)
+    expect(e.ambiguous.upper95!).toBeGreaterThanOrEqual(0.4)
+    expect(e.holds).toBe(false)
+  })
+
+  it('reads stage 2 rows with a number only, and is not measured when a side is empty', () => {
+    const e = ambiguousRefusalEvidence([row(0.9, 50, 20), row(0.2, 9, 0, 'stage1'), row(null, 9, 0)], 60)
+    expect(e.ambiguous).toEqual({ n: 0, shippedOk: 0, rate: null, upper95: null })
+    expect(e.holds).toBeNull()
   })
 })

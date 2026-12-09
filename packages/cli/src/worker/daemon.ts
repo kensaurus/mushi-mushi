@@ -63,7 +63,7 @@ import { auditPass } from './audit.js'
 import { repoOfRemote, resolveConflict } from './conflicts.js'
 import { runFreshEyesClaim } from './fresh-eyes.js'
 import { findCaptureSetup, runCaptureClaim } from './capture.js'
-import type { BranchCaptureTarget, CaptureTarget, WebCaptureTarget } from './capture-protocol.js'
+import { CAPTURE_EXPLORE_TAKE, type BranchCaptureTarget, type CaptureTarget, type WebCaptureTarget } from './capture-protocol.js'
 import { runWebCaptureClaim } from './web-capture.js'
 import { runBranchCaptureClaim } from './branch-capture.js'
 import { runInfer, type InferResult, type InferTarget } from './infer.js'
@@ -182,7 +182,7 @@ export interface DaemonDeps {
   /** Takes a Screens capture on this machine's emulator (ADR 0079). Without it the daemon does not offer to take them. */
   capture?: (t: CaptureTarget, o: { claimId: string; projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Takes a website's signed-in pages in this machine's browser (ADR 0110). Without it the daemon does not offer to take them. */
-  webCapture?: (t: WebCaptureTarget, o: { projectId: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
+  webCapture?: (t: WebCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** Scores a fix's screens on its branch in the sandbox (ADR 0112). Only with the bubblewrap sandbox: the branch is AI-written code. */
   branchCapture?: (t: BranchCaptureTarget, o: { projectId: string; repoDir: string; signal: AbortSignal; log: (line: string) => void }) => Promise<JobOutcome>
   /** The browser web and branch captures need (capture-browser.ts), read each heartbeat: the console says when it is missing. */
@@ -519,7 +519,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
       // fix_together: this CLI fixes several queued reports in one pull request (ADR 0111).
       // continue_pr: it continues an open pull request with what a person asked for, and keeps a long text whole (MB-007).
-      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web'] : []), ...(deps.branchCapture ? ['screens_branch'] : []), ...(deps.infer ? ['local_infer'] : []), 'fix_together', 'person_answer', 'continue_pr'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web', CAPTURE_EXPLORE_TAKE] : []), ...(deps.branchCapture ? ['screens_branch'] : []), ...(deps.infer ? ['local_infer'] : []), 'fix_together', 'person_answer', 'continue_pr'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -936,7 +936,8 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
         // Any lane of the app takes it in this machine's browser. Never log the target (it can hold a password).
         const run = deps.webCapture
         const t = k.capture
-        startJob(lane, k.id, 'capture', `Screens signed-in pages ${t.runId}: ${t.pages.length} page(s)`, (signal, log) => run(t, { projectId: lane.local.projectId, signal, log }))
+        // An explore claim (ADR 0137) reads the code's routes from this lane's clone; they never leave the machine.
+        startJob(lane, k.id, 'capture', t.explore ? `Screens explore ${t.runId}: up to ${t.explore.budget.maxStates} states` : `Screens signed-in pages ${t.runId}: ${t.pages.length} page(s)`, (signal, log) => run(t, { projectId: lane.local.projectId, repoDir: lane.local.repoDir, signal, log }))
       } else if (k.kind === 'capture' && k.capture.platform === 'branch' && deps.branchCapture) {
         // The lane's clone serves the fix's base and head in the sandbox. Never log the target (it can hold a password).
         const run = deps.branchCapture

@@ -51,12 +51,16 @@ export function reportAction(action: SlackAction | undefined): { kind: string; v
   return at >= 0 ? { kind: raw.slice(0, at), value: raw.slice(at + 1) } : { kind: raw, value: action?.value ?? '' }
 }
 
-/** The api-ext URL of the Ops interactions route, pinned to the database region when one is set. */
+/**
+ * The URL of the Ops interactions route, pinned to the database region when one is set.
+ * The Ops hub runs in api-more since 2026-12-05 (ops.ts); api-ext no longer has the route,
+ * so presses forwarded there missed (2026-12-09). ops-forward.ts posts to api-more too.
+ */
 export function opsInteractionsUrl(supabaseUrl: string | null | undefined, region: string | null | undefined): string | null {
   const base = (supabaseUrl ?? '').replace(/\/+$/, '')
   if (!/^https?:\/\//.test(base)) return null
   const r = region && /^[a-z]{2}-[a-z]+-\d$/.test(region) ? `?forceFunctionRegion=${region}` : ''
-  return `${base}/functions/v1/api-ext/v1/ops/slack/interactions${r}`
+  return `${base}/functions/v1/api-more/v1/ops/slack/interactions${r}`
 }
 
 /** Forward the click as Slack sent it. Answers Slack's empty 200 when the hop fails (nothing posted twice). */

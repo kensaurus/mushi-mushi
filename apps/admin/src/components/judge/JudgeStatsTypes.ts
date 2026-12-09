@@ -38,6 +38,11 @@ export interface JudgeStats {
   /** Recent grades that graded how the experience broke (ADR 0131) and how many agreed; absent on an older server. */
   recentBreakdownGraded?: number | null
   recentBreakdownAgreed?: number | null
+  /**
+   * Of the reports a person corrected in the last windowDays, how many kept stage 2's code and
+   * how many its family (ADR 0133). Null when the read failed; absent on an older server.
+   */
+  personBreakdown?: { corrected: number; sameCode: number; sameFamily: number; windowDays: number; capped?: boolean } | null
   /** Grades per week and how many agreed with the diagnosis, oldest first (12 weeks). */
   agreementWeeks?: Array<{ weekStart: string; graded: number; agreed: number }>
   agreementCapped?: boolean

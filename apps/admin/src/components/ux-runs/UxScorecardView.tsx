@@ -23,7 +23,7 @@ import {
   reportForCause,
   runDetailWithoutPlatform,
   runPlatformLabel,
-  runTypical,
+  screensBandsLine,
   UX_DIMENSION_LABEL,
   UX_DIMENSIONS,
   type UxScorecardData,
@@ -96,11 +96,17 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       />
     )
   }
-  const typical = runTypical(d)
   const platformLabel = runPlatformLabel(d.run)
   const detail = runDetailWithoutPlatform(d.run)
   const cross = crossCuttingCauses(d.causes)
-  const worst = d.summary?.bands.needsWork ?? d.rows.filter((r) => !r.sameAs && r.overall <= 4).length
+  const scored = d.rows.filter((r) => !r.sameAs)
+  // The spread over the three bands, never one typical number (review P2-12, ADR 0133).
+  const bands = d.summary?.bands ?? {
+    needsWork: scored.filter((r) => r.overall <= 4).length,
+    ok: scored.filter((r) => r.overall > 4 && r.overall < 7).length,
+    good: scored.filter((r) => r.overall >= 7).length,
+  }
+  const worst = bands.needsWork
 
   return (
     <div className="flex flex-col gap-4">
@@ -114,7 +120,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
           >
             {d.runs.map((r) => (
               <option key={r.local_run_id} value={r.local_run_id}>
-                {formatRelative(r.started_at)} · {r.counts?.scored ?? 0} pages{r.counts?.typical != null ? ` · ${r.counts.typical}/10` : ''}
+                {formatRelative(r.started_at)} · {r.counts?.scored ?? 0} pages{r.counts?.bands ? ` · ${screensBandsLine(r.counts.bands)}` : ''}
                 {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
               </option>
             ))}
@@ -130,7 +136,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       {d.run.error && <p className="text-xs text-danger">{d.run.error}</p>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Typical score" value={typical == null ? '–' : `${typical}/10`} detail={`${d.summary?.screens ?? d.rows.length} page${(d.summary?.screens ?? d.rows.length) === 1 ? '' : 's'} scored${d.summary?.duplicates ? `, ${d.summary.duplicates} duplicates set aside` : ''}${d.summary?.looksLikeHome ? `, ${d.summary.looksLikeHome} like the launch screen` : ''}${d.summary?.notReached ? `, ${d.summary.notReached} didn't reach` : ''}`} />
+        <StatCard label="Pages by score" value={screensBandsLine(bands)} detail={`${d.summary?.screens ?? d.rows.length} page${(d.summary?.screens ?? d.rows.length) === 1 ? '' : 's'} scored${d.summary?.duplicates ? `, ${d.summary.duplicates} duplicates set aside` : ''}${d.summary?.looksLikeHome ? `, ${d.summary.looksLikeHome} like the launch screen` : ''}${d.summary?.notReached ? `, ${d.summary.notReached} didn't reach` : ''}`} />
         <StatCard label="Pages at 4 or below" value={worst} detail="misleading or blocked" />
         <StatCard label="Root causes" value={cross.length} detail="each spans pages; fix once" />
         <StatCard label="Filed as bugs" value={d.reports.filter((r) => cross.some((c) => c.patternKey === r.pattern_key)).length} detail="one report per cause" />

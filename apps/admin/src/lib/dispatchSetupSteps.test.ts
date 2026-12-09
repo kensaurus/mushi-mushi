@@ -16,12 +16,13 @@ describe('dispatchSetupSteps', () => {
       steps: [
         { key: 'github', label: 'Connect GitHub', href: '/fix/github' },
         { key: 'codebase', label: 'Index your code', href: '/fix/codebase' },
-        { key: 'autofix', label: 'Turn on Autofix', href: '/fix/autofix' },
+        // The dial, never "Turn on Autofix": a fix you ask for is not an automatic fix (F29).
+        { key: 'autofix', label: 'Allow fixes when you ask', href: '/settings?tab=general#autofix-mode' },
       ],
       done: 1,
       total: 4,
     })
-    expect(dispatchSetupSentence(setup!)).toBe('To start a fix: Connect GitHub · Index your code · Turn on Autofix (1 of 4 done)')
+    expect(dispatchSetupSentence(setup!)).toBe('To start a fix: Connect GitHub · Index your code · Allow fixes when you ask (1 of 4 done)')
   })
 
   it('names the agent step after the agent that writes the fix', () => {

@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from '../components/judge/JudgeStatsTypes'
-import { agreementSummary, breakdownAgreement, disagreementPositions, firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
+import { agreementSummary, breakdownAgreement, disagreementPositions, peopleAgreement, firstSentence, judgeLead, patchWords, reviewBody } from './judgeReview'
 import { unreviewedFirst } from '../components/judge/JudgeReviewRows'
 
 const stats = (over: Partial<JudgeStats>): JudgeStats => ({
@@ -141,5 +141,31 @@ describe('breakdownAgreement', () => {
   it('rounds the share and never exceeds the graded count', () => {
     expect(breakdownAgreement(stats({ recentBreakdownGraded: 8, recentBreakdownAgreed: 6 }))).toEqual({ pct: 75, agreed: 6, graded: 8 })
     expect(breakdownAgreement(stats({ recentBreakdownGraded: 3, recentBreakdownAgreed: 9 }))).toEqual({ pct: 100, agreed: 3, graded: 3 })
+  })
+})
+
+// ADR 0133: the diagnosis's breakdown against people's corrections.
+describe('peopleAgreement', () => {
+  const people = (corrected: number, sameFamily: number, sameCode: number) =>
+    stats({ personBreakdown: { corrected, sameFamily, sameCode, windowDays: 84 } })
+
+  it('is null when the server sent nothing or nobody corrected a breakdown', () => {
+    expect(peopleAgreement(stats({}))).toBeNull()
+    expect(peopleAgreement(stats({ personBreakdown: null }))).toBeNull()
+    expect(peopleAgreement(people(0, 0, 0))).toBeNull()
+  })
+
+  it('gives the count and no share under 10 corrections', () => {
+    expect(peopleAgreement(people(9, 7, 1))).toEqual({ corrected: 9, windowDays: 84, family: null, code: null })
+  })
+
+  it('gives the family and exact-code shares from 10 corrections, never above the count', () => {
+    expect(peopleAgreement(people(12, 9, 1))).toEqual({
+      corrected: 12,
+      windowDays: 84,
+      family: { pct: 75, agreed: 9 },
+      code: { pct: 8, agreed: 1 },
+    })
+    expect(peopleAgreement(people(10, 15, 0))!.family).toEqual({ pct: 100, agreed: 10 })
   })
 })

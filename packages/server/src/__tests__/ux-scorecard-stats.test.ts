@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest'
 import {
   causeScreens,
   comparableRuns,
+  compareCandidates,
   compareChecks,
   consolidateCauses,
   contradictionOnScreen,
@@ -289,5 +290,26 @@ describe('one cause, one severity, its real screens (live walk 2026-12-01)', () 
       new Map(),
     )
     expect(two[0]!.screenList.map((s) => s.key)).toEqual(['/a', '/b'])
+  })
+})
+
+describe('the compare header uses a full earlier check (F30, owner walk 2026-12-09)', () => {
+  const run = (id: string, day: string) => ({ id, local_run_id: id, started_at: `2026-12-0${day}T10:00:00Z`, platform: 'web', detail: 'viewport 1440x900', counts: { prompt: 'v7' } })
+  const headline = run('full-4', '4')
+  const partialNewer = run('partial-5', '5')
+  const shown = run('new-8', '8')
+
+  it('skips a newer partial check and compares with the fuller one before it', () => {
+    const list = [shown, partialNewer, headline]
+    expect(compareCandidates(shown, list, new Set(['partial-5'])).map((r) => r.id)).toEqual(['full-4'])
+  })
+
+  it('still takes the newest earlier check when none is partial', () => {
+    const list = [shown, partialNewer, headline]
+    expect(compareCandidates(shown, list, new Set()).map((r) => r.id)).toEqual(['partial-5', 'full-4'])
+  })
+
+  it('never offers the shown check itself or a later one', () => {
+    expect(compareCandidates(headline, [shown, partialNewer, headline], new Set()).map((r) => r.id)).toEqual([])
   })
 })

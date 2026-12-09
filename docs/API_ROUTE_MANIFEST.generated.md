@@ -2,17 +2,17 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-08 · **1081** routes.
+> Generated: 2026-12-09 · **1086** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 341 |
+| `adminOrApiKey` | 342 |
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 565 |
+| `jwtAuth` | 569 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -534,10 +534,13 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/keys/rotate` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | GET | `/v1/admin/projects/:id/local-followups` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | POST | `/v1/admin/projects/:id/ops-key` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
+| GET | `/v1/admin/projects/:id/pq-readiness` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
+| POST | `/v1/admin/projects/:id/pq-readiness/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
 | GET | `/v1/admin/projects/:id/pr-checks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | POST | `/v1/admin/projects/:id/pr-checks/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
+| GET | `/v1/admin/projects/:id/promise-health` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | PUT | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | GET | `/v1/admin/projects/:id/radar` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/radar.ts` |
@@ -681,6 +684,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
 | POST | `/v1/admin/projects/:pid/ux-captures/automation/setup` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-setup.ts` |
+| GET | `/v1/admin/projects/:pid/ux-captures/coverage` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-coverage.ts` |
 | GET | `/v1/admin/projects/:pid/ux-captures/signed-in` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-signed-in.ts` |
 | POST | `/v1/admin/projects/:pid/ux-captures/signed-in` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ux-capture-signed-in.ts` |
 | GET | `/v1/admin/projects/:pid/ux-runs` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-runs.ts` |
@@ -1083,6 +1087,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/tester/wallet/history` | `jwtAuth` | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/tester/wallet/redeem` | `jwtAuth` | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/ux/captures` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-captures.ts` |
+| POST | `/v1/ux/captures/:runId/coverage` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-capture-coverage.ts` |
 | POST | `/v1/ux/captures/build-ready` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ux-capture-build.ts` |
 | POST | `/v1/webhooks/fine-tuning/openai` | `public` | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
 | POST | `/v1/webhooks/github` | `public` | `packages/server/supabase/functions/api/routes/public.ts` |

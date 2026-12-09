@@ -51,7 +51,7 @@ import { publicFetch } from '../../_shared/safe-fetch.ts'
 import { filterToGroup } from '../../_shared/project-groups.ts'
 import { RECIPE_ELEMENT_KEYS, type ElementState, type RecipeElementKey } from '../../_shared/recipe-types.ts'
 import { DESIGN_GATE } from '../../_shared/design-plane.ts'
-import { RADAR_CI_GATE, RADAR_GATE, RADAR_VULN_GATE } from '../../_shared/radar/gates.ts'
+import { RADAR_CI_GATE, RADAR_GATE, RADAR_PQ_GATE, RADAR_VULN_GATE } from '../../_shared/radar/gates.ts'
 import { jsonError } from '../shared.ts'
 import { portfolioAccess } from './portfolio-access.ts'
 export { portfolioAccess } from './portfolio-access.ts'
@@ -183,6 +183,8 @@ async function loadLatestRuns(db: Db, projectIds: string[], errs: ReadErrors): P
         .select('id, project_id, gate, status, summary, started_at, completed_at', { count })
         .in('project_id', projectIds)
         .neq('gate', DESIGN_GATE)
+        // ADR 0136: post-quantum readiness has its own view (Security › Encryption), not a portfolio column.
+        .neq('gate', RADAR_PQ_GATE)
         .order('started_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to),

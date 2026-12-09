@@ -12,6 +12,8 @@
  *   <dir>/pages/<screen>/window.xml       optional: `adb exec-out uiautomator dump /dev/tty`
  *   <dir>/pages/<screen>/hierarchy.json   optional: `maestro hierarchy`
  *   <dir>/pages/<screen>/not-checked.txt  optional: why the capture did not check it (kept, never scored)
+ *   <dir>/coverage.json                   optional: an explore capture's coverage map (ADR 0137), sent to
+ *                                         POST /v1/ux/captures/:runId/coverage after the pictures
  *
  * Steps: read and check every screen (a real PNG, at most 8 MB), POST
  * /v1/ux/captures (one run, its scoring budget reserved), PUT each PNG to its
@@ -298,6 +300,27 @@ export interface UploadResult {
   consoleUrl: string
 }
 
+/** The largest coverage.json one upload sends (the server's cap, ux-capture-coverage.ts). */
+const UPLOAD_MAX_COVERAGE_BYTES = 512 * 1024
+
+/**
+ * `<dir>/coverage.json` as the request body
+ * (`{"coverage": …}`), nothing when there is none, or why it is not sent.
+ */
+function readCoverageFile(dir: string): { body: string | null; error: string | null } {
+  const file = join(dir, 'coverage.json')
+  if (!existsSync(file)) return { body: null, error: null }
+  const { size } = sizeAndHead(file)
+  if (size > UPLOAD_MAX_COVERAGE_BYTES) return { body: null, error: `coverage.json is ${Math.round(size / 1024)} KB; at most ${UPLOAD_MAX_COVERAGE_BYTES / 1024} KB is sent, so the coverage map was left out.` }
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as { version?: unknown }
+    if (!parsed || parsed.version !== 1) return { body: null, error: 'coverage.json is not version 1, so the coverage map was left out.' }
+    return { body: JSON.stringify({ coverage: parsed }), error: null }
+  } catch {
+    return { body: null, error: 'coverage.json is not valid JSON, so the coverage map was left out.' }
+  }
+}
+
 /** Run `fn` over items, at most `n` at a time. */
 async function pool<T>(items: readonly T[], n: number, fn: (item: T) => Promise<void>): Promise<void> {
   let i = 0
@@ -374,6 +397,15 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   progress(`uploaded ${uploaded} screenshot(s) to run ${runId}`)
   const consoleUrl = `${consoleBaseUrl()}/ux-runs?view=scorecard&run=${runId}`
   const result: UploadResult = { runId, pages: screens.length, uploaded, reservedUsd: d.reservedUsd ?? null, scored: 0, mean: null, typical: null, causes: [], errors: [], consoleUrl }
+
+  // An explore capture's coverage.json (ADR 0137): every route it tried and every state it found, into the same run.
+  const coverage = readCoverageFile(opts.dir)
+  if (coverage.error) result.errors.push(coverage.error)
+  if (coverage.body) {
+    const sent = await api(cfg, `/v1/ux/captures/${encodeURIComponent(runId)}/coverage`, { method: 'POST', body: coverage.body }, doFetch)
+    if (sent.ok) progress(`sent the coverage map (${(sent.body as { data?: { rows?: number } } | null)?.data?.rows ?? '?'} route(s))`)
+    else result.errors.push(`coverage: ${apiError(sent)}`)
+  }
   if (!opts.score) return result
 
   // Score on the server: one model call a screen, on the run's reservation.

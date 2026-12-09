@@ -8,6 +8,11 @@
  *          button; Re-run CI then lived only on /pipeline, where it always
  *          403'd.
  *
+ * Owner's live walk 2026-12-09 (F5, F25, F3): the header said "The review says not to merge
+ * PR #N. Read why, then decide" and the page offered Merge (off), Re-run review and Close PR, but
+ * not why, and not "Ask for changes" (only inside a row on Fixes > All attempts). The review's
+ * must-fix findings now sit here, with Ask for changes (the same PR continues, AskForChanges).
+ *
  * Data: GET /v1/admin/pipeline/fix/:id (the item, its group and actions).
  */
 
@@ -32,14 +37,24 @@ interface Props {
    * 2026-12-01). The failing checks and the actions stay.
    */
   statusInHeader?: boolean
+  /** "Ask for changes" on this PR (AskForChanges), shown with the review's findings when it said not to merge. */
+  askForChanges?: ReactNode
 }
+
+/** @internal Exported for tests. The review said not to merge yet: `fix_first` (change it first) or `hold` (do not merge). */
+export function reviewHolds(review: { verdict: string | null } | null | undefined): boolean {
+  return review?.verdict === 'fix_first' || review?.verdict === 'hold'
+}
+
+/** At most this many findings on the page; the rest are on the PR's review comment. */
+const FINDINGS_SHOWN = 5
 
 /** "1 PR: their own CI is red" → "their own CI is red": one PR needs no count. */
 function reasonOf(label: string): string {
   return label.replace(/^\d+\s+[A-Za-z]+:\s*/, '')
 }
 
-export function ReportFixActions({ fixId, onChanged, children, statusInHeader = false }: Props) {
+export function ReportFixActions({ fixId, onChanged, children, statusInHeader = false, askForChanges }: Props) {
   const toast = useToast()
   const [view, setView] = useState<PipelineFixView | null>(null)
   const [pending, setPending] = useState<{ action: PendingAction; key: string } | null>(null)
@@ -75,6 +90,8 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
 
   const item = view?.item
   if (!view || !item || !view.groupLabel) return children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null
+  const holds = reviewHolds(item.review)
+  const findings = holds ? (item.review?.findings ?? []).filter((f) => f.trim()) : []
   const stuck = view.tone === 'stuck' && !statusInHeader
 
   return (
@@ -100,6 +117,26 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
           ))}
         </p>
       )}
+      {holds ? (
+        <div className={`${statusInHeader && item.failingChecks.length === 0 ? '' : 'mt-1 '}text-xs`} data-testid="report-fix-review">
+          <p className="font-medium text-fg">
+            {item.review?.verdict === 'hold' ? 'Why the review says not to merge' : 'What the review asks you to change first'}
+          </p>
+          {findings.length > 0 ? (
+            <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-fg-secondary" data-testid="report-fix-review-findings">
+              {findings.slice(0, FINDINGS_SHOWN).map((f, i) => (
+                <li key={i} className="wrap-break-word">{f}</li>
+              ))}
+            </ul>
+          ) : item.review?.summary ? (
+            <p className="mt-0.5 text-fg-secondary wrap-break-word">{item.review.summary}</p>
+          ) : null}
+          {findings.length > FINDINGS_SHOWN ? (
+            <p className="mt-0.5 text-2xs text-fg-muted">{findings.length - FINDINGS_SHOWN} more on the pull request.</p>
+          ) : null}
+          {askForChanges ? <div className="mt-1" data-testid="report-fix-review-ask">{askForChanges}</div> : null}
+        </div>
+      ) : null}
       {(view.actions.length > 0 || children) && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {children}

@@ -29,6 +29,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveFirecrawl } from '../_shared/firecrawl.ts'
+import { assertProviderAddress, FIRECRAWL_CLOUD_BASE, isProviderUrl, requireCap, webFetchProviderOf, type WebFetchProvider } from '../_shared/web-fetch-provider.ts'
 import { SITE_WATCH_USER_AGENT } from '../_shared/site-watch.ts'
 import { monitorScrapeBody, untagMonitorUrl } from '../_shared/monitor-url.ts'
 import {
@@ -46,7 +47,8 @@ import {
 
 const log = rootLog.child('site-audit')
 
-const FIRECRAWL = 'https://api.firecrawl.dev/v2'
+/** A key and where it goes: the cloud, or the server saved with it (web-fetch-provider.ts). A bare string is a cloud key. */
+export type FirecrawlCred = string | { key: string; provider: WebFetchProvider }
 const PER_TICK = 2
 const LEASE_MS = 10 * 60_000
 /** A batch Firecrawl has not finished in this long is given up (results expire after 24 h). */
@@ -70,12 +72,21 @@ export interface SiteAuditRow {
 export interface SiteAuditDeps {
   now?: () => Date
   fetch?: typeof fetch
-  resolveKey?: (db: SupabaseClient, projectId: string) => Promise<string | null>
+  resolveKey?: (db: SupabaseClient, projectId: string) => Promise<FirecrawlCred | null>
 }
 
-async function fc(f: typeof fetch, key: string, path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
-  const res = await f(path.startsWith('http') ? path : `${FIRECRAWL}${path}`, {
+async function fc(f: typeof fetch, cred: FirecrawlCred, path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
+  const key = typeof cred === 'string' ? cred : cred.key
+  const provider = typeof cred === 'string' ? webFetchProviderOf(FIRECRAWL_CLOUD_BASE) : cred.provider
+  // The audit maps and batch-reads: a self-hosted Firecrawl can do both. Its address is checked (and its DNS) on every call.
+  requireCap(provider, path.includes('/map') ? 'map' : 'batch')
+  await assertProviderAddress(provider)
+  const url = path.startsWith('http') ? path : `${provider.baseUrl}/v2${path}`
+  // A pagination link is followed only on the provider's own address: the key never goes elsewhere.
+  if (!isProviderUrl(provider, url)) throw new Error('Firecrawl pagination left the provider; stopped.')
+  const res = await f(url, {
     ...init,
+    redirect: 'manual',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
   })
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
@@ -161,7 +172,7 @@ export async function testTargets(
   return { checked, skipped: targets.length - checked.length }
 }
 
-async function startRun(db: SupabaseClient, d: Required<SiteAuditDeps>, a: SiteAuditRow, key: string): Promise<string> {
+async function startRun(db: SupabaseClient, d: Required<SiteAuditDeps>, a: SiteAuditRow, key: FirecrawlCred): Promise<string> {
   // The map discovers URLs and renders no page, so its input is not tagged (monitor-url.ts).
   const map = await fc(d.fetch, key, '/map', { method: 'POST', body: JSON.stringify({ url: a.base_url, limit: 1000, sitemap: 'include', includeSubdomains: false }) })
   const urls = auditUrls(a.base_url, (map.links as unknown[]) ?? [], a.page_limit)
@@ -184,7 +195,7 @@ async function startRun(db: SupabaseClient, d: Required<SiteAuditDeps>, a: SiteA
   return `started a batch of ${urls.length} pages`
 }
 
-async function readBatch(d: Required<SiteAuditDeps>, key: string, batchId: string): Promise<{ status: string; pages: AuditPage[]; credits: number | null }> {
+async function readBatch(d: Required<SiteAuditDeps>, key: FirecrawlCred, batchId: string): Promise<{ status: string; pages: AuditPage[]; credits: number | null }> {
   let next: string | null = `/batch/scrape/${batchId}`
   const pages: AuditPage[] = []
   let status = 'scraping'
@@ -258,7 +269,7 @@ async function fileFindings(db: SupabaseClient, a: SiteAuditRow, appName: string
   return filed
 }
 
-async function finishRun(db: SupabaseClient, d: Required<SiteAuditDeps>, a: SiteAuditRow, key: string): Promise<string> {
+async function finishRun(db: SupabaseClient, d: Required<SiteAuditDeps>, a: SiteAuditRow, key: FirecrawlCred): Promise<string> {
   const now = d.now()
   const started = a.batch_started_at ? Date.parse(a.batch_started_at) : now.getTime()
   const batch = await readBatch(d, key, a.batch_id!)
@@ -308,7 +319,10 @@ export async function runSiteAudits(db: SupabaseClient, deps: SiteAuditDeps = {}
   const d: Required<SiteAuditDeps> = {
     now: deps.now ?? (() => new Date()),
     fetch: deps.fetch ?? fetch,
-    resolveKey: deps.resolveKey ?? (async (c, pid) => (await resolveFirecrawl(c, pid))?.key ?? null),
+    resolveKey: deps.resolveKey ?? (async (c, pid) => {
+      const r = await resolveFirecrawl(c, pid)
+      return r ? { key: r.key, provider: r.provider } : null
+    }),
   }
   const nowIso = d.now().toISOString()
   let q = db.from('site_audits').select('id, project_id, enabled, base_url, page_limit, cadence_days, next_run_at, batch_id, batch_started_at, claimed_until').eq('enabled', true)

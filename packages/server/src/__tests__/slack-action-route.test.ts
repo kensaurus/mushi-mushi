@@ -1,11 +1,13 @@
 /**
  * FILE: slack-action-route.test.ts
  * PURPOSE: Which handler a Slack click reaches (2026-11-20): an Ops hub
- *          action is forwarded untouched to api-ext's Ops route instead of
+ *          action is forwarded untouched to the Ops route (api-more since
+ *          2026-12-05) instead of
  *          the report lookup ("That report no longer exists"); a bug card's
  *          ⋯ menu choice is read from selected_option.value. Also the
  *          owner check behind "Reporter: kenji (owner)".
  */
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
   forwardOpsInteraction,
@@ -34,10 +36,16 @@ describe('routing a Slack click', () => {
     expect(reportAction({ type: 'button', action_id: 'dispatch_fix', value: 'r2' })).toEqual({ kind: 'dispatch_fix', value: 'r2' })
   })
 
-  it('forwards the body and Slack’s signature headers as they came, to the region-pinned api-ext route', async () => {
+  it('forwards to the function that registers the Ops routes', () => {
+    const fn = /\/functions\/v1\/([a-z-]+)\/v1\/ops\//.exec(opsInteractionsUrl('https://x.supabase.co', null) ?? '')?.[1]
+    const index = readFileSync(new URL(`../../supabase/functions/${fn}/index.ts`, import.meta.url), 'utf8')
+    expect(index).toMatch(/registerOpsRoutes\(app\)/)
+  })
+
+  it('forwards the body and Slack’s signature headers as they came, to the region-pinned api-more route (where ops.ts is registered)', async () => {
     const url = opsInteractionsUrl('https://x.supabase.co/', 'ap-northeast-1')
-    expect(url).toBe('https://x.supabase.co/functions/v1/api-ext/v1/ops/slack/interactions?forceFunctionRegion=ap-northeast-1')
-    expect(opsInteractionsUrl('https://x.supabase.co', 'nope')).toBe('https://x.supabase.co/functions/v1/api-ext/v1/ops/slack/interactions')
+    expect(url).toBe('https://x.supabase.co/functions/v1/api-more/v1/ops/slack/interactions?forceFunctionRegion=ap-northeast-1')
+    expect(opsInteractionsUrl('https://x.supabase.co', 'nope')).toBe('https://x.supabase.co/functions/v1/api-more/v1/ops/slack/interactions')
     expect(opsInteractionsUrl(null, null)).toBeNull()
     const raw = body([{ action_id: 'ops_ack', value: 'e1' }])
     const fetchImpl = vi.fn(async () => new Response(null, { status: 200 })) as unknown as typeof fetch

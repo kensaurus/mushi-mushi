@@ -28,6 +28,7 @@ import { Tooltip } from '../ui'
 import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
 import { STATUS_INK, StatusMark } from '../signal/StatusMark'
 import { reportRunStatus } from './reportRunStatus'
+import { CONFIRMED_WORD, DONE_STATUS_WORDS } from '../../lib/doneWords'
 
 /** Canonical stage order. `dismissed` is a terminal off-loop state and
  *  rendered as a single muted bar instead of a stepper. */
@@ -38,7 +39,8 @@ const STEP_LABELS: Record<StatusStep, string> = {
   new: 'Received',
   classified: 'Classified',
   fixing: 'Fixing',
-  fixed: 'Fixed',
+  // ADR 0139: never "Fixed" below E4. The last step is Live; a verified report reads Confirmed.
+  fixed: DONE_STATUS_WORDS.fixed,
 }
 
 /** The step most open reports rest on; the table row prints it muted. */
@@ -59,6 +61,7 @@ const STATUS_TO_INDEX: Record<string, number> = {
   fixed: 3,
   resolved: 3,
   completed: 3,
+  verified: 3,
 }
 
 interface StatusStepperProps {
@@ -111,7 +114,7 @@ export function StatusStepper({
     ? (SEVERITY_TRAFFIC[severity as keyof typeof SEVERITY_TRAFFIC]?.bg ?? 'bg-brand')
     : 'bg-brand'
 
-  const activeLabel = STEP_LABELS[STATUS_STEPS[activeIdx]]
+  const activeLabel = status === 'verified' ? CONFIRMED_WORD : STEP_LABELS[STATUS_STEPS[activeIdx]]
   const isTable = size === 'table'
   const barHeight = size === 'full' ? 'h-2.5' : isTable ? 'h-2' : 'h-1.5'
   // The tooltip names every step, so "2 of 4" is never a count of unknown things.

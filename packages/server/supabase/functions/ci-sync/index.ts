@@ -63,7 +63,7 @@ import { BACKFILL_WINDOW_DAYS, findFoldingPr, linkShippedIn, reconcileReleaseShi
 import { ShipGithub } from '../_shared/release-ship-github.ts'
 import { syncRevertPrs } from '../_shared/revert-prs.ts'
 import { liveRevertGithub } from '../_shared/revert-prs-github.ts'
-import { prLifecycleFrom, type PrLifecycle } from '../_shared/fix-loop-status.ts'
+import { prConflictColumns, prLifecycleFrom, type PrLifecycle } from '../_shared/fix-loop-status.ts'
 import { ciGithub, refreshFixCiInfra } from '../_shared/ci-jobs.ts'
 import type { FixCiInfra } from '../_shared/ci-infra.ts'
 import { leadAttemptId } from '../_shared/fix-together-fanout.ts'
@@ -72,6 +72,8 @@ import { liveDetailsUrl, liveGithub } from '../_shared/pr-check-github.ts'
 import { liveJudge, pairwiseSweep } from '../_shared/screen-pairwise-db.ts'
 
 const log = rootLog.child('ci-sync')
+/** The mergeable-state write failed once in this instance (migration 20261215130100 not applied yet). */
+let mergeStateWarned = false
 const app = new Hono()
 
 /**
@@ -168,6 +170,17 @@ async function syncPrLifecycle(
     await shipCheckClosedFix(db, new ShipGithub((u, i) => fetch(u, i), token, 30), attempt, { now: new Date() })
   } else if (attempt.pr_state !== state) {
     await db.from('fix_attempts').update({ pr_state: state }).eq('id', attempt.id)
+  }
+  const conflict = prConflictColumns(state, pr)
+  if (conflict) {
+    // Its own write: before migration 20261215130100 the columns are missing, and the error must
+    // not touch the lifecycle or CI writes. Owner's live walk 2026-12-09 (F4).
+    const { error } = await db.from('fix_attempts').update(conflict).eq('id', attempt.id)
+    // Once per instance: before the migration every open attempt would warn on every sweep.
+    if (error && !mergeStateWarned) {
+      mergeStateWarned = true
+      log.warn('pr mergeable state not saved', { attemptId: attempt.id, error: error.message })
+    }
   }
   return { state, headSha: pr.headSha ?? null }
 }

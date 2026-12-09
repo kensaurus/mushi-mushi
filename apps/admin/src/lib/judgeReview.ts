@@ -105,6 +105,39 @@ export function breakdownAgreement(stats: JudgeStats): { pct: number; agreed: nu
   return { pct: Math.round((Math.min(agreed, graded) / graded) * 100), agreed: Math.min(agreed, graded), graded }
 }
 
+/** Below this many corrected reports there is no rate, only the count. */
+const PERSON_AGREEMENT_MIN = 10
+
+export interface PeopleAgreement {
+  /** Reports a person corrected in the window. */
+  corrected: number
+  windowDays: number
+  /** Null below PERSON_AGREEMENT_MIN: too few to rate. */
+  family: { pct: number; agreed: number } | null
+  code: { pct: number; agreed: number } | null
+}
+
+/**
+ * How often the diagnosis's breakdown matched a person's correction (ADR 0133), by family and by
+ * exact code. Null when the server sent nothing (older server, failed read) or nobody corrected one.
+ * Under PERSON_AGREEMENT_MIN corrections the shares are null: the page shows the count only.
+ */
+export function peopleAgreement(stats: JudgeStats): PeopleAgreement | null {
+  const p = stats.personBreakdown
+  if (!p || p.corrected <= 0) return null
+  const share = (n: number) => {
+    const agreed = Math.max(0, Math.min(n, p.corrected))
+    return { pct: Math.round((agreed / p.corrected) * 100), agreed }
+  }
+  const rated = p.corrected >= PERSON_AGREEMENT_MIN
+  return {
+    corrected: p.corrected,
+    windowDays: p.windowDays,
+    family: rated ? share(p.sameFamily) : null,
+    code: rated ? share(p.sameCode) : null,
+  }
+}
+
 const FIELD_WORD: Record<keyof GraderPatch, string> = { category: 'Category', severity: 'Severity', component: 'Area' }
 
 /** "Severity → high · Area → Cart": what accepting changes. Empty when there is nothing. */

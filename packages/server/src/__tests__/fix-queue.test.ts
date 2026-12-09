@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { buildFixQueue, fixQueueSectionOf, type FixQueueRow } from '../../supabase/functions/_shared/fix-queue.ts'
+import { buildFixQueue, fixQueueSectionOf, sentryQuiet, type FixQueueRow } from '../../supabase/functions/_shared/fix-queue.ts'
 
 function row(id: string, state: string, at: string, merged_at: string | null = null): FixQueueRow {
   return {
@@ -142,5 +142,27 @@ describe('buildFixQueue', () => {
     expect(q.working).toHaveLength(2)
     expect(q.working[0]!.report_id).toBe('w4')
     expect(q.counts.working).toBe(5)
+  })
+})
+
+// Owner walk 2026-12-09 (F8): MUSHI-MUSHI-ADMIN-8 and SERVER-4E were archived in Sentry (by Mushi Mushi,
+// after the agent's "not actionable") and stayed in Needs you as questions.
+describe('sentryQuiet', () => {
+  const link = (archived_at: string | null, resolved_at: string | null, last_seen_at: string | null) => ({ archived_at, resolved_at, last_seen_at })
+
+  it('archived and not seen since: quiet, archived', () => {
+    expect(sentryQuiet([link('2026-12-04T10:25:57Z', null, '2026-12-04T09:01:43Z')])).toEqual({ state: 'archived', since: '2026-12-04T10:25:57Z' })
+    expect(sentryQuiet([link('2026-12-04T10:25:57Z', null, null)])).toEqual({ state: 'archived', since: '2026-12-04T10:25:57Z' })
+  })
+
+  it('resolved only when every link is resolved; the latest close is the date', () => {
+    expect(sentryQuiet([link(null, '2026-12-09T02:00:56Z', null), link(null, '2026-12-08T00:00:00Z', null)])).toEqual({ state: 'resolved', since: '2026-12-09T02:00:56Z' })
+    expect(sentryQuiet([link(null, '2026-12-09T02:00:56Z', null), link('2026-12-03T09:13:14Z', null, null)])).toEqual({ state: 'archived', since: '2026-12-09T02:00:56Z' })
+  })
+
+  it('seen again after it was archived (it escalated), one link still open, or no link: not quiet', () => {
+    expect(sentryQuiet([link('2026-12-04T10:25:57Z', null, '2026-12-06T00:00:00Z')])).toBeNull()
+    expect(sentryQuiet([link('2026-12-04T10:25:57Z', null, null), link(null, null, null)])).toBeNull()
+    expect(sentryQuiet([])).toBeNull()
   })
 })

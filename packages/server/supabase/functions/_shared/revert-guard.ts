@@ -8,7 +8,7 @@
  * Only the fix-verifier imports this, so the API bundles stay small.
  */
 
-import { isCiGateCheck, type VerifyCheckRunLike } from './fix-verify.ts'
+import { ciFailedOnMerge, isCiGateCheck, type VerifyCheckRunLike } from './fix-verify.ts'
 
 function listOf(items: string[], max = 3): string {
   const shown = items.slice(0, max).join(', ')
@@ -59,6 +59,32 @@ export function failingCheckNames(checks: readonly VerifyCheckRunLike[]): string
     if (name && checkOutcome(checks, name) === 'fail') names.add(name)
   }
   return [...names]
+}
+
+/**
+ * Did CI fail on the merge commit that shipped a fix, and which checks? The held revert of #1421 said
+ * "CI failed (Gitleaks)": true of #1423's merge commit, the batch that shipped it (Gitleaks passed on
+ * its parent and on the next commit), but the line named no commit, so it read as #1421's own check,
+ * which had passed (owner walk 2026-12-09, F22). The line now names the checks that failed on that
+ * commit and the batch PR when the fix shipped inside one; with none to name, it says Mushi Mushi
+ * could not tell. A check that went green when it ran again on the same commit did not fail
+ * (checkOutcome): its red run is left out, so a re-run flake no longer reads "CI failed (…)" while
+ * the attribution says every failing check passed.
+ */
+export function ciFailureOnMerge(
+  checks: readonly VerifyCheckRunLike[],
+  opts: { now: Date; shippedInPr?: number | null },
+): { failed: boolean; failing: string[]; detail: string | null; evidence: Record<string, unknown> | null } {
+  const failing = failingCheckNames(checks)
+  const kept = checks.filter((c) => !isCiGateCheck(c) || checkOutcome(checks, c.name ?? '') !== 'pass')
+  const ci = ciFailedOnMerge(kept, { now: opts.now })
+  if (!ci.failed) return { failed: false, failing, detail: null, evidence: null }
+  const where = opts.shippedInPr ? `the merge commit of PR #${opts.shippedInPr}, which shipped this fix` : 'the merge commit'
+  const names = failing.slice(0, 5).join(', ') + (failing.length > 5 ? ` and ${failing.length - 5} more` : '')
+  const detail = failing.length
+    ? `CI failed on ${where}: ${names}`
+    : `CI failed on ${where}, but Mushi Mushi could not tell which check`
+  return { failed: true, failing, detail, evidence: ci.evidence }
 }
 
 export interface CommitChecks {

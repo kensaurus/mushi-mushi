@@ -109,6 +109,10 @@ export function buildUserPrompt(
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : '?');
 
   const inventoryBlock = inventoryAnchor ? `\n${formatInventoryAnchor(inventoryAnchor)}\n` : '';
+  // The Sentry issue's short id (MUSHI-MUSHI-SERVER-4E): the agent's first step searches the
+  // default branch for it, and a fix commit often names it (contract step 0, F10).
+  const meta = (report.custom_metadata ?? null) as Record<string, unknown> | null;
+  const sentryShortId = typeof meta?.sentryShortId === 'string' ? one(meta.sentryShortId, 80) : '';
 
   // The report, Mushi's diagnosis of it and what the reporter's device sent
   // (URL, browser, console, network) are all written or steered by whoever
@@ -119,6 +123,7 @@ export function buildUserPrompt(
     `Category: ${one(report.category, 60) || 'unknown'} | Severity: ${one(report.severity, 30) || 'unknown'}`,
     `Component: ${one(report.component, 200) || 'unknown'}`,
     `Confidence: ${one(report.confidence, 10) || 'n/a'}`,
+    ...(sentryShortId ? [`Sentry issue: ${sentryShortId}`] : []),
     '',
     'Reproduction steps:',
     reproSteps.length > 0 ? reproSteps.slice(0, 15).map((s, i) => `${i + 1}. ${one(s, 600)}`).join('\n') : '(none captured)',

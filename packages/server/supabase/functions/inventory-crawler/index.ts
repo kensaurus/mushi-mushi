@@ -53,6 +53,7 @@ import { computeStats, parseInventoryYaml, type Inventory } from '../_shared/inv
 import { resolveStoryExternalId } from '../_shared/inventory-story-scope.ts'
 import { markKeyUsed, resolveLlmKey, type ResolvedKey } from '../_shared/byok.ts'
 import { monitorScrapeBody, untagMonitorUrl } from '../_shared/monitor-url.ts'
+import { assertProviderAddress, webFetchProviderOf } from '../_shared/web-fetch-provider.ts'
 import {
   assertSafeOutboundUrl,
   inventoryAppAllowHosts,
@@ -105,7 +106,6 @@ interface PageDiff {
 
 type CrawlResult = PageDiff & { html: string | null; href_paths: string[]; api_paths: string[] }
 
-const FIRECRAWL_SCRAPE_URL = 'https://api.firecrawl.dev/v2/scrape'
 const MAX_FIRECRAWL_RENDERS = 20
 const FIRECRAWL_WAIT_MS = 2_500
 const FIRECRAWL_TIMEOUT_MS = 20_000
@@ -328,9 +328,9 @@ async function runWithConcurrency<T, R>(
 }
 
 /** Only the project's own stored key renders its pages; the platform env key never does. */
-function projectFirecrawlKey(resolved: ResolvedKey | null): { key: string; keyId?: string } | null {
+function projectFirecrawlKey(resolved: ResolvedKey | null): { key: string; keyId?: string; baseUrl?: string } | null {
   if (!resolved || resolved.source !== 'byok' || !resolved.key) return null
-  return { key: resolved.key, keyId: resolved.keyId }
+  return { key: resolved.key, keyId: resolved.keyId, ...(resolved.baseUrl ? { baseUrl: resolved.baseUrl } : {}) }
 }
 
 function samePath(a: string, b: string): boolean {
@@ -347,12 +347,17 @@ async function renderWithFirecrawl(
   url: string,
   apiKey: string,
   urlOptions: SafeUrlOptions,
+  baseUrl?: string,
 ): Promise<{ html: string; finalUrl: URL | null }> {
   const check = assertSafeOutboundUrl(url, urlOptions)
   if (!check.ok) throw new Error(`outbound-blocked: ${check.reason}`)
 
-  const res = await fetch(FIRECRAWL_SCRAPE_URL, {
+  // The key's own provider: the cloud, or the server saved with it (checked, DNS included, before each call).
+  const provider = webFetchProviderOf(baseUrl)
+  await assertProviderAddress(provider)
+  const res = await fetch(`${provider.baseUrl}/v2/scrape`, {
     method: 'POST',
+    redirect: 'manual',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     // Marked as Mushi's audit traffic (mushi_monitor=audit + User-Agent), see monitor-url.ts.
     body: JSON.stringify(
@@ -397,7 +402,7 @@ async function renderUnverifiedPages(
     baseUrl: string
     urlOptions: SafeUrlOptions
     concurrency: number
-    getKey: () => Promise<{ key: string; keyId?: string } | null>
+    getKey: () => Promise<{ key: string; keyId?: string; baseUrl?: string } | null>
     maxRenders?: number
     budgetMs?: number
   },
@@ -408,7 +413,7 @@ async function renderUnverifiedPages(
     .slice(0, opts.maxRenders ?? MAX_FIRECRAWL_RENDERS)
   if (candidates.length === 0) return { results, rendered: 0 }
 
-  let key: { key: string; keyId?: string } | null = null
+  let key: { key: string; keyId?: string; baseUrl?: string } | null = null
   try {
     key = await opts.getKey()
   } catch (err) {
@@ -416,6 +421,7 @@ async function renderUnverifiedPages(
   }
   if (!key) return { results, rendered: 0 }
   const apiKey = key.key
+  const keyBase = key.baseUrl
 
   const out = results.slice()
   const deadline = Date.now() + (opts.budgetMs ?? RENDER_PHASE_BUDGET_MS)
@@ -426,7 +432,7 @@ async function renderUnverifiedPages(
       if (Date.now() > deadline) return
       const url = new URL(r.path, opts.baseUrl)
       try {
-        const { html, finalUrl } = await renderWithFirecrawl(url.toString(), apiKey, opts.urlOptions)
+        const { html, finalUrl } = await renderWithFirecrawl(url.toString(), apiKey, opts.urlOptions, keyBase)
         rendered += 1
         if (finalUrl && !samePath(finalUrl.pathname, url.pathname)) {
           out[i] = { ...r, rendered: true, rendered_to: finalUrl.pathname }

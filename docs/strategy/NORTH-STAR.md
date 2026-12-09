@@ -1,4 +1,4 @@
-# North star: the bug button for apps built with AI
+# Product sentence and Phase-1 metric: the bug button for apps built with AI
 
 > **Canonical source of truth:** [`docs/VISION.md`](../VISION.md) (the constitution).
 > This file is the internal working notes layer: it carries the *shipped vs.
@@ -8,7 +8,9 @@
 
 Public surfaces import copy from `@mushi-mushi/brand` and
 [`docs/marketing/VOICE.md`](../marketing/VOICE.md). Those, in turn, compress the
-north-star sentence below.
+product sentence below. ("North star" names the experience promise,
+[ADR 0131](../adr/0131-the-experience-promise-and-seven-promises.md); this file keeps its
+name so links hold.)
 
 ## One line
 

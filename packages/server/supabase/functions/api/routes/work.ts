@@ -826,7 +826,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     try {
       const capDeps = deps.capture ?? defaultCaptureClaimDeps
       // A signed-in check's account is made under the first-time user test's grant rules (ADR 0110).
-      cap = await claimCapture(db, lane, host, now, leaseUntil, { ...capDeps, account: capDeps.account ?? ((d, row, h, at) => webCaptureAccount(d, row, h, at, deps.freshEyes())) })
+      cap = await claimCapture(db, lane, host, now, leaseUntil, { ...capDeps, account: capDeps.account ?? ((d, row, h, at, o) => webCaptureAccount(d, row, h, at, deps.freshEyes(), o)) })
     } catch (e) {
       wlog.warn('capture claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
       return err(c, 'DB_ERROR', 'Could not read the queued captures. Try again in a minute.', 503)

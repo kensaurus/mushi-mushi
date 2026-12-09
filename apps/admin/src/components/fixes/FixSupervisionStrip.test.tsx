@@ -40,6 +40,37 @@ describe('FixSupervisionStrip', () => {
     expect(host.querySelector('[data-testid="fix-supervision-regressed"]')!.textContent).toBe('Not checked yet')
   })
 
+  it('draws hand fixes over shipped and the AI and hand regressions over what the watch followed', () => {
+    const byAuthor = { hand: { shipped: 2, watched: 2, regressed: 1 }, ai: { shipped: 10, watched: 10, regressed: 2 } }
+    act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byAuthor } })))
+    expect(host.querySelector('[data-testid="fix-supervision-hand"]')!.textContent).toBe('2/12')
+    expect(host.querySelector('[data-testid="fix-supervision-ai-regressed"]')!.textContent).toBe('AI2/10')
+    expect(host.querySelector('[data-testid="fix-supervision-hand-regressed"]')!.textContent).toBe('Hand1/2few')
+    // A small sample says so beside its count; a large one does not.
+    expect(host.querySelector('[data-testid="fix-supervision-hand-regressed-few"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="fix-supervision-ai-regressed-few"]')).toBeNull()
+    // Never a bare percentage.
+    expect(host.textContent).not.toMatch(/%/)
+    // Two bars for unread/regressed, one for hand share, two for the split.
+    expect(host.querySelectorAll('[data-testid="bar-cell-fill"]')).toHaveLength(5)
+  })
+
+  it('says "None watched", and "Not checked yet" for a split the server could not read', () => {
+    const byAuthor = { hand: { shipped: 1, watched: 0, regressed: 0 }, ai: { shipped: 4, watched: null, regressed: null } }
+    act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byAuthor } })))
+    expect(host.querySelector('[data-testid="fix-supervision-hand-regressed"]')!.textContent).toBe('HandNone watched')
+    expect(host.querySelector('[data-testid="fix-supervision-ai-regressed"]')!.textContent).toBe('AINot checked yet')
+    act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byAuthor: null } })))
+    expect(host.querySelector('[data-testid="fix-supervision-hand"]')!.textContent).toBe('Not checked yet')
+    expect(host.querySelector('[data-testid="fix-supervision-by-maker"]')!.textContent).toBe('Not checked yet')
+  })
+
+  it('leaves the split out for a server that does not send it', () => {
+    act(() => root.render(createElement(FixSupervisionStrip, { data })))
+    expect(host.querySelector('[data-testid="fix-supervision-hand"]')).toBeNull()
+    expect(host.querySelector('[data-testid="fix-supervision-by-maker"]')).toBeNull()
+  })
+
   it('renders nothing without data (a server before ADR 0132)', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: null })))
     expect(host.textContent).toBe('')

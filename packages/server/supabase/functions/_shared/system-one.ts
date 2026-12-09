@@ -15,8 +15,14 @@
  *          probability (`p_top`). `confidence` is a transform of the top probability, not a
  *          measured accuracy, so it is not stored.
  *
- * WHY it may never write eb_primary, lower a priority or close anything: Jev reads the report's
- * own words, so a hostile report could steer its own label. A shadow answer is only compared.
+ * WHAT it reads (ADR 0133 addendum, 2026-12-09): exactly what Stage 2's breakdown reads, Stage 1's
+ * structured extract (symptom, action, expected, actual) and the reporter's "What happened?"
+ * choice, never the raw description. Same input, so the two can be compared fairly, and the same
+ * air gap against text written to steer a model.
+ *
+ * WHY it may never write eb_primary, lower a priority or close anything: the extract still comes
+ * from the reporter's words, so a hostile report could steer its own label. A shadow answer is
+ * only compared.
  *
  * Pure: the request builder, the response parser, the merge that mirrors the SQL, the
  * agreement count and the shadow run with every effect injected. No Deno, database or npm
@@ -25,7 +31,7 @@
  * the two equal).
  */
 
-import { EB_CODES, type EbCode } from './experience-breakdown.ts'
+import { EB_CODES, isReporterFeeling, type EbCode } from './experience-breakdown.ts'
 import { openRouterPrivacyFields, type OpenRouterPrivacy } from './openrouter-privacy.ts'
 
 /** The release flag (rollout-flags.ts). It also needs ebt_v1. */
@@ -38,9 +44,14 @@ export const SYS1_TIMEOUT_MS = 5_000
 /** The id of the one question, as it appears under `answers`. */
 export const SYS1_QUESTION_ID = 'breakdown'
 export const SYS1_UNLISTED = 'unlisted'
-/** Characters of the description sent. A long log paste adds cost, not signal. */
-export const SYS1_DESCRIPTION_MAX = 6_000
-/** At or above this p_top the sample agreed 94% (72% of reports); the console's "confident" slice. */
+/** Characters of each extract field sent (Stage 1 keeps them to a sentence or two). @internal Exported for unit tests. */
+export const SYS1_FIELD_MAX = 500
+/**
+ * The one threshold for a "confident" Jev answer, in code and in docs/experience/validation.md
+ * (ADR 0138). On the 50-item sample, at or above 0.6 Jev answered 72% of reports and agreed with
+ * the four-model consensus on 94% of those (at 0.9: 58% and 92%, so 0.9 buys no agreement and
+ * loses coverage). Display only until ADR 0138's promotion conditions hold.
+ */
 export const SYS1_CONFIDENT_P = 0.6
 
 export type Sys1Choice = EbCode | typeof SYS1_UNLISTED
@@ -90,14 +101,17 @@ export function sys1Question(): { type: 'choice'; instructions: string; criteria
 
 export interface Sys1StateInput {
   app?: string | null
-  /** The report's description, already through reportForModel (PII scrubbed). */
-  description?: string | null
-  /** Stage 1's extraction: what the person expected and what happened. */
+  /** Stage 1's extraction, the four fields Stage 2 reads: what was seen, done, expected and what happened. */
+  symptom?: string | null
+  action?: string | null
   expected?: string | null
   actual?: string | null
   /** The reporter's optional "What happened?" choice (REPORTER_FEELINGS). */
   feeling?: string | null
 }
+
+/** The extract fields, in the order Stage 2's prompt lists them. */
+const SYS1_EXTRACT_FIELDS = ['symptom', 'action', 'expected', 'actual'] as const
 
 const text = (v: unknown, max: number): string | null => {
   if (typeof v !== 'string') return null
@@ -107,10 +121,11 @@ const text = (v: unknown, max: number): string | null => {
 }
 
 /**
- * What Jev reads. The full description goes in, unlike Stage 2, which sees only Stage 1's
- * structured extract (its air gap keeps raw text away from a model that writes free text).
- * A decision model returns only probabilities over the fixed options, so raw text cannot make
- * it say anything else, and the answer is never acted on. Empty fields are left out.
+ * What Jev reads: the same input as Stage 2's breakdown, Stage 1's extract plus the reporter's
+ * choice, never the raw description (ADR 0133 addendum, 2026-12-09). Until then Jev read up to
+ * 6,000 characters of the description while Stage 2 read the extract, so a disagreement could be
+ * the input, not the model. The choice goes in only when it is one of REPORTER_FEELINGS (fixed
+ * vocabulary). Empty and "unknown" fields are left out.
  */
 export function buildSys1State(input: Sys1StateInput): Record<string, string> {
   const state: Record<string, string> = {}
@@ -118,11 +133,14 @@ export function buildSys1State(input: Sys1StateInput): Record<string, string> {
     if (value) state[key] = value
   }
   put('app', text(input.app, 120))
-  put('description', text(input.description, SYS1_DESCRIPTION_MAX))
-  put('expected', text(input.expected, 500))
-  put('actual', text(input.actual, 500))
-  put('feeling', text(input.feeling, 60)?.replace(/_/g, ' ') ?? null)
+  for (const k of SYS1_EXTRACT_FIELDS) put(k, text(input[k], SYS1_FIELD_MAX))
+  put('feeling', isReporterFeeling(input.feeling) ? input.feeling.replace(/_/g, ' ') : null)
   return state
+}
+
+/** True when the state carries something to classify (an app name alone is not a report). */
+function sys1StateHasReport(state: Record<string, string>): boolean {
+  return SYS1_EXTRACT_FIELDS.some((k) => !!state[k])
 }
 
 /**
@@ -349,7 +367,7 @@ export async function runSys1Shadow(deps: Sys1Deps, input: Sys1StateInput): Prom
     if (!(await deps.flagOn('ebt_v1').catch(() => false))) return 'off'
     if (!(await deps.flagOn(SYS1_FLAG).catch(() => false))) return 'off'
     const state = buildSys1State(input)
-    if (!state.description && !state.actual) return 'no_state'
+    if (!sys1StateHasReport(state)) return 'no_state'
     let key: Sys1Key | null
     try {
       key = await deps.resolveKey()
@@ -416,8 +434,8 @@ export interface Sys1Agreement {
 const CODES: ReadonlySet<string> = new Set<string>(EB_CODES)
 
 /**
- * How often Jev's choice equals the report's eb_primary. Rows with no code, no shadow answer or
- * an `unlisted` answer are not compared. A person's correction counts as the diagnosis: that is
+ * How often Jev's choice equals the report's eb_primary. Rows with no code, no shadow answer,
+ * an `unlisted` answer or only Stage 1's first read are not compared. A person's correction counts as the diagnosis: that is
  * the point of the comparison.
  */
 export function sys1Agreement(rows: readonly Sys1AgreementRow[]): Sys1Agreement {
@@ -432,6 +450,8 @@ export function sys1Agreement(rows: readonly Sys1AgreementRow[]): Sys1Agreement 
     }
     if (typeof s.choice !== 'string' || !CODES.has(s.choice)) continue
     if (typeof row.eb_primary !== 'string' || !CODES.has(row.eb_primary)) continue
+    // Stage 1's first read is not the diagnosis: comparing two provisional labels says nothing.
+    if (exp?.source === 'stage1') continue
     const agreed = s.choice === row.eb_primary
     out.compared++
     if (agreed) out.agreed++

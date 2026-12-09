@@ -24,6 +24,7 @@ import { log } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { firecrawlMapOwnSite, resolveFirecrawl } from '../_shared/firecrawl.ts'
+import { canDo, providerCannotMessage } from '../_shared/web-fetch-provider.ts'
 import { queueReportClassification } from '../_shared/report-classification.ts'
 import { runEdgeCanaries } from '../_shared/edge-canary.ts'
 import { scheduleCanaryOps } from '../_shared/ops-sources.ts'
@@ -119,6 +120,12 @@ Deno.serve(
         if (!fc) {
           await db.from('site_watches').update({ last_error: 'No Firecrawl key for this app.' }).eq('id', w.id)
           results.push({ ...line, status: 'no_key' })
+          continue
+        }
+        // A Firecrawl the person hosts has no monitors: say so, and never send its key to the cloud.
+        if (fc.provider && !canDo(fc.provider, 'monitor')) {
+          await db.from('site_watches').update({ last_error: providerCannotMessage('monitor') }).eq('id', w.id)
+          results.push({ ...line, status: 'provider_cannot' })
           continue
         }
         const checks = await listChecks(fc.key, w.firecrawl_monitor_id!, 10)

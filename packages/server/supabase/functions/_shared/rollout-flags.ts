@@ -257,4 +257,24 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     added: '2026-12-08',
     removeBy: '2027-01-07',
   },
+  {
+    name: 'pq_readiness',
+    description: "Security › Encryption checks each layer of the app for the move to post-quantum encryption (the site's key exchange and certificate chain, Supabase sign-in keys and SSL, database connections, the server runtime, the mobile app, certificate pins, the app's own keys), says what to do in one sentence and gives a fix prompt. It changes nothing.",
+    // pq-check/ (ADR 0136). It opens raw TLS connections to the app's declared hosts and reads up to 80
+    // repo files, both new outbound traffic from Mushi's servers, hence owner only in ring 0.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-09',
+    removeBy: '2027-01-08',
+  },
+  {
+    name: 'screens_explore',
+    description: "Screens can explore your app on your own computer as one of your personas: it signs in with a test account, opens every page it can reach and the tabs, dialogs, menus and sections each page opens, and shows which of your app's routes it reached, which need a sign-in or a role, and which were not found.",
+    // ADR 0137. It signs in with a test account the app's hook makes and clicks through the app on the
+    // owner's computer; a click can still reach an app that writes on GET, hence owner only in ring 0.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-09',
+    removeBy: '2027-01-08',
+  },
 ]
