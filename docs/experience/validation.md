@@ -100,12 +100,13 @@ description, so a disagreement between the two could have been the input, not th
   air gap that keeps report text out of fix prompts.
 - Three codes (`ack`, `con`, `dup`) and `hab` had no items in this sample. See "Kinds not yet
   measured" below.
-- **Summaries may hide `mis` (open).** Stage 2 and now Jev classify from the extract, which is a
+- **Summaries may hide `mis` (measured 2026-12-09).** Stage 2 and now Jev classify from the extract, which is a
   summary of a kind. Whether it hides `mis` the way one-line summaries did is not yet measured. The
   plan: run the owner's private sample through the raters twice, `--input extract` and
   `--input raw` (`tools/ebt-judge/run.mjs`), and compare the `mis` share and agreement with the
   consensus. If raw text finds clearly more `mis`, the extract gains a field for what the screen
-  said (a status word, a number), not raw text: the air gap stays.
+  said (a status word, a number), not raw text: the air gap stays. *Measured 2026-12-09: it does
+  not; see "2026-12-09: air gap and the four unmeasured kinds" below.*
 
 ## Kinds not yet measured
 
@@ -116,7 +117,72 @@ holds 20 synthetic items (5 of each), written from the prototypes and border cas
 and the intended code. Agreement on prototype items overstates real-world reliability: they test
 that raters apply the definitions the same way, not that real reports of these kinds are easy.
 Until a real sample has items of these kinds (from Signals: rage clicks are `ack`, and person
-corrections), treat their codes as less settled than the rest.
+corrections), treat their codes as less settled than the rest. *The raters ran on this set on
+2026-12-09; see the next section.*
+
+## 2026-12-09: air gap and the four unmeasured kinds
+
+Same four raters as the first study (`anthropic/claude-sonnet-5.5`, `openai/gpt-6.2-sol`,
+`x-ai/grok-4.7`, `google/gemini-4-hydrogen`) through OpenRouter, same rubric, same tool
+(`tools/ebt-judge/`, `--input`). 25 completed calls (one more was cut off and re-run), about $1.3 at list prices.
+
+### Does the air gap cost accuracy? (P1-7)
+
+- **Items:** 50 real reports, the most recent of the 56 that were written by a person (39 by end
+  users, 11 by operators), not dismissed and with a stage 1 extract, from 8 apps,
+  2026-10-15 to 2026-12-09. The text stays private.
+- **Inputs:** the same items twice, one run each: stage 1's extract (symptom, action, expected,
+  actual), as Jev reads it, and the report's own text. Stage 2 also reads stage 1's evidence
+  summary, the environment and Sentry context; those were left out, so this tests the four text
+  fields only. None of the 50 had a "what happened?" choice, so that part of the extract was not
+  tested either. The raw text was short (median 594 characters against 444 for the extract).
+- **Rule, written before any result:** the extract loses signal if 4 or more items move to a
+  `mis` consensus under raw text, or the `mis` share of votes is 8 points higher, or agreement
+  (Fleiss κ, or each model against the other three) is more than 0.10 lower on the extract.
+
+| Measure | Extract | Raw text |
+|---|---|---|
+| Fleiss κ, codes / families | 0.80 / 0.84 | 0.67 / 0.68 |
+| Items with no majority | 6 | 8 |
+| `mis` share of all 200 votes | 15% | 17% |
+| `mis` consensus | 6 items | 7 items |
+| Each model against the other three (κ, codes) | 0.73 to 0.90, mean 0.86 | 0.62 to 0.85, mean 0.77 |
+
+Each model against its own labels on the other input: κ 0.63 to 0.74. The two consensuses agree
+on 30 of the 38 items with a majority in both (κ 0.76). Of the 8 that change, 6 go from `dead` on
+the extract to `exp` on the raw text (the `dead` ↔ `exp` split R5 covers), 1 from `wait` to
+`mis` and 1 from `wait` to `none`.
+
+**Conclusion:** no rule was met, so on this sample the extract does not hide `mis`. Net 1 item
+moved to `mis`, and raters agree more on the extract than on the raw text. No extract field for
+"what the screen said" is needed now. The one consistent shift is `dead` → `exp` on 6 items:
+the report's own words read as "not what I expected" where the extract reads as a dead end.
+Higher agreement on the extract does not make it more accurate: every rater reads the framing
+stage 1 already chose, and these 6 items are where that framing decides the label. Which of the
+two is right needs a person's ruling, not more models. On raw text the family κ (0.68) is just
+under the 0.7 bar.
+
+### The four kinds never measured (P2-10)
+
+20 synthetic items (5 each of `ack`, `con`, `dup`, `hab`), two runs per model, the second
+shuffled; scored against the code each item was written for.
+
+| Measure | Summary | Extract |
+|---|---|---|
+| Fleiss κ, codes / families | 0.94 / 0.92 | 0.89 / 0.95 |
+| Items with no majority | 0 | 2 |
+| Consensus matches the intended code | 18 of 20 | 17 of 20 |
+| All 160 labels match, `ack` / `con` / `dup` / `hab` (of 40 each) | 40 / 33 / 40 / 34 | 40 / 33 / 35 / 33 |
+| Run-to-run κ per model | 0.94 to 1.00 | 0.87 to 0.94 |
+
+Where misses land: `con` → `exp` (6 and 7 labels), `hab` → `lang` (6 and 4), and on the extract
+`dup` → `exp` (4) and `hab` → `exp` (3). All bars (κ ≥ 0.6 codes, ≥ 0.7 families, run-to-run ≥
+0.8) pass on both inputs.
+
+**Conclusion:** raters apply the four definitions the same way, and `ack` is the clearest.
+These are prototypes written from the definitions, so they overstate real-world reliability; the
+borders with `exp` (for `con`, `dup`, `hab`) and with `lang` (for `hab`) are where real reports
+will split. Treat the four codes as settled in wording and unmeasured on real reports.
 
 ## Re-running
 
