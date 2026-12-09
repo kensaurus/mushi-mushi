@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-09 · **1086** routes.
+> Generated: 2026-12-09 · **1091** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 569 |
+| `jwtAuth` | 574 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -433,6 +433,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | DELETE | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | PATCH | `/v1/admin/projects/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
+| PUT | `/v1/admin/projects/:id/acceptance-checks/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
 | GET | `/v1/admin/projects/:id/ai-probes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | POST | `/v1/admin/projects/:id/ai-probes/no-tools` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
 | POST | `/v1/admin/projects/:id/ai-probes/qa-mailbox/code` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ai-probes.ts` |
@@ -455,6 +456,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/backend/functions` | `jwtAuth` | `packages/server/supabase/functions/api/routes/backend.ts` |
 | GET | `/v1/admin/projects/:id/backend/logs` | `jwtAuth` | `packages/server/supabase/functions/api/routes/backend.ts` |
 | GET | `/v1/admin/projects/:id/backend/schema` | `jwtAuth` | `packages/server/supabase/functions/api/routes/backend.ts` |
+| POST | `/v1/admin/projects/:id/breakdown-labels` | `jwtAuth` | `packages/server/supabase/functions/api/routes/breakdown-labels.ts` |
+| GET | `/v1/admin/projects/:id/breakdown-labels/next` | `jwtAuth` | `packages/server/supabase/functions/api/routes/breakdown-labels.ts` |
 | POST | `/v1/admin/projects/:id/codebase/analyze` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | GET | `/v1/admin/projects/:id/codebase/analyze/:jobId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | POST | `/v1/admin/projects/:id/codebase/chat` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
@@ -575,6 +578,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/reporter-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | PUT | `/v1/admin/projects/:id/reporter-settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | POST | `/v1/admin/projects/:id/reports` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-file.ts` |
+| GET | `/v1/admin/projects/:id/reports/:reportId/acceptance-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
+| POST | `/v1/admin/projects/:id/reports/:reportId/acceptance-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
 | GET | `/v1/admin/projects/:id/reports/:reportId/guards` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-guards.ts` |
 | POST | `/v1/admin/projects/:id/runner-key` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
 | PUT | `/v1/admin/projects/:id/screens-scoring` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
