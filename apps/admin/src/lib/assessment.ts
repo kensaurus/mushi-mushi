@@ -204,10 +204,11 @@ export function reportEvidence(report: AssessableReport & { experience?: unknown
   const signs = signsOf(report)
   // A live confirmation is not lowered by a contradiction in the report's original evidence.
   if (isConfirmedLive(report)) return { level: 'E4', label: EVIDENCE_LABEL.E4, qualifier: qualifierFor(typeof exp.p === 'number' ? exp.p : null), signs, provisional: false, contradiction }
-  const counted = evidenceLevel({ signs, contradiction })
-  // Stage 1's first read is held at One sign (server experience-writeback.ts STAGE1_MAX_LEVEL)
-  // until Stage 2 or a person grades the report.
-  const computed = exp.source === 'stage1' && EVIDENCE_LEVELS.indexOf(counted) > 1 ? 'E1' : counted
+  // The evidence that it happened, from the signs. A first read (Stage 1) is not held at One sign
+  // here any more (P1-C, owner review 2026-12-09: "One sign" beside words and a picture read as if
+  // the bug were in doubt): the first read's doubt is about how it broke, and the bug page says so
+  // on its own line (lib/evidenceClaims.ts). The server still stores a first read's grade at E1.
+  const computed = evidenceLevel({ signs, contradiction })
   const level = storedLevel && EVIDENCE_LEVELS.indexOf(storedLevel) >= 3 && EVIDENCE_LEVELS.indexOf(storedLevel) > EVIDENCE_LEVELS.indexOf(computed) ? storedLevel : computed
   const p = typeof exp.p === 'number' ? exp.p : null
   return { level, label: EVIDENCE_LABEL[level], qualifier: qualifierFor(p), signs, provisional: isProvisional(level), contradiction }

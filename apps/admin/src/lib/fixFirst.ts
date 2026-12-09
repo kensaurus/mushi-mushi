@@ -19,10 +19,19 @@
  * "fix next" (confidence.md: rare and costly beats frequent and cheap). A report
  * not diagnosed yet sits in the middle, never last: most reports have no
  * breakdown yet (P0-1). "No experience impact" (`none`) goes last.
+ *
+ * P1-B.1 (owner review 2026-12-09): a first read (Stage 1's quick sort, not checked by the
+ * diagnosis or a person yet) counts as not diagnosed here. It is still shown, marked as a first
+ * read. Measured on 50 real reports against four models' consensus, the first reads in the
+ * database (almost all written by the backfill, from the extract) agreed at Cohen's kappa 0.52,
+ * below the 0.6 bar; so a first read never moves a bug up or down. Stage 2 now checks every first
+ * read of `mis`, `reg` or `dup` (server experience-breakdown.ts firstReadNeedsCheck), so a real
+ * one is ranked as soon as it is confirmed.
  */
 
 import { reportSourceKind, type ReportSourceInput } from './reportSourceKind'
 import { ebLabel } from './experienceBreakdown'
+import { isFirstRead } from './experienceView'
 
 export interface FixFirstInput {
   id: string
@@ -49,7 +58,7 @@ export interface FixFirstInput {
  * The action gate (ADR 0139 §5), the first key after "a person ran into it":
  *   now       — `mis`: numbers or status words that contradict reality;
  *   next      — `reg` or `dup` that harmed money or data;
- *   default   — every other breakdown, and a report not diagnosed yet;
+ *   default   — every other breakdown, a report not diagnosed yet, and a first read of any code;
  *   no_impact — `none`: no experience impact (clean-ups, bumps).
  */
 type FixGate = 'now' | 'next' | 'default' | 'no_impact'
@@ -64,6 +73,8 @@ function touchesMoneyOrData(experience: unknown): boolean {
 
 /** @internal Exported for tests. */
 export function fixGate(r: Pick<FixFirstInput, 'eb_primary' | 'experience'>): FixGate {
+  // A first read is not a diagnosis: it ranks as not diagnosed yet, whatever its code.
+  if (isFirstRead(r)) return 'default'
   const code = r.eb_primary
   if (code === 'mis') return 'now'
   if ((code === 'reg' || code === 'dup') && touchesMoneyOrData(r.experience)) return 'next'

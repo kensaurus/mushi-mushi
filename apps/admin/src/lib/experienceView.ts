@@ -245,3 +245,16 @@ export const HYPOTHESIS_MARK: Readonly<Record<HypothesisMark, { glyph: string; l
 export function hasBreakdown(report: { eb_primary?: string | null }): boolean {
   return ebLabel(report.eb_primary) !== null && report.eb_primary !== 'none'
 }
+
+/** What a first read says about itself, on every surface that shows one (P1-B.2, 2026-12-09). */
+export const FIRST_READ_LINE = 'First read, not checked yet'
+
+/**
+ * The breakdown is Stage 1's first read only (`experience.source` = `stage1`): not checked by the
+ * diagnosis or a person yet. Shown as provisional, and Fix first does not rank by it (fixFirst.ts).
+ * A rule's code, the reporter's choice, the diagnosis's and a person's are not first reads.
+ */
+export function isFirstRead(report: { experience?: unknown }): boolean {
+  const exp = report.experience
+  return Boolean(exp && typeof exp === 'object' && (exp as { source?: unknown }).source === 'stage1')
+}

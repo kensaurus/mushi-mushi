@@ -14,9 +14,9 @@ describe('reportEvidence', () => {
     expect(reportEvidence({ ...r, backend_spans: [{ span_json: { status: 'error' } }] })).toMatchObject({ level: 'E2', signs: ['symbol', 'index'], provisional: true })
   })
 
-  it("holds Stage 1's first read at One sign until Stage 2 or a person grades it", () => {
+  it("counts the evidence that it happened the same way after a first read (P1-C): the first read's doubt is about how it broke", () => {
     const r = { source: 'widget', description: 'it went back', sentry_event_id: 'e', experience: { source: 'stage1', grade: { level: 'E1', signs: ['symbol', 'index'] } } }
-    expect(reportEvidence(r)).toMatchObject({ level: 'E1', label: 'One sign', provisional: true })
+    expect(reportEvidence(r)).toMatchObject({ level: 'E2', label: 'Two kinds of evidence agree', provisional: true })
     expect(reportEvidence({ ...r, experience: { ...r.experience, source: 'stage2' } }).level).toBe('E2')
   })
 
