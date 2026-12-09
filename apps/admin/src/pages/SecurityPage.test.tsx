@@ -899,6 +899,50 @@ describe('made outside your migrations', () => {
     expect(writeText).not.toHaveBeenCalledWith(REMOVED)
   })
 
+  // mushi-report: 156e1414-213b-4c6c-b598-cc770b639f75
+  it('a long draft stays behind View SQL, shows 20 lines when opened, and Copy writes the full chosen SQL', async () => {
+    const pad = Array.from({ length: 88 }, (_, i) => `-- pad ${i}`).join('\n')
+    const stored = [
+      '-- object: public.grant_admin | keep',
+      '-- drop| drop function if exists public.grant_admin();',
+      'create function public.grant_admin() returns void language sql as $$ select 1 $$;',
+      pad,
+      '',
+      '-- object: public.execute_sql | keep',
+      '-- drop| drop function if exists public.execute_sql(sql text);',
+      'create function public.execute_sql(sql text) returns jsonb language sql as $$ select null $$;',
+    ].join('\n')
+    const chosen = stored
+      .replace('-- object: public.execute_sql | keep', '-- object: public.execute_sql | remove')
+      .replace('-- drop| drop function if exists public.execute_sql(sql text);', 'drop function if exists public.execute_sql(sql text);')
+      .replace('create function public.execute_sql(sql text)', '-- keep| create function public.execute_sql(sql text)')
+    expect(stored.split('\n').length).toBeGreaterThan(90)
+    expect(chosen).not.toBe(stored)
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    state.data = response({ findings: [{ ...driftFinding(), migration: stored }] })
+    render()
+    const row = await openFinding()
+    const table = row.querySelector('[data-testid="security-drift-objects"]')!
+    const sql = row.querySelector('[data-testid="security-migration"]')!
+    expect(table.compareDocumentPosition(sql) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(sql.querySelector('[data-testid="code-block-toggle"]')!.getAttribute('aria-expanded')).toBe('false')
+    expect(row.querySelector('pre')).toBeNull()
+    expect(row.querySelector('[data-testid="security-migration-original"]')!.textContent).toContain('Your Keep and Remove choices apply when you press Fix it.')
+    await tick(row, 'public.execute_sql')
+    await act(async () => row.querySelector<HTMLButtonElement>('[data-testid="code-block-toggle"]')!.click())
+    const shown = row.querySelector('pre')!.textContent!.split('\n')
+    expect(shown).toHaveLength(20)
+    expect(shown.join('\n')).toBe(chosen.split('\n').slice(0, 20).join('\n'))
+    expect(row.querySelector('pre')!.textContent).not.toContain('public.execute_sql')
+    const openCopy = row.querySelector<HTMLButtonElement>('button[aria-label="Copy view sql snippet"]')!
+    await act(async () => openCopy.click())
+    expect(writeText).toHaveBeenCalledWith(chosen)
+    expect(writeText).not.toHaveBeenCalledWith(stored)
+    await act(async () => row.querySelector<HTMLButtonElement>('[data-testid="code-block-all"]')!.click())
+    expect(row.querySelector('pre')!.textContent).toBe(chosen)
+  })
+
   it('a database other apps share: its drift finding is never in a bulk action, even ticked before a reload (2026-12-05)', async () => {
     const other = finding({ reportId: 'a1', title: 'Table open: posts' })
     const sorted = { sharedWith: ['yen-yen'], owned: ['public.grant_admin'], unclaimed: [], unclaimedCount: 0, excludedCount: 0, ownerNote: null }
