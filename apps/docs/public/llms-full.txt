@@ -25279,8 +25279,9 @@ hides every AI answer.
 
 - Only reports both the System One model and Stage 2 answered.
 - Reports where the first read and Stage 2 disagree come first, then the newest.
-- Each label keeps which of the two it came from. Agreement is measured on the newest
-  ones, the random sample, so the disagreements first don't tilt it.
+- Each label keeps which of the two it came from. Agreement is measured on the newest ones
+  alone, or with the disagreements weighted down, so putting the disagreements first
+  doesn't tilt it.
 - 200 labels (not **Can't tell**) are one condition before the System One model may act on
   its own. About 20 a week is a good pace. The line above the report shows your count.
 
