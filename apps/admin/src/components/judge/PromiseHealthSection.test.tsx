@@ -109,7 +109,10 @@ describe('PromiseHealthView', () => {
     const n2 = rows()[1]
     expect(n2.getAttribute('data-state')).toBe('partly_checked')
     expect(n2.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('not_checked')
-    expect(n2.textContent).toContain('2 of 3 measured lately')
+    // The count sits on the promise row itself, beside its word, not only in the metric lines.
+    const head = n2.firstElementChild!
+    expect(head.querySelector('[data-status-word]')).not.toBeNull()
+    expect(head.textContent).toContain('2 of 3 measured lately')
     expect(n2.textContent).not.toContain('OK')
   })
 
