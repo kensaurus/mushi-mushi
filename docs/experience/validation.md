@@ -191,6 +191,38 @@ These are prototypes written from the definitions, so they overstate real-world 
 borders with `exp` (for `con`, `dup`, `hab`) and with `lang` (for `hab`) are where real reports
 will split. Treat the four codes as settled in wording and unmeasured on real reports.
 
+## 2026-12-09 (night): first reads against the consensus (review r2 P1-B)
+
+Same 50 real reports; truth is the four-model consensus on the report text (42 have a majority).
+Stage 1's first read was replayed with its real prompt on gpt-6-luna, the model production Stage 1
+ran on for 505 of 519 reports in 30 days.
+
+| First read | κ codes | κ families |
+|---|---|---|
+| Live path, from the report text (two runs) | 0.69 / 0.72 | 0.66 / 0.67 |
+| Backfill path, from the stored extract | 0.52 | 0.47 |
+| Codes stored in the database at the time (11 items) | 0.39 | 0.39 |
+
+Run-to-run on the live path: 0.86. `llm_invocations` shows the backfill wrote 206 of the 211 stored
+first reads, so the decision used its 0.52 (the plan named the live path first; the switch came after
+the numbers and is recorded with them). "Numbers don't agree" was never wrong when a first read named
+it (5/5, 6/6, 3/3; lower 95% bounds 0.57 / 0.61 / 0.44); its recall was 0.71 to 0.86. `dup` did not
+occur in the sample. **Below the 0.6 bar, so Fix first does not rank by a first read** (ADR 0139),
+and Stage 2 checks every first read of `mis`, `reg` or `dup` whatever Stage 1's confidence. Stage 2
+did run 160 times on 159 reports in 30 days; only 7 carry its breakdown because most of those runs
+came before breakdowns were stored.
+
+## 2026-12-09 (night): the grader against the diagnosis (review r2 P0-B)
+
+The Judge page read 0 of 15 agreed over 14 days. Since 2026-11-07 this project's grader was served by
+gpt-6.1-terra through the model route (agreement over 60 days, all projects: Sonnet 5.5 77%,
+gpt-6.1-terra 8%); the eval record had only measured Sonnet. 13 of the 15 disagreements were about
+repro steps a Sentry event cannot have. Read by a person (the lead), the diagnosis was right on at
+least 4 of 5 checked and the grader wrong. The grading rules now sit in the user prompt
+(agreement = category, severity and area only; "Unknown" is an answer; monitoring events have no
+reporter). Offline re-grade of the 15: old prompt terra 7–8/15, Sonnet 13–14/15; new prompt 15/15 on
+both, twice. Judge golden set: terra 0.43 → 1.0; Sonnet 1.0 → 1.0 (23 cases).
+
 ## Re-running
 
 ```bash

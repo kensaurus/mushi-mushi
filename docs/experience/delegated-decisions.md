@@ -175,18 +175,24 @@ or amended ADR.
 - **Written in:** ADR 0139; [repair.md](repair.md); [confidence.md](confidence.md).
 - **Owner:** confirm / change
 
-### D15. Promise health's bars (2026-12-09)
+### D15. Promise health's states and bars (2026-12-09; changed the same night, review r2)
 
-- **Decision:** On the Judge page, a promise reads Needs you when breakdown coverage or intent share
-  is under 80%, when any reporter heard "fixed" before the fix was live, when any high-risk fix
-  merged unread, when AI fixes regress more often than hand fixes (once each side has 10 watched),
-  or when the ambiguous veto's evidence stops holding. A metric with no value in 7 days reads Not
-  checked, never OK.
-- **Why:** Each bar comes from a rule already written down (review P0-1, N4, ADR 0132, ADR 0134); a
-  metric without one shows its value with no verdict.
-- **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`;
-  [promise-map.md](promise-map.md).
-- **Owner:** confirm / change
+- **Decision:** A metric reads Needs you when its value over its own window misses its bar, however
+  old its newest row; OK when it has a value, meets its bar (or has none) and was measured in the last
+  7 days; Not checked when nothing computes it, its read failed or its window had nothing to measure.
+  **A measured zero is a value.** A promise reads Needs you when any metric does; OK only when every
+  metric is OK, so a promise with an unbuilt metric is never OK; otherwise partly checked, shown with
+  the shared word "Not checked" and "N of M measured lately" on its row (ADR 0118 keeps four status
+  words). Bars: breakdown coverage and intent share ≥ 80%; no reporter told "fixed" before live; no
+  high-risk fix merged unread; AI fixes regress no more than hand fixes (10 watched each); the
+  ambiguous veto's evidence holds; the grader agrees with ≥ 80% of the last 14 days' diagnoses; no
+  end user's report closed without a fix and without a word (30 days).
+- **Why:** The first version read OK when a value existed, so N1 showed Not checked at 0% and N7 read
+  OK with 1 of 4 metrics measured while the grader agreed with 0 of 15. That was a `mis` on the page
+  meant to catch them.
+- **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`,
+  `_shared/judge-agreement.ts`, `apps/admin/src/lib/promiseHealth.ts`; [promise-map.md](promise-map.md).
+- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
 
 ### D18. Check findings are "No experience impact" by fixed rule (2026-12-09)
 
@@ -239,6 +245,17 @@ or amended ADR.
   every bar on the extract) and 4 weeks of show-only output before any verdict changes. No version
   changes with this approval.
 - **Written in:** ADR 0089; `packages/server/supabase/functions/_shared/prompt-golden/eval-record.json`.
+- **Owner:** confirm / change
+
+### D22. A fold agent's "Resolved" line may still clear a hold, recorded as the agent's call (2026-12-09)
+
+- **Decision:** A batch that lists a held fix with "Resolved <id>" may ship it; the decision is
+  recorded as the fold agent's (`fix_decisions.decided_by_kind = fold_agent`), never a person's, and
+  the fix's timeline says so. A batch that carries a held fix without listing it fails its Mushi check.
+- **Why:** ADR 0124 says a fold never counts as a person's decision. Requiring a person for every
+  resolved hold would stop the owner's batch releases; recording who decided keeps N6 true without
+  that.
+- **Written in:** `_shared/fold-holds.ts`, `_shared/fix-merge.ts`; ADR 0124 amendment 2026-12-09.
 - **Owner:** confirm / change
 
 ## Text and publishing

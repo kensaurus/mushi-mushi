@@ -128,3 +128,11 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
   is not evidence. It is the "zero, not measured" case of confidence.md.
 - **Keeping severity as the first key.** It ranks what a model or a person guessed about the code,
   not what the person lost (owner review, P1-6).
+
+**Addendum 2026-12-09 night (review r2 P1-B).** "Undiagnosed" in Fix first includes a first read of
+any code (`experience.source = stage1`): it is shown, marked as a first read in the Bugs list, but
+moves no bug up or down. First reads agreed with the four-model consensus at κ 0.52 on the backfill
+path that wrote 98% of them (validation.md). Stage 2 checks every first read of `mis`, `reg` or `dup`
+whatever Stage 1's confidence; that check does not count toward the app's diagnoses, spend cap or
+bill (usage row marked shadow, reason `first_read_check`), and on an app's own AI key it runs only
+within its quota. Revisit when stored first reads are mostly live-path (κ 0.69–0.72).

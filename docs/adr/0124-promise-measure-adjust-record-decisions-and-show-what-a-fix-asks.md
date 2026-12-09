@@ -163,3 +163,10 @@ So the first step only records, and the second only shows.
 - Rollback: drop the objects listed in the migration header. The code treats a missing table,
   column or function as "not recorded" and never fails a merge, a close or a check because of
   it.
+
+**Amendment 2026-12-09 (review r2 P1-D).** A batch's members include held Mushi Mushi fix PRs whose
+every file it changes, listed or not (`_shared/fold-holds.ts`); the Mushi check fails its Folded
+fixes item until each is listed or set aside with "Not in this batch: #N". A batch that ships past a
+hold with no person decision says so on the fix's timeline ("past the AI review's hold: no person
+decided"). Found on #1418, which shipped #1414 past its hold with no decision; 201 held fixes shipped
+in batches over 30 days, none with a person decision.
