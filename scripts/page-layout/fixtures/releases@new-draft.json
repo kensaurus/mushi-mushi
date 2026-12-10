@@ -1,6 +1,6 @@
 {
   "route": "/releases",
-  "scenario": "lorem ipsum: the New draft tab in the side column (the generate-draft form stacks in 30rem); same deploys as releases.json",
+  "scenario": "lorem ipsum: the draft tab, same deploys as releases.json",
   "responses": {
     "GET /v1/admin/releases/stats": {
       "ok": true,

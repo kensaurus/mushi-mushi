@@ -275,10 +275,10 @@ describe('r4: needing review is told apart from reviewed', () => {
         evaluation(15, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(3) }),
       ],
       [
-        { id: 'r13', project_id: P, category_confirmed_at: ago(1) },
-        { id: 'r14', project_id: P, category_confirmed_at: ago(2) },
+        { id: 'r13', project_id: P, category_confirmed_at: ago(1), category_confirmed_evidence: 'person_verified' },
+        { id: 'r14', project_id: P, category_confirmed_at: ago(2), category_confirmed_evidence: 'person_verified' },
         // Confirmed before the grade: not a review of it.
-        { id: 'r15', project_id: P, category_confirmed_at: ago(5) },
+        { id: 'r15', project_id: P, category_confirmed_at: ago(5), category_confirmed_evidence: 'person_verified' },
       ],
     )
     expect(d.recentNeedingReview).toBe(3)
@@ -293,8 +293,8 @@ describe('r4: needing review is told apart from reviewed', () => {
         evaluation(17, { classification_agreed: false, disagreement_reason: 'overconfident', created_at: ago(3) }),
       ],
       [
-        { id: 'r16', project_id: P, category_confirmed_at: ago(1) },
-        { id: 'r17', project_id: P, category_confirmed_at: ago(1) },
+        { id: 'r16', project_id: P, category_confirmed_at: ago(1), category_confirmed_evidence: 'person_verified' },
+        { id: 'r17', project_id: P, category_confirmed_at: ago(1), category_confirmed_evidence: 'person_verified' },
       ],
     )
     expect(d.recentToReview).toBe(0)
