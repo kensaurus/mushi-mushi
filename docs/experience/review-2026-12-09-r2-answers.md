@@ -23,6 +23,9 @@
    - 人（リード）が 5 件以上を読み、診断が正しいと判断したものが 4 件、両方が一部誤りが 1 件でした。
    - **対応：** 採点の規則をユーザープロンプトに入れました（一致は分類・深刻度・領域だけで決める、「Unknown」も答え、監視の報告には報告者がいない、深刻度の 1 段差は注記）。オフラインで 15 件を採点し直すと、新しいプロンプトでは terra も Sonnet も 15/15 でした。採点の正解集は terra 0.43 → 1.0、Sonnet 1.0 → 1.0（23 件）。モデルは変えていません。
    - 同じ報告を採点し直すと行が増え、一致率が二重に数えられていました。報告ごとに最新の採点だけを数えるようにします。
+   - **本番で確認（2026-12-10）：** 採点し直せる 45 件を新しい規則で採点し直すと、69 件中 58 件（84%）が一致しました。mushi-mushi 11/14、glot.it 16/19、Solo Boss 15/16、tsumagoi 6/8 です。
+   - 却下済みや確認済みの報告は採点し直せません。そこで、誤った採点者による 2026-11-07 から修正の公開までの採点 124 件を、削除せずにアーカイブへ移しました（`20261216130000_archive_wrong_grader_evaluations.sql`。12-06 の F-J1 と同じ方法です）。
+   - 今の Home の「Needs you」は、新しい規則での mushi-mushi の 79%（目標 80%）を正しく示しています。
 5. **「Breakdowns the judge agreed with」が「Nothing measured yet」の理由**
    - N7 は breakdown の採点（`suggested_correction` の中の breakdown の一致）だけを読んでいました。mushi-mushi にはそれが 0 件で、Judge の上部の 0/15 は別の欄（`classification_agreed`）を数えていました。
    - **対応：** N7 に「採点者が同意した診断」（14 日、基準 80%）を加え、Judge の上部と同じ規則（`judge-agreement.ts`）で数えます。同じデータで両方が 0/15 を返すことをテストで固定しました。基準を下回り、採点が 10 件以上あると Home の Needs you に出ます。
@@ -114,4 +117,4 @@
 - **D21：** ADR 0089 の承認として加えました。
 - **D22：** fold agent による hold の解除の記録として加えました。
 
-ほかの項目は確認としました。詳しくは [delegated-decisions.md](delegated-decisions.md) にあります。
+D25（glot.it の Screens はまだサインアウトのまま）と D26（連打率は SDK の次のマイナーで作る）を加えました。ほかの項目は確認としました。詳しくは [delegated-decisions.md](delegated-decisions.md) にあります。
