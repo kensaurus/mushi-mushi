@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-no-apps-said-plainly",
+      "date": "2026-12-10",
+      "title": "Console · A workspace with no apps says so",
+      "summary": "A workspace with no apps now says so plainly, with one button: Add your first app, which opens the guided setup. Pages no longer ask you to switch to an app you don't have, and Fix progress no longer says fixes are moving when nothing is tracked. Screens says when a signed-in check's test account had no apps, so its pages were checked empty. The header's team, app, version and account buttons are named by what they show, for voice control."
+    },
+    {
       "id": "2026-12-10-stale-decisions-come-back",
       "date": "2026-12-10",
       "title": "Home · Decisions waiting for an answer come back",
