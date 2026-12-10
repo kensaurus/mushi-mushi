@@ -190,7 +190,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "d0369cf258be",
+        "causeKey": "cause-key-01",
         "serious": true
        },
        {
@@ -203,7 +203,7 @@
         "cause": "Ipsum dolor sit amet",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "47ad0369cf25",
+        "causeKey": "cause-key-02",
         "serious": false
        },
        {
@@ -216,7 +216,7 @@
         "cause": "Dolor sit amet consectetur",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "be147ad0369c",
+        "causeKey": "cause-key-03",
         "serious": false
        }
       ],
@@ -258,7 +258,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "47ad0369cf25",
+        "causeKey": "cause-key-02",
         "serious": true
        },
        {
@@ -271,7 +271,7 @@
         "cause": "Ipsum dolor sit amet",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "be147ad0369c",
+        "causeKey": "cause-key-03",
         "serious": false
        },
        {
@@ -284,7 +284,7 @@
         "cause": "Dolor sit amet consectetur",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "d0369cf258be",
+        "causeKey": "cause-key-01",
         "serious": false
        }
       ],
@@ -326,7 +326,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "be147ad0369c",
+        "causeKey": "cause-key-03",
         "serious": false
        },
        {
@@ -339,7 +339,7 @@
         "cause": "Ipsum dolor sit amet",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "d0369cf258be",
+        "causeKey": "cause-key-01",
         "serious": false
        }
       ],
@@ -381,7 +381,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "d0369cf258be",
+        "causeKey": "cause-key-01",
         "serious": false
        },
        {
@@ -394,7 +394,7 @@
         "cause": "Ipsum dolor sit amet",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "47ad0369cf25",
+        "causeKey": "cause-key-02",
         "serious": false
        }
       ],
@@ -436,7 +436,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "47ad0369cf25",
+        "causeKey": "cause-key-02",
         "serious": false
        },
        {
@@ -449,7 +449,7 @@
         "cause": "Ipsum dolor sit amet",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "be147ad0369c",
+        "causeKey": "cause-key-03",
         "serious": false
        }
       ],
@@ -491,7 +491,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "be147ad0369c",
+        "causeKey": "cause-key-03",
         "serious": false
        },
        {
@@ -504,7 +504,7 @@
         "cause": "Ipsum dolor sit amet",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "d0369cf258be",
+        "causeKey": "cause-key-01",
         "serious": false
        }
       ],
@@ -546,7 +546,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "d0369cf258be",
+        "causeKey": "cause-key-01",
         "serious": false
        }
       ],
@@ -588,7 +588,7 @@
         "cause": "Lorem ipsum dolor sit",
         "confidence": 0.8,
         "evidenceSeen": true,
-        "causeKey": "47ad0369cf25",
+        "causeKey": "cause-key-02",
         "serious": false
        }
       ],
@@ -609,7 +609,7 @@
     "unscored": [],
     "causes": [
      {
-      "patternKey": "d0369cf258be",
+      "patternKey": "cause-key-01",
       "dimension": "clarity",
       "severity": "high",
       "kind": "shared",
@@ -657,7 +657,7 @@
       "mark": null
      },
      {
-      "patternKey": "47ad0369cf25",
+      "patternKey": "cause-key-02",
       "dimension": "consistency",
       "severity": "medium",
       "kind": "shared",
@@ -705,7 +705,7 @@
       "mark": null
      },
      {
-      "patternKey": "be147ad0369c",
+      "patternKey": "cause-key-03",
       "dimension": "truthfulness",
       "severity": "low",
       "kind": "contradiction",
@@ -749,7 +749,7 @@
       "title": "Lorem ipsum dolor sit amet consectetur",
       "status": "new",
       "severity": "high",
-      "pattern_key": "d0369cf258be",
+      "pattern_key": "cause-key-01",
       "created_at": "2026-12-06T08:45:00.000Z"
      }
     ],

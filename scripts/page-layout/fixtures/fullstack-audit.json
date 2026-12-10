@@ -169,7 +169,7 @@
     },
     "groups": [
      {
-      "groupKey": "f258be147ad0369c",
+      "groupKey": "group-key-01",
       "kind": "package",
       "ecosystem": "npm",
       "package": "lorem-ipsum",
@@ -219,7 +219,7 @@
       ]
      },
      {
-      "groupKey": "69cf258be147ad03",
+      "groupKey": "group-key-02",
       "kind": "package",
       "ecosystem": "npm",
       "package": "dolor-sit",
