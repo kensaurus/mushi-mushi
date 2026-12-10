@@ -12,6 +12,11 @@
  *          Above the grid, one line says how many of the last week's reports have a breakdown at
  *          all (diagnosed, first read only, none), so an empty grid never reads as "nothing broke"
  *          (P0-1 of the 2026-12-09 review). A zero says whether it was measured.
+ *
+ *          Each cell splits its count (review r3, 2026-12-10): checked breakdowns as a plain
+ *          number, Stage 1's first reads after a ◇, the Bugs list's mark for "first read, not
+ *          checked yet". "Checked" shows only the checked ones; each cell then opens the list of
+ *          exactly those (`breakdown_by=checked`).
  */
 
 import { useState } from 'react'
@@ -22,9 +27,12 @@ import { usePageData } from '../../lib/usePageData'
 import { EB_FAMILY_LABEL, ebLabel } from '../../lib/experienceBreakdown'
 import {
   BREAKDOWN_FAMILIES,
+  cellSplitWords,
   coverageSentence,
   familyHint,
+  FIRST_READ_LINE,
   flowBreaksModel,
+  heatHasSplit,
   type ExperienceHeatData,
   type HeatScope,
 } from '../../lib/experienceView'
@@ -36,6 +44,12 @@ const SCOPES = [
   { id: 'everyone', label: 'Everyone' },
 ] as const satisfies ReadonlyArray<{ id: HeatScope; label: string }>
 
+type Which = 'all' | 'checked'
+const WHICH = [
+  { id: 'all', label: 'All' },
+  { id: 'checked', label: 'Checked' },
+] as const satisfies ReadonlyArray<{ id: Which; label: string }>
+
 export function FlowBreaksCard({ projectId }: { projectId: string }) {
   const q = usePageData<ExperienceHeatData>(`/v1/admin/projects/${projectId}/experience/heat?days=${DAYS}`)
   // No answer yet is not "no breakdowns": draw nothing until the server has answered or failed.
@@ -46,8 +60,13 @@ export function FlowBreaksCard({ projectId }: { projectId: string }) {
 /** @internal Exported for tests: the card for a given answer. */
 export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatData | null; failed?: boolean }) {
   const [scope, setScope] = useState<HeatScope>('users')
+  const [which, setWhich] = useState<Which>('all')
   const days = data?.days ?? DAYS
-  const model = data ? flowBreaksModel(data, scope) : null
+  // Only a server that says which breakdowns are first reads can show checked ones alone.
+  const canSplit = heatHasSplit(data)
+  const checkedOnly = canSplit && which === 'checked'
+  const model = data ? flowBreaksModel(data, scope, 8, checkedOnly) : null
+  let anyFirstRead = false
   const anyAtAll = (data?.total ?? 0) > 0
   const cover = data ? coverageSentence(data.coverage) : null
 
@@ -67,15 +86,29 @@ export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatD
       BREAKDOWN_FAMILIES.map((f) => {
         const cell = r.cells[f]
         if (!cell) return [f, { value: 0, display: '' }]
-        const words = `${r.area}: ${cell.n} ${cell.n === 1 ? 'report' : 'reports'}, mostly "${ebLabel(cell.top)}"`
+        const split = checkedOnly ? null : cellSplitWords(cell)
+        const words = `${r.area}: ${cell.n} ${cell.n === 1 ? (checkedOnly ? 'checked report' : 'report') : checkedOnly ? 'checked reports' : 'reports'}${split ? ` (${split})` : ''}, mostly "${ebLabel(cell.top)}"`
+        // Checked as a plain number, first reads after ◇ (provisional), when the split adds up.
+        const showSplit = !checkedOnly && cell.firstRead !== null && cell.checked !== null && cell.firstRead > 0 && cell.firstRead + cell.checked === cell.n
+        if (showSplit) anyFirstRead = true
         return [
           f,
           {
             value: cell.n,
             title: words,
             display: (
-              <Link to={cell.href} className="flex h-full w-full items-center justify-center hover:underline" aria-label={`${words}. Open them in Bugs`} data-testid="flow-breaks-cell">
-                {cell.n}
+              <Link to={cell.href} className="flex h-full w-full items-center justify-center gap-0.5 hover:underline" aria-label={`${words}. Open them in Bugs`} data-testid="flow-breaks-cell">
+                {showSplit ? (
+                  <>
+                    {cell.checked! > 0 && <span data-testid="flow-breaks-checked">{cell.checked}</span>}
+                    <span className="font-normal underline decoration-dotted underline-offset-2" data-testid="flow-breaks-first-read">
+                      <span aria-hidden>◇</span>
+                      {cell.firstRead}
+                    </span>
+                  </>
+                ) : (
+                  cell.n
+                )}
               </Link>
             ),
           },
@@ -90,7 +123,12 @@ export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatD
       id="home-flow-breaks"
       action={
         anyAtAll ? (
-          <SegmentedControl<HeatScope> size="sm" value={scope} options={SCOPES} onChange={setScope} ariaLabel="Whose reports to count" />
+          <div className="flex items-center gap-1.5">
+            {canSplit && (
+              <SegmentedControl<Which> size="sm" value={which} options={WHICH} onChange={setWhich} ariaLabel="Count every breakdown, or checked ones only" />
+            )}
+            <SegmentedControl<HeatScope> size="sm" value={scope} options={SCOPES} onChange={setScope} ariaLabel="Whose reports to count" />
+          </div>
         ) : undefined
       }
     >
@@ -106,7 +144,9 @@ export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatD
           </p>
         ) : rows.length === 0 && (model?.noArea ?? 0) === 0 ? (
           <p className="text-xs text-fg-secondary" data-testid="flow-breaks-empty-scope">
-            None from your users in the last {days} days. Choose Everyone to see the team's, agents' and machine reports.
+            {checkedOnly
+              ? `None checked yet${scope === 'users' ? ' from your users' : ''} in the last ${days} days. Choose All to see first reads too.`
+              : `None from your users in the last ${days} days. Choose Everyone to see the team's, agents' and machine reports.`}
           </p>
         ) : (
           <>
@@ -115,7 +155,12 @@ export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatD
                 {cover.text}
               </p>
             )}
-            {rows.length > 0 && <HeatGrid caption={`Last ${days} days, by area`} columns={columns} rows={rows} rowHeader="Area" testId="flow-breaks-grid" />}
+            {rows.length > 0 && <HeatGrid caption={`Last ${days} days, by area${checkedOnly ? ', checked only' : ''}`} columns={columns} rows={rows} rowHeader="Area" testId="flow-breaks-grid" />}
+            {anyFirstRead && (
+              <p className="mt-1 text-2xs text-fg-secondary" data-testid="flow-breaks-legend">
+                <span aria-hidden className="text-fg-muted">◇</span> {FIRST_READ_LINE}. Choose Checked to hide these.
+              </p>
+            )}
             {(model?.noArea ?? 0) > 0 && (
               <p className="mt-1 text-2xs text-fg-secondary" data-testid="flow-breaks-no-area">
                 {model!.noArea} more {model!.noArea === 1 ? 'has' : 'have'} no area yet.
