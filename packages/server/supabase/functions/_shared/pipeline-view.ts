@@ -551,7 +551,7 @@ const WAITING_GROUP_IDS = {
 function waitingGroup(cause: WaitingCause, h: ReportHistory): { id: string; stage: PipelineStageId; text: string; actions: PipelineAction[] } | null {
   switch (cause) {
     case 'parked':
-      return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
+      return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} or more fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
     case 'pr_closed':
       return { id: WAITING_GROUP_IDS.pr_closed, stage: 'triaged', text: 'their fix PR was closed and no new fix started', actions: ['expire', 'dismiss'] }
     case 'repo_check':

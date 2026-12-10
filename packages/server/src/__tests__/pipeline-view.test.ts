@@ -715,7 +715,8 @@ describe('waiting reports by cause', () => {
     ])
     const stages = run({ reports: ['parked', 'closed', 'hook', 'usage', 'never'].map((id) => rep(id)), history, attempts: [], reviews: [] })
     const parked = group(stages, 'parked_after_tries')!.group
-    expect(parked.label).toBe('1 report: Mushi tried 3 fixes, closed each one and stopped')
+    // The per-report budget is 2 fixes since review r3 P1-2; a report parked under the old cap of 3 had more.
+    expect(parked.label).toBe('1 report: Mushi tried 2 or more fixes, closed each one and stopped')
     expect(parked.actions).toEqual(['expire', 'dismiss'])
     expect(parked.oldestAt).toBe('2026-10-01T01:00:00Z')
     expect(parked.items[0]).toMatchObject({ prUrl: 'https://github.com/acme/app/pull/9', prNumber: 9, repo: 'acme/app' })

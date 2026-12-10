@@ -16,14 +16,21 @@ type Db = SupabaseClient
 
 const REVIEW_FUNCTION = 'agent-pr-review'
 
-/** Fix attempts and AI review runs on one report; null when either read failed. */
+/**
+ * Fix attempts and AI review runs on one report; null when either read failed or came back in a
+ * shape it cannot count. Never throws: each caller says what an unreadable budget means for it.
+ */
 export async function readReportAutoUsage(db: Db, reportId: string): Promise<ReportAutoUsage | null> {
-  const [att, rev] = await Promise.all([
-    db.from('fix_attempts').select('status').eq('report_id', reportId).limit(200),
-    db.from('llm_invocations').select('id', { count: 'exact', head: true }).eq('report_id', reportId).eq('function_name', REVIEW_FUNCTION).eq('status', 'success'),
-  ])
-  if (att.error || rev.error) return null
-  return { fixes: countFixAttempts((att.data ?? []) as Array<{ status: string | null }>), reviews: rev.count ?? 0 }
+  try {
+    const [att, rev] = await Promise.all([
+      db.from('fix_attempts').select('status').eq('report_id', reportId).limit(200),
+      db.from('llm_invocations').select('id', { count: 'exact', head: true }).eq('report_id', reportId).eq('function_name', REVIEW_FUNCTION).eq('status', 'success'),
+    ])
+    if (att.error || rev.error || !Array.isArray(att.data)) return null
+    return { fixes: countFixAttempts(att.data as Array<{ status: string | null }>), reviews: rev.count ?? 0 }
+  } catch {
+    return null
+  }
 }
 
 /**

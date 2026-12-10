@@ -1111,6 +1111,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // person's "Re-run review" still runs (and counts); an automatic run stops and the bug is handed over.
   if (attempt.report_id && memory?.person_requested !== true) {
     const usage = await readReportAutoUsage(db, attempt.report_id)
+    // Unreadable: the review runs (one review too many costs less than a PR nobody reviews), and says so.
+    if (!usage) log.warn('report review budget unreadable; reviewing anyway', { reportId: attempt.report_id, reviewId: row.id })
     if (usage && reviewBudgetSpent(usage.reviews)) {
       await storeAutoPause(db, { reportId: attempt.report_id, projectId: attempt.project_id, why: 'review_budget', usage })
       return finishSkipped(attempt, 'report_review_cap')
