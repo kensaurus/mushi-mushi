@@ -28,6 +28,7 @@ import { buildStage2UserPrompt, stage2ExperienceUserSection, STAGE2_DEFAULT_PROM
 import { stage2SchemaWithExperience } from './classify-stage2-schema.ts'
 import { buildJudgeUserPrompt, judgeSchema, judgeSystemPrompt, type JudgeReportInput } from './judge-prompt.ts'
 import { JUDGE_EFFORT, JUDGE_MODEL, STAGE1_MODEL, STAGE2_EFFORT, STAGE2_MODEL } from './models.ts'
+import { isEbCode, refuseDeadWithWorkaround } from './experience-breakdown.ts'
 
 const SETS: Record<GoldenStage, GoldenSet> = {
   stage1: stage1Set as unknown as GoldenSet,
@@ -120,6 +121,20 @@ export function evalSchema(stage: GoldenStage): ZodType<unknown> {
   return judgeSchema as unknown as ZodType<unknown>
 }
 
+/**
+ * Stage 1's answer as production stores it (review r7 S4): border rule R1 runs after the model
+ * (refuseDeadWithWorkaround, stage1ExperienceColumns), so the golden set scores the code that
+ * would be written, not the model's raw `dead`. Other stages and fields pass through unchanged.
+ * @internal Exported for unit tests.
+ */
+export function asStored(stage: GoldenStage, object: unknown): Record<string, unknown> | null {
+  if (!object || typeof object !== 'object') return null
+  const o = object as Record<string, unknown>
+  if (stage !== 'stage1' || !isEbCode(o.eb_primary)) return o
+  const ruled = refuseDeadWithWorkaround(o.eb_primary, isEbCode(o.eb_secondary) ? o.eb_secondary : null, o.eb_workaround)
+  return ruled.refused ? { ...o, eb_primary: ruled.primary, eb_secondary: ruled.secondary } : o
+}
+
 /** Platform default model and effort per stage (projects may override the model). */
 export const EVAL_DEFAULTS: Record<GoldenStage, { model: string; effort: 'low' | 'medium' }> = {
   stage1: { model: STAGE1_MODEL, effort: 'low' },
@@ -167,7 +182,7 @@ export async function runGoldenEval(opts: {
       try {
         const res = await opts.call({ stage: opts.stage, system, user: evalUserPrompt(opts.stage, c.input), schema })
         models.add(res.model)
-        outcomes[i] = scoreGoldenCase(opts.stage, c, (res.object ?? null) as Record<string, unknown> | null)
+        outcomes[i] = scoreGoldenCase(opts.stage, c, asStored(opts.stage, res.object))
       } catch (e) {
         outcomes[i] = { id: c.id, score: 0, passed: false, got: {}, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) }
       }

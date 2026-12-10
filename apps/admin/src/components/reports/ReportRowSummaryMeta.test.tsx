@@ -7,12 +7,23 @@
  * sort, not checked by the diagnosis or a person) shows as provisional, with a hollow mark, muted
  * words, a dotted underline and "First read, not checked yet" for a screen reader, the same mark
  * as the bug page. A checked breakdown keeps the solid mark.
+ *
+ * Review r7 S4 (2026-12-11): until first reads agree often enough (the committed record,
+ * firstReadAgreement.ts) a first read names only its family and links to the family; a finding
+ * one of Mushi Mushi's own checks wrote reads "Would show as: …" with its own mark ◌.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const gate = vi.hoisted(() => ({ shown: false }))
+vi.mock('../../lib/firstReadAgreement', () => ({
+  get FIRST_READ_SPECIES_SHOWN() {
+    return gate.shown
+  },
+}))
 import { ReportTagChips } from './ReportRowSummaryMeta'
 import type { ReportRow } from './types'
 
@@ -21,6 +32,7 @@ import type { ReportRow } from './types'
 let container: HTMLDivElement
 let root: Root
 beforeEach(() => {
+  gate.shown = false
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -39,14 +51,48 @@ function render(r: ReportRow) {
 }
 
 describe('the breakdown chip on a Bugs row', () => {
-  it('marks a first read as provisional: hollow mark, muted, dotted, and named for a screen reader', () => {
+  it('marks a first read as provisional and, below the bar, names only its family and links to it', () => {
     const chip = render(row({ eb_primary: 'mis', experience: { source: 'stage1' } }))!
     expect(chip.getAttribute('data-first-read')).toBe('true')
-    expect(chip.getAttribute('aria-label')).toBe("Numbers don't agree: First read, not checked yet")
+    expect(chip.getAttribute('data-mark')).toBe('first_read')
+    expect(chip.getAttribute('data-family-only')).toBe('true')
+    expect(chip.getAttribute('aria-label')).toBe('Reality: First read, not checked yet')
+    expect(chip.textContent).not.toContain("Numbers don't agree")
     expect(chip.querySelector('[aria-hidden]')!.textContent).toBe('◇')
     expect(chip.className).toContain('text-fg-muted')
     expect(chip.innerHTML).toContain('decoration-dotted')
+    expect(chip.getAttribute('href')).toBe('/reports?breakdown=R')
+  })
+
+  it('names a first read in full once the record reaches the bar', () => {
+    gate.shown = true
+    const chip = render(row({ eb_primary: 'mis', experience: { source: 'stage1' } }))!
+    expect(chip.getAttribute('aria-label')).toBe("Numbers don't agree: First read, not checked yet")
+    expect(chip.hasAttribute('data-family-only')).toBe(false)
     expect(chip.getAttribute('href')).toBe('/reports?breakdown=mis')
+  })
+
+  it("marks a check's finding as a prediction, not an experience, and keeps its filter link", () => {
+    const chip = render(row({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage2' } }))!
+    expect(chip.getAttribute('data-mark')).toBe('predicted')
+    expect(chip.querySelector('[aria-hidden]')!.textContent).toBe('◌')
+    expect(chip.textContent).toContain("Would show as: Numbers don't agree")
+    expect(chip.hasAttribute('data-first-read')).toBe(false)
+    expect(chip.getAttribute('href')).toBe('/reports?breakdown=mis')
+  })
+
+  it("a check's finding that is also a first read: ◌, family only, still dotted", () => {
+    const chip = render(row({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage1' } }))!
+    expect(chip.getAttribute('data-mark')).toBe('predicted')
+    expect(chip.textContent).toContain('Would show as: Reality')
+    expect(chip.getAttribute('data-first-read')).toBe('true')
+    expect(chip.innerHTML).toContain('decoration-dotted')
+    expect(chip.getAttribute('href')).toBe('/reports?breakdown=R')
+  })
+
+  it('a check named only in custom_metadata.source counts too; Sentry is a monitor, not a check', () => {
+    expect(render(row({ eb_primary: 'mis', metadata_source: 'ux_scorecard', experience: { source: 'stage2' } }))!.getAttribute('data-mark')).toBe('predicted')
+    expect(render(row({ eb_primary: 'mis', source: 'sentry', experience: { source: 'stage2' } }))!.getAttribute('data-mark')).toBe('checked')
   })
 
   it('keeps the solid mark for the diagnosis, a person, a rule or the reporter', () => {

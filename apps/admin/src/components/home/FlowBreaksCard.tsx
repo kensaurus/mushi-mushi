@@ -7,7 +7,8 @@
  *
  *          Its own read (GET /v1/admin/projects/:id/experience/heat), like ScreensCard, so Home's
  *          one call stays as it is. Codes never show: columns are family names, hover text the
- *          plain label of the cell's most common breakdown.
+ *          plain label of the cell's most common breakdown, except in a cell that may hold first
+ *          reads while first reads are named by family only (review r7 S4, firstReadAgreement.ts).
  *
  *          Above the grid, one line says how many of the last week's reports have a breakdown at
  *          all (diagnosed, first read only, none), so an empty grid never reads as "nothing broke"
@@ -36,6 +37,7 @@ import {
   type ExperienceHeatData,
   type HeatScope,
 } from '../../lib/experienceView'
+import { FIRST_READ_SPECIES_SHOWN } from '../../lib/firstReadAgreement'
 
 const DAYS = 30
 
@@ -58,7 +60,16 @@ export function FlowBreaksCard({ projectId }: { projectId: string }) {
 }
 
 /** @internal Exported for tests: the card for a given answer. */
-export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatData | null; failed?: boolean }) {
+export function FlowBreaksView({
+  data,
+  failed = false,
+  speciesShown = FIRST_READ_SPECIES_SHOWN,
+}: {
+  data: ExperienceHeatData | null
+  failed?: boolean
+  /** Whether a first read may be named in full (firstReadAgreement.ts); a prop so tests can set it. */
+  speciesShown?: boolean
+}) {
   const [scope, setScope] = useState<HeatScope>('users')
   const [which, setWhich] = useState<Which>('all')
   const days = data?.days ?? DAYS
@@ -87,7 +98,10 @@ export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatD
         const cell = r.cells[f]
         if (!cell) return [f, { value: 0, display: '' }]
         const split = checkedOnly ? null : cellSplitWords(cell)
-        const words = `${r.area}: ${cell.n} ${cell.n === 1 ? (checkedOnly ? 'checked report' : 'report') : checkedOnly ? 'checked reports' : 'reports'}${split ? ` (${split})` : ''}, mostly "${ebLabel(cell.top)}"`
+        // Review r7 S4: a cell that may hold first reads names no breakdown in full until first reads
+        // agree often enough; its column already says the family.
+        const nameTop = checkedOnly || speciesShown || cell.firstRead === 0
+        const words = `${r.area}: ${cell.n} ${cell.n === 1 ? (checkedOnly ? 'checked report' : 'report') : checkedOnly ? 'checked reports' : 'reports'}${split ? ` (${split})` : ''}${nameTop ? `, mostly "${ebLabel(cell.top)}"` : ''}`
         // Checked as a plain number, first reads after ◇ (provisional), when the split adds up.
         const showSplit = !checkedOnly && cell.firstRead !== null && cell.checked !== null && cell.firstRead > 0 && cell.firstRead + cell.checked === cell.n
         if (showSplit) anyFirstRead = true
@@ -158,7 +172,8 @@ export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatD
             {rows.length > 0 && <HeatGrid caption={`Last ${days} days, by area${checkedOnly ? ', checked only' : ''}`} columns={columns} rows={rows} rowHeader="Area" testId="flow-breaks-grid" />}
             {anyFirstRead && (
               <p className="mt-1 text-2xs text-fg-secondary" data-testid="flow-breaks-legend">
-                <span aria-hidden className="text-fg-muted">◇</span> {FIRST_READ_LINE}. Choose Checked to hide these.
+                <span aria-hidden className="text-fg-muted">◇</span> {FIRST_READ_LINE}
+                {speciesShown ? '' : ', named by kind only'}. Choose Checked to hide these.
               </p>
             )}
             {(model?.noArea ?? 0) > 0 && (

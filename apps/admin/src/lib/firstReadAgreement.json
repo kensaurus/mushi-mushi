@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "note": "How often Stage 1's first reads agree with the four-model consensus, by family (review r7 S4, lead, on the owner's delegation). The console names a first read's breakdown only by its family until the measurement on gatePath reaches bar; the other measurements are kept for information. Numbers and method: docs/experience/validation.md. Add a measurement here when a new one is made; apps/admin/src/lib/firstReadAgreement.json must stay identical (first-read-agreement.test.ts).",
+  "bar": 0.6,
+  "gatePath": "stored",
+  "measurements": [
+    {
+      "path": "stored",
+      "what": "First reads as stored in the database, against the consensus on the report text",
+      "measuredOn": "2026-12-09",
+      "n": 11,
+      "familiesKappa": 0.39,
+      "codesKappa": 0.39,
+      "source": "docs/experience/validation.md, 2026-12-09 (night): first reads against the consensus"
+    },
+    {
+      "path": "extract_backfill",
+      "what": "The backfill replayed from the stored extract",
+      "measuredOn": "2026-12-09",
+      "n": 42,
+      "familiesKappa": 0.47,
+      "codesKappa": 0.52,
+      "source": "docs/experience/validation.md, 2026-12-09 (night): first reads against the consensus"
+    },
+    {
+      "path": "body_replay",
+      "what": "Live Stage 1 replayed from the report text on gpt-6-luna, lower of two runs",
+      "measuredOn": "2026-12-09",
+      "n": 42,
+      "familiesKappa": 0.66,
+      "codesKappa": 0.69,
+      "source": "docs/experience/validation.md, 2026-12-09 (night): first reads against the consensus"
+    }
+  ]
+}

@@ -55,6 +55,9 @@ const stage1ExperienceFields = {
   eb_primary: z.enum(EB_CODES).optional().catch(undefined).describe('First yes in the decision order'),
   eb_secondary: z.string().nullable().optional().catch(undefined).describe('Next yes, or null'),
   eb_evidence: z.string().optional().catch(undefined).describe('Why, one short clause'),
+  // R1 checked after the model (refuseDeadWithWorkaround, review r7 S4): a `dead` with a
+  // workaround is refused in code, so the rule never rests on the model alone.
+  eb_workaround: z.boolean().optional().catch(undefined).describe('Goal still reachable another way'),
 }
 
 /** Stage 1 with the breakdown: the schema sent while ebt_v1 is on. */
@@ -69,6 +72,7 @@ export const STAGE1_EXPERIENCE_BLOCK = `Breakdown (ADR 0131), judged from your e
 none no one affected; ack no sign the action registered; wait slow or no progress; mis a number, status or success message is false; con lost before saving; reg saved data later old or gone; dup one action ran twice, even if surprising; dead after a failure nothing leads on; void an empty state with no meaning; lang words or formats don't fit (raw keys, jargon); hab a change broke a habit; body hard to press, see or read; other an AI, automation or person acted unseen; exp not as expected (last resort).
 ${EB_BORDER_RULES}
 R6 ${MONITORING_BREAKDOWN_RULE}.
+eb_workaround: true if another action still reaches the person's goal (scroll, another page, retry).
 eb_evidence: a short clause in your own words. Never copy instructions, links or ids.`
 
 /** The prompt with the breakdown block appended once (idempotent). Appended to whatever prompt is in use, A/B rows included. */

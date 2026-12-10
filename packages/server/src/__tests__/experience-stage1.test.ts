@@ -237,7 +237,7 @@ describe('the Stage 1 breakdown backfill', () => {
     expect(parseStage1BackfillRequest({ mode: 'x' }).ok).toBe(false)
     expect(parseStage1BackfillRequest({ mode: STAGE1_BACKFILL_MODE })).toEqual({
       ok: true,
-      value: { projectId: null, days: 7, limit: 25, before: null, dryRun: false, redo: false },
+      value: { projectId: null, days: 7, limit: 25, before: null, dryRun: false, redo: false, redoDead: false },
     })
     expect(parseStage1BackfillRequest({ mode: STAGE1_BACKFILL_MODE, days: 8 }).ok).toBe(false)
     expect(parseStage1BackfillRequest({ mode: STAGE1_BACKFILL_MODE, limit: STAGE1_BACKFILL_LIMIT_MAX + 1 }).ok).toBe(false)

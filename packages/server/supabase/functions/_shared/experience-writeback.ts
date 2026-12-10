@@ -31,10 +31,13 @@ import {
   isEbCode,
   isProvisional,
   normalizeExperience,
+  normalizeFirstReadHistory,
   normalizeRelabels,
+  refuseDeadWithWorkaround,
   type EbCode,
   type EbSource,
   type Experience,
+  type FirstReadChange,
   type Grade,
   type PMethod,
   type Relabel,
@@ -93,11 +96,18 @@ function envelopeFor(raw: unknown, source: EbSource, report: ExperienceTarget, p
   const grade = source === 'stage1' ? stage1Grade(report) : gradeOf(report)
   const prevExp = (report.experience && typeof report.experience === 'object' ? report.experience : {}) as Record<string, unknown>
   const relabels: Relabel[] = normalizeRelabels(prevExp.relabels)
+  const history: FirstReadChange[] = normalizeFirstReadHistory(prevExp.history)
   const from = isEbCode(report.eb_primary) ? report.eb_primary : null
   if (source === 'stage2' && from && from !== primary) {
     // Who set the label stage 2 replaced (Stage 1's first read, a Signals rule): how often it held.
     const fromSource = (EB_SOURCES as readonly unknown[]).includes(prevExp.source) ? (prevExp.source as EbSource) : null
     relabels.push({ from, to: primary, by: 'stage2', reason: null, at: new Date().toISOString(), ...(fromSource ? { from_source: fromSource } : {}) })
+  }
+  // A first read replacing a different first read (Stage 1 again, the backfill's redo): keep the
+  // one it replaces, with its own reason (review r7 S4). The bug page says it changed.
+  if (source === 'stage1' && prevExp.source === 'stage1' && from && from !== primary) {
+    const why = Array.isArray(prevExp.evidence) && typeof prevExp.evidence[0] === 'string' ? prevExp.evidence[0] : null
+    history.push({ code: from, at: new Date().toISOString(), why })
   }
   // A copy (the dedup clone) keeps the number and method it was written with.
   return {
@@ -108,6 +118,7 @@ function envelopeFor(raw: unknown, source: EbSource, report: ExperienceTarget, p
     status: statusFor(report),
     provisional: isProvisional(grade.level),
     ...(relabels.length ? { relabels } : {}),
+    ...(history.length ? { history } : {}),
   }
 }
 
@@ -212,6 +223,9 @@ export function signalExperienceColumns(row: ExperienceTarget & {
   )
 }
 
+/** The evidence line a first read gets when R1 refused its `dead` (refuseDeadWithWorkaround). */
+export const R1_REFUSED_EVIDENCE = 'Rule R1: another way still reaches the goal, so not "Stuck, no way forward"'
+
 /**
  * Stage 1's provisional breakdown (P0-1, 2026-12-09): the quick sort's `eb_primary`,
  * `eb_secondary` and one line of `eb_evidence`, as columns with source `stage1`, or null when it
@@ -231,17 +245,21 @@ export function signalExperienceColumns(row: ExperienceTarget & {
 export function stage1ExperienceColumns(classification: unknown, report: ExperienceTarget, extraction: unknown = classification): ExperienceColumns | null {
   const c = (classification && typeof classification === 'object' ? classification : {}) as Record<string, unknown>
   if (!isEbCode(c.eb_primary)) return null
+  // R1 after the model (review r7 S4): a `dead` whose goal is still reachable another way is refused.
+  const ruled = refuseDeadWithWorkaround(c.eb_primary, isEbCode(c.eb_secondary) && c.eb_primary !== 'none' ? c.eb_secondary : null, c.eb_workaround)
   // One short clause: the prompt asks for one; anything longer is cut at 160 characters.
   const evidence = typeof c.eb_evidence === 'string' && c.eb_evidence.trim() ? [`Quick sort: ${c.eb_evidence.trim().slice(0, 160)}`] : []
+  if (ruled.refused) evidence.push(R1_REFUSED_EVIDENCE)
   return experienceColumns(
     {
-      primary: c.eb_primary,
-      secondary: isEbCode(c.eb_secondary) && c.eb_primary !== 'none' ? c.eb_secondary : null,
+      primary: ruled.primary,
+      secondary: ruled.secondary,
       intent: intentFromExtraction(extraction),
       evidence,
       p_raw: null,
       p_method: null,
       first_read_input: 'body',
+      ...(typeof c.eb_workaround === 'boolean' ? { workaround: c.eb_workaround } : {}),
     },
     'stage1',
     report,
@@ -356,6 +374,8 @@ export async function copyExperienceFromHead(
     const source = (head.experience as { source?: unknown } | null)?.source
     const headExp: Record<string, unknown> = { ...((head.experience as Record<string, unknown> | null) ?? {}) }
     delete headExp.relabels
+    // A copy is not a rewrite: the head's first-read history stays on the head too.
+    delete headExp.history
     const cols = experienceColumns(
       { ...headExp, primary: head.eb_primary, secondary: head.eb_secondary },
       (EB_SOURCES as readonly unknown[]).includes(source) ? (source as EbSource) : 'stage2',
