@@ -1,7 +1,7 @@
 {
   "id": "judge-golden",
   "stage": "judge",
-  "revision": 3,
+  "revision": 4,
   "synthetic": true,
   "description": "Synthetic reports with a classification to grade. The expected verdict is a person's label, never another model's, so the judge is measured against people and never against itself. Every URL is on example.test.",
   "minScore": 0.75,
@@ -291,6 +291,54 @@
         "reproduction_steps": ["Open the app", "Try exporting"]
       },
       "expected": { "agreed": true }
+    },
+    {
+      "id": "j-agree-category-only-confusing-for-bug",
+      "input": {
+        "description": "I tap Share on a photo, the share sheet opens and closes at once, and nothing is shared. Same on every photo.",
+        "user_category": "bug",
+        "console_logs": [{ "level": "error", "message": "NotAllowedError: Share canceled" }],
+        "category": "confusing", "severity": "medium", "summary": "The share sheet closes at once and shares nothing", "component": "PhotoShareButton", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "The share call runs after an await, so the browser no longer sees a user gesture and cancels it" },
+        "reproduction_steps": ["Open a photo", "Tap Share"]
+      },
+      "expected": { "agreed": true }
+    },
+    {
+      "id": "j-agree-category-only-bug-for-visual",
+      "input": {
+        "description": "On the pricing page the Pro card's text runs over the Buy button on my phone, so I can't read the price.",
+        "user_category": "visual",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "Pro card text overlaps the Buy button on small screens", "component": "PricingCard", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The card has a fixed height, so long text overflows on narrow screens" },
+        "reproduction_steps": ["Open the pricing page on a phone", "Look at the Pro card"]
+      },
+      "expected": { "agreed": true }
+    },
+    {
+      "id": "j-disagree-right-category-wrong-area",
+      "input": {
+        "description": "After I change my email in Settings, the confirmation email never arrives.",
+        "user_category": "bug",
+        "console_logs": [{ "level": "error", "message": "POST /api/account/email 500 (Internal Server Error)" }],
+        "category": "bug", "severity": "medium", "summary": "Newsletter form rejects the address", "component": "NewsletterSignup", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "Newsletter form validation" },
+        "reproduction_steps": ["Open the newsletter form", "Type an address"]
+      },
+      "expected": { "agreed": false }
+    },
+    {
+      "id": "j-disagree-right-category-severity-far",
+      "input": {
+        "description": "Every invoice I export since yesterday shows another customer's name and totals. I already sent two of them to my clients.",
+        "user_category": "bug",
+        "console_logs": [],
+        "category": "bug", "severity": "low", "summary": "Invoice export shows the wrong customer's data", "component": "InvoiceExport", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The export reads a cached customer record shared between sessions" },
+        "reproduction_steps": ["Open Invoices", "Export any invoice"]
+      },
+      "expected": { "agreed": false }
     }
   ]
 }

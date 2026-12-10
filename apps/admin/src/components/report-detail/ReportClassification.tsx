@@ -19,6 +19,7 @@ import { summaryPlace } from './summaryPlace'
 import type { ReportDetail } from './types'
 import { isSampleModel, SAMPLE_EXPLANATION_LABEL } from '../../lib/reportInternals'
 import { severityTone } from '../../lib/chipTone'
+import { hasBreakdown } from '../../lib/experienceView'
 
 export function ClassificationFields({ report, showInternals = false }: { report: ReportDetail; showInternals?: boolean }) {
   const reproductionHint = (report.stage1_classification as { reproductionHint?: string } | null)?.reproductionHint
@@ -31,6 +32,10 @@ export function ClassificationFields({ report, showInternals = false }: { report
   // facts are plain rows, not boxes inside it. The summary shows here only
   // when no other place on the page shows it (summaryPlace).
   const showSummary = Boolean(report.summary) && summaryPlace(report) === 'classification'
+  // Review r3 P1-4: when the report shows how it broke (the strip above), the category says the
+  // same thing more coarsely, so it drops to a small last row; without a breakdown it leads.
+  const categoryAside = hasBreakdown(report)
+  const categoryHint = 'Coarse-grained type assigned by the Stage-1 classifier.'
   return (
     <>
       <dl
@@ -38,9 +43,11 @@ export function ClassificationFields({ report, showInternals = false }: { report
         className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-xs"
         data-testid="classification-rows"
       >
-        <ClassRow label="Category" hint="Coarse-grained type assigned by the Stage-1 classifier.">
-          <Badge>{categoryLabel}</Badge>
-        </ClassRow>
+        {!categoryAside && (
+          <ClassRow label="Category" hint={categoryHint}>
+            <Badge>{categoryLabel}</Badge>
+          </ClassRow>
+        )}
         <ClassRow label="Severity" hint="Estimated user impact, used to drive routing and SLA.">
           {report.severity ? (
             <Badge tone={severityTone(report.severity).tone} icon={severityTone(report.severity).glyph}>{severityText}</Badge>
@@ -59,6 +66,11 @@ export function ClassificationFields({ report, showInternals = false }: { report
         {reproductionHint && (
           <ClassRow label="How to reproduce">
             <span className="text-fg-secondary">{reproductionHint}</span>
+          </ClassRow>
+        )}
+        {categoryAside && (
+          <ClassRow label="Category" hint={`${categoryHint} How it broke, above, says more.`}>
+            <span className="text-2xs text-fg-muted" data-testid="classification-category-aside">{categoryLabel}</span>
           </ClassRow>
         )}
       </dl>

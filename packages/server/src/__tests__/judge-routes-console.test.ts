@@ -148,9 +148,9 @@ describe('64c2b3df "recent" disagreement share is really recent', () => {
   it('labels the share with its window and returns the weekly agreement trend', async () => {
     // Old history: 10 disagreements 60 days ago. Last 14 days: 1 of 10.
     const rows: Row[] = [
-      ...Array.from({ length: 10 }, (_, i) => evaluation(100 + i, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(60) })),
+      ...Array.from({ length: 10 }, (_, i) => evaluation(100 + i, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(60) })),
       ...Array.from({ length: 9 }, (_, i) => evaluation(200 + i, { created_at: ago(2) })),
-      evaluation(300, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(1) }),
+      evaluation(300, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(1) }),
     ]
     db = makeFakeDb(
       { classification_evaluations: rows, reports: [], prompt_versions: [] },
@@ -174,7 +174,7 @@ describe('64c2b3df "recent" disagreement share is really recent', () => {
 
   it('says "in the last 14 days" when the recent share is high', async () => {
     const rows: Row[] = Array.from({ length: 6 }, (_, i) =>
-      evaluation(400 + i, { classification_agreed: i >= 3, disagreement_reason: i >= 3 ? null : 'wrong_category', created_at: ago(3) }),
+      evaluation(400 + i, { classification_agreed: i >= 3, disagreement_reason: i >= 3 ? null : 'noise', created_at: ago(3) }),
     )
     db = makeFakeDb(
       { classification_evaluations: rows, reports: [], prompt_versions: [] },
@@ -215,10 +215,10 @@ describe('r7.2: the badge and Checks count only what asks a person, in 14 days',
     return (await get('/v1/admin/judge/stats')).json.data
   }
 
-  it('a 20-day-old disagreement is not counted; a wrong_category one is', async () => {
+  it('a 20-day-old disagreement is not counted; a recent noise one is', async () => {
     const d = await stats([
-      evaluation(1, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(20) }),
-      evaluation(2, { classification_agreed: false, disagreement_reason: 'wrong_category', created_at: ago(2) }),
+      evaluation(1, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(20) }),
+      evaluation(2, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(2) }),
     ])
     expect(d.disagreementCount).toBe(1)
   })
