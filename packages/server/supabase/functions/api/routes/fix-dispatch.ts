@@ -52,7 +52,7 @@ import { consolePageUrl } from '../../_shared/console-page-url.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { parsePersonAnswer, PERSON_NOTE_MAX } from '../../_shared/person-answer.ts';
 import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts';
-import { consoleSignalsOf, deciderFromConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts';
+import { consoleAutomationOf, consoleSignalsOf, deciderFromConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -633,7 +633,11 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         mode,
         confirmedVia,
         key: { id: keyId, prefix: (c.get('apiKeyPrefix') as string | undefined) ?? null, via: c.req.header('X-Mushi-Client') ?? null },
-        consoleDecider: c.get('authMethod') === 'jwt' ? deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent'))) : null,
+        // r9: kept on the job only when the browser reports automation. A plain console's Fix it is
+        // not a fix decision (ADR 0124 records those at merge or close), so no proof is asked (R4-2).
+        consoleDecider: c.get('authMethod') === 'jwt' && consoleAutomationOf(consoleSignalsOf(body, c.req.header('User-Agent'))) !== null
+          ? deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent')))
+          : null,
       });
     } catch (err) {
       // Temporary: the dispatch endpoint was returning 500 via the Hono

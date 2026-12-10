@@ -9,8 +9,8 @@
  *   R4-2 (lead, on the owner's delegation, 2026-12-10): a label counts toward the 200 only with a
  *   fresh passkey or authenticator proof (evidence 'person_verified'): an agent driving the owner's
  *   signed-in browser could otherwise label for them. A label without proof is kept as
- *   'console_unverified', never counted, and its report comes back to the same person, who may
- *   label it again with proof (the row is upgraded, still one per person per report).
+ *   'console_unverified', never counted, and leaves the person's queue like any label. Sending the
+ *   same report again with proof upgrades the row (still one per person per report).
  *
  *   Never returns a code, a summary, a title, or anyone else's label. The labeller is the session
  *   user, never a body field; one label per person per report (a unique constraint).
@@ -102,9 +102,11 @@ export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>
     if (missingTable(mine.error) || missingTable(all.error)) return err(c, 'NOT_READY', 'Blind labels are not set up on this server yet.', 503)
     if (rows.error || mine.error || all.error || graded.error) return err(c, 'DB_ERROR', 'Could not read the queue.', 500)
 
-    // Only verified labels count (R4-2): an unverified one's report comes back so it can be labelled with proof.
-    const mineVerified = ((mine.data ?? []) as Array<{ report_id: string; created_at: string; evidence?: string | null }>).filter((r) => r.evidence === 'person_verified')
-    const myIds = new Set(mineVerified.map((r) => r.report_id))
+    // Only verified labels count (R4-2). Every report the person labelled leaves their queue, verified
+    // or not, so an unverified label never loops back; it stays recorded and uncounted.
+    const mineRows = (mine.data ?? []) as Array<{ report_id: string; created_at: string; evidence?: string | null }>
+    const mineVerified = mineRows.filter((r) => r.evidence === 'person_verified')
+    const myIds = new Set(mineRows.map((r) => r.report_id))
     const queue = labelQueue((rows.data ?? []) as LabelCandidate[], myIds, latestBreakdownGrades((graded.data ?? []) as GradeRow[]))
     const weekAgo = Date.now() - 7 * 86_400_000
     const mineThisWeek = mineVerified.filter((r) => Date.parse(r.created_at) >= weekAgo).length

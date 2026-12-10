@@ -17,6 +17,9 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: async (_c: unknown, next: () => Promise<void>) => next() }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: vi.fn(async () => undefined) }))
+// R4-2: the person's passkey check (person-proof-db.ts has its own tests).
+const proofState = vi.hoisted(() => ({ outcome: { ok: false, code: 'not_console' } as Record<string, unknown> }))
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({ claimPersonProof: async () => proofState.outcome }))
 vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   userCanAccessProject: async () => ({ allowed: role !== 'none', role }),
@@ -49,6 +52,7 @@ const report = (id: string, over: Record<string, unknown> = {}) => ({
 })
 
 beforeEach(() => {
+  proofState.outcome = { ok: false, code: 'not_console' }
   role = 'owner'
   db = makeFakeDb({
     reports: [report(R), report(R2, { created_at: '2026-12-02T00:00:00Z', stage1_classification: { ...EXTRACT, eb_primary: 'mis' } })],
@@ -187,9 +191,24 @@ describe('blind label routes (ADR 0138)', () => {
     expect(res.status).toBe(200)
     expect(db.table('breakdown_person_labels')).toEqual([expect.objectContaining({ report_id: R2, labeller_id: 'user-a', code: 'mis', queue_reason: 'split', project_id: P })])
     expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R2, code: 'exp' }))).status).toBe(409)
-    const next = (await (await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).json()) as { data: { item: { reportId: string }; counts: { labelled: number } } }
+    const next = (await (await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).json()) as { data: { item: { reportId: string }; counts: { labelled: number; unverified: number } } }
     expect(next.data.item.reportId).toBe(R)
-    expect(next.data.counts.labelled).toBe(1)
+    // R4-2 (behaviour change): a label sent without the person's passkey check is kept, moves the
+    // queue on, and is not counted toward the 200.
+    expect(db.table('breakdown_person_labels')[0]).toMatchObject({ evidence: 'console_unverified', proof_id: null })
+    expect(next.data.counts).toMatchObject({ labelled: 0, unverified: 1 })
+  })
+
+  it('R4-2: a label with the person\'s check counts; the same report labelled unverified first is upgraded', async () => {
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R2, code: 'mis' }))).status).toBe(200)
+    proofState.outcome = { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' }
+    const res = await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R2, code: 'exp', personProof: true }))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: Record<string, unknown> }).data).toMatchObject({ saved: true, verified: true, upgraded: true })
+    expect(db.table('breakdown_person_labels')).toEqual([expect.objectContaining({ report_id: R2, code: 'exp', evidence: 'person_verified', proof_id: 'proof-1' })])
+    const next = (await (await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).json()) as { data: { counts: { labelled: number; unverified: number } } }
+    expect(next.data.counts).toMatchObject({ labelled: 1, unverified: 0 })
+    proofState.outcome = { ok: false, code: 'not_console' }
   })
 
   it('refuses a code that is not a label, and a report outside the queue', async () => {

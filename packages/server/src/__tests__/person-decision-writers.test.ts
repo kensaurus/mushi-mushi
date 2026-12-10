@@ -44,7 +44,7 @@ const FILES = sources(FUNCTIONS).map((p) => ({ rel: relative(FUNCTIONS, p).split
 const isComment = (line: string) => /^\s*(\/\/|\*|\/\*)/.test(line)
 
 /** Calls that write a person's decision, or write one for the caller's decider. */
-const WRITER = /\brecordFixDecision\(|rpc\('record_fix_decision'|\brecordHoldDecision\(|rpc\('record_hold_decision'|\bfinalizeFixMerge\(|\bfinalizeFixClosedUnmerged\(|\bcloseFixPullRequest\(|\bcategory_confirmed_at\s*=|from\('(fix_decisions|fix_hold_decisions|breakdown_person_labels)'\)\s*\.(insert|update|upsert)\(/
+const WRITER = /\bdeps\.finalize\(|\brecordFixDecision\(|rpc\('record_fix_decision'|\brecordHoldDecision\(|rpc\('record_hold_decision'|\bfinalizeFixMerge\(|\bfinalizeFixClosedUnmerged\(|\bcloseFixPullRequest\(|\bcategory_confirmed_at\s*=|from\('(fix_decisions|fix_hold_decisions|breakdown_person_labels)'\)\s*\.(insert|update|upsert)\(/
 
 /**
  * Each writing file and how it knows a person. 'proof': the file claims or spends the person's
@@ -68,7 +68,8 @@ const WRITERS: Record<string, { how: 'proof' | 'never_person'; why: string }> = 
   'api/routes/reports.ts': { how: 'proof', why: 'category confirmation: claimPersonProof, else console_unverified' },
   'ci-sync/index.ts': { how: 'never_person', why: 'a sweep: GitHub\'s merged_by / external' },
   'merge-queue/auto-decide.ts': { how: 'never_person', why: 'Decide for me: mushi_policy' },
-  'merge-queue/worker.ts': { how: 'never_person', why: 'a queued merge: the person who queued it is unverified (deciderFromConsole)' },
+  'merge-queue/worker.ts': { how: 'never_person', why: 'a queued merge (deps.finalize = finalizeFixMerge): the person who queued it is unverified (deciderFromConsole)' },
+  'merge-queue/train.ts': { how: 'never_person', why: 'a release train merged (deps.finalize = finalizeFixMerge, no actor): Mushi Mushi\'s policy' },
   'webhooks-github-indexer/index.ts': { how: 'never_person', why: 'GitHub webhooks: a GitHub account at most (github_login)' },
 }
 
