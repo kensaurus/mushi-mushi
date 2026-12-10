@@ -26,8 +26,16 @@ describe('deriveUpdateCenterView', () => {
     expect(v.mode).toBe('up_to_date')
     expect(v.upgradeLabel).toBeNull()
     expect(v.packages).toEqual([
-      { package: '@mushi-mushi/web', installed: '1.31.1', latest: '1.31.1', current: true },
+      { package: '@mushi-mushi/web', installed: '1.31.1', latest: '1.31.1', current: true, ahead: false },
     ])
+  })
+
+  // Lead's walk 2026-12-10: "In your app 1.46.0 · Latest 1.45.0 · Up to date". The app ran the -next
+  // prerelease while stable waited out the npm soak: current (no upgrade), but ahead of stable.
+  it('an app ahead of the latest stable is current, marked ahead, and offered no upgrade', () => {
+    const v = deriveUpdateCenterView({ sdk_package: '@mushi-mushi/web', sdk_version: '1.46.0', sdk_latest_version: '1.45.0', sdk_status: 'up-to-date' }, { status: 'idle' })
+    expect(v.packages[0]).toMatchObject({ installed: '1.46.0', latest: '1.45.0', current: true, ahead: true })
+    expect(v.upgradeLabel).toBeNull()
   })
 
   it('labels the one upgrade button with the target version', () => {

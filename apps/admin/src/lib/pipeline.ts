@@ -96,6 +96,8 @@ export interface PipelineStage {
   stuck: number
   /** Of `count`, fix runs that failed (J8b); absent from an older server. */
   failed?: number
+  /** Of `stuck`, items listed here but counted at another stage (a held or open revert). Absent from an older server. */
+  stuckApart?: number
   oldestAt: string | null
   groups: PipelineGroup[]
 }

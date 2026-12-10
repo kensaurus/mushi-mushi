@@ -10,7 +10,11 @@
  *            - the Codebase Atlas (codebase-understand.ts), from api-more;
  *            - the codebase diagram and its public page (repo-diagram.ts), from api-more;
  *            - the codebase digest (repo-digest.ts), from api-more;
- *            - SDK upgrade PRs (sdk-upgrade.ts), from api-ext.
+ *            - SDK upgrade PRs (sdk-upgrade.ts), from api-ext;
+ *            - UX runs (ux-runs.ts: a run's results, its fix PR and its merge), from
+ *              api-loop on 2026-12-10, when the deploy timeline and the r3 batch took
+ *              api-loop 44 KB past its budget. It freed about 156 KB there and added
+ *              about 24 KB here (most of its imports already ship with this function).
  *          All four are rarely called and carry heavy imports no route left
  *          behind uses, so the move freed about 138 KB in api-ext and 264 KB
  *          in api-more.
@@ -35,6 +39,7 @@ import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-underst
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
 import { registerSdkUpgradeRoutes } from '../api/routes/sdk-upgrade.ts'
+import { registerUxRunsRoutes } from '../api/routes/ux-runs.ts'
 
 ensureSentry('api-repo')
 
@@ -52,6 +57,8 @@ registerRepoDiagramRoutes(app)
 registerRepoDigestRoutes(app)
 // SDK upgrade PRs: open one, watch it, merge it, sync its release status.
 registerSdkUpgradeRoutes(app)
+// UX runs (ADR 0020): a run's results and uploads, its fix PR, its merge, a finding filed as a report.
+registerUxRunsRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

@@ -76,6 +76,19 @@ describe('summaryPlace', () => {
     expect(rows.tagName).toBe('DL')
     expect(Array.from(rows.querySelectorAll('dt')).map((d) => d.textContent)).toEqual(['Category', 'Severity', 'Evidence', 'Component'])
   })
+
+  it('drops the category to a small last row when the page shows how it broke (review r3 P1-4)', () => {
+    act(() => root.render(createElement(ClassificationFields, { report: r({ component: 'retention-sweep', eb_primary: 'mis' }) })))
+    const rows = container.querySelector('[data-testid="classification-rows"]')!
+    expect(Array.from(rows.querySelectorAll('dt')).map((d) => d.textContent)).toEqual(['Severity', 'Evidence', 'Component', 'Category'])
+    const aside = container.querySelector('[data-testid="classification-category-aside"]')!
+    // Plain small text, not a badge: secondary to the breakdown.
+    expect(aside.tagName).toBe('SPAN')
+    expect(aside.className).toContain('text-2xs')
+    // "No impact" is not a breakdown the page shows: the category leads again.
+    act(() => root.render(createElement(ClassificationFields, { report: r({ eb_primary: 'none' }) })))
+    expect(container.querySelector('[data-testid="classification-rows"] dt')!.textContent).toBe('Category')
+  })
 })
 
 describe('missingCaptures', () => {

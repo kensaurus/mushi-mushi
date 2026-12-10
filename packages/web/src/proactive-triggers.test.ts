@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MUSHI_INTERNAL_INIT_MARKER } from '@mushi-mushi/core';
-import { isIntentionalRepeatClick, scriptUrlFromStack, setupProactiveTriggers } from './proactive-triggers';
+import { installRageClickDetector, isIntentionalRepeatClick, scriptUrlFromStack, setupProactiveTriggers } from './proactive-triggers';
 
 // ── pageDwell ─────────────────────────────────────────────────────────────────
 
@@ -505,5 +505,34 @@ describe('rageClick filters', () => {
 
   it('does not take "Display" for "play"', () => {
     expect(isIntentionalRepeatClick(mount('<button data-target>Display settings</button>'), { movedPx: 0, scrolled: false })).toBe(false);
+  });
+});
+
+// The detector on its own counts rage clicks per session (analytics.rageCounts) when the
+// rage-click prompt is off: same filters, no prompt.
+describe('installRageClickDetector', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function burst(el: Element) {
+    for (let i = 0; i < 3; i++) {
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 10 }));
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 10, clientY: 10, detail: 1 }));
+    }
+  }
+
+  it('calls back once per burst, skips a deliberate repeat, and stops after cleanup', () => {
+    document.body.innerHTML = '<button id="save">Save</button><button id="inc">+</button>';
+    const onRage = vi.fn();
+    const stop = installRageClickDetector(onRage);
+    burst(document.getElementById('save')!);
+    expect(onRage).toHaveBeenCalledTimes(1);
+    // A stepper's "+" pressed three times is on purpose.
+    burst(document.getElementById('inc')!);
+    expect(onRage).toHaveBeenCalledTimes(1);
+    stop();
+    burst(document.getElementById('save')!);
+    expect(onRage).toHaveBeenCalledTimes(1);
   });
 });

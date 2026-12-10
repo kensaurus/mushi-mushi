@@ -25,6 +25,7 @@
     "GET /v1/admin/projects/{id}/fix-agent getFixAgent",
     "GET /v1/admin/projects/{id}/security-check getSecurityCheck",
     "GET /v1/admin/projects/{id}/sentry/policy getSentryPolicy",
+    "GET /v1/admin/releases/deploys listReleaseDeploys",
     "GET /v1/admin/reports listReports",
     "GET /v1/admin/reports/{id} getReport",
     "GET /v1/admin/telegram/status telegramStatus",

@@ -44,9 +44,11 @@ describe('the grading rules', () => {
     expect(buildJudgeUserPrompt({ ...sentry, source: null })).not.toContain('Source:')
   })
 
-  it('the schema says agreement is category, severity and component, never repro', () => {
+  it('the schema says agreement is severity and component, never the category or repro (review r3 P1-4)', () => {
     const agreed = judgeSchema.shape.classification_agreed.description ?? ''
-    expect(agreed).toMatch(/category, severity and component/)
-    expect(agreed).toMatch(/Reproduction steps never decide this/)
+    expect(agreed).toMatch(/the severity and the component\?/)
+    expect(agreed).toMatch(/The category and reproduction steps never decide this/)
+    expect(JUDGE_GRADING_RULES).toMatch(/classification_agreed is about the severity and the component only\. The category \(bug, slow, visual, confusing, other\) never decides it/)
+    expect(judgeSchema.shape.disagreement_reason.description).toMatch(/never wrong_category/)
   })
 })

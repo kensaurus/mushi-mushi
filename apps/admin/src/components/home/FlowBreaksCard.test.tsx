@@ -67,6 +67,34 @@ describe('FlowBreaksView', () => {
     expect(comprehensionProblems(container)).toEqual([])
   })
 
+  it('marks first reads with ◇ beside the checked count, and Checked hides them (review r3)', async () => {
+    await render(
+      createElement(FlowBreaksView, {
+        data: heat([row({ n: 3, first_read: 2, checked: 1 }), row({ area: 'Settings', family: 'R', code: 'mis', n: 2, first_read: 0, checked: 2 })]),
+      }),
+    )
+    const [checkout, settings] = cells()
+    expect(checkout.querySelector('[data-testid="flow-breaks-checked"]')!.textContent).toBe('1')
+    expect(checkout.querySelector('[data-testid="flow-breaks-first-read"]')!.textContent).toBe('◇2')
+    expect(checkout.getAttribute('aria-label')).toContain('3 reports (first read 2 · checked 1)')
+    // All checked: a plain number.
+    expect(settings.textContent).toBe('2')
+    expect(byTestId('flow-breaks-legend')!.textContent).toContain('First read, not checked yet')
+    expect(comprehensionProblems(container)).toEqual([])
+    const checkedButton = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Checked')!
+    await act(async () => checkedButton.click())
+    expect(cells().map((a) => a.textContent)).toEqual(['2', '1'])
+    expect(cells().every((a) => a.getAttribute('href')!.includes('breakdown_by=checked'))).toBe(true)
+    expect(byTestId('flow-breaks-legend')).toBeNull()
+    expect(byTestId('flow-breaks-grid')!.textContent).toContain('checked only')
+  })
+
+  it('offers Checked only when the server sends the split', async () => {
+    await render(createElement(FlowBreaksView, { data: heat([row({ n: 3 })]) }))
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Checked')).toBe(false)
+    expect(byTestId('flow-breaks-legend')).toBeNull()
+  })
+
   it("adds the team's, agents' and machine reports under Everyone", async () => {
     await render(createElement(FlowBreaksView, { data: heat([row({ n: 3 }), row({ reporter_kind: 'agent', n: 7 })]) }))
     const everyone = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Everyone')!

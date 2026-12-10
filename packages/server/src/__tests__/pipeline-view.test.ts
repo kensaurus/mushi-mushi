@@ -715,7 +715,8 @@ describe('waiting reports by cause', () => {
     ])
     const stages = run({ reports: ['parked', 'closed', 'hook', 'usage', 'never'].map((id) => rep(id)), history, attempts: [], reviews: [] })
     const parked = group(stages, 'parked_after_tries')!.group
-    expect(parked.label).toBe('1 report: Mushi tried 3 fixes, closed each one and stopped')
+    // The per-report budget is 2 fixes since review r3 P1-2; a report parked under the old cap of 3 had more.
+    expect(parked.label).toBe('1 report: Mushi tried 2 or more fixes, closed each one and stopped')
     expect(parked.actions).toEqual(['expire', 'dismiss'])
     expect(parked.oldestAt).toBe('2026-10-01T01:00:00Z')
     expect(parked.items[0]).toMatchObject({ prUrl: 'https://github.com/acme/app/pull/9', prNumber: 9, repo: 'acme/app' })
@@ -767,6 +768,8 @@ describe('waiting reports by cause', () => {
     expect(g.group.label).toBe('1 PR: Mushi held a revert: a person decides')
     expect(g.group.actions).toEqual(['keep_fix'])
     expect(g.group.items[0]).toMatchObject({ id: 'h1', title: 'Raise the framework floor', prNumber: 666, repo: 'acme/app', reportId: 'r-h1', lastError: expect.stringMatching(/security fix/) })
+    // Listed and stuck, not counted: the stage says which of its stuck it does not count (lead's walk 2026-12-10).
+    expect(g.stage).toMatchObject({ count: 0, stuck: 1, stuckApart: 1 })
   })
 
   it('reports set aside by an expiry are listed as done with Undo, never as stuck', () => {

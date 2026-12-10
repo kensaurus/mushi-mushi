@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareSemver, resolveSdkDisplay, versionChipModel } from './sdkVersionCompare'
+import { aheadOfStable, compareSemver, resolveSdkDisplay, versionChipModel } from './sdkVersionCompare'
 
 describe('compareSemver', () => {
   it('orders 1.7.7 above 0.9.0', () => {
@@ -81,7 +81,19 @@ describe('versionChipModel', () => {
         latestVersion: '1.40.0',
         backendStatus: 'outdated',
       }),
-    ).toMatchObject({ version: '1.40.0', label: 'Latest SDK', upgrade: false, packageName: '@mushi-mushi/web' })
+    ).toMatchObject({ version: '1.40.0', label: 'Latest stable', compactLabel: 'Stable', upgrade: false, packageName: '@mushi-mushi/web' })
+  })
+
+  // Lead's walk 2026-12-10: the header said "Latest SDK 1.45.0" while the app ran 1.46.0 (the -next
+  // prerelease during the npm soak). "Latest" read as older than what the app runs.
+  it('a web app ahead of the latest stable shows its own version as a prerelease', () => {
+    expect(
+      versionChipModel({ ...web, webVersion: '1.45.0', sdkPackage: '@mushi-mushi/web', observedVersion: '1.46.0', latestVersion: '1.45.0', backendStatus: 'up-to-date' }),
+    ).toMatchObject({ version: '1.46.0', label: 'Prerelease', compactLabel: 'Prerelease', versionSource: 'installed', stableVersion: '1.45.0', upgrade: false })
+    expect(versionChipModel({ ...web, webVersion: '1.45.0', sdkPackage: '@mushi-mushi/web', observedVersion: '1.45.0' })).toMatchObject({ version: '1.45.0', label: 'Latest stable' })
+    expect(aheadOfStable('v1.46.0', '1.45.0')).toBe(true)
+    expect(aheadOfStable('1.45.0', '1.45.0')).toBe(false)
+    expect(aheadOfStable(null, '1.45.0')).toBe(false)
   })
 
   it('calls a React Native app on its own latest current, not behind the web 1.x line', () => {
@@ -95,8 +107,8 @@ describe('versionChipModel', () => {
       }),
     ).toMatchObject({
       version: '0.26.1',
-      label: 'Latest SDK',
-      compactLabel: 'Latest',
+      label: 'Latest stable',
+      compactLabel: 'Stable',
       upgrade: false,
       packageName: '@mushi-mushi/react-native',
     })
@@ -121,10 +133,10 @@ describe('versionChipModel', () => {
   })
 
   it('does not offer an upgrade when the installed RN build is newer than a stale catalog', () => {
-    // Labelled "Installed" (not "Latest SDK"): the popover's package row
+    // Labelled "Prerelease" (not "Latest stable"): the popover's package row
     // still lists the older catalog release for this package, so calling
     // the installed build "the latest" would contradict it (review finding
-    // 2, PR #1288).
+    // 2, PR #1288; "Installed" became "Prerelease" on 2026-12-10).
     expect(
       versionChipModel({
         ...web,
@@ -133,7 +145,7 @@ describe('versionChipModel', () => {
         latestVersion: '0.24.0',
         backendStatus: 'outdated',
       }),
-    ).toMatchObject({ version: '0.26.1', label: 'Installed', compactLabel: 'Installed', upgrade: false })
+    ).toMatchObject({ version: '0.26.1', label: 'Prerelease', compactLabel: 'Prerelease', upgrade: false, stableVersion: '0.24.0' })
   })
 
   it('does not fall back to the web line before this RN app has a reading', () => {
@@ -175,7 +187,7 @@ describe('versionChipModel', () => {
     ).toMatchObject({ version: '0.26.1', versionSource: 'published', label: 'SDK unverified' })
   })
 
-  it('keeps a resolved up-to-date app labelled "Latest SDK" (not the unverified fallback)', () => {
+  it('keeps a resolved up-to-date app labelled "Latest stable" (not the unverified fallback)', () => {
     expect(
       versionChipModel({
         ...web,
@@ -184,7 +196,7 @@ describe('versionChipModel', () => {
         latestVersion: '0.26.1',
         backendStatus: 'up-to-date',
       }),
-    ).toMatchObject({ label: 'Latest SDK', compactLabel: 'Latest' })
+    ).toMatchObject({ label: 'Latest stable', compactLabel: 'Stable' })
   })
 
   it('preserves an explicit deprecated status even without an upgrade target (review finding 1, PR #1288)', () => {

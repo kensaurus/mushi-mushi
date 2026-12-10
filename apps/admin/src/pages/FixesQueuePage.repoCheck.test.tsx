@@ -93,6 +93,9 @@ describe('FixesQueuePage: one cause said once', () => {
     mocks.data = { projectId: 'p1', needs_you: [row], working: [], done: [], counts: { needs_you: 1, working: 0, done: 0 } } as unknown as FixQueueData
     act(() => root.render(createElement(MemoryRouter, null, createElement(FixesQueuePage))))
     expect(host.querySelector('[data-testid="repo-check-block"]')).toBeNull()
+    // No supervision read: the aside keeps its place and says Not checked yet (2026-12-10), never 0s or a jump.
+    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toContain('Not checked yet')
+    expect(host.querySelector('aside[aria-label="Fixes: supervision"]')).not.toBeNull()
   })
 
   it('reads: no repeated sentence, no raw id, only shared status words, with several stopped rows', () => {

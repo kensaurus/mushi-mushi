@@ -114,7 +114,6 @@
   "components/tester/tester-ui.tsx": 1,
   "components/timeline/CompareSlider.tsx": 1,
   "components/timeline/ScreenHistory.tsx": 2,
-  "components/ux-runs/UxScorecardView.tsx": 2,
   "components/ux-runs/UxSurfaceDetail.tsx": 3,
   "components/workflow/WorkflowStageRow.tsx": 1,
   "lib/toast.tsx": 1,

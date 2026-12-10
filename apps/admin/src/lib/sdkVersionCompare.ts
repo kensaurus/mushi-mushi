@@ -13,6 +13,11 @@
  * landed yet, instead of being swallowed by the "nothing is known" guard.
  * An unverified chip shows the app's installed version when one is known and
  * marks it through `versionSource`; the published number is only the fallback.
+ *
+ * "Latest stable", never "Latest SDK" (lead's walk, 2026-12-10): the app ran 1.46.0, a prerelease
+ * from the -next channel while stable waited out the 48 h npm soak, and the chip said "Latest SDK
+ * 1.45.0", which read as older than what the app runs. An app ahead of the stable release reads
+ * "Prerelease" with its own version (aheadOfStable), the same rule as the Update center.
  */
 
 import type { SdkStatus } from '../components/SdkVersionBadge'
@@ -93,9 +98,9 @@ export function resolveSdkDisplay(input: {
 export interface VersionChipModel {
   version: string
   /** Wide header prefix. */
-  label: 'Latest SDK' | 'SDK update' | 'SDK deprecated' | 'Installed' | 'SDK unverified'
+  label: 'Latest stable' | 'SDK update' | 'SDK deprecated' | 'Prerelease' | 'SDK unverified'
   /** Narrow header prefix. */
-  compactLabel: 'Latest' | 'Update' | 'Deprecated' | 'Installed' | 'Unverified'
+  compactLabel: 'Stable' | 'Update' | 'Deprecated' | 'Prerelease' | 'Unverified'
   /** True when the switcher would show an upgrade badge for this app. */
   upgrade: boolean
   packageName: string
@@ -104,6 +109,17 @@ export interface VersionChipModel {
    * the admin build's fallback). An unverified chip must say which it shows.
    */
   versionSource: 'installed' | 'published'
+  /** For a prerelease chip: the stable release it is ahead of. */
+  stableVersion?: string
+}
+
+/**
+ * The app runs a version newer than the latest stable release: a prerelease (the -next channel
+ * during the npm soak) or a build not published yet. Never "Up to date": it is ahead of stable.
+ */
+export function aheadOfStable(installed: string | null | undefined, stable: string | null | undefined): boolean {
+  if (!installed || !stable) return false
+  return compareSemver(installed.replace(/^v/i, ''), stable.replace(/^v/i, '')) > 0
 }
 
 export function versionChipModel(input: {
@@ -118,13 +134,19 @@ export function versionChipModel(input: {
 }): VersionChipModel {
   const web: VersionChipModel = {
     version: input.webVersion,
-    label: 'Latest SDK',
-    compactLabel: 'Latest',
+    label: 'Latest stable',
+    compactLabel: 'Stable',
     upgrade: false,
     packageName: '@mushi-mushi/web',
     versionSource: 'published',
   }
-  if (input.sdkPackage !== '@mushi-mushi/react-native') return web
+  if (input.sdkPackage !== '@mushi-mushi/react-native') {
+    // A web app on a prerelease: its own version, said as ahead of stable.
+    if (input.sdkPackage === '@mushi-mushi/web' && aheadOfStable(input.observedVersion, input.webVersion)) {
+      return { ...web, version: input.observedVersion as string, label: 'Prerelease', compactLabel: 'Prerelease', versionSource: 'installed', stableVersion: input.webVersion }
+    }
+    return web
+  }
 
   // The fallback for an app whose status can't be resolved yet. It used to
   // read "Latest SDK", which claimed a verdict ("this release is current for
@@ -188,7 +210,7 @@ export function versionChipModel(input: {
     // `pending`'s label is now "SDK unverified" (review finding 1); a
     // resolved up-to-date app is verified, so it names the state explicitly
     // rather than inheriting that fallback label.
-    return { ...pending, version: input.observedVersion, label: 'Latest SDK', compactLabel: 'Latest' }
+    return { ...pending, version: input.observedVersion, label: 'Latest stable', compactLabel: 'Stable' }
   }
   if (resolution.kind === 'catalog-ahead') {
     // The installed build is newer than the published catalogue (the catalog
@@ -196,7 +218,8 @@ export function versionChipModel(input: {
     // the popover, which still lists the older catalog release for the same
     // package — label it as installed/ahead instead of claiming it's the
     // latest publish.
-    return { ...pending, version: input.observedVersion, label: 'Installed', compactLabel: 'Installed' }
+    // Ahead of the published stable release: a prerelease, said as such (2026-12-10).
+    return { ...pending, version: input.observedVersion, label: 'Prerelease', compactLabel: 'Prerelease', stableVersion: input.latestVersion }
   }
   return pending
 }

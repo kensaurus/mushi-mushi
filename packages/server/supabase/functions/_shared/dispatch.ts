@@ -155,7 +155,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   // re-categorizes it (Slack card, Linear agent, modernizer all land here).
   const { data: report } = await db
     .from('reports')
-    .select('status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
+    .select('status, reopened_at, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane')
     .eq('id', input.reportId)
     .eq('project_id', input.projectId)
     .maybeSingle()
@@ -179,11 +179,11 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   if (report) {
     const { data: mergedAttempts } = await db
       .from('fix_attempts')
-      .select('id, report_id, pr_number, pr_state, merged_at, created_at')
+      .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, regressed_at, created_at')
       .eq('report_id', input.reportId)
       .limit(50)
     const resolvedBlock = fixDispatchResolvedBlock(
-      { id: input.reportId, status: (report as { status?: string | null }).status },
+      { id: input.reportId, status: (report as { status?: string | null }).status, reopened_at: (report as { reopened_at?: string | null }).reopened_at ?? null },
       mergedAttempts ?? [],
     )
     if (resolvedBlock) return { ok: false, ...resolvedBlock }

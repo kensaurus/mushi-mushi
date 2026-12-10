@@ -34,9 +34,14 @@
  */
 
 import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
+import { AUTO_FIX_ATTEMPTS_PER_REPORT, fixBudgetSpent } from './report-auto-budget.ts'
 
-/** Pull requests one report may get before Mushi stops trying on its own. */
-export const MAX_PR_ATTEMPTS_PER_REPORT = 3
+/**
+ * Fix attempts one report may get before Mushi stops trying on its own: the per-report budget
+ * shared by every automatic path (report-auto-budget.ts, review r3 P1-2). It was 3 pull requests
+ * counted by Decide for me alone until 2026-12-10.
+ */
+export const MAX_PR_ATTEMPTS_PER_REPORT = AUTO_FIX_ATTEMPTS_PER_REPORT
 /** A hold is acted on this long after its review, so a person who is looking can still step in. */
 export const HOLD_GRACE_MS = 6 * 3600_000
 /** "fix first" and red CI get this long for the follow-up and CI-repair agents. */
@@ -66,6 +71,8 @@ export interface DecideInput {
     completedAt: string | null
     /** Read with the verdict (scope-decision.ts). */
     needs_human_decision?: string | null
+    /** The review thinks the bug may already be fixed (fix-review.ts, review r3 P1-3). */
+    possiblyAlreadyFixed?: boolean | null
   } | null
   /** CI on the PR's own head. */
   ci: OwnCi
@@ -75,6 +82,10 @@ export interface DecideInput {
   askActive?: boolean
   /** Pull requests this report has had, this one included. */
   prAttempts: number
+  /** Fix attempts this report has had on every path, a person's included (report-auto-budget.ts); prAttempts when absent. */
+  fixAttempts?: number
+  /** Automatic work on the report is stopped (`custom_metadata.auto_paused`): never a redo. */
+  paused?: boolean
   now: Date
 }
 
@@ -110,12 +121,19 @@ function age(at: string | null, now: Date): number {
   return Number.isFinite(t) ? now.getTime() - t : 0
 }
 
-function closeOrPark(reason: string, prAttempts: number): Decision {
-  if (prAttempts >= MAX_PR_ATTEMPTS_PER_REPORT) {
-    return { do: 'close_park', reason: `${reason} This report has had ${prAttempts} pull requests, so Mushi stops trying on its own; a person decides what is next.` }
+function closeOrPark(reason: string, input: Pick<DecideInput, 'prAttempts' | 'fixAttempts' | 'paused'>): Decision {
+  if (input.paused) {
+    return { do: 'close_park', reason: `${reason} Mushi Mushi has stopped working on this report on its own; a person decides what is next.` }
+  }
+  const fixes = input.fixAttempts ?? input.prAttempts
+  if (fixBudgetSpent(fixes)) {
+    return { do: 'close_park', reason: `${reason} This report has had ${fixes} fix attempts, so Mushi stops trying on its own; a person decides what is next.` }
   }
   return { do: 'close_redo', reason: `${reason} Mushi closes it and starts a new fix that is told what this review found.` }
 }
+
+/** The wait when the review thinks the bug may already be fixed: no close, no redo (review r3 P1-3). */
+export const MAYBE_FIXED_WAIT = 'The AI review thinks the bug may already be fixed. A person checks it; Mushi Mushi neither closes this pull request nor starts a new fix.'
 
 export function decideFix(input: DecideInput): Decision {
   const { pr, review, now } = input
@@ -137,21 +155,24 @@ export function decideFix(input: DecideInput): Decision {
     return { do: 'rereview', reason: 'The pull request has new commits since its review.' }
   }
 
+  // Review r3 P1-3: "the change may already be in place" is never a reason to start another fix.
+  if (review.possiblyAlreadyFixed === true) return { do: 'wait', reason: MAYBE_FIXED_WAIT }
+
   const reviewAge = age(review.completedAt, now)
   if (review.verdict === 'merge') {
     if (input.ci !== 'red') return { do: 'queue', reason: 'The AI review says merge on its current commit.' }
     if (input.repairActive || reviewAge < REPAIR_GRACE_MS) return { do: 'wait', reason: 'CI is red; a CI-repair agent gets its turn first.' }
-    return closeOrPark('The AI review approved it, but its CI stayed red after the repair window.', input.prAttempts)
+    return closeOrPark('The AI review approved it, but its CI stayed red after the repair window.', input)
   }
   if (review.verdict === 'fix_first') {
     if (input.repairActive || reviewAge < REPAIR_GRACE_MS) return { do: 'wait', reason: 'The AI review asked for changes; an agent making the review changes gets its turn first.' }
-    return closeOrPark('The AI review still asks for changes after the window for review changes.', input.prAttempts)
+    return closeOrPark('The AI review still asks for changes after the window for review changes.', input)
   }
   // hold
   if (reviewAge < HOLD_GRACE_MS) return { do: 'wait', reason: 'The AI review says do not merge; Mushi acts on it a few hours after the review.' }
   return closeOrPark(
     review.fixesReport === false ? 'The AI review says this pull request does not fix the report.' : 'The AI review says do not merge this pull request as it is.',
-    input.prAttempts,
+    input,
   )
 }
 

@@ -729,6 +729,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const loaded = await loadReportFixTruths(
       db as unknown as Parameters<typeof loadReportFixTruths>[0],
       fixes.map((f) => f.report_id as string),
+      { titles: true },
     );
     // The latest completed Opus verdict per attempt (ADR 0030), so /fixes can
     // list the open PRs the review already said to merge. A read failure

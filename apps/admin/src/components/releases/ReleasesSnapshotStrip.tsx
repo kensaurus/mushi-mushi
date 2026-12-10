@@ -46,23 +46,14 @@ function releasesSentence(stats: ReleasesStats): string {
   return `${published}${drafts}${told}${unshipped}.`
 }
 
-/**
- * The app's version as Home shows it (server seen-version.ts) leads the
- * sentence: the list below is release notes typed by hand, which said
- * "v1.2.3, 7 months ago" while Home said 1.117.0 (live walk 2026-12-01).
- * @internal Exported for unit tests only.
- */
-export function withSeenVersion(sentence: string, stats: Pick<ReleasesStats, 'appVersionSeen'>): string {
-  const v = stats.appVersionSeen?.version
-  return v ? `Your app is at ${v}. ${sentence}` : sentence
-}
-
 export function ReleasesSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onDraft }: Props) {
   return (
     <PageStatus
       ariaLabel="Releases status"
       tone={stats.draftCount > 0 || stats.creditsPending > 0 ? 'warn' : stats.publishedCount > 0 ? 'ok' : 'neutral'}
-      sentence={withSeenVersion(releasesSentence(stats), stats)}
+      // About release notes only. What is live is the deploy timeline above it (DeployTimeline):
+      // "Your app is at 0.1.787" was a report five days old while 13856c5 was live (2026-12-10).
+      sentence={releasesSentence(stats)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       metrics={[
         {

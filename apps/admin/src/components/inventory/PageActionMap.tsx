@@ -97,7 +97,8 @@ export function PageActionMap({
   const pages = buildPageActionMap(rows)
   if (pages.length === 0) return null
   return (
-    <section aria-labelledby="inventory-page-map" className="space-y-2" data-testid="inventory-page-map">
+    // The columns follow the space the map is given (a full page or the page's aside, 2026-12-10), not the screen.
+    <section aria-labelledby="inventory-page-map" className="@container space-y-2" data-testid="inventory-page-map">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 id="inventory-page-map" className="text-sm font-semibold text-fg">
           Your app, page by page
@@ -114,7 +115,7 @@ export function PageActionMap({
           ))}
         </p>
       </div>
-      <ul className="grid list-none gap-2 p-0 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid list-none grid-cols-1 gap-2 p-0 @xl:grid-cols-2 @4xl:grid-cols-3">
         {pages.map((page) => {
           const shown = page.actions.slice(0, ACTIONS_PER_PAGE)
           const more = page.actions.length - shown.length

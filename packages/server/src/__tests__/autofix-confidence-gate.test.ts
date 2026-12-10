@@ -217,11 +217,17 @@ describe('the same no-PR answer twice in a row', () => {
     expect((v as { reason: string }).reason).toContain('will not run it again on its own')
   })
 
-  it('one answer, two different answers, or a PR in between leave it running', () => {
+  it('one answer, two different answers, or a PR in between never read as the same answer twice', () => {
     const ok = (attempts: ReturnType<typeof said>[]) => gate({ mode: 'confident', report: surePersonReport, attempts })
     expect(ok([said('needs_human', '2026-11-27T00:00:00Z')])).toEqual({ allowed: true })
-    expect(ok([said('needs_human', '2026-11-20T00:00:00Z'), said('not_actionable', '2026-11-27T00:00:00Z')])).toEqual({ allowed: true })
-    expect(ok([said('needs_human', '2026-11-20T00:00:00Z'), { ...said('needs_human', '2026-11-27T00:00:00Z'), pr_url: 'https://github.com/o/r/pull/9' }])).toEqual({ allowed: true })
+    // Two attempts spend the per-report budget (review r3 P1-2, report-auto-budget.ts): automatic work
+    // stops for that reason, never for "the same answer twice".
+    const twoDifferent = ok([said('needs_human', '2026-11-20T00:00:00Z'), said('not_actionable', '2026-11-27T00:00:00Z')])
+    const prBetween = ok([said('needs_human', '2026-11-20T00:00:00Z'), { ...said('needs_human', '2026-11-27T00:00:00Z'), pr_url: 'https://github.com/o/r/pull/9' }])
+    for (const v of [twoDifferent, prBetween]) {
+      expect(v).toMatchObject({ allowed: false, brake: 'report_budget', pause: 'fix_budget' })
+      expect((v as { reason: string }).reason).not.toContain('will not run it again on its own')
+    }
   })
 
   it('a machine or account failure between the two answers is not a try: the streak holds', () => {

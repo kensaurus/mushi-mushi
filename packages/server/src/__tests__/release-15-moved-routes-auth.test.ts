@@ -40,6 +40,8 @@ beforeAll(async () => {
   // Release 16: who writes an app's fixes, and Who pays.
   ;(await import('../../supabase/functions/api/routes/fix-agent.ts')).registerFixAgentRoutes(loop as never)
   ;(await import('../../supabase/functions/api/routes/cursor-payers.ts')).registerCursorPayerRoutes(loop as never)
+  // The deploy timeline (2026-12-10): new in api-loop, reached through api's forward.
+  ;(await import('../../supabase/functions/api/routes/release-deploys.ts')).registerReleaseDeploysRoutes(loop as never)
   // The codebase digest: api-more in release 15, api-repo since 2026-12-09 (api-more's upload budget).
   const repo = (siblings['api-repo'] = new Hono())
   ;(await import('../../supabase/functions/api/routes/repo-digest.ts')).registerRepoDigestRoutes(repo as never)
@@ -172,6 +174,20 @@ describe('the groups moved in release 16 keep their auth behind the forward', ()
     expect(await call(...payers, { key: KEYS.account })).toBe('401 MISSING_AUTH')
     expect(await call(...payers, { user: 'outsider' })).toBe('404 PROJECT_NOT_FOUND')
     expect(await call(...payers, { user: 'owner' })).toBe('200 ok')
+  })
+})
+
+const deploys = ['api-loop', 'GET', `/v1/admin/releases/deploys?project_id=${P}`] as const
+
+describe('the deploy timeline behind the forward (2026-12-10)', () => {
+  it('members and an mcp:read key read it; no one else', async () => {
+    expect(await call(...deploys, {})).toBe('401 MISSING_AUTH')
+    expect(await call(...deploys, { user: 'forged' })).toBe('401 INVALID_TOKEN')
+    expect(await call(...deploys, { user: 'outsider' })).toMatch(/^(403|404) /)
+    expect(await call(...deploys, { key: KEYS.sdk })).toBe('403 INSUFFICIENT_SCOPE')
+    expect(await call(...deploys, { key: KEYS.read })).toBe('200 ok')
+    expect(await call(...deploys, { user: 'viewer' })).toBe('200 ok')
+    expect(await call(...deploys, { user: 'owner' })).toBe('200 ok')
   })
 })
 

@@ -66,4 +66,23 @@ describe('ReleaseStations', () => {
     expect(items[1]).toBe('1CIall stuck · 2 failed')
     expect(container.querySelectorAll('a')[1].getAttribute('aria-label')).toBe('CI: 1, all stuck · 2 failed')
   })
+
+  // Lead's walk 2026-12-10 (mushi-mushi Home): "Merged, not deployed yet 0 · all stuck" was one held
+  // revert, listed at Merged but counted as a fix at Fixes deployed.
+  it('a station that counts 0 never says "all stuck"; a held revert is "1 revert stuck"', () => {
+    const merged: ReleaseStation[] = [
+      { id: 'merged', label: 'Merged, not deployed yet', count: 0, stuck: 0, failed: 0, reverts: 1 },
+      // An older server still sent the revert inside `stuck`.
+      { id: 'deployed', label: 'Fixes deployed', count: 0, stuck: 1, failed: 0 },
+    ]
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(ReleaseStations, { stations: merged, href: '/pipeline', stuckHref: '/pipeline?view=stuck' })))
+    })
+    const items = Array.from(container.querySelectorAll('li')).map((li) => li.textContent)
+    expect(items[0]).toBe('0Merged, not deployed yet1 revert stuck')
+    expect(items[1]).toBe('0Fixes deployed1 stuck')
+    expect(container.textContent).not.toMatch(/all stuck/)
+    // The revert opens what is stuck, like any stuck item.
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('/pipeline?view=stuck')
+  })
 })

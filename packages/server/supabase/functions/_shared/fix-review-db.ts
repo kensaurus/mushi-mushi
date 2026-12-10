@@ -188,7 +188,8 @@ export async function requeueReviewForNewHead(
   if (!row) return 'no_review'
   if (headSha && row.head_sha === headSha && row.status !== 'running') return 'same_head'
   if (row.status === 'queued') return 'already_queued'
-  if (row.status === 'skipped' && row.skip_reason === 'round_cap') return 'capped'
+  // Either cap: this PR's automatic rounds, or the report's review budget (review r3 P1-2).
+  if (row.status === 'skipped' && (row.skip_reason === 'round_cap' || row.skip_reason === 'report_review_cap')) return 'capped'
   const res = await enqueueFixReview(db, target, { force: true, now, delayMs: PUSH_REVIEW_DELAY_MS, headSha: headSha ?? null })
   return res.queued ? 'requeued' : 'error'
 }

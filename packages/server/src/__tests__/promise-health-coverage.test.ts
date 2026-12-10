@@ -91,6 +91,8 @@ describe('breakdown coverage: one number on Home and in promise health', () => {
     const h = health.buildPromiseHealth(inputs, new Date())
     const m = h.promises.flatMap((p) => p.metrics).find((x) => x.id === 'breakdown_coverage')!
     expect(m).toMatchObject({ value: 0.6, of: 5 })
+    // Of the three with a breakdown, Stage 1's is a first read; stage 2's and the check rule's are checked (review r3 P0-1.3).
+    expect(m.detail).toEqual({ first_read: 1, checked: 2 })
 
     const home = await homeCoverage()
     expect(home.total).toBe(5)

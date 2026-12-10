@@ -256,3 +256,27 @@ export async function recordFixDecision(
     return null
   }
 }
+
+/**
+ * "Merge anyway" (D22, lead 2026-12-10): a person merged a fix past the AI review's hold or "fix
+ * first", with a reason. Marks the person's merge decision (fix_decisions.override, migration
+ * 20261216150000). Only a person's console decision is marked; never throws, the merge already happened.
+ */
+export async function markMergeOverReview(db: unknown, fixAttemptId: string, reason: string): Promise<boolean> {
+  try {
+    const { error } = await (db as { from: (t: string) => { update: (p: Record<string, unknown>) => { eq: (k: string, v: string) => { eq: (k: string, v: string) => { eq: (k: string, v: string) => PromiseLike<{ error: { message?: string } | null }> } } } } })
+      .from('fix_decisions')
+      .update({ override: 'merge_over_review', override_reason: reason.trim().slice(0, 500) || null, updated_at: new Date().toISOString() })
+      .eq('fix_attempt_id', fixAttemptId)
+      .eq('decided_by_kind', 'person')
+      .eq('actor_evidence', 'console_session')
+    if (error) {
+      log.warn('merge over review not recorded', { fixAttemptId, err: String(error.message ?? '').slice(0, 200) })
+      return false
+    }
+    return true
+  } catch (err) {
+    log.warn('merge over review not recorded', { fixAttemptId, err: String(err).slice(0, 200) })
+    return false
+  }
+}

@@ -5074,7 +5074,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         // Never skip a screenshot quietly: that screen would be scored blind.
         if (!p) throw new MushiApiError(502, 'UPLOAD_FAILED', `The API named a screen this folder does not have (${u.page.slice(0, 80)}). The run is ${created.runId}.`);
         const shot = u.name.endsWith('/early.png') ? 'early' : 'settled';
-        const put = await doFetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(readFileSync(join(p.folder, `${shot}.png`))) });
+        // Storage keeps the Cache-Control it is sent (else no-cache), so the console's Screens page reads the picture from the browser's cache.
+        const put = await doFetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' }, body: new Uint8Array(readFileSync(join(p.folder, `${shot}.png`))) });
         if (!put.ok) throw new MushiApiError(502, 'UPLOAD_FAILED', `Screenshot ${u.name} not uploaded (storage answered ${put.status}). The run is ${created.runId}.`);
         names.set(u.page, [...(names.get(u.page) ?? []), u.name]);
       }

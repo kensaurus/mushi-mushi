@@ -7,6 +7,22 @@
  *   C3b  no visible code block over 20 lines outside a collapse;
  *   C6   its first load at 1440 shifts the layout by at most 0.1 (cumulative layout shift, the
  *        Web Vitals "good" line; review P2-13, 2026-12-09: a report page measured 0.445).
+ *   C7   it uses the width at 1440 (desktop use; owner, 2026-12-10: "why is everything simply stacked
+ *        on top of each other aligned to the left?"). Measured on ink, not boxes, because a block
+ *        box is always the full width. Ink: every text line (a Range's client rects, clipped to the
+ *        nearest box that hides overflow, so cut text counts only what shows), image, svg, canvas
+ *        and form field in the page body: the page shell inside <main>, without the page header,
+ *        the view tabs, open dialogs and the developer-details foot. The column is the shell's
+ *        inner width (padding off). The body is cut into 8 px horizontal lines; a line "reaches"
+ *        when some ink in it ends right of the column's 60 % mark. A view with two or more parts
+ *        (visible children of the page root after the header, or two or more lists or tables)
+ *        fails when fewer than LIMITS.reach of its inked lines reach: most of the page is one left
+ *        column over less than 60 % of the width. Baseline 2026-12-10, master → this branch, same
+ *        fixtures: Fixes 0.41 → 0.53, Fix progress 0.44 → 0.77, UX scorecard 0.46 → 0.61, Screens
+ *        0.39 → 0.52, Security 0.46 → 0.62 (six findings 0.23 → 0.63), First-time user test
+ *        0.48 → 0.88, Personas 0.39 → 0.88, User stories 0.36 → 0.58, Full-stack audit 0.20 → 0.93.
+ *        A stray right-aligned pill lifts only its own lines; an aside, rows whose actions sit at the
+ *        right edge, or a card grid that fills the width lift the whole view.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -17,7 +33,9 @@
  * The page runs on a stopped clock (see appClock), so a slow or busy machine counts the same calls.
  *
  * Every NAV_REGISTRY route is listed. A route is measured when scripts/page-layout/fixtures/ has
- * its fixture; until then it sits in NO_FIXTURE with a reason (the burndown, release by release).
+ * its fixture (`<route>.json`, slashes as `_`); until then it sits in NO_FIXTURE with a reason (the
+ * burndown, release by release). A fixture may set `search` ("?view=scorecard") to measure that view
+ * of its route, and `<route>@<name>.json` measures one more view of the same route.
  * Fixtures are synthetic: shapes of the API, text written for the test, ids made up.
  *
  * Needs the built console (pnpm --filter @mushi-mushi/admin build) and Playwright's Chromium.
@@ -36,7 +54,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'apps/admin/dist')
 const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
 
-export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12, cls: 0.1 }
+export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12, cls: 0.1, reach: 0.5, rightLine: 0.6 }
 
 /** Per-page call budgets above the default, each with the release that brings it down: in that release (DUE) the default applies. */
 // Empty since r14: the shell batch (MB-089) brought /security to the 12-call default.
@@ -156,6 +174,75 @@ async function appClock(ctx, shuffle = 0) {
   }
 }
 
+/**
+ * C7: the share of the body's 8 px lines whose ink reaches right of the column's 60 % mark, at the
+ * current width. Runs in the page. `parts` counts the root's visible children after the header, or 2
+ * when it holds two or more lists or tables.
+ */
+function desktopUse(line) {
+  const main = document.querySelector('main')
+  const shell = main?.querySelector('[data-page-width]') ?? main
+  if (!shell) return { reach: null, parts: 0 }
+  const cs = getComputedStyle(shell)
+  const box = shell.getBoundingClientRect()
+  const left = box.left + parseFloat(cs.paddingLeft)
+  const right = box.right - parseFloat(cs.paddingRight)
+  const cut = left + (right - left) * line
+  // Decorative marks (aria-hidden glyphs, a row's ▸) are ink too: what counts is what shows.
+  const skip = '[data-page-header], [role="dialog"], [role="tablist"], [data-view-tabs], #page-foot-slot'
+  const shown = (el) => {
+    if (!el || el.closest(skip) || el.closest('details:not([open]) > :not(summary)')) return false
+    const st = getComputedStyle(el)
+    return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0
+  }
+  const BAND = 8
+  const bands = new Set()
+  const reach = new Set()
+  // Text cut at its box (truncate) reports its whole line: clip to the nearest box that hides overflow.
+  const clipOf = (el) => {
+    let lo = left
+    let hi = right
+    for (let e = el; e && e !== shell; e = e.parentElement) {
+      const ox = getComputedStyle(e).overflowX
+      if (ox !== 'visible') {
+        const b = e.getBoundingClientRect()
+        lo = Math.max(lo, b.left)
+        hi = Math.min(hi, b.right)
+      }
+    }
+    return [lo, hi]
+  }
+  const add = (r, [lo, hi] = [left, right]) => {
+    const l = Math.max(r.left, lo)
+    const rr = Math.min(r.right, hi)
+    if (rr <= l || r.height <= 0) return
+    // Bands: which 8 px strips of the page hold ink, and which of them reach past the line.
+    for (let y = Math.floor(r.top / BAND); y * BAND < r.bottom; y++) {
+      bands.add(y)
+      if (rr > cut) reach.add(y)
+    }
+  }
+  const walk = document.createTreeWalker(shell, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent.trim() || !shown(n.parentElement)) continue
+    range.selectNodeContents(n)
+    const clip = clipOf(n.parentElement)
+    for (const r of range.getClientRects()) add(r, clip)
+  }
+  for (const el of shell.querySelectorAll('img, svg, canvas, video, input:not([type="hidden"]), select, textarea')) {
+    if (!shown(el) || el.parentElement?.closest('svg')) continue
+    const clip = clipOf(el.parentElement)
+    for (const r of el.getClientRects()) add(r, clip)
+  }
+  const root = shell.querySelector(':scope > :not(#page-foot-slot)') ?? shell
+  const visible = (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().height > 0
+  const children = [...root.children].filter((el) => !el.matches('[data-page-header]') && visible(el)).length
+  const lists = [...root.querySelectorAll('ul, ol, table')].filter((el) => visible(el) && !el.closest(skip) && !el.parentElement.closest('ul, ol, table')).length
+  const round = (x) => Math.round(x * 1000) / 1000
+  return { reach: bands.size ? round(reach.size / bands.size) : null, parts: Math.max(children, lists >= 2 ? 2 : 0) }
+}
+
 /** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
 async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
@@ -205,7 +292,8 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   const page = await ctx.newPage()
   await clock.start(page)
   const projectId = shell['GET /v1/admin/projects']?.data?.projects?.[0]?.id
-  await page.goto(`${base}${route}${projectId ? `?project=${projectId}` : ''}`, { waitUntil: 'commit' })
+  const search = fixture.search ?? ''
+  await page.goto(`${base}${route}${search}${projectId ? `${search ? '&' : '?'}project=${projectId}` : ''}`, { waitUntil: 'commit' })
   const settled = await clock.run(page, QUIET_MS)
   const twice = () => [...new Set(calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i))]
   if (shuffle) {
@@ -229,7 +317,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   }, LIMITS.codeLines)
   const shot = async (w) => {
     if (!shots) return
-    const name = `${shots}/${route.slice(1).replace(/\//g, '_') || 'home'}-${w}`
+    const name = `${shots}/${fixture.label ?? (route.slice(1).replace(/\//g, '_') || 'home')}-${w}`
     await page.screenshot({ path: `${name}.png` })
     // The page scrolls inside its own container: give the window its full height for the tall picture.
     const h = await page.evaluate(() => Math.max(...[...document.querySelectorAll('*')].map((e) => e.scrollHeight)))
@@ -241,6 +329,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
     await clock.run(page, 300)
   }
   const at1440 = await view()
+  const use1440 = await page.evaluate(desktopUse, LIMITS.rightLine)
   const cls1440 = Math.round((await page.evaluate(() => window.__mushiCls ?? 0)) * 1000) / 1000
   await shot(1440)
   await page.setViewportSize({ width: 390, height: 900 })
@@ -250,11 +339,13 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   // The first load's calls, before the opened state reloads the page.
   const loadKeys = [...calls]
   const opened = []
-  for (const w of OPENED.has(route) ? [1440, 390] : []) {
+  // The opened state belongs to the route's own fixture; a `route@view` fixture is another scenario.
+  const opens = fixture.label?.includes('@') ? null : OPENED.get(route)
+  for (const w of opens ? [1440, 390] : []) {
     await page.setViewportSize({ width: w, height: 900 })
     await page.reload({ waitUntil: 'commit' })
     await clock.run(page, QUIET_MS)
-    for (const sel of OPENED.get(route)) {
+    for (const sel of opens) {
       await page.click(sel, { timeout: 15_000 })
       await clock.run(page, 500)
     }
@@ -269,11 +360,12 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
         code: [...document.querySelectorAll('pre')].filter((e) => e.getClientRects().length && !e.closest('details:not([open])')).map((e) => e.textContent.split('\n').length).filter((n) => n > maxLines),
       }
     }, LIMITS.codeLines)) })
-    if (shots) await page.screenshot({ path: `${shots}/${route.slice(1).replace(/\//g, '_') || 'home'}-${w}-open.png` })
+    if (shots) await page.screenshot({ path: `${shots}/${fixture.label ?? (route.slice(1).replace(/\//g, '_') || 'home')}-${w}-open.png` })
   }
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
-  return { route, cls1440, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
+  // A `route@view` fixture names itself, so two scenarios of one route read apart.
+  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -281,9 +373,11 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
   const nav = navEntries(readFileSync(join(ROOT, 'apps/admin/src/lib/navRegistry.ts'), 'utf8'))
   const routes = [...new Set(nav.map((e) => e.path))].filter((p) => !only || p === only)
   const shell = JSON.parse(readFileSync(join(FIXTURES, '_shell.json'), 'utf8'))
-  const fixtureOf = (route) => {
-    const f = join(FIXTURES, `${route.slice(1).replace(/\//g, '_') || 'home'}.json`)
-    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
+  // A route's fixture, then any `<name>@<view>.json` for its other views.
+  const fixturesOf = (route) => {
+    const name = route.slice(1).replace(/\//g, '_') || 'home'
+    const files = readdirSync(FIXTURES).filter((f) => f === `${name}.json` || (f.startsWith(`${name}@`) && f.endsWith('.json'))).sort()
+    return files.map((f) => ({ label: f.slice(0, -5), ...JSON.parse(readFileSync(join(FIXTURES, f), 'utf8')) }))
   }
   if (!existsSync(join(DIST, 'index.html'))) throw new Error(`No built console at ${DIST}. Run: pnpm --filter @mushi-mushi/admin build`)
   const { chromium } = await import('playwright')
@@ -293,8 +387,9 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
   const notMeasured = []
   try {
     for (const route of routes) {
-      const fx = fixtureOf(route)
-      if (!fx) { notMeasured.push(route); continue }
+      const fxs = fixturesOf(route)
+      if (!fxs.length) { notMeasured.push(route); continue }
+      for (const fx of fxs) {
       const m = await measure(browser, base, route, fx, shell, shots)
       m.late = []
       for (const shuffle of LATE_ANSWERS) {
@@ -306,6 +401,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
         m.late.push({ shuffle, calls: late.calls, shellBatches: late.shellBatches, extra })
       }
       measured.push(m)
+      }
     }
   } finally {
     await browser.close()
@@ -333,6 +429,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
       if (o.sideways) violations.push(`${m.route}: opened at ${o.w}: scrolls sideways`)
     }
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
+    if (m.use1440.parts >= 2 && m.use1440.reach != null && m.use1440.reach < LIMITS.reach) violations.push(`${m.route}: C7 ${Math.round(m.use1440.reach * 100)} % of the inked lines reach past the 60 % line at 1440 over ${m.use1440.parts} parts (at least ${LIMITS.reach * 100} %): one left column, use the width (an aside, row columns, a card grid)`)
     if (m.cls1440 > LIMITS.cls) violations.push(`${m.route}: C6 layout shift ${m.cls1440} on first load at 1440 (limit ${LIMITS.cls})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)
@@ -350,7 +447,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const m of r.measured) {
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
-    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, lines past 60% ${m.use1440.reach} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
     for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)

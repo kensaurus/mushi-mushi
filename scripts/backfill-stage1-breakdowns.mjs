@@ -4,9 +4,14 @@
  * 2026-12-09 review, ADR 0131). Run it once, after fast-filter with the
  * `stage1_breakdown_backfill` mode is deployed.
  *
- * It re-runs ONLY the breakdown step on the last 7 days' reports that have none, from the extract
- * Stage 1 already stored, through each app's own Stage 1 model and keys (the same shared code
- * fast-filter uses). Nothing else of fast-filter runs: no Slack, no points, no dedup, no Stage 2.
+ * It re-runs ONLY the breakdown step on the last 7 days' reports that have none, with live Stage
+ * 1's own input (the report itself, fast-filter/stage1-input.ts), through each app's own Stage 1
+ * model and keys. Only the breakdown is written. Nothing else of fast-filter runs: no Slack, no
+ * points, no dedup, no Stage 2.
+ *
+ * --redo (review r3 P0-1, 2026-12-10) reads again, from the report itself, the first reads the
+ * extract-only backfill wrote before 2026-12-10 (last 30 days). Each write lands only while the
+ * report still carries that same first read. No check findings are stamped in a redo.
  *
  * Safe and idempotent:
  *   - each call to fast-filter handles at most 40 reports (default 25, 3 model calls at once), and
@@ -24,7 +29,7 @@
  *
  * Usage (token from the environment, never printed):
  *   SUPABASE_ACCESS_TOKEN=... node scripts/backfill-stage1-breakdowns.mjs --project <ref> \
- *     [--app <project uuid>] [--limit 25] [--max 500] [--pause-ms 3000] [--dry]
+ *     [--app <project uuid>] [--limit 25] [--max 500] [--pause-ms 3000] [--dry] [--redo]
  * --dry asks fast-filter to count what it would do, calls no model and writes nothing.
  *
  * One call by hand from the SQL editor instead:
@@ -40,10 +45,11 @@ export const TOTAL_MAX = 500
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function parseArgs(argv) {
-  const out = { project: '', app: null, limit: 25, max: TOTAL_MAX, pauseMs: 3000, dry: false }
+  const out = { project: '', app: null, limit: 25, max: TOTAL_MAX, pauseMs: 3000, dry: false, redo: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--dry') out.dry = true
+    else if (a === '--redo') out.redo = true
     else if (a === '--project') out.project = argv[++i] ?? ''
     else if (a === '--app') out.app = argv[++i] ?? ''
     else if (a === '--limit') out.limit = Number(argv[++i])
@@ -60,9 +66,10 @@ export function parseArgs(argv) {
 }
 
 /** The body of one call. `limit` never takes the run past `max`. */
-export function requestBody({ app, limit, dry }, before) {
+export function requestBody({ app, limit, dry, redo }, before) {
   return {
     mode: MODE,
+    ...(redo ? { redo: true } : {}),
     ...(app ? { projectId: app } : {}),
     limit: Math.max(1, Math.min(limit, LIMIT_MAX)),
     ...(before ? { before } : {}),
@@ -106,7 +113,7 @@ async function main() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   let before = null
   let total = 0
-  const sums = { scanned: 0, written: 0, noCode: 0, failed: 0, ruleWritten: 0 }
+  const sums = { scanned: 0, written: 0, changed: 0, noCode: 0, failed: 0, ruleWritten: 0 }
   for (let round = 1; ; round++) {
     const limit = Math.min(args.limit, args.max - total)
     const sent = await query(sendSql(requestBody({ ...args, limit }, before)))
@@ -123,12 +130,12 @@ async function main() {
     const data = JSON.parse(answer.content)?.data
     for (const k of Object.keys(sums)) sums[k] += Number(data?.[k] ?? 0)
     total += Number(data?.scanned ?? 0)
-    console.log(`call ${round}: read ${data?.scanned ?? 0}, ${args.dry ? 'would write' : 'wrote'} ${data?.written ?? 0}, no code ${data?.noCode ?? 0}, failed ${data?.failed ?? 0}, check findings ${args.dry ? 'that would be stamped' : 'stamped'} by rule ${data?.ruleWritten ?? 0}, skipped ${JSON.stringify(data?.skipped ?? {})}`)
+    console.log(`call ${round}: read ${data?.scanned ?? 0}, ${args.dry ? 'would write' : 'wrote'} ${data?.written ?? 0}${args.redo ? ` (code changed on ${data?.changed ?? 0})` : ''}, no code ${data?.noCode ?? 0}, failed ${data?.failed ?? 0}, check findings ${args.dry ? 'that would be stamped' : 'stamped'} by rule ${data?.ruleWritten ?? 0}, skipped ${JSON.stringify(data?.skipped ?? {})}`)
     if (!shouldContinue(data, total, args.max)) break
     before = data.nextBefore
     await sleep(args.pauseMs)
   }
-  console.log(`total: read ${sums.scanned}, ${args.dry ? 'would write' : 'wrote'} ${sums.written}, no code ${sums.noCode}, failed ${sums.failed}, check findings ${args.dry ? 'that would be stamped' : 'stamped'} by rule ${sums.ruleWritten}`)
+  console.log(`total: read ${sums.scanned}, ${args.dry ? 'would write' : 'wrote'} ${sums.written}${args.redo ? ` (code changed on ${sums.changed})` : ''}, no code ${sums.noCode}, failed ${sums.failed}, check findings ${args.dry ? 'that would be stamped' : 'stamped'} by rule ${sums.ruleWritten}`)
 }
 
 if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('backfill-stage1-breakdowns.mjs')) {

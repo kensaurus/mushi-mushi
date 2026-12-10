@@ -39,3 +39,26 @@ describe('releaseProgress', () => {
     expect(releaseProgress([st('fix', 2, 0), st('merged', 5, 0), st('deployed', 0, 0)])).toEqual({ inProgress: 7, stuck: 0 })
   })
 })
+
+// Lead's walk 2026-12-10 (mushi-mushi Home): "14 stuck" over "Waiting for a fix 11 stuck", "Being
+// written or reviewed 2 · all stuck" and "Merged, not deployed yet 0 · all stuck" (one held revert).
+describe('a held revert, listed at one station and counted at another', () => {
+  it("is named apart as a revert; a station's stuck is never more than its number", () => {
+    const stations = stationsFromStages([
+      { id: 'triaged', count: 16, stuck: 11 },
+      { id: 'pr', count: 2, stuck: 2 },
+      { id: 'merged', count: 0, stuck: 1, stuckApart: 1 },
+    ] as never)
+    const merged = stations.find((s) => s.id === 'merged')!
+    expect(merged).toMatchObject({ count: 0, stuck: 0, reverts: 1 })
+    for (const s of stations) expect(s.stuck).toBeLessThanOrEqual(s.count - (s.failed ?? 0))
+  })
+  it('the line still says every stuck item the stations say, reverts included (ADR 0131 N4)', () => {
+    const stations = stationsFromStages([
+      { id: 'triaged', count: 16, stuck: 11 },
+      { id: 'pr', count: 2, stuck: 2 },
+      { id: 'merged', count: 0, stuck: 1, stuckApart: 1 },
+    ] as never)
+    expect(releaseProgress(stations).stuck).toBe(14)
+  })
+})

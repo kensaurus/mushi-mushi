@@ -25,6 +25,7 @@ The reference is Security: `apps/admin/src/pages/SecurityPage.tsx` and `apps/adm
 | Code, SQL, prompts | `components/ui/CodeBlock.tsx` |
 | Pick one of two or three | `SegmentedControl` from `components/ui` |
 | Fold away | `components/ui/Details.tsx` |
+| Main column and aside, one-line rows, a card grid, a centred empty page | `PageColumns`, `ListRows`/`ListRow`, `CardGrid`, `PageEmpty` from `components/ui` (DESIGN-SYSTEM.md "One page layout") |
 | What a page is for | `kind` in `lib/navRegistry.ts`: `status`, `list`, `detail`, `settings` or `workspace` |
 
 Do not add a second version of any of these.
@@ -36,7 +37,7 @@ Do not add a second version of any of these.
 | `pnpm check:disclosure-defaults` | a disclosure that starts open holds a form or code |
 | `pnpm check:long-code` | a raw `<pre>` shows dynamic text |
 | `pnpm check:status-forms` | a page has no `kind`, or a status page renders a form |
-| `pnpm check:page-layout` | a view is over 2.5 screens tall at 1440×900 or 4 at 390×900, shows over 20 lines of code, or goes over its request budget. A page's opened state is checked too, and may not scroll sideways |
+| `pnpm check:page-layout` | a view is over 2.5 screens tall at 1440×900 or 4 at 390×900, shows over 20 lines of code, or goes over its request budget. A page's opened state is checked too, and may not scroll sideways. C7: at 1440, a view with two or more parts keeps too little of its ink right of the 60 % line (one left column; see DESIGN-SYSTEM.md "One page layout") |
 
 Each script lists what is still to do (`KNOWN`, `LAYOUT`, `BUDGET`), with a release and a reason. When you fix a page, lower or remove its line. Do not raise a number to pass.
 

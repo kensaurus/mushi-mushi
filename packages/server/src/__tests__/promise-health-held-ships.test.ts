@@ -1,0 +1,94 @@
+/**
+ * FILE: packages/server/src/__tests__/promise-health-held-ships.test.ts
+ * PURPOSE: N6 "Held fixes shipped without a person's decision" (review r3) read from the database
+ *          the way promise-health-db.ts reads it: fixes shipped in the last 30 days; inside a batch
+ *          when merged_via_pr_number is set and is not the fix's own pr_number; held when the newest
+ *          finished AI review (by completed_at) said hold or "fix first"; unseen unless a person's
+ *          hold decision (fix_hold_decisions, D22) said fine from a console session on the shipped
+ *          head before it shipped. Also: the breakdown grades carry their report's source.
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+
+const P = '2000000c-0000-4000-8000-000000000000'
+const OTHER = '2000000c-0000-4000-8000-0000000000ff'
+const day = 86_400_000
+const at = (daysAgo: number) => new Date(Date.now() - daysAgo * day).toISOString()
+
+let health: typeof import('../../supabase/functions/_shared/promise-health.ts')
+let healthDb: typeof import('../../supabase/functions/_shared/promise-health-db.ts')
+beforeAll(async () => {
+  vi.stubGlobal('Deno', { env: { get: () => undefined } })
+  health = await import('../../supabase/functions/_shared/promise-health.ts')
+  healthDb = await import('../../supabase/functions/_shared/promise-health-db.ts')
+})
+
+const attempt = (id: string, over: Record<string, unknown>) => ({ id, project_id: P, pr_number: 10, merged_via_pr_number: 99, shipped_at: at(2), commit_sha: `h-${id}`, ...over })
+const review = (fixId: string, verdict: string | null, completedDaysAgo: number, status = 'completed') => ({
+  id: `rv-${fixId}-${completedDaysAgo}-${verdict}`, fix_attempt_id: fixId, verdict, status, completed_at: at(completedDaysAgo),
+})
+
+function db() {
+  return makeFakeDb({
+    fix_attempts: [
+      attempt('a-held', {}), // batch, held, nobody: counts
+      attempt('a-first', { pr_number: null }), // a null pr_number is another PR: batch, fix_first: counts
+      attempt('a-person', {}), // a person said fine on its head before it shipped: not counted
+      attempt('a-late', {}), // a person read it only after it shipped: still counted
+      attempt('a-github', {}), // a person's fix_decisions row (a GitHub login) is no hold decision: counted
+      attempt('a-own', { merged_via_pr_number: 10 }), // shipped through its own PR: not a batch
+      attempt('a-direct', { merged_via_pr_number: null }), // its own merge
+      attempt('a-later-ok', {}), // held, then a newer review approved it
+      attempt('a-old', { shipped_at: at(40) }), // outside the 30 days
+      attempt('a-other-app', { project_id: OTHER }),
+    ],
+    fix_reviews: [
+      review('a-held', 'hold', 3),
+      review('a-first', 'fix_first', 3),
+      review('a-person', 'hold', 3),
+      review('a-late', 'fix_first', 3),
+      review('a-github', 'hold', 3),
+      review('a-own', 'hold', 3),
+      review('a-later-ok', 'hold', 5),
+      review('a-later-ok', 'approve', 3),
+      review('a-held', 'approve', 1, 'running'), // not finished: ignored
+      review('a-other-app', 'hold', 3),
+    ],
+    fix_hold_decisions: [
+      { fix_attempt_id: 'a-person', project_id: P, outcome: 'fine', evidence: 'console_session', head_sha: 'h-a-person', decided_at: at(3), decided_by: 'u1' },
+      { fix_attempt_id: 'a-late', project_id: P, outcome: 'fine', evidence: 'console_session', head_sha: 'h-a-late', decided_at: at(1), decided_by: 'u1' },
+    ],
+    fix_decisions: [
+      { id: 'd1', fix_attempt_id: 'a-github', project_id: P, decided_by_kind: 'person', actor_evidence: 'github_login', decision: 'merged', decided_at: at(2) },
+      { id: 'd2', fix_attempt_id: 'a-held', project_id: P, decided_by_kind: 'fold_agent', decision: 'folded', decided_at: at(2) },
+    ],
+    classification_evaluations: [
+      { id: 'e1', project_id: P, report_id: 'r1', created_at: at(1), eb_agreed: true, classification_agreed: true },
+      { id: 'e2', project_id: P, report_id: 'r2', created_at: at(1), eb_agreed: false, classification_agreed: true },
+    ],
+    reports: [
+      { id: 'r1', project_id: P, eb_source: 'stage1' },
+      { id: 'r2', project_id: P, eb_source: 'stage2' },
+    ],
+  })
+}
+
+describe('promise health: held fixes shipped without a person (N6)', () => {
+  it('reads every fix shipped in 30 days and counts the batch ships past a hold that no person decided', async () => {
+    const inputs = await healthDb.loadPromiseHealthInputs(db() as never, P)
+    expect(inputs.heldShips).toHaveLength(8)
+    const unseen = inputs.heldShips!.filter((r) => health.shippedPastHoldUnseen(r)).map((r) => r.attemptId).sort()
+    expect(unseen).toEqual(['a-first', 'a-github', 'a-held', 'a-late'])
+    const h = health.buildPromiseHealth(inputs, new Date())
+    const m = h.promises.flatMap((p) => p.metrics).find((x) => x.id === 'held_shipped_without_person')!
+    expect(m).toMatchObject({ value: 4, of: 8, state: 'needs_you', detail: { in_batch: 6 } })
+  })
+
+  it("each breakdown grade carries its report's source now", async () => {
+    const inputs = await healthDb.loadPromiseHealthInputs(db() as never, P)
+    expect(inputs.breakdownGrades).toEqual(expect.arrayContaining([
+      { created_at: expect.any(String), agreed: true, source: 'stage1' },
+      { created_at: expect.any(String), agreed: false, source: 'stage2' },
+    ]))
+  })
+})

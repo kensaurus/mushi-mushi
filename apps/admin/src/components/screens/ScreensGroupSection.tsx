@@ -96,11 +96,13 @@ export function ScreensGroupSection<T extends OverviewScreen>({
       ))}
     </ul>
   )
-  // Why the group has no score, and its one action, sit under the header whether it is open or closed.
+  // Why the group has no score, and its one action, sit under the header whether it is open or closed:
+  // one line from sm, the reason at the left and the action at the right edge (2026-12-10), so a
+  // closed group is not three lines stacked down the left.
   const note = groupNote(g.id)
   const extra =
     note || action ? (
-      <div className="mt-1 flex flex-col items-start gap-1.5" data-testid={`screens-group-extra-${g.id}`}>
+      <div className="mt-1 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-testid={`screens-group-extra-${g.id}`}>
         {note ? <p className="max-w-reading text-xs text-fg-muted">{note}</p> : null}
         {action}
       </div>

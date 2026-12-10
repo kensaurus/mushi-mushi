@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { pipelinePaceFigures, type PipelineGroup, type PipelineItem, type PipelineStage } from './pipeline'
-import { doneVerb, panelButtonGroupIds, stuckCauses } from './stuckCauses'
+import { doneVerb, panelButtonGroupIds, startGroup, stuckCauses } from './stuckCauses'
 import { stuckViewHref } from './stuckView'
 
 const item = (id: string, over: Partial<PipelineItem> = {}): PipelineItem => ({
@@ -170,6 +170,37 @@ describe('stuckViewHref', () => {
   it('opens "What\'s stuck" for one app or every app', () => {
     expect(stuckViewHref('p 1')).toBe('/pipeline?project=p%201&view=stuck#whats-stuck')
     expect(stuckViewHref(null)).toBe('/pipeline?view=stuck#whats-stuck')
+  })
+})
+
+describe('Start here (lead, on the owner\'s delegation, 2026-12-10)', () => {
+  // The fixture's numbers (fixes@pipeline): refused intake 4, failing CI 2, the backlog 23.
+  const intake = group({ id: 'intake_rejected', stage: 'reported', label: 'The server refused 4 reports in 7 days', count: 4, oldestAt: null, actions: [], items: [item('intake:p1', { reportId: null })] })
+  const red = group({ id: 'ci_red', stage: 'ci', label: '2 PRs: their own tests fail', count: 2, actions: ['ci_repair'], items: [item('c1', { reportId: null, prUrl: 'https://example.test/pr/1' }), item('c2', { reportId: null, prUrl: 'https://example.test/pr/2' })] })
+  const backlog = group({ id: 'no_fix_old', stage: 'triaged', count: 23, actions: ['expire'], items: [item('b1')] })
+  const stages = [stage('reported', [intake]), stage('ci', [red]), stage('triaged', [backlog])]
+
+  it('a group with no step here links where it is fixed and is not actionable', () => {
+    const c = stuckCauses(stages, names, new Set()).find((x) => x.groupId === 'intake_rejected')!
+    expect(c.action).toEqual({ kind: 'link', to: '/connect#connect-sdk-health' })
+    expect(c.label).toBe('Check SDK health')
+    expect(c.actionable).toBe(false)
+  })
+
+  it('never lands on a group with no action, even the bigger one; failed work before the backlog', () => {
+    const causes = stuckCauses(stages, names, new Set())
+    expect(startGroup(stages.flatMap((s) => s.groups), causes, (g) => g.stage === 'triaged')?.id).toBe('ci_red')
+  })
+
+  it('then the most items, then the longest wait', () => {
+    const older = group({ id: 'ci_red_old', stage: 'ci', count: 2, oldestAt: '2026-09-01T00:00:00Z', actions: ['ci_repair'], items: [item('d1', { reportId: null, prUrl: 'https://example.test/pr/3' })] })
+    const all = [stage('reported', [intake]), stage('ci', [red, older])]
+    expect(startGroup(all.flatMap((s) => s.groups), stuckCauses(all, names, new Set()), (g) => g.stage === 'triaged')?.id).toBe('ci_red_old')
+  })
+
+  it('no stuck group with a step: no Start here', () => {
+    const only = [stage('reported', [intake])]
+    expect(startGroup(only.flatMap((s) => s.groups), stuckCauses(only, names, new Set()), () => false)).toBeNull()
   })
 })
 

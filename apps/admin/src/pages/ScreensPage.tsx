@@ -41,7 +41,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, EmptyState, Loading, SegmentedControl, StatLine } from '../components/ui'
+import { Badge, Btn, EmptyState, Loading, PageColumns, SegmentedControl, StatLine } from '../components/ui'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -61,7 +61,7 @@ import { ScreensCoverage } from '../components/screens/ScreensCoverage'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
+import { downloadScreensZip, keepShotUrls, lastAttemptFor } from '../lib/screens'
 import { afterDeployOf, checkAgain, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import { screensBandsLine,
   accuracyLabel,
@@ -193,7 +193,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const screens: MapScreen[] = useMemo(() => {
     if (!data) return []
     const rows = new Map(data.rows.map((r) => [r.key, r]))
-    const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(data.shots ?? {})])]
+    // A reload keeps each picture's URL while it lives, so the browser does not download it again (an ended check only).
+    const shots = keepShotUrls(data.shots, { ended: !runInProgress(data.run) })
+    const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(shots ?? {})])]
     return keys.map((key) => {
       const row = rows.get(key) ?? null
       const unscored = data.unscored?.find((u) => u.key === key)
@@ -205,7 +207,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       return {
         key,
         label,
-        url: data.shots?.[key] ?? null,
+        url: shots?.[key] ?? null,
         row: missed != null ? null : row,
         notReached: missed,
         looksLikeHome: missed == null && !row && unscored?.looksLikeHome === true,
@@ -461,68 +463,25 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onCheckAgain={() => set({ view: 'add' })}
             onCheckMoved={checkThere}
           />
-          {/* Which check, its numbers and how it compares: one block, 4 px apart, not three sections 24 px apart. */}
-          <div className="flex flex-col gap-1">
-            {/* One muted line (ADR 0081): which check this is, cut at the edge, whole on hover. */}
-            <p
-              className="truncate text-xs text-fg-muted"
-              title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? run.status : null].filter(Boolean).join(' · ')}
-              data-testid="screens-check-line"
-            >
-              <span className="font-medium text-fg-secondary">Check from {screensDate(run.started_at, { time: true })}</span>
-              {afterDeployOf(run.detail) ? ` · ${afterDeployOf(run.detail)}` : ''} · {runProvenance(run, appName)}
-              {pagesLine ? (
-                <>
-                  {' · '}
-                  <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
-                </>
-              ) : ''}
-              {run.status !== 'done' ? ` · ${run.status}` : ''}
-              {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
-            </p>
-            {newerPartial ? (
-              <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="screens-newer-partial">
-                A newer check from {screensDate(newerPartial.started_at, { time: true })} took only {newerPartial.saved ?? 0}{' '}
-                {newerPartial.saved === 1 ? 'screen' : 'screens'}, so it is listed as partial and this fuller check stays the headline.
-                <Btn kind="open" size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
-                  Open it
-                </Btn>
-              </p>
-            ) : null}
-            {/* The check's numbers on one line (ADR 0081, owner 2026-12-02): they were five tiles
-                100 px tall. Each tile's sub-line is the hover text and is read after the number;
-                Serious and On many screens open the list below, filtered. */}
-            <StatLine
-              data-testid="screens-summary"
-              label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
-              // How it compares is a muted note after the numbers, not a paragraph of its own (ADR 0081).
-              // The server's line names both builds ("1.116.0 → 1.117.0: …") or says the difference is the review's.
-              suffixTitle={
-                compare && compared && compare.compared > 0
-                  ? `Compared ${compare.compared} ${compare.compared === 1 ? 'screen' : 'screens'} with the check on ${screensDate(compare.at, { time: true })}. ${compared.text}.`
-                  : undefined
-              }
-              suffix={
-                compare && compared && compare.compared > 0 ? (
-                  <span data-testid="screens-compare">
-                    Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
-                  </span>
-                ) : null
-              }
-              items={[
+          {/* The check's numbers on one line across the page, above its columns (ADR 0081; they were five
+              tiles 100 px tall). Each tile's sub-line is the hover text and is read after the number;
+              Serious and On many screens open the list below, filtered. */}
+          <StatLine
+            data-testid="screens-summary"
+            spread
+            label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
+            items={[
                 {
                   key: 'screens',
                   label: 'Scored screens',
                   value: summary.screens,
                   detail: [summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null].filter(Boolean).join(' · '),
                 },
-                // ADR 0133 / P2-12: how the screens did is the spread over the bands, never one typical number.
-                {
-                  key: 'typical',
-                  label: 'How the screens did',
-                  value: screensBandsLine(bands),
-                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `${summary.screens} ${summary.screens === 1 ? 'screen' : 'screens'} scored`}`,
-                },
+                // ADR 0133 / P2-12: how the screens did is the spread over the three bands, one entry each,
+                // never one typical number.
+                { key: 'need-work', label: '1–4 need work', value: bands.needsWork, dot: bands.needsWork > 0 ? 'danger' : undefined, detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `${summary.screens} ${summary.screens === 1 ? 'screen' : 'screens'} scored`}` },
+                { key: 'ok', label: '5–6 OK with problems', value: bands.ok, dot: bands.ok > 0 ? 'warn' : undefined },
+                { key: 'good', label: '7–10 good', value: bands.good, dot: bands.good > 0 ? 'ok' : undefined },
                 // R6: how often the review was right, from your marks on every check.
                 { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
                 // Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted.
@@ -544,55 +503,97 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   linkText: notGrouped ? undefined : 'Show the problems on many screens',
                 },
               ]}
-            />
-            {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
-            {/* ADR 0099: the score spread as a chart with an axis, not "11 need work · 31 OK · 31 good". */}
-            {counted.length > 1 ? (
-              <figure className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-1" data-testid="screens-score-spread">
-                <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
-                <figcaption className="text-2xs leading-relaxed text-fg-muted">
-                  <span className="block font-medium text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</span>
-                  <span className="block">
-                    <span className="text-danger-foreground">■</span> 1–4 need work {bands.needsWork}
-                  </span>
-                  <span className="block">
-                    <span className="text-warn-foreground">■</span> 5–6 OK with problems {bands.ok}
-                  </span>
-                  <span className="block">
-                    <span className="text-ok-foreground">■</span> 7–10 good {bands.good}
-                  </span>
-                </figcaption>
-              </figure>
-            ) : null}
-          </div>
-          <ScreensCauses
-            key={causeFilter}
-            causes={listedCauses}
-            rows={data!.rows}
-            filter={causeFilter}
-            onFilter={(f) => set({ causes: f === 'all' ? null : f })}
-            onOpenScreen={setFocus}
-            verdicts={verdicts}
-            focusFinding={focus ? null : focusFinding}
           />
-          <ScreensMap
-            screens={screens}
-            focusKey={focus}
-            onFocus={setFocus}
-            shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'}
-            verdicts={{ ...verdicts, causes: data!.causes }}
-            focusFinding={focusFinding}
-            scoreAnyway={(key) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />}
-            // The status line has one action. When it leads with another notice, scoring the rest (or the
-            // launch-lookalikes) stays one click away under that group's header (lead 2026-12-07).
-            groupAction={(id) =>
-              id === 'unscored' && budgetLeft > 0 && noticeLead !== 'budget' ? (
-                <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} primary={false} inGroup />
-              ) : id === 'launch' && alike.length > 0 && noticeLead !== 'alike' ? (
-                <ScreensScoreAnyway {...scoreProps} keys={alike} testId="screens-group-score-anyway" />
-              ) : null
+          {/* Desktop (2026-12-10): what to fix and the map in the main column; which check this is,
+              its score spread and how it compares beside them. */}
+          <PageColumns
+            // First in reading order, so a phone keeps the order this page had before its columns.
+            asideFirst
+            asideLabel="This check"
+            aside={
+              <section aria-label="This check" className="layout-section flex min-w-0 flex-col gap-2">
+                <h2 className="text-sm font-semibold text-fg">This check</h2>
+                {/* Which check this is, whole (it was one line cut at the edge). */}
+                <p
+                  className="text-xs text-fg-secondary wrap-break-word"
+                  title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? run.status : null].filter(Boolean).join(' · ')}
+                  data-testid="screens-check-line"
+                >
+                  <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span>
+                  {afterDeployOf(run.detail) ? ` · ${afterDeployOf(run.detail)}` : ''} · {runProvenance(run, appName)}
+                  {pagesLine ? (
+                    <>
+                      {' · '}
+                      <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
+                    </>
+                  ) : ''}
+                  {run.status !== 'done' ? ` · ${run.status}` : ''}
+                  {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
+                </p>
+                {newerPartial ? (
+                  <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="screens-newer-partial">
+                    A newer check from {screensDate(newerPartial.started_at, { time: true })} took only {newerPartial.saved ?? 0}{' '}
+                    {newerPartial.saved === 1 ? 'screen' : 'screens'}, so it is listed as partial and this fuller check stays the headline.
+                    <Btn kind="open" size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
+                      Open it
+                    </Btn>
+                  </p>
+                ) : null}
+                {compare && compared && compare.compared > 0 ? (
+                  <p className="text-xs text-fg-secondary" data-testid="screens-compare">
+                    Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
+                  </p>
+                ) : null}
+                {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
+                {counted.length > 1 ? (
+                  <figure className="flex flex-wrap items-end gap-x-6 gap-y-1" data-testid="screens-score-spread">
+                    <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
+                    <figcaption className="text-2xs leading-relaxed text-fg-muted">
+                      <span className="block font-medium text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</span>
+                      <span className="block">
+                        <span className="text-danger-foreground">■</span> 1–4 need work {bands.needsWork}
+                      </span>
+                      <span className="block">
+                        <span className="text-warn-foreground">■</span> 5–6 OK with problems {bands.ok}
+                      </span>
+                      <span className="block">
+                        <span className="text-ok-foreground">■</span> 7–10 good {bands.good}
+                      </span>
+                    </figcaption>
+                  </figure>
+                ) : null}
+              </section>
             }
-          />
+          >
+            <ScreensCauses
+              key={causeFilter}
+              causes={listedCauses}
+              rows={data!.rows}
+              filter={causeFilter}
+              onFilter={(f) => set({ causes: f === 'all' ? null : f })}
+              onOpenScreen={setFocus}
+              verdicts={verdicts}
+              focusFinding={focus ? null : focusFinding}
+            />
+            <ScreensMap
+              screens={screens}
+              focusKey={focus}
+              onFocus={setFocus}
+              shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'}
+              verdicts={{ ...verdicts, causes: data!.causes }}
+              focusFinding={focusFinding}
+              scoreAnyway={(key) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />}
+              // The status line has one action. When it leads with another notice, scoring the rest (or the
+              // launch-lookalikes) stays one click away under that group's header (lead 2026-12-07).
+              groupAction={(id) =>
+                id === 'unscored' && budgetLeft > 0 && noticeLead !== 'budget' ? (
+                  <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} primary={false} inGroup />
+                ) : id === 'launch' && alike.length > 0 && noticeLead !== 'alike' ? (
+                  <ScreensScoreAnyway {...scoreProps} keys={alike} testId="screens-group-score-anyway" />
+                ) : null
+              }
+            />
+          </PageColumns>
         </>
       )}
     </div>

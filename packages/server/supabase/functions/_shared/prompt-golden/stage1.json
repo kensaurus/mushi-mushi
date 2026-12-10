@@ -1,7 +1,7 @@
 {
   "id": "stage1-golden",
   "stage": "stage1",
-  "revision": 2,
+  "revision": 3,
   "synthetic": true,
   "description": "Synthetic bug reports for the Stage 1 quick sort. No real users, hosts or data: every URL is on example.test. Expected labels list every acceptable answer. Revision 2 adds the provisional experience breakdown (eb_primary) Stage 1 names while ebt_v1 is on.",
   "minScore": 0.7,
@@ -181,6 +181,32 @@
         "failedRequests": []
       },
       "expected": { "category": ["other"], "severity": ["low"], "eb_primary": ["none"] }
+    },
+    {
+      "id": "s1-sentry-background-job-none",
+      "input": {
+        "source": "sentry",
+        "sentryUsers": 0,
+        "userCategory": "bug",
+        "description": "TimeoutError: nightly export job exceeded 300 s in jobs/exportNightly.ts (captured by Sentry — no user description)\n\nWhere: transaction=cron.export-nightly",
+        "url": "unknown",
+        "consoleErrors": ["[error] TimeoutError: nightly export job exceeded 300 s"],
+        "failedRequests": []
+      },
+      "expected": { "category": ["bug", "slow"], "severity": ["low", "medium", "high"], "eb_primary": ["none"] }
+    },
+    {
+      "id": "s1-sentry-checkout-crash-dead",
+      "input": {
+        "source": "sentry",
+        "sentryUsers": 14,
+        "userCategory": "bug",
+        "description": "Unhandled TypeError: Cannot read properties of undefined (reading 'items') in CheckoutPage; the page failed to render (captured by Sentry — no user description)\n\nWhere: transaction=/checkout url=https://shop.example.test/checkout mechanism=onerror handled=no",
+        "url": "https://shop.example.test/checkout",
+        "consoleErrors": ["[error] Uncaught TypeError: Cannot read properties of undefined (reading 'items')"],
+        "failedRequests": []
+      },
+      "expected": { "category": ["bug"], "severity": ["high", "critical"], "eb_primary": ["dead"] }
     }
   ]
 }

@@ -14,7 +14,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FreshEyesFinding, FreshEyesResult, FreshEyesSession, Identity, StallReason } from './fresh-eyes.js'
-import type { SyncConfig } from './sync.js'
+import { SCREENSHOT_PUT_HEADERS, type SyncConfig } from './sync.js'
 
 const STALL_TEXT: Record<StallReason, string> = {
   signup_wall: 'stopped at a sign-in wall it could not pass',
@@ -172,7 +172,7 @@ export async function syncFreshEyes(cfg: SyncConfig, r: FreshEyesResult, cliVers
       for (const u of data.uploads) {
         const put = await fetch(u.signedUrl, {
           method: 'PUT',
-          headers: { 'Content-Type': 'image/png', 'x-upsert': 'true' },
+          headers: { ...SCREENSHOT_PUT_HEADERS, 'x-upsert': 'true' },
           body: new Uint8Array(readFileSync(join(r.dir, 'shots', u.name))),
           signal: AbortSignal.timeout(60_000),
         })

@@ -11,12 +11,21 @@ import { Badge, RelativeTime, Section, type BadgeTone } from '../ui'
 import { initialsOf, type HomeAccess, type HomeSection, type SdkFreshness } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { groupHomeKeys } from '../../lib/homeView'
+import { aheadOfStable } from '../../lib/sdkVersionCompare'
 
 const SDK_TONE: Record<SdkFreshness, { tone: BadgeTone; text: string }> = {
   'up-to-date': { tone: 'ok', text: 'Up to date' },
   outdated: { tone: 'warn', text: 'Update available' },
   deprecated: { tone: 'danger', text: 'No longer supported' },
   unknown: { tone: 'neutral', text: 'Version not seen yet' },
+}
+
+/** A version newer than the latest stable (a -next prerelease): never "Up to date" (lead's walk, 2026-12-10). */
+const AHEAD = { tone: 'ok' as BadgeTone, text: 'Ahead of stable (prerelease)' }
+
+/** @internal Exported for tests. The SDK chip: ahead of stable wins over the server's verdict. */
+export function sdkChip(sdk: Pick<HomeAccess['sdk'], 'version' | 'latest' | 'status'>): { tone: BadgeTone; text: string } {
+  return sdk.status !== 'deprecated' && aheadOfStable(sdk.version, sdk.latest) ? AHEAD : SDK_TONE[sdk.status]
 }
 
 const KIND_LABEL = { sdk: 'SDK', mcp: 'Editor (MCP)', other: 'Other' } as const
@@ -68,12 +77,12 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
               <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {/* With no version yet the chip says it once ("Version not seen yet"). */}
                 {a.sdk.version && <span className="font-mono text-xs text-fg">{`${a.sdk.package ?? 'SDK'} ${a.sdk.version}`}</span>}
-                {a.sdk.latest && a.sdk.status !== 'up-to-date' && <span className="text-xs text-fg-muted">latest {a.sdk.latest}</span>}
+                {a.sdk.latest && (a.sdk.status !== 'up-to-date' || aheadOfStable(a.sdk.version, a.sdk.latest)) && <span className="text-xs text-fg-muted">latest stable {a.sdk.latest}</span>}
                 {sdkLinkElsewhere ? (
-                  <Badge tone={SDK_TONE[a.sdk.status].tone}>{SDK_TONE[a.sdk.status].text}</Badge>
+                  <Badge tone={sdkChip(a.sdk).tone}>{sdkChip(a.sdk).text}</Badge>
                 ) : (
                   <Link to="/connect" className="max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-                    <Badge tone={SDK_TONE[a.sdk.status].tone}>{SDK_TONE[a.sdk.status].text}</Badge>
+                    <Badge tone={sdkChip(a.sdk).tone}>{sdkChip(a.sdk).text}</Badge>
                   </Link>
                 )}
               </span>

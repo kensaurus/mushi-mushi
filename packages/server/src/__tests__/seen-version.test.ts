@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { latestSeenVersion, loadSeenVersion } from '../../supabase/functions/_shared/seen-version.ts'
+import { deployVersion, latestSeenVersion, liveDeployFrom, loadSeenVersion } from '../../supabase/functions/_shared/seen-version.ts'
 import { latestSeenVersion as homeLatestSeenVersion } from '../../supabase/functions/_shared/project-home.ts'
 
 function fakeDb(deploy: unknown, reports: unknown[] | Error) {
@@ -42,5 +42,45 @@ describe('loadSeenVersion', () => {
     expect(homeLatestSeenVersion).toBe(latestSeenVersion)
     const releases = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/releases.ts'), 'utf8')
     expect(releases).toMatch(/loadSeenVersion\(db, pid\)/)
+  })
+})
+
+// Lead's walk 2026-12-10 (mushi-mushi): "Your app is at 0.1.787" (a bug report five days old) while
+// 13856c5 was live. GitHub deployments record the short sha as their version.
+describe('what is live is a deploy, by time; a sha is never a version', () => {
+  const SHA = '13856c5dced551d7e34428c88a8189b814414136'
+
+  it('deployVersion keeps versions and drops shas', () => {
+    expect(deployVersion('13856c5', SHA)).toBeNull()
+    expect(deployVersion('13856c5dced551d7e34428c88a8189b814414136')).toBeNull()
+    expect(deployVersion('v1.103.0')).toBe('v1.103.0')
+    expect(deployVersion('glot-it@1.117.0')).toBe('1.117.0')
+    expect(deployVersion('  ')).toBeNull()
+  })
+
+  it('a deploy whose version is a sha never competes with a report version', () => {
+    expect(latestSeenVersion({ at: '2026-12-10T01:27:00Z', version: '13856c5', ok: true }, [{ created_at: '2026-12-05T00:00:00Z', app_version: '0.1.787' }])).toEqual({
+      version: '0.1.787',
+      at: '2026-12-05T00:00:00Z',
+      seenIn: 'report',
+    })
+  })
+
+  it('liveDeployFrom takes the newest production deploy that worked, by time, not by version', () => {
+    const live = liveDeployFrom([
+      { observed_at: '2026-12-09T13:56:00Z', observed_version: '9.9.9', observed_commit: 'c1db7ee506', ok: true, environment: 'production', source: 'github_deployment' },
+      { observed_at: '2026-12-10T01:27:00Z', observed_version: '13856c5', observed_commit: SHA, ok: true, environment: 'production', source: 'github_deployment' },
+      { observed_at: '2026-12-10T02:00:00Z', observed_version: null, observed_commit: 'ffffffffff', ok: true, environment: 'staging', source: 'github_deployment' },
+      { observed_at: '2026-12-10T03:00:00Z', observed_version: null, observed_commit: 'eeeeeeeeee', ok: false, environment: 'production', source: 'workflow_run' },
+    ])
+    expect(live).toEqual({ at: '2026-12-10T01:27:00Z', commit: SHA, version: null, source: 'github_deployment' })
+    // Re-checked later, or seen by its deploy run first: live since the first sighting.
+    const rechecked = liveDeployFrom([
+      { observed_at: '2026-12-10T01:26:11Z', observed_version: null, observed_commit: SHA, ok: true, environment: 'production', source: 'workflow_run' },
+      { observed_at: '2026-12-10T04:00:00Z', observed_version: '13856c5', observed_commit: SHA.slice(0, 10), ok: true, environment: 'production', source: 'github_deployment' },
+    ])
+    expect(rechecked).toMatchObject({ at: '2026-12-10T01:26:11Z', commit: SHA, version: null })
+    expect(liveDeployFrom([])).toBeNull()
+    expect(liveDeployFrom([{ observed_at: '2026-12-10T01:27:00Z', observed_version: 'v2.0.0', ok: true }])).toMatchObject({ version: 'v2.0.0', commit: null })
   })
 })

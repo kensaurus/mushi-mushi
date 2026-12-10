@@ -82,6 +82,7 @@ and returns `false` until the provider has initialised.
 | `propertyAllowlist` | `[]` | Property keys that may pass the PII key filter (below). |
 | `surface` | `'web'` | Stamped on every event as `$surface`. One of `web`, `console`, `docs`, `cli`, `mcp`, `server`, `mobile`. |
 | `idleTimeoutMs` | `0` (never) | How long a visible tab can go without a click, key, scroll, touch or pointer move before it stops counting: its once-a-minute session heartbeat stops. The next input carries on the same session if its last request was within this time, otherwise starts a new one. A tab back from hidden follows the same rule. `0` keeps a visible tab counting for as long as it is open. `1_800_000` (30 minutes) is the usual choice. Floor is 60,000 ms. |
+| `rageCounts` | `true` | Counts rage clicks (three quick clicks on the same spot) in each session and sends the total with the session's own requests. Only the number is sent. See [Rage clicks per session](#rage-clicks-per-session). `false` stops counting. |
 
 ## Event names and properties
 
@@ -126,6 +127,30 @@ a host app sends them. The SDK attaches `$surface` and, in a browser,
 - Do Not Track and Global Privacy Control are respected by default; turn that
   off only if your own policy covers it.
 - Sampling is per person, not per event.
+
+### Rage clicks per session
+
+The web SDK counts rage clicks in each session: three quick clicks on the
+same spot. It skips clicks people make on purpose, like selecting text,
+pressing a `+` button or playing media. The Judge page uses the count to
+show **Rage taps per 1,000 visits** under promise N2.
+
+- **What is sent:** one number per session, `rage_clicks`. It is never which
+  button, what it said, the page address or where on the screen.
+- **When:** `session_start` carries `0`, so a quiet session counts as a
+  measured zero. After the first rage click, the next heartbeat or
+  `session_end` carries the running total. A rage click never sends a request
+  of its own.
+- **Gate:** the same as sessions. Nothing is sent when `analytics.enabled` is
+  false, under Do Not Track or Global Privacy Control, for bots, before
+  consent, or with `trackSessions: false`.
+- **Prompt:** it counts whether or not the rage-click prompt
+  (`proactive.rageClick`) is on, and it counts before any prompt limit.
+- **Off:** set `analytics: { rageCounts: false }`. Sessions from older SDKs and
+  from apps that turned it off are left out of the per-1,000 number. They are
+  never counted as zero.
+- **Mobile:** React Native has no rage-click detection, so its sessions are
+  not counted.
 
 ## Batching and delivery
 

@@ -1,6 +1,57 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-one-state-and-a-budget-per-bug",
+      "date": "2026-12-10",
+      "title": "Bugs · One status for a reopened bug, and a limit on automatic retries",
+      "summary": "A bug that came back after its fix shipped now says Reopened everywhere: on the bug page, in the fix history and to the reporter, never Live. Mushi Mushi now tries at most 2 fixes and 6 AI reviews per bug on its own (counted again after a reopen), then hands the bug to you with the counts. When the AI review thinks a bug may already be fixed, Mushi Mushi starts no new fix: it runs the bug's approved acceptance check, or asks you to check. What you asked for when you started a fix now reaches the AI review.",
+      "upgrade": {
+        "change": "Automatic fixes stop after 2 attempts per bug (was 3 pull requests, Decide for me only), and automatic AI reviews after 6 per bug; a reopen starts a new count. Your own Start a fix and Re-run review still run.",
+        "default": "safer",
+        "turnOff": "There is no switch. Start a fix or press Re-run review yourself to go past the limit."
+      }
+    },
+    {
+      "id": "2026-12-10-releases-show-what-is-live",
+      "date": "2026-12-10",
+      "title": "Releases · See what is live, deploy by deploy",
+      "summary": "Releases now opens on what is live: the newest deploy, fixes merged but not live yet, and each deploy with its PR and the fixes it carried (Live or Confirmed). Home's Release line and app card name the live commit, and a version from a bug report is labelled as such. A held revert shows as '1 revert stuck' instead of '0 · all stuck'. The SDK version says 'Latest stable', and an app on a newer prerelease reads 'Ahead of stable (prerelease)' instead of 'Up to date'."
+    },
+    {
+      "id": "2026-12-10-rage-taps-per-visit",
+      "date": "2026-12-10",
+      "title": "Judge · Rage taps per 1,000 visits",
+      "summary": "Promise health now shows rage taps per 1,000 visits (N2). Mushi Mushi's web SDK counts rage clicks in each session and sends only the number, never what was clicked. Sessions from older SDKs are left out, not counted as zero. Turn it off with analytics.rageCounts: false."
+    },
+    {
+      "id": "2026-12-10-held-fixes-need-a-person",
+      "date": "2026-12-10",
+      "title": "Fixes · A held fix ships only after a person decides",
+      "summary": "When the AI review says hold or fix first, a batch pull request can no longer carry that fix past it with a note. A person decides in Mushi Mushi. Fixes, Shipped past a hold lists the held fixes that already shipped in a batch, risky ones first, for you to read now.",
+      "upgrade": {
+        "change": "The Mushi check fails on a batch pull request that carries a fix the AI review held, until a person chooses I read it: fine, or Needs a fix, for that fix's current commit. This holds in Report only too: it is Mushi Mushi's own person check on its fixes. A \"Resolved\" line in the pull request no longer clears it, a risky held fix also waits until a person has read its diff, and a batch merged from the console is refused the same way.",
+        "default": "safer",
+        "turnOff": "Set the Mushi check to Off, or decide the held fix in Fixes › Shipped past a hold."
+      }
+    },
+    {
+      "id": "2026-12-10-merge-anyway-with-a-reason",
+      "date": "2026-12-10",
+      "title": "Fixes · Merge anyway, with a reason, on the bug page",
+      "summary": "When the AI review holds a fix or asks for changes, the bug page now offers Merge anyway: an owner or admin writes one line saying why, and the fix merges through the usual checks. The page has one Ask for changes, which starts from the review's findings and says when the automatic review changes have used up their rounds.",
+      "upgrade": {
+        "change": "A person can merge a held fix from the bug page with a reason (kept with the merge). A change in a high-risk area opens its diff first and waits until it has been read. An automated browser can no longer merge past the review.",
+        "default": "safer",
+        "turnOff": "There is no switch. Merge anyway is only for owners and admins; leave it unused to keep every held fix waiting."
+      }
+    },
+    {
+      "id": "2026-12-10-checked-breakdowns",
+      "date": "2026-12-10",
+      "title": "Home · See which breakdowns were checked",
+      "summary": "Where flow breaks now marks each quick first read with ◇ beside the checked count, and Checked shows only breakdowns the diagnosis or a person confirmed. The grader no longer counts a different category as a disagreement; how a report broke has its own grade."
+    },
+    {
       "id": "2026-12-10-sentry-errors-diagnosed-with-their-stack",
       "date": "2026-12-10",
       "title": "Bugs · Errors from Sentry are diagnosed with their stack",

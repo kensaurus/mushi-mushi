@@ -16,7 +16,9 @@ import {
   SegmentedControl,
   Btn,
   ErrorAlert,
+  ListRows,
   Loading,
+  PageColumns,
 } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -514,6 +516,7 @@ export function InventoryPage() {
           title={waitingDrafts === 1 ? 'Your user stories are drafted' : `${waitingDrafts} drafts of your user stories are waiting`}
           sentence="Mushi Mushi drafted your user stories. Review the draft in Discovery and accept it to see them here."
           action={{ label: 'Review the draft', to: '/inventory?tab=discovery' }}
+          placement="page"
           data-testid="inventory-first-step"
         />
       ) : (
@@ -522,22 +525,34 @@ export function InventoryPage() {
           sentence="Mushi Mushi crawls your live site and drafts your user stories for you to accept. Nothing to write by hand, and no SDK change. Later, turn on discovery in the SDK to learn from real visits too."
           action={{ label: 'Map my live site', to: '/inventory?tab=discovery&map=1#map-live' }}
           learnMore={{ label: 'Or write the map file yourself', to: '/inventory?tab=yaml' }}
+          placement="page"
           data-testid="inventory-first-step"
         />
       ))}
 
       {tab === 'stories' && (
         hasInventory ? (
+        // Desktop (2026-12-10): the stories in the main column; the page-by-page map beside them, as
+        // the index of the app (it opens the same actions), instead of both stacked down the page.
+        <PageColumns
+          // First in reading order, so a phone keeps the order this page had before its columns.
+          asideFirst
+          asideLabel="Your app, page by page"
+          aside={
+            <>
+              <PageActionMap rows={treeRows} onSelect={openDrawerForRow} onShowAll={() => setTab('tree')} />
+              {unattachedFindings > 0 && (
+                <p className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                  {unattachedFindings} open code finding{unattachedFindings === 1 ? ' is' : 's are'} not tied to an action on this map.
+                  <Btn kind="open" size="sm" variant="ghost" onClick={() => setTab('gates')}>
+                    Show code checks
+                  </Btn>
+                </p>
+              )}
+            </>
+          }
+        >
         <div data-dav-anchor="inventory:decide" className="space-y-4">
-          <PageActionMap rows={treeRows} onSelect={openDrawerForRow} onShowAll={() => setTab('tree')} />
-          {unattachedFindings > 0 && (
-            <p className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-              {unattachedFindings} open code finding{unattachedFindings === 1 ? ' is' : 's are'} not tied to an action on this map.
-              <Btn kind="open" size="sm" variant="ghost" onClick={() => setTab('gates')}>
-                Show code checks
-              </Btn>
-            </p>
-          )}
           <UserStoryMap
             stories={stories}
             findingsByNode={findingsByNode}
@@ -546,6 +561,7 @@ export function InventoryPage() {
             onRunCrawlerForStory={(storyId) => void reconcile(storyId)}
           />
         </div>
+        </PageColumns>
         ) : null
       )}
 
@@ -574,7 +590,7 @@ export function InventoryPage() {
                     {gateLabel(g.gate)}
                     <span className="text-2xs font-normal text-fg-muted tabular-nums">{g.findings.length}</span>
                   </h3>
-                  <div className="divide-y divide-edge-subtle">
+                  <ListRows aria-label={`${gateLabel(g.gate)} findings`}>
                     {g.findings.slice(0, showAllFindings ? undefined : 40).map((f) => (
                       <GateFindingCard
                         key={f.id}
@@ -593,7 +609,7 @@ export function InventoryPage() {
                         }
                       />
                     ))}
-                  </div>
+                  </ListRows>
                   {!showAllFindings && g.findings.length > 40 && (
                     <Btn kind="open" glyph="down" type="button" size="sm" variant="ghost" onClick={() => setShowAllFindings(true)}>
                       Show {g.findings.length - 40} more

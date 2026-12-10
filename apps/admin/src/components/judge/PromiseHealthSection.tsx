@@ -2,9 +2,11 @@
  * FILE: apps/admin/src/components/judge/PromiseHealthSection.tsx
  * PURPOSE: The Judge page's "Promise health" (owner's review 2026-12-09, P1-8; ADR 0131): one
  *          row per promise N1–N7 with its status word, then each of its numbers with its value and
- *          whether anything computes it yet. A number nothing computes says "Not computed yet" and
- *          never counts as checked; a computed number with no value in the last 7 days reads Not
- *          checked (statusWords.ts), so an empty week never looks like a good one.
+ *          whether anything computes it yet. A number nothing computes says "Planned": it is listed
+ *          but never counted for or against its promise (D15 rev 2, lead on the owner's delegation,
+ *          2026-12-10); a computed number with no value in the last 7 days reads Not checked
+ *          (statusWords.ts), so an empty week never looks like a good one. Breakdown numbers say how
+ *          many are first reads and how many were checked (review r3 P0-1.3).
  *
  *          Its own read (GET /v1/admin/projects/:id/promise-health), so the Judge page's other
  *          calls stay as they are.
@@ -15,12 +17,16 @@ import { StatusWord } from '../ui/StatusWord'
 import { usePageData } from '../../lib/usePageData'
 import {
   PROMISE_NAME,
+  isPlanned,
   metricLabel,
   metricScope,
+  metricSplit,
   metricValue,
+  promiseCount,
   statusFor,
   type PromiseHealthData,
   type PromiseHealthMetric,
+  type PromiseHealthRow,
 } from '../../lib/promiseHealth'
 
 export function PromiseHealthSection({ projectId }: { projectId: string | null }) {
@@ -31,17 +37,39 @@ export function PromiseHealthSection({ projectId }: { projectId: string | null }
 
 function MetricLine({ m }: { m: PromiseHealthMetric }) {
   const scope = metricScope(m)
+  const split = metricSplit(m)
+  const planned = isPlanned(m)
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 text-xs" data-testid="promise-health-metric" data-metric={m.id} data-computed={m.computed ? 'yes' : 'no'}>
+    <li className="flex flex-wrap items-baseline gap-x-2 text-xs" data-testid="promise-health-metric" data-metric={m.id} data-computed={m.computed ? 'yes' : 'no'} data-planned={planned ? 'yes' : 'no'}>
       <span className="text-fg-secondary">{metricLabel(m.id)}</span>
-      {m.computed ? (
+      {planned ? (
+        <span className="text-fg-muted" data-testid="promise-health-planned">Planned</span>
+      ) : (
         <>
           <span className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{metricValue(m)}</span>
+          {split ? <span className="tabular-nums text-fg-secondary" data-testid="promise-health-split">{split}</span> : null}
           {scope ? <span className="text-fg-muted">({scope})</span> : null}
         </>
-      ) : (
-        <span className="text-fg-muted" data-testid="promise-health-not-computed">Not computed yet</span>
       )}
+    </li>
+  )
+}
+
+/** One promise: its status word with the count right beside it (D15 rev 2), then its numbers. */
+function PromiseRow({ p }: { p: PromiseHealthRow }) {
+  const count = promiseCount(p)
+  return (
+    <li className="py-2" data-testid="promise-health-row" data-promise={p.promise} data-state={p.state}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusWord state={statusFor(p.state)} />
+        {count ? <span className="text-xs text-fg-secondary" data-testid="promise-health-count">· {count}</span> : null}
+        <span className="text-sm font-medium text-fg">{p.promise} {PROMISE_NAME[p.promise]}</span>
+      </div>
+      <ul className="mt-1 space-y-0.5 pl-1">
+        {p.metrics.map((m) => (
+          <MetricLine key={m.id} m={m} />
+        ))}
+      </ul>
     </li>
   )
 }
@@ -52,6 +80,7 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
     <Section title="Promise health">
       <p className="mb-2 text-xs text-fg-muted">
         Each promise, the numbers that check it, and whether each produced a value in the last {data?.freshDays ?? 7} days.
+        A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet.
       </p>
       {failed || !data ? (
         <div className="flex items-center gap-2 text-sm" data-testid="promise-health-failed">
@@ -61,18 +90,7 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
       ) : (
         <ul className="divide-y divide-edge-subtle" data-testid="promise-health">
           {data.promises.map((p) => (
-            <li key={p.promise} className="py-2" data-testid="promise-health-row" data-promise={p.promise} data-state={p.state}>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <StatusWord state={statusFor(p.state)} />
-                <span className="text-sm font-medium text-fg">{p.promise} {PROMISE_NAME[p.promise]}</span>
-                <span className="text-xs text-fg-muted">{p.measured} of {p.total} measured lately</span>
-              </div>
-              <ul className="mt-1 space-y-0.5 pl-1">
-                {p.metrics.map((m) => (
-                  <MetricLine key={m.id} m={m} />
-                ))}
-              </ul>
-            </li>
+            <PromiseRow key={p.promise} p={p} />
           ))}
         </ul>
       )}

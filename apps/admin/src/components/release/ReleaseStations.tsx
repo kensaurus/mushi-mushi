@@ -25,7 +25,15 @@ const TRAIN_STATE: Record<string, string> = {
  * "all" when every one is: "39" over "39" said the number twice.
  */
 function stuckLabel(s: Pick<ReleaseStation, 'count' | 'stuck' | 'failed'>): string {
-  return s.stuck >= stationShown(s) ? 'all stuck' : `${s.stuck} stuck`
+  const shown = stationShown(s)
+  // "all" only when there is something to be all of: "0 · all stuck" was one held revert counted
+  // elsewhere (lead's walk, 2026-12-10). The server never sends stuck above the number; an older one may.
+  return shown > 0 && s.stuck >= shown ? 'all stuck' : `${s.stuck} stuck`
+}
+
+/** A held or open revert is listed here but counted as a fix elsewhere: its own words, never "all stuck". */
+function revertsLabel(n: number): string {
+  return `${n} ${n === 1 ? 'revert' : 'reverts'} stuck`
 }
 
 /** A fix run that ended without a PR is failed, not stuck work (J8b): its own word beside "stuck". */
@@ -33,10 +41,11 @@ function failedLabel(n: number): string {
   return `${n} failed`
 }
 
-/** "2 stuck · 1 failed", or one of them, or nothing. */
-function attentionLabel(s: Pick<ReleaseStation, 'count' | 'stuck' | 'failed'>): string {
+/** "2 stuck · 1 failed · 1 revert stuck", or some of them, or nothing. */
+function attentionLabel(s: Pick<ReleaseStation, 'count' | 'stuck' | 'failed' | 'reverts'>): string {
   const failed = s.failed ?? 0
-  return [s.stuck > 0 ? stuckLabel(s) : null, failed > 0 ? failedLabel(failed) : null].filter(Boolean).join(' · ')
+  const reverts = s.reverts ?? 0
+  return [s.stuck > 0 ? stuckLabel(s) : null, failed > 0 ? failedLabel(failed) : null, reverts > 0 ? revertsLabel(reverts) : null].filter(Boolean).join(' · ')
 }
 
 /**
@@ -57,7 +66,7 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
         // took 80px for five numbers. Stations wrap on narrow screens.
         <li key={s.id} className="flex items-center gap-1.5">
           <Link
-            to={s.stuck > 0 && stuckHref ? stuckHref : href}
+            to={(s.stuck > 0 || (s.reverts ?? 0) > 0) && stuckHref ? stuckHref : href}
             aria-label={`${s.label}: ${shown}${attention ? `, ${attention}` : ''}`}
             // An outlined number on the panel colour; the edge and ink carry the state, never a tint (ADR 0077).
             className={`flex h-6 min-w-6 max-sm:h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${

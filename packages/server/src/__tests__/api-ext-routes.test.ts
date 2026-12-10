@@ -49,7 +49,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // and Home's "Where flow breaks" grid).
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'experience-heat', register: 'registerExperienceHeatRoutes', count: 1 },
-  { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
   // 2026-12-07 (r14): + POST …/ux-scorecard/:runId/pictures, the Screens page hashing older pictures.
@@ -188,6 +187,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'repo-digest', register: 'registerRepoDigestRoutes', count: 1 },
   // From api-ext: SDK upgrade PRs (start, in flight, lockfile helper, read, stream, merge, sync).
   { file: 'sdk-upgrade', register: 'registerSdkUpgradeRoutes', count: 7 },
+  // 2026-12-10, from api-loop (its upload budget, after the deploy timeline and the r3 batch): UX runs.
+  { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -260,8 +261,8 @@ describe('route groups that run in api-repo', () => {
 
   // For one release, callers still on the previous `api` reach the moved groups through the function
   // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
-  it('api-more and api-ext pass every moved path on to api-repo', () => {
-    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest']], [ext, ['sdk-upgrade']]] as const) {
+  it('api-more, api-ext and api-loop pass every moved path on to api-repo', () => {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest']], [ext, ['sdk-upgrade']], [loop, ['ux-runs']]] as const) {
       expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
       const passed = [...from.matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
       for (const f of files) {

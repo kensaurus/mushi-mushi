@@ -64,6 +64,7 @@ const expireCause: StuckCause = {
   confirm: 'Set 2 reports aside as stale.',
   hint: null,
   undoable: true,
+  actionable: true,
 }
 
 const workerCause: StuckCause = {
@@ -77,6 +78,7 @@ const workerCause: StuckCause = {
   confirm: 'Put 2 reports at the top of your worker queue.',
   hint: 'The check that failed: readme-counts. Once that check passes on your main branch, send them again.',
   undoable: true,
+  actionable: true,
 }
 
 const lane = { id: 'lane-1', hostId: 'h', projectId: 'p1', projectName: 'glot.it', name: 'glot', config: { mode: 'fix' } } as unknown as WorkerLane
@@ -106,17 +108,33 @@ describe('StuckCausesPanel', () => {
     await render([decide, expireCause], vi.fn(), { startGroupId: 'agent_decide', leadInStatus: true })
     expect(q('whats-stuck-agent_decide')!.textContent).toMatch(/^Start here/)
     expect(solidActions()).toEqual(['whats-stuck-agent_decide-action'])
+    // The reason to start with is the first row, whatever the server's order.
+    expect(q('whats-stuck-list')!.querySelector('[data-list-row]')!.getAttribute('data-testid')).toBe('whats-stuck-agent_decide')
     // The status line above says how many reasons: no second lead here.
     expect(q('whats-stuck-lead')).toBeNull()
+  })
+
+  it('puts the reason to start with first even when the server lists it second (lead walk 2026-12-10)', async () => {
+    const decide: StuckCause = { ...workerCause, groupId: 'agent_decide', title: 'The agent says a person must decide', label: 'Decide each one', action: { kind: 'open' } as StuckCause['action'] }
+    await render([expireCause, decide], vi.fn(), { startGroupId: 'agent_decide', leadInStatus: true })
+    const rows = [...q('whats-stuck-list')!.querySelectorAll('[data-list-row]')].map((r) => r.getAttribute('data-testid'))
+    expect(rows).toEqual(['whats-stuck-agent_decide', 'whats-stuck-parked_after_tries'])
+    expect(q('whats-stuck-agent_decide')!.textContent).toMatch(/^Start here/)
   })
 
   it('lists each cause with its count, age, apps and a link to see them', async () => {
     await render([expireCause, workerCause])
     expect(q('whats-stuck-lead')!.textContent).toBe("5 items are stuck, for 2 reasons. Each reason's row has its next step.")
     const row = q('whats-stuck-parked_after_tries')!
-    expect(row.textContent).toContain('Mushi tried 3 fixes on each, closed them and stopped: 3')
+    // One line a reason (2026-12-10): the count in its own column, the reason, the longest wait.
+    expect(row.textContent).toContain('Mushi tried 3 fixes on each, closed them and stopped')
+    expect(q('whats-stuck-parked_after_tries-count')!.textContent).toBe('3')
     expect(row.textContent).toContain('longest in this state: 42 d')
-    expect(row.textContent).toContain('glot.it')
+    // The apps, See them and the hint open with the row.
+    expect(q('whats-stuck-parked_after_tries-see')).toBeNull()
+    await click(row.querySelector('[data-testid="list-row-toggle"]')!)
+    await click(q('whats-stuck-stopped_repo_check')!.querySelector('[data-testid="list-row-toggle"]')!)
+    expect(q('whats-stuck-parked_after_tries')!.textContent).toContain('glot.it')
     expect(q('whats-stuck-parked_after_tries-see')!.getAttribute('href')).toBe('/pipeline?group=parked_after_tries')
     expect(q('whats-stuck-stopped_repo_check-hint')!.textContent).toContain('readme-counts')
     // One solid button in the section (ADR 0099; live walk 2026-12-05 found four): the first reason.

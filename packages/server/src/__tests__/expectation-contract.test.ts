@@ -15,8 +15,11 @@ import {
   computeExpectation,
   EXPECTATION_START,
   expectationMarkdown,
+  expectationFromFileList,
   expectationSentence,
+  fixRisk,
   NOT_CHECKED_CORRECTNESS,
+  NOT_CHECKED_OWN_PR,
   patchLines,
   withExpectationBlock,
   type ExpectationInput,
@@ -173,5 +176,40 @@ describe('withExpectationBlock', () => {
     expect(twice).toContain('more than 30 minutes')
     expect(twice).not.toContain('about 10 minutes')
     expect(twice.startsWith(body)).toBe(true)
+  })
+})
+
+describe('a contract from the fix\'s own file list (review r3, N6)', () => {
+  it('uses the check\'s risk rule on the recorded paths, says the check never read the PR, and keeps version 1', () => {
+    const e = expectationFromFileList(['supabase/migrations/20261210_x.sql', 'src/app.ts'], 40)!
+    expect(e).toMatchObject({ version: 1, from: 'file_list', changeType: 'migration', files: 2, lines: 40, risk: 'high', riskAreas: ['the database'], bucket: 'gt30', checked: [], held: [] })
+    expect(e.notChecked).toEqual([NOT_CHECKED_OWN_PR, NOT_CHECKED_CORRECTNESS])
+    expect(expectationSentence(e)).toContain("This fix's own pull request")
+    // A small code change is medium risk, never about 2 minutes: the check did not look.
+    expect(expectationFromFileList(['src/lib/math.ts'], 3)).toMatchObject({ risk: 'medium', bucket: 'le10', lines: 3 })
+    expect(expectationFromFileList(['src/lib/math.ts'], null)).toMatchObject({ lines: null })
+  })
+
+  it('a fix with no file list gets no contract: null, [] and blanks are never "medium"', () => {
+    expect(expectationFromFileList(null, 10)).toBeNull()
+    expect(expectationFromFileList([], 10)).toBeNull()
+    expect(expectationFromFileList(['', '  ', null], 10)).toBeNull()
+  })
+
+  it('fixRisk: the stored contract\'s risk first, else the file list\'s, else unknown (null)', () => {
+    expect(fixRisk('low', ['supabase/migrations/x.sql'])).toBe('low')
+    expect(fixRisk(null, ['supabase/migrations/x.sql'])).toBe('high')
+    expect(fixRisk(undefined, ['src/auth/session.ts'])).toBe('high')
+    expect(fixRisk(null, ['src/lib/math.ts'])).toBe('medium')
+    expect(fixRisk('bogus', ['README.md'])).toBe('low')
+    expect(fixRisk(null, null)).toBeNull()
+    expect(fixRisk(null, [])).toBeNull()
+    expect(fixRisk(null, [''])).toBeNull()
+  })
+
+  it('computeExpectation is unchanged by the refactor: no `from`, the same not-checked lines', () => {
+    const e = computeExpectation({ files: [{ filename: 'src/lib/math.ts', patch: patch(3) }], filesComplete: true, checks: [], outcome: 'pass' })
+    expect(e.from).toBeUndefined()
+    expect(e).toMatchObject({ risk: 'medium', lines: 3, notChecked: [NOT_CHECKED_CORRECTNESS] })
   })
 })

@@ -132,6 +132,67 @@ export function isIntentionalRepeatClick(el: Element, ctx: { movedPx: number; sc
   return selectingTextIn(el) || isStepper(el) || isMediaControl(el)
 }
 
+/**
+ * Not public API; also used by mushi.ts to count rage clicks per session when the prompt is off.
+ * Calls `onRage` with the clicked element each time three clicks land on the same element
+ * within 500 ms, unless the burst is something a person does on purpose
+ * (isIntentionalRepeatClick). Returns the cleanup that removes its listeners.
+ */
+export function installRageClickDetector(onRage: (el: HTMLElement) => void): () => void {
+  let clickTimes: number[] = []
+  let lastClickTarget: EventTarget | null = null
+  let downX = 0
+  let downY = 0
+  let downSeen = false
+  let lastScrollAt = 0
+
+  function handleDown(e: MouseEvent) {
+    downX = e.clientX
+    downY = e.clientY
+    downSeen = true
+  }
+  function handleScroll() {
+    lastScrollAt = Date.now()
+  }
+
+  function handleClick(e: MouseEvent) {
+    const now = Date.now()
+    const el = e.target instanceof Element ? e.target : null
+    // A keyboard click (no press before it) never moved.
+    const movedPx = downSeen ? Math.hypot(e.clientX - downX, e.clientY - downY) : 0
+    downSeen = false
+    // A scroll during the burst (or just before it) is a gesture, not rage.
+    const scrolled = lastScrollAt > 0 && lastScrollAt >= (clickTimes[0] ?? now) - 500
+    if (el && isIntentionalRepeatClick(el, { movedPx, scrolled })) {
+      clickTimes = []
+      lastClickTarget = null
+      return
+    }
+    if (e.target === lastClickTarget) {
+      clickTimes.push(now)
+      clickTimes = clickTimes.filter(t => now - t < 500)
+      if (clickTimes.length >= 3) {
+        onRage(e.target as HTMLElement)
+        clickTimes = []
+      }
+    } else {
+      lastClickTarget = e.target
+      clickTimes = [now]
+    }
+  }
+  document.addEventListener('mousedown', handleDown, true)
+  document.addEventListener('click', handleClick, true)
+  // Scroll does not bubble; capture sees every scroll region's scroll.
+  document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
+  document.addEventListener('touchmove', handleScroll, { capture: true, passive: true })
+  return () => {
+    document.removeEventListener('mousedown', handleDown, true)
+    document.removeEventListener('click', handleClick, true)
+    document.removeEventListener('scroll', handleScroll, true)
+    document.removeEventListener('touchmove', handleScroll, true)
+  }
+}
+
 export interface ProactiveTriggerCallbacks {
   onTrigger: (type: string, context: Record<string, unknown>) => void
 }
@@ -148,63 +209,13 @@ export function setupProactiveTriggers(
 
   // --- Rage Click Detection ---
   if (config.rageClick !== false) {
-    let clickTimes: number[] = []
-    let lastClickTarget: EventTarget | null = null
-    let downX = 0
-    let downY = 0
-    let downSeen = false
-    let lastScrollAt = 0
-
-    function handleDown(e: MouseEvent) {
-      downX = e.clientX
-      downY = e.clientY
-      downSeen = true
-    }
-    function handleScroll() {
-      lastScrollAt = Date.now()
-    }
-
-    function handleClick(e: MouseEvent) {
-      const now = Date.now()
-      const el = e.target instanceof Element ? e.target : null
-      // A keyboard click (no press before it) never moved.
-      const movedPx = downSeen ? Math.hypot(e.clientX - downX, e.clientY - downY) : 0
-      downSeen = false
-      // A scroll during the burst (or just before it) is a gesture, not rage.
-      const scrolled = lastScrollAt > 0 && lastScrollAt >= (clickTimes[0] ?? now) - 500
-      if (el && isIntentionalRepeatClick(el, { movedPx, scrolled })) {
-        clickTimes = []
-        lastClickTarget = null
-        return
-      }
-      if (e.target === lastClickTarget) {
-        clickTimes.push(now)
-        clickTimes = clickTimes.filter(t => now - t < 500)
-        if (clickTimes.length >= 3) {
-          const el = e.target as HTMLElement
-          callbacks.onTrigger('rage_click', {
-            element: el.tagName,
-            id: el.id,
-            text: el.textContent?.slice(0, 50),
-          })
-          clickTimes = []
-        }
-      } else {
-        lastClickTarget = e.target
-        clickTimes = [now]
-      }
-    }
-    document.addEventListener('mousedown', handleDown, true)
-    document.addEventListener('click', handleClick, true)
-    // Scroll does not bubble; capture sees every scroll region's scroll.
-    document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
-    document.addEventListener('touchmove', handleScroll, { capture: true, passive: true })
-    cleanups.push(() => {
-      document.removeEventListener('mousedown', handleDown, true)
-      document.removeEventListener('click', handleClick, true)
-      document.removeEventListener('scroll', handleScroll, true)
-      document.removeEventListener('touchmove', handleScroll, true)
-    })
+    cleanups.push(installRageClickDetector((el) => {
+      callbacks.onTrigger('rage_click', {
+        element: el.tagName,
+        id: el.id,
+        text: el.textContent?.slice(0, 50),
+      })
+    }))
   }
 
   // --- Long Task Detection ---

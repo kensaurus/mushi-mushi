@@ -2,7 +2,8 @@
  * FILE: apps/admin/src/components/home/AppCard.tsx
  * PURPOSE: The Home top band's app card: a picture of the live site (or the
  *          app's store icon, then its favicon, then its initials), its name,
- *          live address, platforms and the version last seen deployed.
+ *          live address, platforms and what is live (the newest deploy that
+ *          worked: its version, else its commit; AppVersionChip).
  *
  *          Refresh takes a new screenshot on the app's own Firecrawl key
  *          (POST …/home/thumbnail). When it cannot, the card says why
@@ -14,12 +15,41 @@ import { Badge, Btn, Card, RelativeTime, Skeleton } from '../ui'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { appVersionLabel, siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
+import { appVersionLabel, liveDeployLabel, siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { imageLooksBlank } from '../../lib/blankImage'
 import { consoleDate } from '../../lib/format'
 
 const PLATFORM_LABEL: Record<Platform, string> = { web: 'Web', ios: 'iOS', android: 'Android' }
+
+/**
+ * What is live, named: "Version 1.4.0" or "Commit 13856c5" from the newest deploy that worked. With no
+ * deploy seen, the version a bug report carried, said as such. Named, not a bare number: "36" beside
+ * the platforms read as a count (ADR 0131, finding 7). Home read "Version 0.1.787" (a report five days
+ * old) while commit 13856c5 was live (lead's walk, 2026-12-10).
+ */
+function AppVersionChip({ app }: { app: Pick<HomeApp, 'version' | 'live' | 'seenInApp'> }) {
+  if (app.live) {
+    return (
+      <Badge tone="neutral" title={`Live since ${consoleDate(app.live.at, { time: true })}`} data-testid="home-app-version">
+        {liveDeployLabel(app.live)}
+      </Badge>
+    )
+  }
+  if (app.live === null) {
+    return app.seenInApp ? (
+      <Badge tone="neutral" title={`No deploy seen. A bug report carried it ${consoleDate(app.seenInApp.at, { time: true })}`} data-testid="home-app-version">
+        {appVersionLabel(app.seenInApp.version)} seen in a report
+      </Badge>
+    ) : null
+  }
+  // An older server: the newest version a deploy check or a bug report saw.
+  return app.version ? (
+    <Badge tone="neutral" title={`Newest version seen ${consoleDate(app.version.at, { time: true })}`} data-testid="home-app-version">
+      {appVersionLabel(app.version.value)}
+    </Badge>
+  ) : null
+}
 
 interface Props {
   section: HomeSection<HomeApp>
@@ -127,13 +157,7 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
               {PLATFORM_LABEL[p]}
             </Badge>
           ))}
-          {/* Named, not a bare number: "36" beside the platforms read as a count (ADR 0131, finding 7).
-              The newest version a deploy check or a bug report saw, so not "seen live". */}
-          {app.version && (
-            <Badge tone="neutral" title={`Newest version seen ${consoleDate(app.version.at, { time: true })}`} data-testid="home-app-version">
-              {appVersionLabel(app.version.value)}
-            </Badge>
-          )}
+          <AppVersionChip app={app} />
         </div>
         {shot?.capturedAt && (
           <p className="text-2xs text-fg-faint">

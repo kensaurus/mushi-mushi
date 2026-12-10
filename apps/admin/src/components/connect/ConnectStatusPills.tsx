@@ -18,6 +18,7 @@ import { relativeTime } from '../../lib/setupGuideSteps'
 import { sdkFreshness } from '../../lib/heartbeat'
 import type { McpStats } from '../mcp/types'
 import type { SdkStatus } from '../SdkVersionBadge'
+import { aheadOfStable, compareSemver } from '../../lib/sdkVersionCompare'
 
 type PillTone = 'ok' | 'warn' | 'neutral'
 
@@ -42,8 +43,12 @@ interface ConnectPillsInput {
 }
 
 export function sdkIsBehind(input: Pick<ConnectPillsInput, 'sdkVersion' | 'sdkLatestVersion' | 'sdkStatus'>): boolean {
-  if (input.sdkStatus === 'outdated' || input.sdkStatus === 'deprecated') return true
-  return Boolean(input.sdkVersion && input.sdkLatestVersion && input.sdkVersion !== input.sdkLatestVersion)
+  if (input.sdkStatus === 'deprecated') return true
+  // A prerelease ahead of the latest stable is not behind: "1.45.0 available" beside 1.46.0 read as
+  // a downgrade (lead's walk, 2026-12-10).
+  if (aheadOfStable(input.sdkVersion, input.sdkLatestVersion)) return false
+  if (input.sdkStatus === 'outdated') return true
+  return Boolean(input.sdkVersion && input.sdkLatestVersion && compareSemver(input.sdkVersion.replace(/^v/i, ''), input.sdkLatestVersion.replace(/^v/i, '')) < 0)
 }
 
 export function connectPills(input: ConnectPillsInput): ConnectPill[] {

@@ -172,7 +172,7 @@ describe('header Versions chip upgrade verdict', () => {
 
     const chipButton = el.querySelector('button[aria-haspopup="dialog"]')
     expect(chipButton).not.toBeNull()
-    expect(chipButton!.getAttribute('aria-label')).toContain('@mushi-mushi/react-native latest 0.26.1')
+    expect(chipButton!.getAttribute('aria-label')).toContain('@mushi-mushi/react-native latest stable 0.26.1')
     expect(chipButton!.getAttribute('aria-label')).not.toContain('update')
 
   })
@@ -188,12 +188,12 @@ describe('header Versions chip tooltip/accessible name for non-upgrade states', 
     expect(chipButton.getAttribute('title')).not.toContain('is the latest for this app')
   })
 
-  it('announces a catalog-ahead app as installed, not latest (review finding 1, PR #1288)', () => {
+  it('announces a catalog-ahead app as ahead of stable (a prerelease), not latest (review finding 1, PR #1288; 2026-12-10)', () => {
     const el = renderHeader(rnSnapshot({ sdk_version: '0.27.0', sdk_latest_version: '0.26.1', sdk_status: 'outdated' }))
     const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!
-    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native installed 0.27.0')
+    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native ahead of stable (prerelease) 0.27.0')
     expect(chipButton.getAttribute('aria-label')).not.toContain('latest')
-    expect(chipButton.getAttribute('title')).toContain('is installed, ahead of the published catalog')
+    expect(chipButton.getAttribute('title')).toContain('0.27.0 in this app is ahead of the latest stable 0.26.1 (a prerelease)')
     expect(chipButton.getAttribute('title')).not.toContain('is the latest for this app')
   })
 
@@ -249,7 +249,7 @@ describe('switching the active app updates the chip (review finding 2, PR #1288 
     }))
 
     const chipButton = el.querySelector('button[aria-haspopup="dialog"]')!
-    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native latest 0.26.1')
+    expect(chipButton.getAttribute('aria-label')).toContain('@mushi-mushi/react-native latest stable 0.26.1')
     expect(chipButton.getAttribute('aria-label')).not.toContain('update')
   })
 })

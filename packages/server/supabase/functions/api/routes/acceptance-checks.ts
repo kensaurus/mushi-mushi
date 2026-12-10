@@ -24,6 +24,7 @@ import { parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { acceptanceState, criteriaForCheck, isAcceptanceMode } from '../../_shared/acceptance-check.ts'
 import { earliestLiveAt } from '../../_shared/live-proof.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { queueAcceptanceRun } from '../../_shared/acceptance-run.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -47,24 +48,9 @@ async function access(c: Ctx, db: Db, need: Need): Promise<{ projectId: string; 
   return { projectId: parsed.value, role: a.role }
 }
 
-/** Queue one run now and wake the runner (the same as POST …/qa-stories/:sid/run). */
-async function queueRun(db: Db, projectId: string, storyId: string, provider: string | null): Promise<string | null> {
-  const { data: run } = await db
-    .from('qa_story_runs')
-    .insert({ story_id: storyId, project_id: projectId, status: 'pending', provider, triggered_by: 'manual' })
-    .select('id')
-    .single()
-  const runId = (run as { id?: string } | null)?.id ?? null
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  if (runId && supabaseUrl && serviceKey) {
-    fetch(`${supabaseUrl}/functions/v1/qa-story-runner`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serviceKey}` },
-      body: JSON.stringify({ trigger: 'manual', story_id: storyId, run_id: runId }),
-    }).catch(() => {/* the daily schedule runs it otherwise */})
-  }
-  return runId
+/** Queue one run now and wake the runner (acceptance-run.ts, shared with the AI review's "may already be fixed"). */
+function queueRun(db: Db, projectId: string, storyId: string, provider: string | null): Promise<string | null> {
+  return queueAcceptanceRun(db as never, { projectId, storyId, provider }, { supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '', serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '' })
 }
 
 export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }>): void {

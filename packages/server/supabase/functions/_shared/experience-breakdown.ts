@@ -110,6 +110,17 @@ export const EB_SOURCES = ['stage2', 'signal_rule', 'reporter', 'person', 'stage
 export type EbSource = (typeof EB_SOURCES)[number]
 
 /**
+ * What a Stage 1 first read was made from (review r3 P0-1, 2026-12-10): the report itself
+ * (`body`: live Stage 1, and the backfill from 2026-12-10), or only the stored Stage 1 extract
+ * (`extract`: the backfill before that, κ 0.52 against the consensus where the body read is 0.69).
+ * Stored as `experience.first_read_input` on first reads only. Rows written before the marker
+ * have none: the backfill's own llm_invocations line tells them apart
+ * (stage1-breakdown-backfill.ts STAGE1_EXTRACT_BACKFILL_FUNCTION).
+ */
+export const FIRST_READ_INPUTS = ['body', 'extract'] as const
+export type FirstReadInput = (typeof FIRST_READ_INPUTS)[number]
+
+/**
  * The codes that move a bug up Fix first (ADR 0139 §5): `mis` goes first, `reg` and `dup` next
  * when money or data is at risk. The console copy is apps/admin/src/lib/fixFirst.ts.
  */
@@ -218,6 +229,8 @@ export interface Experience {
   /** True below E3: nothing has reproduced it yet. */
   provisional?: boolean
   relabels?: Relabel[]
+  /** A first read's input (source `stage1` only): the report itself, or only the stored extract. */
+  first_read_input?: FirstReadInput
 }
 
 const isCode = (v: unknown): v is EbCode => typeof v === 'string' && (EB_CODES as readonly string[]).includes(v)
@@ -335,6 +348,8 @@ export function normalizeExperience(raw: unknown, source: EbSource): {
   const rev = r.reversibility
   const reversibility = rev === 0 || rev === 1 || rev === 2 ? rev : null
   const confidence = clamp01(r.confidence ?? r.eb_confidence, 0.5)
+  // Only a first read says what it was read from; any other writer's breakdown never carries it.
+  const firstReadInput = source === 'stage1' ? pick(r.first_read_input, FIRST_READ_INPUTS) : null
   return {
     primary,
     secondary: primary ? secondary : null,
@@ -350,6 +365,7 @@ export function normalizeExperience(raw: unknown, source: EbSource): {
       evidence,
       layer_trace: trace,
       ...normalizeEnvelope(r),
+      ...(firstReadInput ? { first_read_input: firstReadInput } : {}),
     },
   }
 }

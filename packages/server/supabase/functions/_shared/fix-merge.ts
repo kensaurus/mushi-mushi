@@ -40,7 +40,7 @@ import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { closeDecision, mergeDecision, recordFixDecision, type Decider } from './fix-decisions.ts';
 import { BUG_GUARD_FLAGS, shipLeavesOpen, withMergedFix } from './bug-guards-ship.ts';
 import { releaseFlagOn } from './rollout.ts';
-import { shippedInBatchEvent } from './fold-holds.ts';
+import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, holdState, shippedInBatchEvent, type HoldState } from './fold-holds.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -300,8 +300,9 @@ export async function finalizeFixMerge(
   if (justMerged && meta.shippedVia) {
     // N6 (fold-holds.ts): a fix the AI review held that shipped inside a batch with no person's
     // decision on record says so, instead of a plain "Shipped in #N" (#1418 carried held #1414).
-    const pastReview = await shippedPastReview(db, attempt.id);
-    const shipEvent = shippedInBatchEvent(meta.shippedVia.number, pastReview.verdict, pastReview.personDecided);
+    // D22 (2026-12-10): only a person's "fine" from the console, on this head, counts.
+    const pastReview = await shippedPastReview(db, attempt.id, attempt.commit_sha);
+    const shipEvent = shippedInBatchEvent(meta.shippedVia.number, pastReview.verdict, pastReview.person);
     const { error: eventErr } = await db.from('fix_events').insert({
       fix_attempt_id: attempt.id,
       project_id: attempt.project_id,
@@ -315,7 +316,7 @@ export async function finalizeFixMerge(
         state: 'merged',
         merged_via_pr_number: meta.shippedVia.number,
         evidence: meta.shippedVia.evidence ?? null,
-        ...(shipEvent.pastHold ? { past_review: shipEvent.pastHold, person_decided: false } : {}),
+        ...(shipEvent.pastHold ? { past_review: shipEvent.pastHold, person_decided: false, ...(pastReview.person === 'needs_fix' ? { person_said: 'needs_fix' } : {}) } : {}),
       },
     });
     if (eventErr && eventErr.code !== '23505') log.warn('fix_events insert failed for a shipped fix', { fixAttemptId: attempt.id, err: eventErr.message });
@@ -1016,13 +1017,14 @@ export function parsePrRepoRef(prUrl: string | null | undefined): GithubRepoRef 
 }
 
 /**
- * The fix's latest finished AI review verdict, and whether a person's decision on it is on record
- * (fix_decisions, ADR 0124: fold agents never count). Null verdict and false on a read error: the
- * ship event then reads as before.
+ * The fix's latest finished AI review verdict, and where its hold stands with a person on this head
+ * (fold-holds.ts holdState: a "fine" from a signed-in console session; a fold agent, a GitHub login,
+ * an API key or an older commit never counts). Null verdict and null person on a read error: the
+ * ship event then reads as before, or as "no person decided".
  */
-async function shippedPastReview(db: Db, fixAttemptId: string): Promise<{ verdict: string | null; personDecided: boolean }> {
+async function shippedPastReview(db: Db, fixAttemptId: string, head: string | null): Promise<{ verdict: string | null; person: HoldState }> {
   try {
-    const [{ data: review }, { data: person }] = await Promise.all([
+    const [{ data: review }, { data: decision }] = await Promise.all([
       db
         .from('fix_reviews')
         .select('verdict')
@@ -1032,11 +1034,11 @@ async function shippedPastReview(db: Db, fixAttemptId: string): Promise<{ verdic
         .order('completed_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
-      db.from('fix_decisions').select('id').eq('fix_attempt_id', fixAttemptId).eq('decided_by_kind', 'person').limit(1).maybeSingle(),
+      db.from(HOLD_DECISION_TABLE).select(HOLD_DECISION_COLUMNS).eq('fix_attempt_id', fixAttemptId).limit(1).maybeSingle(),
     ]);
     const verdict = (review as { verdict?: unknown } | null)?.verdict;
-    return { verdict: typeof verdict === 'string' ? verdict : null, personDecided: !!person };
+    return { verdict: typeof verdict === 'string' ? verdict : null, person: holdState(holdDecisionFromRow(decision as Record<string, unknown> | null), head) };
   } catch {
-    return { verdict: null, personDecided: false };
+    return { verdict: null, person: null };
   }
 }

@@ -26,7 +26,7 @@ import { ReleaseCard, releaseIsEmpty, releaseStuckLine } from './ReleaseCard'
 import { SitemapCard } from './SitemapCard'
 import { WeekCard } from './WeekCard'
 import { ActivityCard } from './ActivityCard'
-import { AccessCard } from './AccessCard'
+import { AccessCard, sdkChip } from './AccessCard'
 import { AppCard } from './AppCard'
 import { HowThisWorks } from './HowThisWorks'
 import type { FixFirstItem, HealthSignal, HomeAccess, HomeApp, HomeRelease, HomeSection, HomeSitemap, NeedsYouItem, WeekRow } from '../../lib/projectHome'
@@ -356,6 +356,19 @@ describe('ReleaseCard', () => {
     expect(text()).not.toContain('1.105.0')
   })
 
+  // Lead's walk 2026-12-10 (mushi-mushi): "Version 0.1.787 seen in a bug report 5 days ago" while commit
+  // 13856c5 had been live since that morning. The deploy says what is live; a report version is apart.
+  it('says what is live from the newest deploy, and a report version apart, labelled', async () => {
+    const live = { at: '2026-10-27T09:00:00Z', commit: '13856c5dced551d7e34428c88a8189b814414136', version: null, source: 'github_deployment' }
+    await render(createElement(ReleaseCard, { section: ok(release({ live, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' }, lastSeen: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P }))
+    const line = byTestId('home-release-live')!
+    expect(line.textContent).toMatch(/^Commit 13856c5 is live, deployed /)
+    expect(byTestId('home-release-seen-in-app')!.textContent).toMatch(/^Version 0\.1\.787 seen in a bug report /)
+    expect(byTestId('home-release-last-seen')).toBeNull()
+    await render(createElement(ReleaseCard, { section: ok(release({ live: null, seenInApp: null })), projectId: P }))
+    expect(byTestId('home-release-live')!.textContent).toBe('No deploy seen yet.')
+  })
+
   it('draws the stations with counts and stuck badges, the train and the last deploy', async () => {
     await render(createElement(ReleaseCard, { section: ok(release()), projectId: P }))
     const stations = byTestId('home-release-stations')!
@@ -625,12 +638,23 @@ describe('AccessCard', () => {
     expect(t).toContain('3 people')
     expect(t).toContain('KS')
     expect(t).toContain('@mushi-mushi/web 1.30.0')
-    expect(t).toContain('latest 1.33.0')
+    expect(t).toContain('latest stable 1.33.0')
     expect(t).toContain('Update available')
     expect(t).toContain('Web SDK')
     expect(byTestId('home-keys-unused')!.textContent).toBe('1 never used: Web SDK')
     expect(t).toContain('All 3 keys')
     expect(hrefs()).not.toContain('/team?view=audit')
+  })
+
+  // Lead's walk 2026-12-10: the app ran the 1.46.0 prerelease while stable was 1.45.0.
+  it('an SDK ahead of the latest stable reads Ahead of stable (prerelease), never Up to date', async () => {
+    await render(createElement(AccessCard, { section: ok(access({ sdk: { package: '@mushi-mushi/web', version: '1.46.0', latest: '1.45.0', status: 'up-to-date' } } as never)), auditLog: false }))
+    const t = byTestId('home-access')!.textContent ?? ''
+    expect(t).toContain('latest stable 1.45.0')
+    expect(t).toContain('Ahead of stable (prerelease)')
+    expect(t).not.toContain('Up to date')
+    expect(sdkChip({ version: '1.45.0', latest: '1.45.0', status: 'up-to-date' }).text).toBe('Up to date')
+    expect(sdkChip({ version: '1.46.0', latest: '1.45.0', status: 'deprecated' }).text).toBe('No longer supported')
   })
 
   // ADR 0069: Needs you's "Update" already opens Connect; the chip is not a second button there.
@@ -679,6 +703,19 @@ describe('AppCard', () => {
     expect(version.querySelector('[data-testid="badge-dot"]')).toBeNull()
     // It may come from a bug report, so the hover never claims it was seen live.
     expect(version.getAttribute('title')).toMatch(/^Newest version seen /)
+  })
+
+  it('names what is live by the deploy: its version, else its commit; a report version only with no deploy (2026-12-10)', async () => {
+    const live = { at: '2026-10-27T09:00:00Z', commit: '13856c5dced551d7e34428c88a8189b814414136', version: null, source: 'github_deployment' }
+    await render(createElement(AppCard, { section: ok(app({ version: { value: '0.1.787', at: '2026-10-22T09:00:00Z' }, live, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')!.textContent).toBe('Commit 13856c5')
+    expect(byTestId('home-app-version')!.getAttribute('title')).toMatch(/^Live since /)
+    await render(createElement(AppCard, { section: ok(app({ live: { ...live, version: '1.4.0' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')!.textContent).toBe('Version 1.4.0')
+    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')!.textContent).toBe('Version 0.1.787 seen in a report')
+    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: null })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')).toBeNull()
   })
 
   it('names a site under a path by its path, not just the domain', async () => {

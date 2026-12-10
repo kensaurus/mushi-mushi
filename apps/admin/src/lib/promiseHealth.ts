@@ -12,15 +12,18 @@ import type { StatusWordState } from './statusWords'
 /** One metric's state. */
 type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
 /**
- * One promise's state (owner decision D15, changed 2026-12-09): Needs you when any metric misses
- * its bar; OK only when every metric is OK; Partly checked when some are OK and the rest have no
- * value yet; Not checked when none has one.
+ * One promise's state (D15 rev 2, lead on the owner's delegation, 2026-12-10), from its computed
+ * metrics only: a planned metric is listed but never counted. Needs you when any computed metric
+ * misses its bar; OK when every computed one is OK; Partly checked when some are OK and the rest
+ * have no value yet; Not checked when none has one.
  */
 export type PromiseRowState = PromiseHealthState | 'partly_checked'
 
 export interface PromiseHealthMetric {
   id: string
   computed: boolean
+  /** Nothing computes it yet: listed, never counted. Older servers omit it (then `!computed`). */
+  planned?: boolean
   unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms'
   value: number | null
   of: number | null
@@ -35,8 +38,12 @@ export interface PromiseHealthMetric {
 export interface PromiseHealthRow {
   promise: 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7'
   state: PromiseRowState
+  /** Metrics with a value they are held to, of `total - planned`. */
   measured: number
+  /** Every metric listed, planned ones included. */
   total: number
+  /** Metrics nothing computes yet. Older servers omit it (then counted from the metrics). */
+  planned?: number
   metrics: PromiseHealthMetric[]
 }
 
@@ -81,6 +88,7 @@ const METRIC_LABEL: Record<string, string> = {
   habit_reports: codeReports('hab'),
   task_time: 'Task time before and after a release',
   high_risk_unread: 'High-risk fixes merged with nobody reading the diff',
+  held_shipped_without_person: "Held fixes shipped without a person's decision",
   decisions_by_person: 'Fix decisions made by a person',
   ai_vs_hand_regression: 'AI fixes that came back, against hand fixes',
   shipped_clean_by_kind: 'Kinds of report with a shipped-clean rate',
@@ -98,10 +106,21 @@ export function metricLabel(id: string): string {
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
+export function isPlanned(m: PromiseHealthMetric): boolean {
+  return m.planned ?? !m.computed
+}
+
 /** The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". */
 export function metricValue(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
   if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
+  if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of ?? 0} fixes shipped`
+  if (m.id === 'high_risk_unread') {
+    // Unread shipped fixes with no review contract and no file list: their risk is unknown (review r3).
+    const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
+    const unknown = m.detail?.unclassified ?? 0
+    return unknown > 0 ? `${base} · risk unknown for ${unknown} unread ${unknown === 1 ? 'fix' : 'fixes'}` : base
+  }
   switch (m.unit) {
     case 'share':
       return m.of != null ? `${pct(m.value)} of ${m.of}` : pct(m.value)
@@ -109,6 +128,11 @@ export function metricValue(m: PromiseHealthMetric): string {
       if (m.id === 'ai_vs_hand_regression') {
         const hand = m.detail?.hand_rate
         return `AI ${pct(m.value)} of ${m.of ?? 0} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
+      }
+      if (m.id === 'rage_clicks_per_1000_sessions') {
+        // A count per 1,000 visits, not a share; no target yet (decision D26).
+        const visits = m.of ?? 0
+        return `${m.value}, from ${visits.toLocaleString('en-US')} ${visits === 1 ? 'visit' : 'visits'} (no target yet)`
       }
       if (m.id === 'ambiguous_veto') {
         const confident = m.detail?.confident_rate
@@ -124,6 +148,33 @@ export function metricValue(m: PromiseHealthMetric): string {
   }
 }
 
+/**
+ * How a breakdown number splits into first reads (Stage 1's quick sort, nobody checked it) and
+ * checked breakdowns (review r3 P0-1.3): "first read 5 · checked 1". Empty when the metric has no
+ * split or nothing to split. The grader's breakdown agreement also says when most of what it
+ * graded were first reads.
+ */
+export function metricSplit(m: PromiseHealthMetric): string {
+  const firstRead = m.detail?.first_read
+  const checked = m.detail?.checked
+  if (!m.computed || m.value == null || typeof firstRead !== 'number' || typeof checked !== 'number') return ''
+  if (firstRead + checked === 0) return ''
+  const split = `first read ${firstRead} · checked ${checked}`
+  return m.id === 'breakdown_agreement' && firstRead > checked ? `${split} · most are first reads` : split
+}
+
+/**
+ * What a promise's row says beside its status word (D15 rev 2): how many of its computed numbers
+ * were checked, and how many are planned. An OK row says only how many are planned.
+ */
+export function promiseCount(p: PromiseHealthRow): string {
+  const planned = p.planned ?? p.metrics.filter(isPlanned).length
+  const computed = p.total - planned
+  const plannedWords = planned > 0 ? `${planned} planned` : ''
+  if (computed === 0 || p.state === 'ok') return plannedWords
+  return [`${p.measured} of ${computed} checked`, plannedWords].filter(Boolean).join(' · ')
+}
+
 /** What the window and scope are, said once per row. */
 export function metricScope(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
@@ -137,7 +188,7 @@ export function metricScope(m: PromiseHealthMetric): string {
 /**
  * The console's status word for a state. Partly checked says "Not checked" (the shared words,
  * statusWords.ts, retire "Partly checked"; "ran only in part" is Not checked there), and the row's
- * "N of M measured lately" says how much was.
+ * "N of M checked" (promiseCount) says how much was.
  */
 export function statusFor(state: PromiseRowState, blocking = false): StatusWordState {
   if (state === 'needs_you') return blocking ? 'blocks' : 'needs_you'

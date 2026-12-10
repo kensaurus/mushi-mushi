@@ -245,6 +245,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | --- | --- | --- | --- |
 | `MUSHI_OPERATOR_USER_IDS` | Optional | — | — |
 | `MUSHI_RELEASE_SHIP_SWEEP` | Optional | `on` | "off" holds ci-sync's release-ship sweep (closed fixes that shipped inside a batch). Set it before a deploy that changes how ships are found, run the release_ships dry run, then unset it. Default: on. |
+| `MUSHI_EXPECTATION_FILL` | Optional | `on` | "off" holds ci-sync's expectation fill (the review contract of a fix whose own PR Mushi's check never read, made from the fix's file list). Default: on. |
 | `KENSAURUS_OPS_URL` | Optional | — | Providers &amp; AI routes (/providers, operators only): the kensaurus-ops API and its console token. Both unset: the route answers 404. See docs/operators/providers-ai-routes.md. |
 | `KENSAURUS_OPS_CONSOLE_TOKEN` | Optional | — | — |
 | `MUSHI_FRESH_EYES_EMAIL_DOMAIN` | Optional | — | Fresh-eyes test accounts (ADR 0053): the email domain; one no mailbox answers on. Default synthetic.kensaur.us. |

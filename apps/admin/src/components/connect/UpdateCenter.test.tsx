@@ -51,9 +51,9 @@ afterEach(() => {
   host.remove()
 })
 
-function render() {
+function render(p: Record<string, unknown> = project) {
   act(() => {
-    root.render(createElement(MemoryRouter, null, createElement(UpdateCenter, { project, preflight } as never)))
+    root.render(createElement(MemoryRouter, null, createElement(UpdateCenter, { project: p, preflight } as never)))
   })
 }
 
@@ -84,5 +84,19 @@ describe('UpdateCenter', () => {
     expect(text).toContain('View PR')
     expect(text).toContain('Check CI status')
     expect(text).toContain('What the upgrade PR changes')
+  })
+})
+
+// Lead's walk 2026-12-10: "In your app 1.46.0 · Latest 1.45.0 · Up to date". The app ran the -next
+// prerelease while stable waited out the 48 h npm soak; "Latest" read as older than what it runs.
+describe('UpdateCenter for an app ahead of the latest stable', () => {
+  it('says Latest stable and Ahead of stable (prerelease), never Up to date', () => {
+    upgrade.state = { status: 'idle' }
+    render({ id: 'p1', sdk_package: '@mushi-mushi/web', sdk_version: '1.46.0', sdk_latest_version: '1.45.0', sdk_status: 'up-to-date' })
+    const table = host.querySelector('table')!
+    expect(Array.from(table.querySelectorAll('th')).map((t) => t.textContent)).toContain('Latest stable')
+    expect(table.textContent).toContain('Ahead of stable (prerelease)')
+    expect(table.textContent).not.toContain('Up to date')
+    expect(host.textContent).not.toContain('Upgrade to 1.45.0')
   })
 })

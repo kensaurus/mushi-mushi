@@ -121,13 +121,18 @@ describe('finalizeFixMerge', () => {
 })
 
 // 2026-12-07: held fix #1414 shipped inside batch #1418 and its timeline said a plain "Shipped in #1418" (fold-holds.ts).
+// 2026-12-10 (D22): only a person's "fine" from the console, on the shipped head, counts as deciding.
 describe('a fix shipped inside a batch past a hold', () => {
-  const ship = async (verdict: string | null, person: boolean) => {
+  type Decision = Record<string, unknown> | null
+  const fine = { fix_attempt_id: ATTEMPT.id, outcome: 'fine', evidence: 'console_session', head_sha: ATTEMPT.commit_sha, decided_at: '2026-12-10T00:00:00Z' }
+  const ship = async (verdict: string | null, decision: Decision) => {
     const { db, queries } = createFakeDb((q) => {
       if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
       if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixing', reporter_token_hash: null } }
       if (q.table === 'fix_reviews') return { data: verdict ? { verdict } : null }
-      if (q.table === 'fix_decisions' && q.op === 'select') return { data: person ? { id: 'd-1' } : null }
+      if (q.table === 'fix_hold_decisions' && q.op === 'select') return { data: decision }
+      // The ADR 0124 record is never read as a hold decision (a GitHub login may be an agent with the owner's token).
+      if (q.table === 'fix_decisions' && q.op === 'select') return { data: { fix_attempt_id: ATTEMPT.id, decided_by_kind: 'person', actor_evidence: 'github_login' } }
       return { data: null }
     })
     await finalizeFixMerge(db as never, ATTEMPT, { prUrl: ATTEMPT.pr_url, prNumber: 12, shippedVia: { number: 40, url: 'https://github.com/acme/app/pull/40', evidence: 'confirmed' } })
@@ -135,17 +140,32 @@ describe('a fix shipped inside a batch past a hold', () => {
   }
 
   it('says it shipped past the hold with no person deciding', async () => {
-    expect(await ship('hold', false)).toMatchObject({
+    expect(await ship('hold', null)).toMatchObject({
       status: 'pending',
       label: "Shipped in #40 past the AI review's hold: no person decided",
       payload: { merged_via_pr_number: 40, past_review: 'hold', person_decided: false },
     })
   })
 
-  it('is a plain "Shipped in #40" when the review said merge, or a person decided', async () => {
-    expect(await ship('merge', false)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
-    expect(await ship('fix_first', true)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
-    expect(await ship(null, false)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
+  it('a GitHub login, a fold agent, an older commit or an automated console is no person deciding', async () => {
+    // The old rule counted any decided_by_kind 'person' row (a GitHub login may be an agent with the owner's token).
+    expect(await ship('hold', null)).toMatchObject({ status: 'pending' })
+    expect(await ship('hold', { ...fine, head_sha: 'older00' })).toMatchObject({ status: 'pending' })
+    expect(await ship('fix_first', { ...fine, evidence: 'console_automation' })).toMatchObject({ status: 'pending' })
+  })
+
+  it('says so when a person said it needs a fix', async () => {
+    expect(await ship('hold', { ...fine, outcome: 'needs_fix' })).toMatchObject({
+      status: 'pending',
+      label: 'Shipped in #40 though a person said it needs a fix',
+      payload: { past_review: 'hold', person_said: 'needs_fix' },
+    })
+  })
+
+  it('is ok when the review said merge, or a person cleared the hold on this head', async () => {
+    expect(await ship('merge', null)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
+    expect(await ship('fix_first', fine)).toMatchObject({ status: 'ok', label: 'Shipped in #40; a person decided the AI review\'s "fix first"' })
+    expect(await ship(null, null)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
   })
 })
 

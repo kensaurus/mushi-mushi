@@ -1,0 +1,55 @@
+/**
+ * FILE: packages/server/src/__tests__/promise-health-rage.test.ts
+ * PURPOSE: N2's "Rage clicks per 1,000 sessions" (review r3 P2-1, decision D26, lead on the
+ *          owner's delegation) reads end_user_sessions as the activity RPCs count sessions: started
+ *          in the last 7 days, not bots. Only sessions whose SDK counted rage clicks
+ *          (rage_clicks not null) are in the denominator, so an older SDK never reads as a
+ *          session with no rage.
+ */
+import { describe, expect, it } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import { loadPromiseHealthInputs } from '../../supabase/functions/_shared/promise-health-db.ts'
+import { buildPromiseHealth } from '../../supabase/functions/_shared/promise-health.ts'
+
+const P = '4000000d-0000-4000-8000-000000000000'
+const OTHER = '4000000d-0000-4000-8000-0000000000ff'
+const NOW = new Date('2026-12-10T12:00:00Z')
+const at = (daysAgo: number) => new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString()
+
+let n = 0
+const session = (over: Record<string, unknown>) => ({
+  id: `s${++n}`,
+  project_id: P,
+  session_id: `sess-${n}`,
+  started_at: at(1),
+  is_bot: false,
+  rage_clicks: 0,
+  ...over,
+})
+
+const SEED = [
+  session({ rage_clicks: 3, started_at: at(0.5) }),
+  session({ rage_clicks: 1 }),
+  session({}),
+  session({}),
+  // Left out: an older SDK (null), a bot, a session older than the window, another app.
+  session({ rage_clicks: null }),
+  session({ rage_clicks: 9, is_bot: true }),
+  session({ rage_clicks: 9, started_at: at(8) }),
+  session({ rage_clicks: 9, project_id: OTHER }),
+]
+
+describe('promise health: rage clicks per 1,000 sessions from end_user_sessions', () => {
+  it('sums the counted sessions of the last 7 days, without bots or sessions that did not count', async () => {
+    const db = makeFakeDb({ end_user_sessions: SEED })
+    const inputs = await loadPromiseHealthInputs(db as never, P, NOW)
+    expect(inputs.rageSessions).toEqual({ windowDays: 7, sessions: 4, rageClicks: 4, lastAt: at(0.5) })
+    const m = buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics[0]!
+    expect(m).toMatchObject({ id: 'rage_clicks_per_1000_sessions', value: 1000, of: 4, state: 'ok' })
+  })
+
+  it('a failed read is null (Not checked), never a zero', async () => {
+    const db = makeFakeDb({ end_user_sessions: SEED }, { failRead: (t) => (t === 'end_user_sessions' ? 'boom' : null) })
+    expect((await loadPromiseHealthInputs(db as never, P, NOW)).rageSessions).toBeNull()
+  })
+})

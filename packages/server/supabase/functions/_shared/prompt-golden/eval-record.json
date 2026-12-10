@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-09T15:50:55.230Z",
+  "recordedAt": "2026-12-10T03:19:35.021Z",
   "recordedBy": "pnpm prompts:eval",
   "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
   "inputs": {
     "files": {
-      "packages/server/supabase/functions/_shared/stage1-prompt.ts": "c52e9a9d147eff5257469a4555bfa739f823f5006e026185939f6f8e5dca2b5e",
-      "packages/server/supabase/functions/_shared/stage2-prompt.ts": "2175dcdfa0b6c22fa3a9fd7e643ce40c8df357815d454d95e79328d0c9be5ddb",
+      "packages/server/supabase/functions/_shared/stage1-prompt.ts": "ddf40a61a70ab056ada1cdc5b8ae554bf00d9d92f0211598a9f67d7eb44496d1",
+      "packages/server/supabase/functions/_shared/stage2-prompt.ts": "24c64643befb6644ebf2d39f324df913ce93a1440c96997ecdba8967120b8b94",
       "packages/server/supabase/functions/_shared/classify-stage2-schema.ts": "4d0954c98af895dda7c49d7fb55b80a47ba789bed8739daac36d4551fda91947",
-      "packages/server/supabase/functions/_shared/judge-prompt.ts": "f565b06daeca93a7c6ba305e1c4465d02a2fac4c362877359a1fbb406f91a221",
+      "packages/server/supabase/functions/_shared/judge-prompt.ts": "435b64d1835023cdc4c63dcb3b0b5a7fcc7b27549b2fc8aaa0948ef4353bae1e",
       "packages/server/supabase/functions/_shared/plain-writing.ts": "aa3593fbafd0e632170138db2be0330e63ebc18de6d8806a358bbaa05ae442c3",
       "packages/server/supabase/functions/_shared/untrusted-fence.ts": "8d43d26ddda1cfbda83b44fb7334a997d56455f134edc67ca00ca62903401e98",
       "packages/server/supabase/functions/_shared/report-category.ts": "2a88410a9ff6bf16df78a4a7d70e24e940c7e585ad4b390127cddc09a0715fa6",
@@ -17,8 +17,8 @@
       "packages/server/supabase/functions/_shared/sanitize.ts": "fe5664829479c926256f69fbf790b72d326bb929e141f15d10f03a18d20f3331",
       "packages/server/supabase/functions/_shared/pii-scrubber.ts": "19f038f0a26c3b673e32c60e4454889ebaf0d64036ba8535d6ff2d9f476b4a6b",
       "packages/server/supabase/functions/_shared/prompt-golden.ts": "fb097a947eff29f26122d3e8a1501fb0ff2e7dcd4c6368a67eb7d9b7ad057b0f",
-      "packages/server/supabase/functions/_shared/prompt-eval.ts": "26f552c065e4d4047c6c08e374d881c7a7b97d6e5eb405a4ed5cfb4d4655e68d",
-      "packages/server/supabase/functions/_shared/experience-breakdown.ts": "6ccb998ced611a14b4ce8129fa02c02d30602a4ebebd4f30031996ee286af69e"
+      "packages/server/supabase/functions/_shared/prompt-eval.ts": "4867af9596f190f8432be02278cabd6863c88d2f364df5b7d9459bb18cff2b49",
+      "packages/server/supabase/functions/_shared/experience-breakdown.ts": "dd2007a8919125df29a71ed3285bff072dd3597e9b44767ed511a8c1e764d647"
     },
     "models": {
       "STAGE1_MODEL": "claude-haiku-4-5",
@@ -36,13 +36,12 @@
       "model": "claude-haiku-4-5",
       "effort": "low",
       "datasetId": "stage1-golden",
-      "datasetSha256": "9f3dbecbe3b9cec84ebd4be37b674d50cc9d520492cd4a14d16449638ced21cb",
-      "caseCount": 16,
-      "passedCount": 15,
-      "score": 0.9688,
+      "datasetSha256": "cb00f9f887517c726b0765ca135c6f966356225c420044e4f7eac42aa2c05dda",
+      "caseCount": 18,
+      "passedCount": 17,
+      "score": 0.9722,
       "minScore": 0.7,
       "passed": true,
-      "previousScore": 0.9688,
       "misses": [
         {
           "id": "s1-blurry-images",
@@ -57,35 +56,24 @@
       "model": "claude-sonnet-5-5",
       "effort": "medium",
       "datasetId": "stage2-golden",
-      "datasetSha256": "6e6ecfbdcdee0903a7c731739803c51fe03f758e65f991e536f069a4fb08cf79",
-      "caseCount": 21,
-      "passedCount": 20,
-      "score": 0.9841,
+      "datasetSha256": "df6d352172e45e8093a5bb7a09bde9b65d85ccbc1210e64106c04e13f46106e8",
+      "caseCount": 23,
+      "passedCount": 23,
+      "score": 1,
       "minScore": 0.7,
       "passed": true,
-      "previousScore": 0.9841,
-      "misses": [
-        {
-          "id": "s2-ebt-dup-load-more",
-          "got": {
-            "category": "bug",
-            "severity": "medium",
-            "eb_primary": "mis"
-          }
-        }
-      ]
+      "misses": []
     },
     "judge": {
       "model": "claude-sonnet-5-5",
       "effort": "low",
       "datasetId": "judge-golden",
-      "datasetSha256": "b6d50773ce3d8fd13aee334c8bb16078db3a130f866c54adb174b7016b2d02f3",
-      "caseCount": 23,
-      "passedCount": 23,
+      "datasetSha256": "396f4b31c779d1e92b0b9815291daabc9ec559e3cf10cca4d4ee2b2436cc4bed",
+      "caseCount": 30,
+      "passedCount": 30,
       "score": 1,
       "minScore": 0.75,
       "passed": true,
-      "previousScore": 1,
       "misses": []
     }
   }

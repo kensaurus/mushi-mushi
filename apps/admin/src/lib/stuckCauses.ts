@@ -14,10 +14,13 @@
  *   pipeline  a /pipeline action (Expire them, It is fixed: close, Not a code bug, …)
  *   worker    "Send to my worker": the top of your own worker's queue for each app
  *   open      a decision per item: the button opens the group's list
+ *   link      nothing to do on this page: the button goes where the cause is fixed (refused
+ *             reports → SDK health on Connect). Such a cause never takes Start here (2026-12-10,
+ *             the lead on the owner's delegation: "Start here on row 2" was a group with no action).
  */
 
 import { ACTION_META, actionableIds, type PipelineAction, type PipelineGroup, type PipelineStage } from './pipeline'
-import { groupPrimary } from './pipelineSignals'
+import { groupPrimary, offeredActions } from './pipelineSignals'
 
 export type CauseAction =
   | { kind: 'pipeline'; action: PipelineAction; ids: string[]; reportIds: Array<string | null> }
@@ -25,6 +28,8 @@ export type CauseAction =
   | { kind: 'open' }
   /** The list below already has this group's one button (shared with other groups or the Start here button): link to it. */
   | { kind: 'below' }
+  /** No step on this page: where the cause is fixed. */
+  | { kind: 'link'; to: string }
 
 export interface StuckCause {
   groupId: string
@@ -43,6 +48,8 @@ export interface StuckCause {
   hint: string | null
   /** An Undo exists for this action. */
   undoable: boolean
+  /** A person can act on it here (a button that runs, sends, or opens items to decide). Only these take Start here. */
+  actionable: boolean
   /** Reports an expiry set aside (not stuck, not in the total): listed so an automatic expiry is never silent. */
   setAside?: boolean
 }
@@ -60,6 +67,25 @@ function hookChecks(g: PipelineGroup): string[] {
   const seen = new Map<string, number>()
   for (const i of g.items) for (const c of i.failingChecks) seen.set(c, (seen.get(c) ?? 0) + 1)
   return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c)
+}
+
+/** Causes fixed outside this page: where the row's button goes. */
+const FIXED_ELSEWHERE: Readonly<Record<string, { to: string; label: string }>> = {
+  // Reports the API refused never reached the queue: the SDK's setup is where they are fixed.
+  intake_rejected: { to: '/connect#connect-sdk-health', label: 'Check SDK health' },
+}
+
+/**
+ * The group to start with (lead, on the owner's delegation, 2026-12-10): the first stuck group a
+ * person can act on, failed work before the backlog of bugs waiting for a fix, then the most items,
+ * then the longest wait. A group with no step here (refused reports) never takes it. Null when no
+ * stuck group has a step.
+ */
+export function startGroup<G extends Pick<PipelineGroup, 'id' | 'count' | 'oldestAt' | 'tone'> & { stage?: string }>(groups: readonly G[], causes: readonly StuckCause[], isBacklog: (g: G) => boolean): G | null {
+  const can = new Set(causes.filter((c) => c.actionable && !c.setAside).map((c) => c.groupId))
+  const rank = (a: G, b: G) => b.count - a.count || (Date.parse(a.oldestAt ?? '') || Infinity) - (Date.parse(b.oldestAt ?? '') || Infinity)
+  const stuck = groups.filter((g) => g.tone === 'stuck' && g.count > 0 && can.has(g.id))
+  return [...stuck.filter((g) => !isBacklog(g))].sort(rank)[0] ?? [...stuck].sort(rank)[0] ?? null
 }
 
 const COPY: Readonly<Record<string, CauseCopy>> = {
@@ -197,11 +223,19 @@ function causeOf(g: PipelineGroup, projectNames: ReadonlyMap<string, string>, wo
   const apps = [...perApp.entries()].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({ id, name: projectNames.get(id) ?? 'an app', count }))
   const base = { groupId: g.id, title: copy?.title ?? titleOf(g), count: g.count, oldestAt: g.oldestAt, apps, hint: copy?.hint?.(g) ?? null }
 
-  const open = (): StuckCause => ({ ...base, action: { kind: 'open' }, label: 'Decide each one', confirm: '', undoable: false })
+  // Something to decide per item only when the group's items offer an action at all; otherwise the
+  // cause links to where it is fixed, or to its list ("See them"), and is not actionable.
+  const decidable = offeredActions(g.actions, g.items).length > 0
+  const open = (): StuckCause =>
+    decidable
+      ? { ...base, action: { kind: 'open' }, label: 'Decide each one', confirm: '', undoable: false, actionable: true }
+      : FIXED_ELSEWHERE[g.id]
+        ? { ...base, action: { kind: 'link', to: FIXED_ELSEWHERE[g.id]!.to }, label: FIXED_ELSEWHERE[g.id]!.label, confirm: '', undoable: false, actionable: false }
+        : { ...base, action: { kind: 'open' }, label: 'See them', confirm: '', undoable: false, actionable: false }
   const run = (action: PipelineAction): StuckCause | null => {
     const a = pipelineAction(g, action)
     if (!a || a.kind !== 'pipeline') return null
-    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count)}`, confirm: confirmFor(action, a.ids.length, g.count), undoable: action === 'expire' || action === 'close_revert' || action === 'keep_fix' }
+    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count)}`, confirm: confirmFor(action, a.ids.length, g.count), undoable: action === 'expire' || action === 'close_revert' || action === 'keep_fix', actionable: true }
   }
 
   const prefer = copy?.prefer
@@ -217,6 +251,7 @@ function causeOf(g: PipelineGroup, projectNames: ReadonlyMap<string, string>, wo
         label: `Send to my worker${countSuffix(sendable.length, g.count)}`,
         confirm: `Put ${reportsWord(sendable.length)} at the top of your worker's queue. It starts on them after what it is working on now. Undo takes them out of the queue.${skipped}`,
         undoable: true,
+        actionable: true,
       }
     }
     // No worker for these apps: set them aside instead, when the group allows it.
@@ -228,7 +263,7 @@ function causeOf(g: PipelineGroup, projectNames: ReadonlyMap<string, string>, wo
   // below has its button, often shared with other groups under one heading. A second button
   // here with another count is what "one button, one count" forbids (2026-11-22).
   const primary = groupPrimary(g)
-  return primary ? { ...base, action: { kind: 'below' }, label: `${ACTION_META[primary.action].label}: see below`, confirm: '', undoable: false } : open()
+  return primary ? { ...base, action: { kind: 'below' }, label: `${ACTION_META[primary.action].label}: see below`, confirm: '', undoable: false, actionable: true } : open()
 }
 
 /**

@@ -6,9 +6,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   breakdownFilterLabel,
+  cellSplitWords,
   flowBreaksHref,
   flowBreaksModel,
   hasBreakdown,
+  heatHasSplit,
   hypothesisMark,
   sanitizeBreakdown,
   type ExperienceHeatRow,
@@ -84,6 +86,35 @@ describe('flowBreaksModel', () => {
     const d = { days: 30, rows: [row({ reporter_kind: 'unknown', n: 2 })] }
     expect(flowBreaksModel(d, 'users').total).toBe(0)
     expect(flowBreaksModel(d, 'everyone').rows[0]).toMatchObject({ area: 'Checkout', total: 2 })
+  })
+
+  it('splits each cell into first reads and checked breakdowns, and can count checked ones only (review r3)', () => {
+    const d = {
+      days: 30,
+      rows: [
+        row({ n: 3, first_read: 2, checked: 1 }),
+        row({ code: 'wait', n: 2, first_read: 0, checked: 2 }),
+        row({ area: 'Settings', family: 'R', code: 'mis', n: 4, first_read: 4, checked: 0 }),
+      ],
+    }
+    expect(heatHasSplit(d)).toBe(true)
+    const all = flowBreaksModel(d, 'users')
+    expect(all.rows[0].cells.T).toMatchObject({ n: 5, firstRead: 2, checked: 3 })
+    expect(cellSplitWords(all.rows[0].cells.T!)).toBe('first read 2 · checked 3')
+    // Checked only: first reads leave the counts, the shading and the grid; the link asks the same.
+    const checked = flowBreaksModel(d, 'users', 8, true)
+    expect(checked.rows.map((r) => [r.area, r.total])).toEqual([['Checkout', 3]])
+    expect(checked.rows[0].cells.T).toMatchObject({ n: 3, top: 'wait', firstRead: 0, checked: 3 })
+    expect(checked.max).toBe(3)
+    expect(checked.total).toBe(3)
+    expect(new URLSearchParams(checked.rows[0].cells.T!.href.split('?')[1]).get('breakdown_by')).toBe('checked')
+    expect(all.rows[0].cells.T!.href).not.toContain('breakdown_by')
+  })
+
+  it('an older server with no split: no split, and nothing to filter by', () => {
+    expect(heatHasSplit(data)).toBe(false)
+    expect(flowBreaksModel(data, 'users').rows[0].cells.T).toMatchObject({ n: 4, firstRead: null, checked: null })
+    expect(cellSplitWords({ firstRead: null, checked: null })).toBeNull()
   })
 
   it('keeps at most the asked number of rows', () => {

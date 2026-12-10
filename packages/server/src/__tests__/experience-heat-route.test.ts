@@ -123,10 +123,19 @@ describe('GET /experience/heat', () => {
     expect(res.status).toBe(200)
     expect(res.body.data).toMatchObject({ total: 4, days: 30, truncated: false })
     expect(res.body.data!.rows).toEqual([
-      { area: 'Checkout', family: 'T', code: 'ack', reporter_kind: 'end_user', n: 2 },
-      { area: 'Checkout', family: 'T', code: 'ack', reporter_kind: 'unknown', n: 1 },
-      { area: 'Settings', family: 'R', code: 'mis', reporter_kind: 'agent', n: 1 },
+      { area: 'Checkout', family: 'T', code: 'ack', reporter_kind: 'end_user', n: 2, first_read: 0, checked: 0 },
+      { area: 'Checkout', family: 'T', code: 'ack', reporter_kind: 'unknown', n: 1, first_read: 0, checked: 0 },
+      { area: 'Settings', family: 'R', code: 'mis', reporter_kind: 'agent', n: 1, first_read: 0, checked: 0 },
     ])
+  })
+
+  it('says how many of each group are first reads and how many are checked (review r3)', async () => {
+    const res = await setup([
+      report({ experience: { source: 'stage1' } }),
+      report({ experience: { source: 'stage2' } }),
+      report({ experience: { source: 'person' } }),
+    ]).app.call(HEAT)
+    expect(res.body.data!.rows).toEqual([{ area: 'Checkout', family: 'T', code: 'ack', reporter_kind: 'end_user', n: 3, first_read: 1, checked: 2 }])
   })
 
   it('refuses a bad window and a project the caller cannot see', async () => {

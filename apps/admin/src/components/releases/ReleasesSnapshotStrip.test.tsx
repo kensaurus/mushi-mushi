@@ -13,7 +13,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ReleasesSnapshotStrip, releasesFirstStep, withSeenVersion } from './ReleasesSnapshotStrip'
+import { ReleasesSnapshotStrip, releasesFirstStep } from './ReleasesSnapshotStrip'
 import { EMPTY_RELEASES_STATS, type ReleasesStats } from './ReleasesStatsTypes'
 
 let container: HTMLDivElement
@@ -58,14 +58,13 @@ describe('releasesFirstStep', () => {
   })
 })
 
-describe('withSeenVersion (live walk 2026-12-01: Home 1.117.0, Releases "v1.2.3, 7 months ago")', () => {
-  it('leads with the version Home shows', () => {
-    expect(withSeenVersion('3 releases published.', { appVersionSeen: { version: '1.117.0', at: '2026-12-01T00:00:00Z', seenIn: 'report' } })).toBe(
-      'Your app is at 1.117.0. 3 releases published.',
-    )
-  })
-  it('says nothing about a version it never saw', () => {
-    expect(withSeenVersion('No releases yet.', { appVersionSeen: null })).toBe('No releases yet.')
-    expect(withSeenVersion('No releases yet.', {})).toBe('No releases yet.')
+// Lead's walk 2026-12-10 (mushi-mushi): "Your app is at 0.1.787" was a bug report five days old while
+// commit 13856c5 was live. What is live is the deploy timeline's (DeployTimeline); this status line is
+// about release notes only and never names a version.
+describe('the release-notes status line never says what version the app is at', () => {
+  it('leaves a version a report carried out of its sentence', async () => {
+    await render({ ...shipped, topPriority: 'healthy', appVersionSeen: { version: '0.1.787', at: '2026-12-05T00:00:00Z', seenIn: 'report' } })
+    expect(container.textContent).toContain('3 releases published.')
+    expect(container.textContent).not.toMatch(/Your app is at|0\.1\.787/)
   })
 })

@@ -1,0 +1,419 @@
+{
+ "route": "/releases",
+ "scenario": "lorem ipsum: deploys, one failed, fixes merged not live yet, old release notes",
+ "responses": {
+  "GET /v1/admin/releases/stats": {
+   "ok": true,
+   "data": {
+    "hasAnyProject": true,
+    "projectId": "00000000-0000-4000-8000-000000000011",
+    "projectName": "Example 216",
+    "projectCount": 1,
+    "draftCount": 0,
+    "publishedCount": 3,
+    "totalReleases": 3,
+    "totalFixesLinked": 0,
+    "totalContributors": 0,
+    "totalCredits": 0,
+    "creditsNotified": 0,
+    "creditsPending": 0,
+    "fulfilledTicketsShipped": 0,
+    "fixedReportsCount": 292,
+    "appVersionSeen": {
+     "version": "0.1.787",
+     "at": "2026-12-03T05:00:00.000Z",
+     "seenIn": "report"
+    },
+    "openFeedbackTickets": 0,
+    "lastPublishedAt": "2026-05-20T10:47:34.000Z",
+    "lastDraftAt": null,
+    "topPriority": "healthy",
+    "topPriorityLabel": "3 published \u00b7 0 credits \u00b7 0 open feedback tickets.",
+    "topPriorityTo": "/releases?tab=published"
+   }
+  },
+  "GET /v1/admin/releases/deploys": {
+   "ok": true,
+   "data": {
+    "live": {
+     "at": "2026-12-07T04:00:00.000Z",
+     "commit": "b6589fc6ab0dc82cf12099d1c2d40ab994e8410c",
+     "version": null,
+     "source": "github_deployment"
+    },
+    "seenInApp": {
+     "version": "0.1.787",
+     "at": "2026-12-03T05:00:00.000Z",
+     "seenIn": "report"
+    },
+    "deploys": [
+     {
+      "commit": "b6589fc6ab0dc82cf12099d1c2d40ab994e8410c",
+      "at": "2026-12-07T04:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": null,
+      "runUrl": null,
+      "prNumber": 1450,
+      "prUrl": null,
+      "fixes": [
+       {
+        "reportId": "00000000-0000-4000-8000-000000000101",
+        "title": "consectetur adipiscing elit",
+        "state": "live",
+        "prNumber": 1401,
+        "prUrl": null,
+        "at": "2026-12-07T04:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000102",
+        "title": "sed eiusmod tempor incididunt",
+        "state": "live",
+        "prNumber": 1402,
+        "prUrl": null,
+        "at": "2026-12-07T04:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000103",
+        "title": "labore dolore magna aliqua",
+        "state": "confirmed",
+        "prNumber": 1403,
+        "prUrl": null,
+        "at": "2026-12-07T04:00:00.000Z"
+       }
+      ],
+      "moreFixes": 0
+     },
+     {
+      "commit": "356a192b7913b04c54574d18c28d46e6395428ab",
+      "at": "2026-12-06T14:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": "Deploy Admin Console",
+      "runUrl": null,
+      "prNumber": 1451,
+      "prUrl": null,
+      "fixes": [
+       {
+        "reportId": "00000000-0000-4000-8000-000000000104",
+        "title": "dolor sit amet consectetur",
+        "state": "live",
+        "prNumber": 1404,
+        "prUrl": null,
+        "at": "2026-12-06T14:00:00.000Z"
+       }
+      ],
+      "moreFixes": 0
+     },
+     {
+      "commit": "da4b9237bacccdf19c0760cab7aec4a8359010b0",
+      "at": "2026-12-06T00:00:00.000Z",
+      "ok": false,
+      "version": null,
+      "workflow": null,
+      "runUrl": "https://example.test/app/actions/runs/80",
+      "prNumber": null,
+      "prUrl": null,
+      "fixes": [],
+      "moreFixes": 0
+     },
+     {
+      "commit": "77de68daecd823babbb58edb1c8e14d7106e83bb",
+      "at": "2026-12-05T10:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": "Deploy Admin Console",
+      "runUrl": null,
+      "prNumber": 1453,
+      "prUrl": null,
+      "fixes": [
+       {
+        "reportId": "00000000-0000-4000-8000-000000000105",
+        "title": "tempor incididunt labore",
+        "state": "live",
+        "prNumber": 1405,
+        "prUrl": null,
+        "at": "2026-12-05T10:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000106",
+        "title": "magna aliqua lorem ipsum",
+        "state": "confirmed",
+        "prNumber": 1406,
+        "prUrl": null,
+        "at": "2026-12-05T10:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000107",
+        "title": "adipiscing elit sed eiusmod",
+        "state": "live",
+        "prNumber": 1407,
+        "prUrl": null,
+        "at": "2026-12-05T10:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000108",
+        "title": "lorem ipsum dolor sit amet",
+        "state": "live",
+        "prNumber": 1408,
+        "prUrl": null,
+        "at": "2026-12-05T10:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000109",
+        "title": "consectetur adipiscing elit",
+        "state": "confirmed",
+        "prNumber": 1409,
+        "prUrl": null,
+        "at": "2026-12-05T10:00:00.000Z"
+       }
+      ],
+      "moreFixes": 0
+     },
+     {
+      "commit": "1b6453892473a467d07372d45eb05abc2031647a",
+      "at": "2026-12-04T20:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": null,
+      "runUrl": null,
+      "prNumber": 1454,
+      "prUrl": null,
+      "fixes": [
+       {
+        "reportId": "00000000-0000-4000-8000-000000000110",
+        "title": "sed eiusmod tempor incididunt",
+        "state": "live",
+        "prNumber": 1410,
+        "prUrl": null,
+        "at": "2026-12-04T20:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000111",
+        "title": "labore dolore magna aliqua",
+        "state": "live",
+        "prNumber": 1411,
+        "prUrl": null,
+        "at": "2026-12-04T20:00:00.000Z"
+       }
+      ],
+      "moreFixes": 0
+     },
+     {
+      "commit": "ac3478d69a3c81fa62e60f5c3696165a4e5e6ac4",
+      "at": "2026-12-04T06:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": "Deploy Admin Console",
+      "runUrl": null,
+      "prNumber": 1455,
+      "prUrl": null,
+      "fixes": [],
+      "moreFixes": 0
+     },
+     {
+      "commit": "c1dfd96eea8cc2b62785275bca38ac261256e278",
+      "at": "2026-12-03T16:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": null,
+      "runUrl": null,
+      "prNumber": 1456,
+      "prUrl": null,
+      "fixes": [
+       {
+        "reportId": "00000000-0000-4000-8000-000000000112",
+        "title": "dolor sit amet consectetur",
+        "state": "confirmed",
+        "prNumber": 1412,
+        "prUrl": null,
+        "at": "2026-12-03T16:00:00.000Z"
+       }
+      ],
+      "moreFixes": 0
+     },
+     {
+      "commit": "902ba3cda1883801594b6e1b452790cc53948fda",
+      "at": "2026-12-03T02:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": "Deploy Admin Console",
+      "runUrl": null,
+      "prNumber": 1457,
+      "prUrl": null,
+      "fixes": [],
+      "moreFixes": 0
+     },
+     {
+      "commit": "fe5dbbcea5ce7e2988b8c69bcfdfde8904aabc1f",
+      "at": "2026-12-02T12:00:00.000Z",
+      "ok": true,
+      "version": null,
+      "workflow": null,
+      "runUrl": null,
+      "prNumber": 1458,
+      "prUrl": null,
+      "fixes": [
+       {
+        "reportId": "00000000-0000-4000-8000-000000000113",
+        "title": "tempor incididunt labore",
+        "state": "live",
+        "prNumber": 1413,
+        "prUrl": null,
+        "at": "2026-12-02T12:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000114",
+        "title": "magna aliqua lorem ipsum",
+        "state": "live",
+        "prNumber": 1414,
+        "prUrl": null,
+        "at": "2026-12-02T12:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000115",
+        "title": "adipiscing elit sed eiusmod",
+        "state": "confirmed",
+        "prNumber": 1415,
+        "prUrl": null,
+        "at": "2026-12-02T12:00:00.000Z"
+       },
+       {
+        "reportId": "00000000-0000-4000-8000-000000000116",
+        "title": "lorem ipsum dolor sit amet",
+        "state": "live",
+        "prNumber": 1416,
+        "prUrl": null,
+        "at": "2026-12-02T12:00:00.000Z"
+       }
+      ],
+      "moreFixes": 0
+     }
+    ],
+    "moreDeploys": 0,
+    "notLiveYet": [
+     {
+      "reportId": "00000000-0000-4000-8000-000000000301",
+      "title": "lorem ipsum dolor",
+      "state": "merged",
+      "prNumber": 1460,
+      "prUrl": null,
+      "at": "2026-12-07T04:30:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000302",
+      "title": "sed eiusmod tempor",
+      "state": "merged",
+      "prNumber": null,
+      "prUrl": null,
+      "at": "2026-12-07T04:00:00.000Z"
+     }
+    ],
+    "repoUrl": "https://example.test/app",
+    "windowDays": 30,
+    "projectId": "00000000-0000-4000-8000-000000000011",
+    "unread": []
+   }
+  },
+  "GET /v1/admin/releases?limit=100": {
+   "ok": true,
+   "data": [
+    {
+     "id": "00000000-0000-4000-8000-000000000900",
+     "project_id": "00000000-0000-4000-8000-000000000011",
+     "version": "3.0.0",
+     "title": "lorem ipsum dolor sit amet",
+     "status": "published",
+     "published_at": "2026-05-20T10:00:00.000Z",
+     "fixed_report_ids": [],
+     "credited_reporter_ids": [],
+     "fulfilled_ticket_ids": [],
+     "created_at": "2026-05-20T09:00:00.000Z",
+     "updated_at": "2026-05-20T10:00:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000901",
+     "project_id": "00000000-0000-4000-8000-000000000011",
+     "version": "2.0.0",
+     "title": "consectetur adipiscing elit",
+     "status": "published",
+     "published_at": "2026-05-21T10:00:00.000Z",
+     "fixed_report_ids": [],
+     "credited_reporter_ids": [],
+     "fulfilled_ticket_ids": [],
+     "created_at": "2026-05-21T09:00:00.000Z",
+     "updated_at": "2026-05-21T10:00:00.000Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000902",
+     "project_id": "00000000-0000-4000-8000-000000000011",
+     "version": "1.5.0",
+     "title": "sed eiusmod tempor incididunt",
+     "status": "published",
+     "published_at": "2026-05-22T10:00:00.000Z",
+     "fixed_report_ids": [],
+     "credited_reporter_ids": [],
+     "fulfilled_ticket_ids": [],
+     "created_at": "2026-05-22T09:00:00.000Z",
+     "updated_at": "2026-05-22T10:00:00.000Z"
+    }
+   ]
+  },
+  "GET /v1/admin/releases?limit=8&credits=1": {
+   "ok": true,
+   "data": [
+    {
+     "id": "00000000-0000-4000-8000-000000000900",
+     "project_id": "00000000-0000-4000-8000-000000000011",
+     "version": "3.0.0",
+     "title": "lorem ipsum dolor sit amet",
+     "status": "published",
+     "published_at": "2026-05-20T10:00:00.000Z",
+     "fixed_report_ids": [],
+     "credited_reporter_ids": [],
+     "fulfilled_ticket_ids": [],
+     "created_at": "2026-05-20T09:00:00.000Z",
+     "updated_at": "2026-05-20T10:00:00.000Z",
+     "credit_summary": {
+      "credited": 0,
+      "told": 0
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000901",
+     "project_id": "00000000-0000-4000-8000-000000000011",
+     "version": "2.0.0",
+     "title": "consectetur adipiscing elit",
+     "status": "published",
+     "published_at": "2026-05-21T10:00:00.000Z",
+     "fixed_report_ids": [],
+     "credited_reporter_ids": [],
+     "fulfilled_ticket_ids": [],
+     "created_at": "2026-05-21T09:00:00.000Z",
+     "updated_at": "2026-05-21T10:00:00.000Z",
+     "credit_summary": {
+      "credited": 0,
+      "told": 0
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000902",
+     "project_id": "00000000-0000-4000-8000-000000000011",
+     "version": "1.5.0",
+     "title": "sed eiusmod tempor incididunt",
+     "status": "published",
+     "published_at": "2026-05-22T10:00:00.000Z",
+     "fixed_report_ids": [],
+     "credited_reporter_ids": [],
+     "fulfilled_ticket_ids": [],
+     "created_at": "2026-05-22T09:00:00.000Z",
+     "updated_at": "2026-05-22T10:00:00.000Z",
+     "credit_summary": {
+      "credited": 0,
+      "told": 0
+     }
+    }
+   ]
+  }
+ }
+}

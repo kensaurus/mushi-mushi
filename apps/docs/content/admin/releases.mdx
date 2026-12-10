@@ -13,9 +13,32 @@ The Releases page in Mushi Mushi drafts changelogs for each version of your app,
 crediting the reporters whose bug reports were fixed. Publishing tells each credited
 reporter that their fix shipped.
 
-The status line starts with your app's version as Home shows it ("Your app is at 1.117.0"):
-the release list below holds notes you published, which can be older. **Live, all time**
-counts the same bugs as the Live chip on Bugs: closed as fixed, not necessarily confirmed.
+The page answers three questions in order: what is live, what went out in it, and did it work.
+
+## What is live
+
+The first section reads the deploys Mushi Mushi already records for your app: GitHub
+deployments to production, and deploy workflow runs on your main branch. It makes no GitHub
+call when the page opens.
+
+- **What is live** is the newest deploy that worked, named by its version, or by its commit
+  when the deploy recorded none, with the PR it came from when Mushi Mushi knows it.
+- A version a bug report carried is shown under it as "seen in a bug report". It can be days
+  old, so it is never called the live version.
+- **Merged, not live yet** lists fixes that merged with no deploy seen since. Each opens its
+  report.
+- **Deploys, last 30 days** lists one row per deploy, newest first: **OK**, or **Needs you**
+  when its deploy run failed (with a link to the run). Each row shows its commit, its PR, and
+  the fixes it carried, each **Live** (in production) or **Confirmed** (in production and proved
+  to work). Click a fix to open its report.
+
+From a terminal, `mushi releases deploys` prints the same answer.
+
+## Release notes
+
+Below the deploys are your release notes. Their status line counts drafts and published notes;
+**Bugs closed, all time** counts the same bugs as the Live chip on Bugs: closed as fixed, not
+necessarily confirmed.
 
 The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Batch** and
 **App stores**.

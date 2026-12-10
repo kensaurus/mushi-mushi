@@ -78,14 +78,16 @@ import { tabShareMaskSelectors } from './capture/mask-inputs';
 // it runs at submit, where an offline chunk fetch would drop the screenshot.
 import type { AnnotationSession, AnnotationTool } from './capture/screenshot-annotation';
 import { captureSentryContext, tagSentryScope } from './sentry';
-import { scriptUrlFromStack, setupProactiveTriggers, type ProactiveTriggerCleanup } from './proactive-triggers';
+import { installRageClickDetector, scriptUrlFromStack, setupProactiveTriggers, type ProactiveTriggerCleanup } from './proactive-triggers';
 import { createProactiveManager, type ProactiveManager } from './proactive-manager';
 import { readCaptureMode } from './capture-mode';
+import { createRageCounter } from './rage-count';
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version';
 import { clearWidgetPause, pausedForVersion, readWidgetPause, writeWidgetPause } from './widget-pause';
 import { subscribeHistory, uninstallHistoryPatchForce } from './history-patch';
 import {
   initSessionTracker,
+  onAnalyticsConsentChange,
   updateSessionIdentity,
   destroySessionTracker,
   trackPageView,
@@ -213,6 +215,23 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     sdkVersion: MUSHI_SDK_VERSION,
   });
 
+  // Mushi's own screenshot of this page (Screens): the sheet never opens or shows. Read once,
+  // before sessions start: a capture page runs no rage-click detector (below), so its session
+  // must not say it counts rage clicks.
+  const captureMode = readCaptureMode();
+  // Rage clicks per session (analytics.rageCounts, default on; rage-count.ts): a count only,
+  // sent with the session's own requests. The detector runs even when the rage-click prompt is
+  // off, so the count does not depend on the prompt or on its fatigue rules.
+  const rageCount = bootstrapConfig.analytics?.rageCounts !== false
+    && bootstrapConfig.trackSessions !== false
+    && !captureMode
+    && typeof document !== 'undefined'
+    ? createRageCounter()
+    : null;
+  let rageClickCounter: (() => void) | null = null;
+  // Consent denied mid-page: count nothing until it is granted again.
+  const unsubRageConsent = rageCount ? onAnalyticsConsentChange((state) => rageCount.pause(state !== 'granted')) : null;
+
   // Session tracking — opt-out via trackSessions:false in MushiConfig. It
   // passes the same analytics gate as Mushi.track() (enabled, DNT / GPC,
   // bots, consent), so under consent:'required' nothing is sent until
@@ -228,6 +247,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       reporterToken: getReporterToken(bootstrapConfig.projectId) ?? null,
       projectId: bootstrapConfig.projectId,
       analytics: bootstrapConfig.analytics,
+      payloadExtra: rageCount?.extra,
       // This package owns the history patch (history-patch.ts):
       // installAutoBreadcrumbs() captures History.prototype.pushState (the
       // native) and assigns its own wrapper to history.pushState, which
@@ -1284,8 +1304,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   });
   void brandRefReady.then((ref) => widget.setBrandRef(ref));
   syncCaptureModules();
-  // Mushi's own screenshot of this page (Screens): the sheet never opens or shows. Read once.
-  const captureMode = readCaptureMode();
   if (captureMode) widget.setCaptureMode(true);
 
   if (typeof document !== 'undefined') {
@@ -1321,6 +1339,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     proactiveTriggers = setupProactiveTriggers(
       {
         onTrigger: (type, context) => {
+          // Counted before any suppression below: the count is of rage clicks, not of prompts.
+          if (type === 'rage_click') rageCount?.note();
           // Don't force the reporter open while offline. Proactive signals like
           // api_cascade / rageClick fire precisely during network failures and
           // error reloads; opening a modal the user can't submit from (and that
@@ -1369,6 +1389,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       pageDwell: Boolean(proactiveCfg?.pageDwell),
       firstSession: Boolean(proactiveCfg?.firstSession),
     });
+  }
+  // The rage-click prompt is off (or no prompt runs): count with a detector of its own.
+  const promptCountsRage = Boolean(proactiveTriggers) && proactiveCfg?.rageClick !== false;
+  if (rageCount && !promptCountsRage) {
+    rageClickCounter = installRageClickDetector(rageCount.note);
   }
 
   offlineQueue.startAutoSync(apiClient);
@@ -1918,6 +1943,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
     destroy() {
       proactiveTriggers?.destroy();
+      rageClickCounter?.();
+      rageClickCounter = null;
+      unsubRageConsent?.();
       proactiveManager?.reset();
       destroyEventTracker();
       widget.destroy();

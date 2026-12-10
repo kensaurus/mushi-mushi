@@ -79,6 +79,7 @@ never says "Fixed" about a bug. See [Evidence, not confidence](/concepts/evidenc
 
 The **Promise health** section of [Triage grading](/admin/judge#promise-health) shows, for
 each of the seven promises, the numbers that check it and whether each was measured lately.
+A number nothing computes yet is listed as planned and never counted.
 
 ## Five ways of working
 

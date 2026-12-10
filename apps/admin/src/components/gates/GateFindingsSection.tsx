@@ -23,7 +23,7 @@
  */
 
 import { Link, useLocation } from 'react-router-dom'
-import { Loading, formatRelative } from '../ui'
+import { ListRows, Loading, formatRelative } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { GateFindingCard } from '../inventory/GateFindingCard'
 import { ApplySuggestedCapsButton } from './ApplySuggestedCapsButton'
@@ -304,7 +304,8 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
           <summary className="cursor-pointer text-xs text-fg-muted hover:text-fg">
             {findingsDisclosureLabel(g.open, shown.length)}
           </summary>
-          <div className="mt-1 flex flex-col divide-y divide-edge-subtle">
+          <div className="mt-1 flex flex-col">
+            <ListRows aria-label={`${gateLabel(g.gate)} findings`}>
             {shown.map((f) => {
               const caps = spendCapSuggestion(f)
               return (
@@ -322,6 +323,7 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
                 />
               )
             })}
+            </ListRows>
             {g.findings.length > shown.length && (
               <p className="text-2xs text-fg-faint">
                 {g.findings.length - shown.length} more not shown. MCP <code className="font-mono">list_gate_findings</code> lists all of them.

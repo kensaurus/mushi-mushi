@@ -32,6 +32,10 @@
  *            - for a fix PR, the quality gate (ADR 0102) in block mode: its
  *              verdict on this head is ship or a person approved it, and no
  *              rollback froze merges on the repo.
+ *            - for a fold or release PR (Mushi report lines), each listed
+ *              member's ADR 0132 read and, for one the AI review held, a
+ *              person's decision on its head (D22, 2026-12-10); neither is
+ *              overridable.
  *          Only a person in the console who is an owner or admin can merge
  *          past a failed gate, with a reason that goes to the audit log
  *          (`override` + `overrideReason`). An API key or MCP never can.
@@ -46,6 +50,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { mergeGithubPullRequest, type MergeMethod } from './fix-merge.ts'
 import { commitWasTested, fetchPullRequest, fetchPullRequestDetails, fetchPullRequestFiles, readCommitChecks, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
 import { diffReadGateForFold, diffReadGateForPr } from './diff-read-db.ts'
+import { foldHeldRefusal } from './hold-decisions-db.ts'
 import { analyzeDiff, lockfileAllowance, protectedGate, verifySettingsFromRow, type DependencyReportLike, type PrFile } from './fix-verify.ts'
 import { NO_CI_DETAIL, checkNameList, checksView, nothingTested } from './merge-queue.ts'
 import { connectedRepoRefs, requiredChecks, sameRepo } from './github-pr-checks.ts'
@@ -518,8 +523,10 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
 
 /**
  * A fold or release PR merged through Mushi (the Pull requests page): each
- * Mushi fix it lists that needs a read needs its own (ADR 0132). A PR whose
- * description GitHub cannot give is refused: Mushi cannot tell what it carries.
+ * Mushi fix it lists that needs a read needs its own (ADR 0132), and each one
+ * the AI review held needs a person's decision on its head (D22 as changed by
+ * the lead, on the owner's delegation, 2026-12-10; hold-decisions-db.ts). A PR
+ * whose description GitHub cannot give is refused: Mushi cannot tell what it carries.
  */
 async function foldDiffReadRefusal(db: SupabaseClient, input: GatedMergeInput, ref: GithubRepoRef): Promise<GateFailure | null> {
   let body: string | null = null
@@ -530,7 +537,8 @@ async function foldDiffReadRefusal(db: SupabaseClient, input: GatedMergeInput, r
   } catch {
     return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read this pull request\'s description, so it cannot tell which fixes it carries; it tries again.', overridable: false }
   }
-  return diffReadGateForFold(db, { projectId: input.projectId, token: input.token, ref, prNumber: input.number, body })
+  return (await diffReadGateForFold(db, { projectId: input.projectId, token: input.token, ref, prNumber: input.number, body }))
+    ?? (await foldHeldRefusal(db, { projectId: input.projectId, prNumber: input.number, body }))
 }
 
 /** recordMergedHead for each linked attempt. Never throws: the merge already happened. */

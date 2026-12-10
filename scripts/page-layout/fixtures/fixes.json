@@ -1,0 +1,337 @@
+{
+ "route": "/fixes",
+ "scenario": "owner shot 2026-12-10",
+ "responses": {
+  "GET /v1/admin/fixes/queue": {
+   "ok": true,
+   "data": {
+    "projectId": "00000000-0000-4000-8000-000000000011",
+    "needs_you": [
+     {
+      "report_id": "00000000-0000-4000-8000-000000005001",
+      "title": "Lorem ipsum dolor sit amet consectetur",
+      "severity": "high",
+      "bug_state": {
+       "state": "ready_to_review",
+       "label": "Ready to review",
+       "line": "A fix is ready in PR #41. Review it, and merge it if it looks right.",
+       "action": {
+        "kind": "review_pr",
+        "label": "Review PR #41",
+        "url": "https://example.test/page-41"
+       },
+       "fix_offered": true
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005101",
+       "summary": "fix(app): lorem ipsum dolor sit amet",
+       "rationale": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore. Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt.",
+       "files_changed": [
+        "src/app/page.tsx",
+        "src/app/user.ts"
+       ],
+       "lines_changed": 24,
+       "error": null,
+       "pr_url": "https://example.test/page-41",
+       "pr_number": 41,
+       "merged_at": null
+      },
+      "at": "2026-12-06T09:12:00.000Z",
+      "from_person": true,
+      "combined": null
+     },
+     {
+      "report_id": "00000000-0000-4000-8000-000000005002",
+      "title": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+      "severity": "medium",
+      "bug_state": {
+       "state": "fix_failed",
+       "label": "Fix failed",
+       "line": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+       "action": {
+        "kind": "retry",
+        "label": "Try again"
+       },
+       "fix_offered": true
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005102",
+       "summary": null,
+       "rationale": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore.",
+       "files_changed": [],
+       "lines_changed": null,
+       "error": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore.",
+       "pr_url": null,
+       "pr_number": null,
+       "merged_at": null
+      },
+      "at": "2026-12-06T07:40:00.000Z",
+      "from_person": true,
+      "combined": null
+     },
+     {
+      "report_id": "00000000-0000-4000-8000-000000005003",
+      "title": "Consectetur adipiscing elit sed eiusmod tempor incididunt",
+      "severity": "low",
+      "bug_state": {
+       "state": "needs_you",
+       "label": "Your decision",
+       "line": "The coding agent needs your decision: \"Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor?\"",
+       "action": {
+        "kind": "none",
+        "label": ""
+       },
+       "fix_offered": true,
+       "agent_verdict": "needs_human",
+       "agent_reason": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor?"
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005103",
+       "summary": null,
+       "rationale": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit. Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+       "files_changed": [],
+       "lines_changed": null,
+       "error": null,
+       "pr_url": null,
+       "pr_number": null,
+       "merged_at": null
+      },
+      "at": "2026-12-05T16:05:00.000Z",
+      "from_person": true,
+      "combined": null
+     }
+    ],
+    "working": [
+     {
+      "report_id": "00000000-0000-4000-8000-000000005004",
+      "title": "Sit amet consectetur adipiscing elit sed eiusmod tempor",
+      "severity": "high",
+      "bug_state": {
+       "state": "drafting",
+       "label": "Drafting",
+       "line": "A coding agent is writing a fix. This takes a few minutes.",
+       "action": {
+        "kind": "none",
+        "label": ""
+       },
+       "fix_offered": true
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005104",
+       "summary": null,
+       "rationale": null,
+       "files_changed": [],
+       "lines_changed": null,
+       "error": null,
+       "pr_url": null,
+       "pr_number": null,
+       "merged_at": null
+      },
+      "at": "2026-12-07T05:30:00.000Z",
+      "from_person": true,
+      "combined": null
+     },
+     {
+      "report_id": "00000000-0000-4000-8000-000000005005",
+      "title": "Sed eiusmod tempor incididunt labore",
+      "severity": "medium",
+      "bug_state": {
+       "state": "drafting",
+       "label": "Drafting",
+       "line": "A coding agent is writing a fix. This takes a few minutes.",
+       "action": {
+        "kind": "none",
+        "label": ""
+       },
+       "fix_offered": true
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005105",
+       "summary": null,
+       "rationale": null,
+       "files_changed": [],
+       "lines_changed": null,
+       "error": null,
+       "pr_url": null,
+       "pr_number": null,
+       "merged_at": null
+      },
+      "at": "2026-12-07T05:10:00.000Z",
+      "from_person": true,
+      "combined": null
+     }
+    ],
+    "done": [
+     {
+      "report_id": "00000000-0000-4000-8000-000000005006",
+      "title": "Ipsum dolor sit amet consectetur adipiscing",
+      "severity": "high",
+      "bug_state": {
+       "state": "live",
+       "label": "Live",
+       "line": "The fix in PR #38 is merged.",
+       "action": {
+        "kind": "none",
+        "label": ""
+       },
+       "fix_offered": false,
+       "live_since": "2026-12-05T11:00:00.000Z"
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005106",
+       "summary": "fix(app): adipiscing elit sed eiusmod tempor",
+       "rationale": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+       "files_changed": [
+        "src/app/page.tsx"
+       ],
+       "lines_changed": 14,
+       "error": null,
+       "pr_url": "https://example.test/page-38",
+       "pr_number": 38,
+       "merged_at": "2026-12-05T10:00:00.000Z"
+      },
+      "at": "2026-12-05T10:00:00.000Z",
+      "from_person": true,
+      "combined": null
+     },
+     {
+      "report_id": "00000000-0000-4000-8000-000000005007",
+      "title": "Eiusmod tempor incididunt labore dolore magna aliqua",
+      "severity": "medium",
+      "bug_state": {
+       "state": "merged",
+       "label": "Merged",
+       "line": "The fix in PR #37 is merged. Mushi Mushi has not seen it in production yet.",
+       "action": {
+        "kind": "none",
+        "label": ""
+       },
+       "fix_offered": false
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005107",
+       "summary": "fix(app): elit sed eiusmod tempor incididunt",
+       "rationale": "Elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+       "files_changed": [
+        "src/app/page.tsx"
+       ],
+       "lines_changed": 15,
+       "error": null,
+       "pr_url": "https://example.test/page-37",
+       "pr_number": 37,
+       "merged_at": "2026-12-04T15:00:00.000Z"
+      },
+      "at": "2026-12-04T15:00:00.000Z",
+      "from_person": true,
+      "combined": null
+     },
+     {
+      "report_id": "00000000-0000-4000-8000-000000005008",
+      "title": "Adipiscing elit sed eiusmod tempor",
+      "severity": "low",
+      "bug_state": {
+       "state": "live",
+       "label": "Live",
+       "line": "The fix in PR #35 is merged.",
+       "action": {
+        "kind": "none",
+        "label": ""
+       },
+       "fix_offered": false,
+       "live_since": "2026-12-03T12:00:00.000Z"
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005108",
+       "summary": "fix(app): sed eiusmod tempor incididunt labore",
+       "rationale": "Sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+       "files_changed": [
+        "src/app/page.tsx"
+       ],
+       "lines_changed": 16,
+       "error": null,
+       "pr_url": "https://example.test/page-35",
+       "pr_number": 35,
+       "merged_at": "2026-12-03T11:00:00.000Z"
+      },
+      "at": "2026-12-03T11:00:00.000Z",
+      "from_person": true,
+      "combined": null
+     },
+     {
+      "report_id": "00000000-0000-4000-8000-000000005009",
+      "title": "Incididunt labore dolore magna aliqua lorem ipsum dolor",
+      "severity": "medium",
+      "bug_state": {
+       "state": "merged",
+       "label": "Merged",
+       "line": "The fix in PR #33 is merged. Mushi Mushi has not seen it in production yet.",
+       "action": {
+        "kind": "none",
+        "label": ""
+       },
+       "fix_offered": false
+      },
+      "attempt": {
+       "id": "00000000-0000-4000-8000-000000005109",
+       "summary": "fix(app): eiusmod tempor incididunt labore dolore",
+       "rationale": "Eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet.",
+       "files_changed": [
+        "src/app/page.tsx"
+       ],
+       "lines_changed": 17,
+       "error": null,
+       "pr_url": "https://example.test/page-33",
+       "pr_number": 33,
+       "merged_at": "2026-12-02T14:00:00.000Z"
+      },
+      "at": "2026-12-02T14:00:00.000Z",
+      "from_person": true,
+      "combined": null
+     }
+    ],
+    "counts": {
+     "needs_you": 3,
+     "working": 2,
+     "done": 4
+    },
+    "supervision": {
+     "days": 30,
+     "shipped": 9,
+     "shippedUnread": 2,
+     "byKind": {
+      "person": 5,
+      "fold_agent": 2,
+      "mushi_policy": 1,
+      "external": 1
+     },
+     "regressed": 1,
+     "byAuthor": {
+      "hand": {
+       "shipped": 3,
+       "watched": 3,
+       "regressed": 0
+      },
+      "ai": {
+       "shipped": 6,
+       "watched": 5,
+       "regressed": 1
+      }
+     }
+    },
+    "stops": null,
+    "held": null
+   }
+  },
+  "GET /v1/admin/work/lanes?projectId=:project": {
+   "ok": true,
+   "data": {
+    "generatedAt": "2026-12-07T05:00:00Z",
+    "projects": [],
+    "hosts": [],
+    "lanes": [],
+    "flags": [],
+    "idleKeys": []
+   }
+  }
+ }
+}

@@ -4,6 +4,7 @@
  *          team release calendar:
  *            list | stats | show | draft | edit | delete | publish  → /v1/admin/releases*
  *            auto-release                                          → /v1/admin/releases/auto-release
+ *            deploys                                               → /v1/admin/releases/deploys
  *            calendar                                              → /v1/admin/orgs/:orgId/releases
  *          `publish` messages every credited reporter, and `delete` removes a
  *          draft, so both need --yes.
@@ -94,6 +95,57 @@ function renderPublish(release: ReleaseRow, delivery: ReleaseDelivery | undefine
     if (delivery.reporters_held > 0) lines.push('  Held messages wait in the outbox: mushi outbox list')
   }
   if (ticketsFulfilled) lines.push(`  Support tickets marked shipped: ${ticketsFulfilled}`)
+  return lines
+}
+
+/** GET /v1/admin/releases/deploys (server _shared/deploy-timeline.ts). */
+interface DeployFix {
+  reportId: string
+  title: string
+  state: 'live' | 'confirmed' | 'merged'
+  prNumber: number | null
+}
+
+interface DeployTimelineData {
+  live: { at: string; commit: string | null; version: string | null } | null
+  seenInApp: { version: string; at: string } | null
+  deploys: Array<{ commit: string; at: string; ok: boolean; version: string | null; workflow: string | null; runUrl: string | null; prNumber: number | null; fixes: DeployFix[]; moreFixes: number }>
+  moreDeploys: number
+  notLiveYet: DeployFix[]
+  windowDays: number
+  unread?: string[]
+}
+
+const FIX_WORD: Record<DeployFix['state'], string> = { live: 'Live', confirmed: 'Confirmed', merged: 'Merged' }
+
+function fixLine(f: DeployFix): string {
+  return `    ${pad(FIX_WORD[f.state], 10)}${oneLine(f.title, 70)}${f.prNumber ? ` (#${f.prNumber})` : ''}  report ${f.reportId}`
+}
+
+/** What is live, what is merged but not live, then each deploy with the fixes it carried. */
+function renderDeploys(d: DeployTimelineData, limit: number): string[] {
+  const lines: string[] = []
+  const live = d.live ? (d.live.version ?? d.live.commit?.slice(0, 7) ?? 'a deploy') : null
+  lines.push(live && d.live ? `Live: ${live}, deployed ${fmtDate(d.live.at)}` : 'No deploy seen yet.')
+  if (d.seenInApp && d.seenInApp.version !== d.live?.version) lines.push(`Seen in a bug report: ${d.seenInApp.version} (${fmtDate(d.seenInApp.at)})`)
+  if (d.notLiveYet.length > 0) {
+    lines.push('', `Merged, not live yet (${d.notLiveYet.length}):`)
+    for (const f of d.notLiveYet) lines.push(fixLine(f))
+  }
+  lines.push('', `Deploys, last ${d.windowDays} days:`)
+  if (d.deploys.length === 0) lines.push('  None. Mushi Mushi reads GitHub deployments and deploy workflow runs on your main branch.')
+  for (const r of d.deploys.slice(0, limit)) {
+    const what = r.version ?? r.commit.slice(0, 7)
+    const pr = r.prNumber ? ` PR #${r.prNumber}` : ''
+    const status = r.ok ? 'OK       ' : 'FAILED   '
+    const extra = r.ok ? `${r.fixes.length + r.moreFixes} fix(es)` : (r.runUrl ?? 'deploy run failed')
+    lines.push(`  ${status}${pad(fmtDate(r.at), 18)}${pad(what + pr, 22)}${extra}`)
+    for (const f of r.fixes) lines.push(fixLine(f))
+    if (r.moreFixes > 0) lines.push(`    … ${r.moreFixes} more fix(es)`)
+  }
+  const older = d.deploys.length - Math.min(limit, d.deploys.length) + d.moreDeploys
+  if (older > 0) lines.push(`  … ${older} older deploy(s) (use --limit)`)
+  if (d.unread && d.unread.length > 0) lines.push(`Could not read: ${d.unread.join(', ')}.`)
   return lines
 }
 
@@ -294,6 +346,29 @@ export function registerReleasesCommands(program: Command): void {
       }
       console.log(`Auto-release is blocked by draft ${d.version} (${d.id}), created ${fmtDate(d.createdAt)}${d.stale ? ', stale' : ''}.`)
       console.log(`Publish it (mushi releases publish ${d.id} --yes) or delete it (mushi releases delete ${d.id} --yes) to let the next build release.`)
+    })
+
+  releases
+    .command('deploys')
+    .description('What is live, fixes merged but not live yet, and each deploy with the fixes it carried')
+    .option('--project-id <id>', 'Project ID (defaults to the configured project)')
+    .option('--limit <n>', 'Deploys to print', '10')
+    .option('--json', 'Machine-readable JSON output')
+    .action(async (opts: { projectId?: string; limit: string; json?: boolean }) => {
+      const config = requireConfig()
+      const pid = resolveProjectId(opts.projectId, config.projectId)
+      const result = await apiCall<DeployTimelineData | null>(`/v1/admin/releases/deploys?project_id=${pid}`, config)
+      if (!result.ok) die(result)
+      if (outputIsJson(opts.json)) {
+        console.log(JSON.stringify(result.data, null, 2))
+        return
+      }
+      if (!result.data) {
+        console.log('No project selected.')
+        return
+      }
+      const limit = Math.max(1, Number.parseInt(opts.limit, 10) || 10)
+      for (const line of renderDeploys(result.data, limit)) console.log(line)
     })
 
   releases

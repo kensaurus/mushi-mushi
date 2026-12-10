@@ -31,8 +31,8 @@
  *          not counted; it no longer reads as an open serious problem.
  */
 
-import { useEffect, useRef, useState } from 'react'
-import { Badge, Card } from '../ui'
+import { useEffect, useState } from 'react'
+import { Badge, Card, ListRow, ListRows } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { causeCounted, causeDismissed, causeFixedSince, causeIsSerious, causeScreenList, splitCauseTitle, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
@@ -100,11 +100,11 @@ export function ScreensCauses({
           ) : null}
         </div>
         {live.length ? (
-          <ol className="flex flex-col divide-y divide-edge-subtle">
+          <ListRows ordered aria-label={HEADING[filter]}>
             {shown.map((c) => (
               <CauseRow key={c.patternKey} cause={c} rows={rows} onOpenScreen={onOpenScreen} verdicts={verdicts ?? null} focused={c.patternKey === focusFinding} />
             ))}
-          </ol>
+          </ListRows>
         ) : (
           <p className="text-sm text-fg-muted">{fixed.length ? 'None left open: the rest were fixed since this check, or marked not a problem.' : setAside.length ? 'None left: every one is marked not a problem.' : 'None in this check.'}</p>
         )}
@@ -121,11 +121,11 @@ export function ScreensCauses({
             <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-medium text-fg-secondary max-sm:min-h-10">
               Fixed since this check ({fixed.length}): check again to confirm
             </summary>
-            <ol className="mt-2 flex flex-col divide-y divide-edge-subtle">
+            <ListRows ordered className="mt-2">
               {fixed.map((c) => (
                 <CauseRow key={c.patternKey} cause={c} rows={rows} onOpenScreen={onOpenScreen} verdicts={verdicts ?? null} focused={c.patternKey === focusFinding} fixed />
               ))}
-            </ol>
+            </ListRows>
           </details>
         ) : null}
         {setAside.length ? (
@@ -133,11 +133,11 @@ export function ScreensCauses({
             <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-medium text-fg-secondary max-sm:min-h-10">
               Marked not a problem ({setAside.length}), not counted
             </summary>
-            <ol className="mt-2 flex flex-col divide-y divide-edge-subtle opacity-60">
+            <ListRows ordered className="mt-2 opacity-60">
               {setAside.map((c) => (
                 <CauseRow key={c.patternKey} cause={c} rows={rows} onOpenScreen={onOpenScreen} verdicts={verdicts ?? null} focused={c.patternKey === focusFinding} />
               ))}
-            </ol>
+            </ListRows>
           </details>
         ) : null}
       </section>
@@ -145,10 +145,15 @@ export function ScreensCauses({
   )
 }
 
-/** "Seen on 6 screens": a link-weight button at the end of the fix line, 32 px tall without growing it. */
+/** "Seen on 6 screens": a link-weight button in the row's meta column, 32 px tall without growing it. */
 const SEEN_ON =
   '-my-1.5 inline-flex min-h-8 max-w-56 shrink-0 items-center rounded-md px-1.5 text-xs font-medium text-link hover:bg-surface-overlay hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:my-0 max-sm:min-h-10'
 
+/**
+ * One problem, one line (2026-12-10, the lead on the owner's delegation): its mark, the problem, its
+ * fix cut to one line, where it was seen, and its verdict buttons at the row's right edge. What is
+ * wrong, where, the whole fix and the screens it was seen on open with the row.
+ */
 function CauseRow({
   cause: c,
   rows,
@@ -165,68 +170,60 @@ function CauseRow({
   /** Its fix shipped since the check: an OK mark, not a red one. */
   fixed?: boolean
 }) {
-  const [more, setMore] = useState(focused)
-  const [listOpen, setListOpen] = useState(false)
-  const ref = useRef<HTMLLIElement>(null)
-  useEffect(() => {
-    if (focused) ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [focused])
   const screens = causeScreenList(c, rows)
   const serious = causeIsSerious(c) && !fixed
   const disagree = c.kind === 'contradiction'
   const { short, detail } = splitCauseTitle(c.title)
   const id = `cause-${c.patternKey.replace(/[^a-z0-9_-]/gi, '-')}`
-  // Line two and the opened parts start under the title: the toggle (32 px), the dot (10 px) and their gaps.
-  const indent = 'sm:pl-12'
+  useEffect(() => {
+    if (focused) document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [focused, id])
   return (
-    <li ref={ref} id={id} className={`flex flex-col gap-0.5 py-1.5 ${focused ? 'rounded-md ring-2 ring-brand/40' : ''}`} data-testid="screens-cause" data-finding={c.patternKey}>
-      {/* The title never pushes the buttons off the line (basis-40); on a phone they wrap under it. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <button
-          type="button"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
-          aria-expanded={more}
-          aria-controls={`${id}-fix`}
-          aria-label={more ? `Show less: ${short}` : `Show more: ${short}`}
-          title={more ? 'Show less' : 'Show more'}
-          onClick={() => setMore((v) => !v)}
-        >
-          <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${more ? 'rotate-90' : ''}`}>
-            ▸
-          </span>
-        </button>
-        <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${fixed ? DOT_TONE.ok : serious ? DOT_TONE.danger : DOT_TONE.neutral}`} />
-        <p className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-sm font-semibold text-fg">
+    <ListRow
+      id={id}
+      data-testid="screens-cause"
+      data={{ finding: c.patternKey }}
+      className={focused ? 'rounded-md ring-2 ring-brand/40' : ''}
+      // A linked finding (?finding=) opens.
+      defaultOpen={focused}
+      toggleLabel={`More on: ${short}`}
+      mark={
+        <>
+          <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${fixed ? DOT_TONE.ok : serious ? DOT_TONE.danger : DOT_TONE.neutral}`} />
           <span className="sr-only">{fixed ? 'Fixed since this check: ' : serious ? 'Serious: ' : 'Other: '}</span>
-          {/* One line from sm up (whole on hover); two on a phone, where one line is a few words. */}
-          <span className="min-w-0 wrap-break-word max-sm:line-clamp-2 sm:truncate" title={short}>
+        </>
+      }
+      title={
+        <span className="inline-flex min-w-0 max-w-full items-center gap-2 font-semibold">
+          <span className="min-w-0 truncate" title={short}>
             {short}
           </span>
           {disagree ? <Badge className="shrink-0">Screens disagree</Badge> : null}
-        </p>
-        {verdicts ? <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} checkedAt={verdicts.checkedAt ?? null} compact /> : null}
-      </div>
-      {c.mark && causeDismissed(c) ? <p className={`${indent} text-xs text-fg-muted`}>{markLine(c.mark)}</p> : null}
-      {/* Line two: the fix, then where it was seen (the title keeps line one's room). */}
-      <div className={`${indent} flex min-w-0 flex-wrap items-start gap-x-3 sm:flex-nowrap`}>
-        <p className={`min-w-0 flex-1 wrap-break-word text-sm text-fg-secondary max-sm:basis-full ${more ? 'max-w-reading' : 'line-clamp-2'}`} id={`${id}-fix`}>
+        </span>
+      }
+      sub={
+        <span title={c.fix}>
           <span className="font-medium text-fg">Fix: </span>
           {c.fix}
-        </p>
-        {screens.length === 1 ? (
-          <button type="button" className={SEEN_ON} title={screens[0]!.label} onClick={() => onOpenScreen(screens[0]!.key)}>
-            <span className="truncate">
-              {disagree ? 'On' : 'Seen on'} {screens[0]!.label}
-            </span>
-          </button>
-        ) : screens.length > 1 ? (
-          <button type="button" className={SEEN_ON} aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
-            {disagree ? `Compares ${screens.length} screens` : `Seen on ${screens.length} screens`}
-          </button>
-        ) : null}
-      </div>
-      {more ? (
-        <div className={`${indent} mt-1 flex max-w-reading flex-col gap-1.5 text-sm text-fg-secondary`} id={`${id}-more`}>
+        </span>
+      }
+      meta={
+        <>
+          {c.mark && causeDismissed(c) ? <span className="text-fg-muted">{markLine(c.mark)}</span> : null}
+          {screens.length === 1 ? (
+            <button type="button" className={SEEN_ON} title={screens[0]!.label} onClick={() => onOpenScreen(screens[0]!.key)}>
+              <span className="truncate">
+                {disagree ? 'On' : 'Seen on'} {screens[0]!.label}
+              </span>
+            </button>
+          ) : screens.length > 1 ? (
+            <span className="whitespace-nowrap">{disagree ? `Compares ${screens.length} screens` : `Seen on ${screens.length} screens`}</span>
+          ) : null}
+        </>
+      }
+      actions={verdicts ? <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} checkedAt={verdicts.checkedAt ?? null} compact /> : null}
+      detail={
+        <div className="flex max-w-reading flex-col gap-1.5 text-sm text-fg-secondary" id={`${id}-more`}>
           {c.problem ? (
             <p>
               <span className="font-medium text-fg">What is wrong: </span>
@@ -234,23 +231,23 @@ function CauseRow({
             </p>
           ) : null}
           {detail ? <p className="text-xs text-fg-muted">Where: {detail}</p> : null}
+          {screens.length > 1 && disagree ? (
+            <p className="text-xs text-fg-muted">These screens say different things about the same subject. The problem may show on only one of them.</p>
+          ) : null}
+          {screens.length > 1 ? (
+            <ul className="flex flex-wrap gap-1.5 pt-1" aria-label={`${disagree ? 'Screens compared' : 'Screens with'}: ${short}`} data-testid="screens-cause-screens">
+              {screens.map((s) => (
+                <li key={s.key}>
+                  <button type="button" className="inline-flex min-h-8 items-center rounded-md border border-edge-subtle bg-surface-raised px-2.5 text-xs font-medium text-fg hover:border-edge hover:bg-surface-hover max-sm:min-h-10" onClick={() => onOpenScreen(s.key)} title={s.key}>
+                    {s.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
-      ) : null}
-      {listOpen && disagree ? (
-        <p className={`${indent} text-xs text-fg-muted`}>These screens say different things about the same subject. The problem may show on only one of them.</p>
-      ) : null}
-      {listOpen ? (
-        <ul className={`${indent} flex flex-wrap gap-1.5 pt-1`} aria-label={`${disagree ? 'Screens compared' : 'Screens with'}: ${short}`} data-testid="screens-cause-screens">
-          {screens.map((s) => (
-            <li key={s.key}>
-              <button type="button" className="inline-flex min-h-8 items-center rounded-md border border-edge-subtle bg-surface-raised px-2.5 text-xs font-medium text-fg hover:border-edge hover:bg-surface-hover max-sm:min-h-10" onClick={() => onOpenScreen(s.key)} title={s.key}>
-                {s.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </li>
+      }
+    />
   )
 }
 

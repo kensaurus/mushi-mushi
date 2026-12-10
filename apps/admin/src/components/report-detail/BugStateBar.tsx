@@ -34,7 +34,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Textarea } from '../ui/forms'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
-import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, type BugState } from '../../lib/bugState'
+import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
@@ -136,6 +136,12 @@ export function BugStateBar(props: Props) {
       )}
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
       {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
+      {/* The earlier fix as history, never as the bug's state (review r3 P1-1: "Live since 7 Dec" on a reopened bug). */}
+      {bugState.reopened ? (
+        <span className="basis-full text-2xs text-fg-muted max-sm:order-last" data-testid="bug-state-reopened-history">
+          {reopenedHistoryLine(bugState.reopened)}
+        </span>
+      ) : null}
       {/* An agent's answer to "Ask for changes" longer than the line: the whole of it, on request (live test run 3). */}
       {!live && bugState.answer ? <AgentAnswer text={bugState.answer} /> : null}
       {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
