@@ -32,17 +32,13 @@ import {
   familyHint,
   FIRST_READ_LINE,
   flowBreaksModel,
+  HEAT_SCOPES,
   heatHasSplit,
   type ExperienceHeatData,
   type HeatScope,
 } from '../../lib/experienceView'
 
 const DAYS = 30
-
-const SCOPES = [
-  { id: 'users', label: 'Your users' },
-  { id: 'everyone', label: 'Everyone' },
-] as const satisfies ReadonlyArray<{ id: HeatScope; label: string }>
 
 type Which = 'all' | 'checked'
 const WHICH = [
@@ -127,7 +123,7 @@ export function FlowBreaksView({ data, failed = false }: { data: ExperienceHeatD
             {canSplit && (
               <SegmentedControl<Which> size="sm" value={which} options={WHICH} onChange={setWhich} ariaLabel="Count every breakdown, or checked ones only" />
             )}
-            <SegmentedControl<HeatScope> size="sm" value={scope} options={SCOPES} onChange={setScope} ariaLabel="Whose reports to count" />
+            <SegmentedControl<HeatScope> size="sm" value={scope} options={HEAT_SCOPES} onChange={setScope} ariaLabel="Whose reports to count" />
           </div>
         ) : undefined
       }

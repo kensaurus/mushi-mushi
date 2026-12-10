@@ -9,7 +9,8 @@
  *                       breaks" coverage line counts them (api/routes/experience-heat.ts): bugs
  *                       lane, not dismissed, real reports (open-bugs.ts REAL_REPORT_OR_FILTER),
  *                       from the same window start (report-list-filters.ts reportWindowStartIso);
- *                       `eb_primary`, `experience->>source` and `experience->>intent`. So the
+ *                       `eb_primary`, `experience->>source`, `experience->>intent` and the stored
+ *                       `reporter_kind` (whose reports: promise-health.ts inAudience). So the
  *                       breakdown coverage here and on Home is one number.
  *   report_repair       repairs or "fixed" notices in the last 30 days (the view, 20261215100000)
  *   fix supervision     loadFixSupervision (fix-supervision.ts), the Fixes queue's own numbers,
@@ -30,6 +31,10 @@
  *   nightly fit         fix_outcome_strata (all apps) and its newest cron_runs row
  *   rage sessions       end_user_sessions started in the last 7 days, not bots (as the activity
  *                       RPCs count sessions), whose SDK counted rage clicks (rage_clicks not null)
+ *   own displays        only when asked (the Mushi Mushi app itself, review r7 S1): the newest
+ *                       signed-in Screens check in 14 days whose causes were grouped, and its
+ *                       findings that are open reports (by pattern_key, as Screens files and
+ *                       refreshes them) with eb_primary 'mis'
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -41,7 +46,7 @@ import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
 import { fixRisk } from './expectation-contract.ts'
-import type { HealthCloseRow, HealthRageSessions, HealthRepairRow, HealthReportRow, HealthShipRow, PromiseHealthInputs } from './promise-health.ts'
+import { OWN_DISPLAYS_DAYS, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
 import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, type HoldDecision } from './fold-holds.ts'
 
 const DAY_MS = 86_400_000
@@ -68,7 +73,7 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('reports')
-      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, created_at')
+      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, reporter_kind, created_at')
       .eq('project_id', projectId)
       .eq('lane', laneForKind('bugs'))
       .neq('status', 'dismissed')
@@ -148,7 +153,7 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
  * stores the graded code, not who gave it). A failed source read leaves the source unknown, which
  * counts as a first read: never as checked.
  */
-async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean; source: string | null }> | null> {
+async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean; source: string | null; reporter_kind: string | null }> | null> {
   const { data, error } = await db
     .from('classification_evaluations')
     .select('created_at, report_id, eb_agreed:suggested_correction->breakdown->agreed')
@@ -162,11 +167,17 @@ async function readGrades(db: SupabaseClient, projectId: string, since: string):
     if (agreed !== null) graded.push({ created_at: r.created_at, agreed, report_id: r.report_id ?? null })
   }
   const ids = [...new Set(graded.map((g) => g.report_id).filter((v): v is string => !!v))]
-  const sources = new Map<string, string | null>()
+  const sources = new Map<string, { eb_source: string | null; reporter_kind: string | null }>()
   const parts = await Promise.all(chunk(ids, ID_CHUNK).map((part) =>
-    db.from('reports').select('id, eb_source:experience->>source').eq('project_id', projectId).in('id', part)))
-  for (const r of parts.flatMap((x) => (x.error ? [] : (x.data ?? []) as Array<{ id: string; eb_source: string | null }>))) sources.set(r.id, r.eb_source)
-  return graded.map((g) => ({ created_at: g.created_at, agreed: g.agreed, source: g.report_id ? sources.get(g.report_id) ?? null : null }))
+    db.from('reports').select('id, eb_source:experience->>source, reporter_kind').eq('project_id', projectId).in('id', part)))
+  for (const r of parts.flatMap((x) => (x.error ? [] : (x.data ?? []) as Array<{ id: string; eb_source: string | null; reporter_kind?: string | null }>))) {
+    sources.set(r.id, { eb_source: r.eb_source, reporter_kind: r.reporter_kind ?? null })
+  }
+  // A grade whose report was not read has no known writer: Everyone counts it, Your users does not.
+  return graded.map((g) => {
+    const r = g.report_id ? sources.get(g.report_id) : undefined
+    return { created_at: g.created_at, agreed: g.agreed, source: r?.eb_source ?? null, reporter_kind: r?.reporter_kind ?? null }
+  })
 }
 
 /**
@@ -332,6 +343,53 @@ async function readRageSessions(db: SupabaseClient, projectId: string, since: st
   return { windowDays: SESSION_DAYS, sessions: total.count ?? 0, rageClicks, lastAt }
 }
 
+/** A report closed for good: its finding no longer shows on the screen it was about. */
+const CLOSED_REPORT_STATUSES = ['dismissed', 'fixed', 'resolved', 'verified'] as const
+/** Signed-in checks looked at to find the newest one whose causes were grouped. */
+const OWN_DISPLAYS_RUNS = 20
+
+/**
+ * N4's own displays (review r7 S1): the newest finished signed-in Screens check (ux_runs kind
+ * scorecard, has_account true) in OWN_DISPLAYS_DAYS days whose causes were grouped
+ * (`counts.causes_found` set: a check that stopped before grouping measured nothing), and how many
+ * of its findings are open reports with eb_primary 'mis'. A finding is matched to its report by
+ * pattern_key, as Screens files a new cause and refreshes an open one.
+ */
+async function readOwnDisplays(db: SupabaseClient, projectId: string, since: string): Promise<OwnDisplaysInput | null> {
+  const { data, error } = await db
+    .from('ux_runs')
+    .select('local_run_id, started_at, counts, findings')
+    .eq('project_id', projectId)
+    .eq('kind', 'scorecard')
+    .eq('status', 'done')
+    .eq('has_account', true)
+    .gte('started_at', since)
+    .order('started_at', { ascending: false })
+    .limit(OWN_DISPLAYS_RUNS)
+  if (error) return null
+  const runs = (data ?? []) as Array<{ local_run_id: string; started_at: string; counts: { causes_found?: unknown } | null; findings: unknown }>
+  const run = runs.find((r) => typeof r.counts?.causes_found === 'number')
+  if (!run) return { run: null, openMismatch: 0 }
+  const keys = [...new Set((Array.isArray(run.findings) ? run.findings : [])
+    .map((f) => (f && typeof f === 'object' ? (f as { patternKey?: unknown }).patternKey : null))
+    .filter((k): k is string => typeof k === 'string' && k.length > 0))]
+  const findings = Array.isArray(run.findings) ? run.findings.length : 0
+  let openMismatch = 0
+  for (const part of chunk(keys, ID_CHUNK)) {
+    const { data: rows, error: e } = await db
+      .from('reports')
+      .select('id')
+      .eq('project_id', projectId)
+      .eq('eb_primary', 'mis')
+      .in('pattern_key', part)
+      .not('status', 'in', `(${CLOSED_REPORT_STATUSES.join(',')})`)
+      .limit(PAGE)
+    if (e) return null
+    openMismatch += (rows ?? []).length
+  }
+  return { run: { localRunId: run.local_run_id, at: run.started_at, findings }, openMismatch }
+}
+
 async function readStrata(db: SupabaseClient): Promise<PromiseHealthInputs['strata']> {
   const { data, error } = await db.from('fix_outcome_strata').select('fitted_at')
   if (error) return null
@@ -354,12 +412,15 @@ async function readAmbiguousRefusal(db: SupabaseClient): Promise<PromiseHealthIn
   return { evidence: row?.metadata?.ambiguousRefusal ?? null, at: row?.finished_at ?? null }
 }
 
-/** Everything promise health reads for one app. Never throws: a failed part is null. */
-export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: string, now = new Date()): Promise<PromiseHealthInputs> {
+/**
+ * Everything promise health reads for one app. Never throws: a failed part is null.
+ * `ownDisplays`: also read N4's own displays (the console asks only on the Mushi Mushi app itself).
+ */
+export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: string, now = new Date(), opts: { ownDisplays?: boolean } = {}): Promise<PromiseHealthInputs> {
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions] = await Promise.all([
+  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, ownDisplays] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
@@ -371,6 +432,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readStrata(db), null),
     safe(readAmbiguousRefusal(db), null),
     safe(readRageSessions(db, projectId, iso(SESSION_DAYS)), null),
+    opts.ownDisplays ? safe(readOwnDisplays(db, projectId, iso(OWN_DISPLAYS_DAYS)), null) : Promise.resolve(undefined),
   ])
   return {
     reports,
@@ -389,5 +451,6 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     strata,
     ambiguousRefusal,
     rageSessions,
+    ...(ownDisplays === undefined ? {} : { ownDisplays }),
   }
 }

@@ -6,6 +6,10 @@
  *          the last 7 days is Not checked; a missed bar is Needs you. Breakdown counts carry their
  *          split into first reads and checked ones, and are held to checked rows only (review r3
  *          P0-1.3). The route answers a member only, in the shape the Judge page reads.
+ *          Review r7: report-based numbers count Your users (stored reporter_kind end_user) by
+ *          default and Everyone on request, each saying how many reports it rests on, and an
+ *          audience with no reports reads not measured (S2); N4 counts Mushi Mushi's own displays
+ *          only when asked (S1).
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -66,8 +70,8 @@ describe('buildPromiseHealth', () => {
 
   it('breakdown coverage under 80% is Needs you, with the counts it was measured on', () => {
     const reports = [
-      ...Array.from({ length: 3 }, (_, i) => ({ eb_primary: i === 0 ? 'mis' : 'dead', eb_source: 'stage2', intent: 'Pay (expected: paid)', created_at: daysAgo(1) })),
-      ...Array.from({ length: 53 }, () => ({ eb_primary: null, intent: null, created_at: daysAgo(2) })),
+      ...Array.from({ length: 3 }, (_, i) => ({ reporter_kind: 'end_user', eb_primary: i === 0 ? 'mis' : 'dead', eb_source: 'stage2', intent: 'Pay (expected: paid)', created_at: daysAgo(1) })),
+      ...Array.from({ length: 53 }, () => ({ reporter_kind: 'end_user', eb_primary: null, intent: null, created_at: daysAgo(2) })),
     ]
     const h = buildPromiseHealth({ ...EMPTY, reports }, NOW)
     const { metric, promise } = metricOf(h, 'breakdown_coverage')
@@ -81,7 +85,7 @@ describe('buildPromiseHealth', () => {
   })
 
   it('a code count with nothing diagnosed is Not checked, not a zero', () => {
-    const h = buildPromiseHealth({ ...EMPTY, reports: [{ eb_primary: null, intent: null, created_at: daysAgo(1) }] }, NOW)
+    const h = buildPromiseHealth({ ...EMPTY, reports: [{ reporter_kind: 'end_user', eb_primary: null, intent: null, created_at: daysAgo(1) }] }, NOW)
     expect(metricOf(h, 'mismatch_reports').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
   })
 
@@ -162,7 +166,7 @@ describe('buildPromiseHealth', () => {
   })
 
   it('a measured zero is a value: 0 of 40 reports with an intent is 0%, Needs you, never Not checked', () => {
-    const reports = Array.from({ length: 40 }, (_, i) => ({ eb_primary: 'mis', intent: i % 2 ? '' : null, created_at: daysAgo(1 + (i % 5)) }))
+    const reports = Array.from({ length: 40 }, (_, i) => ({ reporter_kind: 'end_user', eb_primary: 'mis', intent: i % 2 ? '' : null, created_at: daysAgo(1 + (i % 5)) }))
     const h = buildPromiseHealth({ ...EMPTY, reports }, NOW)
     const { metric, promise } = metricOf(h, 'intent_share')
     expect(metric).toMatchObject({ computed: true, value: 0, of: 40, producedLately: true, state: 'needs_you' })
@@ -172,7 +176,7 @@ describe('buildPromiseHealth', () => {
   })
 
   it('D15 rev 2: a planned number is left out, so every computed number OK reads OK; a computed number without a value still blocks it', () => {
-    const reports = Array.from({ length: 10 }, () => ({ eb_primary: 'mis', eb_source: 'stage2', intent: 'Pay (expected: paid)', created_at: daysAgo(1) }))
+    const reports = Array.from({ length: 10 }, () => ({ reporter_kind: 'end_user', eb_primary: 'mis', eb_source: 'stage2', intent: 'Pay (expected: paid)', created_at: daysAgo(1) }))
     const h = buildPromiseHealth({ ...EMPTY, reports }, NOW)
     // N1: intent share 100% is OK and journey completion is planned: OK, with 1 planned.
     expect(metricOf(h, 'intent_share').metric.state).toBe('ok')
@@ -183,7 +187,7 @@ describe('buildPromiseHealth', () => {
     // N7: coverage OK, but the grader's numbers have nothing graded: some OK, the rest without a value.
     expect(h.promises.find((p) => p.promise === 'N7')).toMatchObject({ state: 'partly_checked', measured: 1, total: 5, planned: 2 })
     // N1 at 94% with journeys planned is OK (review r3 P1-3), never Not checked.
-    const most = Array.from({ length: 50 }, (_, i) => ({ eb_primary: 'mis', eb_source: 'stage2', intent: i < 47 ? 'Pay (expected: paid)' : null, created_at: daysAgo(1) }))
+    const most = Array.from({ length: 50 }, (_, i) => ({ reporter_kind: 'end_user', eb_primary: 'mis', eb_source: 'stage2', intent: i < 47 ? 'Pay (expected: paid)' : null, created_at: daysAgo(1) }))
     expect(h.promises.find((p) => p.promise === 'N1')!.state).toBe('ok')
     expect(buildPromiseHealth({ ...EMPTY, reports: most }, NOW).promises.find((p) => p.promise === 'N1')).toMatchObject({ state: 'ok' })
   })
@@ -204,8 +208,8 @@ describe('buildPromiseHealth', () => {
   })
 
   it('P0-1.3: a breakdown count says how many are first reads, and one made of first reads alone is Not checked, numbers still shown', () => {
-    const first = (code: string) => ({ eb_primary: code, eb_source: 'stage1', intent: null, created_at: daysAgo(1) })
-    const checked = (code: string, source: string) => ({ eb_primary: code, eb_source: source, intent: null, created_at: daysAgo(2) })
+    const first = (code: string) => ({ reporter_kind: 'end_user', eb_primary: code, eb_source: 'stage1', intent: null, created_at: daysAgo(1) })
+    const checked = (code: string, source: string) => ({ reporter_kind: 'end_user', eb_primary: code, eb_source: source, intent: null, created_at: daysAgo(2) })
     const onlyFirst = buildPromiseHealth({ ...EMPTY, reports: [first('mis'), first('mis'), first('dead'), first('none')] }, NOW)
     expect(metricOf(onlyFirst, 'mismatch_reports').metric).toMatchObject({ value: 2, of: 4, state: 'not_checked', detail: { first_read: 2, checked: 0 } })
     expect(metricOf(onlyFirst, 'body_reports').metric).toMatchObject({ value: 0, of: 4, state: 'not_checked' })
@@ -217,7 +221,7 @@ describe('buildPromiseHealth', () => {
     expect(checksOnly.promises.find((p) => p.promise === 'N5')!.state).toBe('not_checked')
     expect(metricOf(checksOnly, 'breakdown_coverage').metric).toMatchObject({ value: 1, state: 'ok', detail: { first_read: 2, checked: 2 } })
     // A missing or unknown source is a first read, never checked.
-    const mixed = buildPromiseHealth({ ...EMPTY, reports: [first('mis'), { eb_primary: 'mis', intent: null, created_at: daysAgo(1) }, { ...checked('mis', 'mystery') }, checked('mis', 'stage2'), checked('none', 'check_rule'), checked('dead', 'person')] }, NOW)
+    const mixed = buildPromiseHealth({ ...EMPTY, reports: [first('mis'), { reporter_kind: 'end_user', eb_primary: 'mis', intent: null, created_at: daysAgo(1) }, { ...checked('mis', 'mystery') }, checked('mis', 'stage2'), checked('none', 'check_rule'), checked('dead', 'person')] }, NOW)
     expect(metricOf(mixed, 'mismatch_reports').metric).toMatchObject({ value: 4, of: 6, state: 'ok', detail: { first_read: 3, checked: 1 } })
     expect(metricOf(mixed, 'dead_control_reports').metric).toMatchObject({ value: 1, state: 'ok', detail: { first_read: 0, checked: 1 } })
     // Breakdown coverage keeps its bar on every row and adds the same split.
@@ -227,7 +231,7 @@ describe('buildPromiseHealth', () => {
   })
 
   it("P0-1.3: the grader's breakdown agreement carries the split of what it graded", () => {
-    const g = (agreed: boolean, source: string | null) => ({ created_at: daysAgo(1), agreed, source })
+    const g = (agreed: boolean, source: string | null) => ({ created_at: daysAgo(1), agreed, source, reporter_kind: 'end_user' })
     const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [g(true, 'stage1'), g(false, 'stage1'), g(false, 'stage1'), g(true, 'stage2'), g(false, null)] }, NOW)
     expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: 0.4, of: 5, detail: { first_read: 4, checked: 1 } })
   })
@@ -320,11 +324,11 @@ describe('buildPromiseHealth', () => {
   })
 
   it('N2: the slowest tap response is the p95 of the INP the window\'s reports carried', () => {
-    const reports = [120, 40, 56, 200, 80].map((inp, i) => ({ eb_primary: null, intent: null, inp: i === 0 ? String(inp) : inp, created_at: daysAgo(1) }))
-    const h = buildPromiseHealth({ ...EMPTY, reports: [...reports, { eb_primary: null, intent: null, inp: null, created_at: daysAgo(1) }] }, NOW)
+    const reports = [120, 40, 56, 200, 80].map((inp, i) => ({ reporter_kind: 'end_user', eb_primary: null, intent: null, inp: i === 0 ? String(inp) : inp, created_at: daysAgo(1) }))
+    const h = buildPromiseHealth({ ...EMPTY, reports: [...reports, { reporter_kind: 'end_user', eb_primary: null, intent: null, inp: null, created_at: daysAgo(1) }] }, NOW)
     expect(metricOf(h, 'inp_p95').metric).toMatchObject({ computed: true, unit: 'ms', value: percentile([120, 40, 56, 200, 80], 0.95), of: 5, state: 'ok' })
     expect(percentile([120, 40, 56, 200, 80], 0.95)).toBe(184)
-    expect(metricOf(buildPromiseHealth({ ...EMPTY, reports: [{ eb_primary: null, intent: null, created_at: daysAgo(1) }] }, NOW), 'inp_p95').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, reports: [{ reporter_kind: 'end_user', eb_primary: null, intent: null, created_at: daysAgo(1) }] }, NOW), 'inp_p95').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
   })
 
   it('N2: rage clicks per 1,000 sessions, over only the sessions that counted them; no bar', () => {
@@ -343,19 +347,116 @@ describe('buildPromiseHealth', () => {
   })
 
   it("the judge's breakdown agreement is a share of the last 7 days' grades", () => {
-    const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [{ created_at: daysAgo(1), agreed: true }, { created_at: daysAgo(2), agreed: false }] }, NOW)
+    const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [{ created_at: daysAgo(1), agreed: true, reporter_kind: 'end_user' }, { created_at: daysAgo(2), agreed: false, reporter_kind: 'end_user' }] }, NOW)
     expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: 0.5, of: 2, state: 'ok' })
+  })
+})
+
+describe('whose reports (review r7 S2): Your users by default, Everyone on request', () => {
+  const r = (kind: string | null, over: Record<string, unknown> = {}) =>
+    ({ reporter_kind: kind, eb_primary: 'mis', eb_source: 'stage2', intent: null, created_at: daysAgo(1), ...over })
+  const reports = [
+    r('end_user', { intent: 'Pay (expected: paid)', inp: 120 }),
+    r('operator', { intent: 'Save (expected: saved)', eb_primary: 'dead', inp: 400 }),
+    r('operator', { intent: 'Open (expected: opened)', eb_primary: 'dead' }),
+    r('agent'),
+    r('machine', { eb_primary: null }),
+    r(null),
+  ]
+
+  it("counts only end users' reports by default and every report for Everyone, saying how many", () => {
+    const users = buildPromiseHealth({ ...EMPTY, reports }, NOW)
+    expect(users.audience).toBe('users')
+    expect(metricOf(users, 'intent_share').metric).toMatchObject({ value: 1, of: 1, audience: 'users', reports: 1, state: 'ok' })
+    expect(metricOf(users, 'mismatch_reports').metric).toMatchObject({ value: 1, of: 1, audience: 'users', reports: 1 })
+    expect(metricOf(users, 'dead_control_reports').metric).toMatchObject({ value: 0, of: 1 })
+    expect(metricOf(users, 'inp_p95').metric).toMatchObject({ value: 120, of: 1, audience: 'users', reports: 1 })
+    expect(metricOf(users, 'breakdown_coverage').metric).toMatchObject({ value: 1, of: 1, audience: 'users', reports: 1 })
+
+    const all = buildPromiseHealth({ ...EMPTY, reports }, NOW, 'everyone')
+    expect(all.audience).toBe('everyone')
+    expect(metricOf(all, 'intent_share').metric).toMatchObject({ value: 0.5, of: 6, audience: 'everyone', reports: 6, state: 'needs_you' })
+    expect(metricOf(all, 'dead_control_reports').metric).toMatchObject({ value: 2, of: 5 })
+    expect(metricOf(all, 'breakdown_coverage').metric).toMatchObject({ of: 6, audience: 'everyone' })
+  })
+
+  it('Your users with no reports in the window is not measured, never 0%', () => {
+    const team = [r('operator', { intent: 'Pay (expected: paid)' }), r('agent'), r('machine')]
+    const users = buildPromiseHealth({ ...EMPTY, reports: team }, NOW)
+    for (const id of ['intent_share', 'breakdown_coverage', 'mismatch_reports', 'inp_p95']) {
+      expect({ id, ...metricOf(users, id).metric }).toMatchObject({ id, value: null, reports: 0, audience: 'users', state: 'not_checked' })
+    }
+    expect(users.promises.find((p) => p.promise === 'N1')!.state).toBe('not_checked')
+    // The same week counted for Everyone has values.
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, reports: team }, NOW, 'everyone'), 'intent_share').metric).toMatchObject({ value: 0.333, of: 3, reports: 3 })
+  })
+
+  it("the grader's breakdown agreement counts grades of the audience's reports; an unread report's grade only for Everyone", () => {
+    const g = (agreed: boolean, kind: string | null) => ({ created_at: daysAgo(1), agreed, source: 'stage2', reporter_kind: kind })
+    const breakdownGrades = [g(true, 'end_user'), g(false, 'operator'), g(false, null)]
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, breakdownGrades }, NOW), 'breakdown_agreement').metric).toMatchObject({ value: 1, of: 1, audience: 'users', reports: 1 })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, breakdownGrades }, NOW, 'everyone'), 'breakdown_agreement').metric).toMatchObject({ value: 0.333, of: 3, audience: 'everyone', reports: 3 })
+  })
+
+  it('numbers not counted from reports carry no audience and read the same either way', () => {
+    const input: PromiseHealthInputs = {
+      ...EMPTY,
+      reports,
+      judgeGrades: [{ created_at: daysAgo(1), classification_agreed: true }],
+      userCloses: [{ closed_reason: 'false_alarm', closed_at: daysAgo(2), told: false }],
+    }
+    const users = buildPromiseHealth(input, NOW)
+    const all = buildPromiseHealth(input, NOW, 'everyone')
+    for (const id of ['diagnosis_agreement', 'closed_untold', 'told_fixed_before_live', 'held_shipped_without_person', 'rage_clicks_per_1000_sessions']) {
+      expect(metricOf(users, id).metric.audience).toBeUndefined()
+      expect(metricOf(users, id).metric).toEqual(metricOf(all, id).metric)
+    }
+  })
+})
+
+describe("N4: Mushi Mushi's own displays (review r7 S1)", () => {
+  const run = { localRunId: '20261210-063248-abcd', at: daysAgo(2), findings: 12 }
+  const n4 = (h: ReturnType<typeof buildPromiseHealth>) => h.promises.find((p) => p.promise === 'N4')!
+
+  it('is not listed unless asked for (every app but Mushi Mushi itself)', () => {
+    expect(n4(buildPromiseHealth(EMPTY, NOW)).metrics.map((m) => m.id)).not.toContain('mushi_own_displays')
+  })
+
+  it('without a signed-in Screens check whose causes were grouped in 14 days: not measured, never 0', () => {
+    const m = metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: { run: null, openMismatch: 0 } }, NOW), 'mushi_own_displays').metric
+    expect(m).toMatchObject({ computed: true, planned: false, value: null, of: null, windowDays: 14, state: 'not_checked', detail: { signed_in_checks: 0 } })
+  })
+
+  it('open "numbers don\'t agree" findings from that check are Needs you; none is a measured 0', () => {
+    const miss = metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: { run, openMismatch: 2 } }, NOW), 'mushi_own_displays')
+    expect(miss.metric).toMatchObject({ value: 2, of: 12, lastAt: run.at, state: 'needs_you' })
+    expect(miss.promise).toMatchObject({ promise: 'N4', state: 'needs_you' })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: { run, openMismatch: 0 } }, NOW), 'mushi_own_displays').metric).toMatchObject({ value: 0, state: 'ok' })
+  })
+
+  it('a failed read is computed but Not checked', () => {
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: null }, NOW), 'mushi_own_displays').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
   })
 })
 
 // ── The route ───────────────────────────────────────────────────────────────
 
 let role = 'member'
+const seen = vi.hoisted(() => ({ opts: null as unknown }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => ({}) }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: async (_c: unknown, next: () => Promise<void>) => next() }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/promise-health-db.ts', () => ({
-  loadPromiseHealthInputs: async () => ({ ...EMPTY, reports: [{ eb_primary: 'mis', intent: 'Pay', created_at: new Date().toISOString() }] }),
+  loadPromiseHealthInputs: async (_db: unknown, _p: string, _now: Date, opts: unknown) => {
+    seen.opts = opts
+    return {
+      ...EMPTY,
+      reports: [
+        { reporter_kind: 'end_user', eb_primary: 'mis', intent: 'Pay', created_at: new Date().toISOString() },
+        { reporter_kind: 'operator', eb_primary: null, intent: null, created_at: new Date().toISOString() },
+      ],
+    }
+  },
 }))
 vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -392,10 +493,29 @@ describe('GET /v1/admin/projects/:id/promise-health', () => {
     expect(body.data.freshDays).toBe(7)
     expect(body.data.promises.map((p) => p.promise)).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'])
     const n7 = body.data.promises.find((p) => p.promise === 'N7')!
-    expect(n7.metrics[0]).toMatchObject({ id: 'breakdown_coverage', computed: true, value: 1, of: 1, producedLately: true, state: 'ok' })
+    // Your users by default: the operator's report is left out.
+    expect(n7.metrics[0]).toMatchObject({ id: 'breakdown_coverage', computed: true, value: 1, of: 1, producedLately: true, state: 'ok', audience: 'users', reports: 1 })
     for (const p of body.data.promises) {
       for (const m of p.metrics) expect(Object.keys(m)).toEqual(expect.arrayContaining(['id', 'computed', 'value', 'producedLately', 'state']))
     }
+  })
+
+  it('sends Everyone beside it, from the same read', async () => {
+    role = 'member'
+    const body = (await (await app().request(`/v1/admin/projects/${P}/promise-health`)).json()) as {
+      data: { audience: string; everyone: Array<{ promise: string; metrics: Array<Record<string, unknown>> }> }
+    }
+    expect(body.data.audience).toBe('users')
+    const cov = body.data.everyone.find((p) => p.promise === 'N7')!.metrics[0]
+    expect(cov).toMatchObject({ id: 'breakdown_coverage', value: 0.5, of: 2, audience: 'everyone', reports: 2 })
+  })
+
+  it("reads Mushi Mushi's own displays only when the console asks", async () => {
+    role = 'member'
+    await app().request(`/v1/admin/projects/${P}/promise-health`)
+    expect(seen.opts).toEqual({ ownDisplays: false })
+    await app().request(`/v1/admin/projects/${P}/promise-health?own_displays=1`)
+    expect(seen.opts).toEqual({ ownDisplays: true })
   })
 
   it('a stranger gets 404 and a bad id 400', async () => {

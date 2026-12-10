@@ -4,9 +4,15 @@
  *          The server (GET /v1/admin/projects/:id/promise-health, `_shared/promise-health.ts`)
  *          sends metric ids and numbers; this file turns them into plain words. Breakdown codes
  *          never show: a code's count is named by its plain label (experienceBreakdown.ts).
+ *
+ *          Review r7 S2: numbers counted from reports say whose reports (Home's "Your users /
+ *          Everyone", experienceView.ts HEAT_SCOPES) and how many; Your users with no reports in
+ *          the window says "Not measured", never 0%. S1: on the Mushi Mushi app itself, N4 also
+ *          counts Mushi Mushi's own displays from a signed-in Screens check.
  */
 
 import { ebLabel } from './experienceBreakdown'
+import type { HeatScope } from './experienceView'
 import type { StatusWordState } from './statusWords'
 
 /** One metric's state. */
@@ -32,6 +38,10 @@ export interface PromiseHealthMetric {
   producedLately: boolean
   allApps?: boolean
   detail?: Record<string, number | null>
+  /** A number counted from reports: whose reports it counts. Older servers omit it. */
+  audience?: HeatScope
+  /** With `audience`: how many of those reports the window had (0: not measured). */
+  reports?: number
   state: PromiseHealthState
 }
 
@@ -51,7 +61,11 @@ export interface PromiseHealthData {
   projectId: string
   generatedAt: string
   freshDays: number
+  /** Whose reports `promises` counts (Your users). Older servers omit it and count everyone. */
+  audience?: HeatScope
   promises: PromiseHealthRow[]
+  /** The same promises counted over every report. Older servers omit it (no switch then). */
+  everyone?: PromiseHealthRow[]
 }
 
 /** The seven promises in plain words (docs/experience/README.md). */
@@ -99,6 +113,7 @@ const METRIC_LABEL: Record<string, string> = {
   breakdown_agreement: 'Breakdowns the grader agreed with',
   both_sides_evidence: 'Diagnoses with evidence from both sides',
   layer_trace_agreement: "Traces that agree with the reporter's cause",
+  mushi_own_displays: "Mushi Mushi's own screens: open findings where numbers don't agree",
 }
 
 export function metricLabel(id: string): string {
@@ -114,7 +129,11 @@ export function isPlanned(m: PromiseHealthMetric): boolean {
 /** The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". */
 export function metricValue(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
+  // Review r7: an audience with no reports, and N4's own displays without a signed-in check, are not measured.
+  if (m.value == null && m.audience === 'users' && m.reports === 0 && m.id !== 'breakdown_agreement') return `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
+  if (m.value == null && m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'Not measured: needs a signed-in Screens check'
   if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
+  if (m.id === 'mushi_own_displays') return `${m.value} open, from ${m.of ?? 0} ${m.of === 1 ? 'finding' : 'findings'} in the newest signed-in check`
   if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of ?? 0} fixes shipped`
   if (m.id === 'high_risk_unread') {
     // Unread shipped fixes with no review contract and no file list: their risk is unknown (review r3).
@@ -186,13 +205,20 @@ export function promiseCount(p: PromiseHealthRow): string {
   return [`${p.measured} of ${computed} checked`, plannedWords].filter(Boolean).join(' · ')
 }
 
-/** What the window and scope are, said once per row. */
+/**
+ * What the window and scope are, said once per row; a number counted from reports also says how
+ * many it rests on and whose they are ("12 reports from your users").
+ */
 export function metricScope(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
   const parts: string[] = []
   if (m.windowDays) parts.push(`last ${m.windowDays} days`)
   else parts.push('nightly')
   if (m.allApps) parts.push('all apps')
+  if (m.audience && typeof m.reports === 'number' && m.reports > 0) {
+    const what = m.id === 'breakdown_agreement' ? (m.reports === 1 ? 'graded report' : 'graded reports') : m.reports === 1 ? 'report' : 'reports'
+    parts.push(`${m.reports.toLocaleString('en-US')} ${what}${m.audience === 'users' ? ' from your users' : ''}`)
+  }
   return parts.join(', ')
 }
 

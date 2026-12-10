@@ -10,6 +10,12 @@
  *          the service client after that check, because `report_repair`, `fix_decisions` and
  *          `cron_runs` are service-role only (promise-health-db.ts).
  *
+ *          Whose reports (review r7 S2): `promises` counts the report-based numbers over Your users
+ *          (the stored reporter_kind end_user, Home's default), `everyone` over every report; one
+ *          read, both answers, so the console's switch needs no second call.
+ *          `?own_displays=1` (the console sends it only on the Mushi Mushi app itself,
+ *          isMushiSelfProject): N4 also counts Mushi Mushi's own displays (review r7 S1).
+ *
  *          Served by api-more (api, api-ext and api-loop are at their upload budgets); `api` forwards the path.
  */
 
@@ -32,7 +38,8 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
     const now = new Date()
-    const inputs = await loadPromiseHealthInputs(db, projectId, now)
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now) } })
+    const inputs = await loadPromiseHealthInputs(db, projectId, now, { ownDisplays: c.req.query('own_displays') === '1' })
+    const everyone = buildPromiseHealth(inputs, now, 'everyone')
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises } })
   })
 }
