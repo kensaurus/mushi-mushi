@@ -137,7 +137,7 @@ function DeployLine({ row, repoUrl }: { row: DeployRow; repoUrl: string | null }
     <li className="border-b border-edge-subtle py-1.5 last:border-0" data-testid="release-deploy-row" data-ok={row.ok ? 'true' : 'false'}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <StatusWord state={row.ok ? 'ok' : 'blocks'} title={row.ok ? 'Deployed to production.' : 'The deploy run failed: this commit did not go live.'} />
-        <span className="w-20 shrink-0 text-fg-secondary tabular-nums">
+        <span className="w-24 shrink-0 whitespace-nowrap text-fg-secondary tabular-nums">
           <RelativeTime value={row.at} />
         </span>
         <Ext href={commitHref(repoUrl, row.commit)} className="tabular-nums">
