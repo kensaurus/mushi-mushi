@@ -66,6 +66,9 @@ describe('emptyCopy', () => {
     // Rage clicks are counted, not listed: a count there does not mean rows left the list.
     expect(emptyCopy([s({ id: 'sdk_rage', state: 'found', found: 3 })]).title).toBe('No signals in the last 14 days')
     expect(emptyCopy([s({ state: 'found', found: 3 })]).title).toBe('No signals on the list now')
+    // Points at "Keeps coming back" only when it lists something (every code-audit group of Dec 2026 came on one day).
+    expect(emptyCopy([s({ state: 'found', found: 3 })]).description).not.toContain('below')
+    expect(emptyCopy([s({ state: 'found', found: 3 })], { comingBack: true }).description).toContain('Those that keep coming back are below.')
   })
 })
 

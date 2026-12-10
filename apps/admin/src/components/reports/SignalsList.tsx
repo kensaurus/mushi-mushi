@@ -258,7 +258,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
             ? { title: 'No signals.', description: 'Checking what is collected.' }
             : trail.error
               ? emptyCopy(null)
-              : emptyCopy(sources))}
+              : emptyCopy(sources, { comingBack: back.rows.length > 0 }))}
         />
       ) : (
         <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface-raised">

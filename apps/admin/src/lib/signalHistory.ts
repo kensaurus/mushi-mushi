@@ -166,14 +166,18 @@ export function sourceLines(sources: readonly CollectionSource[] | null | undefi
  * The empty list's words, from what is collected. "No signals." alone said
  * nothing about whether anything was looked for.
  */
-export function emptyCopy(sources: readonly CollectionSource[] | null | undefined): { title: string; description: string } {
+export function emptyCopy(
+  sources: readonly CollectionSource[] | null | undefined,
+  /** Whether "Keeps coming back" lists anything: only then may the words point at it. */
+  opts: { comingBack?: boolean } = {},
+): { title: string; description: string } {
   if (!sources || sources.length === 0) {
     return { title: 'No signals listed', description: 'Could not check what is collected, so this does not mean none were found.' }
   }
   if (sources.some((s) => s.state === 'found' && s.id !== 'sdk_rage')) {
     return {
       title: 'No signals on the list now',
-      description: 'Some arrived in the last 30 days and were promoted, dismissed or left after 14 days. Those that keep coming back are below.',
+      description: `Some arrived in the last 30 days and were promoted, dismissed or left after 14 days.${opts.comingBack ? ' Those that keep coming back are below.' : ''}`,
     }
   }
   if (sources.some((s) => s.state === 'error')) {
