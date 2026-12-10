@@ -61,7 +61,7 @@ import { ScreensCoverage } from '../components/screens/ScreensCoverage'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
+import { downloadScreensZip, keepShotUrls, lastAttemptFor } from '../lib/screens'
 import { afterDeployOf, checkAgain, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import { screensBandsLine,
   accuracyLabel,
@@ -193,7 +193,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const screens: MapScreen[] = useMemo(() => {
     if (!data) return []
     const rows = new Map(data.rows.map((r) => [r.key, r]))
-    const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(data.shots ?? {})])]
+    // A reload keeps each picture's URL while it lives, so the browser does not download it again (an ended check only).
+    const shots = keepShotUrls(data.shots, { ended: !runInProgress(data.run) })
+    const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(shots ?? {})])]
     return keys.map((key) => {
       const row = rows.get(key) ?? null
       const unscored = data.unscored?.find((u) => u.key === key)
@@ -205,7 +207,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       return {
         key,
         label,
-        url: data.shots?.[key] ?? null,
+        url: shots?.[key] ?? null,
         row: missed != null ? null : row,
         notReached: missed,
         looksLikeHome: missed == null && !row && unscored?.looksLikeHome === true,

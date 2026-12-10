@@ -49,7 +49,7 @@ import {
   type UxPageFacts,
   type UxPageScore,
 } from './scorecard-rubric.js'
-import type { SyncConfig } from './sync.js'
+import { SCREENSHOT_PUT_HEADERS, type SyncConfig } from './sync.js'
 import type { ReplayStep } from './types.js'
 import { webBuild, type UploadBuild } from './build-info.js'
 
@@ -302,7 +302,7 @@ async function uploadShots(cfg: SyncConfig, runId: string, folder: string, key: 
   const uploads = ((r.body as { data?: { uploads?: Array<{ name: string; signedUrl: string }> } } | null)?.data?.uploads ?? []) as Array<{ name: string; signedUrl: string }>
   for (const u of uploads) {
     const png = readFileSync(join(folder, u.name.split('/').pop()!))
-    const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(png) })
+    const put = await fetch(u.signedUrl, { method: 'PUT', headers: SCREENSHOT_PUT_HEADERS, body: new Uint8Array(png) })
     if (!put.ok) throw new Error(`Screenshot ${u.name} not uploaded: storage answered ${put.status}`)
   }
   return names

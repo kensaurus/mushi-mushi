@@ -292,11 +292,24 @@ export async function loadReportFixTruths(
   await Promise.all(
     chunk(ids, ID_CHUNK).map(async (part) => {
       const [repRes, attRes] = await Promise.all([
-        db.from('reports').select('id, project_id, status, summary, description, sentry_issue_url, component').in('id', part),
+        db.from('reports').select('id, project_id, status, summary, sentry_issue_url, component').in('id', part),
         db.from('fix_attempts').select(TRUTH_ATTEMPT_COLUMNS).in('report_id', part).limit(2000),
       ])
       for (const r of (repRes.data ?? []) as ReportTitleRow[]) reports.set(r.id, r)
       for (const a of (attRes.data ?? []) as Array<TruthAttempt & { project_id?: string }>) attempts.push(a)
+    }),
+  )
+  // The description is only the title of a report with no summary (reportTitle), and is
+  // about six times its size: read it for those reports alone (egress, 2026-12-02), beside the
+  // key-health and review reads, so an untitled report adds no round trip.
+  const untitled = [...reports.values()].filter((r) => !r.summary?.trim()).map((r) => r.id)
+  const descriptionsRead = Promise.all(
+    chunk(untitled, ID_CHUNK).map(async (part) => {
+      const { data } = await db.from('reports').select('id, description').in('id', part)
+      for (const d of (data ?? []) as Array<{ id: string; description: string | null }>) {
+        const r = reports.get(d.id)
+        if (r) r.description = d.description
+      }
     }),
   )
 
@@ -347,6 +360,7 @@ export async function loadReportFixTruths(
     })
     for (const [rid, t] of derived) truths.set(rid, t)
   }
+  await descriptionsRead
   return {
     truths,
     reports,

@@ -46,6 +46,45 @@ export function scorecardShotPath(projectId: string, runRowId: string, name: str
   return SHOT_RE.test(name) ? `${projectId}/${runRowId}/scorecard/${name}` : null
 }
 
+/** Read URLs this function already minted, by storage path. */
+export type ShotUrlMemo = Map<string, { url: string; expiresAt: number }>
+
+/**
+ * Read URLs for screenshot paths: a URL minted earlier is reused while it
+ * still has `minLeftSec` to live, and only the rest are signed. A new URL has
+ * a new token, so the browser downloads the PNG again; the Screens page did
+ * that about 13 times a picture a day (storage egress, 2026-12-02). The memo
+ * keeps at most `max` URLs, dropping the oldest. Callers check access to the
+ * project before asking: the path names it.
+ */
+export async function shotReadUrls(
+  memo: ShotUrlMemo,
+  paths: string[],
+  sign: (paths: string[]) => Promise<Array<{ path: string | null; signedUrl: string | null }>>,
+  opts: { now: number; ttlSec: number; minLeftSec: number; max: number },
+): Promise<Map<string, string>> {
+  const urls = new Map<string, string>()
+  const toSign: string[] = []
+  for (const path of paths) {
+    const kept = memo.get(path)
+    if (kept && kept.expiresAt - opts.now >= opts.minLeftSec * 1000) urls.set(path, kept.url)
+    else toSign.push(path)
+  }
+  if (!toSign.length) return urls
+  const expiresAt = opts.now + opts.ttlSec * 1000
+  for (const s of await sign(toSign)) {
+    if (!s.path || !s.signedUrl) continue
+    urls.set(s.path, s.signedUrl)
+    memo.delete(s.path)
+    memo.set(s.path, { url: s.signedUrl, expiresAt })
+  }
+  for (const path of memo.keys()) {
+    if (memo.size <= opts.max) break
+    memo.delete(path)
+  }
+  return urls
+}
+
 const Facts = z.object({
   key: z.string().min(1).max(500),
   path: z.string().startsWith('/').max(500),

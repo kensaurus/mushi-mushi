@@ -26,6 +26,13 @@ import type { LoopEvent } from './loop.js'
 import { loadState, type RunState, type SurfaceState } from './state.js'
 import type { ProbeResult } from './types.js'
 
+/**
+ * Headers for a screenshot PUT to a signed upload URL. Storage keeps the
+ * Cache-Control it is sent (else `no-cache`), and a screenshot never changes
+ * under its URL, so a browser that opens it again reads it from its cache.
+ */
+export const SCREENSHOT_PUT_HEADERS = { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' } as const
+
 const CLOUD_API_ENDPOINT = 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
 const HOSTED_CONSOLE_URL = 'https://mushi.kensaur.us'
 
@@ -304,7 +311,7 @@ export function startSync(dir: string, cfg: SyncConfig, events: EventEmitter, lo
         const png = cropTop(readFileSync(join(dir, want.rel)), 2400)
         const put = await fetch(u.signedUrl, {
           method: 'PUT',
-          headers: { 'Content-Type': 'image/png', 'x-upsert': 'true' },
+          headers: { ...SCREENSHOT_PUT_HEADERS, 'x-upsert': 'true' },
           body: new Uint8Array(png),
           signal: AbortSignal.timeout(60_000),
         })

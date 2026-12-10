@@ -92,6 +92,8 @@ import {
   keepThumbs,
   parseCauses,
   settleForRescore,
+  shotReadUrls,
+  type ShotUrlMemo,
   storedOverall,
   UxScorecardFacts,
   UxScorecardSnapshot,
@@ -123,6 +125,11 @@ import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
 const READ_URL_TTL_SEC = 3600
+/** A Screens read URL is reused while it has 20 minutes left (time to view, then zip). */
+const SHOT_URL_MIN_LEFT_SEC = 1200
+const SHOT_URL_MEMO_MAX = 2000
+/** Screens read URLs minted by this worker, kept across requests while it lives. */
+const shotUrlMemo: ShotUrlMemo = new Map()
 const FEATURE = 'ux-scorecard'
 /** Defaults when the app's own key answers; a platform call uses the route's model. */
 const SCORECARD_MODEL = ANTHROPIC_SONNET_LATEST
@@ -1051,8 +1058,17 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       })
       shots = {}
       if (wanted.length) {
-        const { data: signed } = await db.storage.from(UX_CAPTURES_BUCKET).createSignedUrls(wanted.map((w) => w.path), READ_URL_TTL_SEC)
-        const byPath = new Map((signed ?? []).filter((x) => x.path && x.signedUrl).map((x) => [x.path as string, toPublicSupabaseUrl(x.signedUrl as string)]))
+        // The same URL on every load while it lives, so the browser keeps the pictures (storage egress, 2026-12-02).
+        // Only for a check that has ended: a running one can capture a page again under the same path.
+        const byPath = await shotReadUrls(
+          isRunningStatus(run.status) ? new Map() : shotUrlMemo,
+          wanted.map((w) => w.path),
+          async (paths) => {
+            const { data: signed } = await db.storage.from(UX_CAPTURES_BUCKET).createSignedUrls(paths, READ_URL_TTL_SEC)
+            return (signed ?? []).map((x) => ({ path: x.path, signedUrl: x.signedUrl ? toPublicSupabaseUrl(x.signedUrl) : null }))
+          },
+          { now: Date.now(), ttlSec: READ_URL_TTL_SEC, minLeftSec: SHOT_URL_MIN_LEFT_SEC, max: SHOT_URL_MEMO_MAX },
+        )
         for (const w of wanted) {
           const url = byPath.get(w.path)
           if (url) shots[w.key] = url

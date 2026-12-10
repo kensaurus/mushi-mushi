@@ -342,6 +342,15 @@ const ADMIN_ALLOWED_HEADERS = [
 /** Browser-visible response headers for admin apiFetch correlation. */
 const ADMIN_EXPOSE_HEADERS = ['X-Request-Id'];
 
+/**
+ * Preflight cache lifetime for the console's entries. apiFetch's custom
+ * headers force an OPTIONS before every console call; without a max-age
+ * each one paid an extra edge round trip (egress audit, 2026-12-02).
+ * Browsers cap it lower (Chrome: 2 h). The value matches the public one in
+ * _shared/cors.ts; the origin policy stays separate.
+ */
+const ADMIN_CORS_MAX_AGE_SECONDS = 86_400;
+
 /** Tracing headers the SDK widget adds on top of the console's set. */
 const WIDGET_TRACE_HEADERS = ['baggage', 'sentry-trace'];
 
@@ -359,6 +368,7 @@ app.use(
     origin: '*',
     allowHeaders: [...ADMIN_ALLOWED_HEADERS, ...WIDGET_TRACE_HEADERS],
     allowMethods: ['GET', 'POST', 'OPTIONS'],
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 app.use(
@@ -367,6 +377,7 @@ app.use(
     origin: '*',
     allowHeaders: [...ADMIN_ALLOWED_HEADERS, ...WIDGET_TRACE_HEADERS],
     allowMethods: ['GET', 'OPTIONS'],
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
@@ -406,6 +417,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
@@ -417,6 +429,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 // Super-admin diagnostic endpoints (e.g. /v1/super-admin/users) are JWT-authed
@@ -432,6 +445,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 app.use(
@@ -446,6 +460,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 app.use(
@@ -461,6 +476,7 @@ app.use(
     // rendered from the admin app.
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 // /v1/support/* is admin-surfaced (apps/admin renders the "Need help?" panel
@@ -479,6 +495,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 // /v1/marketplace/* is admin-surfaced (apps/admin renders it on /marketplace)
@@ -496,6 +513,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
@@ -520,6 +538,7 @@ app.use(
     ],
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
