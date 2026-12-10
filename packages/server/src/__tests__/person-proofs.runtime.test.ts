@@ -239,25 +239,25 @@ describe('migration 20261216180000', () => {
   })
 
   it('every new table and function is service-role only', async () => {
-    const T = "('person_proofs', 'person_factor_trust', 'person_proof_uses', 'fix_verified_reads', 'person_security_settings')"
+    const T = "('person_proofs', 'person_factor_trust', 'person_proof_uses', 'fix_verified_reads')"
     const grants = (await db.query<{ grantee: string; table_name: string }>(`select grantee, table_name from information_schema.role_table_grants where table_name in ${T} and grantee in ('anon', 'authenticated')`)).rows
     expect(grants).toEqual([])
     const rls = (await db.query<{ relname: string; relrowsecurity: boolean }>(`select relname, relrowsecurity from pg_class where relname in ${T} order by 1`)).rows
     expect(rls.map((r) => [r.relname, r.relrowsecurity])).toEqual([
-      ['fix_verified_reads', true], ['person_factor_trust', true], ['person_proof_uses', true], ['person_proofs', true], ['person_security_settings', true],
+      ['fix_verified_reads', true], ['person_factor_trust', true], ['person_proof_uses', true], ['person_proofs', true],
     ])
   })
 
-  it('a verified read is pinned to a head and a proof; queued_proof_id and the sign-in setting exist', async () => {
+  it('a verified read is pinned to a head and a proof; queued_proof_id exists', async () => {
     const proof = (await db.query<{ id: string }>('select id from public.person_proofs limit 1')).rows[0]!.id
     const ins = (head: string, via = 'hold_fine') => db.query('insert into public.fix_verified_reads (fix_attempt_id, project_id, head_sha, proof_id, user_id, via) values ($1, $2, $3, $4, $5, $6)', [A1, P, head, proof, U, via])
     await ins('h1abcdef')
     await expect(ins('h1abcdef')).rejects.toThrow()
     await expect(ins('h2abcdef', 'console_view')).rejects.toThrow()
     await expect(ins('')).rejects.toThrow()
-    const cols = (await db.query<{ table_name: string; column_name: string }>(`select table_name, column_name from information_schema.columns where (table_name = 'fix_merge_queue' and column_name = 'queued_proof_id') or (table_name = 'person_security_settings' and column_name = 'require_mfa_at_sign_in')`)).rows
-    expect(cols).toHaveLength(2)
-    await db.query('insert into public.person_security_settings (user_id) values ($1)', [U])
-    expect((await db.query('select require_mfa_at_sign_in from public.person_security_settings where user_id = $1', [U])).rows[0]).toEqual({ require_mfa_at_sign_in: false })
+    const cols = (await db.query<{ table_name: string; column_name: string }>(`select table_name, column_name from information_schema.columns where table_name = 'fix_merge_queue' and column_name = 'queued_proof_id'`)).rows
+    expect(cols).toHaveLength(1)
+    // Asking at sign-in is the console's behaviour (the owner's decision, 2026-12-10), not a stored setting.
+    expect((await db.query(`select to_regclass('public.person_security_settings') as t`)).rows[0]).toEqual({ t: null })
   })
 })

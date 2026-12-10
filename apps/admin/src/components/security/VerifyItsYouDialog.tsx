@@ -28,7 +28,6 @@ import { Link } from 'react-router-dom'
 import { syncAccessToken } from '../../lib/supabase'
 import { TwoStepEnrol } from './TwoStepSetup'
 import {
-  checkWords,
   factorCountsFrom,
   passkeysOn,
   pickProofFactor,
