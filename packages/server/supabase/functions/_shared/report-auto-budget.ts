@@ -23,6 +23,11 @@
  *
  * A third reason stops automatic work: the AI review thinks the bug may already be fixed
  * (`possibly_already_fixed`, fix-review.ts). No new fix starts on its own; a person checks.
+ *
+ * The window (the lead's follow-up, 2026-12-10): the budget counts only work since the report was
+ * last reopened (`reports.reopened_at`; all time if it never was), and a stop stored before the
+ * last reopen no longer applies (activeAutoPause). A reopen is a new problem, so it gets a fresh
+ * budget; there is no other way to resume automatic work.
  */
 
 /** Fix attempts one report may have before Mushi Mushi stops starting fixes on its own. */
@@ -61,9 +66,18 @@ function attemptCounts(a: { status?: string | null }): boolean {
   return !s.startsWith('skipped') && s !== 'cancelled'
 }
 
-/** Fix attempts that count against the report's budget. */
-export function countFixAttempts(attempts: ReadonlyArray<{ status?: string | null }>): number {
-  return attempts.filter(attemptCounts).length
+function ms(iso: string | null | undefined): number {
+  const t = Date.parse(iso ?? '')
+  return Number.isFinite(t) ? t : NaN
+}
+
+/**
+ * Fix attempts that count against the report's budget: since the last reopen (`since`, ISO), all
+ * time without one. An attempt with no creation time counts (never under-count).
+ */
+export function countFixAttempts(attempts: ReadonlyArray<{ status?: string | null; created_at?: string | null }>, since?: string | null): number {
+  const from = ms(since)
+  return attempts.filter((a) => attemptCounts(a) && (!Number.isFinite(from) || !(ms(a.created_at) <= from))).length
 }
 
 export function fixBudgetSpent(fixes: number): boolean {
@@ -98,6 +112,17 @@ export function autoPauseOf(value: unknown): AutoPause | null {
   }
 }
 
+/**
+ * The stop that applies now: none when it was stored before the report's last reopen (a reopen
+ * starts a fresh budget), or when there is none.
+ */
+export function activeAutoPause(value: unknown, reopenedAt?: string | null): AutoPause | null {
+  const p = autoPauseOf(value)
+  if (!p) return null
+  const reopened = ms(reopenedAt)
+  return Number.isFinite(reopened) && reopened > ms(p.at) ? null : p
+}
+
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
@@ -126,12 +151,17 @@ export function autoPauseFor(why: AutoPauseWhy, usage: ReportAutoUsage, now: Dat
 
 /**
  * May an automatic path start a fix on this report? A stored stop of any kind, or a spent fix
- * budget, says no. `attempts` are the report's fix attempts (any order).
+ * budget, says no. `attempts` are the report's fix attempts (any order); `reopenedAt` opens the
+ * window (reports.reopened_at).
  */
-export function automaticFixRefusal(attempts: ReadonlyArray<{ status?: string | null }>, customMetadata: unknown): { why: AutoPauseWhy; reason: string } | null {
-  const paused = autoPauseOf(customMetadata)
+export function automaticFixRefusal(
+  attempts: ReadonlyArray<{ status?: string | null; created_at?: string | null }>,
+  customMetadata: unknown,
+  reopenedAt?: string | null,
+): { why: AutoPauseWhy; reason: string } | null {
+  const paused = activeAutoPause(customMetadata, reopenedAt)
   if (paused) return { why: paused.why, reason: `Needs you: ${autoPauseLine(paused)}` }
-  const fixes = countFixAttempts(attempts)
+  const fixes = countFixAttempts(attempts, reopenedAt)
   if (fixBudgetSpent(fixes)) {
     return {
       why: 'fix_budget',

@@ -9,6 +9,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  activeAutoPause,
   AUTO_FIX_ATTEMPTS_PER_REPORT,
   AUTO_REVIEWS_PER_REPORT,
   autoPauseFor,
@@ -234,7 +235,7 @@ describe('Decide for me on report 156e1414 (runAutoDecide)', () => {
       if (q.table === 'fix_attempts' && q.op === 'select') {
         if (q.columns?.startsWith('id, project_id, report_id, agent')) return { data: [attempt] }
         if (q.columns?.startsWith('id, report_id, pr_url')) return { data: siblings }
-        if (q.columns === 'report_id, status') return { data: [{ report_id: 'r156', status: 'completed' }, { report_id: 'r156', status: 'completed' }] }
+        if (q.columns === 'report_id, status, created_at') return { data: [{ report_id: 'r156', status: 'completed' }, { report_id: 'r156', status: 'completed' }] }
         return { data: null, count: 0 }
       }
       if (q.table === 'fix_reviews') return { data: [review] }
@@ -273,5 +274,47 @@ describe('Decide for me on report 156e1414 (runAutoDecide)', () => {
     expect(out.decisions[0]!.reason).toBe(MAYBE_FIXED_WAIT)
     expect(s.closed).toEqual([])
     expect(findQueries(s.queries, 'reports', 'update')).toEqual([])
+  })
+})
+
+// The lead's follow-up (2026-12-10): the budget counts from the last reopen, and a stop stored
+// before it no longer applies. On 156e1414 (reopened 9 Dec 15:40) #1414 is before the window.
+describe('the budget window starts at the last reopen', () => {
+  const REOPENED = '2026-12-09T15:40:37Z'
+  const before = { status: 'completed', created_at: '2026-12-07T00:55:11Z' }
+  const after = { status: 'completed', created_at: '2026-12-09T15:41:58Z' }
+
+  it('counts only fix attempts created after the reopen; all time when never reopened', () => {
+    expect(countFixAttempts([before, after], REOPENED)).toBe(1)
+    expect(countFixAttempts([before, after], null)).toBe(2)
+    // An attempt with no creation time counts: never under-count.
+    expect(countFixAttempts([{ status: 'completed' }], REOPENED)).toBe(1)
+  })
+
+  it('156e1414 after its reopen: one fix in the window, so one more automatic fix may start', () => {
+    expect(automaticFixRefusal([before, after], {}, REOPENED)).toBeNull()
+    expect(automaticFixRefusal([before, after, { status: 'completed', created_at: '2026-12-10T01:00:00Z' }], {}, REOPENED)?.why).toBe('fix_budget')
+  })
+
+  it('a stop stored before the reopen no longer applies; one stored after it does', () => {
+    const old = autoPauseFor('fix_budget', { fixes: 2, reviews: 6 }, new Date('2026-12-08T00:00:00Z'))
+    const fresh = autoPauseFor('fix_budget', { fixes: 2, reviews: 6 }, new Date('2026-12-10T00:00:00Z'))
+    expect(activeAutoPause({ auto_paused: old }, REOPENED)).toBeNull()
+    expect(activeAutoPause({ auto_paused: fresh }, REOPENED)).toEqual(fresh)
+    expect(activeAutoPause({ auto_paused: old }, null)).toEqual(old)
+    expect(automaticFixRefusal([after], { auto_paused: old }, REOPENED)).toBeNull()
+  })
+
+  it('the bug no longer says "Your decision" for a stop from before the reopen', () => {
+    const old = autoPauseFor('fix_budget', { fixes: 2, reviews: 6 }, new Date('2026-12-08T00:00:00Z'))
+    expect(bugStateReportInput({ status: 'classified', custom_metadata: { auto_paused: old }, reopened_at: REOPENED }).auto_paused).toBeNull()
+    expect(bugStateReportInput({ status: 'classified', auto_paused: old, reopened_at: '2026-12-07T00:00:00Z' }).auto_paused).toEqual(old)
+  })
+
+  it('the gate reads the window from the report', () => {
+    const report = { source: 'widget', proactive_trigger: null, confidence: 0.9, stage1_model: 'claude', reopened_at: REOPENED }
+    // Any other rule may still hold it (strata, the dial); the budget does not.
+    expect(decideAutomaticFixGate({ mode: 'confident', report, attempts: [before, after] })).not.toMatchObject({ brake: 'report_budget' })
+    expect(decideAutomaticFixGate({ mode: 'confident', report: { ...report, reopened_at: null }, attempts: [before, after] })).toMatchObject({ brake: 'report_budget' })
   })
 })

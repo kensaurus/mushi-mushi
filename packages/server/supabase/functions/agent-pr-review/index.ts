@@ -112,7 +112,7 @@ import { githubJobScope } from '../_shared/github-job-scope.ts'
 import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
 import { AGENT_PR_REVIEW_EFFORT, AGENT_PR_REVIEW_MODEL, OPENAI_PRIMARY } from '../_shared/models.ts'
 import { reviewBudgetSpent } from '../_shared/report-auto-budget.ts'
-import { readReportAutoUsage, storeAutoPause } from '../_shared/report-auto-budget-db.ts'
+import { readReopenedAt, readReportAutoUsage, storeAutoPause } from '../_shared/report-auto-budget-db.ts'
 import { approvedAcceptanceCheck, queueAcceptanceRun } from '../_shared/acceptance-run.ts'
 import { enqueueFixReview, isMissingRoundColumn, REVIEW_ROUND_COLUMNS, requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import {
@@ -137,6 +137,7 @@ import {
   failedRequestLines,
   formatReviewComment,
   normalizeReview,
+  personRequestsFrom,
   reviewExperienceContext,
   REVIEW_RUN_STALE_MS,
   REVIEW_SKIP_REASONS,
@@ -911,6 +912,27 @@ export function missingReviewColumn(e: { code?: string; message?: string } | nul
   return OPTIONAL_REVIEW_COLUMNS.find((c) => new RegExp(`\\b${c}\\b`).test(e.message ?? '')) ?? null
 }
 
+/**
+ * A person's requests for this fix attempt (fix-review.ts personRequestsFrom): the note on its
+ * dispatch and its "Ask for changes" texts. A failed read leaves them out (the review then judges
+ * against the report alone, as before) and says so.
+ */
+async function readPersonRequests(db: ReturnType<typeof getServiceClient>, fixAttemptId: string): Promise<string[]> {
+  try {
+    const [jobs, asks] = await Promise.all([
+      db.from('fix_dispatch_jobs').select('dispatch_metadata, created_at').eq('fix_attempt_id', fixAttemptId).limit(10),
+      db.from('fix_change_requests').select('body, text_erased_at, created_at').eq('fix_attempt_id', fixAttemptId).order('created_at', { ascending: false }).limit(10),
+    ])
+    if (jobs.error || asks.error) log.warn('person requests not read; reviewing against the report alone', { fixAttemptId, err: (jobs.error ?? asks.error)?.message })
+    return personRequestsFrom(
+      Array.isArray(jobs.data) ? (jobs.data as Array<{ dispatch_metadata?: unknown; created_at?: string | null }>) : [],
+      Array.isArray(asks.data) ? (asks.data as Array<{ body?: string | null; text_erased_at?: string | null; created_at?: string | null }>) : [],
+    )
+  } catch {
+    return []
+  }
+}
+
 /** Run the report's approved acceptance check now (acceptance-run.ts); false when it has none. */
 async function defaultRunAcceptanceCheck(db: ReturnType<typeof getServiceClient>, input: { projectId: string; reportId: string }): Promise<boolean> {
   const check = await approvedAcceptanceCheck(db as never, input.projectId, input.reportId)
@@ -1110,7 +1132,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // Review r3 P1-2: AUTO_REVIEWS_PER_REPORT model reviews per REPORT, over all its pull requests. A
   // person's "Re-run review" still runs (and counts); an automatic run stops and the bug is handed over.
   if (attempt.report_id && memory?.person_requested !== true) {
-    const usage = await readReportAutoUsage(db, attempt.report_id)
+    // The window starts at the last reopen: a reopened bug gets a fresh budget.
+    const usage = await readReportAutoUsage(db, attempt.report_id, await readReopenedAt(db, attempt.report_id))
     // Unreadable: the review runs (one review too many costs less than a PR nobody reviews), and says so.
     if (!usage) log.warn('report review budget unreadable; reviewing anyway', { reportId: attempt.report_id, reviewId: row.id })
     if (usage && reviewBudgetSpent(usage.reviews)) {
@@ -1126,7 +1149,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   }
   const experienceById = await readReportExperience(db, [...(attempt.report_id ? [attempt.report_id] : []), ...members.map((m) => m.id)])
   const scrub = (t: string) => sanitizeForLLM(textForModel(t)).text
-  const leadContext = reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null)
+  // What a person asked this fix to do (their dispatch note, their asks for changes): judged against too.
+  const leadContext = { ...reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null), personRequests: await readPersonRequests(db, attempt.id) }
   const incremental = plan.mode === 'incremental' && memory?.verdict && memory.head_sha ? { plan, memory, base: memory.head_sha, verdict: memory.verdict } : null
   let diff: ReviewDiff
   let prompt: string

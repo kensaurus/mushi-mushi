@@ -17,7 +17,7 @@ import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
 import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
-import { autoPauseOf, countFixAttempts, fixBudgetSpent } from '../_shared/report-auto-budget.ts'
+import { activeAutoPause, countFixAttempts, fixBudgetSpent } from '../_shared/report-auto-budget.ts'
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import {
@@ -181,12 +181,12 @@ export async function runAutoDecide(
     db.from('fix_merge_queue').select('fix_attempt_id, state').in('fix_attempt_id', ids).in('state', ACTIVE_QUEUE),
     readReviews(),
     db.from('fix_review_followups').select('fix_attempt_id').in('fix_attempt_id', ids).in('status', ACTIVE_REPAIR),
-    reportIds.length ? db.from('reports').select('id, status, custom_metadata').in('id', reportIds) : Promise.resolve({ data: [], error: null }),
+    reportIds.length ? db.from('reports').select('id, status, custom_metadata, reopened_at').in('id', reportIds) : Promise.resolve({ data: [], error: null }),
     reportIds.length
       ? db.from('fix_attempts').select('id, report_id, pr_url, pr_state, merged_at, created_at').in('report_id', reportIds).not('pr_url', 'is', null)
       : Promise.resolve({ data: [], error: null }),
     // Every fix attempt of these reports, with or without a PR: the per-report budget (review r3 P1-2).
-    reportIds.length ? db.from('fix_attempts').select('report_id, status').in('report_id', reportIds) : Promise.resolve({ data: [], error: null }),
+    reportIds.length ? db.from('fix_attempts').select('report_id, status, created_at').in('report_id', reportIds) : Promise.resolve({ data: [], error: null }),
   ])
   for (const r of [queueRes, reviewRes, repairRes, reportRes, siblingRes, allAttemptsRes]) if (r.error) throw new Error(`auto-decide read failed: ${r.error.message}`)
 
@@ -201,15 +201,22 @@ export async function runAutoDecide(
   }
   const repairing = new Set(((repairRes.data ?? []) as Array<{ fix_attempt_id: string }>).map((r) => r.fix_attempt_id))
   const reportStatus = new Map(((reportRes.data ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]))
-  const reportPaused = new Set(((reportRes.data ?? []) as Array<{ id: string; custom_metadata?: unknown }>).filter((r) => autoPauseOf(r.custom_metadata) != null).map((r) => r.id))
-  const attemptsByReport = new Map<string, Array<{ status: string | null }>>()
-  for (const r of (allAttemptsRes.data ?? []) as Array<{ report_id: string; status: string | null }>) attemptsByReport.set(r.report_id, [...(attemptsByReport.get(r.report_id) ?? []), r])
+  // The budget window starts at the report's last reopen; a stop from before it no longer applies.
+  const reopenedAt = new Map(((reportRes.data ?? []) as Array<{ id: string; reopened_at?: string | null }>).map((r) => [r.id, r.reopened_at ?? null]))
+  const reportPaused = new Set(((reportRes.data ?? []) as Array<{ id: string; custom_metadata?: unknown; reopened_at?: string | null }>).filter((r) => activeAutoPause(r.custom_metadata, r.reopened_at ?? null) != null).map((r) => r.id))
+  const attemptsByReport = new Map<string, Array<{ status: string | null; created_at: string | null }>>()
+  for (const r of (allAttemptsRes.data ?? []) as Array<{ report_id: string; status: string | null; created_at: string | null }>) attemptsByReport.set(r.report_id, [...(attemptsByReport.get(r.report_id) ?? []), r])
   const siblings = new Map<string, Array<{ id: string; pr_state: string | null; merged_at: string | null; created_at: string }>>()
   for (const s of (siblingRes.data ?? []) as Array<{ id: string; report_id: string; pr_state: string | null; merged_at: string | null; created_at: string }>) {
     siblings.set(s.report_id, [...(siblings.get(s.report_id) ?? []), s])
   }
   // At least the PRs it had: every PR is a fix attempt, so a short read never lowers the count.
-  const fixCount = (reportId: string | null) => (reportId ? Math.max(countFixAttempts(attemptsByReport.get(reportId) ?? []), (siblings.get(reportId) ?? []).length) : 1)
+  const fixCount = (reportId: string | null) => {
+    if (!reportId) return 1
+    const since = reopenedAt.get(reportId) ?? null
+    const prs = countFixAttempts((siblings.get(reportId) ?? []).map((s) => ({ status: null, created_at: s.created_at })), since)
+    return Math.max(countFixAttempts(attemptsByReport.get(reportId) ?? [], since), prs)
+  }
   /** Park instead of handing the report back to the fix lanes: stopped, or the budget is spent. */
   const budgetSpentFor = (reportId: string | null) => fixBudgetSpent(fixCount(reportId))
   const parkFor = (reportId: string | null) => (reportId != null && reportPaused.has(reportId)) || budgetSpentFor(reportId)

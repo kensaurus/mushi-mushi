@@ -48,7 +48,7 @@ import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
-import { autoPauseLine, autoPauseOf, type AutoPause } from './report-auto-budget.ts'
+import { activeAutoPause, autoPauseLine, type AutoPause } from './report-auto-budget.ts'
 
 type BugStateName =
   | 'new'
@@ -386,7 +386,8 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     folded_from_pr: num(row.folded_from_pr) ?? num(obj(meta?.folded_into)?.from_pr_number),
     folded_at: typeof row.folded_at === 'string' ? row.folded_at : typeof obj(meta?.folded_into)?.at === 'string' ? (obj(meta?.folded_into)!.at as string) : null,
     reopened_at: typeof row.reopened_at === 'string' ? row.reopened_at : null,
-    auto_paused: autoPauseOf(row.auto_paused ?? meta?.auto_paused ?? null),
+    // A stop from before the last reopen no longer applies (a reopen starts a fresh budget).
+    auto_paused: activeAutoPause(row.auto_paused ?? meta?.auto_paused ?? null, typeof row.reopened_at === 'string' ? row.reopened_at : null),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
