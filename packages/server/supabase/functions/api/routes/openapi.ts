@@ -1179,6 +1179,18 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '404': { $ref: '#/components/responses/NotFound' } },
         },
       },
+      // ── The deploy timeline (2026-12-10): what is live, what each deploy carried, did it work.
+      '/v1/admin/releases/deploys': {
+        get: {
+          summary: 'What is live, and what each deploy carried',
+          description: 'From stored deploys only, no GitHub call (release-deploys.ts). data: { live, seenInApp, deploys[{ commit, at, ok, version, prNumber, fixes[{ reportId, title, state: live|confirmed|merged }] }], notLiveYet[], repoUrl, windowDays, unread[] }; null with no project. CLI mushi releases deploys.',
+          operationId: 'listReleaseDeploys',
+          tags: ['releases'],
+          security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],
+          parameters: [{ name: 'project_id', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+          responses: { '200': { description: '{ ok, data }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '403': { $ref: '#/components/responses/ForbiddenKey' } },
+        },
+      },
       // ── Voice intake (Plan 017, ADR 0010) ─────────────────────────────────
       '/v1/intake/voice': {
         post: {

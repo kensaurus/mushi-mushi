@@ -23,13 +23,12 @@ import { consoleDate } from '../../lib/format'
 const PLATFORM_LABEL: Record<Platform, string> = { web: 'Web', ios: 'iOS', android: 'Android' }
 
 /**
- * @internal Exported for tests.
  * What is live, named: "Version 1.4.0" or "Commit 13856c5" from the newest deploy that worked. With no
  * deploy seen, the version a bug report carried, said as such. Named, not a bare number: "36" beside
  * the platforms read as a count (ADR 0131, finding 7). Home read "Version 0.1.787" (a report five days
  * old) while commit 13856c5 was live (lead's walk, 2026-12-10).
  */
-export function AppVersionChip({ app }: { app: Pick<HomeApp, 'version' | 'live' | 'seenInApp'> }) {
+function AppVersionChip({ app }: { app: Pick<HomeApp, 'version' | 'live' | 'seenInApp'> }) {
   if (app.live) {
     return (
       <Badge tone="neutral" title={`Live since ${consoleDate(app.live.at, { time: true })}`} data-testid="home-app-version">

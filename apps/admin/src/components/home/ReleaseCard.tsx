@@ -117,12 +117,11 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
 }
 
 /**
- * @internal Exported for tests.
  * What is live, from the deploy (server liveDeployFrom), then what the app reported, labelled apart.
  * Home said "Version 0.1.787 seen in a bug report 5 days ago" while commit 13856c5 had been live since
  * that morning (lead's walk, 2026-12-10): a report's version is old news, never "the version".
  */
-export function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: SeenInApp | null }) {
+function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: SeenInApp | null }) {
   return (
     <span className="inline-flex flex-col gap-0.5 sm:items-end" data-testid="home-release-live">
       {live ? (

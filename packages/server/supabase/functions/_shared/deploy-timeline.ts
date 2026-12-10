@@ -33,7 +33,7 @@ import { deployVersion, latestSeenVersion, liveDeployFrom, type LiveDeploy, type
 /** How far back the timeline reads. fix-live checks merged fixes for 30 days too. */
 export const DEPLOY_TIMELINE_DAYS = 30
 /** Deploy rows returned, newest first. The page shows a few and opens the rest on request. */
-export const DEPLOY_TIMELINE_MAX = 40
+const DEPLOY_TIMELINE_MAX = 40
 /** Fixes listed on one deploy row; the rest are counted. */
 const FIXES_PER_DEPLOY = 12
 
@@ -79,7 +79,7 @@ export interface TimelineTrainRow {
 }
 
 /** A fix as the timeline shows it. `state` takes the console's done words (doneWords.ts, bug-state.ts). */
-export interface TimelineFix {
+interface TimelineFix {
   reportId: string
   title: string
   /** live: in production; confirmed: in production and proved to work (E4); merged: no deploy seen since. */
@@ -90,7 +90,7 @@ export interface TimelineFix {
   at: string | null
 }
 
-export interface DeployRow {
+interface DeployRow {
   commit: string
   at: string
   ok: boolean
@@ -107,7 +107,7 @@ export interface DeployRow {
   moreFixes: number
 }
 
-export interface DeployTimeline {
+interface DeployTimeline {
   /** The newest deploy that worked: what is live now. */
   live: LiveDeploy | null
   /** The highest version a bug report carried: what users' apps reported, not what was deployed. */
@@ -128,7 +128,7 @@ function reportTitle(r: TimelineReportRow | undefined, fallbackId: string): stri
   return raw.length > 140 ? `${raw.slice(0, 139).trimEnd()}…` : raw
 }
 
-/** A repo URL as "https://github.com/owner/repo", or null. */
+/** A repo URL as "https://github.com/owner/repo", or null. @internal Exported for unit tests. */
 export function repoWebUrl(repoUrl: string | null | undefined): string | null {
   const m = /github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec((repoUrl ?? '').trim())
   return m ? `https://github.com/${m[1]}/${m[2]}` : null

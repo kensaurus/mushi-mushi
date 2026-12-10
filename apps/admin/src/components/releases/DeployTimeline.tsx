@@ -31,7 +31,7 @@ const FIRST_ROWS = 6
 /** Fixes listed on a row before "N more". */
 const FIRST_FIXES = 3
 
-export interface TimelineFix {
+interface TimelineFix {
   reportId: string
   title: string
   state: 'live' | 'confirmed' | 'merged'
@@ -140,7 +140,7 @@ function DeployLine({ row, repoUrl }: { row: DeployRow; repoUrl: string | null }
         <span className="w-20 shrink-0 text-fg-secondary tabular-nums">
           <RelativeTime value={row.at} />
         </span>
-        <Ext href={commitHref(repoUrl, row.commit)} className="font-mono">
+        <Ext href={commitHref(repoUrl, row.commit)} className="tabular-nums">
           {row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}
         </Ext>
         {row.prNumber ? <Ext href={prHref(repoUrl, row.prNumber, row.prUrl)}>PR #{row.prNumber}</Ext> : null}
@@ -161,8 +161,8 @@ function DeployLine({ row, repoUrl }: { row: DeployRow; repoUrl: string | null }
   )
 }
 
-/** @internal Exported for tests. The one line that says what is live. */
-export function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenInApp' | 'deploys' | 'repoUrl'> }) {
+/** The one line that says what is live. */
+function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenInApp' | 'deploys' | 'repoUrl'> }) {
   const { live, seenInApp, repoUrl } = data
   const liveRow = live?.commit ? data.deploys.find((d) => d.ok && d.commit.startsWith(live.commit!.slice(0, 7))) : undefined
   return (
