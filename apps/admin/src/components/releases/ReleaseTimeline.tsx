@@ -46,6 +46,15 @@ export function toldText(r: Pick<TimelineRelease, 'status' | 'credit_summary' | 
   return { text: `${s.told} of ${pluralizeWithCount(s.credited, 'reporter')} told`, tone: 'warn' }
 }
 
+/**
+ * @internal Exported for tests. A release has reporters to tell (credited, or told): only then does its
+ * row say how many heard (lead, on the owner's delegation, 2026-12-10: "No reporters to tell" on every
+ * row said nothing).
+ */
+export function hasReportersToTell(r: Pick<TimelineRelease, 'credit_summary' | 'credited_reporter_ids'>): boolean {
+  return (r.credit_summary?.credited ?? r.credited_reporter_ids.length) > 0
+}
+
 interface Props {
   /** Opens a release in the page's drawer. */
   onOpen: (release: TimelineRelease) => void
@@ -105,7 +114,7 @@ export function ReleaseTimeline({ onOpen }: Props) {
                     )}
                   </span>
                   <Badge tone={fixes > 0 ? 'info' : 'neutral'}>{pluralizeWithCount(fixes, 'fix', 'fixes')}</Badge>
-                  <Badge tone={told.tone}>{told.text}</Badge>
+                  {hasReportersToTell(r) ? <Badge tone={told.tone}>{told.text}</Badge> : null}
                 </span>
               </button>
             </li>

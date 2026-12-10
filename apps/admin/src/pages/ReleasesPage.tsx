@@ -41,6 +41,8 @@ import {
   Btn,
   Input,
   ErrorAlert,
+  ListRow,
+  ListRows,
   PageColumns,
   RelativeTime,
   SegmentedControl,
@@ -63,12 +65,11 @@ import {
   type ReleasesStats,
   type ReleasesTabId,
 } from '../components/releases/ReleasesStatsTypes'
-import { IconReleases, IconChevronRight } from '../components/icons'
+import { IconReleases } from '../components/icons'
 import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { ResponsiveTable } from '../components/ResponsiveTable'
 import { FulfilledTicketsPicker } from '../components/support/FulfilledTicketsPicker'
 import { LINK_ACCENT, runStatusChipTone } from '../lib/chipTone'
 import { StorePanel } from '../components/portfolio/StorePanel'
@@ -550,67 +551,52 @@ function ReleasesList({
     )
   }
 
+  // One line a release (lead, on the owner's delegation, 2026-12-10: the table was cut at its last column
+  // in the side column): version · title (whole on hover) · state · fixes and Open at the right. Who
+  // was credited and when it changed open with the row.
   return (
     <>
-      <Card className="overflow-hidden">
-        <ResponsiveTable ariaLabel="Release notes">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-edge-subtle bg-surface-raised/50 text-xs text-fg-muted">
-              <th className="px-3 py-2 text-left font-medium">Version</th>
-              <th className="px-3 py-2 text-left font-medium">Title</th>
-              <th className="px-3 py-2 text-left font-medium">Status</th>
-              <th className="hidden px-3 py-2 text-left font-medium sm:table-cell">Fixes</th>
-              <th className="hidden px-3 py-2 text-left font-medium md:table-cell">Contributors</th>
-              <th className="px-3 py-2 text-left font-medium">Updated</th>
-              <th className="px-3 py-2" aria-hidden="true" />
-            </tr>
-          </thead>
-          <tbody>
-            {releases.map((r) => (
-              <tr
-                key={r.id}
-                className="cursor-pointer border-b border-edge-subtle last:border-0 motion-safe:transition-opacity hover:bg-surface-raised"
-                onClick={() => setSelected(r)}
-              >
-                <td className="px-3 py-2.5 text-xs font-semibold tabular-nums">v{r.version}</td>
-                <td className="max-w-48 truncate px-3 py-2.5 text-fg-secondary">{r.title}</td>
-                <td className="px-3 py-2.5">{statusBadge(r.status)}</td>
-                <td className="hidden px-3 py-2.5 sm:table-cell">
-                  <SignalChip tone={r.fixed_report_ids.length > 0 ? 'info' : 'neutral'}>
-                    {r.fixed_report_ids.length} fix{r.fixed_report_ids.length === 1 ? '' : 'es'}
-                  </SignalChip>
-                </td>
-                <td className="hidden px-3 py-2.5 md:table-cell">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <SignalChip tone={r.credited_reporter_ids.length > 0 ? 'ok' : 'neutral'}>
-                      {r.credited_reporter_ids.length} credited
-                    </SignalChip>
-                    {(r.fulfilled_ticket_ids?.length ?? 0) > 0 && (
-                      <span title="Admin feedback credited">
-                        <SignalChip tone="ok">
-                          +{r.fulfilled_ticket_ids!.length} feedback
-                        </SignalChip>
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="px-3 py-2.5 text-xs text-fg-muted">
+      <ListRows aria-label="Release notes" data-testid="releases-list">
+        {releases.map((r) => (
+          <ListRow
+            key={r.id}
+            data-testid="releases-row"
+            toggleLabel={`More on v${r.version}`}
+            mark={<span className="text-xs font-semibold tabular-nums text-fg">v{r.version}</span>}
+            title={<span className="text-sm font-normal text-fg-secondary" title={r.title}>{r.title}</span>}
+            meta={statusBadge(r.status)}
+            actions={
+              <>
+                <SignalChip tone={r.fixed_report_ids.length > 0 ? 'info' : 'neutral'}>
+                  {r.fixed_report_ids.length} fix{r.fixed_report_ids.length === 1 ? '' : 'es'}
+                </SignalChip>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setSelected(r)}>
+                  Open
+                </Btn>
+              </>
+            }
+            detail={
+              <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                <SignalChip tone={r.credited_reporter_ids.length > 0 ? 'ok' : 'neutral'}>
+                  {r.credited_reporter_ids.length} credited
+                </SignalChip>
+                {(r.fulfilled_ticket_ids?.length ?? 0) > 0 && (
+                  <span title="Admin feedback credited">
+                    <SignalChip tone="ok">+{r.fulfilled_ticket_ids!.length} feedback</SignalChip>
+                  </span>
+                )}
+                <span>
                   {r.published_at ? (
                     <>Published <RelativeTime value={r.published_at} /></>
                   ) : (
                     <>Created <RelativeTime value={r.created_at} /></>
                   )}
-                </td>
-                <td className="px-3 py-2.5">
-                  <IconChevronRight className="h-4 w-4 text-fg-faint" aria-hidden="true" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </ResponsiveTable>
-      </Card>
+                </span>
+              </div>
+            }
+          />
+        ))}
+      </ListRows>
 
       {selected && (
         <ReleaseDrawer release={selected} onClose={() => setSelected(null)} onPublished={onReload} canEdit={canEdit} />
