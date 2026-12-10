@@ -14,7 +14,7 @@
     "GET /v1/admin/billing?view=plan": 16
   },
   "pages": {
-    "GET /v1/admin/projects/:id/home": 43,
+    "GET /v1/admin/projects/:id/home": 45,
     "GET /v1/admin/projects/:id/experience/heat": 6
   },
   "navigation": {
@@ -22,9 +22,9 @@
     "navMeta": 34,
     "activity": 4,
     "shell": 84,
-    "withHome": 127,
-    "coldFirstScreen": 127,
-    "coldTotal": 127,
-    "secondWithin60s": 47
+    "withHome": 129,
+    "coldFirstScreen": 129,
+    "coldTotal": 129,
+    "secondWithin60s": 49
   }
 }

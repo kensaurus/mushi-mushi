@@ -3,10 +3,13 @@
  */
 
 /**
- * Home for the platform operator (review r4 R4-3, 2026-12-10): Mushi Mushi's own decisions taken
- * on the owner's delegation and still unanswered after 14 days come back as one Needs you row that
- * opens the oldest entry on GitHub in a new tab. A customer's Home never shows it. The decisions
- * list and the clock are fixed here, so the test does not move with the real doc.
+ * Home's owner gates (review r7 S5, the lead on the owner's delegation, 2026-12-11; it changed
+ * review r4 R4-3): Needs you leads with the person's own gates, outside the five rows. The server
+ * sends the authenticator app and the fixes shipped past a hold (members who can act); the
+ * platform operator, on the Mushi Mushi app's own Home, also gets Mushi Mushi's decisions waiting
+ * for an answer, every one of them, linking to the oldest entry on GitHub in a new tab. A
+ * customer's Home never shows the decisions. The decisions list and the clock are fixed here, so
+ * the test does not move with the real doc.
  */
 import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -74,9 +77,10 @@ const home = {
   activity: section([]),
   access: { status: 'error', data: null, connect: null, error: 'timeout' },
   partial: [],
+  ownerGates: null as unknown,
 }
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
-const ent = { isOperator: false as boolean | undefined }
+const ent = { isOperator: false as boolean | undefined, canEditProject: true }
 
 vi.mock('../lib/delegatedDecisions.generated.json', () => ({
   default: [
@@ -89,7 +93,7 @@ vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => (/\/home(\?|$)/.test(path ?? '') ? pageData(home) : pageData(null)),
 }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup }))
-vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true, has: () => false, isOperator: ent.isOperator }) }))
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: ent.canEditProject, has: () => false, isOperator: ent.isOperator }) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
@@ -120,7 +124,7 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve() })
 }
 
-describe('Home: decisions waiting for the owner (operator only)', () => {
+describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
   let container: HTMLDivElement
   let root: Root
 
@@ -129,6 +133,8 @@ describe('Home: decisions waiting for the owner (operator only)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     // The reminder shows on the Mushi Mushi app's own Home only (D30).
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', PROJECT)
+    home.ownerGates = null
+    ent.canEditProject = true
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -153,25 +159,57 @@ describe('Home: decisions waiting for the owner (operator only)', () => {
 
   const row = () => container.querySelector('[data-testid="home-needs-you-delegated_decisions"]')
 
-  it('shows the operator one row past 14 days, linking to the oldest entry on GitHub in a new tab', async () => {
+  const gateIds = () => Array.from(container.querySelectorAll('[data-testid="home-owner-gates-list"] > li')).map((li) => li.getAttribute('data-testid'))
+
+  it('shows the operator every decision waiting, how many are overdue, and a link to the oldest on GitHub in a new tab', async () => {
     await mount(true, '2026-12-23T08:00:00Z')
     const r = row()!
-    expect(r.textContent).toContain('2 decisions made on your behalf are waiting for your answer (oldest D1, 15 days).')
+    expect(r.textContent).toContain('2 decisions made on your behalf are waiting for your answer (oldest D1, 15 days). 2 of them are over 14 days old.')
     const link = r.querySelector('a')!
     expect(link.getAttribute('href')).toBe(
       'https://github.com/kensaurus/mushi-mushi/blob/master/docs/experience/delegated-decisions.md#d1-stage-2-never-reads-the-raw-report-text',
     )
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.textContent).toContain('Read and answer')
-    // The bug stays first and keeps the one primary button.
-    const ids = Array.from(container.querySelectorAll('[data-testid="home-needs-you"] > li')).map((li) => li.getAttribute('data-testid'))
-    expect(ids).toEqual(['home-needs-you-critical_waiting', 'home-needs-you-delegated_decisions'])
+    // It leads, above the bug, outside the five rows; the bug row stays.
+    expect(gateIds()).toEqual(['home-needs-you-delegated_decisions'])
+    const bugs = Array.from(container.querySelectorAll('[data-testid="home-needs-you"] > li')).map((li) => li.getAttribute('data-testid'))
+    expect(bugs).toEqual(['home-needs-you-critical_waiting'])
   })
 
-  it('shows the operator nothing at 14 days', async () => {
-    await mount(true, '2026-12-22T23:00:00Z')
+  it('shows the operator the decisions before 14 days too (r7 S5: every one waiting, not only the overdue)', async () => {
+    await mount(true, '2026-12-10T08:00:00Z')
+    expect(row()!.textContent).toContain('2 decisions made on your behalf are waiting for your answer (oldest D1, 2 days).')
+    expect(row()!.textContent).not.toContain('over 14 days')
+  })
+
+  it('leads with the authenticator app, then the fixes shipped past a hold, then the decisions, each with its count', async () => {
+    home.ownerGates = [
+      { id: 'gate_held_ships', count: 3, high: 1, text: '3 fixes shipped past a hold, not read yet, 1 of them high risk.', action: { label: 'Read them', to: `/fixes?view=holds&project=${PROJECT}` } },
+      { id: 'gate_authenticator', state: 'none', text: 'Add your authenticator app. Without it you cannot say a held fix is fine or merge a batch.', action: { label: 'Add it', to: '/settings?tab=security' } },
+    ]
+    await mount(true, '2026-12-23T08:00:00Z')
+    expect(gateIds()).toEqual(['home-needs-you-gate_authenticator', 'home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
+    const held = container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')!
+    expect(held.textContent).toContain('3 fixes shipped past a hold, not read yet, 1 of them high risk.')
+    expect(held.querySelector('a')!.getAttribute('href')).toBe(`/fixes?view=holds&project=${PROJECT}`)
+    expect(container.querySelector('[data-testid="home-needs-you-gate_authenticator"] a')!.getAttribute('href')).toBe('/settings?tab=security')
+  })
+
+  it("a waiting authenticator app says when it starts to count, in this browser's time", async () => {
+    home.ownerGates = [
+      { id: 'gate_authenticator', state: 'waiting', countsFrom: '2026-12-24T05:00:00Z', text: 'server words', action: { label: 'Open Security', to: '/settings?tab=security' } },
+    ]
+    await mount(false, '2026-12-23T08:00:00Z')
+    const r = container.querySelector('[data-testid="home-needs-you-gate_authenticator"]')!
+    expect(r.textContent).toMatch(/^Your new authenticator app counts from .+\. Confirm it from the email to use it now\./)
+    expect(r.textContent).not.toContain('server words')
+  })
+
+  it('a viewer gets no decisions row, even as the operator', async () => {
+    ent.canEditProject = false
+    await mount(true, '2026-12-23T08:00:00Z')
     expect(row()).toBeNull()
-    expect(container.textContent).not.toContain('made on your behalf')
   })
 
   it('never shows a customer the row, however old the decisions are', async () => {

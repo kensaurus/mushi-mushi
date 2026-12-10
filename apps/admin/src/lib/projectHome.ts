@@ -79,6 +79,24 @@ export interface NeedsYouItem {
   steps?: string[]
 }
 
+/**
+ * One of the signed-in person's own gates (review r7 S5; server _shared/owner-gates.ts): no
+ * authenticator app that counts yet, or fixes that shipped past a hold and nobody read yet.
+ */
+export interface OwnerGateItem {
+  id: 'gate_authenticator' | 'gate_held_ships'
+  text: string
+  action: ConnectHint
+  /** gate_held_ships: fixes not read yet. */
+  count?: number
+  /** gate_held_ships: of them, high risk. */
+  high?: number
+  /** gate_authenticator: not set up, or added and not counting yet. */
+  state?: 'none' | 'waiting'
+  /** gate_authenticator 'waiting': when it starts to count (ISO); null before Mushi Mushi emailed about it. */
+  countsFrom?: string | null
+}
+
 /** A Health check's fix (server `_shared/health-checks.ts` HealthFix). */
 type HealthFix =
   | { kind: 'auto'; label: string; action: string }
@@ -188,6 +206,12 @@ export interface ProjectHome {
   /** Root causes first, at most three (older servers send none). */
   fixFirst?: HomeSection<FixFirstItem[]>
   needsYou: HomeSection<NeedsYouItem[]>
+  /**
+   * The caller's own gates, shown first (review r7 S5). Null for someone who cannot act (a viewer);
+   * absent from older servers. A gate whose read failed is left out and named in `partial`
+   * ('factors', 'holds').
+   */
+  ownerGates?: OwnerGateItem[] | null
   release: HomeSection<HomeRelease>
   sitemap: HomeSection<HomeSitemap>
   week: HomeSection<WeekRow[]>

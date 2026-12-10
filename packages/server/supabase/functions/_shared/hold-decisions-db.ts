@@ -121,11 +121,15 @@ const reviewUrl = (prUrl: string | null) => (prUrl && /\/pull\/\d+$/.test(prUrl)
  * path classifier as the quality gate, quality-gate.ts changeRisk, on fix_attempts.files_changed),
  * then the ones nobody read yet. `focus`: one attempt to include even when it has not shipped (the
  * fix a Mushi check's "Decide it here" link points to).
+ *
+ * `countsOnly` (Home's Needs you, review r7 S5): the same counts from the same loop, without the
+ * reports and regressions reads only the rows need; `rows` is empty. A failed review read throws,
+ * so neither caller shows "0 shipped past a hold" for a list it could not read (review r7 S1).
  */
 export async function loadHeldShips(
   db: SupabaseClient,
   projectId: string,
-  opts: { now?: Date; days?: number; focus?: string | null } = {},
+  opts: { now?: Date; days?: number; focus?: string | null; countsOnly?: boolean } = {},
 ): Promise<{ rows: HeldShipView[]; counts: { shipped: number; unreviewed: number; high: number; highUnreviewed: number } }> {
   const now = opts.now ?? new Date()
   const since = new Date(now.getTime() - (opts.days ?? HELD_SHIPS_DAYS) * 86_400_000).toISOString()
@@ -149,7 +153,7 @@ export async function loadHeldShips(
   const ids = attempts.map((a) => a.id)
   const reviews = new Map<string, { verdict: string; summary: string | null }>()
   for (let i = 0; i < ids.length; i += 100) {
-    const { data: r } = await db
+    const { data: r, error: reviewError } = await db
       .from('fix_reviews')
       .select('fix_attempt_id, verdict, summary, completed_at')
       .in('fix_attempt_id', ids.slice(i, i + 100))
@@ -157,13 +161,16 @@ export async function loadHeldShips(
       .not('verdict', 'is', null)
       .order('completed_at', { ascending: false })
       .limit(1000)
+    // Without the verdicts nothing reads as held: an empty list here would be a false "none".
+    if (reviewError) throw new Error(`held ships: fix reviews read failed: ${reviewError.message}`)
     for (const x of (r ?? []) as Array<{ fix_attempt_id: string; verdict: string; summary: string | null }>) {
       if (!reviews.has(x.fix_attempt_id)) reviews.set(x.fix_attempt_id, { verdict: x.verdict, summary: x.summary })
     }
   }
   const held = attempts.filter((a) => isHeldVerdict(reviews.get(a.id)?.verdict))
   const decisions = await readHoldDecisions(db, held.map((a) => a.id))
-  const reportIds = [...new Set(held.map((a) => a.report_id))]
+  // The rows' titles and "came back" lines; the counts never read them.
+  const reportIds = opts.countsOnly ? [] : [...new Set(held.map((a) => a.report_id))]
   const reports = new Map<string, { title: string | null; cameBackAt: string | null }>()
   for (let i = 0; i < reportIds.length; i += 100) {
     const { data: r } = await db.from('reports').select('id, summary, description, reopened_at, regressed_at').in('id', reportIds.slice(i, i + 100))
@@ -173,7 +180,7 @@ export async function loadHeldShips(
     }
   }
   const regressedAttempts = new Set<string>()
-  if (held.length > 0) {
+  if (held.length > 0 && !opts.countsOnly) {
     const { data: g } = await db.from('fix_regressions').select('fix_attempt_id').in('fix_attempt_id', held.map((a) => a.id).slice(0, 400))
     for (const x of (g ?? []) as Array<{ fix_attempt_id: string }>) regressedAttempts.add(x.fix_attempt_id)
   }
@@ -202,6 +209,7 @@ export async function loadHeldShips(
       if (isHigh) high++
       if (isHigh && person === null) highUnreviewed++
     }
+    if (opts.countsOnly) continue
     rows.push({
       attemptId: a.id,
       reportId: a.report_id,

@@ -24,7 +24,7 @@ test('a Home hard navigation: the shell plus Home, with unknown paths listed, no
     'GET /v1/admin/work/stats?project=:project',
   ]
   const { reads, unknown } = dbReadsFor(calls)
-  assert.equal(reads, 34 + 11 + 13 + 5 + 3 + 4 + 43)
+  assert.equal(reads, 34 + 11 + 13 + 5 + 3 + 4 + 45)
   assert.deepEqual(unknown, ['GET /v1/admin/work/stats'])
   assert.equal(READ_BUDGET_GOAL, 60)
   assert.ok(Object.isFrozen(READS_PER_PATH))

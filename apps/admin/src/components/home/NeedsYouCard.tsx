@@ -9,6 +9,11 @@
  *          Health check (plan-simplicity-2026-10 Phase 1), each once, with how
  *          many items wait on it and its one fix. The pipeline rows a root
  *          cause explains are left out of the list below by the server.
+ *
+ *          Above both, the person's own gates (review r7 S5, lib/homeOwnerGates.ts):
+ *          their authenticator app, fixes shipped past a hold that nobody read,
+ *          and Mushi Mushi's own decisions waiting for an answer. They never
+ *          count against the five rows, so a bug is never pushed out by them.
  */
 
 import { useEffect, useState } from 'react'
@@ -80,6 +85,8 @@ interface Props {
   fixFirst?: HomeSection<FixFirstItem[]>
   /** Items the console adds itself (an open setup step), placed first. */
   leading?: NeedsYouItem[]
+  /** The person's own gates (lib/homeOwnerGates.ts), shown above everything, outside the five rows. */
+  gates?: NeedsYouItem[]
   /** Reads the list could not use; it may be missing an item. */
   partial?: string[]
   /**
@@ -145,8 +152,9 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
  * showed up to four (ADR 0099: one primary per section). A first cause with only a guided fix has
  * no button to make primary, so the first Needs you row keeps it.
  */
-function primaryRow(fixFirst: readonly Pick<FixFirstItem, 'fix'>[], primaryElsewhere: boolean): 'fix_first' | 'needs_you' | null {
+function primaryRow(fixFirst: readonly Pick<FixFirstItem, 'fix'>[], primaryElsewhere: boolean, gates = 0): 'gates' | 'fix_first' | 'needs_you' | null {
   if (primaryElsewhere) return null
+  if (gates > 0) return 'gates'
   const first = fixFirst[0]
   if (!first) return 'needs_you'
   return first.fix?.kind === 'one_click' ? 'fix_first' : 'needs_you'
@@ -166,17 +174,59 @@ function FixFirst({ items, primary }: { items: readonly FixFirstItem[]; primary:
   )
 }
 
-export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], hasReports = false, primaryElsewhere = false, userId = null }: Props) {
+/** The rows of a Needs you list: one sentence and one button each (ADR 0099: one primary per section). */
+function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYouItem[]; primaryFirst: boolean; testId: string }) {
   const stayOnThisApp = useStayOnThisApp()
+  return (
+    <ol className="divide-y divide-rule-subtle" data-testid={testId}>
+      {items.map((item, i) => (
+        <li key={item.id} className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5" data-testid={`home-needs-you-${item.id}`}>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-fg">{item.text}</p>
+            {item.steps && item.steps.length > 0 ? (
+              <ol className="mt-1 list-decimal pl-4 text-xs text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
+                {item.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+          {/* An outside address (GitHub) opens in a new tab; it never changes the app in view. */}
+          <Btn
+            kind="open"
+            size="sm"
+            variant={i === 0 && primaryFirst ? 'primary' : 'link'}
+            {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}
+          >
+            {item.action.label}
+          </Btn>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** The person's own gates, first and outside the five rows (review r7 S5). */
+function OwnerGates({ items, primary }: { items: readonly NeedsYouItem[]; primary: boolean }) {
+  if (items.length === 0) return null
+  return (
+    <div className="mb-2 border-b border-rule-subtle pb-2" data-testid="home-owner-gates">
+      <p className="mb-1 text-2xs font-semibold text-fg-secondary">Your sign-in and sign-offs</p>
+      <NeedsYouRows items={items} primaryFirst={primary} testId="home-owner-gates-list" />
+    </div>
+  )
+}
+
+export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], partial = [], hasReports = false, primaryElsewhere = false, userId = null }: Props) {
   const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
   const causes = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
   const hasRootCauses = causes.length > 0
-  const primary = primaryRow(causes, primaryElsewhere)
+  const primary = primaryRow(causes, primaryElsewhere, gates.length)
   // Every read answered, nothing waits, and the app has real reports.
   const trulyClear = !hasRootCauses && partial.length === 0 && hasReports
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
   // lights under it are the app's live status.
-  if (section.status === 'ok' && !hasRootCauses && leading.length + (section.data ?? []).length === 0) {
+  if (section.status === 'ok' && !hasRootCauses && gates.length + leading.length + (section.data ?? []).length === 0) {
     return (
       <div id="home-needs-you" aria-label="Needs you" role="status" data-testid="home-needs-you-clear" className="flex min-w-0 items-center gap-2">
         {trulyClear ? (
@@ -197,44 +247,20 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
           After the setup step above:
         </p>
       )}
+      <OwnerGates items={gates} primary={primary === 'gates'} />
       <FixFirst items={causes} primary={primary === 'fix_first'} />
       <HomeSectionBody section={section} what="what needs you" notConnectedText="Nothing to check yet.">
         {(items) => {
           const all = [...leading, ...items].slice(0, NEEDS_YOU_LIMIT)
           return (
             <>
-              {/* Only root causes wait (an empty list without them is the one line above). */}
+              {/* Only root causes or gates wait (an empty list without them is the one line above). */}
               {all.length === 0 ? (
                 <p className="text-sm text-fg-secondary" data-testid="home-needs-you-clear">
                   Nothing else needs you right now.
                 </p>
               ) : (
-                <ol className="divide-y divide-rule-subtle" data-testid="home-needs-you">
-                  {all.map((item, i) => (
-                    <li key={item.id} className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5" data-testid={`home-needs-you-${item.id}`}>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm text-fg">{item.text}</p>
-                        {item.steps && item.steps.length > 0 ? (
-                          <ol className="mt-1 list-decimal pl-4 text-xs text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
-                            {item.steps.map((step) => (
-                              <li key={step}>{step}</li>
-                            ))}
-                          </ol>
-                        ) : null}
-                      </div>
-                      {/* One primary action: the first row on the card; the rest are text links (ADR 0099). */}
-                      {/* An outside address (GitHub) opens in a new tab; it never changes the app in view. */}
-                      <Btn
-                        kind="open"
-                        size="sm"
-                        variant={i === 0 && primary === 'needs_you' ? 'primary' : 'link'}
-                        {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}
-                      >
-                        {item.action.label}
-                      </Btn>
-                    </li>
-                  ))}
-                </ol>
+                <NeedsYouRows items={all} primaryFirst={primary === 'needs_you'} testId="home-needs-you" />
               )}
               {partial.length > 0 && (
                 <p className="mt-2 text-2xs text-fg-faint">Some checks could not be read just now, so this list may be missing an item.</p>
