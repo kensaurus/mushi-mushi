@@ -350,6 +350,8 @@ export interface DiagnosisReportRow {
   /** The model's own number (`p_raw`). Kept for calibration; it gates nothing (ADR 0134). */
   confidence?: number | null
   custom_metadata?: Record<string, unknown> | null
+  /** reports.reopened_at: the per-report budget counts from here (report-auto-budget.ts). */
+  reopened_at?: string | null
   /** Its confidence, and its contentClaim label (content-claim.ts). */
   stage2_analysis?: Record<string, unknown> | null
   /** Which models diagnosed it, for its kind (fix-outcome-strata.ts diagnosisMethodOf). */
@@ -501,7 +503,7 @@ export function decideAutomaticFixGate(input: {
     return { allowed: false, brake: 'needs_you', reason: `Needs you: the coding agent opened no pull request, twice in a row, with the same answer. ${REPEATED_VERDICT_NOTE} Read its notes, then fix it yourself or close it.` }
   }
   // Review r3 P1-2: one budget per report across every automatic path, a person's attempts counted.
-  const spent = automaticFixRefusal(input.attempts, input.report.custom_metadata ?? null)
+  const spent = automaticFixRefusal(input.attempts, input.report.custom_metadata ?? null, input.report.reopened_at ?? null)
   if (spent) return { allowed: false, brake: 'report_budget', reason: spent.reason, pause: spent.why }
   if (!uncertifiedFor(input.report, input.strata, 'auto')) return { allowed: true }
   // ADR 0134: the kind of report decides, never the model's own number (ADR 0133: no number in the words).

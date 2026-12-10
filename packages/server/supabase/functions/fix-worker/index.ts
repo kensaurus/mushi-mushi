@@ -2868,7 +2868,7 @@ async function automaticFixGateVerdict(
 
   const { data: reportRow, error: reportErr } = await db
     .from('reports')
-    .select('source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
+    .select('source, proactive_trigger, confidence, custom_metadata, reopened_at, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
     .eq('id', reportId)
     .eq('project_id', projectId)
     .maybeSingle();
@@ -2880,6 +2880,7 @@ async function automaticFixGateVerdict(
     proactive_trigger: (r.proactive_trigger as string | null) ?? null,
     confidence: typeof r.confidence === 'number' ? r.confidence : null,
     custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
+    reopened_at: typeof r.reopened_at === 'string' ? r.reopened_at : null,
     stage2_analysis: { confidence: r.stage2_confidence, contentClaim: r.stage2_content_claim },
     summary: (r.summary as string | null) ?? null,
     title: (r.title as string | null) ?? null,

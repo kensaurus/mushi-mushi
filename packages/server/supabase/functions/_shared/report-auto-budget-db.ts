@@ -10,24 +10,35 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { autoPauseFor, autoPauseOf, countFixAttempts, type AutoPauseWhy, type ReportAutoUsage } from './report-auto-budget.ts'
+import { activeAutoPause, autoPauseFor, countFixAttempts, type AutoPauseWhy, type ReportAutoUsage } from './report-auto-budget.ts'
 
 type Db = SupabaseClient
 
 const REVIEW_FUNCTION = 'agent-pr-review'
 
 /**
- * Fix attempts and AI review runs on one report; null when either read failed or came back in a
- * shape it cannot count. Never throws: each caller says what an unreadable budget means for it.
+ * Fix attempts and AI review runs on one report since it was last reopened (`since`, normally
+ * reports.reopened_at; all time when null). Null when a read failed or came back in a shape it
+ * cannot count. Never throws: each caller says what an unreadable budget means for it.
  */
-export async function readReportAutoUsage(db: Db, reportId: string): Promise<ReportAutoUsage | null> {
+export async function readReportAutoUsage(db: Db, reportId: string, since?: string | null): Promise<ReportAutoUsage | null> {
   try {
-    const [att, rev] = await Promise.all([
-      db.from('fix_attempts').select('status').eq('report_id', reportId).limit(200),
-      db.from('llm_invocations').select('id', { count: 'exact', head: true }).eq('report_id', reportId).eq('function_name', REVIEW_FUNCTION).eq('status', 'success'),
-    ])
+    let reviews = db.from('llm_invocations').select('id', { count: 'exact', head: true }).eq('report_id', reportId).eq('function_name', REVIEW_FUNCTION).eq('status', 'success')
+    if (since) reviews = reviews.gt('created_at', since)
+    const [att, rev] = await Promise.all([db.from('fix_attempts').select('status, created_at').eq('report_id', reportId).limit(200), reviews])
     if (att.error || rev.error || !Array.isArray(att.data)) return null
-    return { fixes: countFixAttempts(att.data as Array<{ status: string | null }>), reviews: rev.count ?? 0 }
+    return { fixes: countFixAttempts(att.data as Array<{ status: string | null; created_at: string | null }>, since), reviews: rev.count ?? 0 }
+  } catch {
+    return null
+  }
+}
+
+/** The report's last reopen (reports.reopened_at): the start of its budget window. Null when never, or unreadable. */
+export async function readReopenedAt(db: Db, reportId: string): Promise<string | null> {
+  try {
+    const { data, error } = await db.from('reports').select('reopened_at').eq('id', reportId).maybeSingle()
+    const at = (data as { reopened_at?: unknown } | null)?.reopened_at
+    return !error && typeof at === 'string' ? at : null
   } catch {
     return null
   }
@@ -44,12 +55,14 @@ export async function storeAutoPause(
   input: { reportId: string; projectId: string; why: AutoPauseWhy; now?: Date; note?: string | null; checkQueued?: boolean; usage?: ReportAutoUsage | null },
 ): Promise<boolean> {
   try {
-    const { data: row, error } = await db.from('reports').select('custom_metadata').eq('id', input.reportId).eq('project_id', input.projectId).maybeSingle()
+    const { data: row, error } = await db.from('reports').select('custom_metadata, reopened_at').eq('id', input.reportId).eq('project_id', input.projectId).maybeSingle()
     if (error || !row) return false
     const meta = ((row as { custom_metadata?: unknown }).custom_metadata ?? {}) as Record<string, unknown>
-    const existing = autoPauseOf(meta)
+    const reopenedAt = (row as { reopened_at?: string | null }).reopened_at ?? null
+    // A stop from before the last reopen no longer applies: it is replaced.
+    const existing = activeAutoPause(meta, reopenedAt)
     if (existing && !(input.why === 'maybe_fixed' && existing.why !== 'maybe_fixed')) return false
-    const usage = input.usage ?? (await readReportAutoUsage(db, input.reportId)) ?? { fixes: 0, reviews: 0 }
+    const usage = input.usage ?? (await readReportAutoUsage(db, input.reportId, reopenedAt)) ?? { fixes: 0, reviews: 0 }
     const auto_paused = autoPauseFor(input.why, usage, input.now ?? new Date(), { note: input.note ?? null, checkQueued: input.checkQueued })
     const { error: upErr } = await db
       .from('reports')

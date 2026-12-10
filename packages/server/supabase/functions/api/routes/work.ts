@@ -134,7 +134,7 @@ import type { FixOutcomeStrata } from '../../_shared/fix-outcome-strata.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
-import { automaticFixRefusal, autoPauseOf } from '../../_shared/report-auto-budget.ts'
+import { activeAutoPause, automaticFixRefusal } from '../../_shared/report-auto-budget.ts'
 import { storeAutoPause } from '../../_shared/report-auto-budget-db.ts'
 
 const wlog = log.child('work-routes')
@@ -409,6 +409,8 @@ interface CandidateReport {
   confidence?: number | null
   proactive_trigger?: string | null
   custom_metadata?: Record<string, unknown> | null
+  /** The per-report budget counts from the last reopen (report-auto-budget.ts). */
+  reopened_at?: string | null
   stage2_confidence?: unknown
   stage2_content_claim?: string | null
   env_platform?: string | null
@@ -421,7 +423,7 @@ interface CandidateReport {
 }
 
 const CANDIDATE_COLUMNS =
-  'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+  'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, reopened_at, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
 
 /**
  * A lane picks an open report on its own only when fixes for its kind of report
@@ -628,7 +630,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   queuedReports = queuedReports.filter((r) => free(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []))
   // Review r3 P1-2: one budget per report across every automatic path (report-auto-budget.ts). A
   // person's own queue entry runs anyway (and counts); a key's entry or a run put back is automatic.
-  const overBudget = (r: CandidateReport) => automaticFixRefusal(attempts.get(r.id) ?? [], r.custom_metadata ?? null)
+  const overBudget = (r: CandidateReport) => automaticFixRefusal(attempts.get(r.id) ?? [], r.custom_metadata ?? null, r.reopened_at ?? null)
   const heldQueued = queuedReports.filter((r) => !queuedByPerson.has(r.id) && overBudget(r))
   if (heldQueued.length) queuedReports = queuedReports.filter((r) => !heldQueued.includes(r))
   const queuedIds = new Set(queuedReports.map((r) => r.id))
@@ -641,7 +643,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   )
   // The stop is stored once per report (the bug then says "Your decision" with the counts); a report
   // already stopped is skipped silently. Only free reports nothing else is working on.
-  const newlyHeld = [...heldQueued, ...ranked.filter((r) => free(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && overBudget(r))].filter((r) => !autoPauseOf(r.custom_metadata))
+  const newlyHeld = [...heldQueued, ...ranked.filter((r) => free(r.id) && !hasLiveAttempt(attempts.get(r.id) ?? []) && overBudget(r))].filter((r) => !activeAutoPause(r.custom_metadata, r.reopened_at ?? null))
   for (const r of newlyHeld.slice(0, 5)) {
     const refusal = overBudget(r)
     if (refusal) await storeAutoPause(db as never, { reportId: r.id, projectId: lane.project_id, why: refusal.why, now })

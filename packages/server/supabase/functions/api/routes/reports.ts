@@ -1906,6 +1906,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (waitingChange) {
       updates.custom_metadata = withWaitingOnOwner((updates.custom_metadata as Record<string, unknown> | undefined) ?? (report as { custom_metadata?: Record<string, unknown> | null }).custom_metadata, waitingChange, userId ?? null, new Date().toISOString());
     }
+    // Review r3 follow-up: a reopen starts a new automatic-work budget, so its stop goes too
+    // (report-auto-budget.ts activeAutoPause ignores an older stop on every other reopen path).
+    if (updates.status === 'reopened') {
+      const meta = ((updates.custom_metadata as Record<string, unknown> | undefined) ?? (report as { custom_metadata?: Record<string, unknown> | null }).custom_metadata ?? {}) as Record<string, unknown>;
+      if ('auto_paused' in meta) {
+        const { auto_paused: _cleared, ...rest } = meta;
+        updates.custom_metadata = rest;
+      }
+    }
     // The status before this change, read once (the stop-on-close below compares against it).
     const statusBefore = (report as { status?: string | null } | null)?.status ?? null;
 
