@@ -205,7 +205,7 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
  * With `batch`, also the held fixes it carries without listing them (fold-holds.ts: #1418
  * changed every file of held #1414 and listed nothing).
  *
- * A held member (hold or fix first) carries where it stands with a person (fix_decisions.hold_*, on
+ * A held member (hold or fix first) carries where it stands with a person (fix_hold_decisions, on
  * its own head; D22 as changed 2026-12-10) and, high-risk or not, its ADR 0132 read: with no stored
  * expectation its need comes from its own files, else the batch's diff (fold-holds.ts heldMemberNeed;
  * every one of the 202 held ships to 2026-12-10 had no expectation, so no read was ever asked).

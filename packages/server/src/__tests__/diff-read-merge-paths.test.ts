@@ -304,7 +304,7 @@ describe('a fold PR merged from the Pull requests page', () => {
   describe('a held member', () => {
     const member = { id: FIX, project_id: P, report_id: REPORT, pr_number: 7, commit_sha: HEAD, files_changed: ['src/components/Button.tsx'], created_at: '2026-12-01T00:00:00Z' }
     const held = { id: 'rv-1', fix_attempt_id: FIX, project_id: P, status: 'completed', verdict: 'hold', completed_at: '2026-12-02T00:00:00Z' }
-    const decision = (over: Row = {}): Row => ({ id: 'd-1', project_id: P, fix_attempt_id: FIX, decision: 'folded', decided_by_kind: 'fold_agent', actor_evidence: 'fold_listing', hold_outcome: 'fine', hold_evidence: 'console_session', hold_head_sha: HEAD, hold_decided_at: '2026-12-09T00:00:00Z', ...over })
+    const decision = (over: Row = {}): Row => ({ fix_attempt_id: FIX, project_id: P, outcome: 'fine', evidence: 'console_session', head_sha: HEAD, decided_at: '2026-12-09T00:00:00Z', decided_by: 'u-1', ...over })
     const merge = async (tables: Record<string, Row[]>) => {
       seed({ fix_attempts: [member], fix_reviews: [held], ...tables })
       mocks.details.mockResolvedValue({ number: 60, body: `${foldBody}Resolved ${REPORT.slice(0, 8)}: reworded and re-tested.\n`, htmlUrl: null, headRef: null })
@@ -322,9 +322,9 @@ describe('a fold PR merged from the Pull requests page', () => {
     })
 
     it("merges after a person's \"fine\" on its head; not on an older head, and not after \"needs a fix\"", async () => {
-      expect((await merge({ fix_decisions: [decision()] })).ok).toBe(true)
-      expect(await merge({ fix_decisions: [decision({ hold_head_sha: 'older' })] })).toMatchObject({ ok: false, code: 'HOLD_NOT_DECIDED' })
-      const needsFix = await merge({ fix_decisions: [decision({ hold_outcome: 'needs_fix' })] })
+      expect((await merge({ fix_hold_decisions: [decision()] })).ok).toBe(true)
+      expect(await merge({ fix_hold_decisions: [decision({ head_sha: 'older' })] })).toMatchObject({ ok: false, code: 'HOLD_NOT_DECIDED' })
+      const needsFix = await merge({ fix_hold_decisions: [decision({ outcome: 'needs_fix' })] })
       expect(needsFix).toMatchObject({ ok: false, code: 'HOLD_NOT_DECIDED' })
       if (!needsFix.ok) expect(needsFix.message).toContain('needs a fix')
     })

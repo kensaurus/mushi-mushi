@@ -92,11 +92,11 @@ describe('holdState and personClearedHold', () => {
     expect(holdState(null, 'h1')).toBeNull()
     expect(holdState(d({ outcome: null }), 'h1')).toBeNull()
   })
-  it('reads the hold columns of a fix_decisions row', () => {
-    expect(holdDecisionFromRow({ hold_outcome: 'fine', hold_evidence: 'console_session', hold_head_sha: 'h1', hold_decided_at: 't', hold_decided_by: 'u', hold_note: '' })).toEqual({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: 't', decidedBy: 'u', note: null })
-    // A fold agent's row with no hold decision, or an unknown outcome, is none.
-    expect(holdDecisionFromRow({ decided_by_kind: 'fold_agent', actor_evidence: 'fold_listing' })).toBeNull()
-    expect(holdDecisionFromRow({ hold_outcome: 'ok' })).toBeNull()
+  it('reads a fix_hold_decisions row', () => {
+    expect(holdDecisionFromRow({ outcome: 'fine', evidence: 'console_session', head_sha: 'h1', decided_at: 't', decided_by: 'u', note: '' })).toEqual({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: 't', decidedBy: 'u', note: null })
+    // A row with no outcome we know is none.
+    expect(holdDecisionFromRow({ decided_by_kind: 'person', actor_evidence: 'console_session' })).toBeNull()
+    expect(holdDecisionFromRow({ outcome: 'ok' })).toBeNull()
     expect(holdDecisionFromRow(null)).toBeNull()
   })
 })
@@ -146,5 +146,20 @@ describe('heldShipOrder', () => {
       { id: 'low-new', high: false, unreviewed: true, shippedAt: '2026-12-08' },
     ]
     expect([...rows].sort(heldShipOrder).map((r) => r.id)).toEqual(['high-unread', 'high-read', 'low-new', 'low-old'])
+  })
+})
+
+// The re-check after a decision: postgrest-js sends an array to .contains() as a Postgres array literal
+// (`cs.{[object Object]}`), which a jsonb column refuses; the filter must be a JSON string.
+describe('batchChecksCarrying', () => {
+  it('filters pr_checks with a JSON string and returns one pull request each', async () => {
+    const { createFakeDb } = await import('./__stubs__/fake-query-recorder.ts')
+    const { batchChecksCarrying } = await import('../../supabase/functions/_shared/hold-decisions-db.ts')
+    const { db, queries } = createFakeDb(() => ({ data: [{ id: 'c1', repo: 'acme/app', pr_number: 1418 }, { id: 'c0', repo: 'acme/app', pr_number: 1418 }, { id: 'c2', repo: 'acme/app', pr_number: 1420 }] }))
+    expect(await batchChecksCarrying(db as never, 'p1', 'att-1')).toEqual([{ repo: 'acme/app', prNumber: 1418 }, { repo: 'acme/app', prNumber: 1420 }])
+    const f = queries[0]!.filters.find((x) => x.method === 'contains')!
+    expect(f.args[0]).toBe('checks')
+    expect(typeof f.args[1]).toBe('string')
+    expect(JSON.parse(f.args[1] as string)).toEqual([{ id: 'folded_fixes', evidence: { heldAttemptIds: ['att-1'] } }])
   })
 })

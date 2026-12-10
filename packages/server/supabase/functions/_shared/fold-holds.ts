@@ -18,7 +18,7 @@
  * 2026-12-10 (review r3 P0-2; D22 as changed by the lead, on the owner's delegation): in 31 days
  * 202 held fixes shipped inside batches with no person deciding, 49 of them on a high-risk path.
  * A fold agent's "Resolved <id>" line no longer clears a hold. Only a person's decision does:
- * fix_decisions.hold_outcome 'fine', from a signed-in console session, on the head being shipped
+ * fix_hold_decisions.outcome 'fine', from a signed-in console session, on the head being shipped
  * (personClearedHold). The "Resolved" line is still read, and shown as the batch's explanation.
  *
  * Pure: no Deno or database imports, so vitest imports it directly.
@@ -69,7 +69,7 @@ export function repoOfPullUrl(url: string | null | undefined): string | null {
 
 const VERDICT_WORDS: Record<HeldVerdict, string> = { hold: 'hold', fix_first: '"fix first"' }
 
-/** A person's decision on the hold of one attempt (fix_decisions.hold_* columns). */
+/** A person's decision on the hold of one attempt (a fix_hold_decisions row). */
 export interface HoldDecision {
   outcome: 'fine' | 'needs_fix' | null
   /** Only 'console_session' is a person's (API keys, MCP and automated consoles never record one). */
@@ -81,22 +81,23 @@ export interface HoldDecision {
   note?: string | null
 }
 
-/** The columns a reader selects from fix_decisions for holdDecisionFromRow. */
-export const HOLD_DECISION_COLUMNS = 'fix_attempt_id, hold_outcome, hold_evidence, hold_head_sha, hold_decided_at, hold_decided_by, hold_note'
+/** The table and columns a reader selects for holdDecisionFromRow (migration 20261216130000). */
+export const HOLD_DECISION_TABLE = 'fix_hold_decisions'
+export const HOLD_DECISION_COLUMNS = 'fix_attempt_id, outcome, evidence, head_sha, decided_at, decided_by, note'
 
-/** A fix_decisions row's hold columns; null when the row has no hold decision. */
+/** A fix_hold_decisions row; null when there is none or its outcome is not one we know. */
 export function holdDecisionFromRow(row: Record<string, unknown> | null | undefined): HoldDecision | null {
   if (!row) return null
-  const outcome = row.hold_outcome === 'fine' || row.hold_outcome === 'needs_fix' ? row.hold_outcome : null
+  const outcome = row.outcome === 'fine' || row.outcome === 'needs_fix' ? row.outcome : null
   if (!outcome) return null
   const str = (v: unknown) => (typeof v === 'string' && v.length > 0 ? v : null)
   return {
     outcome,
-    evidence: str(row.hold_evidence),
-    headSha: str(row.hold_head_sha),
-    decidedAt: str(row.hold_decided_at),
-    decidedBy: str(row.hold_decided_by),
-    note: str(row.hold_note),
+    evidence: str(row.evidence),
+    headSha: str(row.head_sha),
+    decidedAt: str(row.decided_at),
+    decidedBy: str(row.decided_by),
+    note: str(row.note),
   }
 }
 

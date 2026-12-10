@@ -40,7 +40,7 @@ import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { closeDecision, mergeDecision, recordFixDecision, type Decider } from './fix-decisions.ts';
 import { BUG_GUARD_FLAGS, shipLeavesOpen, withMergedFix } from './bug-guards-ship.ts';
 import { releaseFlagOn } from './rollout.ts';
-import { HOLD_DECISION_COLUMNS, holdDecisionFromRow, holdState, shippedInBatchEvent, type HoldState } from './fold-holds.ts';
+import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, holdState, shippedInBatchEvent, type HoldState } from './fold-holds.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -1034,7 +1034,7 @@ async function shippedPastReview(db: Db, fixAttemptId: string, head: string | nu
         .order('completed_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
-      db.from('fix_decisions').select(HOLD_DECISION_COLUMNS).eq('fix_attempt_id', fixAttemptId).limit(1).maybeSingle(),
+      db.from(HOLD_DECISION_TABLE).select(HOLD_DECISION_COLUMNS).eq('fix_attempt_id', fixAttemptId).limit(1).maybeSingle(),
     ]);
     const verdict = (review as { verdict?: unknown } | null)?.verdict;
     return { verdict: typeof verdict === 'string' ? verdict : null, person: holdState(holdDecisionFromRow(decision as Record<string, unknown> | null), head) };

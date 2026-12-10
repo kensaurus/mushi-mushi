@@ -99,8 +99,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'fix_attempts' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'pr_state')) return { data: opts.openFixes ?? [] }
     if (q.table === 'fix_reviews') return { data: opts.folded?.reviews ?? [] }
     if (q.table === 'fix_quality_checks') return { data: opts.quality ?? [] }
-    // D22: a person's decision on a held member (fix_decisions.hold_*); a failed read is no decision.
-    if (q.table === 'fix_decisions') return opts.decisionsError ? { data: null, error: { message: 'column "hold_outcome" does not exist' } } : { data: opts.decisions ?? [] }
+    // D22: a person's decision on a held member (fix_hold_decisions); a failed read is no decision.
+    if (q.table === 'fix_hold_decisions') return opts.decisionsError ? { data: null, error: { message: 'relation "public.fix_hold_decisions" does not exist' } } : { data: opts.decisions ?? [] }
     if (q.table === 'fix_attention_events') return { data: opts.attention ?? [] }
     if (q.table === 'fix_attempts') return { data: opts.fix ? [opts.fix] : [] }
     if (q.table === 'bug_guards') return { data: opts.guards ?? [] }
@@ -359,7 +359,7 @@ describe('a fold or release PR (ADR 0116)', () => {
   const R2 = 'aaaaaaaa-0b7d-4c1e-9a55-0d9e8a7b6c5d'
   const folded = { attempts: [{ id: 'fa-1', report_id: R1, commit_sha: 'm1' }, { id: 'fa-2', report_id: R2 }], reviews: [{ fix_attempt_id: 'fa-1', verdict: 'hold' }, { fix_attempt_id: 'fa-2', verdict: 'merge' }] }
   /** A person's "fine" from a signed-in console, on the member's head (D22). */
-  const fine = (attempt: string, head: string | null, over: Record<string, unknown> = {}) => ({ fix_attempt_id: attempt, hold_outcome: 'fine', hold_evidence: 'console_session', hold_head_sha: head, hold_decided_at: '2026-12-05T07:00:00Z', ...over })
+  const fine = (attempt: string, head: string | null, over: Record<string, unknown> = {}) => ({ fix_attempt_id: attempt, outcome: 'fine', evidence: 'console_session', head_sha: head, decided_at: '2026-12-05T07:00:00Z', ...over })
   // A batch of copy only, so a held member's ADR 0132 read is not in play unless a test asks for it.
   const lowFiles = [{ filename: 'src/copy/home.ts', status: 'modified', patch: '@@ -1 +1 @@\n+x' }]
   const fetchSpy = vi.fn(async () => new Response('[]', { status: 200 }))
@@ -394,8 +394,8 @@ Mushi report: ${R2}
     expect(await run([fine('fa-1', 'm1')])).toMatchObject({ outcome: 'pass' })
     // On an older commit, from an automated console, or "needs a fix": still held.
     expect(await run([fine('fa-1', 'older')])).toMatchObject({ outcome: 'hold' })
-    expect(await run([fine('fa-1', 'm1', { hold_evidence: 'console_automation' })])).toMatchObject({ outcome: 'hold' })
-    const needsFix = await run([fine('fa-1', 'm1', { hold_outcome: 'needs_fix' })])
+    expect(await run([fine('fa-1', 'm1', { evidence: 'console_automation' })])).toMatchObject({ outcome: 'hold' })
+    const needsFix = await run([fine('fa-1', 'm1', { outcome: 'needs_fix' })])
     expect((needsFix.checks as Array<{ id: string; label: string }>).find((c) => c.id === 'folded_fixes')!.label).toBe('Folded fixes: 1 of 2 a person said needs a fix')
     // Decisions Mushi cannot read (the migration not applied yet) are no decision: deny by default.
     expect(await run([fine('fa-1', 'm1')], { decisionsError: true })).toMatchObject({ outcome: 'hold' })

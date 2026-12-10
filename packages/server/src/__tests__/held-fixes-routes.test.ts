@@ -21,6 +21,11 @@ vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: vi.fn(as
 vi.mock('../../supabase/functions/_shared/pr-check-db.ts', () => ({ checkPullNow: async (...a: unknown[]) => { checked.calls.push(a); return { ok: true } } }))
 vi.mock('../../supabase/functions/_shared/pr-check-github.ts', () => ({ liveGithub: () => ({}), liveDetailsUrl: () => 'https://console.test/fixes' }))
 vi.mock('../../supabase/functions/_shared/reporter-comms.ts', () => ({ postTeamNote: vi.fn(async () => ({ ok: true })) }))
+// The batches that carry the fix (its pr_checks filter has its own test in fold-holds.test.ts).
+vi.mock('../../supabase/functions/_shared/hold-decisions-db.ts', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  batchChecksCarrying: async () => [{ repo: 'acme/app', prNumber: 1418 }],
+}))
 vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   userCanAccessProject: async () => ({ allowed: role !== 'none', role }),
@@ -59,7 +64,7 @@ beforeEach(() => {
       attempt(OWN, { merged_via_pr_number: 1414 }),
     ],
     fix_reviews: [review(LOW, 'hold'), review(HIGH, 'fix_first'), review(MERGED, 'merge'), review(OWN, 'hold')],
-    fix_decisions: [],
+    fix_hold_decisions: [],
     fix_regressions: [],
     fix_events: [],
     audit_logs: [],
@@ -68,9 +73,9 @@ beforeEach(() => {
     autoId: true,
     rpc: (fn, args) => {
       if (fn !== 'record_hold_decision') return undefined
-      const rows = db.table('fix_decisions') as Array<Record<string, unknown>>
+      const rows = db.table('fix_hold_decisions') as Array<Record<string, unknown>>
       const a = (db.table('fix_attempts') as Array<Record<string, unknown>>).find((x) => x.id === args.p_fix_attempt_id)!
-      rows.push({ fix_attempt_id: args.p_fix_attempt_id, hold_outcome: args.p_outcome, hold_note: args.p_note, hold_decided_by: args.p_user, hold_decided_at: new Date().toISOString(), hold_evidence: 'console_session', hold_head_sha: a.commit_sha })
+      rows.push({ fix_attempt_id: args.p_fix_attempt_id, project_id: a.project_id, outcome: args.p_outcome, note: args.p_note, decided_by: args.p_user, decided_at: new Date().toISOString(), evidence: 'console_session', head_sha: a.commit_sha })
       return 'inserted'
     },
   })
@@ -107,6 +112,9 @@ describe('POST held-fixes/:attemptId/decide', () => {
     const data = await list()
     expect(data.rows.find((r) => r.attemptId === HIGH)).toMatchObject({ person: 'cleared' })
     expect(data.counts.highUnreviewed).toBe(0)
+    // The open batch that carries it is checked again, so its Mushi check shows the decision.
+    expect(checked.calls).toEqual([[expect.anything(), expect.anything(), { projectId: P, repo: 'acme/app', prNumber: 1418 }]])
+    expect(((await res.json()) as { data: { rechecked: number[] } }).data.rechecked).toEqual([1418])
   })
 
   it('"needs a fix" needs a note, and reopens the shipped report', async () => {

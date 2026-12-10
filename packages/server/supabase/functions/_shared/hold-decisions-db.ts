@@ -5,7 +5,7 @@
  *          and the console share, and the one writer (record_hold_decision, migration
  *          20261216130000). The rules themselves are pure, in fold-holds.ts.
  *
- *   readHoldDecisions   the hold columns of fix_decisions for some attempts. A read that fails
+ *   readHoldDecisions   the fix_hold_decisions rows of some attempts. A read that fails
  *                       (the migration not applied yet, a network error) is an empty map, so every
  *                       held member reads as undecided: deny by default.
  *   recordHoldDecision  write a person's "fine" or "needs a fix". Only the console route calls it,
@@ -23,6 +23,7 @@ import { changeRisk } from './quality-gate.ts'
 import { mushiReportIds } from './release-ship.ts'
 import {
   HOLD_DECISION_COLUMNS,
+  HOLD_DECISION_TABLE,
   heldShipOrder,
   holdDecisionFromRow,
   holdState,
@@ -33,13 +34,13 @@ import {
   type HoldState,
 } from './fold-holds.ts'
 
-/** The hold decisions of these attempts, by attempt id. Never throws; empty on any error. */
+/** The hold decisions of these attempts (fix_hold_decisions), by attempt id. Never throws; empty on any error. */
 export async function readHoldDecisions(db: SupabaseClient, attemptIds: readonly string[]): Promise<Map<string, HoldDecision>> {
   const out = new Map<string, HoldDecision>()
   const ids = [...new Set(attemptIds.filter(Boolean))]
   if (ids.length === 0) return out
   try {
-    const { data, error } = await db.from('fix_decisions').select(HOLD_DECISION_COLUMNS).in('fix_attempt_id', ids).limit(ids.length)
+    const { data, error } = await db.from(HOLD_DECISION_TABLE).select(HOLD_DECISION_COLUMNS).in('fix_attempt_id', ids).limit(ids.length)
     if (error) return out
     for (const r of (data ?? []) as Array<Record<string, unknown>>) {
       const d = holdDecisionFromRow(r)
@@ -230,7 +231,9 @@ export async function batchChecksCarrying(db: SupabaseClient, projectId: string,
       .from('pr_checks')
       .select('id, repo, pr_number, updated_at')
       .eq('project_id', projectId)
-      .contains('checks', [{ id: 'folded_fixes', evidence: { heldAttemptIds: [attemptId] } }])
+      // A JSON string: postgrest-js sends an array as a Postgres array literal (`cs.{…}`), which a
+      // jsonb column refuses, and the catch below would then quietly re-check nothing.
+      .contains('checks', JSON.stringify([{ id: 'folded_fixes', evidence: { heldAttemptIds: [attemptId] } }]))
       .order('updated_at', { ascending: false })
       .limit(20)
     if (error) return []
@@ -277,13 +280,18 @@ export async function foldHeldRefusal(
     .order('created_at', { ascending: false })
     .limit(300)
   if (error) return unreadable
-  // The attempt this PR ships, per report: its own PR's, else the newest with a PR (diffReadGateForFold).
-  const byReport = new Map<string, { id: string; pr_number: number | null; commit_sha: string | null }>()
-  for (const a of (data ?? []) as Array<{ id: string; report_id: string; pr_number: number | null; commit_sha: string | null }>) {
-    const seen = byReport.get(a.report_id)
-    if (!seen || (a.pr_number === input.prNumber && seen.pr_number !== input.prNumber) || (seen.pr_number == null && a.pr_number != null)) byReport.set(a.report_id, a)
+  // The attempt this PR ships, per report, chosen as the Mushi check chooses it (pr-check-db.ts
+  // foldedFixes), so the check and a console merge agree: its own PR's, else one the description names
+  // (#495), else the report's newest. A hold on an older attempt is not this change's (#505).
+  type Member = { id: string; report_id: string; pr_number: number | null; commit_sha: string | null }
+  const named = new Set([...(input.body ?? '').matchAll(/(?<![\w/&])#(\d{1,6})\b/g)].map((m) => Number(m[1])))
+  const listOf = new Map<string, Member[]>()
+  for (const a of (data ?? []) as Member[]) listOf.set(a.report_id, [...(listOf.get(a.report_id) ?? []), a])
+  const members: Array<[string, Member]> = []
+  for (const [reportId, list] of listOf) {
+    const m = list.find((a) => a.pr_number === input.prNumber) ?? list.find((a) => a.pr_number != null && named.has(a.pr_number)) ?? list[0]
+    if (m) members.push([reportId, m])
   }
-  const members = [...byReport.entries()]
   if (members.length === 0) return null
   const { data: reviews, error: reviewErr } = await db
     .from('fix_reviews')
