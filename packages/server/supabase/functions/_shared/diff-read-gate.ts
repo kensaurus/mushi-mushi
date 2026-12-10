@@ -72,9 +72,14 @@ export function diffReadNeed(files: readonly DiffFile[], complete: boolean): Dif
   return { required, areas: required ? orderAreas(areas) : [] }
 }
 
-/** The same question from a stored expectation contract (ADR 0124): null when there is none to read. */
-export function needFromExpectation(e: { risk?: unknown; riskAreas?: unknown } | null | undefined): DiffReadNeed | null {
-  if (!e || (e.risk !== 'low' && e.risk !== 'medium' && e.risk !== 'high')) return null
+/**
+ * The same question from a stored expectation contract (ADR 0124): null when there is none to read.
+ * A contract made from the fix's recorded file list (`from: 'file_list'`, expectation-fill.ts) is not
+ * read here: the gate stays on the diff Mushi's check read, or the fold's own diff, exactly as it was
+ * before that contract existed (review r3; a stricter gate from the file list is the lead's call).
+ */
+export function needFromExpectation(e: { risk?: unknown; riskAreas?: unknown; from?: unknown } | null | undefined): DiffReadNeed | null {
+  if (!e || e.from === 'file_list' || (e.risk !== 'low' && e.risk !== 'medium' && e.risk !== 'high')) return null
   if (e.risk !== 'high') return { required: false, areas: [] }
   const areas = Array.isArray(e.riskAreas) ? e.riskAreas.filter((a): a is string => typeof a === 'string') : []
   return { required: true, areas: orderAreas(areas) }

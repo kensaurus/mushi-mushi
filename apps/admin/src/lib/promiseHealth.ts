@@ -115,6 +115,12 @@ export function metricValue(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
   if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
   if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of ?? 0} fixes shipped`
+  if (m.id === 'high_risk_unread') {
+    // Unread shipped fixes with no review contract and no file list: their risk is unknown (review r3).
+    const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
+    const unknown = m.detail?.unclassified ?? 0
+    return unknown > 0 ? `${base} · risk unknown for ${unknown} unread ${unknown === 1 ? 'fix' : 'fixes'}` : base
+  }
   switch (m.unit) {
     case 'share':
       return m.of != null ? `${pct(m.value)} of ${m.of}` : pct(m.value)

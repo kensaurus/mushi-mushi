@@ -188,8 +188,11 @@ export interface PromiseHealthInputs {
   repair: HealthRepairRow[] | null
   repairWindowDays: number
   supervision: HealthSupervision | null
-  /** High-risk fixes shipped in the supervision window, and how many nobody read first. */
-  highRisk: { shipped: number; unread: number | null } | null
+  /**
+   * High-risk fixes shipped in the supervision window, and how many nobody read first; and how
+   * many shipped fixes nobody read have no known risk (no contract and no file list).
+   */
+  highRisk: { shipped: number; unread: number | null; unclassified?: number | null } | null
   /** The newest fix decision in the supervision window. */
   decisionsLastAt: string | null
   /**
@@ -433,9 +436,17 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const sup = input.supervision
   const sd = sup?.days ?? 30
   const decisionsLast = input.decisionsLastAt
-  const highRisk = input.highRisk && input.highRisk.unread != null
-    ? metric('high_risk_unread', 'count', input.highRisk.shipped > 0 ? input.highRisk.unread : 0, input.highRisk.shipped, sd, decisionsLast, now, (v) => v === 0)
-    : unreadable('high_risk_unread', 'count', sd)
+  // A miss is Needs you. Otherwise an unread shipped fix whose risk is unknown (no contract and no
+  // file list) may be high risk, so the zero is not a measurement: Not checked (review r3; before it,
+  // no fix carried a contract and this read a measured 0).
+  const hr = input.highRisk
+  let highRisk: PromiseMetric
+  if (!hr || hr.unread == null) highRisk = unreadable('high_risk_unread', 'count', sd)
+  else {
+    const unclassified = hr.unclassified ?? 0
+    const m = metric('high_risk_unread', 'count', hr.shipped > 0 ? hr.unread : 0, hr.shipped, sd, decisionsLast, now, (v) => v === 0, { detail: { unclassified } })
+    highRisk = m.state === 'ok' && unclassified > 0 ? { ...m, state: 'not_checked' } : m
+  }
   // N6: a held fix shipped inside a batch with no person deciding (review r3). Bar: none. Out of
   // every fix shipped in the window, so an app that shipped fixes on their own PRs has a measured 0.
   let heldShipped: PromiseMetric

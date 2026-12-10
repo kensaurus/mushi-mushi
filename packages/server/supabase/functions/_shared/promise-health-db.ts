@@ -13,8 +13,11 @@
  *                       breakdown coverage here and on Home is one number.
  *   report_repair       repairs or "fixed" notices in the last 30 days (the view, 20261215100000)
  *   fix supervision     loadFixSupervision (fix-supervision.ts), the Fixes queue's own numbers,
- *                       plus which shipped fixes were high risk (`fix_attempts.expectation->>risk`)
- *                       and whether a person read each first (the same rule, summarizeSupervision)
+ *                       plus which shipped fixes were high risk and whether a person read each
+ *                       first (the same rule, summarizeSupervision). Risk is the stored contract's
+ *                       (`fix_attempts.expectation->>risk`), else the fix's recorded file list's by
+ *                       the same rule (expectation-contract.ts fixRisk; review r3: the contract was
+ *                       missing on every fix shipped in 30 days); a fix with neither is unclassified
  *   judge grades        classification_evaluations, last 7 days, the breakdown grade with the
  *                       graded report's breakdown source now; and last 14 days, every grade's
  *                       classification_agreed (the Judge page's header)
@@ -35,6 +38,7 @@ import { loadFixSupervision, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
+import { fixRisk } from './expectation-contract.ts'
 import type { HealthCloseRow, HealthRepairRow, HealthReportRow, HealthShipRow, PromiseHealthInputs } from './promise-health.ts'
 
 const DAY_MS = 86_400_000
@@ -87,8 +91,10 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
 /**
  * High-risk fixes shipped in the window and how many had no person's read before the decision,
  * counted by summarizeSupervision over only those fixes, so "read" means what the Fixes strip means.
+ * Also how many shipped fixes nobody read whose risk is unknown (no contract, no file list): one of
+ * them could be high risk, so a zero beside them is not a measurement (review r3).
  */
-async function readHighRisk(db: SupabaseClient, projectId: string, since: string, now: number): Promise<{ high: { shipped: number; unread: number | null } | null; lastAt: string | null }> {
+async function readHighRisk(db: SupabaseClient, projectId: string, since: string, now: number): Promise<{ high: PromiseHealthInputs['highRisk']; lastAt: string | null }> {
   const decisions = await db
     .from('fix_decisions')
     .select('fix_attempt_id, decision, decided_by_kind, decided_at')
@@ -100,14 +106,20 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
   const rows = (decisions.data ?? []) as Array<{ fix_attempt_id: string; decision: string; decided_by_kind: string; decided_at: string }>
   const lastAt = rows[0]?.decided_at ?? null
   const shippedIds = [...new Set(rows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id))]
-  if (shippedIds.length === 0) return { high: { shipped: 0, unread: 0 }, lastAt }
-  const risks = await Promise.all(chunk(shippedIds, ID_CHUNK).map((part) => db.from('fix_attempts').select('id, risk:expectation->>risk').in('id', part)))
+  if (shippedIds.length === 0) return { high: { shipped: 0, unread: 0, unclassified: 0 }, lastAt }
+  const risks = await Promise.all(chunk(shippedIds, ID_CHUNK).map((part) => db.from('fix_attempts').select('id, risk:expectation->>risk, files_changed').in('id', part)))
   if (risks.some((r) => r.error)) return { high: null, lastAt }
-  const highIds = new Set(risks.flatMap((r) => ((r.data ?? []) as Array<{ id: string; risk: string | null }>).filter((a) => a.risk === 'high').map((a) => a.id)))
-  if (highIds.size === 0) return { high: { shipped: 0, unread: 0 }, lastAt }
+  const riskOf = new Map<string, ReturnType<typeof fixRisk>>()
+  for (const a of risks.flatMap((r) => (r.data ?? []) as Array<{ id: string; risk: string | null; files_changed: Array<string | null> | null }>)) {
+    riskOf.set(a.id, fixRisk(a.risk, a.files_changed))
+  }
+  const highIds = new Set(shippedIds.filter((id) => riskOf.get(id) === 'high'))
+  // A fix the read did not return (deleted since) is unclassified too.
+  const unknownIds = new Set(shippedIds.filter((id) => (riskOf.get(id) ?? null) === null))
+  if (highIds.size === 0 && unknownIds.size === 0) return { high: { shipped: 0, unread: 0, unclassified: 0 }, lastAt }
   // Attention from before the window can still be the read that preceded a decision in it.
   const attentionSince = new Date(now - 2 * SUPERVISION_DAYS * DAY_MS).toISOString()
-  const attention = await Promise.all(chunk([...highIds], ID_CHUNK).map((part) =>
+  const attention = await Promise.all(chunk([...highIds, ...unknownIds], ID_CHUNK).map((part) =>
     db.from('fix_attention_events')
       .select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at')
       .eq('project_id', projectId)
@@ -115,13 +127,12 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
       .in('fix_attempt_id', part)
       .gte('at', attentionSince)
       .limit(5000)))
-  const highDecisions = rows.filter((d) => highIds.has(d.fix_attempt_id))
-  const summary = summarizeSupervision(
-    highDecisions,
-    attention.some((r) => r.error) ? null : attention.flatMap((r) => (r.data ?? []) as Array<{ fix_attempt_id: string; source: string; actor_kind: string; dwell_bucket: string | null; state: string | null; at: string }>),
-    null,
-  )
-  return { high: { shipped: summary.shipped, unread: summary.shippedUnread }, lastAt }
+  const attentionRows = attention.some((r) => r.error)
+    ? null
+    : attention.flatMap((r) => (r.data ?? []) as Array<{ fix_attempt_id: string; source: string; actor_kind: string; dwell_bucket: string | null; state: string | null; at: string }>)
+  const high = summarizeSupervision(rows.filter((d) => highIds.has(d.fix_attempt_id)), attentionRows, null)
+  const unknown = summarizeSupervision(rows.filter((d) => unknownIds.has(d.fix_attempt_id)), attentionRows, null)
+  return { high: { shipped: high.shipped, unread: high.shippedUnread, unclassified: unknown.shippedUnread }, lastAt }
 }
 
 /**
