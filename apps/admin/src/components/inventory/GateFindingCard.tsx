@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Btn, ListRow } from '../ui'
+import { Btn, ListRow, ROW_SUB_CUT } from '../ui'
 import { Card } from '../../components/ui'
 import { gateLabel, ruleLabel } from '../../lib/gateLabels'
 
@@ -72,14 +72,14 @@ export function GateFindingCard({
         toggleLabel={`More on: ${f.message}`}
         mark={
           <span
-            className={`max-w-52 truncate text-2xs uppercase tracking-wide ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
+            className={`max-w-40 truncate text-2xs uppercase tracking-wide sm:max-w-52 ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
             title={f.rule_id ?? undefined}
           >
             {f.severity ?? 'info'}
             {f.rule_id ? ` · ${ruleLabel(f.rule_id)}` : ''}
           </span>
         }
-        title={<span className="text-xs font-normal" title={f.message}>{f.message}</span>}
+        title={<p className={`text-xs font-normal ${ROW_SUB_CUT}`} title={f.message}>{f.message}</p>}
         sub={where ? <span className="text-2xs text-fg-muted" title={where}>{where}</span> : null}
         actions={
           <>

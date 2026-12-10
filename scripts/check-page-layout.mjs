@@ -188,7 +188,8 @@ function desktopUse(line) {
   const left = box.left + parseFloat(cs.paddingLeft)
   const right = box.right - parseFloat(cs.paddingRight)
   const cut = left + (right - left) * line
-  const skip = '[data-page-header], [role="dialog"], [role="tablist"], [data-view-tabs], #page-foot-slot, [aria-hidden="true"]'
+  // Decorative marks (aria-hidden glyphs, a row's ▸) are ink too: what counts is what shows.
+  const skip = '[data-page-header], [role="dialog"], [role="tablist"], [data-view-tabs], #page-foot-slot'
   const shown = (el) => {
     if (!el || el.closest(skip) || el.closest('details:not([open]) > :not(summary)')) return false
     const st = getComputedStyle(el)

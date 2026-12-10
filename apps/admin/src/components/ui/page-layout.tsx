@@ -140,11 +140,11 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <span className="flex shrink-0 items-center gap-1.5 empty:hidden sm:empty:block">{mark}</span>
-      <div className="min-w-0 flex-1 basis-48 sm:basis-auto">
+      <div className="min-w-0 flex-1 basis-40 sm:basis-auto">
         {/* One line until the row opens (two on a phone); open, the whole title shows. */}
         <div className={`min-w-0 text-sm font-medium text-fg ${open ? 'wrap-break-word' : 'truncate max-sm:line-clamp-2 max-sm:whitespace-normal'}`}>{title}</div>
         {/* Cut to one line until the row opens; open, the whole line shows (ROW_SUB_OPEN for a child that cuts itself). */}
-        {sub != null && sub !== false ? <div className={`min-w-0 text-xs text-fg-secondary ${open ? 'wrap-break-word' : 'truncate'}`}>{sub}</div> : null}
+        {sub != null && sub !== false ? <div className={`min-w-0 text-xs text-fg-secondary ${open ? 'wrap-break-word' : 'truncate'}`} data-list-row-sub="">{sub}</div> : null}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>
       <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:ml-auto">

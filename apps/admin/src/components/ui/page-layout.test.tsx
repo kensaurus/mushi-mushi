@@ -126,7 +126,7 @@ describe('ListRow', () => {
     expect(host.querySelector('[data-testid="detail"]')).not.toBeNull()
 
     // A click on the row's plain text closes it.
-    act(() => (host.querySelector('[data-testid="row"] .truncate.text-xs') as HTMLElement).click())
+    act(() => (host.querySelector('[data-testid="row"] [data-list-row-sub]') as HTMLElement).click())
     expect(host.querySelector('[data-testid="detail"]')).toBeNull()
   })
 
