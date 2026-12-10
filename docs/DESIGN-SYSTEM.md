@@ -122,6 +122,34 @@ seconds, what each thing is, whether it works, and what to do next. Settings
 How a page is laid out: views, summary, drawer, where setup goes, and the checks.
 Read [`docs/design/one-job-per-view.md`](./design/one-job-per-view.md) before you add or change a page.
 
+### One page layout: desktop is not a wide phone (2026-12-10)
+
+The owner, 2026-12-10, on eight pages at 1280 px: "why is everything simply stacked on top of
+each other aligned to the left?" A page body uses the width by alignment, never by bigger boxes.
+The primitives are in `apps/admin/src/components/ui/page-layout.tsx` and `stat-line.tsx`, the
+class strings in `lib/pageLayout.ts`:
+
+| Part | Use | Desktop | Phone (390) |
+| --- | --- | --- | --- |
+| Header row | `PageHeaderBar`: title, posture, primary action at the right | one row | actions wrap under |
+| Key numbers | `StatCells` (the `StatLine` items, drawn number first, hairline cells) | one 44 px band across the width | two cells a row |
+| Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main |
+| Lists | `ListRows` + `ListRow`: mark · title (its reason on one muted line) · meta · actions, columns shared by every row (subgrid) | one line a row; detail opens on a click on the row or its ▸ | wraps: mark and title, then meta and actions |
+| Card collections | `CardGrid` (`AUTO_CARD_GRID`) | as many 18rem columns as fit | one column |
+| Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body, one sentence, one next step | the same |
+
+- A row's warning (checks failing, a stopped fix) is a chip in its meta column and its full
+  sentence in the row's detail, open from the start (`defaultOpen`): never hidden.
+- The aside holds nothing the page's next step needs. Its track is reserved from the first render,
+  so content loading into it never shifts the main column.
+- `@container` is always on a wrapper, never on the grid it sizes, and the grid's base is
+  `grid-cols-1` (a container query never matches its own element).
+- Measured by `check:page-layout` **C7** at 1440×900: the ink (text lines, images, svg, form
+  fields; cut text clipped to its box) in the page body, without the header, tabs, dialogs and the
+  developer-details foot. A view with two or more parts fails when the strip right of the
+  column's 60 % line holds less than `LIMITS.rightInk` of that ink: one left column over less
+  than 60 % of the width.
+
 ### Flat, ruled and dense (ADR 0099)
 
 The owner, 2026-12-02: "stop using rounded container and nested container everywhere …

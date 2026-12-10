@@ -158,32 +158,35 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
                 ))}
               </select>
             </label>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+            {/* Facts as label · value rows (a dt and its dd share a row). */}
+            <dl className="flex flex-col gap-1">
               {platformLabel && (
-                <>
-                  <dt>Platform</dt>
+                <div className="flex items-center gap-3">
+                  <dt className="w-20 shrink-0">Platform</dt>
                   <dd className="m-0"><PlatformBadge label={platformLabel} /></dd>
-                </>
+                </div>
               )}
-              <dt>Scored at</dt>
-              <dd className="m-0 text-fg">{detail ?? `viewport ${d.viewport}`}</dd>
+              <div className="flex items-center gap-3">
+                <dt className="w-20 shrink-0">Scored at</dt>
+                <dd className="m-0 text-fg">{detail ?? `viewport ${d.viewport}`}</dd>
+              </div>
               {d.run.model && (
-                <>
-                  <dt>Scored by</dt>
-                  <dd className="m-0 truncate text-fg" title={d.run.model}>{d.run.model}</dd>
-                </>
+                <div className="flex min-w-0 items-center gap-3">
+                  <dt className="w-20 shrink-0">Scored by</dt>
+                  <dd className="m-0 min-w-0 truncate text-fg" title={d.run.model}>{d.run.model}</dd>
+                </div>
               )}
               {d.rubricVersion && (
-                <>
-                  <dt>Rubric</dt>
+                <div className="flex items-center gap-3">
+                  <dt className="w-20 shrink-0">Rubric</dt>
                   <dd className="m-0 text-fg" title="Trends compare runs of the same rubric version only">{d.rubricVersion}</dd>
-                </>
+                </div>
               )}
               {d.run.status !== 'done' && (
-                <>
-                  <dt>State</dt>
+                <div className="flex items-center gap-3">
+                  <dt className="w-20 shrink-0">State</dt>
                   <dd className="m-0"><Badge tone={d.run.status === 'failed' ? 'danger' : 'info'}>{d.run.status === 'failed' ? 'Failed' : 'Running'}</Badge></dd>
-                </>
+                </div>
               )}
             </dl>
             <ViewportSetting projectId={projectId} value={d.viewport} onSaved={q.reload} />

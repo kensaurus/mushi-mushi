@@ -69,7 +69,7 @@ export function GateFindingCard({
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-2xs sm:flex-nowrap" data-testid="gate-finding-row">
         <span
-          className={`shrink-0 truncate uppercase tracking-wide max-sm:basis-full sm:w-44 ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
+          className={`shrink-0 truncate uppercase tracking-wide max-sm:basis-full sm:w-52 ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
           title={f.rule_id ?? undefined}
         >
           {sevLabel}

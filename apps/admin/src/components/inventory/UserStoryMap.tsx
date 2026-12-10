@@ -6,6 +6,7 @@ import { Badge, Btn, SegmentedControl } from '../ui'
 import { IconDots } from '../icons'
 import { InventoryStatusPill } from './InventoryStatusPill'
 import { StatusPill } from '../signal/StatusMark'
+import { AUTO_CARD_GRID } from '../../lib/pageLayout'
 
 /**
  * Renders the full schema shape of `user_stories[]` from inventory.yaml:
@@ -307,7 +308,9 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
             </header>
 
             {!collapsed && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            // As many action cards a row as the story's width holds (2026-12-10): the story list can sit
+            // beside the page map, so the columns follow the space, not the screen.
+            <div className={AUTO_CARD_GRID}>
               {shownActions.map((a, ai) => {
                 const intent = actionIntent(a)
                 const tests = actionTestCount(a)

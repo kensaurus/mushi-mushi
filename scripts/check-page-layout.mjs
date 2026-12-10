@@ -192,6 +192,9 @@ function desktopUse(line) {
   }
   let all = 0
   let past = 0
+  const BAND = 8
+  const bands = new Set()
+  const reach = new Set()
   // Text cut at its box (truncate) reports its whole line: clip to the nearest box that hides overflow.
   const clipOf = (el) => {
     let lo = left
@@ -212,6 +215,11 @@ function desktopUse(line) {
     if (rr <= l || r.height <= 0) return
     all += (rr - l) * r.height
     if (rr > cut) past += (rr - Math.max(l, cut)) * r.height
+    // Bands: which 8 px strips of the page hold ink, and which of them reach past the line.
+    for (let y = Math.floor(r.top / BAND); y * BAND < r.bottom; y++) {
+      bands.add(y)
+      if (rr > cut) reach.add(y)
+    }
   }
   const walk = document.createTreeWalker(shell, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
@@ -230,7 +238,8 @@ function desktopUse(line) {
   const visible = (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().height > 0
   const children = [...root.children].filter((el) => !el.matches('[data-page-header]') && visible(el)).length
   const lists = [...root.querySelectorAll('ul, ol, table')].filter((el) => visible(el) && !el.closest(skip) && !el.parentElement.closest('ul, ol, table')).length
-  return { share: all ? Math.round((past / all) * 1000) / 1000 : null, parts: Math.max(children, lists >= 2 ? 2 : 0) }
+  const round = (x) => Math.round(x * 1000) / 1000
+  return { bands: bands.size ? round(reach.size / bands.size) : null, share: all ? round(past / all) : null, parts: Math.max(children, lists >= 2 ? 2 : 0) }
 }
 
 async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
@@ -436,7 +445,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const m of r.measured) {
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
-    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, right-of-60% ink ${m.use1440.share} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, right-of-60% ink ${m.use1440.share}, bands past 60% ${m.use1440.bands} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
     for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)

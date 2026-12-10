@@ -313,10 +313,21 @@ export function FullStackAuditPage() {
 
       {result && <AuditResultCard result={result} />}
 
-      {/* Desktop (2026-12-10): the open findings and the dependency holes in the main column; the
+      {/* Desktop (2026-12-10): the open findings in the main column; the dependency holes and the
           linked database's health beside them, instead of three long sections down the left. */}
       {projectId && (
-      <PageColumns asideLabel="Database health" aside={<DatabaseHealthCard projectId={projectId} />}>
+      <PageColumns
+        asideLabel="Dependencies and database"
+        aside={
+          <>
+            <div id="dependency-holes" className="scroll-mt-4">
+              {/* Upgrades per package, with scan, dismiss and a fix prompt (vuln-watch, ADR 0038). Moved here from Code size. */}
+              <KnownHolesCard projectId={projectId} />
+            </div>
+            <DatabaseHealthCard projectId={projectId} />
+          </>
+        }
+      >
         <Section title="Open findings by check">
           <p className="mb-2 text-xs text-fg-muted">
             The newest run of every check, with the file, line and rule behind each count.
@@ -330,10 +341,6 @@ export function FullStackAuditPage() {
             totalsShownAbove={!!status && !unknownCounts}
           />
         </Section>
-        <div id="dependency-holes" className="scroll-mt-4">
-          {/* Upgrades per package, with scan, dismiss and a fix prompt (vuln-watch, ADR 0038). Moved here from Code size. */}
-          <KnownHolesCard projectId={projectId} />
-        </div>
       </PageColumns>
       )}
 
