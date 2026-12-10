@@ -133,7 +133,7 @@ class strings in `lib/pageLayout.ts`:
 | --- | --- | --- | --- |
 | Header row | `PageHeaderBar`: title, posture, primary action at the right | one row | actions wrap under |
 | Key numbers | `StatLine spread` (ADR 0081: label and value at body size), on its own line above the columns | its entries spaced across the page | wraps |
-| Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main; `asideFirst` puts it first when it says what the main column is about (which check, which run, the page map) |
+| Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main; `asideFirst` puts it first when it says what the main column is about (which check, which run, the page map). `asideWidth="panel"` (30rem, from a 64rem body) for an aside holding a table (Releases' notes) |
 | Lists | `ListRows` + `ListRow`: mark · title (its reason on one muted line) · meta · actions, columns shared by every row (subgrid) | one line a row; detail opens on a click on the row or its ▸ | wraps: mark and title, then meta and actions |
 | Card collections | `CardGrid`: `CARD_GRID` read from its own `@container` wrapper | 2 columns from a 36rem container, 3 from 56rem | one column |
 | Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body, one sentence, one next step | the same |

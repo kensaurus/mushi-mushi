@@ -15,7 +15,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ListRow, ListRows, PageColumns, PageEmpty, CardGrid } from './page-layout'
 import { PageFirstStep } from './page-first-step'
-import { PAGE_COLUMNS_GRID, LIST_ROWS_GRID, CARD_GRID } from '../../lib/pageLayout'
+import { PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID, LIST_ROWS_GRID, CARD_GRID } from '../../lib/pageLayout'
 
 let host: HTMLDivElement
 let root: Root
@@ -68,6 +68,19 @@ describe('PageColumns', () => {
     // Desktop places both on row 1, the aside in column 2, whatever the DOM order.
     expect(classes(grid.children[0]!)).toEqual(expect.arrayContaining(['@4xl:col-start-2', '@4xl:row-start-1']))
     expect(classes(grid.children[1]!)).toEqual(expect.arrayContaining(['@4xl:col-start-1', '@4xl:row-start-1']))
+  })
+
+  it('a panel aside (a table beside the main column) is 30rem from a 64rem body, both placed there', () => {
+    render(
+      <PageColumns asideWidth="panel" aside={<p>Release notes</p>}>
+        <p>What is live</p>
+      </PageColumns>,
+    )
+    const grid = host.querySelector('[data-page-columns] > div')!
+    expect(grid.getAttribute('class')).toBe(PAGE_COLUMNS_PANEL_GRID)
+    expect(PAGE_COLUMNS_PANEL_GRID).toContain('@5xl:grid-cols-[minmax(0,1fr)_var(--container-panel)]')
+    expect(classes(grid.children[0]!)).toContain('@5xl:col-start-1')
+    expect(classes(grid.children[1]!)).toContain('@5xl:col-start-2')
   })
 
   it('without an aside it is one column and draws no empty aside', () => {

@@ -14,7 +14,7 @@
  */
 
 import { useId, useState, type MouseEvent, type ReactNode } from 'react'
-import { CARD_GRID, LIST_ROWS_GRID, PAGE_COLUMNS_GRID } from '../../lib/pageLayout'
+import { CARD_GRID, LIST_ROWS_GRID, PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID } from '../../lib/pageLayout'
 
 /* ── PageColumns ────────────────────────────────────────────────────────── */
 
@@ -32,6 +32,8 @@ export interface PageColumnsProps {
    * a phone keeps the order it had before the columns. The DOM sets the order, never CSS `order`.
    */
   asideFirst?: boolean
+  /** `panel`: a 30rem aside for a table or a list with its own columns (PAGE_COLUMNS_PANEL_GRID). */
+  asideWidth?: 'aside' | 'panel'
   'data-testid'?: string
 }
 
@@ -39,23 +41,24 @@ export interface PageColumnsProps {
  * Main column plus aside. The aside's track exists from the first render whenever `aside` is given,
  * so content that loads into it never shifts the main column (C6). Without an aside it is a stack.
  */
-export function PageColumns({ children, aside, asideLabel = 'More on this page', asideFirst = false, 'data-testid': testId }: PageColumnsProps) {
+export function PageColumns({ children, aside, asideLabel = 'More on this page', asideFirst = false, asideWidth = 'aside', 'data-testid': testId }: PageColumnsProps) {
   const hasAside = aside != null && aside !== false
-  // Both placed on row 1 from @4xl, so the DOM order (aside first or last) never moves them on a desktop.
+  const panel = asideWidth === 'panel'
+  // Both placed on row 1 once there are two columns, so the DOM order (aside first or last) never moves them on a desktop.
   const main = (
-    <div className="flex min-w-0 flex-col gap-6 @4xl:col-start-1 @4xl:row-start-1" data-page-main="">
+    <div className={`flex min-w-0 flex-col gap-6 ${panel ? '@5xl:col-start-1 @5xl:row-start-1' : '@4xl:col-start-1 @4xl:row-start-1'}`} data-page-main="">
       {children}
     </div>
   )
   const side = hasAside ? (
-    <aside aria-label={asideLabel} className="flex min-w-0 flex-col gap-6 @4xl:col-start-2 @4xl:row-start-1" data-page-aside="">
+    <aside aria-label={asideLabel} className={`flex min-w-0 flex-col gap-6 ${panel ? '@5xl:col-start-2 @5xl:row-start-1' : '@4xl:col-start-2 @4xl:row-start-1'}`} data-page-aside="">
       {aside}
     </aside>
   ) : null
   return (
     // The container is this wrapper; the grid inside reads it (container-query-self-trap).
     <div className="@container min-w-0" data-page-columns="" data-testid={testId}>
-      <div className={hasAside ? PAGE_COLUMNS_GRID : 'grid grid-cols-1'}>
+      <div className={hasAside ? (panel ? PAGE_COLUMNS_PANEL_GRID : PAGE_COLUMNS_GRID) : 'grid grid-cols-1'}>
         {asideFirst ? side : null}
         {main}
         {asideFirst ? null : side}

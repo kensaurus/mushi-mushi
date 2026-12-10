@@ -928,7 +928,7 @@ export function ReleasesPage() {
       {/* Desktop (2026-12-10, the lead on the owner's delegation): what is live and its deploys in the
           main column; the release notes and the AI draft beside them. The Batch and App stores views are
           wide work of their own, so they take the page's full width under what is live. */}
-      <PageColumns asideLabel="Release notes" aside={notesBeside ? <div className="flex min-w-0 flex-col gap-4">{releaseNotes}</div> : null}>
+      <PageColumns asideLabel="Release notes" asideWidth="panel" aside={notesBeside ? <div className="flex min-w-0 flex-col gap-4">{releaseNotes}</div> : null}>
         {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} /> : null}
         {notesBeside ? null : releaseNotes}
       </PageColumns>
