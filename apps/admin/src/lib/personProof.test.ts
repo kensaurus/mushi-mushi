@@ -1,0 +1,215 @@
+/**
+ * FILE: apps/admin/src/lib/personProof.test.ts
+ * PURPOSE: "Verify it's you" (review r4 R4-2): which factor the check uses, how a refusal for want
+ *          of a person's proof is recognised (its code, or a merge gate's list), the check through
+ *          Supabase Auth MFA (a passkey must verify the user; the session token is read again),
+ *          and withPersonProof's order: ask, send, and send again once on a stale or used check.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const auth = vi.hoisted(() => ({
+  authenticate: vi.fn(),
+  register: vi.fn(),
+  challengeAndVerify: vi.fn(),
+  unenroll: vi.fn(),
+  syncAccessToken: vi.fn(async () => {}),
+  apiFetch: vi.fn(),
+}))
+vi.mock('./supabase', () => ({
+  apiFetch: auth.apiFetch,
+  syncAccessToken: auth.syncAccessToken,
+  supabase: {
+    auth: {
+      mfa: {
+        webauthn: { authenticate: auth.authenticate, register: auth.register },
+        challengeAndVerify: auth.challengeAndVerify,
+        unenroll: auth.unenroll,
+      },
+    },
+  },
+}))
+
+import {
+  addPasskey,
+  confirmFactor,
+  factorStateWords,
+  isFactorConfirmToken,
+  isPersonProofRequired,
+  pickProofFactor,
+  proofReasonOf,
+  readPersonProofStatus,
+  verifyItsYou,
+  withPersonProof,
+  type AskForProof,
+  type PersonFactor,
+  type ProofAsk,
+  type ProofResult,
+} from './personProof'
+import { coerceApiResult } from './apiEnvelope'
+
+const factor = (over: Partial<PersonFactor> = {}): PersonFactor => ({
+  id: 'f1',
+  type: 'webauthn',
+  name: 'Laptop',
+  createdAt: '2026-12-01T00:00:00Z',
+  alertedAt: '2026-12-01T00:00:00Z',
+  confirmedAt: null,
+  counts: true,
+  ...over,
+})
+
+const REQ: ProofAsk = { title: "Verify it's you", action: 'decide held fixes', items: ['Fix #1'], gate: true }
+const refused = (reason?: string): ProofResult => ({ ok: false, error: { code: 'PERSON_PROOF_REQUIRED', message: 'Verify it is you.', ...(reason ? { reason } : {}) } })
+
+beforeEach(() => {
+  for (const f of Object.values(auth)) f.mockReset()
+  auth.syncAccessToken.mockResolvedValue(undefined)
+})
+
+describe('pickProofFactor', () => {
+  it('prefers a passkey that counts, then an authenticator app that counts, else none', () => {
+    const totp = factor({ id: 't', type: 'totp' })
+    const newKey = factor({ id: 'new', counts: false })
+    expect(pickProofFactor([totp, factor({ id: 'k' })])?.id).toBe('k')
+    expect(pickProofFactor([newKey, totp])?.id).toBe('t')
+    expect(pickProofFactor([newKey, factor({ id: 't2', type: 'totp', counts: false })])).toBeNull()
+    expect(pickProofFactor([])).toBeNull()
+  })
+})
+
+describe('isPersonProofRequired and proofReasonOf', () => {
+  it('recognises the code, with its reason', () => {
+    expect(isPersonProofRequired(refused('proof_used'))).toBe(true)
+    expect(proofReasonOf(refused('proof_used'))).toBe('proof_used')
+    expect(proofReasonOf(refused('something_else'))).toBeNull()
+  })
+
+  it('recognises a merge gate refusal whose only gate is the proof, never one with other gates', () => {
+    const onlyProof: ProofResult = { ok: false, error: { code: 'CI_FAILED', message: 'x' }, data: { gates: [{ code: 'PERSON_PROOF_REQUIRED' }] } }
+    const mixed: ProofResult = { ok: false, error: { code: 'CI_FAILED', message: 'x' }, data: { gates: [{ code: 'CI_FAILED' }, { code: 'PERSON_PROOF_REQUIRED' }] } }
+    expect(isPersonProofRequired(onlyProof)).toBe(true)
+    expect(isPersonProofRequired(mixed)).toBe(false)
+    expect(isPersonProofRequired({ ok: true })).toBe(false)
+    expect(isPersonProofRequired({ ok: false, error: { code: 'FORBIDDEN', message: 'no' } })).toBe(false)
+  })
+
+  it('the API envelope keeps the refusal reason', () => {
+    const res = coerceApiResult({ ok: false, error: { code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh', message: 'Verify it is you.' } })
+    expect(res.error).toEqual({ code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh', message: 'Verify it is you.' })
+  })
+})
+
+describe('words and the confirm link', () => {
+  it('says when a factor counts', () => {
+    expect(factorStateWords(factor())).toBe('Counts as you')
+    expect(factorStateWords(factor({ counts: false, alertedAt: null }))).toBe('Counts 24 hours after Mushi Mushi emails you about it')
+    expect(factorStateWords(factor({ counts: false, alertedAt: '2026-12-10T10:00:00Z' }))).toMatch(/^Counts from /)
+  })
+
+  it('takes only a 64-hex token', () => {
+    expect(isFactorConfirmToken('a'.repeat(64))).toBe(true)
+    expect(isFactorConfirmToken('a'.repeat(63))).toBe(false)
+    expect(isFactorConfirmToken('z'.repeat(64))).toBe(false)
+    expect(isFactorConfirmToken(null)).toBe(false)
+  })
+
+  it('confirms through the account route', async () => {
+    auth.apiFetch.mockResolvedValueOnce({ ok: true, data: { factorId: 'f9' } })
+    expect(await confirmFactor('A'.repeat(64))).toEqual({ ok: true, factorId: 'f9' })
+    expect(auth.apiFetch).toHaveBeenCalledWith('/v1/admin/me/person-proof/confirm', { method: 'POST', scope: 'none', body: JSON.stringify({ token: 'a'.repeat(64) }) })
+  })
+
+  it('reads the status never from a cache', async () => {
+    auth.apiFetch.mockResolvedValueOnce({ ok: true, data: { factors: [factor()], hasFactor: true, canProve: true, pending: [], windowSeconds: 120, alertsSent: 0 } })
+    const res = await readPersonProofStatus()
+    expect(res.ok && res.status.canProve).toBe(true)
+    expect(auth.apiFetch).toHaveBeenCalledWith('/v1/admin/me/person-proof', { cache: 'no-store', scope: 'none' })
+  })
+})
+
+describe('the check through Supabase Auth', () => {
+  it('a passkey must verify the user, and the next request uses the new session token', async () => {
+    auth.authenticate.mockResolvedValueOnce({ data: {}, error: null })
+    expect(await verifyItsYou({ id: 'f1', type: 'webauthn' })).toEqual({ ok: true })
+    expect(auth.authenticate).toHaveBeenCalledWith({ factorId: 'f1' }, { userVerification: 'required' })
+    expect(auth.syncAccessToken).toHaveBeenCalled()
+  })
+
+  it('an authenticator app takes a 6-digit code', async () => {
+    expect(await verifyItsYou({ id: 't', type: 'totp' }, '12')).toEqual({ ok: false, error: 'Enter the 6-digit code from your authenticator app.' })
+    auth.challengeAndVerify.mockResolvedValueOnce({ data: {}, error: null })
+    expect(await verifyItsYou({ id: 't', type: 'totp' }, '123 456')).toEqual({ ok: true })
+    expect(auth.challengeAndVerify).toHaveBeenCalledWith({ factorId: 't', code: '123456' })
+  })
+
+  it('a cancelled passkey prompt says so in plain words and does not count', async () => {
+    auth.authenticate.mockResolvedValueOnce({ data: null, error: { name: 'NotAllowedError', message: 'The operation either timed out or was not allowed.' } })
+    const out = await verifyItsYou({ id: 'f1', type: 'webauthn' })
+    expect(out).toEqual({ ok: false, error: 'The passkey check was cancelled or timed out. Try again.' })
+    expect(auth.syncAccessToken).not.toHaveBeenCalled()
+  })
+
+  it('adds a passkey that must verify the user', async () => {
+    auth.register.mockResolvedValueOnce({ data: {}, error: null })
+    expect(await addPasskey('Laptop')).toEqual({ ok: true })
+    expect(auth.register).toHaveBeenCalledWith({ friendlyName: 'Laptop' }, { authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' } })
+  })
+})
+
+describe('withPersonProof', () => {
+  it('asks first, then sends with the proof', async () => {
+    const ask = vi.fn<AskForProof>(async () => 'verified')
+    const run = vi.fn(async () => ({ ok: true }))
+    expect(await withPersonProof(ask, REQ, run)).toEqual({ ok: true })
+    expect(ask).toHaveBeenCalledWith(REQ)
+    expect(run.mock.calls).toEqual([[true]])
+  })
+
+  it('sends nothing when the person cancels, and without the proof when they save without it', async () => {
+    const run = vi.fn(async () => ({ ok: true }))
+    expect(await withPersonProof(async () => 'cancelled', REQ, run)).toBeNull()
+    expect(run).not.toHaveBeenCalled()
+    await withPersonProof(async () => 'unverified', { ...REQ, gate: false }, run)
+    expect(run.mock.calls).toEqual([[false]])
+  })
+
+  it('upfront: false sends without proof first, and asks only when the server refuses for it', async () => {
+    const ask = vi.fn<AskForProof>(async () => 'verified')
+    const run = vi.fn(async (proof: boolean) => (proof ? { ok: true } : refused('not_fresh')))
+    expect(await withPersonProof(ask, { ...REQ, gate: false }, run, { upfront: false })).toEqual({ ok: true })
+    expect(run.mock.calls).toEqual([[false], [true]])
+    // The dialog shows the server's words and is a gate there.
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ gate: true, message: 'Verify it is you.' }))
+
+    const plain = vi.fn(async () => ({ ok: true }))
+    const notAsked = vi.fn()
+    await withPersonProof(notAsked, REQ, plain, { upfront: false })
+    expect(notAsked).not.toHaveBeenCalled()
+  })
+
+  it('a stale check: reads the token again and sends once more without a new prompt', async () => {
+    const ask = vi.fn<AskForProof>(async () => 'verified')
+    const run = vi.fn().mockResolvedValueOnce(refused('not_fresh')).mockResolvedValueOnce({ ok: true })
+    expect(await withPersonProof(ask, REQ, run)).toEqual({ ok: true })
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(auth.syncAccessToken).toHaveBeenCalled()
+    expect(run.mock.calls).toEqual([[true], [true]])
+  })
+
+  it('a used check: asks once more, with the server words', async () => {
+    const ask = vi.fn<AskForProof>(async () => 'verified')
+    const run = vi.fn().mockResolvedValueOnce(refused('proof_used')).mockResolvedValueOnce({ ok: true })
+    expect(await withPersonProof(ask, REQ, run)).toEqual({ ok: true })
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'Verify it is you.' }))
+  })
+
+  it('never loops: a check refused again is returned as it is', async () => {
+    const ask = vi.fn<AskForProof>(async () => 'verified')
+    const run = vi.fn(async () => refused('factor_new'))
+    expect(await withPersonProof(ask, REQ, run)).toEqual(refused('factor_new'))
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+})

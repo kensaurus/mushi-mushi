@@ -31,7 +31,15 @@ describe('FixSupervisionStrip', () => {
     expect(host.querySelector('[data-testid="fix-supervision-regressed"]')!.textContent).toBe('1/12')
     expect(host.querySelectorAll('[data-testid="bar-cell-fill"]')).toHaveLength(2)
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
-    expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person 2, Fold agent 7, Mushi policy 3, External 1')
+    // R4-2: a person counts only when a passkey check proved it, so the label says so.
+    expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person (verified) 2, Fold agent 7, Mushi policy 3, External 1')
+  })
+
+  it('shows console decisions nobody verified apart, taken out of External (R4-2)', () => {
+    // The server counts them inside byKind.external: 4 external, 3 of them unverified console decisions.
+    act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byKind: { ...data.byKind, external: 4 }, consoleUnverified: 3 } })))
+    const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
+    expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person (verified) 2, Fold agent 7, Mushi policy 3, Console (not verified) 3, External 1')
   })
 
   it('says "Not checked yet" for a number the server could not read', () => {
