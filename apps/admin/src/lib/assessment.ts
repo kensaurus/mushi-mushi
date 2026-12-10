@@ -71,7 +71,8 @@ const metaSource = (r: AssessableReport): string | null => {
   const s = r.custom_metadata?.source
   return typeof s === 'string' ? s : null
 }
-function fromCheck(r: AssessableReport): boolean {
+/** Written by one of Mushi Mushi's own checks (a scan, an audit, a Screens review), not by a person or a monitor. */
+export function fromCheck(r: AssessableReport): boolean {
   if (r.source && CHECK_SOURCES.has(r.source)) return true
   const ms = metaSource(r)
   if (ms && (CHECK_SOURCES.has(ms) || ms.startsWith('audit-loop'))) return true

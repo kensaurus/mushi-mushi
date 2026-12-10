@@ -11,6 +11,8 @@
  */
 
 import { EB_CODES, EB_FAMILY, EB_FAMILY_LABEL, ebLabel, isEbCode, type EbCode, type EbFamily } from './experienceBreakdown'
+import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
+import { fromCheck, type AssessableReport } from './assessment'
 
 /** The families a person can filter on, in the taxonomy's order. "No impact" is not a breakdown. */
 export const BREAKDOWN_FAMILIES = ['T', 'R', 'F', 'W', 'B', 'O'] as const satisfies readonly EbFamily[]
@@ -281,6 +283,8 @@ export interface ExperienceView {
   grade?: { level?: string; signs?: string[]; contradiction?: string } | null
   /** A calibrated probability; null until calibration exists. A model's own number is never here. */
   p?: number | null
+  /** First reads a later first read replaced, oldest first (review r7 S4). */
+  history?: Array<{ code?: string; at?: string; why?: string | null }> | null
 }
 
 export const LAYER_LABEL: Readonly<Record<string, string>> = {
@@ -292,19 +296,35 @@ export const LAYER_LABEL: Readonly<Record<string, string>> = {
 }
 
 /**
- * Where a hypothesis stands, as a mark: tested and it held, tested and it did not, or not tested.
- * "Inconclusive" and "no test written" are both untested: nothing proves it either way.
+ * Where a hypothesis stands, as a mark (review r7, 2026-12-11, lead, on the owner's delegation):
+ * ○ not tested, ● confirmed. A hypothesis's `test_result` is written by the diagnosis model and
+ * nothing ran (server assessment.ts), so it never fills the mark on its own: before r7 a model's
+ * "supports" showed as "Tested, it held". ● needs a real test: the check that found the bug ran
+ * again after the fix went live and passed (`live_confirmation.by === 'check'`: it failed before
+ * the fix, it passes after), and the diagnosis had named this cause as the one that held.
  */
-export type HypothesisMark = 'supports' | 'refutes' | 'untested'
+export type HypothesisMark = 'confirmed' | 'untested'
 
-export function hypothesisMark(h: Pick<LayerHypothesisView, 'test_result'>): HypothesisMark {
-  return h.test_result === 'supports' ? 'supports' : h.test_result === 'refutes' ? 'refutes' : 'untested'
+export function hypothesisMark(
+  h: Pick<LayerHypothesisView, 'test_result'>,
+  report: { live_confirmation?: { by?: string | null } | null } = {},
+): HypothesisMark {
+  return h.test_result === 'supports' && report.live_confirmation?.by === 'check' ? 'confirmed' : 'untested'
 }
 
-export const HYPOTHESIS_MARK: Readonly<Record<HypothesisMark, { glyph: string; label: string; tone: 'ok' | 'danger' | 'off' }>> = {
-  supports: { glyph: '✓', label: 'Tested, it held', tone: 'ok' },
-  refutes: { glyph: '✕', label: 'Tested, ruled out', tone: 'danger' },
+export const HYPOTHESIS_MARK: Readonly<Record<HypothesisMark, { glyph: string; label: string; tone: 'ok' | 'off' }>> = {
+  confirmed: { glyph: '●', label: 'Confirmed: the check that found it failed before the fix and passed after it', tone: 'ok' },
   untested: { glyph: '○', label: 'Not tested yet', tone: 'off' },
+}
+
+/** The Broke column's key: when ○ becomes ●, in one line. */
+export const BROKE_MARK_LINE = '○ not tested. ● only once the check that found it failed before the fix and passed after it.'
+
+/** What the diagnosis itself said of an untested cause, for its hover; null when it said nothing. */
+export function modelVerdictHint(h: Pick<LayerHypothesisView, 'test_result'>): string | null {
+  if (h.test_result === 'supports') return 'The diagnosis expects this to hold; nothing has tested it.'
+  if (h.test_result === 'refutes') return 'The diagnosis thinks this is unlikely; nothing has tested it.'
+  return null
 }
 
 /** The strip shows only when the report has a breakdown a person can read. */
@@ -323,4 +343,136 @@ export const FIRST_READ_LINE = 'First read, not checked yet'
 export function isFirstRead(report: { experience?: unknown }): boolean {
   const exp = report.experience
   return Boolean(exp && typeof exp === 'object' && (exp as { source?: unknown }).source === 'stage1')
+}
+
+// ---- Which words a breakdown gets (review r7 S4, 2026-12-11, lead, on the owner's delegation) ----
+
+/**
+ * The mark beside a breakdown: ◆ checked (the diagnosis, a person, the reporter, a fixed rule),
+ * ◇ a first read not checked yet, ◌ predicted (one of Mushi Mushi's own checks found it and
+ * nobody has run into it). Before r7 every breakdown that was not a first read took ◆, so a
+ * Screens finding showed a filled ◆ "Numbers don't agree" that no one had experienced.
+ */
+export type BreakdownMark = 'checked' | 'first_read' | 'predicted'
+
+export const BREAKDOWN_MARK: Readonly<Record<BreakdownMark, { glyph: string; label: string }>> = {
+  checked: { glyph: '◆', label: 'Checked' },
+  first_read: { glyph: '◇', label: FIRST_READ_LINE },
+  predicted: { glyph: '◌', label: 'Predicted by a check; nobody has run into it' },
+}
+
+/** Fields that say who wrote a report and how its breakdown was set. */
+export type BreakdownReport = Pick<AssessableReport, 'source' | 'custom_metadata' | 'environment'> & {
+  eb_primary?: string | null
+  experience?: unknown
+  /** Absent on Bugs rows (the list does not carry it); the bug page has it. */
+  reporter_kind?: string | null
+}
+
+/**
+ * A report written by one of Mushi Mushi's own checks (Screens, a design review, an audit, a
+ * scan): its breakdown is what a person would meet, not what someone met. Sentry and other
+ * monitors are not checks: their events happened to someone. A report the stored reporter_kind
+ * says a person wrote (a user or the team) is never a prediction.
+ * @internal Exported for tests.
+ */
+export function isPredictedFinding(r: BreakdownReport): boolean {
+  if (r.reporter_kind === 'end_user' || r.reporter_kind === 'operator') return false
+  return fromCheck(r)
+}
+
+export interface BreakdownWords {
+  mark: BreakdownMark
+  /** What a person reads: the plain label, or only its family for a first read below the bar. */
+  words: string
+  /** True when `words` is only the family (a first read before first reads agree often enough). */
+  familyOnly: boolean
+  /** The Bugs list filter that shows every report like this one: a code, or a family letter. */
+  filter: string
+}
+
+/**
+ * The words for a report's breakdown, or null when it has none a person can read (`none` is no
+ * breakdown). A first read names only its family until the committed agreement record reaches the
+ * bar (firstReadAgreement.ts); checked breakdowns always use the full words. A check's finding reads
+ * "Would show as: …" so a prediction never looks like an experience, and never uses that gate
+ * (lead, on the owner's delegation): its words are a prediction already, first read or not.
+ */
+export function breakdownWords(r: BreakdownReport, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN): BreakdownWords | null {
+  const code = r.eb_primary
+  if (!isEbCode(code) || code === 'none') return null
+  const firstRead = isFirstRead(r)
+  const predicted = isPredictedFinding(r)
+  const familyOnly = firstRead && !predicted && !speciesShown
+  const family = EB_FAMILY[code]
+  const base = familyOnly ? EB_FAMILY_LABEL[family] : ebLabel(code)!
+  return {
+    mark: predicted ? 'predicted' : firstRead ? 'first_read' : 'checked',
+    words: predicted ? `Would show as: ${base}` : base,
+    familyOnly,
+    filter: familyOnly ? family : code,
+  }
+}
+
+/** Why a first read shows only its family, for a hover. */
+export const FAMILY_ONLY_HINT = 'First reads show only the kind of break until they match checked ones often enough.'
+
+/**
+ * Who the Felt column speaks for, from the stored reporter_kind (S2): a user or the team felt it;
+ * an agent or a monitor or check observed it. Unknown (older rows): just "Felt".
+ */
+export function feltHeading(reporterKind: string | null | undefined): string {
+  switch (reporterKind) {
+    case 'end_user': return 'Felt — by a user'
+    case 'operator': return 'Felt — by your team'
+    case 'agent': return 'Observed — by an agent'
+    case 'machine': return 'Observed — by a monitor or check'
+    default: return 'Felt'
+  }
+}
+
+/**
+ * "First read changed from X on 10 Dec" for the newest replaced first read, or null when none was
+ * replaced. X follows the same rule as the breakdown itself: only its family below the bar; when
+ * the family did not change either, the line says so instead of naming the same family twice.
+ */
+export function firstReadChange(
+  r: { eb_primary?: string | null; experience?: unknown },
+  opts: { speciesShown?: boolean; timeZone?: string } = {},
+): { text: string; why: string | null } | null {
+  const exp = r.experience && typeof r.experience === 'object' ? (r.experience as ExperienceView) : null
+  const history = Array.isArray(exp?.history) ? exp!.history : []
+  const last = [...history].reverse().find((h) => isEbCode(h?.code) && typeof h?.at === 'string' && !Number.isNaN(Date.parse(h.at)))
+  if (!last || !isEbCode(last.code)) return null
+  const speciesShown = opts.speciesShown ?? FIRST_READ_SPECIES_SHOWN
+  const day = new Date(last.at!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: opts.timeZone })
+  const why = typeof last.why === 'string' && last.why.trim() ? last.why.trim() : null
+  if (speciesShown) return { text: `First read changed from ${ebLabel(last.code)} on ${day}`, why }
+  const was = EB_FAMILY[last.code]
+  const now = isEbCode(r.eb_primary) ? EB_FAMILY[r.eb_primary] : null
+  return was === now
+    ? { text: `First read changed on ${day}, within ${EB_FAMILY_LABEL[was]}`, why }
+    : { text: `First read changed from ${EB_FAMILY_LABEL[was]} on ${day}`, why }
+}
+
+/** Fields that say whether a report came with logs. */
+export type TraceReport = Pick<AssessableReport, 'source' | 'custom_metadata' | 'environment' | 'console_logs' | 'network_logs' | 'breadcrumbs'> & {
+  sdk_package?: string | null
+}
+
+/**
+ * Why a report has no trace (○ Trace): `collected` when logs came with it but none shows a
+ * failure, `not_collected` when none came at all. Ingest stores logs that were not sent as null
+ * and logs that were sent but empty as [] (checked on production 2026-12-11). Backend spans are
+ * not counted: the bug page always sends a list, so an empty one says nothing.
+ */
+export function traceAbsence(r: TraceReport): { state: 'collected' | 'not_collected'; short: string; hint: string } {
+  const sent = [r.console_logs, r.network_logs, r.breadcrumbs].some((v) => Array.isArray(v))
+  if (sent) {
+    return { state: 'collected', short: 'collected, no errors', hint: 'Logs came with this report, and none shows an error, a failed request or a failing span.' }
+  }
+  if (fromCheck(r) || (!r.sdk_package && r.source !== 'widget')) {
+    return { state: 'not_collected', short: 'not collected', hint: 'Not collected: a check, an import or an API report sends no console or network logs.' }
+  }
+  return { state: 'not_collected', short: 'not collected', hint: "Not collected: the app's SDK sent no console or network logs. Its capture is off, or its version does not send them." }
 }

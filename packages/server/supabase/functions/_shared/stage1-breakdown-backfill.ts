@@ -19,6 +19,13 @@
  *          successful line of the extract-only backfill in llm_invocations. Its write lands only
  *          while the report still carries that same first read.
  *
+ *          `redoDead` (review r7 S4, 2026-12-11): border rule R1 is checked in code since r7
+ *          (refuseDeadWithWorkaround): a `dead` first read is refused when the person can still
+ *          reach the goal another way. First reads written before that were never asked, so this
+ *          reads every stored `dead` first read again with today's prompt, whatever it was read
+ *          from. Same guard as a redo: the write lands only while that first read is still there,
+ *          and a changed code keeps the old one in `experience.history`.
+ *
  * Check findings (a security check, an advisory, a library update) get `none` by fixed rule in the
  * same run, without a model (experience-writeback.ts checkFindingExperienceColumns).
  *
@@ -59,6 +66,8 @@ export interface Stage1BackfillRequest {
   dryRun: boolean
   /** Read the extract-only first reads again, from the report itself (see the file header). */
   redo: boolean
+  /** Read every stored `dead` first read again, so R1 is checked on it (see the file header). */
+  redoDead: boolean
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -78,8 +87,11 @@ export function parseStage1BackfillRequest(body: unknown): { ok: true; value: St
     return v
   }
   if (b.redo !== undefined && typeof b.redo !== 'boolean') return { ok: false, message: 'redo is true or false' }
+  if (b.redoDead !== undefined && typeof b.redoDead !== 'boolean') return { ok: false, message: 'redoDead is true or false' }
   const redo = b.redo === true
-  const daysMax = redo ? STAGE1_REDO_DAYS_MAX : STAGE1_BACKFILL_DAYS_MAX
+  const redoDead = b.redoDead === true
+  if (redo && redoDead) return { ok: false, message: 'redo and redoDead are separate runs: send one' }
+  const daysMax = redo || redoDead ? STAGE1_REDO_DAYS_MAX : STAGE1_BACKFILL_DAYS_MAX
   const days = int(b.days, daysMax, 1, daysMax, 'days')
   if (typeof days === 'string') return { ok: false, message: days }
   const limit = int(b.limit, STAGE1_BACKFILL_LIMIT_DEFAULT, 1, STAGE1_BACKFILL_LIMIT_MAX, 'limit')
@@ -90,7 +102,7 @@ export function parseStage1BackfillRequest(body: unknown): { ok: true; value: St
     before = new Date(Date.parse(b.before)).toISOString()
   }
   if (b.dryRun !== undefined && typeof b.dryRun !== 'boolean') return { ok: false, message: 'dryRun is true or false' }
-  return { ok: true, value: { projectId, days, limit, before, dryRun: b.dryRun === true, redo } }
+  return { ok: true, value: { projectId, days, limit, before, dryRun: b.dryRun === true, redo, redoDead } }
 }
 
 /**
@@ -170,6 +182,16 @@ export function stage1RedoSkip(row: Stage1BackfillRow, heuristicModel: string, e
   if (!row.eb_primary || exp?.source !== 'stage1') return 'not_first_read'
   const input = firstReadInputOf(row.experience)
   if (input === 'body' || (input === null && !extractRead)) return 'read_body'
+  return commonSkip(row, heuristicModel)
+}
+
+/**
+ * Why a dead redo leaves a report alone, or null when it reads it again: only a first read that
+ * still names `dead`, whatever it was read from.
+ */
+export function stage1RedoDeadSkip(row: Stage1BackfillRow, heuristicModel: string): Stage1BackfillSkip | null {
+  const exp = row.experience && typeof row.experience === 'object' ? (row.experience as { source?: unknown }) : null
+  if (row.eb_primary !== 'dead' || exp?.source !== 'stage1') return 'not_first_read'
   return commonSkip(row, heuristicModel)
 }
 
