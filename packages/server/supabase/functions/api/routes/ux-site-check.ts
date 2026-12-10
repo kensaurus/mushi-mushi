@@ -57,6 +57,7 @@
  * Signed-out pages only.
  */
 
+import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -1081,7 +1082,7 @@ function ownAsActor(actorUserId: string): OwnCall {
       if (!actor) return c.json({ ok: false, error: { code: 'UNAUTHORIZED', message: 'No member to act as.' } }, 401)
       c.set('userId', actor)
       c.set('authMethod', 'jwt')
-      await next()
+      await runForRequestMethod(c.req.method, () => next())
     }
     registerUxScorecardRoutes(a, { auth: asActor })
     return a

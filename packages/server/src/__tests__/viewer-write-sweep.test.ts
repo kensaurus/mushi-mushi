@@ -13,7 +13,7 @@
  * nothing. Status codes differ by route (403 from the resolver, 404 where a route hides an app it
  * cannot open, 400 for a body it rejects first); what this test holds is that nothing changes.
  */
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -67,6 +67,12 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async (importOriginal) => {
   }
 })
 
+// Plan gates answer 402 before a route's own access check; the sweep is about that check.
+vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, requireFeature: () => async (_c: unknown, next: () => Promise<void>) => next() }
+})
+
 /** Tables a refused request may still touch: none of them is the app's data. */
 const INFRASTRUCTURE = new Set(['request_idempotency', 'scoped_rate_limits', 'rate_limit_buckets', 'api_rate_limits'])
 /** rpcs that only read (or count a rate limit). Anything else run in a viewer's write is flagged. */
@@ -77,6 +83,8 @@ const READING_RPCS = new Set([
   'console_project_counts',
   'project_latest_reports',
   'billing_llm_cost_by_project',
+  // A rate-limit claim (the natural-language query's per-user limit), not the app's data.
+  'nl_query_rate_limit_claim',
 ])
 
 function seed(): FakeDb {
@@ -99,10 +107,22 @@ function seed(): FakeDb {
       project_settings: [{ project_id: P1, autofix_enabled: true }],
       reports: [{ id: R1, project_id: P1, status: 'new', severity: 'high', summary: 'Broken', description: 'x', created_at: now }],
       fix_attempts: [{ id: F1, project_id: P1, report_id: R1, status: 'completed', pr_url: 'https://github.com/o/r/pull/1', pr_number: 1, created_at: now }],
+      // A row of the viewer's app under the id every other path parameter gets, so routes get past
+      // "not found" and reach their access check (the owner control shows which do).
+      ...Object.fromEntries(ROWS_UNDER_OTHER_ID.map((t) => [t, [{ id: OTHER_ID, project_id: P1, report_id: R1, status: 'pending', created_at: now, run_id: OTHER_ID, step_index: 0 }]])),
+      skill_pipeline_step_runs: [{ id: OTHER_ID, run_id: OTHER_ID, project_id: P1, step_index: 0, status: 'pending' }],
     },
     { autoId: true },
   )
 }
+
+const ROWS_UNDER_OTHER_ID = [
+  'qa_stories', 'skill_pipeline_runs', 'reporter_outbox', 'sdk_upgrade_jobs', 'fix_dispatch_jobs', 'report_groups',
+  'project_personas', 'ux_runs', 'research_snippets', 'inventory_proposals', 'lessons', 'notifications',
+  'project_repos', 'project_integrations', 'published_apps', 'merge_queue', 'fix_merge_queue', 'skill_sources',
+  'content_quality_issues', 'journeys', 'acceptance_checks', 'fine_tuning_jobs', 'release_kits', 'work_lanes',
+  'reporter_notifications', 'inventory_nodes',
+]
 
 /** A path with its params filled: the viewer's app for app ids, its report and fix where named. */
 function fill(path: string): string {
@@ -114,6 +134,7 @@ function fill(path: string): string {
     .replace(/:(pid|projectId|project_id)\b/g, P1)
     .replace(/:(reportId|report_id)\b/g, R1)
     .replace(/:(fixId|fix_id|attemptId)\b/g, F1)
+    .replace(/:stepIndex\b/g, '0')
     .replace(/:[A-Za-z_]+\{[^}]*\}/g, OTHER_ID)
     .replace(/:[A-Za-z_]+/g, OTHER_ID)
     .replace(/\*$/, 'x')
@@ -123,7 +144,7 @@ const BODY = {
   project_id: P1, projectId: P1, project_ids: [P1], projectIds: [P1],
   report_id: R1, reportId: R1, ids: [R1], report_ids: [R1], reportIds: [R1],
   fix_id: F1, fixId: F1, message: 'x', body: 'x', name: 'x', label: 'x', title: 'x', url: 'https://example.com',
-  enabled: true, value: 'x', status: 'dismissed', scopes: ['mcp:read', 'mcp:write'], dryRun: false,
+  enabled: true, value: 'x', status: 'dismissed', scopes: ['mcp:read', 'mcp:write'], dryRun: false, question: 'x',
 }
 
 /** Registered by their parent module with its deps (ci.ts, work.ts), so the sweep reaches them there. */
@@ -170,6 +191,7 @@ async function sweep(identity: 'session' | 'accountKey' | 'owner') {
   const findings: Finding[] = []
   const statuses: Record<string, number> = {}
   const answered: string[] = []
+  const statusOf = new Map<string, number>()
   for (const r of routes) {
     const key = `${r.method} ${r.path}`
     if (seen.has(key)) continue
@@ -198,6 +220,7 @@ async function sweep(identity: 'session' | 'accountKey' | 'owner') {
     }
     statuses[String(status)] = (statuses[String(status)] ?? 0) + 1
     if (status < 300) answered.push(`${status} ${key}`)
+    statusOf.set(key, status)
     const after = JSON.parse(JSON.stringify(db.tables)) as Record<string, unknown[]>
     const was = JSON.parse(before) as Record<string, unknown[]>
     const tables = Object.keys({ ...was, ...after }).filter(
@@ -206,8 +229,24 @@ async function sweep(identity: 'session' | 'accountKey' | 'owner') {
     const rpcs = rpcCalls.filter((f) => !READING_RPCS.has(f))
     if (tables.length || rpcs.length || fetches.length) findings.push({ method: r.method, path: r.path, status, tables, rpcs, fetches: [...fetches] })
   }
-  return { count: seen.size, findings, statuses, answered }
+  return { count: seen.size, findings, statuses, answered, statusOf }
 }
+
+/** Routes the review named (security review r5, finding 5). Each must be proven: the owner changes something through it and the viewer does not. */
+const NAMED = [
+  'POST /v1/admin/fixes/dispatch', 'POST /v1/admin/skills/pipelines', 'POST /v1/admin/skills/pipelines/:runId/start',
+  'POST /v1/admin/skills/pipelines/:runId/steps/:stepIndex/checkin', 'POST /v1/admin/projects/:pid/sdk-upgrade',
+  'POST /v1/admin/judge/run', 'POST /v1/admin/projects/:id/radar/run', 'POST /v1/admin/projects/:id/recipe/refresh',
+  'POST /v1/admin/projects/:id/audit', 'POST /v1/admin/fixes', 'POST /v1/admin/fixes/:id/refresh-ci',
+  'POST /v1/admin/reports/:id/reply', 'POST /v1/admin/reports/:id/request-info', 'POST /v1/admin/reporter-outbox/:id/release',
+  'PATCH /v1/admin/inventory/:projectId/stories/:qaStoryId/approval', 'POST /v1/admin/inventory/:projectId/stories/:storyNodeId/generate-test',
+  'POST /v1/admin/inventory/:projectId/map-from-live', 'POST /v1/admin/projects/:id/recipe/changes',
+]
+
+let ownerChanged = new Set<string>()
+let ownerStatus = new Map<string, number>()
+const viewerFindings = new Map<string, Finding[]>()
+const viewerStatus = new Map<string, Map<string, number>>()
 
 describe('a viewer changes nothing through any changing api route', () => {
   it('every route module loads (the sweep covers them all)', () => {
@@ -215,9 +254,20 @@ describe('a viewer changes nothing through any changing api route', () => {
     expect(app.routes.length).toBeGreaterThan(500)
   })
 
+  // The detector works: the app's team owner, sent the same requests, changes rows on many routes.
+  it('control: the team owner changes rows through many of the same routes', async () => {
+    const { findings, statusOf } = await sweep('owner')
+    ownerChanged = new Set(findings.map((f) => `${f.method} ${f.path}`))
+    ownerStatus = statusOf
+    console.info(`[viewer-write-sweep] owner control: ${ownerChanged.size} routes changed something`)
+    expect(ownerChanged.size).toBeGreaterThan(60)
+  }, 600_000)
+
   for (const identity of ['session', 'accountKey'] as const) {
     it(`as a ${identity === 'session' ? 'console session' : 'account key with every scope'}: no row, no outside call, no database work`, async () => {
-      const { count, findings, statuses, answered } = await sweep(identity)
+      const { count, findings, statuses, answered, statusOf } = await sweep(identity)
+      viewerFindings.set(identity, findings)
+      viewerStatus.set(identity, statusOf)
       expect(count).toBeGreaterThan(200)
       // Printed so the review can see how each route refused (403 / 404 / 400 ...), and which
       // answered 2xx while changing nothing.
@@ -226,10 +276,34 @@ describe('a viewer changes nothing through any changing api route', () => {
     }, 600_000)
   }
 
-  // The detector works: the app's team owner, sent the same requests, changes rows on many routes.
-  it('control: the team owner changes rows through many of the same routes', async () => {
-    const { findings } = await sweep('owner')
-    console.info(`[viewer-write-sweep] owner control: ${findings.length} routes changed something`)
-    expect(findings.length).toBeGreaterThan(40)
-  }, 600_000)
+  // Every changing /v1/admin and /v1/org route the generated reference lists is swept (none is
+  // registered only in a function's index.ts or outside api/routes).
+  it('the sweep reaches every changing admin route the route reference lists', () => {
+    const ref = JSON.parse(readFileSync(resolve(__dirname, '../../../../apps/docs/public/api-routes.json'), 'utf8')) as { routes: Array<{ method: string; path: string }> }
+    const norm = (p: string) => p.replace(/\{[^}]+\}/g, ':p').replace(/:[A-Za-z_]+/g, ':p')
+    const swept = new Set(app.routes.map((r) => `${r.method} ${norm(r.path)}`))
+    const missing = ref.routes
+      .filter((r) => /^(POST|PUT|PATCH|DELETE)$/.test(r.method) && /^\/v1\/(admin|org)\//.test(r.path))
+      .map((r) => `${r.method} ${norm(r.path)}`)
+      .filter((k) => !swept.has(k))
+    expect(missing).toEqual([])
+  })
+
+  it('proven routes: the owner changes something, the viewer nothing; the named ones are among them', () => {
+    const proven = [...ownerChanged].filter((k) => [...viewerFindings.values()].every((fs) => !fs.some((f) => `${f.method} ${f.path}` === k)))
+    const named = NAMED.filter((k) => app.routes.some((r) => `${r.method} ${r.path}` === k))
+    const unproven = named.filter((k) => !ownerChanged.has(k))
+    const statusLine = named.map((k) => `${k}: owner ${ownerStatus.get(k)}, session ${viewerStatus.get('session')?.get(k)}, key ${viewerStatus.get('accountKey')?.get(k)}`)
+    console.info(`[viewer-write-sweep] proven: ${proven.length}; named routes not reached by the owner control: ${unproven.join(' | ') || 'none'}`)
+    console.info(`[viewer-write-sweep] named statuses: ${statusLine.join(' || ')}`)
+    expect(proven.length).toBe(ownerChanged.size)
+    expect(named).toHaveLength(NAMED.length)
+    // Each named route: the owner gets past the access check (a change, or an answer other than
+    // 401/403/404) and both viewer identities are refused there.
+    const refused = new Set([401, 403, 404])
+    for (const k of named) {
+      expect(ownerChanged.has(k) || !refused.has(ownerStatus.get(k) ?? 0), `${k}: owner ${ownerStatus.get(k)}`).toBe(true)
+      for (const id of ['session', 'accountKey']) expect(refused.has(viewerStatus.get(id)?.get(k) ?? 0), `${k}: ${id} ${viewerStatus.get(id)?.get(k)}`).toBe(true)
+    }
+  })
 })

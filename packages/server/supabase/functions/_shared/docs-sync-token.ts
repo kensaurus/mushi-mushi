@@ -19,6 +19,7 @@
  */
 
 import type { Context, Next } from 'npm:hono@4'
+import { runForRequestMethod } from './request-write-scope.ts'
 
 export const DOCS_SYNC_TOKEN_PREFIX = 'mdt_'
 export const DOCS_SYNC_TOKEN_TTL_SECONDS = 60 * 60
@@ -151,6 +152,7 @@ export function docsSyncTokenOrJwt(
     }
     c.set('userId', userId)
     c.set('authMethod', 'docsToken')
-    await next()
+    // As every sign-in: a changing request runs in the write scope (viewers read only, review r5).
+    await runForRequestMethod(c.req.method, () => next())
   }
 }

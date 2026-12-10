@@ -83,6 +83,8 @@ beforeAll(async () => {
     import('../../supabase/functions/api/routes/costs.ts').then((m) => m.registerCostsRoutes),
     import('../../supabase/functions/api/routes/who-fixes.ts').then((m) => m.registerWhoFixesRoutes),
     import('../../supabase/functions/api/routes/project-home.ts').then((m) => m.registerProjectHomeRoutes),
+    import('../../supabase/functions/api/routes/mcp-admin.ts').then((m) => m.registerMcpAdminRoutes),
+    import('../../supabase/functions/api/routes/settings-research.ts').then((m) => m.registerSettingsResearchRoutes),
   ])
   const navMeta = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
   app = new Hono()
@@ -137,6 +139,7 @@ function seed() {
       billing_customers: [{ project_id: P2, organization_id: T, stripe_customer_id: 'cus_team_secret', email: 'billing@acme.example', default_payment_ok: true }],
       llm_cost_reconciliations: [{ organization_id: T, provider: 'openai', day: '2026-12-09', status: 'ok', vendor_usd: 12.5, ledger_usd: 12.5 }],
       connector_instances: [{ id: 'ci-1', organization_id: T, kind: 'llm_usage', config: { provider: 'openai' }, read_credential_ref: 'vault://team-admin-key' }],
+      project_api_keys: [],
       byok_keys: [{ id: 'bk-1', provider_slug: 'cursor', organization_id: T, project_id: null, label: 'team cursor key secret', owner_user_id: null }],
     },
     { autoId: true },
@@ -448,5 +451,35 @@ describe('a guest reads the app, never the team\'s billing, people, keys or cost
     expect(stats.json.data.organizationId).toBe(T)
     const costs = await call(T_MEMBER, 'GET', `/v1/admin/costs/reconciliation?project_id=${P1}`, undefined, onApp)
     expect(costs.json.data.rows).toHaveLength(1)
+  })
+})
+
+// Security review r5, findings 3 and 5: keys and GET routes the write scope does not cover.
+describe('a viewer on every app gets read keys only, and GETs that write or list private names refuse', () => {
+  it('mint-org-key: a write scope is refused, a read key is minted', async () => {
+    const write = await call(VIEWER, 'POST', '/v1/admin/mcp/mint-org-key', { scopes: ['mcp:read', 'mcp:write'] })
+    expect(write.status).toBe(403)
+    expect(db.tables.project_api_keys).toEqual([])
+    const read = await call(VIEWER, 'POST', '/v1/admin/mcp/mint-org-key', { scopes: ['mcp:read'] })
+    expect(read.status).toBe(201)
+    expect(db.tables.project_api_keys).toHaveLength(1)
+    expect(db.tables.project_api_keys![0]).toMatchObject({ is_org_scoped: true, scopes: ['mcp:read'] })
+  })
+
+  it('control: a team member mints a write key', async () => {
+    const res = await call(T_MEMBER, 'POST', '/v1/admin/mcp/mint-org-key', { scopes: ['mcp:read', 'mcp:write'] })
+    expect(res.status).toBe(201)
+    expect((db.tables.project_api_keys![0] as { scopes: string[] }).scopes).toContain('mcp:write')
+  })
+
+  it('MCP test-connection (a GET that writes a probe key) refuses a viewer and writes nothing', async () => {
+    const res = await call(VIEWER, 'GET', '/v1/admin/mcp/test-connection', undefined, onApp)
+    expect(res.status).toBe(403)
+    expect(db.tables.project_api_keys).toEqual([])
+  })
+
+  it('Slack channel names are not listed to a viewer', async () => {
+    const res = await call(VIEWER, 'GET', '/v1/admin/integrations/slack/channels', undefined, onApp)
+    expect(res.status).toBe(403)
   })
 })
