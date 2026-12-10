@@ -37,7 +37,8 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: vi.fn(async () => undefined) }))
 vi.mock('../../supabase/functions/_shared/background.ts', () => ({ runInBackground: vi.fn(), keepAlive: <T,>(p: T) => p }))
-vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
   claimPersonProof: async (_c: unknown, _db: unknown, opts: Record<string, unknown>) => (mocks.claims.push(opts), mocks.proof),
 }))
 vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {

@@ -79,7 +79,8 @@ vi.mock('../../supabase/functions/_shared/person-proof.ts', async (importOrigina
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, wantsProof: () => mocks.proof.want }
 })
-vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
   claimPersonProof: async () => mocks.proof.outcome,
   // One item of a batch proved once ("Merge now" on several fixes).
   useProofItem: async (_c: unknown, _db: unknown, proofId: unknown, item: string, purpose: string) => (mocks.proof.batchUses.push({ proofId, item, purpose }), mocks.proof.outcome),

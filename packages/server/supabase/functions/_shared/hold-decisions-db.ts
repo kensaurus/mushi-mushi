@@ -99,10 +99,11 @@ export interface HeldShipView {
   decidedAt: string | null
   note: string | null
   /**
-   * R4-2: the latest decision on this head that nobody proved ('console_unverified', or a
-   * pre-proof 'console_session'): recorded, never a person's, so `person` stays null. Null otherwise.
+   * R4-2: the latest decision on this head that no person proved ('console_unverified', a pre-proof
+   * 'console_session', or an AI agent's own account, 'agent_account'): recorded, never a person's,
+   * so `person` stays null. `evidence` says which. Null otherwise.
    */
-  unverified: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null } | null
+  unverified: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null; evidence: string | null } | null
   /** The report regressed or was reopened after the ship. */
   cameBack: boolean
   /** Not shipped yet (the fix a Mushi check pointed to before its batch merged). */
@@ -219,8 +220,9 @@ export async function loadHeldShips(
       person,
       decidedAt: person ? ship.decision?.decidedAt ?? null : null,
       note: person ? ship.decision?.note ?? null : null,
-      unverified: !person && ship.decision?.outcome && isUnverifiedConsole(ship.decision.evidence) && (ship.decision.headSha ?? null) === (a.commit_sha ?? null)
-        ? { outcome: ship.decision.outcome, decidedAt: ship.decision.decidedAt ?? null, note: ship.decision.note ?? null }
+      // Also an AI agent's own account (agent_account): shown as the agent's, never a person's.
+      unverified: !person && ship.decision?.outcome && (isUnverifiedConsole(ship.decision.evidence) || ship.decision.evidence === 'agent_account') && (ship.decision.headSha ?? null) === (a.commit_sha ?? null)
+        ? { outcome: ship.decision.outcome, decidedAt: ship.decision.decidedAt ?? null, note: ship.decision.note ?? null, evidence: ship.decision.evidence ?? null }
         : null,
       cameBack,
       pending,

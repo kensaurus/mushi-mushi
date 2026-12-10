@@ -209,7 +209,7 @@ describe('R4-2: a person\'s proof', () => {
     expect(db.table('fix_verified_reads')).toEqual([])
     expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]!.label).toContain('not verified')
     // holdState reads only person_verified: the list still says nobody decided.
-    expect((await list()).rows.find((r) => r.attemptId === LOW)).toMatchObject({ person: null, unverified: { outcome: 'needs_fix', note: 'The redirect still loops on Safari.' } })
+    expect((await list()).rows.find((r) => r.attemptId === LOW)).toMatchObject({ person: null, unverified: { outcome: 'needs_fix', note: 'The redirect still loops on Safari.', evidence: 'console_unverified' } })
   })
 
   it('decides a listed batch with one verification', async () => {

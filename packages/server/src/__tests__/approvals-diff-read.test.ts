@@ -28,7 +28,8 @@ const state = vi.hoisted(() => ({
   /** R4-2: what claim_person_proof answers for the approver's fresh verification. */
   proof: { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' } as Record<string, unknown>,
 }))
-vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({ claimPersonProof: async () => state.proof }))
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()), claimPersonProof: async () => state.proof }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {

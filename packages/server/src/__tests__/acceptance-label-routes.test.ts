@@ -19,7 +19,8 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.f
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: vi.fn(async () => undefined) }))
 // R4-2: the person's passkey check (person-proof-db.ts has its own tests).
 const proofState = vi.hoisted(() => ({ outcome: { ok: false, code: 'not_console' } as Record<string, unknown> }))
-vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({ claimPersonProof: async () => proofState.outcome }))
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()), claimPersonProof: async () => proofState.outcome }))
 vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   userCanAccessProject: async () => ({ allowed: role !== 'none', role }),
