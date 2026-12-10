@@ -1,3 +1,4 @@
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -424,7 +425,7 @@ export function InventoryPage() {
   }, [findings, runs])
 
   if (!projectId) {
-    return <Loading text="Select a project…" />
+    return <NoAppState purpose="see its user stories" />
   }
 
   if (!entLoading && !has('inventory_v2')) {

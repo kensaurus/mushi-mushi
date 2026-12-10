@@ -19,6 +19,7 @@
  * them (console journeys 2026-10-27).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useMemo, useCallback, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { PageLoadError } from '../components/PageLoadError'
@@ -27,7 +28,6 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import {
   FindingSeverityBadge,
   Section,
-  EmptyState,
   Btn,
 } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -429,10 +429,7 @@ export function CodeHealthPage() {
 
         />
         <div className="flex flex-1 items-center justify-center">
-          <EmptyState
-            title="No project selected"
-            description="Switch to a project using the selector at the top to view code-health data."
-          />
+          <NoAppState purpose="see its code health" />
         </div>
       </div>
     )

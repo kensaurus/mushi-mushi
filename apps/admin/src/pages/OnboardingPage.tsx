@@ -676,7 +676,7 @@ export function OnboardingPage() {
         title={copy?.title ?? 'Set up'}
         icon={<IconBolt />}
         projectScope={stats.projectName ?? undefined}
-        description={copy?.description ?? 'Create a project, make a key, install the SDK, and watch your first bug get a plain-English read — target: under 2 minutes.'}
+        description={copy?.description ?? 'Add an app, make a key, install the SDK, and watch your first bug get a plain-English read — target: under 2 minutes.'}
         helpTitle={copy?.help?.title ?? 'About this wizard'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'A guided checklist that creates your first project, generates an API key, sends a test report, and shows the SDK snippet. Progress saves across devices.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -993,7 +993,7 @@ export function OnboardingPage() {
         <>
       {!project ? (
         <Card className="p-4 border border-info/30 bg-info/5">
-          <p className="text-xs text-fg-muted">Create a project on the Steps tab first — the install snippet needs a project to bind to.</p>
+          <p className="text-xs text-fg-muted">Add your app on the Steps tab first: the install snippet needs an app to bind to.</p>
           <Btn kind="open" size="sm" variant="ghost" className="mt-2" onClick={() => setActiveTab('steps')}>Go to Steps</Btn>
         </Card>
       ) : (

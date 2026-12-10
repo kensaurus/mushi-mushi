@@ -5,6 +5,7 @@
  *          MCP call log. Owners and admins only; everyone else sees who can.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -13,7 +14,6 @@ import { usePageCopy } from '../lib/copy'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { NextStep } from '../components/NextStep'
 import { AuditStatusBanner, isAuditStatusBannerCritical } from '../components/audit/AuditStatusBanner'
 import { AuditSnapshotStrip } from '../components/audit/AuditSnapshotStrip'
 import { AuditReadout } from '../components/audit/AuditReadout'
@@ -814,12 +814,7 @@ export function AuditPage() {
             'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for the current view, or download the full log with its chain seal for compliance bundles.'
           }
         />
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Audit entries are scoped to the active project — pick mushi-mushi (or your app) first."
-        />
+        <NoAppState purpose="see its audit log" />
       </div>
     )
   }

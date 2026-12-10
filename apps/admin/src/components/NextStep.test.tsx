@@ -152,11 +152,12 @@ describe('NextStep', () => {
     const inline = (key: string) => createElement(NextStep, { variant: 'inline', key, requires: ['project'], emptyTitle: 'Pick one' })
     render(createElement(NextStep, { variant: 'banner', key: 'b' }), inline('a'), inline('c'))
     expect(banner()).toBeNull()
-    expect(container.textContent).toContain('Create your first project to get started')
+    expect(container.textContent).toContain('No apps yet')
+    expect(container.textContent).toContain('Add your first app')
     render(createElement(NextStep, { variant: 'banner', key: 'b' }), inline('a'))
     expect(banner()).toBeNull()
     render(createElement(NextStep, { variant: 'banner', key: 'b' }))
-    expect(banner()?.textContent).toContain('Create your first project')
+    expect(banner()?.textContent).toContain('Add your first app')
   })
 
   it('a stored state for the removed docked setup guide no longer silences it', () => {

@@ -4,6 +4,7 @@
  *          for the active project.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useCallback, useMemo, useState } from 'react'
@@ -15,7 +16,6 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
 import { useSetupStatus } from '../lib/useSetupStatus'
-import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
 import { usePageCopy } from '../lib/copy'
@@ -282,12 +282,7 @@ export function McpPage() {
           }
         />
 
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="MCP keys and snippets are scoped to the active project in the header."
-        />
+        <NoAppState purpose="make a key for your editor" />
       </div>
     )
   }

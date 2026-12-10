@@ -18,7 +18,7 @@ describe('apiErrorText', () => {
   it('never returns [object Object] for an error object', () => {
     const text = apiErrorText({ code: 'PROJECT_REQUIRED', message: 'PROJECT_REQUIRED' }, 'Query failed')
     expect(text).not.toContain('[object Object]')
-    expect(text).toMatch(/Pick a project/)
+    expect(text).toMatch(/Pick an app/)
   })
 
   it('maps a code-only error to its plain-English title', () => {

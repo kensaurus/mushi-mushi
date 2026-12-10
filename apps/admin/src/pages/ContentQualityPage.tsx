@@ -6,6 +6,7 @@
  * Noise is cleared in bulk with ContentBulkDismissBar (ticked rows or the filter).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { Fragment, useMemo, useState, type ComponentType } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -289,7 +290,7 @@ export function ContentQualityPage() {
   if (!activeProjectId) {
     return (
       <div className="flex flex-1 items-center justify-center p-8">
-        <EmptyState title="Select a project" description="Choose a project to view content quality issues." />
+        <NoAppState purpose="check the words on its pages" />
       </div>
     )
   }

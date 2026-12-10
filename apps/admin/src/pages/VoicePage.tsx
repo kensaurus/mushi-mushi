@@ -8,6 +8,7 @@
  *          the manifest share_target (`?shared=1`) and the PWA start_url.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -37,7 +38,6 @@ import { ContainedBlock, SignalChip } from '../components/report-detail/ReportSu
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { StatusBannerShell } from '../components/StatusBannerShell'
-import { NextStep } from '../components/NextStep'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { VoiceRecorderCard, type SubmitStage } from '../components/voice/VoiceRecorderCard'
 import { VoiceSessionsList } from '../components/voice/VoiceSessionsList'
@@ -194,7 +194,7 @@ export function VoicePage() {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-voice">
         <PageHeaderBar title="Voice reports" helpTitle={HELP.title} helpWhatIsIt={HELP.whatIsIt} helpUseCases={HELP.useCases} helpHowToUse={HELP.howToUse} />
-        <NextStep variant="inline" requires={['project']} emptyTitle="Select a project" emptyDescription="Voice requests are scoped to the active project in the header." />
+        <NoAppState purpose="see its voice requests" />
       </div>
     )
   }

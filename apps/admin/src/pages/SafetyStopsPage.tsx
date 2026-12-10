@@ -7,10 +7,11 @@
  *          operator also sees the platform switches. Every change is checked
  *          again and audited on the server (routes/safety.ts).
  */
+import { NoAppState } from '../components/NoAppState'
 import { useEffect, useState } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
-import { Btn, EmptyState, Input, Section, Textarea } from '../components/ui'
+import { Btn, Input, Section, Textarea } from '../components/ui'
 import { PageStatus } from '../components/ui/page-status'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -446,7 +447,7 @@ export function SafetyStopsPage() {
     return (
       <div className={PAGE_CONTENT_STACK}>
         <PageHeaderBar title="Safety stops" />
-        <EmptyState title="No app selected" description="Pick an app to see its safety stops." />
+        <NoAppState purpose="see its safety stops" />
       </div>
     )
   }

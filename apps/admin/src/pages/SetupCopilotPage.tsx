@@ -2,6 +2,7 @@
  * Setup Copilot — guided ingest + dispatch verification with copy-paste CLI blocks.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useMemo, type ReactNode } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -116,7 +117,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
     'mushi connect --api-key <key> --project-id <uuid> --endpoint <url> --wait'
 
   const pageSummary = useMemo(() => {
-    if (!projectId) return 'Select a project'
+    if (!projectId) return 'Choose an app'
     const { required_complete, required_total } = setup.selectors
     const sdkLive = sdkHeardFrom(projectRow?.api_keys)
     const parts: string[] = []
@@ -158,7 +159,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
           'Copy the canonical SDK install snippet from Onboarding',
           'Check that reports arrive and fixes can start',
         ]}
-        helpHowToUse="Select a project, paste connect credentials, open the SDK wizard, then run Verify Setup for both reports and fixes."
+        helpHowToUse="Pick an app, paste connect credentials, open the SDK wizard, then run Verify Setup for both reports and fixes."
       >
         <Btn kind="open" to="/projects" variant="ghost" size="sm">← Projects</Btn>
       </PageHeaderBar>}
@@ -186,10 +187,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
       </nav>
 
       {!projectId && (
-        <Card className="p-5">
-          <p className="text-sm text-fg-muted">Select a project from the switcher or open Copilot from a project card.</p>
-          <Link to="/projects" className={`mt-2 inline-block text-xs ${LINK_ACCENT}`}>Go to Projects</Link>
-        </Card>
+        <NoAppState purpose="set it up with Copilot" />
       )}
 
       {projectId && !projectRow && !projectsPayload && !projectsError && (

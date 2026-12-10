@@ -13,6 +13,7 @@
  *       POST /v1/admin/approvals/:id/approve | /decline { reason? }
  */
 
+import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -38,12 +39,15 @@ export function ApprovalsPage() {
   const focusId = params.get('id')
   // A deep link may name a request that was already answered: show them all then.
   const showAll = params.get('status') === 'all' || focusId != null
+  const apps = useAppPresence()
   const { data, loading, error, errorCode, reload } = usePageData<{ approvals: Approval[] }>(
     `${APPROVALS_PATH}?status=${showAll ? 'all' : 'pending'}`,
   )
   const approvals = data?.approvals ?? []
   const pending = approvals.filter((a) => a.status === 'pending')
   const answered = approvals.filter((a) => a.status !== 'pending')
+  // No app, no agent can ask for anything: "Nothing is waiting" would read as all clear (review r4).
+  const noApps = apps === 'none' && approvals.length === 0
 
   const status =
     loading && !data
@@ -66,9 +70,13 @@ export function ApprovalsPage() {
         helpHowToUse="Read what was asked and approve or decline it. Approving runs it as you, with every merge check run again on the commit the key asked about. A request nobody answers expires after a day and never runs."
       />
 
-      <p className="text-sm text-fg" role="status" data-testid="approvals-status">
-        {status}
-      </p>
+      {noApps ? (
+        <NoAppState purpose="approve the merges and fixes its agents ask for" />
+      ) : (
+        <p className="text-sm text-fg" role="status" data-testid="approvals-status">
+          {status}
+        </p>
+      )}
 
       {error && (
         <ErrorAlert
@@ -78,7 +86,7 @@ export function ApprovalsPage() {
         />
       )}
 
-      {!error && !loading && approvals.length === 0 && (
+      {!error && !loading && approvals.length === 0 && !noApps && (
         <EmptyState
           title="Nothing is waiting"
           description="When a coding agent or the CLI asks Mushi to merge a fix or start one, the request shows up here."

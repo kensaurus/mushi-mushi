@@ -19,6 +19,7 @@
  */
 
 import { stoppedTitle } from './countDefinitions'
+import { ADD_FIRST_APP_LABEL, ADD_FIRST_APP_TO } from './noAppCopy'
 
 export type NbaTone = 'plan' | 'do' | 'check' | 'act' | 'idle'
 
@@ -72,14 +73,14 @@ export function computeNextAction(setup: NbaSetup, work: NbaWork, pathname: stri
   if (pathname === '/' || pathname.startsWith('/onboarding')) return null
 
   const project = setup.activeProject
-  // "Create your first project" only on a resolved answer; while the setup
+  // "Add your first app" only on a resolved answer; while the setup
   // call is pending or failed, say nothing rather than something false (B1).
   if ((setup.resolved ?? true) && !setup.hasAnyProject) {
     return {
       tone: 'plan',
-      title: 'Create your first project',
-      why: 'A project is the inbox for user-felt bugs from one of your apps.',
-      cta: { kind: 'link', to: '/onboarding', label: 'Open setup wizard' },
+      title: 'Add your first app',
+      why: 'Each app gets its own bug inbox, fixes and checks.',
+      cta: { kind: 'link', to: ADD_FIRST_APP_TO, label: ADD_FIRST_APP_LABEL },
     }
   }
   if (!project) return null

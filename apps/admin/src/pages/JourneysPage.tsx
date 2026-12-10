@@ -11,6 +11,7 @@
  *       (api/routes/journeys.ts, served by api-ext).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -18,7 +19,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { JourneyCanvas } from '../components/journeys/JourneyCanvas'
 import { RecordingCard, ScanBar } from '../components/journeys/JourneyControls'
 import { FindingsSection, FlowsSection } from '../components/journeys/JourneyFindings'
-import { Btn, Callout, Card, EmptyState, ErrorAlert, Section, SegmentedControl, Skeleton, StatCard } from '../components/ui'
+import { Btn, Callout, Card, ErrorAlert, Section, SegmentedControl, Skeleton, StatCard } from '../components/ui'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -48,7 +49,7 @@ export function JourneysPage() {
         helpHowToUse="Install the SDK to see where real people go: that map needs no key. Press Scan my site to also map pages nobody has visited yet (this one needs your own Firecrawl key). Click a page on the map to see its problems. Copy a prompt into Cursor, Claude Code, Lovable or Bolt, or copy them all at once."
         helpFlowPath="/journeys"
       />
-      {projectId ? <JourneysBody key={projectId} projectId={projectId} /> : <EmptyState title="No app selected" description="Pick an app at the top to see its journeys." />}
+      {projectId ? <JourneysBody key={projectId} projectId={projectId} /> : <NoAppState purpose="see its journeys" />}
     </div>
   )
 }

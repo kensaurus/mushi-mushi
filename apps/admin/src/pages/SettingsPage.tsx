@@ -17,6 +17,7 @@
  *          (useSentryConnectionQuery), not only the saved DSN.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout';
@@ -65,7 +66,6 @@ import {
   resolveSettingsTab,
 } from '../lib/settingsTabs';
 import { useScrollToHash } from '../lib/useScrollToHash';
-import { NextStep } from '../components/NextStep';
 import { useActiveProjectId } from '../components/ProjectSwitcher';
 import { useSetupStatus } from '../lib/useSetupStatus';
 import { usePageCopy } from '../lib/copy';
@@ -255,12 +255,7 @@ function SettingsPageBody({
             'Per-project alerts, your AI keys, the bug widget, and developer options for the project you pick.'
           }
         />
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Settings apply to the project in the header. Pick your app first."
-        />
+        <NoAppState purpose="change its settings" />
       </div>
     );
   }

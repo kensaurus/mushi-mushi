@@ -26,8 +26,8 @@ interface Props {
 const STEPS = [
   {
     n: 1,
-    title: 'Create a project',
-    body: 'Name your app — one project holds all bugs and keys for that product.',
+    title: 'Add your app',
+    body: 'Name it. Each app keeps its own bugs and keys.',
     to: '/onboarding?tab=steps&setup=cli',
   },
   {
