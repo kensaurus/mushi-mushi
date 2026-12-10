@@ -1,18 +1,23 @@
 /**
  * FILE: packages/server/src/__tests__/promise-health.test.ts
  * PURPOSE: Promise health (owner's review 2026-12-09, P1-8; ADR 0131). Every promise N1–N7 lists
- *          its metrics; a metric nothing computes says so and is never OK; a computed metric with no
- *          value in the last 7 days is Not checked; a missed bar is Needs you. The route answers a
- *          member only, in the shape the Judge page reads.
+ *          its metrics; a metric nothing computes is planned: listed, never OK, never counted
+ *          (D15 rev 2, lead on the owner's delegation, 2026-12-10); a computed metric with no value in
+ *          the last 7 days is Not checked; a missed bar is Needs you. Breakdown counts carry their
+ *          split into first reads and checked ones, and are held to checked rows only (review r3
+ *          P0-1.3). The route answers a member only, in the shape the Judge page reads.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   buildPromiseHealth,
   percentile,
   promiseState,
+  shippedPastHoldUnseen,
+  sourceSplit,
   toldFixedBeforeLive,
   type HealthCloseRow,
   type HealthRepairRow,
+  type HealthShipRow,
   type PromiseHealthInputs,
 } from '../../supabase/functions/_shared/promise-health.ts'
 
@@ -32,6 +37,7 @@ const EMPTY: PromiseHealthInputs = {
   judgeWindowDays: 14,
   userCloses: [],
   closeWindowDays: 30,
+  heldShips: [],
   strata: null,
   ambiguousRefusal: null,
 }
@@ -49,7 +55,9 @@ describe('buildPromiseHealth', () => {
       expect(p.metrics.length).toBeGreaterThan(0)
       expect(p.state).toBe('not_checked')
       expect(p.measured).toBe(0)
-      for (const m of p.metrics) if (!m.computed) expect(m).toMatchObject({ value: null, producedLately: false, state: 'not_checked' })
+      for (const m of p.metrics) if (!m.computed) expect(m).toMatchObject({ planned: true, value: null, producedLately: false, state: 'not_checked' })
+      for (const m of p.metrics) if (m.computed) expect(m.planned).toBe(false)
+      expect(p.planned).toBe(p.metrics.filter((m) => !m.computed).length)
     }
     expect(metricOf(h, 'rage_clicks_per_1000_sessions').metric.computed).toBe(false)
     expect(metricOf(h, 'journey_completion').metric.computed).toBe(false)
@@ -57,7 +65,7 @@ describe('buildPromiseHealth', () => {
 
   it('breakdown coverage under 80% is Needs you, with the counts it was measured on', () => {
     const reports = [
-      ...Array.from({ length: 3 }, (_, i) => ({ eb_primary: i === 0 ? 'mis' : 'dead', intent: 'Pay (expected: paid)', created_at: daysAgo(1) })),
+      ...Array.from({ length: 3 }, (_, i) => ({ eb_primary: i === 0 ? 'mis' : 'dead', eb_source: 'stage2', intent: 'Pay (expected: paid)', created_at: daysAgo(1) })),
       ...Array.from({ length: 53 }, () => ({ eb_primary: null, intent: null, created_at: daysAgo(2) })),
     ]
     const h = buildPromiseHealth({ ...EMPTY, reports }, NOW)
@@ -66,7 +74,7 @@ describe('buildPromiseHealth', () => {
     expect(promise.promise).toBe('N7')
     expect(promise.state).toBe('needs_you')
     // A code count is out of the diagnosed reports, so its zero is a measured zero.
-    expect(metricOf(h, 'mismatch_reports').metric).toMatchObject({ value: 1, of: 3, state: 'ok' })
+    expect(metricOf(h, 'mismatch_reports').metric).toMatchObject({ value: 1, of: 3, state: 'ok', detail: { first_read: 0, checked: 1 } })
     expect(metricOf(h, 'body_reports').metric).toMatchObject({ value: 0, of: 3, state: 'ok' })
     expect(metricOf(h, 'intent_share').metric.state).toBe('needs_you')
   })
@@ -146,23 +154,89 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(buildPromiseHealth(EMPTY, NOW), 'intent_share').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
   })
 
-  it('a promise with some numbers OK and others without a value is Partly checked; an unbuilt number keeps it from OK', () => {
-    const reports = Array.from({ length: 10 }, () => ({ eb_primary: 'mis', intent: 'Pay (expected: paid)', created_at: daysAgo(1) }))
+  it('D15 rev 2: a planned number is left out, so every computed number OK reads OK; a computed number without a value still blocks it', () => {
+    const reports = Array.from({ length: 10 }, () => ({ eb_primary: 'mis', eb_source: 'stage2', intent: 'Pay (expected: paid)', created_at: daysAgo(1) }))
     const h = buildPromiseHealth({ ...EMPTY, reports }, NOW)
-    // N1: intent share 100% is OK, but journey completion is not computed yet.
+    // N1: intent share 100% is OK and journey completion is planned: OK, with 1 planned.
     expect(metricOf(h, 'intent_share').metric.state).toBe('ok')
-    expect(h.promises.find((p) => p.promise === 'N1')).toMatchObject({ state: 'partly_checked', measured: 1, total: 2 })
-    // N5: both code counts measured, task time not computed.
-    expect(h.promises.find((p) => p.promise === 'N5')!.state).toBe('partly_checked')
+    expect(metricOf(h, 'journey_completion').metric).toMatchObject({ computed: false, planned: true })
+    expect(h.promises.find((p) => p.promise === 'N1')).toMatchObject({ state: 'ok', measured: 1, total: 2, planned: 1 })
+    // N5: both code counts measured on checked breakdowns, task time planned: OK.
+    expect(h.promises.find((p) => p.promise === 'N5')).toMatchObject({ state: 'ok', measured: 2, total: 3, planned: 1 })
+    // N7: coverage OK, but the grader's numbers have nothing graded: some OK, the rest without a value.
+    expect(h.promises.find((p) => p.promise === 'N7')).toMatchObject({ state: 'partly_checked', measured: 1, total: 5, planned: 2 })
+    // N1 at 94% with journeys planned is OK (review r3 P1-3), never Not checked.
+    const most = Array.from({ length: 50 }, (_, i) => ({ eb_primary: 'mis', eb_source: 'stage2', intent: i < 47 ? 'Pay (expected: paid)' : null, created_at: daysAgo(1) }))
+    expect(h.promises.find((p) => p.promise === 'N1')!.state).toBe('ok')
+    expect(buildPromiseHealth({ ...EMPTY, reports: most }, NOW).promises.find((p) => p.promise === 'N1')).toMatchObject({ state: 'ok' })
   })
 
-  it('promise state: OK only when every number is OK, Needs you wins over everything', () => {
+  it('promise state: OK when every computed number is OK, planned ones left out; Needs you wins; no computed number is never OK', () => {
     expect(promiseState([{ state: 'ok' }, { state: 'ok' }])).toBe('ok')
     expect(promiseState([{ state: 'ok' }, { state: 'not_checked' }])).toBe('partly_checked')
     expect(promiseState([{ state: 'not_checked' }, { state: 'not_checked' }])).toBe('not_checked')
     expect(promiseState([{ state: 'needs_you' }, { state: 'not_checked' }])).toBe('needs_you')
     expect(promiseState([{ state: 'ok' }, { state: 'needs_you' }, { state: 'not_checked' }])).toBe('needs_you')
     expect(promiseState([])).toBe('not_checked')
+    // Planned numbers (D15 rev 2).
+    expect(promiseState([{ state: 'ok' }, { state: 'not_checked', planned: true }])).toBe('ok')
+    expect(promiseState([{ state: 'ok' }, { state: 'not_checked' }, { state: 'not_checked', planned: true }])).toBe('partly_checked')
+    expect(promiseState([{ state: 'needs_you' }, { state: 'not_checked', planned: true }])).toBe('needs_you')
+    expect(promiseState([{ state: 'not_checked', planned: true }, { state: 'not_checked', planned: true }])).toBe('not_checked')
+    expect(promiseState([{ state: 'not_checked' }, { state: 'not_checked', planned: true }])).toBe('not_checked')
+  })
+
+  it('P0-1.3: a breakdown count says how many are first reads, and one made of first reads alone is Not checked, numbers still shown', () => {
+    const first = (code: string) => ({ eb_primary: code, eb_source: 'stage1', intent: null, created_at: daysAgo(1) })
+    const checked = (code: string, source: string) => ({ eb_primary: code, eb_source: source, intent: null, created_at: daysAgo(2) })
+    const onlyFirst = buildPromiseHealth({ ...EMPTY, reports: [first('mis'), first('mis'), first('dead'), first('none')] }, NOW)
+    expect(metricOf(onlyFirst, 'mismatch_reports').metric).toMatchObject({ value: 2, of: 4, state: 'not_checked', detail: { first_read: 2, checked: 0 } })
+    expect(metricOf(onlyFirst, 'body_reports').metric).toMatchObject({ value: 0, of: 4, state: 'not_checked' })
+    // N5 on first reads alone is not OK.
+    expect(onlyFirst.promises.find((p) => p.promise === 'N5')!.state).toBe('not_checked')
+    // A missing or unknown source is a first read, never checked.
+    const mixed = buildPromiseHealth({ ...EMPTY, reports: [first('mis'), { eb_primary: 'mis', intent: null, created_at: daysAgo(1) }, { ...checked('mis', 'mystery') }, checked('mis', 'stage2'), checked('none', 'check_rule'), checked('dead', 'person')] }, NOW)
+    expect(metricOf(mixed, 'mismatch_reports').metric).toMatchObject({ value: 4, of: 6, state: 'ok', detail: { first_read: 3, checked: 1 } })
+    expect(metricOf(mixed, 'dead_control_reports').metric).toMatchObject({ value: 1, state: 'ok', detail: { first_read: 0, checked: 1 } })
+    // Breakdown coverage keeps its bar on every row and adds the same split.
+    expect(metricOf(mixed, 'breakdown_coverage').metric).toMatchObject({ value: 1, of: 6, state: 'ok', detail: { first_read: 3, checked: 3 } })
+    // Every checked source counts as checked.
+    expect(sourceSplit(['stage2', 'person', 'reporter', 'check_rule', 'signal_rule', 'stage1', null, 'x'].map((source) => ({ source })))).toEqual({ first_read: 3, checked: 5 })
+  })
+
+  it("P0-1.3: the grader's breakdown agreement carries the split of what it graded", () => {
+    const g = (agreed: boolean, source: string | null) => ({ created_at: daysAgo(1), agreed, source })
+    const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [g(true, 'stage1'), g(false, 'stage1'), g(false, 'stage1'), g(true, 'stage2'), g(false, null)] }, NOW)
+    expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: 0.4, of: 5, detail: { first_read: 4, checked: 1 } })
+  })
+
+  it('N6: a held fix shipped inside a batch with no person deciding is Needs you; bar none, 30 days, out of every fix shipped', () => {
+    const ship = (over: Partial<HealthShipRow>): HealthShipRow => ({ shipped_at: daysAgo(2), in_batch: true, latest_verdict: 'hold', person_decided: false, ...over })
+    expect(shippedPastHoldUnseen(ship({}))).toBe(true)
+    expect(shippedPastHoldUnseen(ship({ latest_verdict: 'fix_first' }))).toBe(true)
+    expect(shippedPastHoldUnseen(ship({ person_decided: true }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ in_batch: false }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ latest_verdict: 'approve' }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ latest_verdict: null }))).toBe(false)
+    const heldShips = [
+      ship({}),
+      ship({ latest_verdict: 'fix_first', shipped_at: daysAgo(20) }),
+      ship({ person_decided: true }),
+      ship({ in_batch: false }),
+      ship({ latest_verdict: 'approve' }),
+      ship({ shipped_at: daysAgo(40) }), // outside the 30 days
+    ]
+    const h = buildPromiseHealth({ ...EMPTY, heldShips }, NOW)
+    const { metric, promise } = metricOf(h, 'held_shipped_without_person')
+    expect(metric).toMatchObject({ computed: true, planned: false, value: 2, of: 5, windowDays: 30, producedLately: true, state: 'needs_you', detail: { in_batch: 4 } })
+    expect(promise).toMatchObject({ promise: 'N6', state: 'needs_you' })
+    // Fixes shipped, none past a hold: a measured 0, OK.
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: [ship({ in_batch: false })] }, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: 0, of: 1, state: 'ok' })
+    // Nothing shipped: nothing measured. A failed read: Not checked.
+    expect(metricOf(buildPromiseHealth(EMPTY, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: null }, NOW), 'held_shipped_without_person').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
+    // The only miss is 25 days old: still a miss in the 30 days.
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: [ship({ shipped_at: daysAgo(25) })] }, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: 1, producedLately: false, state: 'needs_you' })
   })
 
   it("N7 reads the Judge page's agreement: 0 of 15 graded in 14 days is 0%, Needs you", () => {
