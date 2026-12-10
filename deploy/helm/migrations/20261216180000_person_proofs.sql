@@ -274,7 +274,7 @@ begin
     -- The parsed assertion Supabase keeps (UpdateLastWebAuthnChallenge): authenticator data flags,
     -- bit 0x04 = user verified. Read where it is; unreadable stays null (unknown), never true.
     begin
-      v_flags_raw := jsonb_path_query_first(v_last, 'strict $.**.flags');
+      v_flags_raw := jsonb_path_query_first(v_last, 'lax $.**.flags');
       if v_flags_raw is not null and jsonb_typeof(v_flags_raw) = 'number' then
         v_flags := (v_flags_raw #>> '{}')::integer;
         v_uv := (v_flags & 4) = 4;

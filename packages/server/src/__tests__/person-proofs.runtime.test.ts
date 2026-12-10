@@ -48,7 +48,7 @@ beforeAll(async () => {
     create table auth.sessions (id uuid primary key, user_id uuid not null, factor_id uuid);
     insert into auth.users values ('${U}'), ('${OTHER}');
     insert into auth.mfa_factors values
-      ('${F_OLD}', '${U}', 'Laptop', 'webauthn', 'verified', now() - interval '3 days', '{"type":"request","credential_response":{"response":{"authenticatorData":{"flags":5}}}}'),
+      ('${F_OLD}', '${U}', 'Laptop', 'webauthn', 'verified', now() - interval '3 days', '{"challenge":{"id":"c1","verified_at":null},"type":"request","credential_response":{"id":"k1","rawId":"azE","type":"public-key","clientExtensionResults":{},"response":{"clientDataJSON":{"type":"webauthn.get","challenge":"x","origin":"https://mushi.kensaur.us"},"authenticatorData":{"rpid":"cnA","flags":5,"sign_count":3,"att_data":{"aaguid":null}},"signature":"c2ln","userHandle":"dQ"}}}'),
       ('${F_NEW}', '${U}', 'New key', 'webauthn', 'verified', now(), null),
       ('${F_TOTP}', '${U}', 'Phone', 'totp', 'verified', now() - interval '3 days', null),
       ('${F_NOUV}', '${U}', 'Bare key', 'webauthn', 'verified', now() - interval '3 days', '{"credential_response":{"response":{"authenticatorData":{"flags":1}}}}');
