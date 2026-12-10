@@ -64,6 +64,7 @@ const expireCause: StuckCause = {
   confirm: 'Set 2 reports aside as stale.',
   hint: null,
   undoable: true,
+  actionable: true,
 }
 
 const workerCause: StuckCause = {
@@ -77,6 +78,7 @@ const workerCause: StuckCause = {
   confirm: 'Put 2 reports at the top of your worker queue.',
   hint: 'The check that failed: readme-counts. Once that check passes on your main branch, send them again.',
   undoable: true,
+  actionable: true,
 }
 
 const lane = { id: 'lane-1', hostId: 'h', projectId: 'p1', projectName: 'glot.it', name: 'glot', config: { mode: 'fix' } } as unknown as WorkerLane

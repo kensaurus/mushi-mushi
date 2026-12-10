@@ -58,7 +58,7 @@ import { groupPrimary, needYouAges, needsYouCount, stuckAges } from '../lib/pipe
 import { StuckAgeBar } from '../components/signal/StuckAgeBar'
 import { StuckCausesPanel } from '../components/pipeline/StuckCausesPanel'
 import { DismissedMeasure } from '../components/pipeline/DismissedMeasure'
-import { panelButtonGroupIds, stuckCauses } from '../lib/stuckCauses'
+import { panelButtonGroupIds, startGroup, stuckCauses } from '../lib/stuckCauses'
 import {
   ACTION_KIND, ACTION_META,
   ageLabel,
@@ -167,12 +167,17 @@ export function PipelinePage() {
     return stages.flatMap((s) => s.groups.filter((g) => g.tone === 'stuck')).sort((a, b) => b.count - a.count)
   }, [stages, stage])
   const showApp = scope === 'all'
-  // The biggest stuck group and the first of its actions the server would take.
-  // Failed work first; the backlog's group only when nothing else is stuck.
-  const top = useMemo(
-    () => topStuck(stages.filter((s) => s.id !== 'triaged').flatMap((s) => s.groups)) ?? topStuck(stages.flatMap((s) => s.groups)),
-    [stages],
-  )
+  // "What's stuck": each stuck group as one cause with its one action (lib/stuckCauses.ts).
+  const causes = useMemo(() => stuckCauses(stages, projectNames, new Set(workerLanes.map((l) => l.projectId))), [stages, projectNames, workerLanes])
+  // The group to start with: the first stuck group a person can act on, failed work before the backlog,
+  // then the most items, then the longest wait (lib/stuckCauses.ts startGroup). A group with no step here
+  // (refused reports) never takes Start here (2026-12-10: it did, on row 2, with nothing to press).
+  const top = useMemo(() => {
+    const group = startGroup(stages.flatMap((s) => s.groups), causes, (g) => g.stage === 'triaged')
+    if (!group) return null
+    const primary = groupPrimary(group)
+    return primary ? { group, action: primary.action, ids: primary.ids } : { group, action: null, ids: [] as string[] }
+  }, [stages, causes])
   // What the "Start here" button runs. When the top group shares its fix with other groups, the
   // button runs that whole section, so its count is the section's and the section drops its own
   // button ("Re-run CI (67)" above "Re-run CI (68)", 2026-11-22). A closing action (Not a code
@@ -201,8 +206,6 @@ export function PipelinePage() {
     const names = [...new Set(top.group.items.map((i) => projectNames.get(i.projectId) ?? 'an app'))]
     return names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ')
   }, [top, showApp, projectNames])
-  // "What's stuck": each stuck group as one cause with its one action (lib/stuckCauses.ts).
-  const causes = useMemo(() => stuckCauses(stages, projectNames, new Set(workerLanes.map((l) => l.projectId))), [stages, projectNames, workerLanes])
   const stuckReasons = useMemo(() => causes.filter((c) => !c.setAside).length, [causes])
   // One button and one count per group on the page: Start here's groups point up; the panel's own drop theirs from the list.
   const heroGroupIds = useMemo(() => new Set(heroRun?.groupIds ?? []), [heroRun])
@@ -426,6 +429,9 @@ export function PipelinePage() {
                               </span>
                             ) : null}
                           </>
+                        : needYou > 0 && stuckReasons > 0
+                          ? // Stuck, but no group has a step on this page (lead, 2026-12-10): say so plainly.
+                            `Stuck for ${stuckReasons} ${stuckReasons === 1 ? 'reason' : 'reasons'}, and none has a step to take here. Each row under What's stuck says where it is fixed.`
                         : nothingOpens
                           ? agentCredits.state?.out
                             ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.`
@@ -664,15 +670,6 @@ export function PipelinePage() {
       )}
     </div>
   )
-}
-
-/** The biggest stuck group, and its one primary action when the server would take it for at least one item (the same choice as the group's own button). */
-function topStuck(groups: PipelineGroup[]): { group: PipelineGroup; action: PipelineAction | null; ids: string[] } | null {
-  const stuck = groups.filter((g) => g.tone === 'stuck').sort((a, b) => b.count - a.count)
-  const group = stuck[0]
-  if (!group) return null
-  const primary = groupPrimary(group)
-  return primary ? { group, action: primary.action, ids: primary.ids } : { group, action: null, ids: [] }
 }
 
 /**

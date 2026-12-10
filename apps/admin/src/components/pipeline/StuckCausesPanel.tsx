@@ -98,7 +98,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
   // so four black buttons in a column no longer compete (live walk 2026-12-05).
   // The row marked Start here holds it, whatever its button does (opening its list included), so the
   // mark and the solid button never point at two rows (after-shot 2026-12-05).
-  const solid = (c: StuckCause) => !heroGroupIds?.has(c.groupId) && c.action.kind !== 'open' && c.action.kind !== 'below' && !closes(c)
+  const solid = (c: StuckCause) => !heroGroupIds?.has(c.groupId) && c.action.kind !== 'open' && c.action.kind !== 'below' && c.action.kind !== 'link' && !closes(c)
   const start = causes.find((c) => c.groupId === startGroupId)
   const primaryId = (start ? (closes(start) || heroGroupIds?.has(start.groupId) ? null : start) : causes.find(solid))?.groupId ?? null
   // The reason to start with first, then those the Start here button above runs, then the rest in
@@ -209,6 +209,11 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                       <span className="text-2xs text-fg-muted" data-testid={`whats-stuck-${c.groupId}-hero`}>
                         Start here, above, runs this.
                       </span>
+                    ) : c.action.kind === 'link' ? (
+                      // Nothing to do here: where the cause is fixed (refused reports → SDK health).
+                      <Btn kind="open" size="sm" variant="ghost" to={c.action.to} data-testid={`whats-stuck-${c.groupId}-action`}>
+                        {c.label}
+                      </Btn>
                     ) : c.action.kind === 'open' || c.action.kind === 'below' ? (
                       <Btn kind="open" size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
                         {c.label}
