@@ -483,7 +483,7 @@ export function PipelinePage() {
           {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
 
           {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
-          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun)} startGroupId={top && !heroRun ? top.group.id : null} />
+          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun) || (!top && needYou > 0 && stuckReasons > 0)} startGroupId={top && !heroRun ? top.group.id : null} />
 
           <section className="space-y-2" aria-label="Stages">
             <PipelineFunnel stages={stages} openers={nobodyApps > 0 ? null : openers} selected={stage} onSelect={setStage} now={now} />
