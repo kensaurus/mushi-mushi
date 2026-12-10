@@ -11,6 +11,12 @@ the Experience Breakdown Framework plan (v1.1, 2026-12-07), which stays with the
 To answer, mark each entry **confirm** or **change** (with what to change). A change becomes a new
 or amended ADR.
 
+Each entry records who decided it, after MADR 4.0 (`status`, `decision-makers`, `consulted`;
+https://adr.github.io/madr/): **Status** is *proposed* until the owner accepts it; **Decision-makers**
+says who actually decided (the owner, or the lead acting on the owner's delegation); **Consulted**
+names a reviewer whose recommendation was followed. A reviewer's recommendation is advice, never
+the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by the owner yet.
+
 ## Pipeline and cost
 
 ### D1. Stage 2 never reads the raw report text
@@ -26,7 +32,10 @@ or amended ADR.
   model (Jev) reads up to 6,000 characters of the description, a difference the review raised (P1-7)
   and that is not yet resolved or measured.
 - **Written in:** ADR 0131 Consequences; validation.md Limits.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D2. +23% Stage 2 input accepted over the plan's 15% budget
 
@@ -39,7 +48,10 @@ or amended ADR.
   largest model spend is the fix review, about $25 in 30 days (ADR 0133 Consequences).
 - **Written in:** ADR 0131 Consequences; `packages/server/supabase/functions/_shared/classify-stage2-schema.ts`;
   `packages/server/supabase/functions/_shared/experience-writeback.ts`.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D3. Stage 2's model follows the project's AI provider (`gpt-6.1-terra`)
 
@@ -50,7 +62,10 @@ or amended ADR.
   0.8 and 0.6). `claude-haiku-5.5` scored higher (κ 0.91) and would be the pick on Anthropic. It was
   the one OpenAI model tested ([validation.md](validation.md)).
 - **Written in:** ADR 0131 Consequences; validation.md "Candidate models for stage 2".
-- **Owner:** confirm / change (for example: test another OpenAI model, or move Stage 2 to Haiku)
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer gave no recommendation (the candidate is an Anthropic model)
+- **Owner:** accept / change
 
 ### D4. `ebt_v1` starts on the owner's own apps only
 
@@ -61,7 +76,10 @@ or amended ADR.
   so the flag is on but few reports carry a breakdown (review P0-1). The Judge page's Promise health
   shows the coverage.
 - **Written in:** ADR 0131 Consequences.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ## Data and words
 
@@ -75,7 +93,10 @@ or amended ADR.
   0124 already records (membership, automated sessions, API keys). Rows from before 2026-12-07 wait
   for a backfill (promise-map N7 Gaps).
 - **Written in:** ADR 0131 Consequences and Rejected.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D6. No new tables, enum or state machine for the framework
 
@@ -88,7 +109,10 @@ or amended ADR.
   ADR 0075 keeps the MCP core set small, so the fields and a `breakdown` filter went on the existing
   tools.
 - **Written in:** ADR 0131 Rejected.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D7. A reporter with no deploy signal hears after 7 days
 
@@ -99,7 +123,10 @@ or amended ADR.
 - **Evidence:** `packages/server/supabase/functions/_shared/reporter-fix-notice.ts`; the Promise
   health route counts any "fixed" notice sent before the fix was live (N4, bar 0).
 - **Written in:** ADR 0131 Consequences; [repair.md](repair.md).
-- **Owner:** confirm / change (for example: 3 days, or never without a deploy signal)
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ## Judgement and oversight
 
@@ -110,7 +137,10 @@ or amended ADR.
   changing the verdict for four weeks.
 - **Why:** The judge grades triage, not patches.
 - **Written in:** ADR 0131 Rejected.
-- **Owner:** confirm / change (and: when the four weeks end, should the criteria change verdicts?)
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D9. "Start a fix" stays gated on "Diagnose only" (F29)
 
@@ -122,7 +152,10 @@ or amended ADR.
 - **Evidence:** Live walk 2026-12-09, F29: the owner read "Turn on Autofix" as needing automatic
   fixes. `apps/admin/src/lib/dispatchSetupSteps.ts`;
   `packages/server/supabase/functions/api/routes/project-integrations.ts`.
-- **Owner:** confirm / change (for example: let a person's own "Start a fix" run under Diagnose only)
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D10. No release flag for the diff-read gate
 
@@ -133,7 +166,10 @@ or amended ADR.
   override.
 - **Evidence:** Promise health counts high-risk fixes merged with nobody reading the diff (N6, bar 0).
 - **Written in:** ADR 0132 Rejected.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D11. The thresholds for fixes with no person
 
@@ -144,7 +180,10 @@ or amended ADR.
 - **Evidence:** ADR 0134 Context and Consequences (60-day counts, AUC of the model's number 0.49 to
   0.60).
 - **Written in:** ADR 0134 Decision 3 and 4.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D12. Stage 2's "ambiguous" veto stays (2026-12-09)
 
@@ -155,7 +194,10 @@ or amended ADR.
   stores the split on its cron run, and Promise health shows it.
 - **Written in:** ADR 0134 "Evidence for the ambiguous refusal (2026-12-09)": re-measure monthly,
   drop the veto once the upper bound reaches the confident rate.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D13. Jev stays in shadow until its promotion conditions are met
 
@@ -164,7 +206,10 @@ or amended ADR.
   conditions and one threshold (τ = 0.9, δ = 0.1, "judgements") are set in ADR 0138.
 - **Evidence:** [validation.md](validation.md), "A System One decision model (Jev)".
 - **Written in:** ADR 0133 Rejected; ADR 0138.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D14. "Fixed" is "Live" until confirmed, for the console and the reporter (2026-12-09; changed the same night, review r2)
 
@@ -182,7 +227,10 @@ or amended ADR.
 - **Written in:** `packages/core/src/reporter-ui.ts`, `packages/server/supabase/functions/_shared/reporter-copy.ts`,
   `_shared/reporter-fix-notice.ts`; guards `packages/core/src/reporter-ui-done-words.test.ts`,
   `packages/server/src/__tests__/reporter-done-words.test.ts`.
-- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09), adopting review r2's recommendation
+- **Consulted:** the owner's reviewer (review r2 recommended the change)
+- **Owner:** accept / change
 
 ### D15. Promise health's states and bars (2026-12-09; changed the same night, review r2)
 
@@ -201,7 +249,10 @@ or amended ADR.
   meant to catch them.
 - **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`,
   `_shared/judge-agreement.ts`, `apps/admin/src/lib/promiseHealth.ts`; [promise-map.md](promise-map.md).
-- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09), adopting review r2's recommendation
+- **Consulted:** the owner's reviewer (review r2 recommended the change)
+- **Owner:** accept / change
 
 ### D18. Check findings are "No experience impact" by fixed rule (2026-12-09)
 
@@ -218,7 +269,10 @@ or amended ADR.
 - **Written in:** `breakdownForCheckFinding` in
   `packages/server/supabase/functions/_shared/experience-breakdown.ts`,
   `stampCheckFindingBreakdown` in `packages/server/supabase/functions/_shared/experience-writeback.ts`.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D19. Mushi Mushi does not read a contract's `reality` block yet (2026-12-09)
 
@@ -230,7 +284,10 @@ or amended ADR.
   Home "Where flow breaks" grid and the one-source checks (ADR 0118) catch a display that
   disagrees. Build the reader when the first app commits a contract.
 - **Written in:** [experience-contract.md](experience-contract.md); review answer P2-15.
-- **Owner:** confirmed on delegation 2026-12-09 ("decide for me please")
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D20. E4: Sentry is the only stop signal; an acceptance check counts when it failed first and a person approved it (2026-12-09; changed the same night, review r2)
 
@@ -251,7 +308,10 @@ or amended ADR.
 - **Written in:** `packages/server/supabase/functions/_shared/acceptance-check.ts`,
   `_shared/assessment.ts` (`baselineFalsifies`), `_shared/live-proof.ts`, migration
   `20261216123700_report_acceptance_checks.sql`; ADR 0139.
-- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09), adopting review r2's recommendation
+- **Consulted:** the owner's reviewer (review r2 recommended the change)
+- **Owner:** accept / change
 
 ### D21. The Stage 2 EBT prompt of #1435 is approved under ADR 0089 (2026-12-09)
 
@@ -263,18 +323,26 @@ or amended ADR.
   every bar on the extract) and 4 weeks of show-only output before any verdict changes. No version
   changes with this approval.
 - **Written in:** ADR 0089; `packages/server/supabase/functions/_shared/prompt-golden/eval-record.json`.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
-### D22. A fold agent's "Resolved" line may still clear a hold, recorded as the agent's call (2026-12-09)
+### D22. A hold clears only with a person's decision (2026-12-09; changed 2026-12-10, review r3)
 
-- **Decision:** A batch that lists a held fix with "Resolved <id>" may ship it; the decision is
-  recorded as the fold agent's (`fix_decisions.decided_by_kind = fold_agent`), never a person's, and
-  the fix's timeline says so. A batch that carries a held fix without listing it fails its Mushi check.
-- **Why:** ADR 0124 says a fold never counts as a person's decision. Requiring a person for every
-  resolved hold would stop the owner's batch releases; recording who decided keeps N6 true without
-  that.
-- **Written in:** `_shared/fold-holds.ts`, `_shared/fix-merge.ts`; ADR 0124 amendment 2026-12-09.
-- **Owner:** confirm / change
+- **Decision:** A fold agent's "Resolved <id>" line no longer clears a held fix. The agent may say
+  why it thinks the hold is resolved; the hold clears only with a person's decision from a signed-in
+  console session (an API key never counts). A batch that carries a held member without one fails its
+  Mushi check, and a high-risk member also needs ADR 0132's evidence (a person read its diff).
+- **Why:** A hold is the gate where a person keeps the judgement (N6). If the agent that made the
+  batch can lift it, it is no gate: in the 31 days to 2026-12-10, 202 held fixes shipped inside batches
+  with no person's decision, 45 of them touching a high-risk path (review r3 P0-2).
+- **Written in:** `packages/server/supabase/functions/_shared/fold-holds.ts`,
+  `_shared/pr-check*.ts`, `_shared/fix-merge.ts`; ADR 0124 amendment 2026-12-10.
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("be Kenji … implement for me", 2026-12-10)
+- **Consulted:** the owner's reviewer (review r3 recommended the change)
+- **Owner:** accept / change
 
 ### D23. Stage 2 may read the file paths from an error's stack (2026-12-09)
 
@@ -287,7 +355,10 @@ or amended ADR.
   often unknown. Breadcrumbs already enter the same fence; a hostile path is in the injection corpus.
 - **Written in:** `_shared/sentry-frames.ts`, `_shared/stage1-prompt.ts`, `_shared/stage2-prompt.ts`,
   `_shared/judge-prompt.ts`.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D24. Server log errors stay without a stack for now (2026-12-09)
 
@@ -297,7 +368,10 @@ or amended ADR.
   of new issues and reports. The `extra` fields and tags already reach the report. Revisit when the
   Sentry quota and the triage budget can take the burst.
 - **Written in:** `packages/server/supabase/functions/_shared/sentry.ts` (`ensureSentry`).
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D25. glot.it's Screens check stays signed out for now (2026-12-10)
 
@@ -310,7 +384,10 @@ or amended ADR.
   owner asked about. Revisit when glot.it adds signed-in-only features worth photographing.
 - **Written in:** `packages/server/supabase/functions/_shared/test-account-hook.ts` (the hook glot.it
   would implement).
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("decide for me", 2026-12-09)
+- **Consulted:** none
+- **Owner:** accept / change
 
 ### D26. "Rage clicks per 1,000 sessions" waits for an SDK event (2026-12-10)
 
@@ -322,7 +399,10 @@ or amended ADR.
   those would invent a numerator.
 - **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts` (the metric stays
   `notComputed` with the missing input named); [promise-map.md](promise-map.md).
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("decide for me", 2026-12-09)
+- **Consulted:** none
+- **Owner:** accept / change
 
 ## Text and publishing
 
@@ -331,7 +411,10 @@ or amended ADR.
 - **Decision:** The plan stays with the owner. Its distilled rules live in `docs/experience/`.
 - **Why:** It quotes report text from private apps, and this repository is public.
 - **Written in:** ADR 0131 Rejected; [README.md](README.md).
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
 
 ### D17. CC BY 4.0, no registration, no trademark for the framework names
 
@@ -341,4 +424,7 @@ or amended ADR.
 - **Why:** Registration adds little for text anyone may restate. BY-SA discourages teams from
   adopting it internally. The framework names describe what they name.
 - **Written in:** ADR 0135.
-- **Owner:** confirm / change
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
+- **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
+- **Owner:** accept / change
