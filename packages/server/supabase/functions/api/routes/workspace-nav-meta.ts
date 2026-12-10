@@ -37,6 +37,7 @@
 import type { Hono, MiddlewareHandler } from 'npm:hono@4'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { readGuestTeams } from '../guest-teams.ts'
 import { trustSubRequest, withFanoutMemo, type TrustedUser } from '../../_shared/request-memo.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
@@ -221,7 +222,8 @@ export interface DirectoryProject {
  * to. The console reads this once to (a) resolve which team owns a deep-linked
  * `?project=` before its first data request and (b) list all projects grouped
  * by team in the project switcher. Teams sort as the user joined them;
- * projects sort by name inside each team.
+ * projects sort by name inside each team. The route adds guest teams after
+ * them (api/guest-teams.ts).
  */
 export function buildProjectDirectory(
   memberships: Array<{ role?: string | null; organizations?: unknown }>,
@@ -285,10 +287,15 @@ export function registerWorkspaceNavMetaRoutes(
     if (membershipsRes.error || projectsRes.error) {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not read your projects' } }, 500)
     }
-    return c.json({
-      ok: true,
-      data: buildProjectDirectory(membershipsRes.data ?? [], projectsRes.data ?? []),
-    })
+    const projects = projectsRes.data ?? []
+    const data = buildProjectDirectory(membershipsRes.data ?? [], projects)
+    // A listed app in a team the user is not on names that team as a guest team (name only, read
+    // only), so the console can switch to it (resolveTeamForProject) instead of 404ing under their
+    // own team. A failed read throws to the app's error handler (500), as a failed project read 500s.
+    for (const g of await readGuestTeams(db, data.teams.map((t) => t.id), projects)) {
+      data.teams.push({ ...g, role: 'guest', isPersonal: false })
+    }
+    return c.json({ ok: true, data })
   })
 
   // GET /v1/admin/workspace/shell?get=<path>&get=<path>: the reads the console shell sends together

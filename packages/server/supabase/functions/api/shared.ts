@@ -10,6 +10,7 @@ import { reportError } from '../_shared/sentry.ts';
 import {
   accessibleProjectIds as _accessibleProjectIds,
   accessibleProjectIdsInOrganization as _accessibleProjectIdsInOrganization,
+  writableApps,
   ownedProjectIds as _ownedProjectIds,
   ProjectAccessReadError,
   type AccessReadOptions,
@@ -19,7 +20,8 @@ import { fanoutMemo } from '../_shared/request-memo.ts';
 import { NEW_BUCKET_STATUSES } from '../_shared/report-list-filters.ts';
 import { boundKeyTargetsOtherProject } from '../_shared/bound-key.ts';
 import { keyAllowsProject } from '../_shared/key-project-scope.ts';
-import { inWriteRequest } from '../_shared/request-write-scope.ts';
+import { inWriteRequest, isWriteMethod } from '../_shared/request-write-scope.ts';
+import { denyViewerWrite } from './viewer-gate.ts';
 import { mayUseKeptAccess, sharedAccess } from '../_shared/request-access-scope.ts';
 import { createTtlCache } from '../_shared/ttl-cache.ts';
 import {
@@ -272,8 +274,9 @@ export const TRIAGE_BACKLOG_STATUSES = NEW_BUCKET_STATUSES;
  *     every project the user can reach in the active team context.
  *   - **Optionally** honours `X-Mushi-Org-Id` when the admin console has a
  *     team selected — narrows the list to that org's projects only.
- *   - Returns `[]` when the org header names an org the caller does not
- *     belong to (fail closed).
+ *   - For a team the caller is not on, lists only the apps there they reach
+ *     on their own (an app row, or apps they own); `[]` when there are none.
+ *   - In a changing request, never an app where the caller is a viewer.
  *
  * Data pages (reports, fixes, …) continue to use {@link callerProjectIds}
  * which applies the pinned project header on top of this set.
@@ -328,6 +331,20 @@ export async function userCanAccessProject(
 ): Promise<ProjectAccess> {
   // An account key limited to some projects reaches only those (ADR 0026).
   // Checked on every call, before the cache: the limit belongs to the request.
+  const a = await reachProject(db, userId, projectId);
+  // In a changing request only the app's owner or a team member above viewer reaches it (review r5).
+  return a.allowed && inWriteRequest() && !(await writableApps(db, userId, [projectId])).length ? { allowed: false, role: null } : a;
+}
+
+/** The guest rule's refusal (review r5): not on the app's team, so look but do not change. */
+const GUEST_WRITE = "You are not on this app's team, so you can look at it but not change it. Ask a team owner to add you to the team.";
+
+/** {@link userCanAccessProject} without the changing-request rule: the role the caller holds. */
+async function reachProject(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  projectId: string,
+): Promise<ProjectAccess> {
   if (!keyAllowsProject(userId, projectId)) return { allowed: false, role: null };
   const hit = keptAccess(userId, projectId);
   if (hit) return hit;
@@ -336,6 +353,7 @@ export async function userCanAccessProject(
   keepAccess(userId, projectId, answer);
   return answer;
 }
+
 
 /** An "allowed" answer kept on this worker, for an API key's read only. */
 function keptAccess(userId: string, projectId: string): ProjectAccess | null {
@@ -434,7 +452,8 @@ async function readProjectAccessByTable(
     .maybeSingle();
   if (memberErr) throw new ProjectAccessReadError('project_members', memberErr);
   const projRole = (projectMembership?.role as 'owner' | 'admin' | 'member' | 'viewer' | undefined) ?? null;
-  if (projRole) return { allowed: true, role: projRole };
+  // Not on the app's team: the app row reads, never writes (migration 20261216190100).
+  if (projRole) return { allowed: true, role: project.organization_id ? 'viewer' : projRole };
 
   return { allowed: false, role: null };
 }
@@ -530,6 +549,19 @@ export async function callerCanAccessProjects(
     out.set(projectId, answer);
     keepAccess(userId, projectId, answer);
   }
+  return writeScoped(db, userId, out);
+}
+
+/** {@link writableApps} over a several-apps answer, in a changing request (review r5). */
+async function writeScoped(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  out: Map<string, ProjectAccess>,
+): Promise<Map<string, ProjectAccess>> {
+  if (!inWriteRequest()) return out;
+  const reached = [...out].filter(([, a]) => a.allowed).map(([id]) => id);
+  const ok = new Set(await writableApps(db, userId, reached));
+  for (const id of reached) if (!ok.has(id)) out.set(id, { allowed: false, role: null });
   return out;
 }
 
@@ -650,15 +682,22 @@ async function resolveAccountKeyProject(
   });
   const access = await userCanAccessProject(db, userId, requested);
   if (!access.allowed || !access.role) return notFound();
-  const { data: row } = await db
+  const { data } = await db
     .from('projects')
-    .select('id, name, organization_id')
+    .select('id, name, organization_id, owner_id')
     .eq('id', requested)
     .maybeSingle();
-  if (!row) return notFound();
+  if (!data) return notFound();
+  const { owner_id, ...row } = data;
   const requestedOrg = requestedOrganizationId(c);
   if (requestedOrg && requestedOrg !== row.organization_id) {
     return { response: jsonForbidden(c, 'Project is not in the active organization') };
+  }
+  // A key of someone not on the app's team: the app, never its team (security review r5, H1), and
+  // no change unless they own the app (the console's guest rule).
+  if (row.organization_id && !(await memberTeams(db, userId)).has(row.organization_id)) {
+    if (owner_id !== userId && (inWriteRequest() || isWriteMethod(c.req.method))) return { response: jsonForbidden(c, GUEST_WRITE) };
+    row.organization_id = null;
   }
   if (row.organization_id) c.set('organizationId', row.organization_id);
   c.set('projectId', row.id);
@@ -732,11 +771,7 @@ export async function resolveOwnedProject(
   }
 
   // Shared across the slices of one nav-meta fan-out (see request-memo.ts).
-  const { data: memberships } = await fanoutMemo(userId, 'organizationMemberRoles', async () =>
-    await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
-  );
-  const rolesByOrg = new Map<string, string>();
-  for (const m of memberships ?? []) rolesByOrg.set(m.organization_id, m.role);
+  const rolesByOrg = await memberTeams(db, userId);
   const orgIds = Array.from(rolesByOrg.keys());
 
   let project: OwnedProjectRef | null = null;
@@ -744,17 +779,16 @@ export async function resolveOwnedProject(
   if (orgIds.length > 0) {
     let query = db
       .from('projects')
-      .select('id, name, organization_id')
+      .select('id, name, organization_id, owner_id')
       .in('organization_id', orgIds)
       .order('created_at', { ascending: true });
     if (requested) query = query.eq('id', requested);
     if (requestedOrg) query = query.eq('organization_id', requestedOrg);
     const { data } = await query.limit(1).maybeSingle();
     if (data) {
-      project = {
-        ...data,
-        organization_role: data.organization_id ? rolesByOrg.get(data.organization_id) ?? null : null,
-      };
+      const { owner_id, ...row } = data;
+      // The app's owner is its owner whatever their team role, as project_access_role answers.
+      project = { ...row, organization_role: owner_id === userId ? 'owner' : row.organization_id ? rolesByOrg.get(row.organization_id) ?? null : null };
     }
   }
 
@@ -764,7 +798,33 @@ export async function resolveOwnedProject(
     if (requested) query = query.eq('id', requested);
     if (requestedOrg) query = query.eq('organization_id', requestedOrg);
     const { data } = await query.limit(1).maybeSingle();
-    if (data) project = { ...data, organization_role: 'owner' };
+    // An app's owner who is not on its team gets no team on the answer, as a guest (review r5).
+    if (data) project = { ...data, organization_id: data.organization_id && rolesByOrg.has(data.organization_id) ? data.organization_id : null, organization_role: 'owner' };
+  }
+
+  // A team the caller is on had its answer above; only a named app, or a team they are not on, can
+  // still be reached through an app's own row.
+  if (!project && (requested || (requestedOrg && !rolesByOrg.has(requestedOrg)))) {
+    // Not on the app's team: someone given this one app (a project_members row) or owning it, such
+    // as the viewer account of a signed-in Screens check (review r5).
+    // A named app must be one they reach and, with a team named too, be in it; a team named alone
+    // opens on its first app they reach (accessibleProjectIdsInOrganization: for someone not on
+    // the team, only those apps). The role is their own row's, as userCanAccessProject answers.
+    const ids = requested ? [requested] : await _accessibleProjectIdsInOrganization(db, userId, requestedOrg!);
+    const { data: row } = ids.length
+      ? await db.from('projects').select('id, name, organization_id').in('id', ids).order('created_at', { ascending: true }).limit(1).maybeSingle()
+      : { data: null };
+    const access = row && (!requestedOrg || row.organization_id === requestedOrg) ? await reachProject(db, userId, row.id) : null;
+    if (row && access?.role) {
+      // Read only by construction, whatever the row's role: someone not on the app's team never
+      // changes it through this resolver.
+      if (inWriteRequest() || isWriteMethod(c.req.method)) {
+        return { response: jsonForbidden(c, GUEST_WRITE) };
+      }
+      // No team on the answer: routes read team-wide data (other apps, team keys, SSO domains, the
+      // team's settings) by `project.organization_id`, and a guest is not on the team.
+      project = { ...row, organization_id: null, organization_role: access.role };
+    }
   }
 
   if (!project) {
@@ -785,9 +845,27 @@ export async function resolveOwnedProject(
     };
   }
 
+  // A team viewer is read only too (review r5).
+  if (project.organization_role === 'viewer' && (inWriteRequest() || isWriteMethod(c.req.method))) {
+    return { response: denyViewerWrite(c, 'viewer', 'change this app')! };
+  }
   if (project.organization_id) c.set('organizationId', project.organization_id);
   c.set('projectId', project.id);
   return { project, explicit: Boolean(requested) };
+}
+
+/**
+ * The teams the caller is on, with their role in each: one read per request, shared across the
+ * slices of a fan-out. Team data (plans, invoices, team members, team keys, cost checks) needs a
+ * team role, never just access to one of the team's apps (review r5).
+ */
+export async function memberTeams(db: ReturnType<typeof getServiceClient>, userId: string): Promise<Map<string, string>> {
+  const { data, error } = await fanoutMemo(userId, 'organizationMemberRoles', async () =>
+    await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
+  );
+  // A failed read is an error (503 / Sentry), never "not on the team".
+  if (error) throw new ProjectAccessReadError('organization_members', error);
+  return new Map((data ?? []).map((m: { organization_id: string; role: string }) => [m.organization_id, m.role]));
 }
 
 /**
@@ -1162,21 +1240,39 @@ export async function assertTargetProjectAccess(
   const requestedOrg = requestedOrganizationId(c);
   const { data: row } = await db
     .from('projects')
-    .select('organization_id')
+    .select('organization_id, owner_id')
     .eq('id', projectId)
     .maybeSingle();
   if (requestedOrg && row?.organization_id && requestedOrg !== row.organization_id) {
     return { ok: false, response: jsonForbidden(c, 'Project is not in the active organization') };
   }
+  // The guest rule (security review r5, C2): someone not on the app's team gets the app with no
+  // team, and changes nothing unless they own the app, whatever their app row's role.
+  let organizationId = (row?.organization_id as string | null) ?? null;
+  if (organizationId && !(await memberTeams(db, userId)).has(organizationId)) {
+    if (row?.owner_id !== userId && (inWriteRequest() || isWriteMethod(c.req.method))) {
+      return { ok: false, response: jsonForbidden(c, GUEST_WRITE) };
+    }
+    organizationId = null;
+  }
 
   c.set('projectId', projectId);
-  if (row?.organization_id) c.set('organizationId', row.organization_id);
-  return {
-    ok: true,
-    projectId,
-    organizationId: (row?.organization_id as string | null) ?? null,
-    role: access.role,
-  };
+  if (organizationId) c.set('organizationId', organizationId);
+  return { ok: true, projectId, organizationId, role: access.role };
+}
+
+/**
+ * Team-level changes (plan, checkout, billing portal, spend cap, alert email) need an owner or
+ * admin of the team itself, never just a role on one of its apps (security review r5, C2).
+ */
+export async function requireTeamAdmin(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  organizationId: string | null,
+): Promise<Response | null> {
+  const role = organizationId ? (await memberTeams(db, userId)).get(organizationId) : null;
+  return role === 'owner' || role === 'admin' ? null : jsonForbidden(c, "Only the team's owners and admins can change its billing.");
 }
 
 /**

@@ -17,10 +17,15 @@ describe('accessibleProjectIdsInOrganization', () => {
   const projectAccess = read('_shared/project-access.ts');
   const shared = read('api/shared.ts');
 
-  it('exports org-scoped helper with membership gate', () => {
+  // Review r5 (2026-12-10): the helper no longer answers `[]` to someone who is not on the team;
+  // it answers their own apps there, never more than accessibleProjectIds. The behaviour (exactly
+  // the given app, nothing for another team, a member's list unchanged) is proved on a fake
+  // database in project-viewer-team-scope.test.ts.
+  it('exports the org-scoped helper as a narrowing of accessibleProjectIds', () => {
     expect(projectAccess).toContain('export async function accessibleProjectIdsInOrganization');
-    expect(projectAccess).toContain("from('organization_members')");
-    expect(projectAccess).toContain('if (!membership) return []');
+    expect(projectAccess).toContain('const all = await accessibleProjectIds(db, userId, opts)');
+    expect(projectAccess).toContain(".eq('organization_id', organizationId)");
+    expect(projectAccess).toContain(".in('id', all)");
   });
 
   it('enumerateAccessibleProjectIds honours org header but not project header', () => {

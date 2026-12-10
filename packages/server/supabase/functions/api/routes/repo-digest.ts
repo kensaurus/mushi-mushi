@@ -220,6 +220,24 @@ export function registerRepoDigestRoutes(app: Hono<{ Variables: Variables }>): v
       report = data as ReportForSeeds
     }
 
+    // A viewer reads a digest someone already made and never spends the app's GitHub token or
+    // builds one (security review r5).
+    if (access.role === 'viewer') {
+      const scopeKey = report ? `report:${report.id}` : pathPrefix ? 'path' : 'repo'
+      const { data: latest } = await db
+        .from('repo_digest_cache')
+        .select('digest')
+        .eq('project_id', projectId)
+        .eq('options_hash', await sha256HexOf(digestCacheKeyInput(options, scopeKey)))
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (!latest?.digest) {
+        return c.json({ ok: false, error: { code: 'NOT_BUILT', message: 'No digest has been made for this yet. Ask a team member to make one.' } }, 404)
+      }
+      return c.json({ ok: true, data: { ...(latest.digest as CachedDigest), cached: true } })
+    }
+
     const resolved = await resolveConnectedRepo(db, projectId)
     if (!resolved.ok) {
       return c.json({ ok: false, error: { code: resolved.code, message: resolved.message } }, resolved.status)

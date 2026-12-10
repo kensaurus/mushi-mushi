@@ -67,6 +67,8 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { type AuditEntry, requireAudit } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
 import { accessibleProjectIds, callerCanAccessProject, userCanAccessProject } from '../shared.ts'
+import { asRead } from '../../_shared/request-write-scope.ts'
+import { viewerOnly } from '../viewer-gate.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
 import {
   type OAuthRateClaim,
@@ -500,7 +502,8 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
       }
       auditProjectIds = [projectId]
     } else {
-      const reachable = await accessibleProjectIds(db, userId, { strict: true })
+      // Every app the key will read, viewer apps included (asRead: this POST must not drop them).
+      const reachable = await asRead(() => accessibleProjectIds(db, userId, { strict: true }))
       if (reachable.length === 0) {
         return c.json({ ok: false, error: { code: 'NO_PROJECTS', message: 'Create a project before connecting an MCP client.' } }, 400)
       }
@@ -518,7 +521,9 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
 
     // A key signed in for /read-only is read only everywhere, whatever was asked or ticked.
     const oauthKeyScopes = approvedKeyScopes(row.scope, isReadOnlyResource(row.resource) ? false : parsed.allowWrite)
-    const keyScopes = projectId ? oauthKeyScopes : accountKeyScopes(oauthKeyScopes)
+    let keyScopes = projectId ? oauthKeyScopes : accountKeyScopes(oauthKeyScopes)
+    // Review r5: a viewer on every app it reaches gets a read key only.
+    if (!projectId && (await viewerOnly(db, userId, auditProjectIds))) keyScopes = keyScopes.filter((s) => s === 'mcp:read')
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)
     const keyHash = await sha256hex(rawKey)

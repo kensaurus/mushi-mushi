@@ -45,7 +45,7 @@ import {
   type PlanChangeRefusal,
   type SelfServeChangePlan,
 } from '../../_shared/billing-rules.ts';
-import { assertTargetProjectAccess, dbError, ownedProjectIds, requireProjectAdmin } from '../shared.ts';
+import { assertTargetProjectAccess, dbError, ownedProjectIds, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 import { orgCustomer, organizationIdForProject } from '../../_shared/org-billing.ts';
 
 const clog = log.child('billing-change-plan');
@@ -110,6 +110,8 @@ async function resolveChange(c: Ctx): Promise<Resolved | Response> {
     'Only organization owners and admins can change this project’s plan.',
   );
   if (forbidden) return forbidden;
+  const notTeamAdmin = await requireTeamAdmin(c, db, userId, await organizationIdForProject(db, body.project_id));
+  if (notTeamAdmin) return notTeamAdmin;
 
   const cfg = stripeFromEnv();
   if (!cfg.secretKey) {

@@ -51,6 +51,8 @@ import {
 } from '../components/members/types'
 import { consoleDate } from '../lib/format'
 import { TeamSignInRulesCard } from '../components/security/TeamSignInRulesCard'
+import { useActiveOrgRole } from '../lib/useActiveOrgRole'
+import { GUEST_ROLE } from '../lib/orgPermissions'
 
 // Undo window for soft-delete operations on this page. Long enough for the
 // "wait, that wasn't who I meant" reaction (Nielsen reports ~5-10 s for
@@ -211,6 +213,7 @@ function isMembersTabId(v: string | null): v is MembersTabId {
 export function OrganizationSettingsPage() {
   const copy = usePageCopy('/organization/members')
   const activeOrgId = useActiveOrgId()
+  const { role: activeTeamRole } = useActiveOrgRole()
   const toast = useToast()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -661,6 +664,23 @@ export function OrganizationSettingsPage() {
             <Link to="/projects" className="inline-block">
               <Btn kind="open" size="sm">Open Projects</Btn>
             </Link>
+          }
+        />
+      </div>
+    )
+  }
+  // A guest sees apps this team shares, not the team: its members, invites and billing answer
+  // only its members (review r5).
+  if (activeTeamRole === GUEST_ROLE) {
+    return (
+      <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-organization-settings">
+        <EmptyState
+          title="You are a guest in this team"
+          description="This team shares an app with you to look at. Its members, invites and billing are for the people on the team. To manage a team, switch to your own at the top."
+          action={
+            <Btn kind="open" to="/projects" size="sm">
+              Open Projects
+            </Btn>
           }
         />
       </div>

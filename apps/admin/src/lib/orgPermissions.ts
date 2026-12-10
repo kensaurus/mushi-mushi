@@ -5,6 +5,18 @@
 
 export type OrgRole = 'owner' | 'admin' | 'member' | 'viewer'
 
+/**
+ * A team the user is not on but sees an app in (GET /v1/org lists it with this role, review r5):
+ * the viewer account of a signed-in Screens check, say. Read only, like a viewer, and no team
+ * settings, invites or billing.
+ */
+export const GUEST_ROLE = 'guest'
+
+/** Viewers and guests look but do not change anything. */
+export function isReadOnlyRole(role: string | null | undefined): boolean {
+  return role === 'viewer' || role === GUEST_ROLE
+}
+
 export function canManageOrg(role: OrgRole | string | null | undefined): boolean {
   return role === 'owner' || role === 'admin'
 }
@@ -24,6 +36,7 @@ export function offerProjectCreate(role: OrgRole | string | null): boolean {
 
 export function viewerRoleHint(role: OrgRole | string | null | undefined): string | null {
   if (role === 'viewer') return 'You are a viewer in this team — ask an owner or admin to make changes.'
+  if (role === GUEST_ROLE) return 'You are a guest in this team: you can look at the apps shared with you, not change them.'
   if (role === 'member') return 'Some actions require owner or admin access in this team.'
   return null
 }

@@ -281,7 +281,9 @@ describe('project access cache: API keys only (lead 2026-12-07)', () => {
     db.table('organization_members')[0]!.role = 'viewer'
     expect((await asKey(() => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P]))).get(P)).toEqual({ allowed: true, role: 'admin' })
     const write = await asKey(() => writeScope.runForRequestMethod('POST', () => shared.callerCanAccessProjects(ctx as never, db as never, 'u-lowered', [P])))
-    expect(write.get(P)).toEqual({ allowed: true, role: 'viewer' })
+    // Read afresh (the role is now viewer), and since review r5 a viewer role is no access in a
+    // changing request, so the write is refused outright.
+    expect(write.get(P)).toEqual({ allowed: false, role: null })
   })
 
   it('only GET, HEAD and OPTIONS count as reads', () => {

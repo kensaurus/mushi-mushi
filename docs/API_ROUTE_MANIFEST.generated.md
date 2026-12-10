@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-10 · **1100** routes.
+> Generated: 2026-12-10 · **1101** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 582 |
+| `jwtAuth` | 583 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -543,6 +543,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PATCH | `/v1/admin/projects/:id/keys/:keyId/scopes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | POST | `/v1/admin/projects/:id/keys/rotate` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | GET | `/v1/admin/projects/:id/local-followups` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
+| DELETE | `/v1/admin/projects/:id/membership` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | POST | `/v1/admin/projects/:id/ops-key` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | GET | `/v1/admin/projects/:id/pq-readiness` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
 | POST | `/v1/admin/projects/:id/pq-readiness/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |

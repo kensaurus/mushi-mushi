@@ -48,8 +48,9 @@ export async function manageableProjectIds(
       out.add(p.id)
       continue
     }
-    const viaOrg = p.organization_id ? orgRole.get(p.organization_id) : undefined
-    const role = viaOrg ?? projectRole.get(p.id)
+    // An app of a team: the team role decides; an app row without the team (a guest) manages
+    // nothing, whatever its role (review r5).
+    const role = p.organization_id ? orgRole.get(p.organization_id) : projectRole.get(p.id)
     if (canManageDataGovernance(role)) out.add(p.id)
   }
   return out

@@ -161,7 +161,9 @@ describe('sentryHonoErrorHandler — status-0 RangeError contract (Sentry MUSHI-
       err,
       fakeContext('/v1/admin/workspace/nav-meta', 'GET', { requestId: '7f39978d' }) as never,
     )
-    expect(res.status).toBe(500)
+    // A platform blip: 503 with Retry-After, so the client retries (security review r5).
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('60')
     const body = (await res.json()) as { error: { code: string; message: string; requestId?: string } }
     expect(body.error.code).toBe('DB_ERROR')
     expect(body.error.message).not.toContain('<!DOCTYPE')
@@ -203,7 +205,8 @@ describe('sentryHonoErrorHandler — status-0 RangeError contract (Sentry MUSHI-
     const err = dbReadFailure('merge-queue read failed', { message: CF_521 })
     expect(err).toBeInstanceOf(TransientDbError)
     const res = sentryHonoErrorHandler(err, fakeContext('/merge-queue', 'POST') as never)
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Retry-After')).toBe('60')
     const body = (await res.json()) as { error: { code: string } }
     expect(body.error.code).toBe('DB_ERROR')
     const payload = JSON.parse(String(warnSpy.mock.calls[0][0])) as Record<string, unknown>

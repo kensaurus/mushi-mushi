@@ -27,3 +27,11 @@ describe('orgPillLabel', () => {
     expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'self-hosted')).toBe('Studio · free')
   })
 })
+
+describe('orgPillLabel for a guest team (review r5)', () => {
+  it('says Guest: a guest sees the team\'s name, not its plan', () => {
+    const guest = team({ role: 'guest', slug: null, plan_id: null })
+    expect(orgPillLabel(guest, 'cloud')).toBe('Guest')
+    expect(orgPillLabel(guest, 'self-hosted')).toBe('Guest')
+  })
+})

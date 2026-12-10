@@ -1,4 +1,4 @@
-import type { Hono } from 'npm:hono@4';
+import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
@@ -7,6 +7,7 @@ import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { getAvailableTags } from '../../_shared/ontology.ts';
 import { executeNaturalLanguageQuery, sanitizeSql } from '../../_shared/nl-query.ts';
 import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
+import { asRead } from '../../_shared/request-write-scope.ts';
 
 /** Canvas fetch caps. The console says "showing N of total" when a cap bites. */
 export const GRAPH_CANVAS_NODE_LIMIT = 200;
@@ -109,6 +110,16 @@ export async function reportGroupNames(
     if (name) out.set(n.id, name);
   }
   return out;
+}
+
+/**
+ * Viewers run no AI questions (lead decision, security review r5: read only, and no team AI
+ * budget). A query is a POST, so a viewer's apps leave the caller's list; one they can still read
+ * means they are a viewer, refused in words instead of an empty answer.
+ */
+async function viewerAiRefusal(c: Context, db: ReturnType<typeof getServiceClient>, userId: string, writable: string[]): Promise<Response | null> {
+  if (writable.length || !(await asRead(() => callerProjectIds(c, db, userId))).length) return null;
+  return c.json({ ok: false, error: { code: 'FORBIDDEN', message: "Viewers can't run AI questions or searches." } }, 403);
 }
 
 export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -547,6 +558,9 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
       );
 
     const db = getServiceClient();
+    const projectIds = await callerProjectIds(c, db, userId);
+    const refused = await viewerAiRefusal(c, db, userId, projectIds);
+    if (refused) return refused;
 
     // SEC (Wave S1 / S-3): per-user hourly rate limit. The NL endpoint fans
     // out to an LLM, a SECURITY DEFINER SQL RPC, and a summariser LLM —
@@ -576,7 +590,6 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
       log.warn('rate limit RPC failed', { scope: 'nl-query', err: msg });
     }
 
-    const projectIds = await callerProjectIds(c, db, userId);
     if (!projectIds.length)
       return c.json({ ok: true, data: { results: [], summary: 'No projects found.' } });
 
@@ -670,6 +683,8 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     }
 
     const projectIds = await callerProjectIds(c, db, userId);
+    const refused = await viewerAiRefusal(c, db, userId, projectIds);
+    if (refused) return refused;
     if (!projectIds.length) {
       return c.json({ ok: true, data: { sql: rawSql, results: [], rowCount: 0 } });
     }

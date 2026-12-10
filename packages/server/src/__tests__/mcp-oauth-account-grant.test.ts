@@ -141,6 +141,22 @@ describe('POST /v1/mcp-oauth/approve — all my projects', () => {
     expect(auditedProjects().sort()).toEqual([P_OWNED, P_MEMBER].sort())
   })
 
+  // Security review r5, finding 5: a viewer on every app it reaches gets a read key only, even when
+  // the client asked for write and the consent ticked it. This approve is a POST: it runs in the
+  // write scope as jwtAuth runs it, and the key's reach is still every app the viewer reads.
+  it('a viewer on every app gets a read-only account key', async () => {
+    state.db = seed('mcp:read mcp:write')
+    ;(state.db as FakeDb).tables.projects = [{ id: P_MEMBER, name: 'Team app', owner_id: 'someone-else', organization_id: ORG }]
+    ;(state.db as FakeDb).tables.organization_members = []
+    ;(state.db as FakeDb).tables.project_members = [{ project_id: P_MEMBER, user_id: USER, role: 'viewer' }]
+    const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
+    const res = await runForRequestMethod('POST', () => app().call('POST', '/v1/mcp-oauth/approve', { json: { txn: TXN, access: 'account', allow_write: true } }))
+    expect(res.status).toBe(200)
+    expect(keys()).toHaveLength(1)
+    expect(keys()[0]!.scopes).toEqual(['mcp:read'])
+    expect(auditedProjects()).toEqual([P_MEMBER])
+  })
+
   it('refuses when the approver has no project', async () => {
     state.db = seed()
     ;(state.db as FakeDb).tables.projects = []

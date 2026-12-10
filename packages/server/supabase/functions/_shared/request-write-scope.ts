@@ -32,3 +32,11 @@ export function runForRequestMethod<T>(method: string | undefined | null, fn: ()
 export function inWriteRequest(): boolean {
   return writeStore.getStore() === true
 }
+
+/**
+ * Run `fn` as a read inside a changing request, to list what the caller may read (a key's reach,
+ * review r5) where the changing request's rule (no app where the caller is a viewer) must not apply.
+ */
+export function asRead<T>(fn: () => Promise<T>): Promise<T> {
+  return writeStore.exit(fn)
+}

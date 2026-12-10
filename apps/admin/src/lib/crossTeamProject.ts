@@ -29,6 +29,7 @@
 import { apiFetch } from './supabase'
 import { getActiveOrgIdSnapshot, setActiveOrgIdSnapshot } from './activeOrg'
 import { setActiveProjectIdSnapshot } from './activeProject'
+import { GUEST_ROLE } from './orgPermissions'
 
 interface TeamRef {
   id: string
@@ -79,6 +80,24 @@ export async function readProjectDirectory(): Promise<DirectoryRead> {
   rememberProjectTeams(res.data.projects, { authoritative: true })
   rememberTeamNames(res.data.teams)
   return { status: 'ok', directory: res.data }
+}
+
+/**
+ * The team a browser with no team picked yet opens on: the first team, as before, unless none
+ * of the user's own teams has an app and a guest team does (review r5). The viewer account of a
+ * signed-in Screens check has an empty Personal team and one app shared from another team; it
+ * used to open on Personal and see nothing. `projects` is the directory's list; null (not read)
+ * keeps the first team.
+ */
+export function landingTeamId(
+  orgs: ReadonlyArray<{ id: string; role: string }>,
+  projects: ReadonlyArray<{ organizationId: string | null }> | null,
+): string | null {
+  const first = orgs[0]?.id ?? null
+  if (!first || !projects) return first
+  const withApps = new Set(projects.map((p) => p.organizationId).filter((id): id is string => Boolean(id)))
+  if (orgs.some((o) => o.role !== GUEST_ROLE && withApps.has(o.id))) return first
+  return orgs.find((o) => o.role === GUEST_ROLE && withApps.has(o.id))?.id ?? first
 }
 
 /** Which of my teams owns `projectId`? One request, whatever the team count. */

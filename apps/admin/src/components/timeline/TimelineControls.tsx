@@ -10,12 +10,13 @@
 import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
 import { formatCost, type TimelinePoint } from '../../lib/timeline'
+import { isReadOnlyRole } from '../../lib/orgPermissions'
 
 export const VIEWER_EDIT_HINT = 'Viewers can look but not change the timeline. Ask a member, admin or owner of this team.'
 
 /** A known viewer cannot pin or keep shots; an unknown role (still loading) lets the server decide. */
 export function canEditTimeline(role: string | null | undefined): boolean {
-  return role !== 'viewer'
+  return !isReadOnlyRole(role)
 }
 
 export function KeepForeverButton({ pinned, canEdit, onToggle }: { pinned: boolean; canEdit: boolean; onToggle: () => void }) {

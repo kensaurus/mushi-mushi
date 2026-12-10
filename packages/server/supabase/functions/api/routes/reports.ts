@@ -1115,8 +1115,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // A person opening the report in the console has seen the reporter's
     // latest reply (clears the unread dot). MCP / API-key reads do not count:
-    // an agent reading the report is not the developer seeing it.
-    if (c.get('authMethod') === 'jwt') {
+    // an agent reading the report is not the developer seeing it. A viewer's look does not clear it
+    // for the team either (security review r5, W2).
+    if (c.get('authMethod') === 'jwt' && (await userCanAccessProject(db, userId, data.project_id as string)).role !== 'viewer') {
       runInBackground(
         (async () => {
           const { error: seenErr } = await db

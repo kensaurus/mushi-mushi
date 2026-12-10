@@ -12,6 +12,8 @@ import { dbError } from '../shared.ts';
 import { memberRemovalDenial, roleChangeDenial } from '../../_shared/org-member-policy.ts';
 import { sendTransactionalEmail } from '../../_shared/email.ts';
 import { existingUserInviteEmail } from '../../_shared/invite-email.ts';
+import { log } from '../../_shared/logger.ts';
+import { guestTeamsForUser } from '../guest-teams.ts';
 
 const ORG_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
 const INVITE_ROLES = ['admin', 'member', 'viewer'] as const;
@@ -319,11 +321,43 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       .eq('user_id', userId)
       .order('created_at', { ascending: true });
     if (error) return dbError(c, error);
-    const orgs = (data ?? []).map((row) => ({
+    const orgs: Array<Record<string, unknown>> = (data ?? []).map((row) => ({
       ...(row.organizations as unknown as Record<string, unknown>),
       role: row.role,
     }));
+    // Teams the caller sees an app in without being on them (api/guest-teams.ts): the name
+    // only, role 'guest', after their own teams. A failed read leaves them out and logs; the
+    // caller's own teams still answer.
+    try {
+      for (const g of await guestTeamsForUser(db, userId, orgs.map((o) => o.id as string))) {
+        orgs.push({ ...g, is_personal: false, role: 'guest' });
+      }
+    } catch (err) {
+      log.warn('guest teams not read', { err: String(err) });
+    }
     return c.json({ ok: true, data: { organizations: orgs } });
+  });
+
+  // Leave an app you were given on its own (a project_members row, not the team; review r5): any
+  // role, viewers included. The owner of the app cannot leave it. The removal trigger
+  // (app_member_removed) hands over what the row held and writes the audit row.
+  app.delete('/v1/admin/projects/:id/membership', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string;
+    const projectId = c.req.param('id')!;
+    if (!UUID_RE.test(projectId)) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'App not found.' } }, 404);
+    const db = getServiceClient();
+    const { data: project } = await db.from('projects').select('owner_id').eq('id', projectId).maybeSingle();
+    if (project?.owner_id === userId) {
+      return c.json({ ok: false, error: { code: 'OWNER_CANNOT_LEAVE', message: 'You own this app. Give it to someone else before you leave it.' } }, 409);
+    }
+    const { data, error } = await db.from('project_members').delete().eq('project_id', projectId).eq('user_id', userId).select('project_id');
+    // The removal trigger finds no one to hand your part to (the team has no other owner).
+    if (error && /cannot_remove_last_owner/.test(error.message ?? '')) {
+      return c.json({ ok: false, error: { code: 'NO_HEIR', message: "This app's team has no owner to take over what you hold. Ask the team to add an owner first." } }, 409);
+    }
+    if (error) return dbError(c, error);
+    if (!data?.length) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'You are not on this app.' } }, 404);
+    return c.json({ ok: true, data: { left: true } });
   });
 
   // Create a brand-new organization (team) with the caller as owner.

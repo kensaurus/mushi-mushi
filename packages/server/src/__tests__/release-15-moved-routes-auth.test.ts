@@ -162,7 +162,9 @@ describe('the groups moved in release 16 keep their auth behind the forward', ()
     expect(await call(...agentGet, { user: 'owner' })).toBe('200 ok')
     expect(await call(...agentPut, {}, body)).toBe('401 MISSING_AUTH')
     expect(await call(...agentPut, { user: 'outsider' }, body)).toMatch(/^(403|404) /)
-    expect(await call(...agentPut, { user: 'viewer' }, body)).toBe('403 FORBIDDEN')
+    // Since review r5 a viewer role is no access in a changing request: refused as for an app the
+    // caller cannot change (404 here, 403 where a route answers that way).
+    expect(await call(...agentPut, { user: 'viewer' }, body)).toMatch(/^(403 FORBIDDEN|404 NOT_FOUND)$/)
     expect(await call(...agentPut, { key: KEYS.read }, body)).toBe('403 INSUFFICIENT_SCOPE')
     // Past auth: the handler's own check of the deliberately bad choice answers.
     expect(await call(...agentPut, { user: 'owner' }, body)).toBe('400 INVALID_AGENT')

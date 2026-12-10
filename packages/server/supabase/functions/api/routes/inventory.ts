@@ -112,9 +112,11 @@ async function assertProjectWriteScope(
   action: string,
 ): ReturnType<typeof assertProjectScope> {
   const scope = await assertProjectScope(c, projectId, db)
-  if (!scope.ok || scope.authMethod !== 'jwt') return scope
+  if (!scope.ok) return scope
+  // Every caller, keys included (review r5): a project-bound key's owner who is now a viewer, or
+  // an account key, writes nothing as a viewer. In a changing request a viewer role is no access.
   const access = await userCanAccessProject(db, scope.userId, projectId)
-  const denied = denyViewerWrite(c, access.role, action)
+  const denied = !access.allowed || access.role === 'viewer' ? denyViewerWrite(c, 'viewer', action) : null
   return denied ? { ok: false, response: denied } : scope
 }
 
@@ -1595,7 +1597,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
 
   app.post(
     '/v1/admin/inventory/:projectId/map-from-live',
-    adminOrApiKey(),
+    adminOrApiKey({ scope: 'mcp:write' }),
     inventoryV2,
     async (c) => {
       const projectId = c.req.param('projectId')!
@@ -1808,7 +1810,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
 
   app.post(
     '/v1/admin/inventory/:projectId/stories/:storyNodeId/generate-test',
-    adminOrApiKey(),
+    adminOrApiKey({ scope: 'mcp:write' }),
     inventoryV2,
     async (c) => {
       const projectId = c.req.param('projectId')!
@@ -1897,7 +1899,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
 
   app.patch(
     '/v1/admin/inventory/:projectId/stories/:qaStoryId/approval',
-    adminOrApiKey(),
+    adminOrApiKey({ scope: 'mcp:write' }),
     inventoryV2,
     async (c) => {
       const projectId = c.req.param('projectId')!

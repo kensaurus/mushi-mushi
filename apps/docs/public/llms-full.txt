@@ -24288,10 +24288,10 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/feature-board` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/feature-board/{id}` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/feature-board/{id}/comments` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/feature-board/stats` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/feature-board` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/feature-board/{id}` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/feature-board/{id}/comments` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/feature-board/stats` | API key or console session | `contract-debt` | api-ext |
 
 ### admin/findings
 
@@ -24572,12 +24572,12 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{pid}/timeline/run-plan` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/projects/{pid}/timeline/settings` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{pid}/timeline/surfaces/{key}` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/ux-runs` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/ux-runs/{runId}` | API key or console session | `contract-debt` | api-loop |
-| PUT | `/v1/admin/projects/{pid}/ux-runs/{runId}` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/ux-runs/{runId}/pull-request` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{pid}/ux-runs/{runId}/surfaces/{key}/report` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{pid}/ux-runs/{runId}/uploads` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/projects/{pid}/ux-runs` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{pid}/ux-runs/{runId}` | API key or console session | `contract-debt` | api-repo |
+| PUT | `/v1/admin/projects/{pid}/ux-runs/{runId}` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{pid}/ux-runs/{runId}/pull-request` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{pid}/ux-runs/{runId}/surfaces/{key}/report` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{pid}/ux-runs/{runId}/uploads` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/ux-scorecard` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/projects/{pid}/ux-scorecard` | API key or console session | `contract-debt` | api-loop |
 | PUT | `/v1/admin/projects/{pid}/ux-scorecard/{runId}` | API key or console session | `contract-debt` | api-loop |
@@ -33728,7 +33728,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 | --- | --- | --- |
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
-| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
+| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. In Mushi Mushi's own sign-in, the test account can view the app it checks (read only) and is deleted within a day. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen. Up to 200 screens go in one check: the console sends them in parts of 60 |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.

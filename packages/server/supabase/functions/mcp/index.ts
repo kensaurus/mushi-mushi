@@ -2239,9 +2239,13 @@ function handleInitialize(params: Record<string, unknown>, ctx: CallContext): un
 // ── Tasks extension + voice confirmation gate ───────────────────────────────
 
 function taskStoreFor(ctx: CallContext): McpTaskStore {
+  // Only a key bound to one project acts as that project's owner; a ?project= pin on a console
+  // session or an account key narrows the reach and the caller's role still decides (review r5).
+  const bound = ctx.apiKeyId && ctx.projectIdHint && !ctx.pinnedProjectId ? ctx.projectIdHint : undefined
   return createSupabaseTaskStore({
     db: getServiceClient(),
     projectIdHint: ctx.projectIdHint,
+    boundProjectId: bound,
     ownerUserId: ctx.ownerUserId,
   })
 }
@@ -2375,6 +2379,11 @@ async function handleTasksMethod(
     )
   }
   if (!effectiveScope(ctx)) throw new McpError(ERR_INVALID_REQUEST, 'caller has no scope')
+  // tasks/update confirms a voice session (which dispatches a fix) and tasks/cancel stops a job:
+  // both change something, so they need mcp:write, as the tools that do the same (security review r5).
+  if (method !== 'tasks/get' && !isToolGrantedToScope('mcp:write', effectiveScope(ctx))) {
+    throw new McpError(ERR_INVALID_REQUEST, `${method} needs the mcp:write scope`)
+  }
   const deps: TaskHandlerDeps = {
     store: taskStoreFor(ctx),
     dispatch: (session) =>

@@ -24,6 +24,9 @@ const npmStubResolver = {
   name: 'mushi-mushi-npm-specifier-stub',
   enforce: 'pre' as const,
   resolveId(id: string) {
+    // `jsr:` specifiers (a few Slack and ops helpers) get the same stub: before this, any test that
+    // loaded those route modules failed to import them (viewer-write-sweep.test.ts loads them all).
+    if (id.startsWith('jsr:')) return STUB
     if (!id.startsWith('npm:')) return null
     if (id === 'npm:zod@3') return null // handled by alias below
     if (id === 'npm:yaml@2') return null // handled by alias below

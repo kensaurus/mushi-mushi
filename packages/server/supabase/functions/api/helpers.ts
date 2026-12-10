@@ -140,7 +140,8 @@ export async function canManageProjectSdkConfig(
   // Write gate for SDK config. Three paths to "yes":
   //   1. Direct project owner.
   //   2. Org owner/admin (Teams v1) — they implicitly own all projects.
-  //   3. Per-project owner/admin (legacy project_members rows).
+  //   3. Per-project owner/admin (project_members rows), for a team member above viewer (or an
+  //      app with no team).
   // Member/viewer roles intentionally excluded — they can read but not
   // mutate the SDK config.
   const { data: project } = await db
@@ -161,6 +162,16 @@ export async function canManageProjectSdkConfig(
       .in('role', ['owner', 'admin'])
       .maybeSingle();
     if (orgMember) return true;
+    // An owner/admin app row counts for a team member above viewer only: someone not on the team
+    // (a guest) or a team viewer changes nothing, whatever the row says (security review r5).
+    const { data: onTeam } = await db
+      .from('organization_members')
+      .select('role')
+      .eq('organization_id', (project as { organization_id: string }).organization_id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    const teamRole = (onTeam as { role?: string } | null)?.role;
+    if (!teamRole || teamRole === 'viewer') return false;
   }
 
   const { data: member } = await db

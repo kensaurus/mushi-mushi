@@ -613,6 +613,8 @@ export class FakeDb {
     const org = this.table('organization_members').find((m) => m.organization_id === project.organization_id && m.user_id === userId)
     if (org?.role) return { data: org.role, error: null }
     const member = this.table('project_members').find((m) => m.project_id === project.id && m.user_id === userId)
+    // Migration 20261216190100: an app row off the app's team answers 'viewer', whatever its role.
+    if (member && project.organization_id) return { data: 'viewer', error: null }
     return { data: member?.role ?? null, error: null }
   }
 }

@@ -1907,6 +1907,8 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const body = await c.req.json();
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
+    // No app the caller may change (a viewer's apps leave the list in a changing request): not found.
+    if (!projectIds.length) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Fix not found' } }, 404);
     if (isWorkerOnlyKey(c)) {
       const { data: target } = await db.from('fix_attempts').select('report_id').eq('id', fixId).in('project_id', projectIds).maybeSingle();
       const unclaimed = await workerClaimDenial(c, db, (target as { report_id?: string | null } | null)?.report_id);

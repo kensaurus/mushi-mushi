@@ -3,15 +3,15 @@
   "goal": 60,
   "shell": {
     "GET /v1/admin/projects": 25,
-    "GET /v1/admin/projects?view=switcher": 12,
-    "GET /v1/admin/setup": 14,
+    "GET /v1/admin/projects?view=switcher": 11,
+    "GET /v1/admin/setup": 13,
     "GET /v1/admin/entitlements": 5,
-    "GET /v1/org": 1,
+    "GET /v1/org": 3,
     "GET /v1/admin/privacy-status": 5,
     "GET /v1/admin/repo/activity": 4,
     "GET /v1/admin/workspace/nav-meta": 34,
-    "GET /v1/admin/billing": 19,
-    "GET /v1/admin/billing?view=plan": 15
+    "GET /v1/admin/billing": 20,
+    "GET /v1/admin/billing?view=plan": 16
   },
   "pages": {
     "GET /v1/admin/projects/:id/home": 43,

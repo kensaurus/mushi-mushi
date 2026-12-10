@@ -30,7 +30,9 @@ import {
   assertTargetProjectAccess,
   callerCanAccessProject,
   dbError,
+  memberTeams,
   ownedProjectIds,
+  requireTeamAdmin,
   requireProjectAdmin,
   resolveOwnedProject,
 } from '../shared.ts';
@@ -1616,6 +1618,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('id', body.project_id)
       .maybeSingle();
     const organizationId = projectRef?.organization_id ?? null;
+    const notTeamAdmin = await requireTeamAdmin(c, db, userId, organizationId);
+    if (notTeamAdmin) return notTeamAdmin;
     // A plan belongs to the team, so checkout needs one (projects.organization_id
     // is NOT NULL; a miss means the project row is gone).
     if (!organizationId) {
@@ -1890,6 +1894,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     let customer: Awaited<ReturnType<typeof orgCustomer>> = null;
     try {
       const portalOrg = await organizationIdForProject(db, body.project_id);
+      const notTeamAdmin = await requireTeamAdmin(c, db, userId, portalOrg);
+      if (notTeamAdmin) return notTeamAdmin;
       customer = portalOrg ? await orgCustomer(db, portalOrg) : null;
     } catch (err) {
       return dbError(c, { message: err instanceof Error ? err.message : String(err) });
@@ -1923,6 +1929,10 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     // BillingPage can render an "Invoices not applicable on a comp account"
     // empty state without a red error banner.
     const { data: project } = await projectOrgRow(db, projectId);
+    // Invoices are the team's: for its members only (review r5).
+    if (project?.organization_id && !(await memberTeams(db, userId)).has(project.organization_id)) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: "Invoices are for the team's members." } }, 403);
+    }
     if (project?.organization_id) {
       const { data: org } = await db
         .from('organizations')

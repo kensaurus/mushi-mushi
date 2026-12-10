@@ -71,19 +71,26 @@ export function ProjectsCreatePanel({
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-xs font-semibold text-warn-foreground">
-                    {activeOrgRole === 'member' || activeOrgRole === 'viewer'
-                      ? 'Owner or admin access required'
-                      : 'No team found'}
+                    {activeOrgRole === 'guest'
+                      ? 'You are a guest in this team'
+                      : activeOrgRole === 'member' || activeOrgRole === 'viewer'
+                        ? 'Owner or admin access required'
+                        : 'No team found'}
                   </p>
                   <p className="mt-0.5 text-2xs text-fg-muted">
-                    {activeOrgRole === 'member' || activeOrgRole === 'viewer'
-                      ? 'Ask your team owner or admin to add apps, or create your own team.'
-                      : 'You need to be part of a team to add apps. Create a personal workspace first.'}
+                    {activeOrgRole === 'guest'
+                      ? 'You can look at the apps it shares with you. To add an app, switch to your own team at the top.'
+                      : activeOrgRole === 'member' || activeOrgRole === 'viewer'
+                        ? 'Ask your team owner or admin to add apps, or create your own team.'
+                        : 'You need to be part of a team to add apps. Create a personal workspace first.'}
                   </p>
                 </div>
-                <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={onNavigateTeam}>
-                  {activeOrgRole ? 'Team settings' : 'Create team'}
-                </Btn>
+                {/* A guest has no team settings to open: those are for the team's members. */}
+                {activeOrgRole !== 'guest' && (
+                  <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={onNavigateTeam}>
+                    {activeOrgRole ? 'Team settings' : 'Create team'}
+                  </Btn>
+                )}
               </div>
             </ContainedBlock>
           )}

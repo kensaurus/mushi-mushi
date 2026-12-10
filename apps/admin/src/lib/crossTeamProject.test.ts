@@ -7,6 +7,7 @@ import {
   claimStaleLinkRecovery,
   findProjectTeam,
   knownProjectTeam,
+  landingTeamId,
   lastTeamProject,
   listBelongsToTeam,
   pickRecoveryProject,
@@ -209,5 +210,29 @@ describe('a wrong project→team memory heals from the server', () => {
     expect(knownProjectTeam(DELETED)).toBeNull()
     expect(listBelongsToTeam([KENJI_APP], KENJI)).toBe(true)
     expect(urlProjectNeedsTeamCheck(KENJI_APP, KENJI)).toBe(false)
+  })
+})
+
+// Review r5: the viewer account of a signed-in Screens check has an empty Personal team and one
+// app shared from another team. A fresh browser opens on that team, not on the empty one.
+describe('landingTeamId', () => {
+  const personal = { id: ORG_A, role: 'owner' }
+  const guest = { id: ORG_C, role: 'guest' }
+  const shared = [{ organizationId: ORG_C }]
+
+  it('opens on the guest team when none of the user\'s own teams has an app', () => {
+    expect(landingTeamId([personal, guest], shared)).toBe(ORG_C)
+  })
+
+  it('keeps the first team when one of the user\'s own teams has an app', () => {
+    const member = { id: ORG_B, role: 'member' }
+    expect(landingTeamId([personal, member, guest], [...shared, { organizationId: ORG_B }])).toBe(ORG_A)
+    expect(landingTeamId([personal, guest], [...shared, { organizationId: ORG_A }])).toBe(ORG_A)
+  })
+
+  it('keeps the first team with no guest team, an unread directory or no team at all', () => {
+    expect(landingTeamId([personal], [])).toBe(ORG_A)
+    expect(landingTeamId([personal, guest], null)).toBe(ORG_A)
+    expect(landingTeamId([], shared)).toBeNull()
   })
 })

@@ -127,6 +127,11 @@ async function upsertCodebaseChatThread(
   await db.from('codebase_chat_threads').upsert(patch, { onConflict: 'id' })
 }
 
+/** The caller only views this app: read what is built, never build (AI spend, cache writes). */
+async function isViewer(c: Context, db: ReturnType<typeof getServiceClient>, userId: string, projectId: string): Promise<boolean> {
+  return (await callerCanAccessProject(c, db, userId, projectId)).role === 'viewer'
+}
+
 async function assertProjectAccess(c: Context, projectId: string, userId: string) {
   const db = getServiceClient()
   const access = await callerCanAccessProject(c, db, userId, projectId)
@@ -784,7 +789,9 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
 
     const db = getServiceClient()
     const fingerprint = await getIndexFingerprint(db, projectId)
-    const force = c.req.query('force') === '1'
+    // A viewer reads what is built and never starts the AI or writes it (security review r5, W2).
+    const viewer = await isViewer(c, db, userId, projectId)
+    const force = c.req.query('force') === '1' && !viewer
 
     if (!force) {
       const { data: cached } = await db
@@ -792,9 +799,10 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         .select('stops, updated_at, index_fingerprint')
         .eq('project_id', projectId)
         .maybeSingle()
-      if (cached && cached.index_fingerprint === fingerprint) {
+      if (cached && (viewer || cached.index_fingerprint === fingerprint)) {
         return c.json({ ok: true, data: { stops: cached.stops, cached: true, updated_at: cached.updated_at } })
       }
+      if (viewer) return c.json({ ok: true, data: { stops: [], cached: false, updated_at: null } })
     }
 
     const { nodes, edges } = await loadExploreGraph(db, projectId)
@@ -897,7 +905,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
 
     const db = getServiceClient()
     const fingerprint = await getIndexFingerprint(db, projectId)
-    const force = c.req.query('force') === '1'
+    const viewer = await isViewer(c, db, userId, projectId)
+    const force = c.req.query('force') === '1' && !viewer
 
     if (!force) {
       const { data: cached } = await db
@@ -905,7 +914,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         .select('domains, updated_at, index_fingerprint')
         .eq('project_id', projectId)
         .maybeSingle()
-      if (cached && cached.index_fingerprint === fingerprint) {
+      if (viewer && !cached) return c.json({ ok: true, data: { domains: [], source: null, cached: false, updated_at: null } })
+      if (cached && (viewer || cached.index_fingerprint === fingerprint)) {
         const domains = (cached.domains ?? []) as DomainView[]
         return c.json({
           ok: true,

@@ -681,7 +681,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/feature-board.ts"
     },
@@ -692,7 +692,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/feature-board.ts"
     },
@@ -703,7 +703,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/feature-board.ts"
     },
@@ -714,7 +714,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/feature-board.ts"
     },

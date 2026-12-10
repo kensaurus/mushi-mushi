@@ -62,8 +62,12 @@ the hosted crawler would send it to a third party.
 - Any app with a saved address, a worker and test accounts can re-score its
   signed-in pages from the console in one press. Without test accounts the
   same press checks them signed out, and the card says why.
-- A minted account in Mushi's own sign-in is a fresh user: a console checked
-  this way shows a new user's pages, not the owner's data. An app's own
+- A minted account in Mushi Mushi's own sign-in is made a viewer of the app
+  it checks (review r4, live with review r5), so a signed-in check sees that
+  app's pages and data, read only; the membership goes with the account.
+  Screenshots are not masked, so they show that data. A viewer row reads and
+  never writes: the API refuses its non-GET requests and the
+  20261216190000 policies refuse its writes in the database. An app's own
   hook decides what its test account sees.
 - Sign-in is a password form only. An app that signs in through a third
   party or a magic link fails with "Could not sign in" and the reason; such

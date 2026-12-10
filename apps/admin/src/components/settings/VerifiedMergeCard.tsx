@@ -19,7 +19,7 @@ import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useActiveOrgSignal } from '../../lib/activeOrg'
 import { knownProjectTeam } from '../../lib/crossTeamProject'
-import { resolveActiveOrgRole } from '../../lib/orgPermissions'
+import { isReadOnlyRole, resolveActiveOrgRole } from '../../lib/orgPermissions'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import type { CiOverview } from '../../lib/ciTypes'
@@ -89,7 +89,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
   const ci = usePageData<CiOverview>(
     projectId ? `/v1/admin/ci/overview?project_id=${encodeURIComponent(projectId)}&days=7` : null,
   )
-  const readOnly = useProjectRole(projectId) === 'viewer'
+  const readOnly = isReadOnlyRole(useProjectRole(projectId))
 
   const [edits, setEdits] = useState<VerifyDraft | null>(null)
   // What a successful save stored, until the reload it triggers lands.

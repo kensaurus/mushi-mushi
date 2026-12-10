@@ -103,7 +103,7 @@ async function grantViewer(db: Db, projectId: string, userId: string, grantedBy:
 async function makeAccounts(
   db: Db,
   row: QueuedFreshEyesRow,
-  ctx: { mode: 'mushi' | 'hook'; grantedBy: string; persona: ClaimPersona | null; now: Date; traits?: HookPersonaTraits | null },
+  ctx: { mode: 'mushi' | 'hook'; grantedBy: string; persona: ClaimPersona | null; now: Date; traits?: HookPersonaTraits | null; viewer?: boolean },
   deps: FreshEyesClaimDeps,
 ): Promise<{ accounts: ClaimAccount[]; refs: string[]; note: string | null }> {
   const sessions = row.sessions_requested ?? 3
@@ -121,8 +121,10 @@ async function makeAccounts(
       accounts.push({ email: minted.account.email, password: minted.account.password, name: minted.account.name, userId: minted.account.userId })
       // A returning persona (ADR 0137) is someone who already uses the app. A new account has no app
       // and Mushi's console sends it to setup, so it would only ever see onboarding: it reads the app
-      // it tests, as a viewer (read only). The membership goes with the account in the daily sweep.
-      if (ctx.traits?.state === 'returning') await grantViewer(db, row.project_id, minted.account.userId, ctx.grantedBy, row.local_run_id)
+      // it tests, as a viewer (read only). A signed-in Screens check asks for the same (`viewer`).
+      // The membership goes with the account: project_members.user_id cascades when the daily sweep
+      // deletes the auth user (fresh-eyes-cleanup.ts).
+      if (ctx.viewer || ctx.traits?.state === 'returning') await grantViewer(db, row.project_id, minted.account.userId, ctx.grantedBy, row.local_run_id)
       continue
     }
     // The app's own hook: at most HOOK_ACCOUNTS_PER_HOUR asks an hour per app, whoever granted them.
@@ -165,7 +167,13 @@ export async function webCaptureAccount(
   }
   const one = { id: '', local_run_id: row.local_run_id, project_id: row.project_id, start_url: null, goal: null, sessions_requested: 1, success_text: null, dry_run: false, started_at: now.toISOString(), account_granted_by: row.account_granted_by, account_grant_until: row.account_grant_until }
   const played = opts.personaId ? await explorePersona(db, row.project_id, opts.personaId, row.local_run_id) : null
-  const made = await makeAccounts(db, one, { mode, grantedBy: row.account_granted_by, persona: played?.persona ?? null, traits: played?.traits ?? null, now }, deps)
+  // A Screens check judges the app's pages, so its account reads the app it checks, as a viewer (read
+  // only): the 2026-12-10 check of an empty account judged every page in its "no app" state (review r4,
+  // lead on the owner's delegation). Only a persona new to the app stays a stranger. First-time user
+  // tests (claimFreshEyes) never get this: their visitors must be strangers.
+  // A persona named but not read (gone, or a failed read) grants nothing: fail closed (review r5).
+  const viewer = opts.personaId ? played !== null && played.traits.state !== 'new' : true
+  const made = await makeAccounts(db, one, { mode, grantedBy: row.account_granted_by, persona: played?.persona ?? null, traits: played?.traits ?? null, now, viewer }, deps)
   return { account: made.accounts[0] ?? null, refs: made.refs, note: made.accounts.length ? null : (made.note ?? 'No test account could be made, so the pages were taken signed out.').replace(/^It ran with 0 test account\(s\) of 1: /, 'The pages were taken signed out: ') }
 }
 

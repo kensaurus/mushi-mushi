@@ -96,7 +96,8 @@ export function projectKeyCounts(keys: readonly Pick<ApiKey, 'is_active' | 'last
 
 type PdcaStageId = 'plan' | 'do' | 'check' | 'act'
 
-export type OrgRole = 'owner' | 'admin' | 'member' | 'viewer' | null
+/** 'guest': a team the user is not on but sees an app in (GET /v1/org, review r5). */
+export type OrgRole = 'owner' | 'admin' | 'member' | 'viewer' | 'guest' | null
 
 export interface ProjectRepoLite {
   id: string
