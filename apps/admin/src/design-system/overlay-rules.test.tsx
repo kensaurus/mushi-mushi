@@ -111,7 +111,7 @@ describe('version popover', () => {
 
   it('leads with one summary line and says the unread count', () => {
     const { panel, whatsNew } = openPopover(3)
-    expect(panel.querySelector('[data-testid="version-summary"]')?.textContent).toBe('Admin 0.1.794 · SDK 1.41.0 · Up to date')
+    expect(panel.querySelector('[data-testid="version-summary"]')?.textContent).toBe('Admin 0.1.794 · SDK 1.41.0 · Latest stable')
     const whatsNewLink = panel.querySelector('[data-testid="version-whats-new"]') as HTMLButtonElement
     expect(whatsNewLink.textContent).toBe("What's new · 3 unread →")
     act(() => whatsNewLink.click())

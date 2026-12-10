@@ -2,7 +2,10 @@
  * Update center — SDK versions and the one upgrade action for /connect.
  *
  * Every line here comes from real state (see lib/updateCenterView.ts): the
- * version your app reports vs the latest release, and the latest upgrade job.
+ * version your app reports vs the latest stable release, and the latest upgrade job.
+ * A version newer than stable (a -next prerelease during the npm soak) reads
+ * "Ahead of stable (prerelease)", never "Up to date" beside an older "Latest"
+ * (lead's walk, 2026-12-10).
  * When the app is current there is no upgrade button; when an upgrade PR is
  * already open it is shown with its CI state instead of offering a new one.
  */
@@ -62,7 +65,7 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
         <tr className="text-left text-fg-muted">
           <th className="py-1 pr-3 font-medium">Package</th>
           <th className="py-1 pr-3 font-medium">In your app</th>
-          <th className="py-1 pr-3 font-medium">Latest</th>
+          <th className="py-1 pr-3 font-medium">Latest stable</th>
           <th className="py-1 font-medium"><span className="sr-only">Status</span></th>
         </tr>
       </thead>
@@ -73,7 +76,9 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
             <td className="py-1.5 pr-3 font-mono">{p.installed ?? 'not checked yet'}</td>
             <td className="py-1.5 pr-3 font-mono">{p.latest ?? 'not checked yet'}</td>
             <td className="py-1.5">
-              {p.current === true ? (
+              {p.ahead ? (
+                <StatusPill status="passed" label="Ahead of stable (prerelease)" />
+              ) : p.current === true ? (
                 <StatusPill status="passed" label="Up to date" />
               ) : p.current === false ? (
                 <StatusPill status="slow" label="Update available" />
@@ -122,7 +127,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
       <div>
         <h3 className="text-sm font-semibold text-fg">SDK version</h3>
         <p className="text-xs text-fg-muted mt-0.5 mb-2">
-          The version your app reports vs. the latest published release.
+          The version your app reports vs. the latest stable release.
         </p>
         <VersionTable view={view} />
       </div>
