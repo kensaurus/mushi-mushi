@@ -18,11 +18,8 @@
  *   - Routes are sent as the pathname only and the referrer as its origin, so
  *     query strings (reset tokens, emails in links) never leave the page.
  *   - Respects the SDK-level `trackSessions: false` opt-out option.
- *   - Rage clicks (when the host counts them, `analytics.rageCounts`) are a
- *     number per session held in memory: no element, text, address or
- *     position. session_start says 0 (this session counts them), and the
- *     running total rides on a heartbeat or session_end once it is above 0;
- *     no request is ever sent for a rage click.
+ *   - A host may add fields to each request (`payloadExtra`): the web SDK adds
+ *     its per-session rage-click total, a number only.
  *
  * SPA page views:
  *   The history patch below decides push-vs-replace at wrap time (comparing
@@ -96,10 +93,7 @@ let _idleStopped = false;
  * described on scheduleHeartbeat and resumeSession (30 minutes is the common choice).
  */
 let _idleTimeoutMs = 0;
-/** Rage clicks in the current session; null when this page does not count them. */
-let _rageClicks: number | null = null;
-/** The total the last heartbeat or session_end carried. */
-let _rageSent = 0;
+let _extra: SessionTrackerOptions['payloadExtra'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -126,28 +120,11 @@ function userAgent(): string | null {
   return navigator.userAgent ?? null;
 }
 
-/**
- * The rage total a request carries: 0 on session_start (the count starts over, and says this
- * session counts them); the running total on session_end when above 0, and on a heartbeat when
- * it grew since last sent. A total, never a delta: the server keeps the latest, so a second hide
- * or a lost request cannot double-count. page_view never carries it.
- */
-function rageFor(kind: MushiSessionEventPayload['kind']): number | undefined {
-  if (_rageClicks === null) return undefined;
-  if (kind === 'session_start') return (_rageClicks = _rageSent = 0);
-  if (_rageClicks && (kind === 'session_end' || (kind === 'session_heartbeat' && _rageClicks !== _rageSent))) {
-    return (_rageSent = _rageClicks);
-  }
-  return undefined;
-}
-
 function buildPayload(
   kind: MushiSessionEventPayload['kind'],
   extra?: Partial<MushiSessionEventPayload>,
 ): MushiSessionEventPayload {
-  const rage = rageFor(kind);
   return {
-    ...(rage === undefined ? {} : { rage_clicks: rage }),
     kind,
     session_id: getSessionId(),
     ts: now(),
@@ -158,6 +135,7 @@ function buildPayload(
     user_agent: userAgent(),
     sdk_version: _sdkVersion,
     ...extra,
+    ..._extra?.(kind),
   };
 }
 
@@ -331,11 +309,11 @@ export interface SessionTrackerOptions {
   /** The SDK's `analytics` block: sessions pass the same gate as product events. */
   analytics?: MushiAnalyticsConfig;
   /**
-   * True when the host runs a rage-click detector that calls `noteRageClick()` (the web SDK
-   * does, unless `analytics.rageCounts` is false). Only then does session_start say this
-   * session counts rage clicks; without a detector a 0 would be a false zero.
+   * Fields to add to each request, by kind, built when it is sent (so only requests that pass
+   * the gate carry them). The web SDK adds its rage-click total here (`rage_clicks`); a
+   * `session_start` call is the start of a new session, after an idle stop too.
    */
-  countRageClicks?: boolean;
+  payloadExtra?: (kind: MushiSessionEventPayload['kind']) => Partial<MushiSessionEventPayload> | undefined;
 }
 
 /**
@@ -360,7 +338,7 @@ export function initSessionTracker(opts: SessionTrackerOptions): void {
   _reporterToken = opts.reporterToken ?? opts.reporterTokenHash ?? null;
   _userIdHash = opts.userIdHash ?? null;
   _idleTimeoutMs = normalizeIdleTimeout(opts.analytics?.idleTimeoutMs);
-  _rageClicks = opts.countRageClicks === true && opts.analytics?.rageCounts !== false ? 0 : null;
+  _extra = opts.payloadExtra;
 
   // session_end on visibility-change to hidden / pagehide
   if (typeof document !== 'undefined') {
@@ -399,16 +377,6 @@ export function trackPageView(route?: string): void {
   recordPageView(route ?? currentRoute());
 }
 
-/**
- * Count one rage click in the current session (the host's detector calls it). In memory only:
- * the total goes out with the session's next heartbeat or session_end, never on its own.
- */
-export function noteRageClick(): void {
-  if (_rageClicks === null || !_active) return;
-  // The server's bound (end_user_sessions.rage_clicks): past it the request would be refused.
-  if (_rageClicks < 1e4) _rageClicks++;
-}
-
 /** Set the identity heartbeats carry: a SHA-256 hex of the host user id, never the raw id. */
 export function updateSessionIdentity(userIdHash: string | null): void {
   // The server links a signed-in user on the first page_view after sign-in
@@ -431,8 +399,7 @@ export function destroySessionTracker(): void {
   _lastInputAt = 0;
   _lastSentAt = 0;
   _idleTimeoutMs = 0;
-  _rageClicks = null;
-  _rageSent = 0;
+  _extra = undefined;
   _client = null;
 }
 

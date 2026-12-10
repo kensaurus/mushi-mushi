@@ -81,6 +81,7 @@ import { captureSentryContext, tagSentryScope } from './sentry';
 import { installRageClickDetector, scriptUrlFromStack, setupProactiveTriggers, type ProactiveTriggerCleanup } from './proactive-triggers';
 import { createProactiveManager, type ProactiveManager } from './proactive-manager';
 import { readCaptureMode } from './capture-mode';
+import { createRageCounter } from './rage-count';
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version';
 import { clearWidgetPause, pausedForVersion, readWidgetPause, writeWidgetPause } from './widget-pause';
 import { subscribeHistory, uninstallHistoryPatchForce } from './history-patch';
@@ -89,7 +90,6 @@ import {
   updateSessionIdentity,
   destroySessionTracker,
   trackPageView,
-  noteRageClick,
   initEventTracker,
   trackEvent,
   setEventConsent,
@@ -218,13 +218,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // before sessions start: a capture page runs no rage-click detector (below), so its session
   // must not say it counts rage clicks.
   const captureMode = readCaptureMode();
-  // Rage clicks per session (analytics.rageCounts, default on): a count only, sent with the
-  // session's own requests. The detector runs even when the rage-click prompt is off, so the
-  // count does not depend on the prompt or on its fatigue rules.
-  const countRageClicks = bootstrapConfig.analytics?.rageCounts !== false
+  // Rage clicks per session (analytics.rageCounts, default on; rage-count.ts): a count only,
+  // sent with the session's own requests. The detector runs even when the rage-click prompt is
+  // off, so the count does not depend on the prompt or on its fatigue rules.
+  const rageCount = bootstrapConfig.analytics?.rageCounts !== false
     && bootstrapConfig.trackSessions !== false
     && !captureMode
-    && typeof document !== 'undefined';
+    && typeof document !== 'undefined'
+    ? createRageCounter()
+    : null;
   let rageClickCounter: (() => void) | null = null;
 
   // Session tracking — opt-out via trackSessions:false in MushiConfig. It
@@ -242,7 +244,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       reporterToken: getReporterToken(bootstrapConfig.projectId) ?? null,
       projectId: bootstrapConfig.projectId,
       analytics: bootstrapConfig.analytics,
-      countRageClicks,
+      payloadExtra: rageCount?.extra,
       // This package owns the history patch (history-patch.ts):
       // installAutoBreadcrumbs() captures History.prototype.pushState (the
       // native) and assigns its own wrapper to history.pushState, which
@@ -1335,7 +1337,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       {
         onTrigger: (type, context) => {
           // Counted before any suppression below: the count is of rage clicks, not of prompts.
-          if (type === 'rage_click') noteRageClick();
+          if (type === 'rage_click') rageCount?.note();
           // Don't force the reporter open while offline. Proactive signals like
           // api_cascade / rageClick fire precisely during network failures and
           // error reloads; opening a modal the user can't submit from (and that
@@ -1387,8 +1389,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   }
   // The rage-click prompt is off (or no prompt runs): count with a detector of its own.
   const promptCountsRage = Boolean(proactiveTriggers) && proactiveCfg?.rageClick !== false;
-  if (countRageClicks && !promptCountsRage) {
-    rageClickCounter = installRageClickDetector(() => noteRageClick());
+  if (rageCount && !promptCountsRage) {
+    rageClickCounter = installRageClickDetector(rageCount.note);
   }
 
   offlineQueue.startAutoSync(apiClient);

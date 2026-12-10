@@ -829,13 +829,14 @@ describe('analytics.idleTimeoutMs below one minute', () => {
   });
 });
 
-// Rage clicks per session (review r3 P2-1, decision D26): a count in memory, sent only on the
-// session's own requests, and only when the host runs a detector.
-describe('rage click counts', () => {
-  type Sent = { kind: string; session_id: string; rage_clicks?: number } & Record<string, unknown>;
+// payloadExtra: the web SDK adds its rage-click total (review r3 P2-1, decision D26) to the
+// session's own requests through this hook, so core carries no rage logic of its own.
+describe('payloadExtra', () => {
+  type Sent = { kind: string; session_id: string } & Record<string, unknown>;
   const sent = (client: MushiApiClient): Sent[] =>
     (client.postSessionEvent as ReturnType<typeof vi.fn>).mock.calls.map(([p]: [Sent]) => p);
   const MIN = 60_000;
+  const hook = () => vi.fn((kind: string) => (kind === 'session_start' ? { rage_clicks: 0 } : kind === 'session_end' ? { rage_clicks: 2 } : undefined));
   function setVisibility(state: 'visible' | 'hidden') {
     Object.defineProperty(document, 'visibilityState', { value: state, writable: true, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -853,89 +854,48 @@ describe('rage click counts', () => {
     vi.useRealTimers();
   });
 
-  it('session_start says 0 when the host counts, and session_end carries the total, as a number only', async () => {
-    const { initSessionTracker, destroySessionTracker, noteRageClick } = await freshTracker();
-    const client = makeMockClient();
-    initSessionTracker({ client, countRageClicks: true });
-    noteRageClick();
-    noteRageClick();
-    setVisibility('hidden');
-
-    const events = sent(client);
-    expect(events[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
-    const end = events.find((e) => e.kind === 'session_end')!;
-    expect(end.rage_clicks).toBe(2);
-    // Nothing about which element, where, or what it said.
-    for (const key of Object.keys(end)) expect(key).not.toMatch(/selector|element|text|x$|y$|coord/i);
-    destroySessionTracker();
-  });
-
-  it('sends no request for a rage click: the next heartbeat carries it, once', async () => {
-    const { initSessionTracker, destroySessionTracker, noteRageClick } = await freshTracker();
-    const client = makeMockClient();
-    initSessionTracker({ client, countRageClicks: true });
-    noteRageClick();
-    expect(sent(client)).toHaveLength(1);
-
-    vi.advanceTimersByTime(MIN + 1);
-    vi.advanceTimersByTime(MIN + 1);
-    const beats = sent(client).filter((e) => e.kind === 'session_heartbeat');
-    expect(beats[0]!.rage_clicks).toBe(1);
-    // Unchanged since: the second heartbeat does not repeat it.
-    expect(beats[1]).not.toHaveProperty('rage_clicks');
-    destroySessionTracker();
-  });
-
-  it('a session with no rage click sends no total, only the 0 on session_start', async () => {
+  it("adds the host's fields to each request by kind", async () => {
     const { initSessionTracker, destroySessionTracker } = await freshTracker();
     const client = makeMockClient();
-    initSessionTracker({ client, countRageClicks: true });
+    const payloadExtra = hook();
+    initSessionTracker({ client, payloadExtra });
     vi.advanceTimersByTime(MIN + 1);
     setVisibility('hidden');
-    expect(sent(client).slice(1).every((e) => !('rage_clicks' in e))).toBe(true);
+
+    const events = sent(client);
+    expect(events.map((e) => e.kind)).toEqual(['session_start', 'session_heartbeat', 'session_end']);
+    expect(events[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
+    expect(events[1]).not.toHaveProperty('rage_clicks');
+    expect(events[2]).toMatchObject({ kind: 'session_end', rage_clicks: 2 });
+    expect(payloadExtra.mock.calls.map(([k]) => k)).toEqual(['session_start', 'session_heartbeat', 'session_end']);
     destroySessionTracker();
   });
 
-  it('without a detector, or with analytics.rageCounts false, no session says it counts', async () => {
-    for (const opts of [{}, { countRageClicks: true, analytics: { rageCounts: false } }]) {
-      const { initSessionTracker, destroySessionTracker, noteRageClick } = await freshTracker();
-      const client = makeMockClient();
-      initSessionTracker({ client, ...opts });
-      noteRageClick();
-      setVisibility('hidden');
-      expect(sent(client).some((e) => 'rage_clicks' in e)).toBe(false);
-      destroySessionTracker();
-      Object.defineProperty(document, 'visibilityState', { value: 'visible', writable: true, configurable: true });
-    }
-  });
-
-  it('nothing is counted or sent before consent; the count starts with the session', async () => {
-    const { initSessionTracker, destroySessionTracker, noteRageClick } = await freshTracker();
+  it('is not asked before consent: nothing is built for a request that cannot go out', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
     const { setAnalyticsConsent } = await import('./analytics-gate');
     const client = makeMockClient();
-    initSessionTracker({ client, countRageClicks: true, projectId: 'p1', analytics: { consent: 'required' } });
-    noteRageClick();
-    expect(sent(client)).toHaveLength(0);
+    const payloadExtra = hook();
+    initSessionTracker({ client, payloadExtra, projectId: 'p1', analytics: { consent: 'required' } });
+    vi.advanceTimersByTime(2 * MIN);
+    expect(payloadExtra).not.toHaveBeenCalled();
     setAnalyticsConsent('p1', 'granted');
-    setVisibility('hidden');
-    const events = sent(client);
-    expect(events[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
-    expect(events.find((e) => e.kind === 'session_end')).not.toHaveProperty('rage_clicks');
+    expect(payloadExtra.mock.calls[0]![0]).toBe('session_start');
+    expect(sent(client)[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
     destroySessionTracker();
   });
 
-  it('a new session (after the idle timeout) starts its count at 0', async () => {
-    const { initSessionTracker, destroySessionTracker, noteRageClick } = await freshTracker();
+  it('a new session after the idle timeout is a session_start to the hook', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
     const client = makeMockClient();
-    initSessionTracker({ client, countRageClicks: true, analytics: { idleTimeoutMs: 30 * MIN } });
-    noteRageClick();
+    const payloadExtra = hook();
+    initSessionTracker({ client, payloadExtra, analytics: { idleTimeoutMs: 30 * MIN } });
     vi.advanceTimersByTime(3 * 60 * MIN);
     const before = sent(client).length;
     window.dispatchEvent(new Event('pointerdown'));
     const restart = sent(client).slice(before);
     expect(restart[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
-    setVisibility('hidden');
-    expect(sent(client).find((e) => e.kind === 'session_end' && e.session_id === restart[0]!.session_id)).not.toHaveProperty('rage_clicks');
+    expect(restart[0]!.session_id).not.toBe(sent(client)[0]!.session_id);
     destroySessionTracker();
   });
 });
