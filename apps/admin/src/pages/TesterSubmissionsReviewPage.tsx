@@ -13,6 +13,7 @@
  * - Route: /rewards/tester-review (protected admin layout)
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
@@ -121,10 +122,7 @@ export function TesterSubmissionsReviewPage() {
 
   if (!projectId) {
     return (
-      <EmptyState
-        title="Select a project"
-        description="Choose a project from the top bar to review tester submissions."
-      />
+<NoAppState purpose="review its tester submissions" />
     )
   }
 

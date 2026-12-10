@@ -3,6 +3,7 @@
  * PURPOSE: PDCA pipeline posture — active runs, queued waiting trigger, failures, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -22,16 +23,7 @@ export function IterateStatusBanner({ stats, onTab, onRefresh, refreshing }: Pro
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle={
-          'Page improvement runs are per app — choose one in the header.'
-        }
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="run page improvements on it" />
     )
   }
 

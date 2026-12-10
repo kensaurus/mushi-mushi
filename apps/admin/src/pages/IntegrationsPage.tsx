@@ -8,6 +8,7 @@
  *          components/integrations/* so each provider can evolve in isolation.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ADMIN_ONLY_HINT } from '../lib/orgPermissions'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -21,8 +22,6 @@ import { cursorCreditsEndedNote } from '../lib/creditPlan'
 import type { SpendDownResponse } from '../components/settings/spendDown'
 import { useMergedErrors } from '../lib/useMergedErrors'
 import { useToast } from '../lib/toast'
-import { NextStep } from '../components/NextStep'
-import { HeroPlugIntegration } from '../components/illustrations/HeroIllustrations'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import { GitHubShareAccess } from '../components/GitHubShareAccess'
@@ -810,14 +809,7 @@ export function IntegrationsPage() {
       />
 
       {!setup.hasAnyProject && (
-        <NextStep
-          variant="inline"
-          requires={['project_created']}
-          emptyTitle="Create a project before wiring integrations"
-          emptyDescription="Integrations belong to an app. Once you have one, connect GitHub, your alerts and your issue tracker."
-          emptyIcon={<HeroPlugIntegration />}
-          blockedIcon={<HeroPlugIntegration accent="text-fg-faint" />}
-        />
+<NoAppState fallback="none" purpose="connect GitHub, your alerts and your issue tracker to it" />
       )}
 
       {/* What every alert channel sends: one matrix for all of them, so it stays on the page. */}

@@ -16,11 +16,12 @@
  * written rubric, worst first, and the root causes across pages.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Badge, EmptyState, Loading, SegmentedControl, StatCard } from '../components/ui'
+import { Badge, Loading, SegmentedControl, StatCard } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -43,7 +44,7 @@ export function UxRunsPage() {
     return (
       <div className="flex flex-1 flex-col">
         <PageHeaderBar title="UX runs" />
-        <EmptyState title="No project selected" description="Switch to a project at the top to see its UX runs." />
+        <NoAppState purpose="see its UX runs" />
       </div>
     )
   }

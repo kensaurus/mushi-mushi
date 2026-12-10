@@ -70,6 +70,45 @@ describe('pipeline helpers', () => {
     state.respond = () => ({ ok: true })
   })
 
+  // R4-2: closing records who decided; "Verify it's you" runs once per request of 10, right before it.
+  it('Close PR asks for a check per request, sends the proof when verified, and says when a close did not count', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `f${i}`)
+    let n = 0
+    state.respond = () => {
+      n++
+      const chunk = n === 1 ? ids.slice(0, 10) : ids.slice(10)
+      return { ok: true, data: { results: chunk.map((id) => ({ id, ok: true, message: 'Closed.' })), decidedBy: n === 1 ? 'person_verified' : 'console_unverified' } }
+    }
+    const asked: string[][] = []
+    const prove = vi.fn(async (chunk: string[]) => {
+      asked.push(chunk)
+      return asked.length === 1 ? ('verified' as const) : ('unverified' as const)
+    })
+    const out = await runPipelineAction('close', ids, 'Superseded', [], undefined, { prove })
+    expect(asked).toEqual([ids.slice(0, 10), ids.slice(10)])
+    const bodies = state.posts.map((p) => p.body as Record<string, unknown>)
+    expect(bodies[0]).toMatchObject({ action: 'close', personProof: true })
+    expect(bodies[1]).not.toHaveProperty('personProof')
+    expect(out[0]!.message).toBe('Closed.')
+    expect(out[11]!.message).toBe('Closed. Not counted as yours: you did not verify.')
+    state.respond = () => ({ ok: true })
+  })
+
+  it('Close PR sends nothing more once the person cancels the check, and other actions never ask', async () => {
+    state.respond = () => ({ ok: true, data: { results: [] } })
+    const out = await runPipelineAction('close', ['f1', 'f2'], 'Superseded', [], undefined, { prove: async () => 'cancelled' })
+    expect(state.posts).toEqual([])
+    expect(out).toEqual([
+      { id: 'f1', ok: false, message: 'Not done: you cancelled.' },
+      { id: 'f2', ok: false, message: 'Not done: you cancelled.' },
+    ])
+    const prove = vi.fn(async () => 'verified' as const)
+    await runPipelineAction('remove', ['f1'], 'Not needed', [], undefined, { prove })
+    expect(prove).not.toHaveBeenCalled()
+    expect(state.posts[0]!.body).not.toHaveProperty('personProof')
+    state.respond = () => ({ ok: true })
+  })
+
   it('Close PR sends "Folded into" when it was given, and only for Close', async () => {
     state.respond = () => ({ ok: true, data: { results: [] } })
     await runPipelineAction('close', ['f1'], 'Folded into the batch', [], undefined, { foldedInto: ' #1392 ' })

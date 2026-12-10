@@ -3,6 +3,7 @@
  * PURPOSE: Banner + RESEARCH SNAPSHOT + tabs: Search | History, readout at the foot.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -15,7 +16,6 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
 import { useMarkPageEmpty } from '../lib/pageHelpContext'
 import { resolveResearchLandingTab } from '../lib/researchView'
-import { NextStep } from '../components/NextStep'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Btn,
@@ -168,7 +168,7 @@ export function ResearchPage() {
 
   const runSearch = useCallback(async (q: string) => {
     if (!activeProjectId) {
-      toast.error('Select a project first')
+      toast.error('Pick an app at the top first')
       return
     }
     const trimmed = q.trim()
@@ -343,12 +343,7 @@ export function ResearchPage() {
       />
 
       {!activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Research sessions and Firecrawl settings are scoped to the active project in the header."
-        />
+        <NoAppState purpose="look things up on the web for its bugs" />
       ) : (
         <>
           {activeTab === 'search' && (

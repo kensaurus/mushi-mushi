@@ -4,6 +4,7 @@
  *          URL-driven tabs (Overview / Breakdown / Raw log).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -11,7 +12,6 @@ import { usePageCopy } from '../lib/copy'
 import { usePageData } from '../lib/usePageData'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { NextStep } from '../components/NextStep'
 import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -228,12 +228,7 @@ export function CostPage() {
             'Overview shows trend + health. Breakdown groups by operation/model. Raw log lets you search individual calls. Add BYOK in Settings to bill your own AI key.'
           }
         />
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="LLM spend is scoped to the active project — pick mushi-mushi (or your app) in the header switcher."
-        />
+        <NoAppState purpose="see its AI spend" />
       </div>
     )
   }

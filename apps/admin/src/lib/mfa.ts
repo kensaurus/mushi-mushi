@@ -16,6 +16,13 @@ export interface TwoStepStatus {
   factorId: string | null
   /** This session already passed the second step. */
   sessionIsTwoStep: boolean
+  /**
+   * A verified passkey (R4-2: Settings › Security adds them where the server offers passkeys;
+   * hosted Supabase does not). It is a second step too: a person
+   * with only a passkey verifies with it, since Supabase Auth refuses adding an authenticator app
+   * to an account with a factor until the session is two-step.
+   */
+  passkeyFactorId: string | null
 }
 
 /** Rejects when Supabase Auth cannot answer, so a failed read never looks like "not set up". */
@@ -30,6 +37,7 @@ export async function readTwoStepStatus(): Promise<TwoStepStatus> {
     enrolled: Boolean(verified),
     factorId: verified?.id ?? null,
     sessionIsTwoStep: aal?.currentLevel === 'aal2',
+    passkeyFactorId: factors?.webauthn?.[0]?.id ?? null,
   }
 }
 
@@ -43,7 +51,10 @@ export interface Enrolment {
   secret: string
 }
 
-/** Start adding an authenticator app. Clears an earlier unfinished attempt first. */
+/**
+ * Start adding an authenticator app. Clears an earlier unfinished attempt first. A second app gets
+ * its own name ("Authenticator app 2"): Supabase Auth refuses two factors with one name.
+ */
 export async function startEnrolment(): Promise<{ ok: true; enrolment: Enrolment } | { ok: false; error: string }> {
   const { data: factors } = await supabase.auth.mfa.listFactors()
   for (const f of factors?.all ?? []) {
@@ -51,7 +62,9 @@ export async function startEnrolment(): Promise<{ ok: true; enrolment: Enrolment
       await supabase.auth.mfa.unenroll({ factorId: f.id })
     }
   }
-  const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: FRIENDLY_NAME })
+  const apps = factors?.totp?.length ?? 0
+  const friendlyName = apps > 0 ? `${FRIENDLY_NAME} ${apps + 1}` : FRIENDLY_NAME
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName })
   if (error || !data) return { ok: false, error: error?.message ?? 'Could not start two-step sign-in.' }
   return { ok: true, enrolment: { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret } }
 }

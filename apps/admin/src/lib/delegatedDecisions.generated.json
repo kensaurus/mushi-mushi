@@ -1,0 +1,212 @@
+[
+  {
+    "id": "D1",
+    "title": "Stage 2 never reads the raw report text",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d1-stage-2-never-reads-the-raw-report-text"
+  },
+  {
+    "id": "D2",
+    "title": "+23% Stage 2 input accepted over the plan's 15% budget",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d2-23-stage-2-input-accepted-over-the-plans-15-budget"
+  },
+  {
+    "id": "D3",
+    "title": "Stage 2's model follows the project's AI provider (`gpt-6.1-terra`)",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d3-stage-2s-model-follows-the-projects-ai-provider-gpt-61-terra"
+  },
+  {
+    "id": "D4",
+    "title": "`ebt_v1` starts on the owner's own apps only",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d4-ebt_v1-starts-on-the-owners-own-apps-only"
+  },
+  {
+    "id": "D5",
+    "title": "`reporter_kind` values differ from the plan",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d5-reporter_kind-values-differ-from-the-plan"
+  },
+  {
+    "id": "D6",
+    "title": "No new tables, enum or state machine for the framework",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d6-no-new-tables-enum-or-state-machine-for-the-framework"
+  },
+  {
+    "id": "D7",
+    "title": "A reporter with no deploy signal hears after 7 days",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d7-a-reporter-with-no-deploy-signal-hears-after-7-days"
+  },
+  {
+    "id": "D8",
+    "title": "Experience criteria went into the fix review, not the judge",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d8-experience-criteria-went-into-the-fix-review-not-the-judge"
+  },
+  {
+    "id": "D9",
+    "title": "\"Start a fix\" stays gated on \"Diagnose only\" (F29)",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d9-start-a-fix-stays-gated-on-diagnose-only-f29"
+  },
+  {
+    "id": "D10",
+    "title": "No release flag for the diff-read gate",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d10-no-release-flag-for-the-diff-read-gate"
+  },
+  {
+    "id": "D11",
+    "title": "The thresholds for fixes with no person",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d11-the-thresholds-for-fixes-with-no-person"
+  },
+  {
+    "id": "D12",
+    "title": "Stage 2's \"ambiguous\" veto stays",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d12-stage-2s-ambiguous-veto-stays-2026-12-09"
+  },
+  {
+    "id": "D13",
+    "title": "Jev stays in shadow until its promotion conditions are met",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d13-jev-stays-in-shadow-until-its-promotion-conditions-are-met"
+  },
+  {
+    "id": "D14",
+    "title": "\"Fixed\" is \"Live\" until confirmed, for the console and the reporter",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d14-fixed-is-live-until-confirmed-for-the-console-and-the-reporter-2026-12-09-changed-the-same-night-review-r2"
+  },
+  {
+    "id": "D15",
+    "title": "Promise health's states and bars",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d15-promise-healths-states-and-bars-2026-12-09-changed-the-same-night-review-r2-rev-2-on-2026-12-10-review-r3"
+  },
+  {
+    "id": "D18",
+    "title": "Check findings are \"No experience impact\" by fixed rule",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d18-check-findings-are-no-experience-impact-by-fixed-rule-2026-12-09"
+  },
+  {
+    "id": "D19",
+    "title": "Mushi Mushi does not read a contract's `reality` block yet",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d19-mushi-mushi-does-not-read-a-contracts-reality-block-yet-2026-12-09"
+  },
+  {
+    "id": "D20",
+    "title": "E4: Sentry is the only stop signal; an acceptance check counts when it failed first and a person approved it",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d20-e4-sentry-is-the-only-stop-signal-an-acceptance-check-counts-when-it-failed-first-and-a-person-approved-it-2026-12-09-changed-the-same-night-review-r2"
+  },
+  {
+    "id": "D21",
+    "title": "The Stage 2 EBT prompt of #1435 is approved under ADR 0089",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d21-the-stage-2-ebt-prompt-of-1435-is-approved-under-adr-0089-2026-12-09"
+  },
+  {
+    "id": "D22",
+    "title": "A hold clears only with a person's decision",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d22-a-hold-clears-only-with-a-persons-decision-2026-12-09-changed-2026-12-10-review-r3"
+  },
+  {
+    "id": "D23",
+    "title": "Stage 2 may read the file paths from an error's stack",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d23-stage-2-may-read-the-file-paths-from-an-errors-stack-2026-12-09"
+  },
+  {
+    "id": "D24",
+    "title": "Server log errors stay without a stack for now",
+    "date": "2026-12-09",
+    "status": "proposed",
+    "anchor": "d24-server-log-errors-stay-without-a-stack-for-now-2026-12-09"
+  },
+  {
+    "id": "D25",
+    "title": "glot.it's Screens check stays signed out for now",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d25-glotits-screens-check-stays-signed-out-for-now-2026-12-10"
+  },
+  {
+    "id": "D26",
+    "title": "\"Rage clicks per 1,000 sessions\" is counted by the web SDK per session",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d26-rage-clicks-per-1000-sessions-is-counted-by-the-web-sdk-per-session-2026-12-10-rev-the-same-day"
+  },
+  {
+    "id": "D27",
+    "title": "A monitoring event is \"No experience impact\" only when no person was affected",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d27-a-monitoring-event-is-no-experience-impact-only-when-no-person-was-affected-2026-12-10"
+  },
+  {
+    "id": "D28",
+    "title": "A batch carrying an undecided held fix fails the Mushi check in every mode but Off",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d28-a-batch-carrying-an-undecided-held-fix-fails-the-mushi-check-in-every-mode-but-off-2026-12-10"
+  },
+  {
+    "id": "D29",
+    "title": "A decision counts as a person's only with a fresh passkey check",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d29-a-decision-counts-as-a-persons-only-with-a-fresh-passkey-check-2026-12-10"
+  },
+  {
+    "id": "D30",
+    "title": "Decisions left proposed for 14 days come back to the owner",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d30-decisions-left-proposed-for-14-days-come-back-to-the-owner-2026-12-10"
+  },
+  {
+    "id": "D16",
+    "title": "The full plan is not committed",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d16-the-full-plan-is-not-committed"
+  },
+  {
+    "id": "D17",
+    "title": "CC BY 4.0, no registration, no trademark for the framework names",
+    "date": "2026-12-08",
+    "status": "proposed",
+    "anchor": "d17-cc-by-40-no-registration-no-trademark-for-the-framework-names"
+  }
+]

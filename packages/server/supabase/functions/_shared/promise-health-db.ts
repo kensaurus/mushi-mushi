@@ -36,7 +36,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
 import { laneForKind } from './report-signal.ts'
-import { loadFixSupervision, summarizeSupervision } from './fix-supervision.ts'
+import { loadFixSupervision, loadVerifiedIds, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
@@ -103,13 +103,13 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
 async function readHighRisk(db: SupabaseClient, projectId: string, since: string, now: number): Promise<{ high: PromiseHealthInputs['highRisk']; lastAt: string | null }> {
   const decisions = await db
     .from('fix_decisions')
-    .select('fix_attempt_id, decision, decided_by_kind, decided_at')
+    .select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at')
     .eq('project_id', projectId)
     .gte('decided_at', since)
     .order('decided_at', { ascending: false })
     .limit(2000)
   if (decisions.error) return { high: null, lastAt: null }
-  const rows = (decisions.data ?? []) as Array<{ fix_attempt_id: string; decision: string; decided_by_kind: string; decided_at: string }>
+  const rows = (decisions.data ?? []) as Array<{ fix_attempt_id: string; decision: string; decided_by_kind: string; actor_evidence: string | null; decided_at: string }>
   const lastAt = rows[0]?.decided_at ?? null
   const shippedIds = [...new Set(rows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id))]
   if (shippedIds.length === 0) return { high: { shipped: 0, unread: 0, unclassified: 0 }, lastAt }
@@ -133,11 +133,13 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
       .in('fix_attempt_id', part)
       .gte('at', attentionSince)
       .limit(5000)))
-  const attentionRows = attention.some((r) => r.error)
+  // R4-2: a console view counts as a read only for a fix a verified person decided (fix-supervision.ts).
+  const verifiedIds = await loadVerifiedIds(db, projectId, rows)
+  const attentionRows = attention.some((r) => r.error) || !verifiedIds
     ? null
     : attention.flatMap((r) => (r.data ?? []) as Array<{ fix_attempt_id: string; source: string; actor_kind: string; dwell_bucket: string | null; state: string | null; at: string }>)
-  const high = summarizeSupervision(rows.filter((d) => highIds.has(d.fix_attempt_id)), attentionRows, null)
-  const unknown = summarizeSupervision(rows.filter((d) => unknownIds.has(d.fix_attempt_id)), attentionRows, null)
+  const high = summarizeSupervision(rows.filter((d) => highIds.has(d.fix_attempt_id)), attentionRows, null, null, verifiedIds)
+  const unknown = summarizeSupervision(rows.filter((d) => unknownIds.has(d.fix_attempt_id)), attentionRows, null, null, verifiedIds)
   return { high: { shipped: high.shipped, unread: high.shippedUnread, unclassified: unknown.shippedUnread }, lastAt }
 }
 

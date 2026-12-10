@@ -792,7 +792,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
               <>
                 <MergeHoldNote reason={mergeHold} />
                 {/* D22 (report eac8064d): the review held it; a person who read it can still merge it, with a reason. */}
-                {bugState?.state === 'needs_you' && mergeTarget.pr_url ? <MergeAnyway fixId={mergeTarget.id} prUrl={mergeTarget.pr_url} onMerged={handleMerged} /> : null}
+                {bugState?.state === 'needs_you' && mergeTarget.pr_url ? <MergeAnyway fixId={mergeTarget.id} prUrl={mergeTarget.pr_url} label={mergeTarget.pr_number ? `Pull request #${mergeTarget.pr_number}: ${report.summary ?? 'this fix'}` : undefined} onMerged={handleMerged} /> : null}
               </>
             ) : mergeTarget ? (
           <MergeFixPreflight

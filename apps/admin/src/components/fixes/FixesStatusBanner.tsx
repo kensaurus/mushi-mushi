@@ -3,6 +3,7 @@
  * PURPOSE: Auto-fix pipeline posture — failed, inflight, no index, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { StatusBannerAction } from '../StatusBannerAction'
@@ -30,12 +31,7 @@ export function FixesStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title="Create a project first"
-        subtitle="Connect GitHub after setup so auto-fix can open draft PRs."
-        action={<StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />}
-      />
+      <NoAppState layout="banner" fallback="none" purpose="track fixes for its bugs" />
     )
   }
 

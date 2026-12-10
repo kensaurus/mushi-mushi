@@ -38,6 +38,7 @@
  *       GET  /v1/admin/projects/:id/pq-readiness          (Encryption view, ADR 0136; flag pq_readiness)
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -372,7 +373,7 @@ export function SecurityPage() {
         ) : null}
       </PageHeaderBar>
 
-      {!projectId && <EmptyState title="Pick an app" description="The security check runs on one app at a time. Choose an app in the switcher." />}
+      {!projectId && <NoAppState purpose="run the security check on it" />}
       {projectId && loading && !data && <Loading text="Loading the security check" />}
       {projectId && error && !data && <PageLoadError resource="security check" error={error} onRetry={reload} />}
 

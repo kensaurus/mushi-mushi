@@ -45,6 +45,35 @@ describe('judgeLead', () => {
     expect(agreed.agreementPct).toBe(100)
   })
 
+  // Review r4 (2026-12-10): "You reviewed them all" showed when none of the disagreements needed a
+  // person. The line now says which is true, and never who reviewed.
+  it('says none need review when no disagreement needed a person', () => {
+    const lead = judgeLead(stats({ recentToReview: 0, recentNeedingReview: 0, recentReviewed: 0 }))
+    expect(lead.toReview).toBe(0)
+    expect(lead.tone).toBe('ok')
+    expect(lead.sentence).toBe('7 of 12 diagnoses in the last 14 days disagreed with the grader. None of them need your review.')
+    expect(lead.sentence).not.toMatch(/You reviewed/)
+  })
+
+  it('says all that needed review were reviewed, only when every one was', () => {
+    expect(judgeLead(stats({ recentToReview: 0, recentNeedingReview: 2, recentReviewed: 2 })).sentence).toBe(
+      '7 of 12 diagnoses in the last 14 days disagreed with the grader. All 2 that needed review were reviewed.',
+    )
+    expect(judgeLead(stats({ recentToReview: 0, recentNeedingReview: 1, recentReviewed: 1 })).sentence).toBe(
+      '7 of 12 diagnoses in the last 14 days disagreed with the grader. The 1 that needed review was reviewed.',
+    )
+    // Some still open: the count to review, never "were reviewed".
+    expect(judgeLead(stats({ recentToReview: 1, recentNeedingReview: 2, recentReviewed: 1 })).sentence).toBe(
+      '7 of 12 diagnoses in the last 14 days disagreed with the grader. 1 still needs your review before you merge its fix.',
+    )
+  })
+
+  it('claims no review from an older server that sends no counts', () => {
+    expect(judgeLead(stats({ recentToReview: 0 })).sentence).toBe(
+      '7 of 12 diagnoses in the last 14 days disagreed with the grader. None of them need your review.',
+    )
+  })
+
   it('has no review button before anything is graded', () => {
     const lead = judgeLead({ ...EMPTY_JUDGE_STATS, hasAnyProject: true, ungradedReports: 3 })
     expect(lead.toReview).toBe(0)

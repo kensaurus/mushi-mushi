@@ -4,6 +4,7 @@
  *          Overview | Reports | Pipeline.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -13,7 +14,6 @@ import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
-import { NextStep } from '../components/NextStep'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Card, Btn, EmptyState, SegmentedControl, ProseBlock } from '../components/ui'
@@ -191,7 +191,7 @@ export function IntelligencePage() {
 
   const generateNow = useCallback(async () => {
     if (!activeProjectId) {
-      toast.error('Select a project first')
+      toast.error('Pick an app at the top first')
       return
     }
     setGenerating(true)
@@ -426,12 +426,7 @@ export function IntelligencePage() {
     />
 
       {!activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Intelligence digests, jobs, and modernization findings are scoped to the active project. Pick one in the header."
-        />
+        <NoAppState purpose="see its weekly summaries and findings" />
       ) : (
         <>
           {activeTab === 'overview' && (

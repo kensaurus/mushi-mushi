@@ -2,8 +2,8 @@
  * Billing overview tab — project cards (SDK check-in lives on Connect → SDK health).
  */
 
+import { NoAppState } from '../NoAppState'
 import { Link } from 'react-router-dom'
-import { Btn, EmptyState } from '../ui'
 import { ContainedBlock } from '../report-detail/ReportSurface'
 import { ProjectBillingCard } from './ProjectBillingCard'
 import type { BillingProject, PlanCatalog } from './types'
@@ -42,13 +42,7 @@ export function BillingOverviewPanel({
   return (
     <>
       {projects.length === 0 ? (
-        <EmptyState
-          title="No projects yet"
-          description="Create a project from the Projects page to start tracking usage and billing."
-          action={
-            <Btn kind="open" to="/projects" size="sm">Go to Projects</Btn>
-          }
-        />
+<NoAppState fallback="none" purpose="see its usage and billing" />
       ) : (
         <div className="space-y-3">
           {projects.map((p) => (

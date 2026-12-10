@@ -35,6 +35,12 @@ export interface JudgeStats {
   recentDisagreements?: number | null
   /** Recent disagreements a person has not reviewed yet (Accept / Keep); absent on an older server. */
   recentToReview?: number | null
+  /**
+   * Recent disagreements that needed a person, and how many of those were reviewed after their
+   * grade (review r4): tells "none needed review" from "all were reviewed". Absent on an older server.
+   */
+  recentNeedingReview?: number | null
+  recentReviewed?: number | null
   /** Recent grades that graded how the experience broke (ADR 0131) and how many agreed; absent on an older server. */
   recentBreakdownGraded?: number | null
   recentBreakdownAgreed?: number | null

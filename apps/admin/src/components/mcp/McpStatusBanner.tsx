@@ -3,6 +3,7 @@
  * PURPOSE: Stats-driven MCP readiness banner for the active project.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, formatRelative } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -43,11 +44,7 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title="No project selected"
-        subtitle="Editor keys and snippets belong to the app picked in the header."
-      />
+      <NoAppState layout="banner" fallback="none" purpose="make a key for your editor" />
     )
   }
 

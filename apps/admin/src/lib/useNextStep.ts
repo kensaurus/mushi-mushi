@@ -39,6 +39,7 @@ import { nextSetupStepId } from './setupGuideSteps'
 import { plainSetupSteps } from './setupStepWords'
 import { useNavCounts } from './useNavCounts'
 import { useSetupStatus, type SetupProject, type SetupStepId, type UseSetupStatusResult } from './useSetupStatus'
+import { ADD_FIRST_APP_LABEL, ADD_FIRST_APP_TO } from './noAppCopy'
 
 /**
  * What a page needs before it can show data. `project` is a virtual blocker:
@@ -114,11 +115,12 @@ const SIGNED_OUT_PREFIXES = ['/login', '/recovery', '/reset-password']
 
 function prerequisiteStep(setup: UseSetupStatusResult, requires: readonly SetupBlocker[]): NextStepModel | null {
   if ((setup.resolved ?? true) && !setup.hasAnyProject) {
+    // The same words and place as the shared no-app state (lib/noAppCopy.ts, review r4).
     return {
       tone: 'plan',
-      title: 'Create your first project to get started',
-      why: 'A project groups all bug reports from one application.',
-      cta: { kind: 'link', to: '/onboarding', label: 'Open setup wizard' },
+      title: 'No apps yet',
+      why: 'Add your first app. Its bug reports, fixes and checks all live under it.',
+      cta: { kind: 'link', to: ADD_FIRST_APP_TO, label: ADD_FIRST_APP_LABEL },
     }
   }
   for (const id of requires) {

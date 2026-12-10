@@ -53,7 +53,9 @@ import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
 import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter, reportSourceKindOf } from '../../_shared/report-source-kind.ts';
 import { diagnoseAgainOffer, indexedAtDiagnosis, readIndexedFiles } from '../../_shared/diagnose-again.ts';
-import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
+import { consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
+import { claimPersonProof } from '../../_shared/person-proof-db.ts';
+import { wantsProof } from '../../_shared/person-proof.ts';
 import { parseWaitingOnOwnerUpdate, withWaitingOnOwner } from '../../_shared/waiting-on-owner.ts';
 import {
   REPORT_KINDS,
@@ -1312,10 +1314,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // (migration 20261215100000). null on any error, the view not applied yet included.
       db
         .from('report_repair')
-        .select('initiator, repairer, path, timing, visibility, decided_by, shipped_at, live_at, repaired_at, told_merged_at, told_fixed_at')
+        .select('initiator, repairer, path, timing, visibility, decided_by, fix_attempt_id, shipped_at, live_at, repaired_at, told_merged_at, told_fixed_at')
         .eq('report_id', reportId)
         .maybeSingle(),
     ]);
+    // R4-2: how the decider was known, so the page tells a verified person from a console nobody
+    // proved. Its own read of fix_decisions (the view stays as it is); an error leaves it out.
+    const repairRow = (repairRes.error ? null : repairRes.data) as { fix_attempt_id?: string | null; decided_evidence?: string | null } | null;
+    if (repairRow?.fix_attempt_id) {
+      const { data: ev } = await db.from('fix_decisions').select('actor_evidence').eq('fix_attempt_id', repairRow.fix_attempt_id).maybeSingle();
+      repairRow.decided_evidence = (ev as { actor_evidence?: string | null } | null)?.actor_evidence ?? null;
+    }
     // F4: whether each open PR conflicts with its base (ci-sync, migration 20261215130100). Its own
     // read, so a database without the columns still serves the page (an error leaves them out).
     const fixRows = (fixesRes.data ?? []) as Array<Record<string, unknown>>;
@@ -1890,6 +1899,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!patchAccess.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     const patchViewer = denyViewerWrite(c, patchAccess.role, 'change a report');
     if (patchViewer) return patchViewer;
+    // R4-2: a category a person set counts as a Judge review only with the console's fresh passkey
+    // or authenticator proof (Accept / Keep); otherwise it is saved, unverified.
+    if (updates.category_confirmed_at !== undefined) {
+      const proof = wantsProof(body) ? await claimPersonProof(c, db, { purpose: 'category', items: [reportId] }) : null;
+      updates.category_confirmed_evidence = isAgentAccount(userId) ? 'agent_account' : proof?.ok ? 'person_verified' : 'console_unverified';
+    }
     // Read apart from the select above, so a database without the breakdown columns still saves a close.
     let relabelledFrom: string | null = null;
     if (breakdown) {

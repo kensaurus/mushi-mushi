@@ -32,6 +32,7 @@ import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import type { ReviewState, ReviewVerdict } from '../../_shared/fix-review.ts'
 import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
 import { latestPrChecks, mushiCheckView, type MushiCheckView } from '../../_shared/pr-check-read.ts'
+import { claimPersonProof } from '../../_shared/person-proof-db.ts'
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/
 /**
@@ -185,6 +186,8 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         override: z.boolean().optional(),
         overrideReason: z.string().max(500).optional(),
         confirmPendingReview: z.boolean().optional(),
+        // R4-2: the console's "Verify it's you" for this merge (a fold carrying a high-risk fix).
+        personProof: z.boolean().optional(),
       })
       .safeParse((await c.req.json().catch(() => ({}))) ?? {})
     if (!body.success) return jsonError(c, 'VALIDATION_ERROR', 'method must be squash, merge or rebase')
@@ -222,6 +225,9 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
 
     // ADR 0030 / 0088: the one gated merge (_shared/gated-merge.ts): the
     // review gate for a fix PR, CI and the test checks for every PR.
+    const proof = c.get('authMethod') === 'jwt' && body.data.personProof === true
+      ? await claimPersonProof(c, db, { purpose: 'merge_pull_request', items: [resourceId] })
+      : null
     let outcome
     try {
       outcome = await gatedMergePullRequest(db, {
@@ -229,6 +235,8 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         token,
         ref,
         number,
+        personVerified: proof?.ok === true,
+        personProofRefusal: proof && !proof.ok ? proof.code : null,
         // base.ref: the merge gate reads that branch's required checks (ADR 0088).
         pull: { headSha: pull.head?.sha ?? null, ...baseRepoOf(pull.base), baseRef: typeof pull.base?.ref === 'string' ? pull.base.ref : null },
         override: body.data.override === true,

@@ -51,7 +51,7 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({
 
 import { finalizeFixClosedUnmerged, holdReportsFoldedLate, reconcileStuckFixingReports } from '../../supabase/functions/_shared/fix-merge.ts'
 import { closeFixPullRequest } from '../../supabase/functions/_shared/fix-close.ts'
-import { deciderFromConsole } from '../../supabase/functions/_shared/fix-decisions.ts'
+import { deciderFromConsole, deciderFromConsoleSignals } from '../../supabase/functions/_shared/fix-decisions.ts'
 import { decideFixingReport, FOLD_HOLD_MS } from '../../supabase/functions/_shared/fix-loop-status.ts'
 import { findFoldingPr } from '../../supabase/functions/_shared/fix-release-ship.ts'
 import { ShipGithub } from '../../supabase/functions/_shared/release-ship-github.ts'
@@ -226,10 +226,19 @@ describe('closing a folded fix PR', () => {
     const consoleClose = scripted()
     await closeFixPullRequest(
       consoleClose.db as never,
+      { fix: { ...ATTEMPT, report_id: REPORT }, prNumber: 1290, reason: 'Folded into the batch', author: 'A team member', now: NOW, source: 'console', decider: deciderFromConsoleSignals('user-7', { declared: false, reported: null, userAgent: null }, 'proof-1'), findFold: async () => fold },
+      async () => true,
+    )
+    expect(kindOf(consoleClose.queries)).toEqual([{ decision: 'folded', kind: 'person', evidence: 'person_verified', user: 'user-7', source: 'console' }])
+
+    // R4-2: the same close without the person's proof is recorded, unverified, never a person's.
+    const unproved = scripted()
+    await closeFixPullRequest(
+      unproved.db as never,
       { fix: { ...ATTEMPT, report_id: REPORT }, prNumber: 1290, reason: 'Folded into the batch', author: 'A team member', now: NOW, source: 'console', decider: deciderFromConsole('user-7', false), findFold: async () => fold },
       async () => true,
     )
-    expect(kindOf(consoleClose.queries)).toEqual([{ decision: 'folded', kind: 'person', evidence: 'console_session', user: 'user-7', source: 'console' }])
+    expect(kindOf(unproved.queries)).toEqual([{ decision: 'folded', kind: 'external', evidence: 'console_unverified', user: 'user-7', source: 'console' }])
 
     const webhook = scripted()
     await finalizeFixClosedUnmerged(webhook.db, ATTEMPT, { prNumber: 1290, source: 'webhook', findFold: async () => fold })

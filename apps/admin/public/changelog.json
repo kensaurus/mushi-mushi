@@ -1,6 +1,35 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-verify-its-you",
+      "date": "2026-12-10",
+      "title": "Fixes · Verify it's you before a decision counts as yours",
+      "summary": "A decision in the console now counts as yours only after you enter the 6-digit code from your authenticator app in the same browser, so an agent using your signed-in browser cannot decide for you. Saying a held fix is fine, Merge anyway and merging a high-risk fix ask for it; one check covers a batch you picked. Once you have an authenticator app, the console asks for its code right after you sign in. Agents get their own account: their decisions show as Agent (Claude) and never count as yours. Other decisions are still saved without the check, marked Console (not verified). High-risk fixes merge on their own only after you verified a read of them.",
+      "upgrade": {
+        "change": "Holds, Merge anyway and high-risk merges need the code from your authenticator app. Add one in Settings › Security and confirm it from the email; it counts at once after that, or 24 hours after the email.",
+        "default": "safer",
+        "turnOff": "There is no switch. Give each AI agent its own account and add its id to MUSHI_AGENT_USER_IDS. Self-hosters who enable WebAuthn MFA set MUSHI_PASSKEY_MFA=1 to offer passkeys too."
+      }
+    },
+    {
+      "id": "2026-12-10-grader-full-rules",
+      "date": "2026-12-10",
+      "title": "Judge · The grader uses every border rule, and the review line tells the truth",
+      "summary": "The grader now checks each breakdown with the same five border rules as the diagnosis (a false status word is mis; a feature missing in one language is void and lang; layout that blocks the way is dead and body). The Judge page no longer says you reviewed every disagreement when none needed review."
+    },
+    {
+      "id": "2026-12-10-no-apps-said-plainly",
+      "date": "2026-12-10",
+      "title": "Console · A workspace with no apps says so",
+      "summary": "A workspace with no apps now says so plainly, with one button: Add your first app, which opens the guided setup. Pages no longer ask you to switch to an app you don't have, and Fix progress no longer says fixes are moving when nothing is tracked. Screens says when a signed-in check's test account had no apps, so its pages were checked empty. The header's team, app, version and account buttons are named by what they show, for voice control."
+    },
+    {
+      "id": "2026-12-10-stale-decisions-come-back",
+      "date": "2026-12-10",
+      "title": "Home · Decisions waiting for an answer come back",
+      "summary": "The Mushi Mushi app's Home now reminds the Mushi Mushi team about product decisions that have waited more than 14 days for an answer. One line in Needs you links to the oldest. Customers never see it."
+    },
+    {
       "id": "2026-12-10-one-state-and-a-budget-per-bug",
       "date": "2026-12-10",
       "title": "Bugs · One status for a reopened bug, and a limit on automatic retries",

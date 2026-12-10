@@ -146,6 +146,31 @@ export function firstReadNeedsCheck(
 
 export const EXPERIENCE_VERSION = 'ebt-v1'
 
+/**
+ * docs/experience/breakdowns.md "Border rules" R1 to R5 in the short words every prompt uses:
+ * Stage 1 (STAGE1_EXPERIENCE_BLOCK), Stage 2 (STAGE2_EXPERIENCE_BLOCK) and the grader
+ * (judge-prompt.ts BREAKDOWN_ASK). One constant, so the three cannot drift apart (review r4 R4-1,
+ * 2026-12-10, lead, on the owner's delegation: the grader had only R1 and R5).
+ * experience-border-rules.test.ts checks all three prompts carry it word for word.
+ */
+export const EB_BORDER_RULES =
+  'R1 a workaround: not dead. R2 a false status word: mis. R3 missing in one locale: void, lang. R4 layout blocks progress: dead, body. R5 an error the person can act on: not dead (exp if surprising).'
+
+/**
+ * breakdowns.md's plain border lines ("Shown as saved but not actually saved", "Missing translation
+ * or raw i18n keys", "Clipped or overflowing text") in one sentence. The grader gets it after
+ * EB_BORDER_RULES; the stages' code line already says raw keys are lang.
+ */
+export const EB_BORDER_PLAIN = 'Shown as saved but not saved: mis, reg; missing translation or raw keys: lang; clipped text: body.'
+
+/**
+ * sha256 of breakdowns.md's R1 to R5 bullets (each bullet on one line, LF, trailing spaces
+ * trimmed) at the time EB_BORDER_RULES was last checked against them. When the doc's rules change,
+ * experience-border-rules.test.ts fails until EB_BORDER_RULES says the same and this is updated.
+ * @internal Exported for that test.
+ */
+export const EB_BORDER_RULES_DOC_SHA256 = '777f039107ef500665a9a94ae1183dff6b4e154064d724add4b959b3ee97a66d'
+
 export interface LayerHypothesis {
   layer: TraceLayer
   hypothesis: string

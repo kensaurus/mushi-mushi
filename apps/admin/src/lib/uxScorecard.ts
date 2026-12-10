@@ -354,6 +354,11 @@ export interface UxScorecardData {
   checking?: UxCheckingNow | null
   /** The app's marked findings, every check (R6); absent on an older server. */
   accuracy?: UxScorecardAccuracy | null
+  /**
+   * Set when a signed-in check's test account had no apps, so every page was taken in its "no app"
+   * state: the line that says so (review r4). Null or absent otherwise, or on an older server.
+   */
+  emptyAccount?: string | null
   /** Fixes of this app merged after the check started (owner 2026-12-04); absent on an older server. */
   fixesSince?: { count: number; latestAt: string | null } | null
   /** The check's address is where the app used to run: where its SDK reports from now. */

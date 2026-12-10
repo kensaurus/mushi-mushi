@@ -4,6 +4,7 @@
  *          Overview | Anomalies | Metrics | Detect.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useState, useCallback, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -365,7 +366,7 @@ function AnomaliesTab({
   projectId: string
   noMetrics: boolean
 }) {
-  if (!projectId) return <EmptyState title="Select a project" description="Pick a project from the switcher to view anomalies." />
+  if (!projectId) return <NoAppState purpose="see its metric alerts" />
   if (loading) return <TableSkeleton rows={5} />
   if (error) return <PageLoadError error={error} code={errorCode} resource="anomalies" onRetry={onRetry} />
   // No numbers: the page's first step at the top ("No metric data yet" + Add metrics) is the one
@@ -476,7 +477,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
 
   const ingest = async () => {
     if (!form.metric_name || !form.value) { toast.error('Name + value required'); return }
-    if (!projectId) { toast.error('Select a project'); return }
+    if (!projectId) { toast.error('Pick an app at the top first'); return }
     // The field is labelled UTC and defaults to the UTC clock, so read it as
     // UTC (new Date(value) parsed it as local time, shifting points by the
     // user's offset).
@@ -507,7 +508,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
 
   return (
     <div className="space-y-6">
-      {!projectId && <EmptyState title="Select a project" />}
+      {!projectId && <NoAppState purpose="see its metric alerts" />}
       {projectId && (
         <>
           <Card className="p-5 space-y-4 max-w-lg">
@@ -601,7 +602,7 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
   const blocker = checkNowBlocker(projectId, hasMetrics)
 
   const run = async () => {
-    if (!projectId) { toast.error('Select a project'); return }
+    if (!projectId) { toast.error('Pick an app at the top first'); return }
     if (lookbackHours == null) {
       toast.error('Check "Lookback (hours)"', 'Enter a whole number from 1 to 720.')
       return

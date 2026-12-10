@@ -114,7 +114,7 @@ describe('ProjectSwitcher — All apps', () => {
     await click(chip())
     await click(allRow()!)
     expect(chip().textContent).toContain('All apps')
-    expect(chip().getAttribute('aria-label')).toBe('App: All apps — switch app')
+    expect(chip().getAttribute('aria-label')).toBe('All apps — switch app')
     expect(params().get('apps')).toBe('all')
     expect(params().get('project')).toBe(PROJECT_A)
     expect(getStoredProjectScopeMode()).toBe('all')
@@ -182,7 +182,7 @@ describe('ProjectSwitcher — All apps', () => {
     setup.value = { loading: true, error: null, data: null, reload }
     await render('/reports?apps=all')
     expect(chip().textContent).toContain('All apps')
-    expect(chip().getAttribute('aria-label')).toBe('App: All apps — switch app')
+    expect(chip().getAttribute('aria-label')).toBe('All apps — switch app')
     expect(chip().getAttribute('aria-busy')).toBeNull()
     expect(host.textContent).not.toContain('Loading app')
     await click(chip())
@@ -196,7 +196,7 @@ describe('ProjectSwitcher — All apps', () => {
     await render(`/qa-coverage?project=${PROJECT_B}&apps=all`)
     expect(chip().textContent).toContain('yen-yen')
     expect(chip().textContent).not.toContain('All apps')
-    expect(chip().getAttribute('aria-label')).toBe('App: yen-yen — switch app')
+    expect(chip().getAttribute('aria-label')).toBe('yen-yen — switch app')
   })
 
   it('does not claim All apps on Scheduled tests while the list loads and the name is unknown', async () => {
@@ -230,7 +230,7 @@ describe('ProjectSwitcher — All apps', () => {
     await render(`/fixes?project=${PROJECT_B}&apps=all`)
     expect(chip().textContent).toContain('yen-yen')
     expect(chip().textContent).not.toContain('All apps')
-    expect(chip().getAttribute('aria-label')).toBe('App: yen-yen — switch app')
+    expect(chip().getAttribute('aria-label')).toBe('yen-yen — switch app')
     expect(chip().getAttribute('title')).toContain('This page shows one app at a time: yen-yen')
     // The URL says what the page shows; the choice is remembered for pages that combine.
     expect(params().get('apps')).toBeNull()

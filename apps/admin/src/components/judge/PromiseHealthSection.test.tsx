@@ -165,6 +165,14 @@ describe('PromiseHealthView', () => {
     expect(metricValue(hr({ value: 0, of: 3, detail: { unclassified: 0 } }))).toBe('0 of 3')
   })
 
+  it("N6 decisions by a verified person say how many came from the console unverified, and from an agent's own account", () => {
+    const dp = (detail: Record<string, number>) => m('decisions_by_person', { unit: 'share', value: 0.25, of: 8, windowDays: 30, detail })
+    expect(metricValue(dp({ console_unverified: 0, agent: 0 }))).toBe('25% of 8')
+    expect(metricValue(dp({ console_unverified: 2, agent: 0 }))).toBe('25% of 8 · 2 from the console, not verified')
+    expect(metricValue(dp({ console_unverified: 2, agent: 3 }))).toBe('25% of 8 · 2 from the console, not verified · 3 by an agent account (Claude)')
+    expect(metricValue(dp({ agent: 1 }))).toBe('25% of 8 · 1 by an agent account (Claude)')
+  })
+
   it("N6 counts held fixes shipped without a person's decision, out of the fixes shipped", () => {
     render(DATA)
     const held = container.querySelector('[data-metric="held_shipped_without_person"]')!

@@ -121,8 +121,8 @@ function renderPage() {
 describe('queue page while stats are still loading', () => {
   it('does not tell the user to create a project when the selected app already has a pending job', async () => {
     renderPage()
-    expect(host.textContent).not.toContain('No projects — queue empty')
-    expect(host.textContent).not.toContain('Create a project')
+    expect(host.textContent).not.toContain('No apps yet')
+    expect(host.textContent).not.toContain('Add your first app')
 
     mocks.stats = {
       ...EMPTY_QUEUE_STATS,
@@ -138,14 +138,16 @@ describe('queue page while stats are still loading', () => {
       releaseQueue()
     })
     expect(host.textContent).toContain('Checkout button does nothing')
-    expect(host.textContent).not.toContain('No projects — queue empty')
-    expect(host.textContent).not.toContain('Create a project')
+    expect(host.textContent).not.toContain('No apps yet')
+    expect(host.textContent).not.toContain('Add your first app')
   })
 
   it('still says to create a project when the account really has none', () => {
     mocks.stats = { ...EMPTY_QUEUE_STATS, hasAnyProject: false, topPriority: 'no_project' }
     renderPage()
-    expect(host.textContent).toContain('No projects — queue empty')
-    expect(host.textContent).toContain('Create a project before reports enter the pipeline.')
+    // The shared no-app state (review r4): plain "app" words and one way forward.
+    expect(host.textContent).toContain('No apps yet')
+    expect(host.textContent).toContain('Add your first app to see the reports waiting to be read.')
+    expect(host.querySelector('a[href="/onboarding"]')?.textContent).toContain('Add your first app')
   })
 })

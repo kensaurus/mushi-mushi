@@ -3,6 +3,7 @@
  * PURPOSE: Banner + PDCA SNAPSHOT + tabs: Runs | New Run, then the readout.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -14,7 +15,6 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
-import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -348,12 +348,7 @@ export function IteratePage() {
       )}
 
       {!activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Improvement runs belong to the app picked at the top."
-        />
+        <NoAppState purpose="run page improvements on it" />
       ) : (
         <>
           {activeTab === 'runs' && (

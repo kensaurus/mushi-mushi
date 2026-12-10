@@ -22,7 +22,7 @@ import { knownProjectTeam } from '../lib/crossTeamProject'
 import { checkEnv, type InstanceMode } from '../lib/env'
 import { useCreateOrganization } from '../lib/useCreateOrganization'
 import { headerDropdownPanelClass } from '../lib/appChrome'
-import { HeaderContextChip, HeaderContextChipSkeleton } from './ui/chrome'
+import { HeaderContextChip, HeaderContextChipSkeleton, headerChipName } from './ui/chrome'
 import { IconMembers } from './icons'
 import { asUserRetry } from '../lib/userRetry'
 
@@ -288,7 +288,9 @@ export function OrgSwitcher() {
             ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_id} tier)`
             : `Team: ${active.name}`
         }
-        aria-label={`Team: ${active.name} — switch team`}
+        // The name starts with the words on the chip, plan included (WCAG 2.5.3): "Team: …" with
+        // no plan was the serious axe finding on every page of the 2026-12-10 Screens run.
+        aria-label={headerChipName([active.name, orgPillLabel(active)], 'switch team')}
         trailing={
           <svg
             width="9"

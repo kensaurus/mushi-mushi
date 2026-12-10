@@ -4,6 +4,7 @@
  *          The failing number is lib/ciFailingCount.ts (ADR 0131 N4).
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -29,16 +30,7 @@ export function RepoStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Create a project first'}
-        subtitle={
-          'Connect GitHub after setup so auto-fix branches appear here.'
-        }
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see its fix branches" />
     )
   }
 

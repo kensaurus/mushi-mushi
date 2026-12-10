@@ -22,6 +22,7 @@
  * is on, so the grid never offers a page the sidebar hides.
  */
 
+import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CARD_GRID, PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -349,6 +350,7 @@ export function ChecksPage() {
   const passing = counts.pass
   const watching = counts.watching
   const labelOf = new Map(cards.map((c) => [`check:${c.path}`, c.item.label]))
+  const apps = useAppPresence()
 
   usePublishPageContext({
     route: '/checks',
@@ -376,17 +378,22 @@ export function ChecksPage() {
           helpHowToUse={`The cards on top are what needs you: ▲ failed, ◆ findings or a run older than ${STALE_DAYS} days, each with its count and its ▲/▼ change since your last visit. The age chip darkens as a run gets older. Grey ○ is not set up, not run yet, or could not be read: never a pass. Passing (✓) and watching (a pulsing ●) checks fold into one line. A Pro pill means the check needs a plan upgrade.`}
         />
 
-        <PagePosture
-          slots={[
-            {
-              priority: POSTURE_PRIORITY.status,
-              children: (
-                // Counts as marks; the alert cards below carry the names and the Open buttons.
-                <PageStatus ariaLabel="Checks status" tone={status.tone} marked sentence={<CountMarks counts={counts} stale={staleAlertCount(alerts)} fallback="No check needs you right now." />} data-testid="checks-status" />
-              ),
-            },
-          ]}
-        />
+        {/* No app, nothing checked: the setup step leads instead of "No check needs you" (review r4). */}
+        {apps === 'none' ? (
+          <NoAppState purpose="run its checks" />
+        ) : (
+          <PagePosture
+            slots={[
+              {
+                priority: POSTURE_PRIORITY.status,
+                children: (
+                  // Counts as marks; the alert cards below carry the names and the Open buttons.
+                  <PageStatus ariaLabel="Checks status" tone={status.tone} marked sentence={<CountMarks counts={counts} stale={staleAlertCount(alerts)} fallback="No check needs you right now." />} data-testid="checks-status" />
+                ),
+              },
+            ]}
+          />
+        )}
 
         {timedOut && <CiNotChecked what="Some checks" onRetry={retryReads} testId="checks-not-checked" />}
 

@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_130 configuration knobs across 19 sections · last regenerated 2026-12-07._
+_130 configuration knobs across 19 sections · last regenerated 2026-12-10._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -479,7 +479,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `onboarding.cli_setup`
 
-**Summary** — Deep link opened by `npx mushi-mushi` when you need to create a project first.
+**Summary** — Deep link opened by `npx mushi-mushi` when you need to add an app first.
 
 **How it works** — URL flag `?setup=cli` on Setup → Steps shows CLI-oriented copy and keeps the success panel visible until you copy the Project ID and CLI commands. Pair with `mushi login` or paste credentials back into the wizard.
 
@@ -1777,7 +1777,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — What your support ticket is about — billing, bug, feature request, or other.
 
-**How it works** — Saved on the ticket and shown in the operator alert (and in the audit log when you pick a project), so the right person picks it up. Any value other than billing, bug, feature or other is saved as `other`. Wrong category just means a slower first response, not a lost ticket.
+**How it works** — Saved on the ticket and shown in the operator alert (and in the audit log when you pick an app), so the right person picks it up. Any value other than billing, bug, feature or other is saved as `other`. Wrong category just means a slower first response, not a lost ticket.
 
 **Default** — `billing`
 

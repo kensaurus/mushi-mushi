@@ -15,6 +15,7 @@ import { apiFetch } from './supabase'
 import type { ButtonKind } from './buttonKind'
 import { closeNoteField } from './closeReasons'
 import { automationField } from './automatedBrowser'
+import { proofReasonWords, type ProofAnswer } from './personProof'
 
 type PipelineStageId = 'reported' | 'triaged' | 'pr' | 'review' | 'ci' | 'train' | 'merged' | 'deployed'
 /** `failed`: a fix run that ended without a PR; needs a person, but it is not stuck work (J8b). */
@@ -508,7 +509,23 @@ const REVERT_ID_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close_revert', 
 /** Keep the fix on a held revert (ADR 0117) has its own route, in the quality gate's group. */
 const HELD_REVERTS_PATH = '/v1/admin/quality/held-reverts'
 
-async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string, commentOnPr = false, foldedInto?: string): Promise<ActionOutcome[]> {
+/**
+ * A person's check for one request of fixes (R4-2): the console's "Verify it's you", listing the
+ * fixes in the request. Close records who decided, so it asks; the server takes 10 fixes a
+ * request and one check proves one request, so it asks once per 10.
+ */
+export type ProveFixes = (fixIds: string[]) => Promise<ProofAnswer>
+
+/** Actions whose server path records who decided (ADR 0124): only these ask for a person's check. */
+const DECIDING_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close'])
+
+/** "Not counted as yours" on a closed fix nobody verified, with why when a check was refused. */
+function decidedWords(data: { decidedBy?: string; proof?: string } | undefined): string {
+  if (!data?.decidedBy || data.decidedBy === 'person_verified') return ''
+  return data.proof ? ` Not counted as yours: ${proofReasonWords(data.proof)}` : ' Not counted as yours: you did not verify.'
+}
+
+async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: string, commentOnPr = false, foldedInto?: string, prove?: ProveFixes): Promise<ActionOutcome[]> {
   const out: ActionOutcome[] = []
   if (action === 'keep_fix' || action === 'unkeep_fix') {
     for (let i = 0; i < ids.length; i += 50) {
@@ -521,18 +538,28 @@ async function viaPipelineRoute(action: PipelineAction, ids: string[], reason?: 
   }
   // Expire and Undo are database writes only: the server takes 100 a request.
   const size = REPORT_ID_ACTIONS.has(action) ? 100 : CHUNK
+  const asks = prove && DECIDING_ACTIONS.has(action)
   for (let i = 0; i < ids.length; i += size) {
     const chunk = ids.slice(i, i + size)
-    const res = await apiFetch<{ results: ActionOutcome[] }>(ACTIONS_PATH, {
+    // R4-2: the check right before its request (it is good for 2 minutes and one request).
+    const answer = asks ? await prove(chunk) : 'unverified'
+    if (answer === 'cancelled') {
+      out.push(...ids.slice(i).map((id) => ({ id, ok: false, message: 'Not done: you cancelled.' })))
+      break
+    }
+    const res = await apiFetch<{ results: ActionOutcome[]; decidedBy?: string; proof?: string }>(ACTIONS_PATH, {
       method: 'POST',
       scope: 'enumeration',
       // Requeue items are local worker runs, not fixes.
-      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : REVERT_ID_ACTIONS.has(action) ? { action, revertIds: chunk } : { action, fixIds: chunk, reason, ...(commentOnPr && action === 'close' ? { commentOnPr: true } : {}), ...(foldedInto && action === 'close' ? { foldedInto } : {}), ...automationField() }),
+      body: JSON.stringify(action === 'requeue' ? { action, claimIds: chunk } : REPORT_ID_ACTIONS.has(action) ? { action, reportIds: chunk } : REVERT_ID_ACTIONS.has(action) ? { action, revertIds: chunk } : { action, fixIds: chunk, reason, ...(commentOnPr && action === 'close' ? { commentOnPr: true } : {}), ...(foldedInto && action === 'close' ? { foldedInto } : {}), ...(answer === 'verified' ? { personProof: true } : {}), ...automationField() }),
     })
     if (!res.ok || !res.data) {
       const message = res.error?.message ?? 'The request failed.'
       out.push(...chunk.map((id) => ({ id, ok: false, message })))
-    } else out.push(...res.data.results)
+    } else {
+      const extra = asks ? decidedWords(res.data) : ''
+      out.push(...res.data.results.map((r) => (r.ok && extra ? { ...r, message: `${r.message}${extra}` } : r)))
+    }
   }
   return out
 }
@@ -607,7 +634,7 @@ export async function runPipelineAction(
    * Close only. `commentOnPr` (opt-in): also post the reason on the pull request. `foldedInto`:
    * the PR this one was folded into (#42 or its link), recorded as folded, not rejected.
    */
-  opts: { commentOnPr?: boolean; foldedInto?: string } = {},
+  opts: { commentOnPr?: boolean; foldedInto?: string; prove?: ProveFixes } = {},
 ): Promise<ActionOutcome[]> {
   if (fixIds.length === 0) return []
   // `note`: the close picker's "Anything to add?", kept as a team note with each close.
@@ -625,7 +652,7 @@ export async function runPipelineAction(
     const skipped = new Map(res.data.skipped.map((s) => [s.fixId, s.reason]))
     return fixIds.map((id) => (skipped.has(id) ? { id, ok: false, message: skipped.get(id)! } : { id, ok: true, message: 'Queued to merge.' }))
   }
-  return viaPipelineRoute(action, fixIds, reason, opts.commentOnPr === true, opts.foldedInto?.trim() || undefined)
+  return viaPipelineRoute(action, fixIds, reason, opts.commentOnPr === true, opts.foldedInto?.trim() || undefined, opts.prove)
 }
 
 /** "Run the merge queue now" for one app: per repo, whether a train left and, if not, why. */

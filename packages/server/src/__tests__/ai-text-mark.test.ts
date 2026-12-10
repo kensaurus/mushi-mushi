@@ -247,6 +247,8 @@ describe('GitHub review comment', () => {
  * module already marked it. Every other such file must import ai-text-mark.ts.
  */
 const NO_AI_TEXT: Record<string, string> = {
+  // R4-2: the new-passkey alert email is a fixed template (the factor's kind and name, the confirm link).
+  'api/routes/person-proof.ts': 'template; the new-passkey alert has no AI text',
   // Transports: callers pass the mark.
   '_shared/github-pr.ts': 'transport; callers pass the body',
   '_shared/ops-slack.ts': 'transport; ops events are templates',

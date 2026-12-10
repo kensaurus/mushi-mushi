@@ -361,7 +361,7 @@ describe('a fold or release PR (ADR 0116)', () => {
   const COPY = ['src/copy/home.ts']
   const folded = { attempts: [{ id: 'fa-1', report_id: R1, commit_sha: 'm1', files_changed: COPY }, { id: 'fa-2', report_id: R2, files_changed: COPY }], reviews: [{ fix_attempt_id: 'fa-1', verdict: 'hold' }, { fix_attempt_id: 'fa-2', verdict: 'merge' }] }
   /** A person's "fine" from a signed-in console, on the member's head (D22). */
-  const fine = (attempt: string, head: string | null, over: Record<string, unknown> = {}) => ({ fix_attempt_id: attempt, outcome: 'fine', evidence: 'console_session', head_sha: head, decided_at: '2026-12-05T07:00:00Z', ...over })
+  const fine = (attempt: string, head: string | null, over: Record<string, unknown> = {}) => ({ fix_attempt_id: attempt, outcome: 'fine', evidence: 'person_verified', head_sha: head, decided_at: '2026-12-05T07:00:00Z', ...over })
   // A batch of copy only, so a held member's ADR 0132 read is not in play unless a test asks for it.
   const lowFiles = [{ filename: 'src/copy/home.ts', status: 'modified', patch: '@@ -1 +1 @@\n+x' }]
   const fetchSpy = vi.fn(async () => new Response('[]', { status: 200 }))

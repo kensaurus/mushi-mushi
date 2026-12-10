@@ -37,7 +37,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
       return
     }
     if (!projectId) {
-      toast.error('Select a project first')
+      toast.error('Pick an app at the top first')
       return
     }
     setLoading(true)

@@ -5,6 +5,7 @@
  * Graph/Layers/Search reuse the ReactFlow canvas, Sankey lane, and semantic search.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -731,10 +732,7 @@ export function ExplorePage() {
             },
           ]}
         />
-        <EmptySectionMessage
-          text="No project selected"
-          hint="Select a project from the top bar to explore its codebase."
-        />
+        <NoAppState purpose="map its code" />
       </div>
     )
   }
@@ -920,13 +918,13 @@ export function ExplorePage() {
     projectId ? (
       <ExploreDiagramPanel projectId={projectId} />
     ) : (
-      <EmptySectionMessage text="Pick a project first" hint="The diagram is drawn from the project's connected GitHub repo." />
+      <NoAppState purpose="draw its diagram from its GitHub repo" />
     )
   ) : activeTab === 'heat' ? (
     projectId ? (
       <ExploreHeatPanel projectId={projectId} repoUrl={stats.repoUrl} />
     ) : (
-      <EmptySectionMessage text="Pick a project first" hint="The heat map covers the project's indexed files." />
+      <NoAppState purpose="see the heat map of its code" />
     )
   ) : loading ? (
     <GraphSkeleton />

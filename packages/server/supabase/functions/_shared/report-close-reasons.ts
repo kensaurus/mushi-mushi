@@ -12,7 +12,7 @@
  * for a report Mushi's own check filed, so a tester's own SDK report could
  * only be closed as "No reason" (pentest re-test, 2026-12-04; ADR 0104).
  */
-import { deciderFromConsoleSignals, type ConsoleSignals } from './fix-decisions.ts'
+import { consoleAutomationOf, type ConsoleSignals } from './fix-decisions.ts'
 
 /** `reports_closed_reason_check` (20261002120000, plus false_alarm, deferred_over_cap and expired_no_progress). */
 export const CLOSED_REASONS: ReadonlySet<string> = new Set([
@@ -141,8 +141,8 @@ export function bulkClosedReason(
 export function closeVia(via: unknown, signals?: ConsoleSignals | null): 'person' | 'bulk' | 'agent' {
   if (via === 'bulk' || via === 'agent') return via
   // r9: a close from a console that declares automation, or from a headless or driver browser, is
-  // never a person's (fix-decisions.ts deciderFromConsoleSignals).
-  if (signals && deciderFromConsoleSignals(null, signals).kind !== 'person') return 'agent'
+  // never a person's (fix-decisions.ts consoleAutomationOf). Proof (R4-2) is not asked for a close.
+  if (signals && consoleAutomationOf(signals) !== null) return 'agent'
   return 'person'
 }
 

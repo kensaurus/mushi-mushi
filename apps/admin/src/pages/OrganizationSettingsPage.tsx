@@ -656,7 +656,7 @@ export function OrganizationSettingsPage() {
         />
         <EmptyState
           title="No team selected"
-          description="Pick a team from the header org switcher, or create a project first — every project belongs to a team."
+          description="Pick a team in the team switcher at the top, or add your first app: every app belongs to a team."
           action={
             <Link to="/projects" className="inline-block">
               <Btn kind="open" size="sm">Open Projects</Btn>

@@ -13,6 +13,7 @@
  *          only; each section is a component in components/home/*.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { usePageData } from '../lib/usePageData'
@@ -26,7 +27,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { firstMergedFixMilestone, firstMergedFixSignal } from '../components/dashboard/firstMergedFix'
 import { Confetti } from '../components/Confetti'
-import { EmptySectionMessage, FreshnessPill, RefreshIconButton } from '../components/ui'
+import { FreshnessPill, RefreshIconButton } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -39,6 +40,8 @@ import { AppCard, AppCardSkeleton } from '../components/home/AppCard'
 import { HealthStrip } from '../components/home/HealthStrip'
 import { NeedsYouCard, NeedsYouSkeleton } from '../components/home/NeedsYouCard'
 import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
+import { needsYouWithStaleDecisions } from '../lib/delegatedDecisions'
+import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
 import { SitemapCard } from '../components/home/SitemapCard'
 import { WeekCard } from '../components/home/WeekCard'
@@ -165,7 +168,13 @@ function HomeToday() {
   // drop their copies of it, and the release / pages / week cards (all empty on a new app) wait
   // until setup is done (fresh-account walk, 2026-11-24).
   const sdkStepOpen = openStep?.id === 'sdk_installed'
-  const needsYou = data && sdkStepOpen ? needsYouWithoutSetupStep(data.needsYou) : data?.needsYou
+  // The platform operator also sees Mushi Mushi's own decisions left unanswered for over 14 days
+  // (review r4 R4-3, D30), on the Mushi Mushi app's own Home only; a customer never does
+  // (lib/delegatedDecisions.ts).
+  const needsYouRows = data
+    ? needsYouWithStaleDecisions(data.needsYou, { isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) })
+    : undefined
+  const needsYou = needsYouRows && sdkStepOpen ? needsYouWithoutSetupStep(needsYouRows) : needsYouRows
   const hasRootCauses = data?.fixFirst?.status === 'ok' && (data.fixFirst.data ?? []).length > 0
   // While a setup step is open it is what needs you: an empty Needs you says nothing more.
   const needsRowEmpty = !!openStep && !hasRootCauses && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
@@ -260,7 +269,7 @@ function HomeToday() {
       {error && !data ? (
         <PageLoadError error={error} onRetry={reload} resource="Home" endpoint="/v1/admin/projects/:id/home" />
       ) : !activeProjectId && setup.resolved && !setup.loading ? (
-        <EmptySectionMessage text="Pick an app in the switcher at the top to see how it is doing." />
+        <NoAppState purpose="see how it is doing" />
       ) : !data || !activeProjectId ? (
         <HomeSkeleton />
       ) : (

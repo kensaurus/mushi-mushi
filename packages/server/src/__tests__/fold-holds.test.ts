@@ -74,9 +74,10 @@ describe('shippedInBatchEvent', () => {
 })
 
 // D22 as changed by the lead (2026-12-10): only a person's "fine" from a console session, on this head, clears a hold.
+// R4-2 (same day): and only with a fresh passkey or authenticator proof (person_verified).
 describe('holdState and personClearedHold', () => {
-  const d = (over: Partial<HoldDecision> = {}): HoldDecision => ({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: '2026-12-10T00:00:00Z', ...over })
-  it('clears only a console session\'s "fine" on the same head', () => {
+  const d = (over: Partial<HoldDecision> = {}): HoldDecision => ({ outcome: 'fine', evidence: 'person_verified', headSha: 'h1', decidedAt: '2026-12-10T00:00:00Z', ...over })
+  it('clears only a verified person\'s "fine" on the same head', () => {
     expect(holdState(d(), 'h1')).toBe('cleared')
     expect(personClearedHold(d(), 'h1')).toBe(true)
     expect(holdState(d({ outcome: 'needs_fix' }), 'h1')).toBe('needs_fix')
@@ -86,6 +87,10 @@ describe('holdState and personClearedHold', () => {
     expect(holdState(d(), 'h2')).toBeNull()
     expect(holdState(d({ headSha: null }), 'h1')).toBeNull()
     expect(holdState(d({ evidence: 'console_automation' }), 'h1')).toBeNull()
+    // R4-2: a console session without proof, before or after the proof existed, never clears a hold.
+    expect(holdState(d({ evidence: 'console_session' }), 'h1')).toBeNull()
+    expect(holdState(d({ evidence: 'console_unverified' }), 'h1')).toBeNull()
+    expect(holdState(d({ evidence: 'console_unverified', outcome: 'needs_fix' }), 'h1')).toBeNull()
     expect(holdState(d({ evidence: null }), 'h1')).toBeNull()
     expect(holdState(null, 'h1')).toBeNull()
     expect(holdState(d({ outcome: null }), 'h1')).toBeNull()
@@ -101,7 +106,7 @@ describe('holdState and personClearedHold', () => {
 
 describe('heldShipsWithoutPerson (N6) and heldShipsUnreviewed', () => {
   const row = (over: Partial<HeldShipRow> = {}): HeldShipRow => ({ attemptId: 'a', prNumber: 1414, mergedViaPrNumber: 1418, shippedAt: '2026-12-07T10:00:00Z', verdict: 'hold', headSha: 'h1', decision: null, ...over })
-  const fine = (at: string): HoldDecision => ({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: at })
+  const fine = (at: string): HoldDecision => ({ outcome: 'fine', evidence: 'person_verified', headSha: 'h1', decidedAt: at })
   it('counts a held batch ship no person cleared before it shipped', () => {
     expect(heldShipsWithoutPerson([row()])).toHaveLength(1)
     expect(heldShipsWithoutPerson([row({ decision: fine('2026-12-07T09:00:00Z') })])).toHaveLength(0)

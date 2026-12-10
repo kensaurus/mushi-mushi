@@ -3,6 +3,7 @@
  * PURPOSE: Intake integrity posture — cross-account, flagged, velocity, clean.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { StatusGlyph } from '../signal/StatusGlyph'
@@ -20,14 +21,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title="No projects — anti-gaming idle"
-        subtitle="Create a project and ingest reports before devices appear."
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see the devices that send its reports" />
     )
   }
 

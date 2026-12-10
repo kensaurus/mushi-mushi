@@ -19,6 +19,8 @@
  *          the same one Home and the sidebar badge show.
  */
 
+import { NoAppState } from '../components/NoAppState'
+import { appPresence } from '../lib/noAppCopy'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -106,7 +108,10 @@ export function FixesQueuePage() {
         projectId={projectId}
         onChanged={reload}
       />
-      {!data || data.counts.needs_you + data.counts.working + data.counts.done === 0 ? (
+      {appPresence(setup) === 'none' && (!data || data.counts.needs_you + data.counts.working + data.counts.done === 0) ? (
+        // No app yet: the setup step leads, not "open a bug" (Screens 2026-12-10, review r4).
+        <NoAppState purpose="get fixes for its bugs" />
+      ) : !data || data.counts.needs_you + data.counts.working + data.counts.done === 0 ? (
         <PageEmpty
           title="No fixes yet"
           sentence="Open a bug and copy its fix prompt into your editor, or send it to a coding agent. Its fix shows up here."

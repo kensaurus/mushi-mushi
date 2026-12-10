@@ -16,6 +16,7 @@
  *          while batch PRs had shipped all week.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -157,7 +158,7 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
 
   const handleDraft = useCallback(async () => {
     if (!version.trim()) { toast.error('Enter a version number'); return }
-    if (!projectId) { toast.error('Select a project first'); return }
+    if (!projectId) { toast.error('Pick an app at the top first'); return }
     setLoading(true)
     try {
       const windowEnd = new Date()
@@ -188,10 +189,12 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
   }, [version, title, projectId, windowDays, onCreated, toast])
 
   return (
-    <Card className="p-4">
+    // Sized by its own column, not the window: in the Releases side column (30rem) the fields
+    // stack; three across only when the card itself is wide (live walk, 2026-12-10).
+    <Card className="@container p-4">
       <h2 className="mb-3 text-xs font-semibold text-fg-secondary">Generate draft with AI</h2>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-end @2xl:justify-between">
+        <div className="grid flex-1 grid-cols-1 gap-3 @xl:grid-cols-3">
           <Input label="Version" placeholder="1.2.3" value={version} onChange={(e) => setVersion(e.target.value)} />
           <Input label="Title (optional)" placeholder="Performance update" value={title} onChange={(e) => setTitle(e.target.value)} />
           <Input
@@ -203,7 +206,7 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
             onChange={(e) => setWindowDays(Math.max(1, parseInt(e.target.value, 10) || 30))}
           />
         </div>
-        <div className="flex shrink-0 flex-col gap-1.5 sm:items-end">
+        <div className="flex shrink-0 flex-col gap-1.5 @2xl:items-end">
           <Btn kind="run"
             variant="primary"
             loading={loading}
@@ -214,7 +217,7 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
           >
             Generate draft with AI
           </Btn>
-          <InlineProof className="max-w-xs sm:text-right">
+          <InlineProof className="max-w-xs @2xl:text-right">
             Scans fixed reports in the last {windowDays} days
             {projectName ? ` for ${projectName}` : ''}, drafts a changelog, and credits reporters.
           </InlineProof>
@@ -830,12 +833,7 @@ export function ReleasesPage() {
 
     {activeTab === 'draft' && (
       !activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Releases are scoped to the active project. Pick one in the header to generate a draft."
-        />
+        <NoAppState purpose="draft its next release" />
       ) : (
         <DraftForm onCreated={reloadAll} projectName={projectName} canEdit={canEditProject} />
       )
@@ -843,12 +841,7 @@ export function ReleasesPage() {
 
     {(activeTab === 'drafts' || activeTab === 'published') && (
       !activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Releases are scoped to the active project. Pick one in the header to view drafts and published changelogs."
-        />
+        <NoAppState purpose="see its drafts and published changelogs" />
       ) : (
         <ReleasesList
           status={activeTab === 'drafts' ? 'draft' : 'published'}
@@ -869,12 +862,7 @@ export function ReleasesPage() {
 
     {activeTab === 'store' && (
       !activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Store checks are per app. Pick one in the header."
-        />
+        <NoAppState purpose="run its store checks" />
       ) : (
         <>
           <StorePanel projectId={activeProjectId} />

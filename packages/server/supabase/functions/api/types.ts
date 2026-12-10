@@ -21,6 +21,10 @@ export interface Variables {
   authMethod: 'jwt' | 'apiKey' | 'docsToken'
   /** Console session assurance level from the token ('aal1' | 'aal2'); JWT only (ADR 0093). */
   authAal?: string
+  /** The access token's amr entries ({ method, timestamp }), newest first; JWT only (R4-2, person-proof.ts). */
+  authAmr?: Array<{ method: string; timestamp: number }>
+  /** The access token's Supabase Auth session id; JWT only (R4-2). */
+  authSessionId?: string
   projectId?: string
   projectName?: string
   apiKeyId?: string

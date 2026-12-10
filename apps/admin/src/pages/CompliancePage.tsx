@@ -1,3 +1,4 @@
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { latestEvidenceByControl as latestSoc2Evidence } from '../lib/soc2Controls'
@@ -40,7 +41,6 @@ import { IconEye } from '../components/icons'
 import { useToast } from '../lib/toast'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { NextStep } from '../components/NextStep'
 import { ComplianceStatusBanner, isComplianceStatusBannerCritical } from '../components/compliance/ComplianceStatusBanner'
 import { ComplianceGuide } from '../components/compliance/ComplianceGuide'
 import { HoldReplyDialog } from '../components/compliance/HoldReplyDialog'
@@ -495,7 +495,7 @@ export function CompliancePage() {
       return
     }
     if (!setup.activeProject) {
-      toast.error('No project selected', 'Pick a project in the header switcher before filing a DSAR.')
+      toast.error('No app picked', 'Pick an app at the top before filing a data request.')
       return
     }
     setFiling(true)
@@ -688,12 +688,7 @@ export function CompliancePage() {
             'Evidence is auto-generated nightly at 04:30 UTC. Retention sweeps run nightly at 03:30 UTC. Click Refresh evidence to take an on-demand snapshot.'
           }
         />
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Compliance evidence and DSAR queues are scoped to the active project — pick mushi-mushi (or your app) first."
-        />
+        <NoAppState purpose="see its compliance evidence and data requests" />
       </div>
     )
   }

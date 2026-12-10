@@ -322,7 +322,7 @@ export function validateMcpJsonSyntax(raw: string): McpJsonCheck {
 export function mcpTestFailureMessage(error: { code?: string; message?: string } | null | undefined): string {
   switch (error?.code) {
     case 'NO_PROJECT':
-      return 'Select a project first.'
+      return 'Pick an app first.'
     case 'MCP_PROBE_FAILED':
       return 'The hosted MCP server did not answer the test. If it was just deployed, wait 30 seconds and test again.'
     case 'MISCONFIGURED':

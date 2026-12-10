@@ -11,6 +11,11 @@ the Experience Breakdown Framework plan (v1.1, 2026-12-07), which stays with the
 To answer, mark each entry **confirm** or **change** (with what to change). A change becomes a new
 or amended ADR.
 
+A decision still *proposed* more than 14 days after its date comes back on the Mushi Mushi app's
+Home, in Needs you, for the platform operator only: one row that links to the oldest entry (D30).
+Nothing is reverted. The console reads a copy of this file; after editing it, run
+`pnpm gen:delegated-decisions`.
+
 Each entry records who decided it, after MADR 4.0 (`status`, `decision-makers`, `consulted`;
 https://adr.github.io/madr/): **Status** is *proposed* until the owner accepts it; **Decision-makers**
 says who actually decided (the owner, or the lead acting on the owner's delegation); **Consulted**
@@ -457,6 +462,54 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
 - **Status:** proposed — not yet accepted by the owner
 - **Decision-makers:** lead (Claude), on the owner's delegation ("implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 P0-2)
+- **Owner:** accept / change
+
+### D29. A decision counts as a person's only with a fresh passkey check (2026-12-10)
+
+- **Decision:** An action that counts as a person's decision (a held fix's "I read it: fine" or
+  "Needs a fix", Merge anyway, a person's diff read for a high-risk fix, Judge Accept or Keep, a
+  Label blind label, any console decision stored as a person's) needs a Supabase Auth MFA check in
+  the same browser within the last 120 seconds: a 6-digit code from the owner's authenticator app,
+  or a passkey with user verification where the auth server allows it (hosted Supabase answered
+  "Enabling of MFA with WebAuthn not currently supported" on 2026-12-10, so the hosted console
+  uses the authenticator app; Supabase's own "new factor" emails are on). One check covers one
+  decision, or one set the owner picked in one dialog. A console action without a check is still
+  recorded, as "console, not verified", and never counts as a person anywhere. Clearing a hold,
+  Merge anyway and the ADR 0132 diff read are refused without a check. A newly added passkey or
+  code app does not count for 24 hours, or until the owner confirms it from the notice. Rows from
+  before the deploy keep their stored value and count as not verified.
+- **Why:** The four "Person" decisions on mushi-mushi in the 30 days to 2026-12-10 (closing #1417,
+  #1444, #1445 and #1447 on 2026-12-09) were made by the lead, an AI agent, through the owner's
+  stored console profile; `navigator.webdriver` did not catch it (the ADR 0124 known gap). Browser
+  automation can make a virtual authenticator with its own keys, but cannot use the owner's passkey,
+  whose key stays in the device, nor read the codes on the owner's phone. A check costs a few
+  seconds against 3–5 minutes of reading a diff. The owner chose (2026-12-10) to ask for the
+  second step at sign-in too, so a check never signs out their other sessions, and to give the
+  lead its own console account, recorded as an agent.
+- **Known gap:** an agent in full control of the page could swap what is sent while the owner
+  answers the check; the console shows what was recorded afterwards. An authenticator app's QR
+  code is on screen once at enrolment, so an agent watching then could copy it: the alert emails
+  and the 24-hour wait are the guard. A confirmation on the
+  owner's phone is the next step if that is not enough.
+- **Written in:** ADR 0124 (amended), the person-proof check in the api and the console's "Verify
+  it's you" dialog; [review-2026-12-10-r4-answers.md](review-2026-12-10-r4-answers.md).
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("/research … if still unsure", 2026-12-10)
+- **Consulted:** the owner's reviewer (review r4 R4-2)
+- **Owner:** accept / change
+
+### D30. Decisions left proposed for 14 days come back to the owner (2026-12-10)
+
+- **Decision:** A decision in this file still "proposed" more than 14 days after its date shows in
+  the operator's Home under "Needs you", with the count, the oldest one and a link to it. Only the
+  operator (the owner of the Mushi Mushi project) sees it; customers never do. Nothing is reverted
+  when the 14 days pass: the owner is shown it again. This file stays the source; the console reads
+  a list generated from it at build time.
+- **Why:** 28 decisions were running as made while none was accepted; a proposal nobody answers
+  becomes a decision by default (review r4 R4-3).
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("/research … if still unsure", 2026-12-10)
+- **Consulted:** the owner's reviewer (review r4 R4-3)
 - **Owner:** accept / change
 
 ## Text and publishing

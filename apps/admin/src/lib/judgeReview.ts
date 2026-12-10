@@ -13,6 +13,11 @@
  *          request go to auto-fix; the buttons' titles say so.
  *          An older server sends neither `grader_patch` nor `reviewed`: the row then offers
  *          "Open report" only.
+ *
+ *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): only a decision made
+ *          after "Verify it's you" (a fresh check, `personProof: true` on the PATCH) marks
+ *          the row reviewed. One saved without it comes back with `reviewed_unverified`: shown as
+ *          "Kept (not verified)", still offered, never counted.
  */
 
 import type { JudgeStats } from '../components/judge/JudgeStatsTypes'
@@ -34,6 +39,8 @@ export interface ReviewRowFields {
   report_component?: string | null
   grader_patch?: GraderPatch | null
   reviewed?: boolean
+  /** Someone set the category after the grade without the check (R4-2): shown, never counted. */
+  reviewed_unverified?: boolean
   judge_reasoning?: string | null
 }
 
@@ -50,6 +57,19 @@ export interface JudgeLead {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/**
+ * Why nothing is left to review, in words that are true (review r4, 2026-12-10): "You reviewed them
+ * all" showed when none of the disagreements needed a person (category-only or one-rank severity
+ * ones no longer do), and it named who reviewed, which the page does not know. With an older server
+ * that sends no counts, "None of them need your review." is true either way.
+ */
+function nothingToReview(stats: JudgeStats): string {
+  const needing = stats.recentNeedingReview ?? 0
+  const reviewed = stats.recentReviewed ?? 0
+  if (needing <= 0 || reviewed < needing) return 'None of them need your review.'
+  return needing === 1 ? 'The 1 that needed review was reviewed.' : `All ${needing} that needed review were reviewed.`
+}
 
 /** The status line: what is wrong, then the one thing to do. */
 export function judgeLead(stats: JudgeStats): JudgeLead {
@@ -76,7 +96,7 @@ export function judgeLead(stats: JudgeStats): JudgeLead {
   if (graded === 0) return { ...base, tone: 'neutral', sentence: `Nothing was graded ${windowWords}.` }
   if (disagreed === 0) return { ...base, tone: 'ok', sentence: `The grader agreed with all ${plural(graded, 'diagnosis', 'diagnoses')} ${windowWords}.` }
   const head = `${disagreed} of ${plural(graded, 'diagnosis', 'diagnoses')} ${windowWords} disagreed with the grader.`
-  if (toReview === 0) return { ...base, tone: 'ok', sentence: `${head} You reviewed them all.` }
+  if (toReview === 0) return { ...base, tone: 'ok', sentence: `${head} ${nothingToReview(stats)}` }
   const tail = toReview < disagreed ? ` ${toReview} still need${toReview === 1 ? 's' : ''} your review before you merge ${toReview === 1 ? 'its fix' : 'their fixes'}.` : ' Review them before merging those fixes.'
   return { ...base, tone: agreementPct != null && agreementPct < 60 ? 'danger' : 'warn', sentence: `${head}${tail}` }
 }

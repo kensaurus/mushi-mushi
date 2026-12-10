@@ -13,6 +13,16 @@ const TRIGGER_BASE =
   // A text trigger with a chevron, no pill border (owner 2026-12-06: no boxes in the header's top row).
   'inline-flex min-h-6 sm:pointer-coarse:min-h-8 max-sm:min-h-10 max-sm:min-w-10 max-w-full items-center gap-1 rounded-sm px-1.5 py-1 text-2xs text-fg-secondary hover:bg-surface-overlay hover:text-fg aria-expanded:bg-surface-overlay aria-expanded:text-fg motion-safe:transition-opacity min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 xl:gap-1.5 xl:px-2'
 
+/**
+ * A header chip's accessible name: the words shown on it first, in order, then what it does
+ * ("Personal workspace, Free — switch team"). WCAG 2.5.3: a voice-control user says what they see.
+ * A name that led with "Team:" and left out the plan failed axe on every console page (2026-12-10).
+ */
+export function headerChipName(shown: ReadonlyArray<string | null | undefined>, action: string): string {
+  const words = shown.map((s) => s?.trim()).filter(Boolean).join(', ')
+  return words ? `${words} — ${action}` : action
+}
+
 export interface HeaderContextChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Uppercase kicker label, e.g. "Team" or "Project". */
   kicker?: string

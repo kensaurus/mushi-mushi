@@ -4,6 +4,7 @@
  *          keeps an audit log (ADR 0090), so there is no plan banner.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import type { AuditStats, AuditTabId } from './types'
@@ -29,14 +30,7 @@ export function AuditStatusBanner({ stats, onTab, onFilterFailures, onFilterWarn
 
   if (!stats.projectId) {
     return (
-      <StatusBannerShell
-        tone="warn"
-        title="No project selected"
-        subtitle="Audit entries are scoped per project — pick an app in the header switcher before investigating mutations."
-        action={
-          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
-        }
-      />
+      <NoAppState layout="banner" purpose="see its audit log" />
     )
   }
 

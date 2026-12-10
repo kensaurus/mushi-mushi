@@ -10,6 +10,10 @@
  *          person's merge decision as merge_over_review with the reason. A high-risk change still
  *          needs the person to have read its diff (ADR 0132): when they have not, this opens the
  *          diff here first and says why, and Merge anyway turns on once the read counts.
+ *
+ *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): Merge anyway is a
+ *          person's decision, so it goes through "Verify it's you" (a fresh check) first,
+ *          with no way past it; an agent driving the owner's browser cannot pass it.
  */
 
 import { useEffect, useState } from 'react'
@@ -17,7 +21,9 @@ import { Btn, Input } from '../ui'
 import { FixDiffReader } from './FixDiffReader'
 import { diffAreaWords, diffReadBlocksMerge, fetchDiffRead, type DiffReadView } from '../../lib/diffRead'
 import { flushFixViews } from '../../lib/fixViewAttention'
-import { mergeFixAttempt } from '../../lib/mergeFix'
+import { mergeFixAttempt, mergeProofView } from '../../lib/mergeFix'
+import { withPersonProof } from '../../lib/personProof'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 
 const REASON_MIN = 3
 const REASON_MAX = 300
@@ -25,11 +31,14 @@ const REASON_MAX = 300
 interface Props {
   fixId: string
   prUrl: string
+  /** What the "Verify it's you" dialog lists ("Fix #1414: Sign-in loops"); the pull request's link otherwise. */
+  label?: string
   /** The report's status after the merge (fixed when it closed). */
   onMerged?: (reportStatus: string | null) => void
 }
 
-export function MergeAnyway({ fixId, prUrl, onMerged }: Props) {
+export function MergeAnyway({ fixId, prUrl, label, onMerged }: Props) {
+  const proof = useVerifyItsYou()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,8 +65,14 @@ export function MergeAnyway({ fixId, prUrl, onMerged }: Props) {
     setBusy(true)
     setError(null)
     await flushFixViews(fixId)
-    const out = await mergeFixAttempt(fixId, 'squash', { override: true, overrideReason: trimmed })
+    const res = await withPersonProof(
+      proof.ask,
+      { title: "Verify it's you: merge anyway", action: 'merge past the review', items: [label ?? prUrl], gate: true },
+      async (withProof) => mergeProofView(await mergeFixAttempt(fixId, 'squash', { override: true, overrideReason: trimmed, personProof: withProof })),
+    )
     setBusy(false)
+    if (!res) return
+    const out = res.out
     if (out.ok) {
       setOpen(false)
       onMerged?.(out.reportStatus ?? null)
@@ -72,16 +87,20 @@ export function MergeAnyway({ fixId, prUrl, onMerged }: Props) {
 
   if (!open) {
     return (
-      <Btn kind="send" glyph="merge" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="fix-merge-anyway">
-        Merge anyway
-      </Btn>
+      <>
+        {proof.dialog}
+        <Btn kind="send" glyph="merge" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="fix-merge-anyway">
+          Merge anyway
+        </Btn>
+      </>
     )
   }
   const why = mustRead ?? (diffRead?.required && !diffRead.read ? `Read the diff first: it touches ${diffAreaWords(diffRead.areas)}.` : null)
   return (
     <div className="flex w-full max-w-2xl flex-col gap-1.5" data-testid="fix-merge-anyway-form">
+      {proof.dialog}
       <p className="text-xs text-fg-secondary">
-        You merge it past the AI review. Say why in one line; it is kept with the merge.
+        You merge it past the AI review. Say why in one line; it is kept with the merge. Then verify it's you.
       </p>
       {unread && why ? (
         <>

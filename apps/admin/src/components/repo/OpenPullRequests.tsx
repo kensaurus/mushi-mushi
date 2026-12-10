@@ -6,7 +6,10 @@
  *          UX runs keep their own PR cards; this lists the rest too.
  *
  * Data: GET  /v1/admin/projects/:pid/pull-requests?limit=30 (more on "Show more"; it was a fixed 10)
- *       POST /v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge { method }
+ *       POST /v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge { method, personProof? }
+ *       (R4-2, the lead's decision on the owner's delegation, 2026-12-10: a pull request that folds
+ *       a fix needing a person's read is refused with PERSON_PROOF_REQUIRED; "Verify it's you"
+ *       opens and the merge is sent again with `personProof: true`.)
  * Nothing merges on its own (ADR 0017): a person reads the confirmation and clicks Confirm.
  * A Mushi fix PR shows its AI review (ADR 0030); a hold disables Merge here and
  * points to the fix, whose merge dialog shows the findings and the override.
@@ -38,6 +41,8 @@ import { AskForChanges } from '../fixes/AskForChanges'
 import { MushiCheckLine } from './MushiCheckLine'
 import { mushiCheckBlocker, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
 import { StartingPointHint } from '../onboarding/StartingPointHint'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
+import { withPersonProof } from '../../lib/personProof'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 
@@ -295,6 +300,7 @@ function OpenPullRequestRow({
   const [override, setOverride] = useState(false)
   const [overrideReason, setOverrideReason] = useState('')
   const inFlight = useRef(false)
+  const proof = useVerifyItsYou()
   const checks = uxRequiredChecks(pr.checks)
   const blocker = openPrMergeBlocker(pr, mushiMode)
   // Say it once: a Mushi check hold is told on its own line below, so this line keeps CI and the review.
@@ -310,16 +316,27 @@ function OpenPullRequestRow({
     setMerging(true)
     setError(null)
     const [owner, repo] = pr.repo.split('/')
-    const res = await apiFetchMutate<{ merged: boolean; alreadyMerged: boolean; message?: string }>(
-      `/v1/admin/projects/${projectId}/pull-requests/${owner}/${repo}/${pr.number}/merge`,
-      {
-        method: 'POST',
-        // An owner or admin merging past a refused gate sends the reason (ADR 0088).
-        body: JSON.stringify(override ? { method, override: true, overrideReason: overrideReason.trim() } : { method }),
-      },
+    const sent = await withPersonProof(
+      proof.ask,
+      { title: "Verify it's you: merge", action: 'merge a high-risk fix', items: [`#${pr.number} ${pr.title}`], gate: true },
+      (withProof) =>
+        apiFetchMutate<{ merged: boolean; alreadyMerged: boolean; message?: string }>(
+          `/v1/admin/projects/${projectId}/pull-requests/${owner}/${repo}/${pr.number}/merge`,
+          {
+            method: 'POST',
+            // An owner or admin merging past a refused gate sends the reason (ADR 0088).
+            body: JSON.stringify({
+              ...(override ? { method, override: true, overrideReason: overrideReason.trim() } : { method }),
+              ...(withProof ? { personProof: true } : {}),
+            }),
+          },
+        ),
+      { upfront: false },
     )
     inFlight.current = false
     setMerging(false)
+    if (!sent) return
+    const res = sent
     if (res.ok && (res.data?.merged || res.data?.alreadyMerged)) {
       setMerged(true)
       setConfirming(false)
@@ -338,6 +355,7 @@ function OpenPullRequestRow({
 
   return (
     <li className="flex flex-col gap-2 py-2.5">
+      {proof.dialog}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 text-xs font-medium text-fg hover:underline">
           <span className="min-w-0 wrap-break-word sm:truncate">

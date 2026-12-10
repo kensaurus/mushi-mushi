@@ -235,7 +235,7 @@ describe('buildPromiseHealth', () => {
   it('N6: a held fix shipped inside a batch with no person deciding is Needs you; bar none, 30 days, out of every fix shipped', () => {
     const ship = (over: Partial<HealthShipRow>): HealthShipRow => ({ attemptId: 'a', prNumber: 10, mergedViaPrNumber: 99, shippedAt: daysAgo(2), verdict: 'hold', headSha: 'h1', decision: null, ...over })
     // D22: only a person's "fine" from a console session on the shipped head, before it shipped, counts.
-    const fine = (at: string, over: Partial<NonNullable<HealthShipRow['decision']>> = {}) => ({ outcome: 'fine' as const, evidence: 'console_session', headSha: 'h1', decidedAt: at, ...over })
+    const fine = (at: string, over: Partial<NonNullable<HealthShipRow['decision']>> = {}) => ({ outcome: 'fine' as const, evidence: 'person_verified', headSha: 'h1', decidedAt: at, ...over })
     expect(shippedPastHoldUnseen(ship({}))).toBe(true)
     expect(shippedPastHoldUnseen(ship({ verdict: 'fix_first' }))).toBe(true)
     expect(shippedPastHoldUnseen(ship({ decision: fine(daysAgo(3)) }))).toBe(false)

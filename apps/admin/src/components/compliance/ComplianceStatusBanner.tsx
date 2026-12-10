@@ -3,6 +3,7 @@
  * PURPOSE: SOC 2 / GDPR posture — entitlement, failing controls, DSAR SLA, evidence freshness.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import type { ComplianceStats, ComplianceTabId } from './types'
@@ -37,14 +38,7 @@ export function ComplianceStatusBanner({
 
   if (!stats.projectId) {
     return (
-      <StatusBannerShell
-        tone="warn"
-        title="No project selected"
-        subtitle="Compliance evidence and DSARs are scoped per project — pick an app in the header switcher first."
-        action={
-          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
-        }
-      />
+      <NoAppState layout="banner" purpose="see its compliance evidence and data requests" />
     )
   }
 

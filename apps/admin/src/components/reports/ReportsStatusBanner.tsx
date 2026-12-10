@@ -3,6 +3,7 @@
  * PURPOSE: Triage queue posture — ingest, backlog, critical, clear.
  */
 
+import { NoAppState } from '../NoAppState'
 import { RelativeTime } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -40,16 +41,7 @@ export function ReportsStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'No projects — reports inbox empty'}
-        subtitle={
-          'Create a project and install the SDK before user-felt bugs can land here.'
-        }
-        action={
-          <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="collect its bug reports here" />
     )
   }
 

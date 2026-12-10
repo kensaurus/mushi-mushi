@@ -465,9 +465,9 @@ function UserDetailDrawer({ userId, onClose }: { userId: string; onClose: () => 
                 </div>
               </Card>
 
-              <Section title={`Projects (${detail.projects.length})`}>
+              <Section title={`Apps (${detail.projects.length})`}>
                 {detail.projects.length === 0 ? (
-                  <p className="text-sm text-fg-muted">No projects yet.</p>
+                  <p className="text-sm text-fg-muted">No apps yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {detail.projects.map((p) => (

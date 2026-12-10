@@ -3,11 +3,16 @@
  * User-confirmed; same post-merge bookkeeping as the GitHub webhook.
  * Every gate runs on the server (ADR 0088); only an owner or admin can merge
  * past a failed one, with a reason.
+ *
+ * R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): `personProof` after "Verify
+ * it's you" (lib/personProof.ts). Merge anyway and a merge ADR 0132 asks a person's read for need
+ * it; any other merge without it is recorded as not verified.
  */
 
 import { apiFetch } from './supabase'
 import { mergeRefusalFrom, type MergeRefusal } from './mergeGates'
 import { automationField } from './automatedBrowser'
+import type { ProofResult } from './personProof'
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 
@@ -20,12 +25,14 @@ export interface MergeFixResult {
   code?: string
   /** Every gate that refused the merge, and whether this person may merge past them (ADR 0088). */
   refusal?: MergeRefusal
+  /** Why a person's proof was refused (PERSON_PROOF_REQUIRED). */
+  reason?: string
 }
 
 export async function mergeFixAttempt(
   fixId: string,
   mergeMethod: MergeMethod = 'squash',
-  opts: { override?: boolean; overrideReason?: string } = {},
+  opts: { override?: boolean; overrideReason?: string; personProof?: boolean; personProofId?: string } = {},
 ): Promise<MergeFixResult> {
   const res = await apiFetch<{
     merged?: boolean
@@ -37,6 +44,9 @@ export async function mergeFixAttempt(
       mergeMethod,
       ...(opts.override ? { override: true } : {}),
       ...(opts.overrideReason ? { overrideReason: opts.overrideReason } : {}),
+      ...(opts.personProof ? { personProof: true } : {}),
+      // One item of a batch proved once (claimBatchProof, R4-2).
+      ...(opts.personProofId ? { personProofId: opts.personProofId } : {}),
       ...automationField(),
     }),
   })
@@ -47,6 +57,7 @@ export async function mergeFixAttempt(
       error: res.error?.message ?? 'Merge failed',
       code: res.error?.code,
       refusal: mergeRefusalFrom(res, 'Merge failed') ?? undefined,
+      ...(res.error?.reason ? { reason: res.error.reason } : {}),
     }
   }
 
@@ -54,6 +65,16 @@ export async function mergeFixAttempt(
     ok: true,
     reportStatus: res.data?.reportStatus ?? null,
     alreadyMerged: res.data?.alreadyMerged,
+  }
+}
+
+/** A merge result in the shape lib/personProof.ts `withPersonProof` reads, with the result kept. */
+export function mergeProofView(out: MergeFixResult): ProofResult & { out: MergeFixResult } {
+  return {
+    ok: out.ok,
+    error: out.ok ? null : { code: out.code, message: out.error, reason: out.reason },
+    data: { gates: out.refusal?.gates ?? [] },
+    out,
   }
 }
 

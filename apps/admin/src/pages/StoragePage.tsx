@@ -9,6 +9,7 @@
  *          first save creates the override automatically.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -31,7 +32,6 @@ import { SettingDefaultActions } from '../components/settings/SettingDefaultActi
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
-import { NextStep } from '../components/NextStep'
 import { useToast } from '../lib/toast'
 import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
@@ -776,12 +776,7 @@ export function StoragePage() {
             'Configure tab saves provider + bucket. Health check runs a write probe and shows step-by-step debug output.'
           }
         />
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Storage backends are scoped per project — pick mushi-mushi (or your app) first."
-        />
+        <NoAppState purpose="set where its screenshots are stored" />
       </div>
     )
   }
@@ -861,12 +856,7 @@ export function StoragePage() {
         <>
           {usageTable}
           {cards.length === 0 ? (
-            <NextStep
-              variant="inline"
-              requires={['project_created']}
-              emptyTitle="No projects yet"
-              emptyDescription="Create a project first — every project gets its own storage backend."
-            />
+            <NoAppState fallback="none" purpose="set where its screenshots are stored" />
           ) : null}
           <StorageReadout
             stats={stats}
@@ -879,12 +869,7 @@ export function StoragePage() {
       {activeTab === 'configure' && (
         <>
           {cards.length === 0 ? (
-            <NextStep
-              variant="inline"
-              requires={['project_created']}
-              emptyTitle="No projects yet"
-              emptyDescription="Create a project first — every project gets its own storage backend."
-            />
+            <NoAppState fallback="none" purpose="set where its screenshots are stored" />
           ) : (
             storageList
           )}

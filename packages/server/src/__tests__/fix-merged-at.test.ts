@@ -124,7 +124,7 @@ describe('finalizeFixMerge', () => {
 // 2026-12-10 (D22): only a person's "fine" from the console, on the shipped head, counts as deciding.
 describe('a fix shipped inside a batch past a hold', () => {
   type Decision = Record<string, unknown> | null
-  const fine = { fix_attempt_id: ATTEMPT.id, outcome: 'fine', evidence: 'console_session', head_sha: ATTEMPT.commit_sha, decided_at: '2026-12-10T00:00:00Z' }
+  const fine = { fix_attempt_id: ATTEMPT.id, outcome: 'fine', evidence: 'person_verified', head_sha: ATTEMPT.commit_sha, decided_at: '2026-12-10T00:00:00Z' }
   const ship = async (verdict: string | null, decision: Decision) => {
     const { db, queries } = createFakeDb((q) => {
       if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }

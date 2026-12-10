@@ -3,6 +3,7 @@
  * PURPOSE: Anomaly detection posture — no metrics, open spikes, release regression, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { usePageCopy } from '../../lib/copy'
 import {
   anomaliesCriticalHint,
@@ -34,16 +35,7 @@ export function AnomaliesStatusBanner({ stats, onTab, onRefresh, refreshing }: P
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle={
-          'Metric alerts are per app — choose one in the header.'
-        }
-        action={
-          <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see its metric alerts" />
     )
   }
 

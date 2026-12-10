@@ -8,8 +8,9 @@
  *   readHoldDecisions   the fix_hold_decisions rows of some attempts. A read that fails
  *                       (the migration not applied yet, a network error) is an empty map, so every
  *                       held member reads as undecided: deny by default.
- *   recordHoldDecision  write a person's "fine" or "needs a fix". Only the console route calls it,
- *                       after it checked the session is a person's.
+ *   recordHoldDecision  write a "fine" or "needs a fix". Only the console route calls it: "fine"
+ *                       only with a person's proof (person_verified, R4-2); "needs a fix" with or
+ *                       without (console_unverified, recorded, never a person's).
  *   loadHeldShips       the console list: fixes that shipped inside a batch past a hold, with the
  *                       risk of their files, the AI review's summary and where they stand.
  *   foldHeldRefusal    a fold merged through Mushi (gated-merge.ts) with a held member no person
@@ -20,6 +21,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { changeRisk } from './quality-gate.ts'
+import { isUnverifiedConsole } from './person-proof.ts'
 import { mushiReportIds } from './release-ship.ts'
 import {
   HOLD_DECISION_COLUMNS,
@@ -57,13 +59,17 @@ export type HoldOutcome = 'fine' | 'needs_fix'
 /** Write a person's decision. Returns the RPC's word ('inserted', 'updated', 'no_attempt') or an error. */
 export async function recordHoldDecision(
   db: SupabaseClient,
-  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null },
+  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null; proofId: string | null; agent?: boolean },
 ): Promise<{ ok: true; result: string } | { ok: false; error: string }> {
+  // "Fine" lets a held fix ship: never without a person's proof, never from an agent's account (the SQL refuses both too).
+  if (input.outcome === 'fine' && (!input.proofId || input.agent)) return { ok: false, error: 'fine needs a verified person' }
   const { data, error } = await db.rpc('record_hold_decision', {
     p_fix_attempt_id: input.attemptId,
     p_outcome: input.outcome,
     p_user: input.userId,
     p_note: input.note,
+    p_evidence: input.agent ? 'agent_account' : input.proofId ? 'person_verified' : 'console_unverified',
+    p_proof_id: input.agent ? null : input.proofId,
   })
   if (error) return { ok: false, error: String(error.message ?? 'record_hold_decision failed').slice(0, 200) }
   return { ok: true, result: typeof data === 'string' ? data : 'updated' }
@@ -92,6 +98,12 @@ export interface HeldShipView {
   person: HoldState
   decidedAt: string | null
   note: string | null
+  /**
+   * R4-2: the latest decision on this head that no person proved ('console_unverified', a pre-proof
+   * 'console_session', or an AI agent's own account, 'agent_account'): recorded, never a person's,
+   * so `person` stays null. `evidence` says which. Null otherwise.
+   */
+  unverified: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null; evidence: string | null } | null
   /** The report regressed or was reopened after the ship. */
   cameBack: boolean
   /** Not shipped yet (the fix a Mushi check pointed to before its batch merged). */
@@ -208,6 +220,10 @@ export async function loadHeldShips(
       person,
       decidedAt: person ? ship.decision?.decidedAt ?? null : null,
       note: person ? ship.decision?.note ?? null : null,
+      // Also an AI agent's own account (agent_account): shown as the agent's, never a person's.
+      unverified: !person && ship.decision?.outcome && (isUnverifiedConsole(ship.decision.evidence) || ship.decision.evidence === 'agent_account') && (ship.decision.headSha ?? null) === (a.commit_sha ?? null)
+        ? { outcome: ship.decision.outcome, decidedAt: ship.decision.decidedAt ?? null, note: ship.decision.note ?? null, evidence: ship.decision.evidence ?? null }
+        : null,
       cameBack,
       pending,
     })

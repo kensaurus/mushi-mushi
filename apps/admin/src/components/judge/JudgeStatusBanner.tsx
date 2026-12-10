@@ -3,6 +3,7 @@
  * PURPOSE: Judge posture — no evals, low score, drift, disagreements, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { usePageCopy } from '../../lib/copy'
 import { judgeDisagreementHint, scopedHref } from '../../lib/humanPageHints'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -39,16 +40,7 @@ export function JudgeStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Create a project before the judge can run'}
-        subtitle={
-          'Classify a few bugs first — then the judge grades whether triage was right.'
-        }
-        action={
-          <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="grade how its bugs were sorted" />
     )
   }
 

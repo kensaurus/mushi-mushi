@@ -46,7 +46,20 @@ export interface LabelExtract {
 export interface NextLabelResponse {
   item: { reportId: string; extract: LabelExtract | null } | null
   remaining: number
-  counts: { labelled: number; target: number; mineThisWeek: number; perWeek: number }
+  /**
+   * `unverified` (R4-2): labels saved without "Verify it's you", kept but never counted; absent
+   * from an older server.
+   */
+  counts: { labelled: number; target: number; mineThisWeek: number; perWeek: number; unverified?: number }
+}
+
+/** What POST …/breakdown-labels answers: `verified` only with a person's check (R4-2). */
+export interface SaveLabelResponse {
+  saved?: boolean
+  verified?: boolean
+  upgraded?: boolean
+  /** Why a check was refused, when one was asked for. */
+  proof?: string
 }
 
 /** The extract's rows, in the order Stage 2 reads them; empty fields left out. */

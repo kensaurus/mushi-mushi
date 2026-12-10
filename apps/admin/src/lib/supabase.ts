@@ -79,6 +79,20 @@ async function getAccessToken(forceRefresh = false): Promise<string | null> {
   return _cachedToken
 }
 
+/**
+ * Use the session Supabase Auth holds now for the next request (R4-2). A passkey or authenticator
+ * check gives the session a new access token whose `amr` carries the check; the API reads proof
+ * from that token, so a request sent right after must not use the older cached one. Reads the
+ * stored session only: never a refresh, which is not needed and would cost a round trip.
+ */
+export async function syncAccessToken(): Promise<void> {
+  const { data } = await supabase.auth.getSession()
+  const session = data.session
+  _cachedToken = session?.access_token ?? null
+  _tokenExpiresAt = session?.expires_at ?? 0
+  _cachedUserId = session?.user?.id ?? _cachedUserId
+}
+
 supabase.auth.onAuthStateChange((event, session) => {
   _cachedToken = session?.access_token ?? null
   _tokenExpiresAt = session?.expires_at ?? 0

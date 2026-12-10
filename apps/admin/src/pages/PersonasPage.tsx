@@ -13,6 +13,7 @@
  * Live: Realtime on ux_runs, so a test that ends updates its persona's history.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -20,7 +21,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { Btn, Callout, CardGrid, EmptyState, Loading, PageColumns } from '../components/ui'
+import { Btn, Callout, CardGrid, Loading, PageColumns } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageStatus, toMetrics } from '../components/ui/page-status'
 import { PersonaCard } from '../components/personas/PersonaCard'
@@ -47,7 +48,7 @@ export function PersonasPage() {
       {projectId ? (
         <PersonaStudio key={projectId} projectId={projectId} />
       ) : (
-        <EmptyState title="No project selected" description="Switch to a project at the top to see its personas." />
+        <NoAppState purpose="see its personas" />
       )}
     </div>
   )

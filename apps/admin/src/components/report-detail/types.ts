@@ -199,6 +199,8 @@ export interface ReportRepairView {
   visibility: string | null
   /** Who merged or folded the shipped fix (fix_decisions, ADR 0124). */
   decided_by: string | null
+  /** How that was known (fix_decisions.actor_evidence, R4-2); absent from older servers. */
+  decided_evidence?: string | null
   shipped_at: string | null
   live_at: string | null
   repaired_at: string | null

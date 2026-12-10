@@ -3,6 +3,7 @@
  * PURPOSE: My feedback posture — replies waiting, active tickets, shipped, empty.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Link } from 'react-router-dom'
 import { Btn, RelativeTime } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -23,14 +24,7 @@ export function FeedbackStatusBanner({
 }: Props) {
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title="Create a project before submitting feedback"
-        subtitle="Tickets attach to a project so we know which app your bug or feature idea belongs to."
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="tell us which app a bug or idea is about" />
     )
   }
 

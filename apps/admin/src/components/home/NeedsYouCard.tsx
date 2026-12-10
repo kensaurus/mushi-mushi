@@ -223,7 +223,13 @@ export function NeedsYouCard({ section, fixFirst, leading = [], partial = [], ha
                         ) : null}
                       </div>
                       {/* One primary action: the first row on the card; the rest are text links (ADR 0099). */}
-                      <Btn kind="open" size="sm" variant={i === 0 && primary === 'needs_you' ? 'primary' : 'link'} to={item.action.to} onClick={stayOnThisApp}>
+                      {/* An outside address (GitHub) opens in a new tab; it never changes the app in view. */}
+                      <Btn
+                        kind="open"
+                        size="sm"
+                        variant={i === 0 && primary === 'needs_you' ? 'primary' : 'link'}
+                        {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}
+                      >
                         {item.action.label}
                       </Btn>
                     </li>

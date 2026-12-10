@@ -3,6 +3,7 @@
  * PURPOSE: Firecrawl research posture — BYOK setup, test failures, ready, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -23,16 +24,7 @@ export function ResearchStatusBanner({ stats, onTab, onAttach, onRefresh, refres
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle={
-          'Web lookup is per app — choose one in the header.'
-        }
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="look things up on the web for its bugs" />
     )
   }
 

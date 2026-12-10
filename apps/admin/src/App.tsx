@@ -21,6 +21,7 @@ import { NOT_FOUND_GUIDE } from './lib/fieldGuide'
 import { ToastProvider } from './lib/toast'
 import { UpgradePromptHost } from './components/billing/UpgradePrompt'
 import { TwoStepRequiredHost } from './components/security/TwoStepRequiredHost'
+import { SignInSecondStepHost } from './components/security/SignInSecondStepHost'
 import { loginPathForLocation } from './lib/authRedirect'
 import { mcpManualRedirectTarget } from './lib/mcpManualRedirect'
 import { OfflineBanner } from './components/OfflineBanner'
@@ -321,6 +322,7 @@ export function App() {
       <RouteViewTracker />
       <UpgradePromptHost />
       <TwoStepRequiredHost />
+      <SignInSecondStepHost />
       <PasswordRecoveryGate>
       {/* Outer ErrorBoundary — catches render errors on PUBLIC pages too
           (PublicHomePage, LoginPage, ResetPasswordPage, the invite-accept

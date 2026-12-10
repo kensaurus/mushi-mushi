@@ -55,8 +55,8 @@ function db() {
       review('a-other-app', 'hold', 3),
     ],
     fix_hold_decisions: [
-      { fix_attempt_id: 'a-person', project_id: P, outcome: 'fine', evidence: 'console_session', head_sha: 'h-a-person', decided_at: at(3), decided_by: 'u1' },
-      { fix_attempt_id: 'a-late', project_id: P, outcome: 'fine', evidence: 'console_session', head_sha: 'h-a-late', decided_at: at(1), decided_by: 'u1' },
+      { fix_attempt_id: 'a-person', project_id: P, outcome: 'fine', evidence: 'person_verified', head_sha: 'h-a-person', decided_at: at(3), decided_by: 'u1' },
+      { fix_attempt_id: 'a-late', project_id: P, outcome: 'fine', evidence: 'person_verified', head_sha: 'h-a-late', decided_at: at(1), decided_by: 'u1' },
     ],
     fix_decisions: [
       { id: 'd1', fix_attempt_id: 'a-github', project_id: P, decided_by_kind: 'person', actor_evidence: 'github_login', decision: 'merged', decided_at: at(2) },

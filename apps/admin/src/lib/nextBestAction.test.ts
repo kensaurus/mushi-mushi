@@ -73,9 +73,10 @@ describe('computeNextAction', () => {
   })
 
   it('still guides a brand-new workspace while counts load', () => {
-    expect(computeNextAction({ hasAnyProject: false, activeProject: null, isStepIncomplete: () => true }, { ...QUIET, ready: false }, '/reports')?.title).toBe(
-      'Create your first project',
-    )
+    // One words and place for "no apps" across the console (review r4): the guided setup.
+    const first = computeNextAction({ hasAnyProject: false, activeProject: null, isStepIncomplete: () => true }, { ...QUIET, ready: false }, '/reports')
+    expect(first?.title).toBe('Add your first app')
+    expect(first?.cta).toEqual({ kind: 'link', to: '/onboarding', label: 'Add your first app' })
   })
 })
 

@@ -15,19 +15,29 @@
  *
  * `actor_evidence` says how the kind was known. A GitHub login is weak
  * evidence of a person: agents on the owner's machine act with the owner's own
- * token. The baseline (fix_outcome_baseline) counts a person's decision only
- * with a console session that was not automated, or a human review before it.
+ * token. A console session is no evidence either (R4-2, 2026-12-10): an agent
+ * driving the owner's signed-in browser made four "Person" rejections on
+ * 2026-12-09. A console decision is a person's only with a fresh passkey or
+ * authenticator proof ('person_verified', person-proof.ts); without one it is
+ * recorded as 'console_unverified' and never counts as a person. The baseline
+ * (fix_outcome_baseline) counts a person's decision only with 'person_verified'
+ * or a human review before it.
  */
 
 import { log as rootLog } from './logger.ts'
 
 const log = rootLog.child('fix-decisions')
 
-export type DeciderKind = 'person' | 'fold_agent' | 'mushi_policy' | 'external'
+export type DeciderKind = 'person' | 'agent' | 'fold_agent' | 'mushi_policy' | 'external'
 export type ActorEvidence =
+  /** A console decision with a fresh passkey or authenticator proof (R4-2): the only console evidence of a person. */
+  | 'person_verified'
+  /** Written by an AI agent's own account (MUSHI_AGENT_USER_IDS): kind 'agent', never a person, proof or not. */
+  | 'agent_account'
+  /** Written before R4-2 (migration 20261216180000); read as unverified. */
   | 'console_session'
   | 'console_automation'
-  /** A console decision whose automation signals conflict (release 9): never counted as a person's. */
+  /** A console decision without proof, or whose automation signals conflict (release 9): never counted as a person's. */
   | 'console_unverified'
   | 'github_login'
   | 'github_bot'
@@ -53,6 +63,8 @@ export interface Decider {
   login?: string | null
   /** The console user, for console decisions. */
   userId?: string | null
+  /** The person_proofs row, for 'person_verified'. */
+  proofId?: string | null
 }
 
 /** A GitHub user as webhooks send it (`sender`, `merged_by`, a review's `user`). */
@@ -71,6 +83,36 @@ export function mushiAppSlug(): string | null {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The AI agents' own console accounts (owner's decision, 2026-12-10): the secret
+ * MUSHI_AGENT_USER_IDS, comma-separated auth.users ids, like MUSHI_OPERATOR_USER_IDS. An agent
+ * signs in with its own account instead of driving the owner's browser; every decision it writes is
+ * decided_by_kind 'agent', actor_evidence 'agent_account', even with a passkey or authenticator
+ * proof (an agent can compute authenticator codes). Read lazily; unset or unreadable: no agents.
+ */
+export function agentUserIds(): Set<string> {
+  let raw = ''
+  try {
+    const g = globalThis as { Deno?: { env?: { get(k: string): string | undefined } }; process?: { env?: Record<string, string | undefined> } }
+    raw = g.Deno?.env?.get('MUSHI_AGENT_USER_IDS') ?? g.process?.env?.MUSHI_AGENT_USER_IDS ?? ''
+  } catch {
+    raw = ''
+  }
+  return new Set(raw.split(',').map((s) => s.trim().toLowerCase()).filter((s) => UUID_RE.test(s)))
+}
+
+/** True when this console user is an AI agent's account (MUSHI_AGENT_USER_IDS). */
+export function isAgentAccount(userId: string | null | undefined): boolean {
+  return !!userId && agentUserIds().has(userId.toLowerCase())
+}
+
+/** An agent account's decision: never a person's. */
+function agentDecider(userId: string): Decider {
+  return { kind: 'agent', evidence: 'agent_account', userId }
+}
+
 /** True for a GitHub bot account: a Bot type or a `[bot]` login. */
 export function isGithubBot(actor: GithubActor | null | undefined): boolean {
   const login = (actor?.login ?? '').toLowerCase()
@@ -87,13 +129,15 @@ export function deciderFromGithub(actor: GithubActor | null | undefined, appSlug
 }
 
 /**
- * A console user's decision. A console driven by a browser automation tool
- * (navigator.webdriver) is an agent, not a person: it never counts as one.
+ * A console user's decision with nothing but the session (R4-2): a console driven by a browser
+ * automation tool is an agent; any other is unverified. Neither counts as a person: only a proof does
+ * (deciderFromConsoleSignals with a proof id).
  */
 export function deciderFromConsole(userId: string | null | undefined, automated: boolean): Decider {
+  if (userId && isAgentAccount(userId)) return agentDecider(userId)
   return automated
     ? { kind: 'external', evidence: 'console_automation', userId: userId ?? null }
-    : { kind: 'person', evidence: 'console_session', userId: userId ?? null }
+    : { kind: 'external', evidence: 'console_unverified', userId: userId ?? null }
 }
 
 /**
@@ -126,18 +170,37 @@ export function consoleSignalsOf(body: unknown, userAgent: string | null | undef
 }
 
 /**
- * Who made a console decision, from every signal (release 9, lead 2026-12-06):
- *   - declared automation or navigator.webdriver: an agent (console_automation);
- *   - a headless or driver user agent while the browser says it is not driven:
- *     the signals conflict, so the decision is unverified (console_unverified)
- *     and never counts as a person's in the Beta trust maths;
- *   - no automation signal: a person (console_session).
+ * What the browser says about automation (release 9, lead 2026-12-06), apart from any proof:
+ *   'declared'  the console declared automation, or navigator.webdriver is on;
+ *   'conflict'  a headless or driver user agent while the browser says it is not driven;
+ *   null        no automation signal. That is not evidence of a person (R4-2): the 2026-12-09
+ *               agent rejections showed none.
+ * A refusal that is about automation (an automated console never decides a held fix) reads this,
+ * never the decider's kind.
  */
-export function deciderFromConsoleSignals(userId: string | null | undefined, s: ConsoleSignals): Decider {
-  if (s.declared || s.reported?.webdriver === true) return { kind: 'external', evidence: 'console_automation', userId: userId ?? null }
+export function consoleAutomationOf(s: ConsoleSignals): 'declared' | 'conflict' | null {
+  if (s.declared || s.reported?.webdriver === true) return 'declared'
   const headless = s.reported?.headless === true || (s.userAgent !== null && AUTOMATION_UA.test(s.userAgent))
-  if (headless) return { kind: 'external', evidence: 'console_unverified', userId: userId ?? null }
-  return { kind: 'person', evidence: 'console_session', userId: userId ?? null }
+  return headless ? 'conflict' : null
+}
+
+/**
+ * Who made a console decision, from every signal (release 9) and the person's proof (R4-2, lead
+ * 2026-12-10, on the owner's delegation):
+ *   - declared automation or navigator.webdriver: an agent (console_automation), proof or not;
+ *   - conflicting signals: unverified (console_unverified), proof or not;
+ *   - an AI agent's own account (MUSHI_AGENT_USER_IDS): an agent (agent_account), always;
+ *   - a fresh passkey or authenticator proof (person-proof-db.ts claimPersonProof): a person
+ *     (person_verified, with the proof id);
+ *   - otherwise: unverified (console_unverified). Recorded, never counted as a person.
+ */
+export function deciderFromConsoleSignals(userId: string | null | undefined, s: ConsoleSignals, proofId: string | null = null): Decider {
+  // An agent's own account is an agent's, whatever the browser says and whatever it proved.
+  if (userId && isAgentAccount(userId)) return agentDecider(userId)
+  const automation = consoleAutomationOf(s)
+  if (automation === 'declared') return { kind: 'external', evidence: 'console_automation', userId: userId ?? null }
+  if (automation === null && proofId) return { kind: 'person', evidence: 'person_verified', userId: userId ?? null, proofId }
+  return { kind: 'external', evidence: 'console_unverified', userId: userId ?? null }
 }
 
 export interface DecisionRecord {
@@ -245,6 +308,7 @@ export async function recordFixDecision(
       p_user: rec.decider.userId ?? null,
       p_pr_number: opts.prNumber ?? null,
       p_upgrade_only: opts.upgradeOnly === true,
+      ...(rec.decider.evidence === 'person_verified' ? { p_proof_id: rec.decider.proofId ?? null } : {}),
     })
     if (error) {
       log.warn('fix decision not recorded', { fixAttemptId, decision: rec.decision, err: String(error.message ?? '').slice(0, 200) })
@@ -260,7 +324,7 @@ export async function recordFixDecision(
 /**
  * "Merge anyway" (D22, lead 2026-12-10): a person merged a fix past the AI review's hold or "fix
  * first", with a reason. Marks the person's merge decision (fix_decisions.override, migration
- * 20261216150000). Only a person's console decision is marked; never throws, the merge already happened.
+ * 20261216150000). Only a verified person's console decision is marked (R4-2); never throws, the merge already happened.
  */
 export async function markMergeOverReview(db: unknown, fixAttemptId: string, reason: string): Promise<boolean> {
   try {
@@ -269,7 +333,7 @@ export async function markMergeOverReview(db: unknown, fixAttemptId: string, rea
       .update({ override: 'merge_over_review', override_reason: reason.trim().slice(0, 500) || null, updated_at: new Date().toISOString() })
       .eq('fix_attempt_id', fixAttemptId)
       .eq('decided_by_kind', 'person')
-      .eq('actor_evidence', 'console_session')
+      .eq('actor_evidence', 'person_verified')
     if (error) {
       log.warn('merge over review not recorded', { fixAttemptId, err: String(error.message ?? '').slice(0, 200) })
       return false

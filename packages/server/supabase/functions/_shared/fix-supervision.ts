@@ -26,11 +26,21 @@
  * it or a release shipped it), how many it flagged (`regressed_at`). A PR a
  * person merged on GitHub is not watched, so the rate's denominator is the
  * watched count, never the shipped count.
+ *
+ * R4-2 (lead, on the owner's delegation, 2026-12-10): a console session is no evidence of a person;
+ * an agent driving the owner's signed-in browser made four "Person" rejections on 2026-12-09.
+ *   - Who decided: a console decision is a person's only when verified ('person_verified', a fresh
+ *     passkey or authenticator proof). An unverified one ('console_unverified', or a pre-proof
+ *     'console_session') counts as external and is also counted apart (`consoleUnverified`).
+ *   - Read before the decision: a console view of a minute or more is something that agent can
+ *     produce too, so it counts as a person's read only for a fix a verified person decided (its
+ *     merge, fold or close, or its hold). A GitHub review counts as before.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { isReadRow } from './diff-read-gate.ts'
 import type { DeciderKind } from './fix-decisions.ts'
+import { countsAsPerson, isUnverifiedConsole } from './person-proof.ts'
 import { OUTSIDE_FIX_AGENT } from './auto-decide.ts'
 
 const SUPERVISION_DAYS = 30
@@ -53,8 +63,10 @@ interface FixSupervision {
   shipped: number
   /** Of those, how many no person read before the decision; null when attention could not be read. */
   shippedUnread: number | null
-  /** Every decision in the window, by who made it. */
+  /** Every decision in the window, by who made it (an unverified console decision is external). */
   byKind: Record<DeciderKind, number>
+  /** Of those, console decisions nobody proved (R4-2): recorded, never a person's. */
+  consoleUnverified: number
   /** Of the shipped fixes, how many the regression watch flagged; null when it could not be read. */
   regressed: number | null
   /** Shipped fixes by who made them (hand = agent `outside`); null when the attempts could not be read. */
@@ -65,6 +77,8 @@ interface DecisionRow {
   fix_attempt_id: string
   decision: string
   decided_by_kind: string
+  /** How the kind was known; absent in rows read before R4-2 (then a person counts as before). */
+  actor_evidence?: string | null
   decided_at: string
 }
 
@@ -102,15 +116,27 @@ export function summarizeSupervision(
   attention: readonly AttentionRow[] | null,
   regressedIds: ReadonlySet<string> | null,
   authors: AuthorRead | null = null,
+  /** R4-2: fixes a verified person decided; when given, a console view counts as a read only for these. */
+  verifiedIds: ReadonlySet<string> | null = null,
 ): FixSupervision {
-  const byKind: Record<DeciderKind, number> = { person: 0, fold_agent: 0, mushi_policy: 0, external: 0 }
+  const byKind: Record<DeciderKind, number> = { person: 0, agent: 0, fold_agent: 0, mushi_policy: 0, external: 0 }
+  let consoleUnverified = 0
   const shipped = decisions.filter((d) => d.decision === 'merged' || d.decision === 'folded')
-  for (const d of decisions) if (d.decided_by_kind in byKind) byKind[d.decided_by_kind as DeciderKind]++
+  for (const d of decisions) {
+    if (!(d.decided_by_kind in byKind)) continue
+    if (isUnverifiedConsole(d.actor_evidence)) consoleUnverified++
+    // A person's decision without a person's evidence (the pre-proof console_session) is external.
+    const kind = d.decided_by_kind === 'person' && d.actor_evidence !== undefined && !countsAsPerson(d.decided_by_kind, d.actor_evidence)
+      ? 'external'
+      : (d.decided_by_kind as DeciderKind)
+    byKind[kind]++
+  }
   let shippedUnread: number | null = null
   if (attention) {
     const firstRead = new Map<string, number>()
     for (const r of attention) {
       if (!isReadRow(r)) continue
+      if (verifiedIds && r.source === 'console_view' && !verifiedIds.has(r.fix_attempt_id)) continue
       const t = Date.parse(r.at)
       const prev = firstRead.get(r.fix_attempt_id)
       if (Number.isFinite(t) && (prev === undefined || t < prev)) firstRead.set(r.fix_attempt_id, t)
@@ -129,7 +155,7 @@ export function summarizeSupervision(
     const ai = known.filter((id) => !isHandFix(authors.attempts.get(id)!.agent))
     byAuthor = { hand: sideOf(hand, authors), ai: sideOf(ai, authors) }
   }
-  return { days: SUPERVISION_DAYS, shipped: shipped.length, shippedUnread, byKind, regressed, byAuthor }
+  return { days: SUPERVISION_DAYS, shipped: shipped.length, shippedUnread, byKind, consoleUnverified, regressed, byAuthor }
 }
 
 function chunk<T>(list: readonly T[], size: number): T[][] {
@@ -164,18 +190,36 @@ export async function loadFixSupervision(db: SupabaseClient, projectId: string, 
   // Attention from before the window can still be the read that preceded a decision in it.
   const attentionSince = new Date(now.getTime() - 2 * SUPERVISION_DAYS * DAY_MS).toISOString()
   const [decisions, attention, regressed] = await Promise.all([
-    db.from('fix_decisions').select('fix_attempt_id, decision, decided_by_kind, decided_at').eq('project_id', projectId).gte('decided_at', since).limit(2000),
+    db.from('fix_decisions').select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at').eq('project_id', projectId).gte('decided_at', since).limit(2000),
     db.from('fix_attention_events').select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at').eq('project_id', projectId).eq('actor_kind', 'person').gte('at', attentionSince).limit(5000),
     db.from('fix_attempts').select('id').eq('project_id', projectId).not('regressed_at', 'is', null).gte('regressed_at', since).limit(2000),
   ])
   if (decisions.error) return null
   const decisionRows = (decisions.data ?? []) as DecisionRow[]
   const shippedIds = [...new Set(decisionRows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id))]
-  const authors = await loadAuthors(db, shippedIds).catch(() => null)
+  const [authors, verifiedIds] = await Promise.all([
+    loadAuthors(db, shippedIds).catch(() => null),
+    loadVerifiedIds(db, projectId, decisionRows),
+  ])
   return summarizeSupervision(
     decisionRows,
-    attention.error ? null : ((attention.data ?? []) as AttentionRow[]),
+    // A failed read of the verified holds is a failed read of the reads: never "read".
+    attention.error || !verifiedIds ? null : ((attention.data ?? []) as AttentionRow[]),
     regressed.error ? null : new Set(((regressed.data ?? []) as Array<{ id: string }>).map((r) => r.id)),
     authors,
+    verifiedIds,
   )
+}
+
+/**
+ * R4-2: the fixes a verified person decided: a person_verified fix decision, or a person_verified
+ * hold decision. Null when the holds could not be read (before migration 20261216150000 the table
+ * is missing: no holds, so the decisions alone).
+ */
+export async function loadVerifiedIds(db: SupabaseClient, projectId: string, decisions: readonly DecisionRow[]): Promise<Set<string> | null> {
+  const ids = new Set(decisions.filter((d) => d.actor_evidence === 'person_verified').map((d) => d.fix_attempt_id))
+  const { data, error } = await db.from('fix_hold_decisions').select('fix_attempt_id').eq('project_id', projectId).eq('evidence', 'person_verified').limit(5000)
+  if (error) return error.code === '42P01' || error.code === 'PGRST205' ? ids : null
+  for (const r of (data ?? []) as Array<{ fix_attempt_id: string }>) ids.add(r.fix_attempt_id)
+  return ids
 }

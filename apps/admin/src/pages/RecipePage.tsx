@@ -14,10 +14,11 @@
  * and on request. Selecting a card opens the side panel.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Callout, EmptyState, Loading, SegmentedControl } from '../components/ui'
+import { Btn, Callout, Loading, SegmentedControl } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -61,10 +62,7 @@ export function RecipePage() {
       <div className="flex flex-1 flex-col">
         <PageHeaderBar title="App blueprint" />
         <div className="flex flex-1 items-center justify-center">
-          <EmptyState
-            title="No project selected"
-            description="Switch to a project using the selector at the top to see its blueprint."
-          />
+          <NoAppState purpose="see its blueprint" />
         </div>
       </div>
     )

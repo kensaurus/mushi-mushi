@@ -3,6 +3,7 @@
  * PURPOSE: Knowledge graph posture — ingest, empty, fragile, regressions, clear.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -27,16 +28,7 @@ export function GraphStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Create a project before the bug map can load'}
-        subtitle={
-          'The map fills in automatically once bugs start arriving.'
-        }
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see its bug map" />
     )
   }
 

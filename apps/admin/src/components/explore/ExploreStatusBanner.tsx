@@ -3,6 +3,7 @@
  * PURPOSE: Codebase atlas posture — indexing, errors, ready, stale.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -44,18 +45,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={plainBanner ? 'Create a project first' : 'No projects — atlas empty'}
-        subtitle={
-          plainBanner
-            ? 'Code indexing runs per app — set one up on Setup first.'
-            : 'Create a project on Setup before indexing a codebase.'
-        }
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="map its code" />
     )
   }
 

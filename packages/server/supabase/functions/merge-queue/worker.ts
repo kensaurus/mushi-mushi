@@ -12,6 +12,10 @@ import type { gatedMergePullRequest } from '../_shared/gated-merge.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { deciderFromConsoleSignals, type ConsoleSignals } from '../_shared/fix-decisions.ts'
+
+/** The queue merges with no browser in the loop; the queueing request already checked its signals. */
+const NO_SIGNALS: ConsoleSignals = { declared: false, reported: null, userAgent: null }
 import { isExpress } from '../_shared/merge-train.ts'
 import { runTrainTick, trainSettingsFrom, type TrainDeps } from './train.ts'
 import { canonicalPrUrl } from '../_shared/pr-substance.ts'
@@ -290,6 +294,13 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
       }
       await set({ state: 'merged', detail: 'Merged.', merged_at: now().toISOString(), head_sha: head })
       try {
+        // R4-2: queued with "Verify it's you": the merge is that person's verified decision. Read on its
+        // own, so a database without the column still finalizes (then unverified, as before).
+        let queuedProof: string | null = null
+        if (row.queued_by) {
+          const { data: qp, error: qpErr } = await db.from('fix_merge_queue').select('queued_proof_id').eq('id', row.id).maybeSingle()
+          if (!qpErr) queuedProof = (qp as { queued_proof_id?: string | null } | null)?.queued_proof_id ?? null
+        }
         await deps.finalize(db as never, {
           id: attempt.id,
           project_id: attempt.project_id,
@@ -306,6 +317,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
           repository: row.repo,
           actorUserId: row.queued_by,
           source: 'merge_queue',
+          ...(row.queued_by ? { decider: deciderFromConsoleSignals(row.queued_by, NO_SIGNALS, queuedProof) } : {}),
         } as never)
       } catch (err) {
         log.warn('finalize after a queued merge failed', { rowId: row.id, err: err instanceof Error ? err.message : String(err) })

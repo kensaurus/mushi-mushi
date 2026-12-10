@@ -417,8 +417,8 @@ export function humanizeApiError(
     // Group J (org members, lessons, queue) — kept together to limit merge churn.
     case 'PROJECT_REQUIRED':
       return {
-        title: 'Pick a project first.',
-        hint: 'Choose a project in the header switcher, then try again.',
+        title: 'Pick an app first.',
+        hint: 'Choose an app in the switcher at the top, then try again.',
         severity: 'hard',
         action: { label: 'Open projects', target: { kind: 'route', to: '/projects' } },
         code,
@@ -652,7 +652,7 @@ const MUTATION_CODE_TEXT: Record<string, string> = {
   QUOTA_EXCEEDED: 'This needs a plan that includes it. Open Billing to upgrade.',
   FEATURE_NOT_IN_PLAN: 'This needs a plan that includes it. Open Billing to upgrade.',
   PLAN_UPGRADE_REQUIRED: 'This needs a plan that includes it. Open Billing to upgrade.',
-  NO_PROJECT: 'Pick a project in the project switcher first.',
+  NO_PROJECT: 'Pick an app in the app switcher first.',
   PROJECT_NOT_FOUND: 'That project could not be found. Pick another project in the switcher.',
   BAD_KIND: 'This connection cannot be tested from here yet.',
   NO_FIELDS: 'Nothing on this form can be saved. Change a field first.',

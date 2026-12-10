@@ -53,6 +53,8 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts';
 import { enqueueFixReview, loadFixReview, loadFixReviewRow, withReviewExperience } from '../../_shared/fix-review-db.ts';
 import { attachCombinedAttempts, leadAttemptId, moveCombinedReportsToFixing } from '../../_shared/fix-together-fanout.ts';
 import { mergeMethodOf, runFixMerge } from './fix-merge-run.ts';
+import { claimPersonProof, useProofItem } from '../../_shared/person-proof-db.ts';
+import { wantsProof } from '../../_shared/person-proof.ts';
 import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
 import { PERSON_CONFIRMED_HEADER, verifyPersonConfirmation } from '../../_shared/person-confirmation.ts';
 import { loadFixVerification } from '../../_shared/fix-verify-db.ts';
@@ -1086,7 +1088,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const authMethod = c.get('authMethod') as string | undefined;
     const db = getServiceClient();
 
-    let body: { mergeMethod?: unknown; override?: unknown; overrideReason?: unknown; confirmPendingReview?: unknown; automated?: unknown } = {};
+    let body: { mergeMethod?: unknown; override?: unknown; overrideReason?: unknown; confirmPendingReview?: unknown; automated?: unknown; personProof?: unknown; personProofId?: unknown } = {};
     try {
       body = await c.req.json();
     } catch {
@@ -1114,6 +1116,15 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       confirmedVia,
       mode,
       consoleSignals: consoleSignalsOf(body, c.req.header('User-Agent')),
+      // R4-2: the console's "Verify it's you" for this merge (Merge anyway, or a high-risk fix's merge),
+      // or one item of a batch the person proved once ("Merge now" on several fixes).
+      proof: authMethod !== 'jwt'
+        ? null
+        : wantsProof(body)
+          ? await claimPersonProof(c, db, { purpose: body.override === true ? 'merge_override' : 'merge', items: [fixId] })
+          : body.personProofId !== undefined
+            ? await useProofItem(c, db, body.personProofId, c.req.param('id')!, 'merge_batch')
+            : null,
       key: {
         id: (c.get('apiKeyId') as string | undefined) ?? null,
         prefix: (c.get('apiKeyPrefix') as string | undefined) ?? null,

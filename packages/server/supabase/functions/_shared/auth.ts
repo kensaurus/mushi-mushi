@@ -920,11 +920,11 @@ export async function verifyUserToken(
   auth: ClaimsVerifier,
   token: string,
   jwks: Jwks | null = platformJwks(),
-): Promise<{ id: string; email: string | undefined; aal?: string } | null> {
+): Promise<{ id: string; email: string | undefined; aal?: string; amr?: Array<{ method: string; timestamp: number }>; sessionId?: string } | null> {
   try {
     const { data, error } = await auth.getClaims(token, jwks ? { jwks } : undefined)
     if (error || !data?.claims) return null
-    const { sub, role, email, aal } = data.claims
+    const { sub, role, email, aal, amr, session_id } = data.claims
     if (typeof sub !== 'string' || sub.length === 0) return null
     if (role !== 'authenticated') return null
     return {
@@ -932,6 +932,11 @@ export async function verifyUserToken(
       email: typeof email === 'string' ? email : undefined,
       // Assurance level: 'aal2' after a second factor (ADR 0093).
       aal: typeof aal === 'string' ? aal : undefined,
+      // How and when this session signed in or verified a factor (R4-2, person-proof.ts reads it).
+      amr: Array.isArray(amr)
+        ? amr.filter((e): e is { method: string; timestamp: number } => !!e && typeof e.method === 'string' && typeof e.timestamp === 'number').slice(0, 8)
+        : undefined,
+      sessionId: typeof session_id === 'string' ? session_id : undefined,
     }
   } catch {
     return null
@@ -996,6 +1001,8 @@ export async function jwtAuth(c: Context, next: Next) {
   c.set('userEmail', user.email)
   c.set('authMethod', 'jwt')
   c.set('authAal', user.aal ?? 'aal1')
+  c.set('authAmr', user.amr ?? [])
+  if (user.sessionId) c.set('authSessionId', user.sessionId)
   applyLogContext(c, { authMethod: 'jwt', userId: user.id })
 
   // Membership activity heartbeat. The admin SPA stamps every API call

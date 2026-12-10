@@ -197,3 +197,30 @@ describe('scoring stays one click away under its group', () => {
     expect(byTest('screens-group-score-the-rest')).toBeNull()
   })
 })
+
+// Review r4: a signed-in check whose test account had no apps took every page in its "no app"
+// state. The run says so before any score can read as the app's own pages.
+describe('a check made with a test account that has no apps', () => {
+  const LINE = "This check's test account has no apps yet, so each page was checked empty."
+
+  it('says each page was checked empty, once, above the numbers', () => {
+    state.data = scorecard({ emptyAccount: LINE })
+    mount()
+    const note = byTest('screens-empty-account')!
+    expect(note.textContent).toContain(LINE)
+    expect(host.textContent!.split(LINE)).toHaveLength(2)
+    // Before the check's numbers in reading order.
+    expect(note.compareDocumentPosition(byTest('screens-summary')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says nothing when the account had apps or the server is older', () => {
+    state.data = scorecard({ emptyAccount: null })
+    mount()
+    expect(byTest('screens-empty-account')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(host)
+    state.data = scorecard()
+    mount()
+    expect(byTest('screens-empty-account')).toBeNull()
+  })
+})

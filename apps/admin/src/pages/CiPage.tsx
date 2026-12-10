@@ -36,6 +36,7 @@
  *       GET/POST /v1/admin/ci/cost-fix-rollout → "Apply to every app" (CiCostFixRollout)
  */
 
+import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -288,6 +289,7 @@ export function CiPage() {
 
   const notice = data ? permissionsNotice(data.permissions) : null
   const empty = data ? isCiOverviewEmpty(data) : false
+  const apps = useAppPresence()
   // Every machine, busy first, for the Machines view (same placement as the Now board).
   const machinesAll = useMemo(() => (data ? buildCiStatus(data, Date.now()).allMachines : []), [data])
   const machinesMissing = useMemo(() => sharedMissingLabels(machinesAll), [machinesAll])
@@ -429,7 +431,10 @@ export function CiPage() {
         ]}
       />
 
-      {data && empty && (
+      {/* No app, so no repository to watch: the setup step first, then runners (review r4). */}
+      {data && empty && apps === 'none' && <NoAppState purpose="see the CI jobs of its repositories" />}
+
+      {data && empty && apps !== 'none' && (
         <EmptyState
           title="No CI jobs seen yet"
           description="Mushi Mushi shows runners once GitHub reports a job for this app's repositories, or once a machine that runs your tests reports in: run these two commands on it."

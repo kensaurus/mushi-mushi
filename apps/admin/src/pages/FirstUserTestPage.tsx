@@ -9,8 +9,8 @@
  *          there redirects here.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { EmptyState } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { FreshEyesPanel } from '../components/ux-runs/FreshEyesPanel'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -29,7 +29,7 @@ export function FirstUserTestPage() {
       {projectId ? (
         <FreshEyesPanel key={projectId} projectId={projectId} />
       ) : (
-        <EmptyState title="No project selected" description="Switch to a project at the top to test it." />
+        <NoAppState purpose="run a first-time user test on it" />
       )}
     </div>
   )

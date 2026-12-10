@@ -1,0 +1,195 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * Home for the platform operator (review r4 R4-3, 2026-12-10): Mushi Mushi's own decisions taken
+ * on the owner's delegation and still unanswered after 14 days come back as one Needs you row that
+ * opens the oldest entry on GitHub in a new tab. A customer's Home never shows it. The decisions
+ * list and the clock are fixed here, so the test does not move with the real doc.
+ */
+import { act, createElement, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const PROJECT = '22222222-2222-4222-8222-222222222222'
+
+const steps = [
+  { id: 'project_created', label: 'Create your first project', description: '', complete: true, required: true, cta_to: '/projects', cta_label: 'Manage projects' },
+  { id: 'api_key_generated', label: 'Generate an API key', description: '', complete: true, required: true, cta_to: '/projects', cta_label: 'Generate key' },
+  { id: 'sdk_installed', label: 'Install the SDK in your app', description: '', complete: true, required: true, cta_to: '/onboarding?tab=sdk', cta_label: 'Install SDK' },
+  { id: 'first_report_received', label: 'Receive your first bug report', description: '', complete: true, required: true, cta_to: '/reports', cta_label: 'Send test report' },
+]
+const project = {
+  project_id: PROJECT,
+  project_name: 'mushi-mushi',
+  project_slug: 'mushi-mushi',
+  created_at: '2026-10-01T00:00:00Z',
+  steps,
+  required_total: 4,
+  required_complete: 4,
+  total: 4,
+  complete: 4,
+  done: true,
+  report_count: 12,
+  fix_count: 3,
+  merged_fix_count: 2,
+}
+const setup = {
+  data: { admin_endpoint_host: 'x.supabase.co', has_any_project: true, projects: [project] },
+  loading: false,
+  error: null,
+  resolved: true,
+  hasAnyProject: true,
+  reload: vi.fn(),
+  activeProject: project,
+  selectors: { required_total: 4, required_complete: 4, total: 4, complete: 4, done: true },
+  isStepIncomplete: () => false,
+  getStep: (id: string) => steps.find((s) => s.id === id) ?? null,
+}
+const section = <T,>(data: T) => ({ status: 'ok', data, connect: null, error: null })
+const home = {
+  generatedAt: '2026-12-24T00:00:00Z',
+  projectId: PROJECT,
+  app: section({
+    name: 'mushi-mushi',
+    slug: 'mushi-mushi',
+    iconUrl: null,
+    liveUrl: null,
+    platforms: [],
+    version: null,
+    sdkOrigin: null,
+    repoUrl: null,
+    thumbnail: null,
+    thumbnailState: { available: true, canRefresh: false, reason: null, lastError: null, lastAttemptAt: null },
+  }),
+  health: section([]),
+  needsYou: section([
+    { id: 'critical_waiting', impact: 90, text: '1 critical bug is open.', action: { label: 'Open', to: '/reports?status=open&severity=critical' } },
+  ]),
+  release: { status: 'not_connected', data: null, connect: { label: 'Connect GitHub', to: '/connect' }, error: null },
+  sitemap: { status: 'not_connected', data: null, connect: { label: 'Install the SDK', to: '/connect' }, error: null },
+  week: section([]),
+  activity: section([]),
+  access: { status: 'error', data: null, connect: null, error: 'timeout' },
+  partial: [],
+}
+const pageData = (data: unknown) => ({ data, loading: false, error: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
+const ent = { isOperator: false as boolean | undefined }
+
+vi.mock('../lib/delegatedDecisions.generated.json', () => ({
+  default: [
+    { id: 'D1', title: 'Stage 2 never reads the raw report text', date: '2026-12-08', status: 'proposed', anchor: 'd1-stage-2-never-reads-the-raw-report-text' },
+    { id: 'D10', title: 'No release flag for the diff-read gate', date: '2026-12-08', status: 'proposed', anchor: 'd10-no-release-flag-for-the-diff-read-gate' },
+    { id: 'D2', title: 'Answered', date: '2026-12-08', status: 'accepted', anchor: 'd2-answered' },
+  ],
+}))
+vi.mock('../lib/usePageData', () => ({
+  usePageData: (path: string | null) => (/\/home(\?|$)/.test(path ?? '') ? pageData(home) : pageData(null)),
+}))
+vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup }))
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true, has: () => false, isOperator: ent.isOperator }) }))
+vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
+vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
+vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
+vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
+vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
+vi.mock('../lib/useMilestoneCelebration', () => ({ useMilestoneCelebration: () => ({ triggerKey: 0 }) }))
+vi.mock('../lib/useNextStep', () => ({
+  useNextStep: () => ({ step: null, stepId: null, projectId: PROJECT, loading: false }),
+  useClaimNextStep: () => {},
+}))
+vi.mock('../lib/supabase', () => ({
+  apiFetch: vi.fn(async () => ({ ok: true, data: null })),
+  apiFetchMutate: vi.fn(),
+  supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
+}))
+vi.mock('../components/PagePosture', () => ({
+  POSTURE_PRIORITY: { status: 0, nudge: 5, recommended: 10, heroOrSnapshot: 20, guide: 30 },
+  PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children: ReactNode }> }) =>
+    createElement('div', null, ...slots.filter((s) => s.show !== false).map((s) => s.children)),
+}))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
+vi.mock('../components/Confetti', () => ({ Confetti: () => null }))
+vi.mock('../components/dashboard/QuotaBanner', () => ({ QuotaBanner: () => null }))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve() })
+}
+
+describe('Home: decisions waiting for the owner (operator only)', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    // Only Date is faked: React and the promise flushes keep real timers.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // The reminder shows on the Mushi Mushi app's own Home only (D30).
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', PROJECT)
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  async function mount(isOperator: boolean | undefined, now: string) {
+    ent.isOperator = isOperator
+    vi.setSystemTime(new Date(now))
+    const { DashboardPage } = await import('./DashboardPage')
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(DashboardPage)))
+    })
+    await flush()
+  }
+
+  const row = () => container.querySelector('[data-testid="home-needs-you-delegated_decisions"]')
+
+  it('shows the operator one row past 14 days, linking to the oldest entry on GitHub in a new tab', async () => {
+    await mount(true, '2026-12-23T08:00:00Z')
+    const r = row()!
+    expect(r.textContent).toContain('2 decisions made on your behalf are waiting for your answer (oldest D1, 15 days).')
+    const link = r.querySelector('a')!
+    expect(link.getAttribute('href')).toBe(
+      'https://github.com/kensaurus/mushi-mushi/blob/master/docs/experience/delegated-decisions.md#d1-stage-2-never-reads-the-raw-report-text',
+    )
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.textContent).toContain('Read and answer')
+    // The bug stays first and keeps the one primary button.
+    const ids = Array.from(container.querySelectorAll('[data-testid="home-needs-you"] > li')).map((li) => li.getAttribute('data-testid'))
+    expect(ids).toEqual(['home-needs-you-critical_waiting', 'home-needs-you-delegated_decisions'])
+  })
+
+  it('shows the operator nothing at 14 days', async () => {
+    await mount(true, '2026-12-22T23:00:00Z')
+    expect(row()).toBeNull()
+    expect(container.textContent).not.toContain('made on your behalf')
+  })
+
+  it('never shows a customer the row, however old the decisions are', async () => {
+    await mount(false, '2027-06-01T00:00:00Z')
+    expect(row()).toBeNull()
+    expect(container.textContent).not.toContain('made on your behalf')
+    expect(container.querySelector('[data-testid="home-needs-you-critical_waiting"]')).toBeTruthy()
+  })
+
+  it("shows the operator nothing on another app's Home (Mushi Mushi's own decisions stay on its own app)", async () => {
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', '33333333-3333-4333-8333-333333333333')
+    await mount(true, '2027-06-01T00:00:00Z')
+    expect(row()).toBeNull()
+    expect(container.textContent).not.toContain('made on your behalf')
+  })
+
+  it('shows nothing while the operator flag is still loading', async () => {
+    await mount(undefined, '2027-06-01T00:00:00Z')
+    expect(row()).toBeNull()
+  })
+})

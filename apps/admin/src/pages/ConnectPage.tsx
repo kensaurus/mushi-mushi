@@ -110,7 +110,7 @@ function resolveProjectFallback(opts: {
       busy: false,
     }
   }
-  return { text: 'Select a project above.', busy: false }
+  return { text: 'Pick an app above.', busy: false }
 }
 
 function ProjectFallbackNote({

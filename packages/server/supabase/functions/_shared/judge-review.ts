@@ -12,7 +12,9 @@
  *            "Accept".
  *          - Reviewed = a person set the report's category (reports.category_confirmed_at) at or
  *            after the grade. Both buttons send `category`, so both clear the row without a new
- *            column.
+ *            column. Since R4-2 (2026-12-10) only with the console's fresh passkey or authenticator
+ *            proof (reports.category_confirmed_evidence 'person_verified'): an agent driving the
+ *            owner's browser could otherwise mark disagreements reviewed.
  *
  * Pure: no Deno or database imports, so the vitest suite can exercise it.
  */
@@ -66,9 +68,9 @@ export function graderPatch(suggested: unknown, report: ReportNow): GraderPatch 
   return Object.keys(out).length > 0 ? out : null
 }
 
-/** A person set the category at or after this grade: the disagreement has been reviewed. */
-export function reviewedAfterGrade(categoryConfirmedAt: string | null | undefined, gradedAt: string): boolean {
-  if (!categoryConfirmedAt) return false
+/** A verified person set the category at or after this grade: the disagreement has been reviewed. */
+export function reviewedAfterGrade(categoryConfirmedAt: string | null | undefined, gradedAt: string, evidence: string | null | undefined): boolean {
+  if (!categoryConfirmedAt || evidence !== 'person_verified') return false
   const c = Date.parse(categoryConfirmedAt)
   const g = Date.parse(gradedAt)
   return Number.isFinite(c) && Number.isFinite(g) && c >= g

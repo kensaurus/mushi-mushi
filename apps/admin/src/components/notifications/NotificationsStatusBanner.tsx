@@ -3,6 +3,7 @@
  * PURPOSE: Stats-driven reporter notification health for the active project.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -29,13 +30,7 @@ export function NotificationsStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle={
-          'Reporter updates are per app — choose one in the header.'
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="set up updates for the people who report bugs" />
     )
   }
 
