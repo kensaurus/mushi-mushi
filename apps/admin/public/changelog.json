@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-one-state-and-a-budget-per-bug",
+      "date": "2026-12-10",
+      "title": "Bugs · One status for a reopened bug, and a limit on automatic retries",
+      "summary": "A bug that came back after its fix shipped now says Reopened everywhere: on the bug page, in the fix history and to the reporter, never Live. Mushi Mushi now tries at most 2 fixes and 6 AI reviews per bug on its own (counted again after a reopen), then hands the bug to you with the counts. When the AI review thinks a bug may already be fixed, Mushi Mushi starts no new fix: it runs the bug's approved acceptance check, or asks you to check. What you asked for when you started a fix now reaches the AI review.",
+      "upgrade": {
+        "change": "Automatic fixes stop after 2 attempts per bug (was 3 pull requests, Decide for me only), and automatic AI reviews after 6 per bug; a reopen starts a new count. Your own Start a fix and Re-run review still run.",
+        "default": "safer",
+        "turnOff": "There is no switch. Start a fix or press Re-run review yourself to go past the limit."
+      }
+    },
+    {
       "id": "2026-12-10-releases-show-what-is-live",
       "date": "2026-12-10",
       "title": "Releases · See what is live, deploy by deploy",
