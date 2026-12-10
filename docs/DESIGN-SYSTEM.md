@@ -141,7 +141,9 @@ class strings in `lib/pageLayout.ts`:
 - A row's warning (checks failing, a stopped fix) is a chip in its meta column and its full
   sentence in the row's detail, open from the start (`defaultOpen`): never hidden.
 - The aside holds nothing the page's next step needs. Its track is reserved from the first render,
-  so content loading into it never shifts the main column.
+  so content loading into it never shifts the main column. Two cards that each load on their own
+  in one aside are mounted together and shown once both have answered (Full-stack audit): shown
+  one at a time, the second pushed the first down the page (C6).
 - `@container` is always on a wrapper, never on the grid it sizes, and the grid's base is
   `grid-cols-1` (a container query never matches its own element).
 - Measured by `check:page-layout` **C7** at 1440×900: the ink (text lines, images, svg, form
