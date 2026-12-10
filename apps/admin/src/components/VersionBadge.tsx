@@ -265,7 +265,9 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         }}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Versions — ${chip.packageName} ${chipStatusWord} ${chip.version}, Admin console ${__APP_VERSION__}${whatsNew.hasUnread ? ', new updates available' : ''}`}
+        // Starts with the words on the chip, "Latest stable 1.45.0, Admin 0.1.794" (WCAG 2.5.3,
+        // Screens axe 2026-12-10); the package and what the chip opens follow.
+        aria-label={`${chip.label} ${chip.version}, Admin ${__APP_VERSION__}. ${chip.packageName} ${chipStatusWord}. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`}
         title={chipTitle}
         className={`group relative inline-flex min-w-0 max-w-full items-center gap-1.5 h-6 px-2 rounded-sm hover:bg-surface-overlay motion-safe:transition-[transform,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
           open ? 'bg-surface-overlay' : ''
@@ -280,8 +282,8 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           <span className={labelClass}>{chip.compactLabel} </span>
           <span className={verClass}>{chip.version}</span>
         </span>
+        {/* The compact span above is aria-hidden; these are the words the name starts with. */}
         <span
-          aria-hidden
           className="hidden lg:inline text-2xs font-semibold leading-none"
           title={chipTitle}
         >
@@ -301,7 +303,6 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           ·
         </span>
         <span
-          aria-hidden
           className="hidden 2xl:inline text-2xs font-semibold leading-none"
           title="This admin console (Vite SPA) — not the customer-facing SDK"
         >

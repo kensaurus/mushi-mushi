@@ -420,7 +420,8 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
             onClick={() => setOpen((v) => !v)}
             aria-haspopup="menu"
             aria-expanded={open}
-            aria-label={`${user?.email ?? 'No email'}: ${menuTop ? 'account, display and sign out' : 'switch account or sign out'}`}
+            // The email and the sign-in provider the card shows, then what it opens (WCAG 2.5.3).
+            aria-label={`${user?.email ?? 'No email'}${PROVIDER_GLYPH[provider] ? `, ${provider}` : ''} — ${menuTop ? 'account, display and sign out' : 'switch account or sign out'}`}
             className="flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left hover:bg-surface-overlay/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-edge"
             title={menuTop ? 'Account, display settings and sign out' : 'Switch account or sign out'}
           >

@@ -54,7 +54,7 @@ import { headerDropdownPanelClass } from '../lib/appChrome'
 import { offerProjectCreate } from '../lib/orgPermissions'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import type { OrganizationSummary } from './OrgSwitcher'
-import { HeaderContextChip, HeaderContextChipLink, HeaderContextChipSkeleton } from './ui/chrome'
+import { HeaderContextChip, HeaderContextChipLink, HeaderContextChipSkeleton, headerChipName } from './ui/chrome'
 import { asUserRetry } from '../lib/userRetry'
 import {
   ALL_APPS_VALUE,
@@ -456,7 +456,7 @@ export function ProjectSwitcher() {
       return (
         <HeaderContextChip
           data-testid="project-switcher-chip"
-          aria-label="App: All apps — switch app"
+          aria-label={headerChipName(['All apps'], 'switch app')}
           title="All apps. The app list is still loading. Click to try again."
           onClick={() => asUserRetry(setup.reload)}
           label={
@@ -477,7 +477,7 @@ export function ProjectSwitcher() {
       return (
         <HeaderContextChip
           data-testid="project-switcher-chip"
-          aria-label={`App: ${pendingName} — switch app`}
+          aria-label={headerChipName([pendingName], 'switch app')}
           title={
             scopeMode === 'all'
               ? `This page shows one app at a time: ${pendingName}. All apps stays on elsewhere. The app list is still loading.`
@@ -591,7 +591,7 @@ export function ProjectSwitcher() {
         // spent header width that long slugs needed, so it lives in the
         // tooltip now instead of truncating the name.
         title={chipTitle}
-        aria-label={`App: ${chipName} — switch app`}
+        aria-label={headerChipName([chipName], 'switch app')}
         data-testid="project-switcher-chip"
         label={
           <span className="inline-flex items-center gap-1.5 min-w-0">
