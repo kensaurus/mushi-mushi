@@ -8,6 +8,9 @@
  *
  *   Never returns a code, a summary, a title, or anyone else's label. The labeller is the session
  *   user, never a body field; one label per person per report (a unique constraint).
+ *   Order and stored reason: the grader's latest breakdown grade disagreed first, then Stage 1/
+ *   Stage 2 splits, then the newest (_shared/person-labels.ts). The grade read failing fails the
+ *   request: a wrong reason would put a disputed report into ADR 0138's random sample.
  *   Served by api-more (api's and api-loop's upload budgets); `api` forwards the paths.
  */
 
@@ -18,6 +21,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { accessibleProjectIds, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import {
   isPersonLabelCode,
+  latestBreakdownGrades,
   labelEligible,
   labelExtract,
   labelQueue,
@@ -35,6 +39,11 @@ const CANDIDATES_MAX = 500
 /** Labels read for the counts. */
 const LABELS_MAX = 5000
 const CANDIDATE_COLUMNS = 'id, created_at, eb_primary, stage1_classification, experience'
+/** Grades read for the queue's order, newest first: more than the candidates, since a report may be graded twice. */
+const GRADES_MAX = 2000
+/** The breakdown grade judge-batch stores (judge-breakdown.ts): the code it graded and whether it agreed. */
+const GRADE_COLUMNS = 'report_id, created_at, graded:suggested_correction->breakdown->>graded, agreed:suggested_correction->breakdown->agreed'
+type GradeRow = { report_id: string | null; created_at: string; graded?: unknown; agreed?: unknown }
 
 /** The table is missing until its migration is applied (Postgres 42P01, PostgREST PGRST205). */
 const missingTable = (e: { code?: string } | null | undefined) => e?.code === '42P01' || e?.code === 'PGRST205'
@@ -63,22 +72,30 @@ function candidates(db: Db, projectId: string) {
     .limit(CANDIDATES_MAX)
 }
 
+/** The app's grades, newest first (latestBreakdownGrades keeps each report's latest with a breakdown). */
+function grades(db: Db, projectId: string, reportId?: string) {
+  let q = db.from('classification_evaluations').select(GRADE_COLUMNS).eq('project_id', projectId)
+  if (reportId) q = q.eq('report_id', reportId)
+  return q.order('created_at', { ascending: false }).limit(GRADES_MAX)
+}
+
 export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/projects/:id/breakdown-labels/next', jwtAuth, async (c: Ctx) => {
     const db = getServiceClient()
     const m = await member(c, db)
     if (m instanceof Response) return m
     const projects = await accessibleProjectIds(db, m.userId)
-    const [rows, mine, all] = await Promise.all([
+    const [rows, mine, all, graded] = await Promise.all([
       candidates(db, m.projectId),
       db.from('breakdown_person_labels').select('report_id, created_at').eq('labeller_id', m.userId).eq('project_id', m.projectId).limit(LABELS_MAX),
       db.from('breakdown_person_labels').select('report_id, code').in('project_id', projects.length ? projects : [m.projectId]).limit(LABELS_MAX),
+      grades(db, m.projectId),
     ])
     if (missingTable(mine.error) || missingTable(all.error)) return err(c, 'NOT_READY', 'Blind labels are not set up on this server yet.', 503)
-    if (rows.error || mine.error || all.error) return err(c, 'DB_ERROR', 'Could not read the queue.', 500)
+    if (rows.error || mine.error || all.error || graded.error) return err(c, 'DB_ERROR', 'Could not read the queue.', 500)
 
     const myIds = new Set(((mine.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))
-    const queue = labelQueue((rows.data ?? []) as LabelCandidate[], myIds)
+    const queue = labelQueue((rows.data ?? []) as LabelCandidate[], myIds, latestBreakdownGrades((graded.data ?? []) as GradeRow[]))
     const weekAgo = Date.now() - 7 * 86_400_000
     const mineThisWeek = ((mine.data ?? []) as Array<{ created_at: string }>).filter((r) => Date.parse(r.created_at) >= weekAgo).length
     // Distinct reports with a real label, across every app the caller can open: "Can't tell" is not one.
@@ -120,13 +137,17 @@ export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>
       .maybeSingle()
     if (readErr) return err(c, 'DB_ERROR', 'Could not read the report.', 500)
     if (!report || !labelEligible(report as LabelCandidate)) return err(c, 'NOT_FOUND', 'That report is not in the queue.', 404)
+    // The reason is decided now, as the queue decided it: an unread grade fails rather than guesses.
+    const graded = await grades(db, m.projectId, body.report_id)
+    if (graded.error) return err(c, 'DB_ERROR', 'Could not read the report.', 500)
+    const grade = latestBreakdownGrades((graded.data ?? []) as GradeRow[]).get(body.report_id)
 
     const { error } = await db.from('breakdown_person_labels').insert({
       project_id: m.projectId,
       report_id: body.report_id,
       labeller_id: m.userId,
       code: body.code,
-      queue_reason: queueReasonOf(report as LabelCandidate),
+      queue_reason: queueReasonOf(report as LabelCandidate, grade),
     })
     if (error?.code === '23505') return err(c, 'ALREADY_LABELLED', 'You already labelled this report.', 409)
     if (missingTable(error)) return err(c, 'NOT_READY', 'Blind labels are not set up on this server yet.', 503)

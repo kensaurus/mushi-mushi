@@ -52,6 +52,22 @@ export function parseBreakdownFilter(raw: string | null | undefined): BreakdownF
   }
 }
 
+/**
+ * Who set a breakdown that counts as checked (review r3, 2026-12-10): the diagnosis, a person,
+ * the reporter's own choice, or a fixed rule. Only Stage 1's quick first read is not checked.
+ */
+export const CHECKED_BREAKDOWN_SOURCES = ['stage2', 'person', 'reporter', 'check_rule', 'signal_rule'] as const
+
+export type BreakdownByFilter = { ok: true; checkedOnly: boolean } | { ok: false; message: string }
+
+/** `breakdown_by=checked`: only reports whose breakdown is not a first read. Empty → no filter. */
+export function parseBreakdownByFilter(raw: string | null | undefined): BreakdownByFilter {
+  const v = (raw ?? '').trim()
+  if (!v) return { ok: true, checkedOnly: false }
+  if (v === 'checked') return { ok: true, checkedOnly: true }
+  return { ok: false, message: 'breakdown_by must be checked' }
+}
+
 export type ReporterKindFilter = { ok: true; kind: ReporterKind | null } | { ok: false; message: string }
 
 /** `reporter_kind=end_user|operator|agent|machine`; matches the stored column. */
@@ -67,6 +83,16 @@ export interface HeatSourceRow {
   area_tag: string | null
   eb_primary: string | null
   reporter_kind: string | null
+  /** Who set the breakdown (`experience->>source`), read as `eb_source`. */
+  eb_source?: string | null
+  /** The whole `experience`, when a caller read it instead of the alias. */
+  experience?: unknown
+}
+
+/** Who set a heat row's breakdown: the `eb_source` alias, or `experience.source`. */
+function heatSourceOf(r: HeatSourceRow): unknown {
+  if (r.eb_source !== undefined) return r.eb_source
+  return r.experience && typeof r.experience === 'object' ? (r.experience as { source?: unknown }).source : null
 }
 
 /** Who wrote it, as stored; `unknown` when the column is empty (rows from before 20261207140000). */
@@ -79,6 +105,10 @@ export interface HeatRow {
   code: EbCode
   reporter_kind: HeatReporterKind
   n: number
+  /** Of n: Stage 1's first reads (source stage1), not checked yet. */
+  first_read: number
+  /** Of n: checked breakdowns (CHECKED_BREAKDOWN_SOURCES). A source neither counts is in n only. */
+  checked: number
 }
 
 export interface ExperienceHeat {
@@ -163,9 +193,12 @@ export function aggregateExperienceHeat(source: readonly HeatSourceRow[]): { row
     const area = typeof r.area_tag === 'string' && r.area_tag.trim() ? r.area_tag : null
     const kind: HeatReporterKind = isReporterKind(r.reporter_kind) ? r.reporter_kind : 'unknown'
     const key = `${area ?? ''}\u0000${code}\u0000${kind}`
-    const g = groups.get(key)
-    if (g) g.n += 1
-    else groups.set(key, { area, family: EB_FAMILY[code], code, reporter_kind: kind, n: 1 })
+    const g = groups.get(key) ?? { area, family: EB_FAMILY[code], code, reporter_kind: kind, n: 0, first_read: 0, checked: 0 }
+    g.n += 1
+    const by = heatSourceOf(r)
+    if (by === 'stage1') g.first_read += 1
+    else if ((CHECKED_BREAKDOWN_SOURCES as readonly unknown[]).includes(by)) g.checked += 1
+    groups.set(key, g)
     total += 1
   }
   const rows = [...groups.values()].sort(

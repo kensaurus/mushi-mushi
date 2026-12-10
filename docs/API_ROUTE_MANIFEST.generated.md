@@ -2,17 +2,17 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-09 · **1093** routes.
+> Generated: 2026-12-10 · **1096** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 342 |
+| `adminOrApiKey` | 343 |
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 576 |
+| `jwtAuth` | 578 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -522,6 +522,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/guards` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-guards.ts` |
 | POST | `/v1/admin/projects/:id/guards/:guardId/retire` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-guards.ts` |
 | PUT | `/v1/admin/projects/:id/guards/policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-guards.ts` |
+| GET | `/v1/admin/projects/:id/held-fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
+| POST | `/v1/admin/projects/:id/held-fixes/:attemptId/decide` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
 | GET | `/v1/admin/projects/:id/home` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
 | POST | `/v1/admin/projects/:id/home/live-site` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
 | POST | `/v1/admin/projects/:id/home/thumbnail` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
@@ -764,6 +766,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PATCH | `/v1/admin/releases/:id` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/releases.ts` |
 | POST | `/v1/admin/releases/:id/publish` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/releases.ts` |
 | GET | `/v1/admin/releases/auto-release` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/releases.ts` |
+| GET | `/v1/admin/releases/deploys` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/release-deploys.ts` |
 | POST | `/v1/admin/releases/draft` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/releases.ts` |
 | GET | `/v1/admin/releases/stats` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/releases.ts` |
 | POST | `/v1/admin/releases/trains/:id/rollback` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |

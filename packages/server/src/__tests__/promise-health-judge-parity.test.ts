@@ -109,7 +109,8 @@ describe("the grader's agreement: one number on the Judge page, in promise healt
   })
 
   it('a re-graded report counts once, by its latest grade: badge, header, N7 and Home agree', async () => {
-    const wrong = { disagreement_reason: 'wrong_category' }
+    // A reason that asks a person (judge-review.ts): a wrong category no longer does (review r3 P1-4).
+    const wrong = { disagreement_reason: 'noise' }
     const grades = [
       // r-a: disagreed, then agreed on a re-grade. Counts once, as agreed, and leaves the badge.
       grade(false, { report_id: 'r-a', created_at: ago(6), ...wrong }),
@@ -121,7 +122,7 @@ describe("the grader's agreement: one number on the Judge page, in promise healt
       grade(false, { report_id: 'r-c', created_at: ago(9), ...wrong }),
       grade(false, { report_id: 'r-c', created_at: ago(4), ...wrong }),
       grade(false, { report_id: 'r-c', created_at: ago(3), ...wrong }),
-      // r-e: a wrong category, then a nit on the re-grade: its latest grade is no longer one for the badge.
+      // r-e: noise, then a nit on the re-grade: its latest grade is no longer one for the badge.
       grade(false, { report_id: 'r-e', created_at: ago(7), ...wrong }),
       grade(false, { report_id: 'r-e', created_at: ago(2), disagreement_reason: 'vague_repro' }),
       // r-d: a grade older than the 14 days neither replaces nor adds to the recent one.

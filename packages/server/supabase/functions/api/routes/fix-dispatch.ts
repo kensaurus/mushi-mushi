@@ -247,7 +247,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // into a PR on the caller's repo and flip its status.
   const { data: ownReport, error: reportErr } = await db
     .from('reports')
-    .select('id, status, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane, restricted_at')
+    .select('id, status, reopened_at, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane, restricted_at')
     .eq('id', body.reportId)
     .eq('project_id', body.projectId)
     .maybeSingle();
@@ -288,7 +288,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // 2026-10-04 would have re-run 4 fixed bugs).
   const { data: mergedAttempts, error: mergedErr } = await db
     .from('fix_attempts')
-    .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, created_at, combined_into')
+    .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, regressed_at, created_at, combined_into')
     .eq('report_id', body.reportId)
     .limit(50);
   if (mergedErr) return dbError(c, mergedErr);

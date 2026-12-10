@@ -29,7 +29,9 @@
 
 import {
   AGENT_VERDICT_CATEGORIES,
+  isAttemptCurrentFix,
   isAttemptMerged,
+  undoneFixOf,
   type CredentialProvider,
   type ReportFixTruth,
   type TruthAttempt,
@@ -46,6 +48,7 @@ import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
+import { autoPauseLine, autoPauseOf, type AutoPause } from './report-auto-budget.ts'
 
 type BugStateName =
   | 'new'
@@ -155,6 +158,12 @@ interface BugState {
    * Try again as a second control, and the Fixes queue groups the rows that share `checks`.
    */
   repo_check?: RepoCheckBlock
+  /**
+   * The bug came back after its fix shipped (review r3 P1-1): the earlier fix, as history. The
+   * console says "Shipped in #1418 on 7 Dec, then reopened." in the viewer's own day; `line` is
+   * the same without the date for text clients. Never set on a done state.
+   */
+  reopened?: { pr_number: number | null; shipped_at: string | null; reopened_at: string | null; line: string }
 }
 
 // ── Fix offer (moved from apps/admin/src/lib/fixOffer.ts; ADR 0134) ───────────
@@ -270,6 +279,21 @@ export interface BugStateReport extends FixOfferInput {
    * carried this fix (fix-release-ship.ts noteFoldMergedWithoutProof, R11).
    */
   folded_into_merged?: boolean
+  /**
+   * custom_metadata.folded_into.from_pr_number: the fix PR the fold note is about. The note stays
+   * on the report after that fix, so it never describes a later fix's PR (review r3 P1-1:
+   * "PR #1457 closed, folded into #1418" when #1414 was the one folded).
+   */
+  folded_from_pr?: number | null
+  /** custom_metadata.folded_into.at: when the fold was recorded (legacy notes have no from_pr_number). */
+  folded_at?: string | null
+  /** When the report was last reopened: a fix shipped before it is history (fix-report-truth.ts isFixUndone). */
+  reopened_at?: string | null
+  /**
+   * custom_metadata.auto_paused: an automatic path stopped work on this report (review r3 P1-2/P1-3,
+   * report-auto-budget.ts): its budget is spent, or the AI review thinks it may already be fixed.
+   */
+  auto_paused?: AutoPause | null
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -291,6 +315,10 @@ export const BUG_STATE_LIST_COLUMNS = [
   'metadata_source:custom_metadata->>source',
   'folded_into_pr:custom_metadata->folded_into->>pr_number',
   'folded_into_merged_at:custom_metadata->folded_into->>merged_at',
+  'folded_from_pr:custom_metadata->folded_into->>from_pr_number',
+  'folded_at:custom_metadata->folded_into->>at',
+  'reopened_at',
+  'auto_paused:custom_metadata->auto_paused',
   'env_platform:environment->>platform',
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
@@ -355,6 +383,10 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     ...(stage1Only ? { stage1_only: true } : {}),
     folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
     folded_into_merged: typeof (row.folded_into_merged_at ?? obj(meta?.folded_into)?.merged_at) === 'string',
+    folded_from_pr: num(row.folded_from_pr) ?? num(obj(meta?.folded_into)?.from_pr_number),
+    folded_at: typeof row.folded_at === 'string' ? row.folded_at : typeof obj(meta?.folded_into)?.at === 'string' ? (obj(meta?.folded_into)!.at as string) : null,
+    reopened_at: typeof row.reopened_at === 'string' ? row.reopened_at : null,
+    auto_paused: autoPauseOf(row.auto_paused ?? meta?.auto_paused ?? null),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -544,7 +576,33 @@ const ASK_LINE_MAX = 260
 /** Review verdicts that mean "do not merge this PR as it is". */
 const REVIEW_BLOCKS: ReadonlySet<string> = new Set(['hold', 'fix_first'])
 
+/** The chip of a bug that came back after its fix shipped, when no decision waits on a person. */
+const REOPENED_LABEL = 'Reopened'
+
+/**
+ * One status per bug (ADR 0075 §4). A bug whose earlier fix a reopen or a regression undid never
+ * reads Live: it says Reopened, and the earlier fix is history (`reopened`).
+ */
 export function deriveBugState(input: DeriveBugStateInput): BugState {
+  const state = deriveBugStateCore(input)
+  if (state.state === 'live' || state.state === 'merged' || state.state === 'closed') return state
+  const undone = input.truth?.undoneFix ?? undoneFixOf(input.attempts ?? [], input.report)
+  if (!undone) return state
+  const reopened = {
+    pr_number: undone.prNumber,
+    shipped_at: undone.shippedAt,
+    reopened_at: undone.reopenedAt,
+    line: undone.prNumber != null ? `Shipped in PR #${undone.prNumber}, then reopened.` : 'Its fix shipped, then the bug was reopened.',
+  }
+  // A decision keeps its own chip ("Your decision" is the Fixes queue section); the rest say Reopened.
+  if (state.state === 'needs_you') return { ...state, reopened }
+  const label = state.label === BUG_STATE_LABEL[state.state] || state.label === SORTED_LABEL ? REOPENED_LABEL : state.label
+  // In flight: "Reopened — a new fix is under way" (review r3 P1-1).
+  const line = input.truth?.state === 'in_flight' ? 'A new fix is under way. A coding agent is writing it; this usually takes a few minutes.' : state.line
+  return { ...state, label, line, reopened }
+}
+
+function deriveBugStateCore(input: DeriveBugStateInput): BugState {
   const { report, truth, deployLive } = input
   const attempts = [...(input.attempts ?? [])].sort((a, b) => ts(b) - ts(a))
   const latest = attempts[0] ?? null
@@ -559,7 +617,8 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   // ── Done ──
   if (status === 'dismissed') return make('closed', 'Dismissed. Nothing more to do here.', NONE, false)
   if (truth?.state === 'resolved' || status === 'fixed' || status === 'resolved' || status === 'verified') {
-    const merged = attempts.find(isAttemptMerged) ?? null
+    // Only the current fix: one a reopen or a regression undid is history (review r3 P1-1).
+    const merged = attempts.find((a) => isAttemptCurrentFix(a, report)) ?? null
     // Verified: a person, a rescan or a probe confirmed the fix works (report status 'verified').
     // ADR 0139: the chip says Confirmed only at E4 (verified, or input.confirmed); below it, Live.
     const verified = status === 'verified'
@@ -586,7 +645,7 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       : `The fix in ${prName(merged)} is merged and running in production.`
     // A production deploy containing the merge commit was seen (fix-live.ts):
     // the list and the bug page say Live from the same stored column.
-    const liveAt = attempts.filter((a) => isAttemptMerged(a) && a.live_at).map((a) => a.live_at as string).sort()[0]
+    const liveAt = attempts.filter((a) => isAttemptCurrentFix(a, report) && a.live_at).map((a) => a.live_at as string).sort()[0]
     // Live: in production, nobody has proved it works yet (ADR 0139). Confirmed: E4.
     const liveOrConfirmed = isConfirmed ? `${liveLine}${confirmedTail}` : `${liveLine} Not confirmed yet.`
     if (liveAt) {
@@ -641,6 +700,10 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       // The agent's whole answer (up to 1000 characters, as stored) when the line had to be shortened.
       return askLine !== ask.line ? { ...state, answer: ask.line } : state
     }
+    // The AI review thinks the bug may already be fixed (review r3 P1-3): a person checks; nothing redoes it.
+    if (pr && report.auto_paused?.why === 'maybe_fixed') {
+      return { ...make('needs_you', autoPauseLine(report.auto_paused), { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered), close_offered: true }
+    }
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
     const scope = pr && verdict === 'fix_first' ? input.scopeNotes?.get(pr.id) : null
@@ -661,6 +724,17 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
       { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
       fixOffered,
     )
+  }
+  // Review r3 P1-2/P1-3: automatic work stopped on this report (its budget is spent, or the AI
+  // review thinks it may already be fixed). A person decides; the line says why, with the counts.
+  // The coding agent's own answer keeps its decision buttons (failedState).
+  const agentAnswered = truth?.state === 'failed' && latest != null && AGENT_VERDICT_CATEGORIES.has((latest.failure_category ?? '').toLowerCase())
+  if (report.auto_paused && !agentAnswered && status !== 'dismissed') {
+    const check = report.auto_paused.why === 'maybe_fixed'
+    return {
+      ...make('needs_you', autoPauseLine(report.auto_paused), { kind: 'triage', label: check ? 'Check it' : 'Read the evidence' }, fixOffered),
+      close_offered: true,
+    }
   }
   if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, offeredWithoutCounts, input.now ?? Date.now(), attempts, input.repoCheck ?? null)
 
@@ -741,7 +815,7 @@ function failedState(
   // Folded into a batch PR (F8): the report stays in Fixing until the batch
   // ships, so the chip says Fixing too, never Diagnosed beside a Status of
   // Fixing (console walk 2026-12-04, report page gap B).
-  if (latest.pr_state === 'closed' && report.folded_into_pr != null && (report.status ?? '').toLowerCase() === 'fixing') {
+  if (latest.pr_state === 'closed' && report.folded_into_pr != null && foldIsAbout(report, latest) && (report.status ?? '').toLowerCase() === 'fixing') {
     // R11: the batch merged and Mushi found no proof it carried this fix (a reworked fix needs a
     // person's word). Ask now instead of holding it in Fixing until the 14-day hold lets go.
     if (report.folded_into_merged) {
@@ -863,6 +937,18 @@ function failedState(
     )
   }
   return make('fix_failed', `The last fix attempt failed.${reason}`, { kind: 'triage', label: 'See what happened' }, true)
+}
+
+/**
+ * The report's fold note is about this attempt's PR: the note names it (`from_pr_number`), or, on
+ * a note written before that field, it was recorded after the attempt started. A later fix's PR is
+ * never "folded into" the batch an earlier fix went to (review r3 P1-1).
+ * @internal Exported for unit tests only.
+ */
+export function foldIsAbout(report: Pick<BugStateReport, 'folded_from_pr' | 'folded_at'>, a: TruthAttempt): boolean {
+  if (report.folded_from_pr != null) return a.pr_number != null && report.folded_from_pr === a.pr_number
+  const at = Date.parse(report.folded_at ?? '')
+  return !Number.isFinite(at) || at >= ts(a)
 }
 
 /** " " + the humanized title of a failed attempt's error, or "" when no rule knows it. */

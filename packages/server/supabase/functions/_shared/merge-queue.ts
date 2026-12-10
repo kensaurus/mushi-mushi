@@ -172,6 +172,14 @@ export function reviewRefusal(
       requeueReview: false,
     }
   }
+  // The report's review budget (review r3 P1-2): a person asks for the next review.
+  if (review?.skipReason === 'report_review_cap' && !review.rerunning) {
+    return {
+      state: 'blocked',
+      detail: 'Mushi Mushi ran 6 AI reviews on this bug, which is the limit for one bug, and this pull request is not reviewed. Open the fix and press Re-run review; it merges once the review says merge.',
+      requeueReview: false,
+    }
+  }
   if (code === 'NO_CI' || code === 'TESTS_WEAKENED') return { state: 'blocked', detail: message, requeueReview: false }
   const verdict = review?.verdict ?? null
   if (verdict === 'merge' && (review?.stale || review?.rerunning)) {

@@ -11,7 +11,7 @@
  *          the rest against live data.
  *
  *          State per metric:
- *            not_checked  nothing computes it yet, its read failed, or its window had nothing
+ *            not_checked  nothing computes it yet (then it is also `planned`), its read failed, or its window had nothing
  *                         to measure (no reports, no grades…), or it has a value it cannot yet be
  *                         held to (too few watched fixes);
  *            needs_you    it has a bar and its value over its own window missed it (below),
@@ -22,12 +22,19 @@
  *          "Produced lately" means the window had something to measure (the denominator's
  *          newest row), never that the numerator was non-zero.
  *
- *          State per promise (owner decision D15, changed 2026-12-09), from its metrics' states:
- *            needs_you       any metric misses its bar (wins over everything);
- *            ok              every metric is ok, so every metric that should be computed has a
- *                            value: a promise with a metric nothing computes yet is never OK;
- *            partly_checked  some metrics are ok and none needs you;
- *            not_checked     no metric has a value it is held to.
+ *          State per promise (D15 rev 2, lead on the owner's delegation, 2026-12-10), from its
+ *          computed metrics' states. A planned metric (nothing computes it yet) stays listed and
+ *          says "Planned", but is left out of the count: under rev 1 no promise could ever read OK.
+ *            needs_you       any computed metric misses its bar (wins over everything);
+ *            ok              every computed metric is ok (the row also says how many are planned);
+ *            partly_checked  some computed metrics are ok and none needs you;
+ *            not_checked     no computed metric has a value it is held to, or none is computed.
+ *
+ *          Breakdown counts (review r3 P0-1.3): most breakdowns are Stage 1's first reads (an
+ *          unchecked quick sort, κ 0.52 against people). Each count of a breakdown code, the
+ *          breakdown coverage and the grader's breakdown agreement carry their split
+ *          (`detail.first_read`, `detail.checked`); a count is held only to its checked rows, so a
+ *          count made of first reads alone reads Not checked, with its numbers still shown.
  *
  *          Bars, each from a rule already written down:
  *            - breakdown coverage and intent share: at least 80% of the last 7 days' reports
@@ -38,6 +45,9 @@
  *            - an end user's report closed without a fix and without a word to the reporter: none
  *              (owner's review 2026-12-09);
  *            - a high-risk fix merged with nobody reading its diff: none (ADR 0132);
+ *            - a fix the AI review held (hold or "fix first") shipped inside a batch with no
+ *              person's hold decision from a console session on that head before it shipped,
+ *              30 days: none (review r3, D22; fold-holds.ts heldShipsWithoutPerson);
  *            - AI fixes regress no more often than fixes people made by hand, once each side has
  *              MIN_WATCHED fixes the regression watch followed; Not checked before that;
  *            - Stage 2's ambiguous veto: Needs you when the nightly fit says its evidence no
@@ -48,6 +58,7 @@
 
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { aggregateBreakdownCoverage } from './experience-read.ts'
+import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
@@ -70,6 +81,11 @@ export interface PromiseMetric {
   id: string
   /** False: nothing computes this metric yet (the promise map says "not computed yet"). */
   computed: boolean
+  /**
+   * True exactly when `computed` is false: the metric is planned. It stays on the list but never
+   * counts for or against its promise (D15 rev 2).
+   */
+  planned: boolean
   unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms'
   value: number | null
   /** What a share or count is out of (reports diagnosed, fixes shipped…); null when not one. */
@@ -90,9 +106,12 @@ export interface PromiseMetric {
 export interface PromiseHealthRow {
   promise: PromiseId
   state: PromiseState
-  /** Metrics with a value they are held to (state ok or needs_you), of `total`. */
+  /** Metrics with a value they are held to (state ok or needs_you), of `total - planned`. */
   measured: number
+  /** Every metric listed, planned ones included. */
   total: number
+  /** Metrics nothing computes yet: listed, not counted (D15 rev 2). */
+  planned: number
   metrics: PromiseMetric[]
 }
 
@@ -128,6 +147,13 @@ export interface HealthCloseRow {
   told: boolean
 }
 
+/**
+ * A fix shipped in the window, as N6 reads it: fold-holds.ts HeldShipRow (its own PR, the batch it
+ * shipped in, the latest finished AI review, its head and a person's hold decision). One rule for
+ * the Mushi check, the timeline, the console list and this number (lead, 2026-12-10).
+ */
+export type HealthShipRow = HeldShipRow
+
 /** A report_repair row (the view) whose repair or "fixed" notice falls in the window. */
 export interface HealthRepairRow {
   initiator: string | null
@@ -157,22 +183,48 @@ export interface PromiseHealthInputs {
   repair: HealthRepairRow[] | null
   repairWindowDays: number
   supervision: HealthSupervision | null
-  /** High-risk fixes shipped in the supervision window, and how many nobody read first. */
-  highRisk: { shipped: number; unread: number | null } | null
+  /**
+   * High-risk fixes shipped in the supervision window, and how many nobody read first; and how
+   * many shipped fixes nobody read have no known risk (no contract and no file list).
+   */
+  highRisk: { shipped: number; unread: number | null; unclassified?: number | null } | null
   /** The newest fix decision in the supervision window. */
   decisionsLastAt: string | null
-  /** The judge's breakdown grades from the last 7 days. */
-  breakdownGrades: Array<{ created_at: string; agreed: boolean }> | null
+  /**
+   * The judge's breakdown grades from the last 7 days, each with the graded report's breakdown
+   * source as it is now (the grade stores the code, not who gave it).
+   */
+  breakdownGrades: Array<{ created_at: string; agreed: boolean; source?: string | null }> | null
   /** Every grade of the last `judgeWindowDays` days, as the Judge page's header counts them. */
   judgeGrades: JudgeGradeRow[] | null
   judgeWindowDays: number
   /** End users' reports closed without a fix in the last `closeWindowDays` days. */
   userCloses: HealthCloseRow[] | null
   closeWindowDays: number
+  /**
+   * Fixes shipped in the supervision window (30 days), each with
+   * whether it shipped inside a batch PR, its latest finished AI review verdict and whether a
+   * person's decision is on record (N6, review r3).
+   */
+  heldShips: HealthShipRow[] | null
   /** The nightly fit's table: how many kinds, and when it last ran. */
   strata: { kinds: number; fittedAt: string | null } | null
   /** The nightly fit's stored evidence for Stage 2's ambiguous veto (its cron run). */
   ambiguousRefusal: { evidence: AmbiguousRefusalEvidence | null; at: string | null } | null
+  /** N2's rage-click input (promise-health-db.ts readRageSessions); absent or null when unread. */
+  rageSessions?: HealthRageSessions | null
+}
+
+/**
+ * Human sessions (not is_bot) started in the last `windowDays` days whose SDK counted rage clicks
+ * (end_user_sessions.rage_clicks not null: an SDK from before the count, or a host that turned it
+ * off, is left out), their rage clicks summed, and the newest one's start.
+ */
+export interface HealthRageSessions {
+  windowDays: number
+  sessions: number
+  rageClicks: number
+  lastAt: string | null
 }
 
 function maxIso(values: ReadonlyArray<string | null | undefined>): string | null {
@@ -191,7 +243,7 @@ function lately(at: string | null, now: number): boolean {
 }
 
 function notComputed(id: string, unit: PromiseMetric['unit'] = 'count'): PromiseMetric {
-  return { id, computed: false, unit, value: null, of: null, windowDays: null, lastAt: null, producedLately: false, state: 'not_checked' }
+  return { id, computed: false, planned: true, unit, value: null, of: null, windowDays: null, lastAt: null, producedLately: false, state: 'not_checked' }
 }
 
 /**
@@ -218,12 +270,12 @@ function metric(
   extra: Partial<Pick<PromiseMetric, 'detail' | 'allApps'>> = {},
 ): PromiseMetric {
   const producedLately = lately(lastAt, now)
-  return { id, computed: true, unit, value, of, windowDays, lastAt, producedLately, state: stateOf(producedLately, value, passes), ...extra }
+  return { id, computed: true, planned: false, unit, value, of, windowDays, lastAt, producedLately, state: stateOf(producedLately, value, passes), ...extra }
 }
 
 /** A computed metric whose read failed: computed, but nothing to show. */
 function unreadable(id: string, unit: PromiseMetric['unit'], windowDays: number | null): PromiseMetric {
-  return { id, computed: true, unit, value: null, of: null, windowDays, lastAt: null, producedLately: false, state: 'not_checked' }
+  return { id, computed: true, planned: false, unit, value: null, of: null, windowDays, lastAt: null, producedLately: false, state: 'not_checked' }
 }
 
 const share = (k: number, n: number) => (n > 0 ? Math.round((k / n) * 1000) / 1000 : null)
@@ -241,13 +293,50 @@ export function percentile(values: readonly number[], p: number): number | null 
 /** Close reasons never counted as "closed without telling": spam has no one to tell, sample data no reporter. */
 const CLOSES_NOT_COUNTED: ReadonlySet<string> = new Set(['spam', 'sample_data'])
 
-/** Reports with this breakdown code, out of those diagnosed (eb_primary set). */
+/**
+ * Breakdown sources that are more than Stage 1's first read: stage 2's diagnosis, a person's, the
+ * reporter's own choice, and the fixed rules for check findings and Signals (EB_SOURCES). A
+ * breakdown with any other source, or none, counts as a first read: never as checked.
+ */
+export const CHECKED_SOURCES: ReadonlySet<string> = new Set(['stage2', 'person', 'reporter', 'check_rule', 'signal_rule'])
+
+export function isCheckedSource(source: string | null | undefined): boolean {
+  return !!source && CHECKED_SOURCES.has(source)
+}
+
+/** How many of these rows are first reads and how many were checked. */
+export function sourceSplit(rows: ReadonlyArray<{ source?: string | null }>): { first_read: number; checked: number } {
+  const checked = rows.filter((r) => isCheckedSource(r.source)).length
+  return { first_read: rows.length - checked, checked }
+}
+
+/**
+ * Reports with this breakdown code, out of those diagnosed (eb_primary set), with the split of the
+ * hits into first reads and checked breakdowns. The count has no bar; it is held only to checked
+ * rows (review r3 P0-1.3): it reads OK when a checked breakdown other than `none` was measured
+ * lately, and Not checked when every such breakdown is a first read, with its numbers still shown.
+ */
 function codeCount(id: string, code: string, reports: HealthReportRow[] | null, days: number, now: number): PromiseMetric {
   if (!reports) return unreadable(id, 'count', days)
   const diagnosed = reports.filter((r) => r.eb_primary)
   const hits = diagnosed.filter((r) => r.eb_primary === code)
   // Fresh when any report was diagnosed lately: a 0 then is a measured zero.
-  return metric(id, 'count', diagnosed.length > 0 ? hits.length : null, diagnosed.length, days, maxIso(diagnosed.map((r) => r.created_at)), now)
+  const m = metric(id, 'count', diagnosed.length > 0 ? hits.length : null, diagnosed.length, days, maxIso(diagnosed.map((r) => r.created_at)), now, null, {
+    detail: sourceSplit(hits.map((r) => ({ source: r.eb_source }))),
+  })
+  // Evidence that the codes were checked: a checked breakdown other than `none`. A check finding is
+  // always `none` by fixed rule (check_rule), so it never shows that a `mis` or `body` count was checked.
+  const checkedLately = lately(maxIso(diagnosed.filter((r) => isCheckedSource(r.eb_source) && r.eb_primary !== 'none').map((r) => r.created_at)), now)
+  return m.state === 'ok' && !checkedLately ? { ...m, state: 'not_checked' } : m
+}
+
+/**
+ * A fix that shipped inside a batch PR past an AI review's hold or "fix first" with no person's hold
+ * decision from a console session on that head before it shipped (N6; D22: fold-holds.ts
+ * heldShipsWithoutPerson, the rule the Mushi check and the timeline use).
+ */
+export function shippedPastHoldUnseen(r: HealthShipRow): boolean {
+  return heldShipsWithoutPerson([r]).length === 1
 }
 
 /**
@@ -296,14 +385,25 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     ? metric('inp_p95', 'ms', inpRows.length > 0 ? percentile(inpRows.map((r) => r.v), 0.95) : null, inpRows.length, rd, maxIso(inpRows.map((r) => r.at)), now)
     : unreadable('inp_p95', 'ms', rd)
 
+  // N2: rage clicks per 1,000 sessions, over only the sessions that counted them (decision D26,
+  // lead on the owner's delegation). No bar yet: the row shows how many sessions it rests on.
+  const rs = input.rageSessions
+  const rage = rs
+    ? metric('rage_clicks_per_1000_sessions', 'rate', rs.sessions > 0 ? Math.round((rs.rageClicks / rs.sessions) * 10_000) / 10 : null,
+      rs.sessions, rs.windowDays, rs.sessions > 0 ? rs.lastAt : null, now, null, { detail: { rage_clicks: rs.rageClicks } })
+    : unreadable('rage_clicks_per_1000_sessions', 'rate', 7)
+
   // N7: share of the window's reports with a breakdown, counted by the same function as Home's
   // "Where flow breaks" line (experience-read.ts aggregateBreakdownCoverage), on the same rows.
   const coverage = reports
     ? aggregateBreakdownCoverage(reports.map((r) => ({ eb_primary: r.eb_primary, experience: { source: r.eb_source ?? null } })))
     : null
+  // Its split: of the reports with a breakdown, first reads and checked ones. The bar stays on all.
   const breakdownCoverage = reports && coverage
     ? metric('breakdown_coverage', 'share', share(coverage.total - coverage.missing, coverage.total), reports.length, rd,
-      reports.length > 0 ? reportsLast : null, now, (v) => v >= COVERAGE_BAR)
+      reports.length > 0 ? reportsLast : null, now, (v) => v >= COVERAGE_BAR, {
+        detail: sourceSplit(reports.filter((r) => r.eb_primary).map((r) => ({ source: r.eb_source }))),
+      })
     : unreadable('breakdown_coverage', 'share', rd)
 
   // N3 / N4: repairs and notices (report_repair).
@@ -353,9 +453,27 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const sup = input.supervision
   const sd = sup?.days ?? 30
   const decisionsLast = input.decisionsLastAt
-  const highRisk = input.highRisk && input.highRisk.unread != null
-    ? metric('high_risk_unread', 'count', input.highRisk.shipped > 0 ? input.highRisk.unread : 0, input.highRisk.shipped, sd, decisionsLast, now, (v) => v === 0)
-    : unreadable('high_risk_unread', 'count', sd)
+  // A miss is Needs you. Otherwise an unread shipped fix whose risk is unknown (no contract and no
+  // file list) may be high risk, so the zero is not a measurement: Not checked (review r3; before it,
+  // no fix carried a contract and this read a measured 0).
+  const hr = input.highRisk
+  let highRisk: PromiseMetric
+  if (!hr || hr.unread == null) highRisk = unreadable('high_risk_unread', 'count', sd)
+  else {
+    const unclassified = hr.unclassified ?? 0
+    const m = metric('high_risk_unread', 'count', hr.shipped > 0 ? hr.unread : 0, hr.shipped, sd, decisionsLast, now, (v) => v === 0, { detail: { unclassified } })
+    highRisk = m.state === 'ok' && unclassified > 0 ? { ...m, state: 'not_checked' } : m
+  }
+  // N6: a held fix shipped inside a batch with no person deciding (review r3). Bar: none. Out of
+  // every fix shipped in the window, so an app that shipped fixes on their own PRs has a measured 0.
+  let heldShipped: PromiseMetric
+  if (!input.heldShips) heldShipped = unreadable('held_shipped_without_person', 'count', sd)
+  else {
+    const ships = input.heldShips.filter((r) => inWindow(r.shippedAt, sd, now))
+    const inBatch = ships.filter((r) => r.mergedViaPrNumber != null && r.mergedViaPrNumber !== r.prNumber).length
+    heldShipped = metric('held_shipped_without_person', 'count', ships.length > 0 ? heldShipsWithoutPerson(ships).length : null, ships.length, sd,
+      maxIso(ships.map((r) => r.shippedAt)), now, (v) => v === 0, { detail: { in_batch: inBatch } })
+  }
   const totalDecisions = sup ? Object.values(sup.byKind).reduce((a, b) => a + b, 0) : 0
   const byPerson = sup
     ? metric('decisions_by_person', 'share', share(sup.byKind.person ?? 0, totalDecisions), totalDecisions, sd, decisionsLast, now, null, {
@@ -402,41 +520,49 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     : unreadable('diagnosis_agreement', 'share', jd)
   // N7: the grader's agreement with how the experience broke (ADR 0131), only grades that graded
   // a breakdown. No bar yet: it is its own number, beside the diagnosis agreement.
+  // Its split says how many graded breakdowns were first reads (review r3 P0-1.3): by the report's
+  // source now, so the first-read count is a floor (a first read checked since counts as checked).
   const grades = input.breakdownGrades
   const agreement = grades
     ? metric('breakdown_agreement', 'share', share(grades.filter((g) => g.agreed).length, grades.length), grades.length, rd,
-      maxIso(grades.map((g) => g.created_at)), now)
+      maxIso(grades.map((g) => g.created_at)), now, null, { detail: sourceSplit(grades) })
     : unreadable('breakdown_agreement', 'share', rd)
 
   const byPromise: Record<PromiseId, PromiseMetric[]> = {
     N1: [intentShare, notComputed('journey_completion', 'share')],
-    // Rage clicks per 1,000 sessions stays not computed: sessions are counted (end_user_sessions),
-    // but no rage click is recorded unless the person then sends a report (the SDK's trigger only
-    // opens the widget), and Sentry's rage-click Signals come from Sentry's own sessions.
-    N2: [notComputed('rage_clicks_per_1000_sessions', 'rate'), inp, codeCount('lost_input_reports', 'con', reports, rd, now)],
+    N2: [rage, inp, codeCount('lost_input_reports', 'con', reports, rd, now)],
     N3: [repairPaths, reporterTold, closedUntold, codeCount('dead_control_reports', 'dead', reports, rd, now), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
     N4: [toldEarly, codeCount('mismatch_reports', 'mis', reports, rd, now), notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
     N5: [codeCount('body_reports', 'body', reports, rd, now), codeCount('habit_reports', 'hab', reports, rd, now), notComputed('task_time', 'rate')],
-    N6: [highRisk, byPerson, regression, strata, ambiguous],
+    N6: [highRisk, heldShipped, byPerson, regression, strata, ambiguous],
     N7: [breakdownCoverage, diagnosisAgreed, agreement, notComputed('both_sides_evidence', 'share'), notComputed('layer_trace_agreement', 'share')],
   }
 
   const promises = PROMISE_IDS.map((promise): PromiseHealthRow => {
     const metrics = byPromise[promise]
-    return { promise, state: promiseState(metrics), measured: metrics.filter((m) => m.state !== 'not_checked').length, total: metrics.length, metrics }
+    return {
+      promise,
+      state: promiseState(metrics),
+      measured: metrics.filter((m) => m.state !== 'not_checked').length,
+      total: metrics.length,
+      planned: metrics.filter((m) => m.planned).length,
+      metrics,
+    }
   })
   return { generatedAt: nowDate.toISOString(), freshDays: FRESH_DAYS, promises }
 }
 
 /**
- * A promise's state from its metrics' states (D15, changed 2026-12-09): Needs you when any misses
- * its bar; OK only when every one is OK (a metric nothing computes yet, a failed read, an empty
- * window or a value not yet held to its bar all block it); Partly checked when some are OK;
- * otherwise Not checked.
+ * A promise's state from its metrics' states (D15 rev 2, lead on the owner's delegation,
+ * 2026-12-10). Planned metrics (nothing computes them yet) are left out. Needs you when any
+ * computed metric misses its bar; OK when every computed metric is OK (a failed read, an empty
+ * window or a value not yet held to its bar still blocks it); Partly checked when some are OK;
+ * otherwise Not checked. A promise with no computed metric is Not checked, never OK.
  */
-export function promiseState(metrics: ReadonlyArray<Pick<PromiseMetric, 'state'>>): PromiseState {
-  if (metrics.some((m) => m.state === 'needs_you')) return 'needs_you'
-  const ok = metrics.filter((m) => m.state === 'ok').length
-  if (ok > 0 && ok === metrics.length) return 'ok'
+export function promiseState(metrics: ReadonlyArray<Pick<PromiseMetric, 'state'> & { planned?: boolean }>): PromiseState {
+  const computed = metrics.filter((m) => !m.planned)
+  if (computed.some((m) => m.state === 'needs_you')) return 'needs_you'
+  const ok = computed.filter((m) => m.state === 'ok').length
+  if (ok > 0 && ok === computed.length) return 'ok'
   return ok > 0 ? 'partly_checked' : 'not_checked'
 }

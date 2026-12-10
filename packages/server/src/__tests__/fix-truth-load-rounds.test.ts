@@ -138,6 +138,14 @@ describe('loadRecentFixTruths round trips', () => {
     expect(rounds).toBe(3)
   })
 
+  it('a report with no summary reads its description beside the other reads: still 3 round trips (egress, 2026-12-02)', async () => {
+    const t = seed()
+    t.reports = t.reports.map((r) => (r.id === R1 ? { ...r, summary: null, description: 'Checkout button does nothing on Safari' } : r))
+    // Which columns each read asks for is checked in nav-meta-key-status-reads.test.ts (this stand-in ignores select).
+    const { rounds } = await roundTrips((db) => loadRecentFixTruths(db, [P1, P2], NOW, { reviews: true }), t)
+    expect(rounds).toBe(3)
+  })
+
   it('derives the same truths and review verdicts as reading the reports directly', async () => {
     const { result: recent } = await roundTrips((db) => loadRecentFixTruths(db, [P1, P2], NOW, { reviews: true }))
     const { result: direct } = await roundTrips((db) => loadReportFixTruths(db, [R1, R2], { reviews: true }))

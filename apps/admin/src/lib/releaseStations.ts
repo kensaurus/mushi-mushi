@@ -19,6 +19,11 @@ export interface ReleaseStation {
   stuck: number
   /** Of `count`, fix runs that failed: not stuck work (J8b). Absent from an older server. */
   failed?: number
+  /**
+   * Stuck reverts listed here but counted as fixes at another station (a held or open revert of a
+   * merged fix), named apart so `stuck` is never more than the station's number. Absent from an older server.
+   */
+  reverts?: number
 }
 
 export interface ReleaseTrainNow {
@@ -42,14 +47,21 @@ const STATION_STAGES: Array<{ id: ReleaseStationId; label: string; stages: strin
   { id: 'deployed', label: 'Fixes deployed', stages: ['deployed'] },
 ]
 
-export function stationsFromStages(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck' | 'failed'>[]): ReleaseStation[] {
+export function stationsFromStages(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck' | 'failed' | 'stuckApart'>[]): ReleaseStation[] {
   const byId = new Map(stages.map((s) => [s.id as string, s]))
+  const sum = (ids: string[], f: (s: Pick<PipelineStage, 'count' | 'stuck' | 'failed' | 'stuckApart'>) => number) =>
+    ids.reduce((n, id) => {
+      const s = byId.get(id)
+      return n + (s ? f(s) : 0)
+    }, 0)
   return STATION_STAGES.map((st) => ({
     id: st.id,
     label: st.label,
-    count: st.stages.reduce((n, id) => n + (byId.get(id)?.count ?? 0), 0),
-    stuck: st.stages.reduce((n, id) => n + (byId.get(id)?.stuck ?? 0), 0),
-    failed: st.stages.reduce((n, id) => n + (byId.get(id)?.failed ?? 0), 0),
+    count: sum(st.stages, (s) => s.count),
+    // The server's buildStations rule: a station's stuck are items it counts; reverts are named apart.
+    stuck: sum(st.stages, (s) => Math.max(0, s.stuck - (s.stuckApart ?? 0))),
+    failed: sum(st.stages, (s) => s.failed ?? 0),
+    reverts: sum(st.stages, (s) => s.stuckApart ?? 0),
   }))
 }
 
@@ -78,11 +90,12 @@ export function stationShown(s: Pick<ReleaseStation, 'count' | 'failed'>): numbe
 }
 
 /** The release card's totals, from the stations it sits above. */
-export function releaseProgress(stations: ReadonlyArray<Pick<ReleaseStation, 'id' | 'count' | 'stuck' | 'failed'>>): { inProgress: number; stuck: number } {
+export function releaseProgress(stations: ReadonlyArray<Pick<ReleaseStation, 'id' | 'count' | 'stuck' | 'failed' | 'reverts'>>): { inProgress: number; stuck: number } {
   const hasDeploy = stations.some((s) => s.id === 'deployed')
   return {
     inProgress: stations.reduce((n, s) => n + stationInProgress(s, hasDeploy), 0),
-    stuck: stations.reduce((n, s) => n + s.stuck, 0),
+    // A stuck revert is stuck work too: the line's total is every "stuck" the stations below it say.
+    stuck: stations.reduce((n, s) => n + s.stuck + (s.reverts ?? 0), 0),
   }
 }
 

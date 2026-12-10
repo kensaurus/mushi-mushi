@@ -112,9 +112,19 @@ export function awaitsReporterConfirmation(report: { status?: string | null; cus
   return kind === 'acceptance' || kind === 'signal'
 }
 
-/** The status a reporter sees: an automatic `verified` they have not confirmed reads `fixed`. */
-export function reporterFacingStatus<T extends string | null>(report: { status: T; custom_metadata?: unknown; verified_at?: string | null }): T | 'fixed' {
-  return awaitsReporterConfirmation(report) ? 'fixed' : report.status
+/** Statuses a reopened report passes through on its way to a new fix: the reporter's "Looking into it again". */
+const BACK_FOR_REVIEW: ReadonlySet<string> = new Set(['classified', 'triaged', 'grouped'])
+
+/**
+ * The status a reporter sees: an automatic `verified` they have not confirmed reads `fixed`, and a
+ * reopened report Mushi Mushi handed back for a new look (a new fix closed, or waiting for one)
+ * still reads `reopened`, as the bug page's header says Reopened (review r3 P1-1: the header said
+ * Live, the reporter "Looking into it", the fix trail "folded into #1418").
+ */
+export function reporterFacingStatus<T extends string | null>(report: { status: T; custom_metadata?: unknown; verified_at?: string | null; reopened_at?: string | null }): T | 'fixed' | 'reopened' {
+  if (awaitsReporterConfirmation(report)) return 'fixed'
+  if (report.reopened_at && BACK_FOR_REVIEW.has(String(report.status ?? '').toLowerCase())) return 'reopened'
+  return report.status
 }
 
 export interface FixNotice {

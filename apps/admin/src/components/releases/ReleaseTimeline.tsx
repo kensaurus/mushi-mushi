@@ -69,7 +69,8 @@ export function ReleaseTimeline({ onOpen }: Props) {
 
   return (
     <Card className="p-4" data-testid="release-timeline">
-      <h2 className="mb-3 text-sm font-semibold text-fg">What you shipped</h2>
+      {/* Under the page's "Release notes" heading: the notes you wrote, not the deploys (DeployTimeline). */}
+      <h3 className="mb-3 text-xs font-semibold text-fg-secondary">Latest release notes</h3>
       <ol className="relative ml-1.5 border-l border-edge-subtle">
         {releases.map((r) => {
           const told = toldText(r)

@@ -9,6 +9,10 @@
  *          `/reports?status=active&days=N&area=<area>&breakdown=<code>` (bugs lane, real reports,
  *          not dismissed, created in the window), so a cell's number is the list's number.
  *
+ *          Each group also says how many of its reports carry Stage 1's first read and how many a
+ *          checked breakdown (review r3, 2026-12-10), so Home can mark first reads provisional and
+ *          show checked ones only; `breakdown_by=checked` gives the Bugs list the same rows.
+ *
  *          `coverage` (P0-1 of the 2026-12-09 review): of the last 7 days' reports (the same
  *          rows, with or without a breakdown), how many have one, split into a full diagnosis
  *          (Stage 2 or a person), Stage 1's first read, and none. A zero says whether it was
@@ -46,8 +50,11 @@ const PAGE = 1000
 const MAX_ROWS = 10_000
 const DEFAULT_DAYS = 30
 
-/** Who wrote it is the stored column only: the list's `reporter_kind` filter matches that. */
-const HEAT_COLUMNS = 'area_tag, eb_primary, reporter_kind'
+/**
+ * Who wrote it is the stored column only: the list's `reporter_kind` filter matches that. Who set
+ * the breakdown is `experience->>source`, as the list's `breakdown_by` filter reads it.
+ */
+const HEAT_COLUMNS = 'area_tag, eb_primary, reporter_kind, eb_source:experience->>source'
 /** Only who set the breakdown is needed from `experience`. */
 const COVERAGE_COLUMNS = 'eb_primary, experience'
 

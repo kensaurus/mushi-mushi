@@ -17,13 +17,14 @@ import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
 import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
+import { autoPauseOf, countFixAttempts, fixBudgetSpent } from '../_shared/report-auto-budget.ts'
+import { storeAutoPause } from '../_shared/report-auto-budget-db.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import {
   closeComment,
   decideFix,
   gateQueue,
   leaveToPerson,
-  MAX_PR_ATTEMPTS_PER_REPORT,
   ownCi,
   pickKeeper,
   prRepoRef,
@@ -108,8 +109,13 @@ async function resolveDeferredVerdict(db: SupabaseClient, a: AttemptRow) {
   await applyDeferredAlreadyFixed(db, { reportId: a.report_id, projectId: a.project_id, closedAttemptId: a.id })
 }
 
-async function handBack(db: SupabaseClient, a: AttemptRow, park: boolean) {
+async function handBack(db: SupabaseClient, a: AttemptRow, park: boolean, budgetSpent = false) {
   if (!a.report_id) return
+  // Review r3 P1-2: the per-report budget is spent, so the stop is stored for every other automatic
+  // path (the lanes, the cloud dispatch) and the bug says "Your decision" with the counts.
+  const stop = async () => {
+    if (budgetSpent && a.report_id) await storeAutoPause(db, { reportId: a.report_id, projectId: a.project_id, why: 'fix_budget' })
+  }
   const { count } = await db
     .from('fix_attempts')
     .select('id', { count: 'exact', head: true })
@@ -117,7 +123,7 @@ async function handBack(db: SupabaseClient, a: AttemptRow, park: boolean) {
     .neq('id', a.id)
     .is('merged_at', null)
     .or('status.in.(queued,running),pr_state.in.(open,draft)')
-  if ((count ?? 0) > 0) return
+  if ((count ?? 0) > 0) return stop()
   // Compare-and-set on the status: only a report still "fixing" moves.
   await db
     .from('reports')
@@ -125,6 +131,7 @@ async function handBack(db: SupabaseClient, a: AttemptRow, park: boolean) {
     .eq('id', a.report_id)
     .eq('project_id', a.project_id)
     .eq('status', 'fixing')
+  await stop()
 }
 
 export async function runAutoDecide(
@@ -163,16 +170,25 @@ export async function runAutoDecide(
   const ids = attempts.map((a) => a.id)
   const reportIds = [...new Set(attempts.map((a) => a.report_id).filter((x): x is string => !!x))]
 
-  const [queueRes, reviewRes, repairRes, reportRes, siblingRes] = await Promise.all([
+  const reviewCols = 'id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at, needs_human_decision'
+  const readReviews = async () => {
+    // possibly_already_fixed arrives with migration 20261216160000; before it, every review reads as "no".
+    const res = await db.from('fix_reviews').select(`${reviewCols}, possibly_already_fixed`).in('fix_attempt_id', ids).order('created_at', { ascending: false })
+    if ((res.error as { code?: string } | null)?.code === '42703') return db.from('fix_reviews').select(reviewCols).in('fix_attempt_id', ids).order('created_at', { ascending: false })
+    return res
+  }
+  const [queueRes, reviewRes, repairRes, reportRes, siblingRes, allAttemptsRes] = await Promise.all([
     db.from('fix_merge_queue').select('fix_attempt_id, state').in('fix_attempt_id', ids).in('state', ACTIVE_QUEUE),
-    db.from('fix_reviews').select('id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at, needs_human_decision').in('fix_attempt_id', ids).order('created_at', { ascending: false }),
+    readReviews(),
     db.from('fix_review_followups').select('fix_attempt_id').in('fix_attempt_id', ids).in('status', ACTIVE_REPAIR),
-    reportIds.length ? db.from('reports').select('id, status').in('id', reportIds) : Promise.resolve({ data: [], error: null }),
+    reportIds.length ? db.from('reports').select('id, status, custom_metadata').in('id', reportIds) : Promise.resolve({ data: [], error: null }),
     reportIds.length
       ? db.from('fix_attempts').select('id, report_id, pr_url, pr_state, merged_at, created_at').in('report_id', reportIds).not('pr_url', 'is', null)
       : Promise.resolve({ data: [], error: null }),
+    // Every fix attempt of these reports, with or without a PR: the per-report budget (review r3 P1-2).
+    reportIds.length ? db.from('fix_attempts').select('report_id, status').in('report_id', reportIds) : Promise.resolve({ data: [], error: null }),
   ])
-  for (const r of [queueRes, reviewRes, repairRes, reportRes, siblingRes]) if (r.error) throw new Error(`auto-decide read failed: ${r.error.message}`)
+  for (const r of [queueRes, reviewRes, repairRes, reportRes, siblingRes, allAttemptsRes]) if (r.error) throw new Error(`auto-decide read failed: ${r.error.message}`)
 
   // An ask for changes holds its PR (MB-007); a failed read stops the tick rather than close one.
   const asked = await fixesWithActiveAsk(db, ids, now)
@@ -185,10 +201,18 @@ export async function runAutoDecide(
   }
   const repairing = new Set(((repairRes.data ?? []) as Array<{ fix_attempt_id: string }>).map((r) => r.fix_attempt_id))
   const reportStatus = new Map(((reportRes.data ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]))
+  const reportPaused = new Set(((reportRes.data ?? []) as Array<{ id: string; custom_metadata?: unknown }>).filter((r) => autoPauseOf(r.custom_metadata) != null).map((r) => r.id))
+  const attemptsByReport = new Map<string, Array<{ status: string | null }>>()
+  for (const r of (allAttemptsRes.data ?? []) as Array<{ report_id: string; status: string | null }>) attemptsByReport.set(r.report_id, [...(attemptsByReport.get(r.report_id) ?? []), r])
   const siblings = new Map<string, Array<{ id: string; pr_state: string | null; merged_at: string | null; created_at: string }>>()
   for (const s of (siblingRes.data ?? []) as Array<{ id: string; report_id: string; pr_state: string | null; merged_at: string | null; created_at: string }>) {
     siblings.set(s.report_id, [...(siblings.get(s.report_id) ?? []), s])
   }
+  // At least the PRs it had: every PR is a fix attempt, so a short read never lowers the count.
+  const fixCount = (reportId: string | null) => (reportId ? Math.max(countFixAttempts(attemptsByReport.get(reportId) ?? []), (siblings.get(reportId) ?? []).length) : 1)
+  /** Park instead of handing the report back to the fix lanes: stopped, or the budget is spent. */
+  const budgetSpentFor = (reportId: string | null) => fixBudgetSpent(fixCount(reportId))
+  const parkFor = (reportId: string | null) => (reportId != null && reportPaused.has(reportId)) || budgetSpentFor(reportId)
   // Verdicts of the open siblings, for "is another PR further along".
   const openSiblingIds = [...siblings.values()].flat().filter((s) => !s.merged_at && (s.pr_state === null || s.pr_state === 'open' || s.pr_state === 'draft')).map((s) => s.id)
   const siblingVerdict = new Map<string, Verdict | null>()
@@ -263,12 +287,15 @@ export async function runAutoDecide(
               skipReason: (rv.skip_reason as string | null) ?? null,
               completedAt: (rv.completed_at as string | null) ?? null,
               needs_human_decision: (rv.needs_human_decision as string | null) ?? null,
+              possiblyAlreadyFixed: rv.possibly_already_fixed === true,
             }
           : null,
         ci,
         repairActive: repairing.has(a.id),
         askActive: asked.has(a.id),
         prAttempts: a.report_id ? (siblings.get(a.report_id) ?? []).length : 1,
+        fixAttempts: fixCount(a.report_id),
+        paused: a.report_id != null && reportPaused.has(a.report_id),
         now,
       })
       // A draft is not done: it is queued once someone marks it ready (GitHub's live flag, every tick).
@@ -285,7 +312,7 @@ export async function runAutoDecide(
       if (decision.do === 'synced') {
         await db.from('fix_attempts').update({ pr_state: pr.merged ? 'merged' : 'closed', auto_decide_checked_at: now.toISOString() }).eq('id', a.id)
         if (!pr.merged) {
-          await handBack(db, a, (siblings.get(a.report_id ?? '') ?? []).length >= MAX_PR_ATTEMPTS_PER_REPORT)
+          await handBack(db, a, parkFor(a.report_id), budgetSpentFor(a.report_id))
           await resolveDeferredVerdict(db, a)
         }
         continue
@@ -340,7 +367,7 @@ export async function runAutoDecide(
           decision.reason,
           decision.do,
         )
-        if (decision.do !== 'close_superseded') await handBack(db, a, decision.do === 'close_park')
+        if (decision.do !== 'close_superseded') await handBack(db, a, decision.do === 'close_park', decision.do === 'close_park' && budgetSpentFor(a.report_id))
         await resolveDeferredVerdict(db, a)
         continue
       }

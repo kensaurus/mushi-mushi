@@ -20,7 +20,7 @@ import type { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
-import { deciderFromConsoleSignals, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
+import { deciderFromConsoleSignals, markMergeOverReview, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -88,6 +88,12 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
   if (!access.allowed) return { status: 403, body: { ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } } }
   if (access.role === 'viewer') {
     return { status: 403, body: { ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot merge.' } } }
+  }
+
+  // "Merge anyway" (an override with a reason) is a person's decision (D22, lead 2026-12-10): a console
+  // driven by automation, or one whose signals conflict, never makes it. An API key never overrides at all.
+  if (req.mode === 'act' && req.override === true && mergeDeciderOf(req).kind !== 'person') {
+    return { status: 403, body: { ok: false, error: { code: 'PERSON_ONLY', message: 'A person merges past the review. This browser reports automation, so Mushi Mushi did not merge.' } } }
   }
 
   if (attempt.merged_at || attempt.pr_state === 'merged') {
@@ -244,6 +250,11 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
     // A fresh merge happened just now; an already-merged PR keeps GitHub's time.
     mergedAt: mergeResult.alreadyMerged ? mergeResult.mergedAt ?? null : null,
   })
+
+  // A person merged past the AI review's hold or "fix first": the ADR 0124 record says so, with the reason.
+  if (gate.overridden && justMerged && mergeDeciderOf(req).kind === 'person') {
+    await markMergeOverReview(db, attempt.id, req.overrideReason ?? '')
+  }
 
   await logAudit(db, attempt.project_id, req.userId, 'fix.merge', 'fix_attempt', attempt.id, {
     stage: 'merged',

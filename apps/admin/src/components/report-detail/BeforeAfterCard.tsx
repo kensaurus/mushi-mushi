@@ -17,6 +17,7 @@ import { ActionPill, InlineProof } from './ReportSurface'
 import type { ReportDetail, ReportFixAttempt } from './types'
 import { prStateTone } from '../../lib/chipTone'
 import { shippedInPr } from '../../lib/shippedIn'
+import { foldForAttempt, foldTrailText } from '../../lib/foldView'
 import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 
 interface Props {
@@ -39,8 +40,9 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
   // The closed PR's CI result is about a PR nobody merges, so it is left out (console walk
   // 2026-12-04, report page gap A: "PR merged" and a red "CI failed" beside "shipped in #1698").
   const via = shippedInPr(fix)
-  const foldNum = (report.custom_metadata?.folded_into as { pr_number?: unknown } | undefined)?.pr_number
-  const folded = !via && fix.pr_state === 'closed' && typeof foldNum === 'number' ? foldNum : null
+  // The fold note is about one fix's PR (from_pr_number), never a later fix's (review r3 P1-1).
+  const fold = foldForAttempt(report.custom_metadata, fix)
+  const folded = !via && fix.pr_state === 'closed' && fold ? fold.number : null
   const batch = via?.number ?? folded
   const ci = batch == null ? fix.check_run_conclusion?.toLowerCase() ?? null : null
   const judge = report.judge_eval ?? null
@@ -118,8 +120,7 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
           <div className="flex items-center gap-2 flex-wrap">
             {batch != null ? (
               <Badge tone={via ? 'ok' : 'neutral'}>
-                {fix.pr_number ? `PR #${fix.pr_number} ` : 'Its PR '}closed, folded into #{batch}
-                {via ? ' (merged)' : ' (not merged yet)'}
+                {foldTrailText(fix.pr_number, batch, { shipped: Boolean(via), fold })}
               </Badge>
             ) : prState ? (
               <Badge tone={prStateTone(prState)}>PR {prState}</Badge>

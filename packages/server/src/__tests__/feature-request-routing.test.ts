@@ -105,7 +105,8 @@ describe('pipeline wiring', () => {
     for (const [fn, prompt] of [['fast-filter/index.ts', '_shared/stage1-prompt.ts'], ['classify-report/index.ts', '_shared/stage2-prompt.ts']]) {
       const src = read(fn)
       expect(read(prompt)).toMatch(/reporterCategoryHint\(scrubbedReport, \{ trusted: (true|false) \}\)/)
-      expect(src).toMatch(/buildStage[12]UserPrompt\(/)
+      // fast-filter builds its prompt in fast-filter/stage1-input.ts (shared with the backfill).
+      expect(fn === 'fast-filter/index.ts' ? read('fast-filter/stage1-input.ts') : src).toMatch(/buildStage[12]UserPrompt\(/)
       expect(src).toMatch(/classification = respectReporterCategory\(classification, scrubbedReport\)/)
       // No Dispatch button on the Slack card for a feature request.
       expect(src).toMatch(/autofixEnabled: \(psRes\.data\?\.autofix_enabled \?\? false\) && !isFeatureRequest\(report\)/)

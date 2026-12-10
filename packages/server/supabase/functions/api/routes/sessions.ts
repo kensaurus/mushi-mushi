@@ -25,6 +25,13 @@
  * page_view whose session row has no end_user_id yet (identification can
  * arrive mid-session). Heartbeats and session_end never verify. An
  * unverified or failed token never blocks the write.
+ *
+ * Rage clicks (review r3 P2-1, decision D26, lead on the owner's delegation):
+ * `rage_clicks` is a count per session and nothing else (no element, text,
+ * address or position). session_start sends 0 when the SDK counts them, so a
+ * stored 0 is a measured zero and null is "this SDK did not count"; heartbeat
+ * and session_end carry the running total, which overwrites the stored one.
+ * Promise health N2 divides the total by the sessions that counted.
  */
 
 import type { Hono } from 'npm:hono@4';
@@ -50,6 +57,28 @@ const SESSION_EVENTS_PER_IP_PER_MINUTE = 600;
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
+/** Most rage clicks one session can report (end_user_sessions.rage_clicks check). */
+const MAX_RAGE_CLICKS = 10_000;
+
+type WriteResult = { error: { message: string } | null };
+
+/**
+ * Run a session write with the rage count, and once more without it when the column does not
+ * exist yet (an API deployed before migration 20261216170500, or a self-host that has not
+ * migrated): the session's own write must never be lost to the count.
+ */
+async function withRageCount<T extends WriteResult>(
+  rage: { rage_clicks?: number },
+  write: (rage: { rage_clicks?: number }) => PromiseLike<T>,
+): Promise<T> {
+  const res = await write(rage);
+  if (res.error && rage.rage_clicks !== undefined && res.error.message.includes('rage_clicks')) {
+    log.warn('sessions: rage_clicks column missing, wrote the session without it', { err: res.error.message });
+    return write({});
+  }
+  return res;
+}
+
 const sessionEventSchema = z.object({
   kind: z.enum(['session_start', 'session_heartbeat', 'session_end', 'page_view']),
   session_id: z.string().min(1).max(128),
@@ -69,6 +98,8 @@ const sessionEventSchema = z.object({
     .transform((v) => (v && SHA256_HEX.test(v) ? v : null)),
   user_agent: z.string().max(512).optional().nullable(),
   sdk_version: z.string().max(32).optional(),
+  // A running total, never a delta; the column has the same bound.
+  rage_clicks: z.number().int().min(0).max(MAX_RAGE_CLICKS).optional(),
 });
 
 type SessionEvent = z.infer<typeof sessionEventSchema>;
@@ -132,6 +163,8 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
     // page_view_count is optional: a client that omits it must not reset the
     // stored count. Only the session_start insert defaults it to 1.
     const pageViews = event.page_view_count !== undefined ? { page_view_count: event.page_view_count } : {};
+    // Only when sent: an older SDK (or a host with analytics.rageCounts off) leaves it null.
+    const rage = event.rage_clicks !== undefined ? { rage_clicks: event.rage_clicks } : {};
 
     const userToken = c.req.header(MUSHI_USER_TOKEN_HEADER);
     const verifiedEndUserId = async (): Promise<string | null> => {
@@ -145,11 +178,13 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
 
     if (event.kind === 'session_start') {
       const endUserId = await verifiedEndUserId();
-      const { error } = await db.from('end_user_sessions').upsert(
+      const reporterKey = await reporterKeyOrNull(event.reporter_token_hash);
+      const { error } = await withRageCount(rage, (r) => db.from('end_user_sessions').upsert(
         {
+          ...r,
           project_id: projectId,
           session_id: event.session_id,
-          reporter_token_hash: await reporterKeyOrNull(event.reporter_token_hash),
+          reporter_token_hash: reporterKey,
           user_agent: event.user_agent ?? null,
           entry_route: sanitisedRoute,
           page_view_count: event.page_view_count ?? 1,
@@ -161,25 +196,26 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
           ...(automated ? { is_bot: true } : {}),
         },
         { onConflict: 'project_id,session_id', ignoreDuplicates: true },
-      );
+      ));
       if (error) log.warn('session_start upsert failed', { err: error.message, projectId });
     } else if (event.kind === 'session_heartbeat') {
-      const { error } = await db
+      const { error } = await withRageCount(rage, (r) => db
         .from('end_user_sessions')
-        .update({ last_seen_at: ts, ...pageViews })
+        .update({ last_seen_at: ts, ...pageViews, ...r })
         .eq('project_id', projectId)
-        .eq('session_id', event.session_id);
+        .eq('session_id', event.session_id));
       if (error) log.warn('session_heartbeat update failed', { err: error.message, projectId });
     } else if (event.kind === 'session_end') {
-      const { error } = await db
+      const { error } = await withRageCount(rage, (r) => db
         .from('end_user_sessions')
         .update({
           last_seen_at: ts,
           ended_at: ts,
           ...pageViews,
+          ...r,
         })
         .eq('project_id', projectId)
-        .eq('session_id', event.session_id);
+        .eq('session_id', event.session_id));
       if (error) log.warn('session_end update failed', { err: error.message, projectId });
     } else if (event.kind === 'page_view') {
       const [updateRes, insertRes] = await Promise.all([

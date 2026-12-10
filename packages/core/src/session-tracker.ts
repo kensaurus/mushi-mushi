@@ -18,6 +18,8 @@
  *   - Routes are sent as the pathname only and the referrer as its origin, so
  *     query strings (reset tokens, emails in links) never leave the page.
  *   - Respects the SDK-level `trackSessions: false` opt-out option.
+ *   - A host may add fields to each request (`payloadExtra`): the web SDK adds
+ *     its per-session rage-click total, a number only.
  *
  * SPA page views:
  *   The history patch below decides push-vs-replace at wrap time (comparing
@@ -91,6 +93,7 @@ let _idleStopped = false;
  * described on scheduleHeartbeat and resumeSession (30 minutes is the common choice).
  */
 let _idleTimeoutMs = 0;
+let _extra: SessionTrackerOptions['payloadExtra'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -132,6 +135,7 @@ function buildPayload(
     user_agent: userAgent(),
     sdk_version: _sdkVersion,
     ...extra,
+    ..._extra?.(kind),
   };
 }
 
@@ -304,6 +308,12 @@ export interface SessionTrackerOptions {
   projectId?: string;
   /** The SDK's `analytics` block: sessions pass the same gate as product events. */
   analytics?: MushiAnalyticsConfig;
+  /**
+   * Fields to add to each request, by kind, built when it is sent (so only requests that pass
+   * the gate carry them). The web SDK adds its rage-click total here (`rage_clicks`); a
+   * `session_start` call is the start of a new session, after an idle stop too.
+   */
+  payloadExtra?: (kind: MushiSessionEventPayload['kind']) => Partial<MushiSessionEventPayload> | undefined;
 }
 
 /**
@@ -328,6 +338,7 @@ export function initSessionTracker(opts: SessionTrackerOptions): void {
   _reporterToken = opts.reporterToken ?? opts.reporterTokenHash ?? null;
   _userIdHash = opts.userIdHash ?? null;
   _idleTimeoutMs = normalizeIdleTimeout(opts.analytics?.idleTimeoutMs);
+  _extra = opts.payloadExtra;
 
   // session_end on visibility-change to hidden / pagehide
   if (typeof document !== 'undefined') {
@@ -388,6 +399,7 @@ export function destroySessionTracker(): void {
   _lastInputAt = 0;
   _lastSentAt = 0;
   _idleTimeoutMs = 0;
+  _extra = undefined;
   _client = null;
 }
 

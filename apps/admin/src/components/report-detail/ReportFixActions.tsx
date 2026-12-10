@@ -37,8 +37,19 @@ interface Props {
    * 2026-12-01). The failing checks and the actions stay.
    */
   statusInHeader?: boolean
-  /** "Ask for changes" on this PR (AskForChanges), shown with the review's findings when it said not to merge. */
-  askForChanges?: ReactNode
+  /**
+   * "Ask for changes" on this PR (AskForChanges), shown with the review's findings when it said not to
+   * merge. A function gets the findings as a starting text the person can edit. It is the page's one
+   * way to ask for changes: the pipeline's "Send for review changes" is not shown beside it
+   * (lead, 2026-12-10, report eac8064d), and when the automatic rounds are used up this block says so.
+   */
+  askForChanges?: ReactNode | ((ctx: { prefill: string }) => ReactNode)
+}
+
+/** The review's findings as a starting text for "Ask for changes". @internal Exported for tests. */
+export function findingsPrefill(findings: readonly string[]): string {
+  const list = findings.map((f) => f.trim()).filter(Boolean)
+  return list.length ? `Make the changes the AI review asked for:\n${list.map((f) => `- ${f}`).join('\n')}` : ''
 }
 
 /** @internal Exported for tests. The review said not to merge yet: `fix_first` (change it first) or `hold` (do not merge). */
@@ -93,6 +104,11 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   const holds = reviewHolds(item.review)
   const findings = holds ? (item.review?.findings ?? []).filter((f) => f.trim()) : []
   const stuck = view.tone === 'stuck' && !statusInHeader
+  // One "ask for changes" control: with Ask for changes on the page, the automatic one is not a second button.
+  const asks = holds && askForChanges != null
+  const actions = asks ? view.actions.filter((a) => a !== 'followup') : view.actions
+  const autoStopped = asks && view.actions.includes('followup') ? item.blocked?.followup ?? null : null
+  const askNode = typeof askForChanges === 'function' ? askForChanges({ prefill: findingsPrefill(findings) }) : askForChanges
 
   return (
     <section
@@ -134,14 +150,23 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
           {findings.length > FINDINGS_SHOWN ? (
             <p className="mt-0.5 text-2xs text-fg-muted">{findings.length - FINDINGS_SHOWN} more on the pull request.</p>
           ) : null}
-          {askForChanges ? <div className="mt-1" data-testid="report-fix-review-ask">{askForChanges}</div> : null}
+          {askNode ? (
+            <div className="mt-1" data-testid="report-fix-review-ask">
+              {askNode}
+              {autoStopped ? (
+                <p className="mt-0.5 text-2xs text-fg-secondary" data-testid="report-fix-auto-stopped">
+                  Automatic review changes stopped: {autoStopped.replace(/\.$/, '')}. Ask for changes, and say what to change yourself.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
-      {(view.actions.length > 0 || children) && (
+      {(actions.length > 0 || children) && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {children}
           <ActionButtons
-            actions={view.actions}
+            actions={actions}
             items={[item]}
             target={item.title}
             keyPrefix={item.id}
@@ -157,7 +182,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
         </div>
       )}
       <div className="mt-1">
-        <BlockedReasons item={item} actions={view.actions} testIdPrefix="report-fix" />
+        <BlockedReasons item={item} actions={actions} testIdPrefix="report-fix" />
       </div>
       {pending && (
         <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r, n, o) => void confirm(r, n, o)} onCancel={() => setPending(null)} />

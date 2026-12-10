@@ -151,6 +151,22 @@ describe('ingestSentryError', () => {
     expect(classified).toEqual([result.reportId])
   })
 
+  it("stores Sentry's own user and event counts, and none it was not given (D27)", async () => {
+    await mod.ingestSentryError(makeDbStub(state), {
+      projectId: 'proj-1',
+      event: EVENT,
+      issue: { id: '4501', title: EVENT.title, userCount: '14', count: 230 },
+      intake: 'import',
+      triggerClassification: () => {},
+    })
+    const meta = state.inserted.find((i) => i.table === 'reports')!.row.custom_metadata as Row
+    expect(meta).toMatchObject({ sentryUserCount: 14, sentryEventCount: 230 })
+    state = { links: [], reports: [], inserted: [], updated: [] }
+    await mod.ingestSentryError(makeDbStub(state), { projectId: 'proj-1', event: EVENT, issue: null, triggerClassification: () => {} })
+    const bare = state.inserted.find((i) => i.table === 'reports')!.row.custom_metadata as Row
+    expect('sentryUserCount' in bare || 'sentryEventCount' in bare).toBe(false)
+  })
+
   it('dedups a repeat alert for an open linked report', async () => {
     state.links = [{ report_id: 'r-1' }]
     state.reports = [{ id: 'r-1', status: 'classified', regression_count: 0 }]

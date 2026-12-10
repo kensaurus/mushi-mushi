@@ -525,8 +525,9 @@ const PAGE_COPY: Record<string, PageCopy> = {
       published: 'Published',
       fixesLinked: 'Fixes linked',
       contributors: 'Contributors',
-      // lib/numberNames.ts FIXED_NAMES.markedAllTime: not Fixes' "shipped by a Mushi fix, last 30 days".
-      fixedReports: 'Live, all time',
+      // Not FIXED_NAMES.markedAllTime ("Live, all time"): on this page "live" is the deploy timeline's
+      // word for what is deployed, and "292 Live" read as 292 things live (lead's walk, 2026-12-10).
+      fixedReports: 'Bugs closed, all time',
       feedback: 'Feedback shipped',
     },
     actionLabels: {
@@ -545,14 +546,16 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
     help: {
       title: 'About Releases',
-      whatIsIt: 'Release drafts scan fixed bug reports from a time window, attribute them to reporters, and write a plain-English changelog using AI.',
+      whatIsIt: 'What is live in production, what each deploy carried, and whether it worked. Below that, release notes: drafts written from closed bug reports that credit the reporters.',
       useCases: [
+        'See which commit is live and when it was deployed',
+        'Check that a merged fix went live, and open its report',
         'Auto-generate changelogs linked to the users who reported each fix',
         'Notify credited reporters in the feedback stamp when you publish',
         'Close the feedback loop: users see what their reports fixed',
       ],
       howToUse:
-        'Summary for posture. Drafts to review pending changelogs. Published for shipped releases. New draft to generate from fixed bugs.',
+        'What is live comes first: each deploy, OK or failed, with its fixes. Release notes follow: Drafts to review, Published for sent notes, New draft to write one.',
     },
   },
   '/iterate': {

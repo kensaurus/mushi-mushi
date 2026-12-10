@@ -22,6 +22,7 @@ import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, onlyJudgeable } from '../_shared/judge-eligibility.ts'
 import { breakdownGrade, correctionWithBreakdown } from '../_shared/judge-breakdown.ts'
+import { categoryFreeVerdict } from '../_shared/judge-review.ts'
 import { refreshFixOutcomeStrata, wantsStrataOnly } from '../_shared/fix-outcome-strata-db.ts'
 
 /**
@@ -144,7 +145,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
       const { data: reports } = await onlyJudgeable(
         db
           .from('reports')
-          .select('id, description, source, user_category, category, severity, summary, component, confidence, stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, sentry_frames:custom_metadata->sentryFrames, stage1_prompt_version, stage2_prompt_version, stage1_prompt_version_id, stage2_prompt_version_id')
+          .select('id, description, source, user_category, category, severity, summary, component, confidence, stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, sentry_frames:custom_metadata->sentryFrames, sentry_users:custom_metadata->sentryUserCount, sentry_events:custom_metadata->sentryEventCount, stage1_prompt_version, stage2_prompt_version, stage1_prompt_version_id, stage2_prompt_version_id')
           .eq('project_id', project.id)
           .in('status', [...JUDGE_ELIGIBLE_STATUSES])
           .is('restricted_at', null)
@@ -274,6 +275,12 @@ Deno.serve(withSentry('judge-batch', async (req) => {
 
           // The breakdown grade is stored beside the correction; it never enters the composite score.
           const breakdown = breakdownGrade(evaluation, codes?.eb_primary ?? null)
+          // Review r3 P1-4: the category never decides agreement (judge-review.ts categoryFreeVerdict).
+          const verdict = categoryFreeVerdict(evaluation, {
+            category: report.category ?? null,
+            severity: report.severity ?? null,
+            component: report.component ?? null,
+          })
 
           const compositeScore = (
             evaluation.accuracy * weights.accuracy +
@@ -293,7 +300,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
             component_score: evaluation.component_tagging,
             repro_score: evaluation.repro_quality,
             judge_reasoning: evaluation.reasoning,
-            classification_agreed: evaluation.classification_agreed,
+            classification_agreed: verdict.classification_agreed,
             // ADR 0131: `breakdown` ({ graded, agreed, suggested }) rides in this jsonb (judge-breakdown.ts).
             suggested_correction: correctionWithBreakdown(evaluation.suggested_correction ?? null, breakdown),
             // §4: link the eval back to the prompt that was used so
@@ -302,7 +309,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
             prompt_version: report.stage2_prompt_version ?? report.stage1_prompt_version ?? null,
             // Only meaningful when classification_agreed is false; the judge
             // schema enforces null otherwise.
-            disagreement_reason: evaluation.classification_agreed ? null : (evaluation.disagreement_reason ?? null),
+            disagreement_reason: verdict.disagreement_reason,
             langfuse_trace_id: trace.id,
           })
 
@@ -325,7 +332,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
                 severity: evaluation.severity_calibration,
                 component: evaluation.component_tagging,
                 repro: evaluation.repro_quality,
-                classificationAgreed: evaluation.classification_agreed,
+                classificationAgreed: verdict.classification_agreed,
               },
             }).catch((e) => rootLog.child('judge').warn('Plugin dispatch failed', { event: 'judge.score_recorded', err: String(e) }))
           } catch (e) {

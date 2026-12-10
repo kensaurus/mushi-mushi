@@ -258,6 +258,30 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(meta).toMatchObject({ review_state: 'hold', review_override: true, override_reason: 'Checked by hand', merged_head_sha: 'sha1' })
   })
 
+  // D22 (lead 2026-12-10, report eac8064d): "Merge anyway" is a person's decision, recorded with its reason.
+  it('"Merge anyway" marks the person\'s merge decision with merge_over_review and the reason', async () => {
+    db = makeDb({
+      fix_attempts: [attempt()],
+      fix_reviews: [review()],
+      // finalizeFixMerge is stubbed here; this is the row it writes for a console person's merge.
+      fix_decisions: [{ id: 'd-1', project_id: P, fix_attempt_id: FIX, decision: 'merged', decided_by_kind: 'person', actor_evidence: 'console_session' }],
+    })
+    mocks.role.value = 'owner'
+    const res = await call('POST', MERGE, { override: true, overrideReason: '  Read the diff; the hold was about a comment.  ' })
+    expect(res.status).toBe(200)
+    expect(db.table('fix_decisions')[0]).toMatchObject({ override: 'merge_over_review', override_reason: 'Read the diff; the hold was about a comment.' })
+  })
+
+  it('"Merge anyway" from a console driven by automation is refused before anything merges', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
+    mocks.role.value = 'owner'
+    mocks.merge.mockClear()
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'agent says fine', automated: true, automationSignals: { webdriver: true, headless: false } })
+    expect(res.status).toBe(403)
+    expect(res.json.error.code).toBe('PERSON_ONLY')
+    expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
   it('refuses an override without a reason, from an API key (CLI / MCP), from a viewer or a member (ADR 0088)', async () => {
     db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
     mocks.role.value = 'owner'

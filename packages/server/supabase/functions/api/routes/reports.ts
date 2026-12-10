@@ -37,6 +37,7 @@ import { signStoredObject } from '../../_shared/report-objects.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
+import { isFixUndone } from '../../_shared/fix-report-truth.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
@@ -75,7 +76,7 @@ import {
   reportWindowStartIso,
 } from '../../_shared/report-list-filters.ts';
 import { notParked } from '../../_shared/restricted-reports.ts';
-import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
+import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
@@ -689,6 +690,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!reporterKindFilter.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: reporterKindFilter.message } }, 400);
     const breakdownCodes = breakdown.codes;
     const reporterKind = reporterKindFilter.kind;
+    // `breakdown_by=checked` (review r3): only checked breakdowns, as Home's grid counts them.
+    const breakdownBy = parseBreakdownByFilter(c.req.query('breakdown_by'));
+    if (!breakdownBy.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: breakdownBy.message } }, 400);
 
     // Every filter but the page, in one place: the list and its chip counts
     // (`facets=1`) read the same rows. `skip` lifts the filters a chip sets.
@@ -725,6 +729,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (area) query = query.eq('area_tag', area);
       if (breakdownCodes) query = breakdownCodes.length === 1 ? query.eq('eb_primary', breakdownCodes[0]) : query.in('eb_primary', breakdownCodes);
       if (reporterKind) query = query.eq('reporter_kind', reporterKind);
+      if (breakdownBy.checkedOnly) query = query.in('experience->>source', [...CHECKED_BREAKDOWN_SOURCES]);
       if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
       const orGroups: string[] = [];
@@ -798,7 +803,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, auto_paused:custom_metadata->auto_paused, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -826,8 +831,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     type ListResult = { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
     const listed = listRes as ListResult;
     // A breakdown filter on a database before 20261213300000: say so, not a 500.
-    if (listed.error && (breakdownCodes || reporterKind) && isMissingColumnError(listed.error)) {
-      return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: breakdownCodes ? MIGRATION_PENDING_MESSAGE : REPORTER_KIND_PENDING_MESSAGE } }, 409);
+    if (listed.error && (breakdownCodes || breakdownBy.checkedOnly || reporterKind) && isMissingColumnError(listed.error)) {
+      return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: breakdownCodes || breakdownBy.checkedOnly ? MIGRATION_PENDING_MESSAGE : REPORTER_KIND_PENDING_MESSAGE } }, 409);
     }
     if (listed.error) return dbError(c, listed.error);
     let reports = listed.data;
@@ -835,7 +840,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // ADR 0075 §10: an app with no real report yet shows its test, sample and
     // seed reports (tagged Test), so the sample diagnosis is one click away.
     // They still enter no count: the chip counts (`facets`) stay real-only.
-    const otherFilters = Boolean(category || userCategory || component || reporter || area || breakdownCodes || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
     const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
     if (testFallback) {
       const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;
@@ -1330,7 +1335,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // E4 (ADR 0139): is the fix proved to work in production? Only for a bug closed as fixed. The
     // acceptance checks made from this report are read only once a deploy carried the fix. The
     // reads and the input are live-proof.ts's, which fix-verifier's sweep uses to write `verified`.
-    const liveAt = earliestLiveAt((fixTruths?.attemptsByReport.get(reportId) ?? []) as Array<{ live_at?: string | null }>);
+    // A fix a reopen or a regression undid proves nothing about this bug now (review r3 P1-1).
+    const liveAt = earliestLiveAt((fixTruths?.attemptsByReport.get(reportId) ?? []).filter((a) => !isFixUndone(a, data as { status?: string | null; reopened_at?: string | null })));
     const acceptanceRuns = liveAt && (data.status === 'fixed' || data.status === 'resolved')
       ? await readAcceptanceRuns(db as never, data.project_id as string, reportId, liveAt)
       : [];

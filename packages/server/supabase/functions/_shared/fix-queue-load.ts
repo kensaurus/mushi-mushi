@@ -57,7 +57,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   const n = Math.max(1, projectIds.length)
   const [loaded, diagRes, olderRes, flags] = await Promise.all([
     // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
-    loadRecentFixTruths(db as never, [...projectIds], now, { reviews: !opts.countsOnly, asks: true }),
+    loadRecentFixTruths(db as never, [...projectIds], now, { reviews: !opts.countsOnly, asks: true, titles: !opts.countsOnly }),
     // A diagnosis that stopped is "Needs you" too (Diagnose again), with no fix attempt.
     db
       .from('reports')
@@ -92,7 +92,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   // Their full truths (all their attempts), merged into the window's: deriveBugState decides each one.
   const older = [...new Set(((olderRes.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))].filter((id) => !loaded.attemptsByReport.has(id))
   if (older.length > 0) {
-    const more = await loadReportFixTruths(db as never, older, { reviews: !opts.countsOnly, asks: true })
+    const more = await loadReportFixTruths(db as never, older, { reviews: !opts.countsOnly, asks: true, titles: !opts.countsOnly })
     for (const [k, v] of more.truths) loaded.truths.set(k, v)
     for (const [k, v] of more.reports) loaded.reports.set(k, v)
     for (const [k, v] of more.attemptsByReport) loaded.attemptsByReport.set(k, v)
