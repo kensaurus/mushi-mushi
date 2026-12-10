@@ -252,6 +252,18 @@ Deno.test('buildProjectDirectory lists teams in join order and names every proje
   ])
 })
 
+Deno.test('buildProjectDirectory lists guest teams after the user\'s own, read only (review r5)', () => {
+  const dir = buildProjectDirectory(
+    [{ role: 'owner', organizations: { id: 'o1', name: 'Personal', is_personal: true } }],
+    [{ id: 'p9', name: 'checked app', organization_id: 'o9' }],
+    [{ id: 'o9', name: 'Acme' }, { id: 'o1', name: 'dup of a member team' }],
+  )
+  assertEquals(dir.teams.map((t) => [t.id, t.name, t.role, t.isPersonal]), [
+    ['o1', 'Personal', 'owner', true],
+    ['o9', 'Acme', 'guest', false],
+  ])
+})
+
 Deno.test('nav-meta with slices= dispatches only the slices asked for', async () => {
   await withRuntimeTraceLimit(async () => {
     const res = await buildAuthedApp({ drift: 0 }).fetch(navMetaRequest('?slices=drift,bogus&include=counts'))

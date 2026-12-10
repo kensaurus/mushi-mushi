@@ -157,9 +157,21 @@ async function readAccessibleProjectIdsByTable(
 }
 
 /**
- * Subset of {@link accessibleProjectIds} limited to one organization.
- * Returns `[]` when the caller is not a member of `organizationId` (fail
- * closed — same contract as Supabase org-scoped dashboards).
+ * Subset of {@link accessibleProjectIds} limited to one organization: always
+ * that list intersected with the organization's projects, never more.
+ *
+ * - A member of `organizationId` gets every project there (their membership
+ *   puts them all in accessibleProjectIds).
+ * - Someone who is not a member gets only the projects there they reach on
+ *   their own: an explicit project_members row, or projects they own. Before
+ *   review r5 (lead, on the owner's delegation, 2026-12-10) they got `[]`, so
+ *   the viewer account of a signed-in Screens check saw an empty workspace in
+ *   the team of the app it was given.
+ *
+ * This is a project list, never proof of team membership: team-level reads
+ * and changes (members, invites, billing, settings, portfolio) check
+ * organization_members themselves (resolveAccessibleOrg, portfolioAccess,
+ * routes/organizations.ts).
  */
 export async function accessibleProjectIdsInOrganization(
   db: ReturnType<typeof getServiceClient>,
@@ -167,16 +179,6 @@ export async function accessibleProjectIdsInOrganization(
   organizationId: string,
   opts: AccessReadOptions = {},
 ): Promise<string[]> {
-  const membershipRes = await db
-    .from('organization_members')
-    .select('organization_id')
-    .eq('organization_id', organizationId)
-    .eq('user_id', userId)
-    .maybeSingle()
-  checkRead(membershipRes, 'organization_members', opts)
-  const membership = membershipRes.data
-  if (!membership) return []
-
   const all = await accessibleProjectIds(db, userId, opts)
   if (all.length === 0) return []
 

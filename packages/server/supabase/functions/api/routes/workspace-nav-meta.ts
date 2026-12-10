@@ -37,6 +37,7 @@
 import type { Hono, MiddlewareHandler } from 'npm:hono@4'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { GUEST_TEAM_ROLE, guestTeamIds, readGuestTeams, type GuestTeam } from '../guest-teams.ts'
 import { trustSubRequest, withFanoutMemo, type TrustedUser } from '../../_shared/request-memo.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
@@ -222,10 +223,14 @@ export interface DirectoryProject {
  * `?project=` before its first data request and (b) list all projects grouped
  * by team in the project switcher. Teams sort as the user joined them;
  * projects sort by name inside each team.
+ *
+ * `guests`: teams of listed projects the user is not on (api/guest-teams.ts),
+ * after their own teams, with role 'guest' — the name only, read only.
  */
 export function buildProjectDirectory(
   memberships: Array<{ role?: string | null; organizations?: unknown }>,
   projects: Array<{ id: string; name?: string | null; organization_id?: string | null }>,
+  guests: ReadonlyArray<GuestTeam> = [],
 ): { teams: DirectoryTeam[]; projects: DirectoryProject[] } {
   const teams: DirectoryTeam[] = []
   const seen = new Set<string>()
@@ -242,6 +247,11 @@ export function buildProjectDirectory(
       role: m.role ?? null,
       isPersonal: Boolean(org.is_personal),
     })
+  }
+  for (const g of guests) {
+    if (seen.has(g.id)) continue
+    seen.add(g.id)
+    teams.push({ id: g.id, name: g.name, role: GUEST_TEAM_ROLE, isPersonal: false })
   }
   const rows = projects
     .map((p) => ({
@@ -285,9 +295,24 @@ export function registerWorkspaceNavMetaRoutes(
     if (membershipsRes.error || projectsRes.error) {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not read your projects' } }, 500)
     }
+    const memberships = membershipsRes.data ?? []
+    const projects = projectsRes.data ?? []
+    // A listed app in a team the user is not on names that team as a guest team, so the console
+    // can switch to it (resolveTeamForProject) instead of 404ing under their own team.
+    const memberOrgIds = memberships.flatMap((m) => {
+      const org = (Array.isArray(m.organizations) ? m.organizations[0] : m.organizations) as { id?: string } | null
+      return org?.id ? [org.id] : []
+    })
+    let guests: GuestTeam[] = []
+    try {
+      guests = await readGuestTeams(db, guestTeamIds(memberOrgIds, projects))
+    } catch (err) {
+      nlog.warn('project_directory_guest_teams_failed', { err: String(err) })
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not read your projects' } }, 500)
+    }
     return c.json({
       ok: true,
-      data: buildProjectDirectory(membershipsRes.data ?? [], projectsRes.data ?? []),
+      data: buildProjectDirectory(memberships, projects, guests),
     })
   })
 

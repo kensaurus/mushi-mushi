@@ -18,7 +18,8 @@ import {
   ACTIVE_PROJECT_STORAGE_KEY,
   getActiveProjectIdFromUrl,
 } from '../lib/activeProject'
-import { knownProjectTeam } from '../lib/crossTeamProject'
+import { knownProjectTeam, landingTeamId, readProjectDirectory } from '../lib/crossTeamProject'
+import { GUEST_ROLE } from '../lib/orgPermissions'
 import { checkEnv, type InstanceMode } from '../lib/env'
 import { useCreateOrganization } from '../lib/useCreateOrganization'
 import { headerDropdownPanelClass } from '../lib/appChrome'
@@ -28,9 +29,10 @@ import { asUserRetry } from '../lib/userRetry'
 
 export interface OrganizationSummary {
   id: string
-  slug: string
+  /** null for a guest team (role 'guest'): the API sends only a team's name to a guest. */
+  slug: string | null
   name: string
-  plan_id: string
+  plan_id: string | null
   role: string
   is_personal?: boolean
   /**
@@ -67,11 +69,20 @@ const PLAN_NAMES: Record<string, string> = {
  * @internal Exported for tests only.
  */
 export function orgPillLabel(org: OrganizationSummary, mode: InstanceMode = checkEnv().mode): string {
+  // A guest sees an app in this team, not its plan (review r5).
+  if (org.role === GUEST_ROLE) return 'Guest'
   // "Studio · free", not "comp": the abbreviation read as a code (journey
   // walk, 2026-11-28). "free" keeps a comp team from reading as paid.
-  if (org.billing_mode === 'complimentary') return `${PLAN_NAMES[org.plan_id] ?? org.plan_id} · free`
+  const plan = org.plan_id ?? ''
+  if (org.billing_mode === 'complimentary') return `${PLAN_NAMES[plan] ?? plan} · free`
   if (mode === 'self-hosted') return 'Self-hosted'
-  return PLAN_NAMES[org.plan_id] ?? org.plan_id
+  return PLAN_NAMES[plan] ?? plan
+}
+
+/** The muted line under a team in the switcher: "Owner · Free", or "Guest · read only". */
+function orgMetaLine(org: OrganizationSummary): string {
+  if (org.role === GUEST_ROLE) return 'Guest · read only'
+  return `${roleWord(org.role)} · ${orgPillLabel(org)}`
 }
 
 /** "owner" → "Owner": a role is a word in a sentence, not a code. */
@@ -134,7 +145,24 @@ export function OrgSwitcher() {
       }
       return
     }
-    setActiveOrgIdSnapshot(data.organizations[0].id)
+    const orgs = data.organizations
+    // No team picked yet. With a guest team (an app shared from a team the user is not on), open
+    // on it when none of the user's own teams has an app (landingTeamId, review r5): one read of
+    // the project directory, only in this case. Otherwise the first team, as before.
+    if (orgs[0]!.role === GUEST_ROLE || !orgs.some((o) => o.role === GUEST_ROLE)) {
+      setActiveOrgIdSnapshot(orgs[0]!.id)
+      return
+    }
+    let cancelled = false
+    void readProjectDirectory().then((read) => {
+      // Someone picked a team meanwhile (the switcher, a deep link): theirs stands.
+      if (cancelled || getActiveOrgIdSnapshot() !== fromStorage) return
+      const landing = landingTeamId(orgs, read.status === 'ok' ? read.directory.projects : null)
+      if (landing) setActiveOrgIdSnapshot(landing)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [loading, data, searchParams])
 
   // Outside click closes; Esc closes and gives focus back to the chip (owner 2026-12-06, overlays).
@@ -236,8 +264,8 @@ export function OrgSwitcher() {
             variant="accent"
             label={
               <>
-                <span aria-hidden className="text-sm leading-none">+</span>
-                <span>Create team</span>
+                  <span aria-hidden className="text-sm leading-none">+</span>
+                  <span>Create team</span>
               </>
             }
             onClick={() => setCreating(true)}
@@ -284,9 +312,11 @@ export function OrgSwitcher() {
         badge={orgPillLabel(active)}
         badgeTone={active.billing_mode === 'complimentary' ? 'brand' : 'neutral'}
         title={
-          active.billing_mode === 'complimentary'
-            ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_id} tier)`
-            : `Team: ${active.name}`
+          active.role === GUEST_ROLE
+            ? `Team: ${active.name} (guest: you see the apps it shares with you, read only)`
+            : active.billing_mode === 'complimentary'
+              ? `Team: ${active.name} (complimentary, feature set tracks the ${active.plan_id} tier)`
+              : `Team: ${active.name}`
         }
         // The name starts with the words on the chip, plan included (WCAG 2.5.3): "Team: …" with
         // no plan was the serious axe finding on every page of the 2026-12-10 Screens run.
@@ -332,7 +362,7 @@ export function OrgSwitcher() {
                   <span className="min-w-0">
                     <span className="block truncate">{org.name}</span>
                     <span className="block truncate text-3xs text-fg-muted" data-testid="org-switcher-meta">
-                      {roleWord(org.role)} · {orgPillLabel(org)}
+                      {orgMetaLine(org)}
                     </span>
                   </span>
                   {org.id === active.id && <span className="text-2xs text-brand">✓</span>}
@@ -345,22 +375,28 @@ export function OrgSwitcher() {
                 surface so users don't have to hunt through the sidebar after
                 opening this switcher. Closes the dropdown on click so the
                 navigation feels intentional. */}
-            <Link
-              to="/organization/members"
-              onClick={() => setOpen(false)}
-              className="flex w-full max-sm:min-h-10 items-center justify-between gap-1.5 border-b border-edge-subtle px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
-            >
-              <span>View team page</span>
-              <span aria-hidden className="text-fg-faint">→</span>
-            </Link>
-            <Link
-              to="/portfolio"
-              onClick={() => setOpen(false)}
-              className="flex w-full max-sm:min-h-10 items-center justify-between gap-1.5 border-b border-edge-subtle px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
-            >
-              <span>All this team's apps</span>
-              <span aria-hidden className="text-fg-faint">→</span>
-            </Link>
+            {/* A guest team has no team page or team-wide app list for the guest: both are for its
+                members, and the API refuses them (review r5). */}
+            {active.role !== GUEST_ROLE && (
+              <>
+              <Link
+                to="/organization/members"
+                onClick={() => setOpen(false)}
+                className="flex w-full max-sm:min-h-10 items-center justify-between gap-1.5 border-b border-edge-subtle px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
+              >
+                <span>View team page</span>
+                <span aria-hidden className="text-fg-faint">→</span>
+              </Link>
+              <Link
+                to="/portfolio"
+                onClick={() => setOpen(false)}
+                className="flex w-full max-sm:min-h-10 items-center justify-between gap-1.5 border-b border-edge-subtle px-2.5 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:bg-surface-overlay"
+              >
+                <span>All this team's apps</span>
+                <span aria-hidden className="text-fg-faint">→</span>
+              </Link>
+              </>
+            )}
             {creating ? (
               <form
                 onSubmit={(e) => {

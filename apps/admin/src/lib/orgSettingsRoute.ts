@@ -29,7 +29,7 @@ export type OrgSettingsLinkResolution =
 export function resolveOrgSettingsLink(
   slug: string,
   subPath: string | undefined,
-  orgs: ReadonlyArray<{ id: string; slug: string }>,
+  orgs: ReadonlyArray<{ id: string; slug: string | null }>,
 ): OrgSettingsLinkResolution {
   const org = orgs.find((o) => o.slug === slug)
   if (!org) return { kind: 'unknown-team', slug }

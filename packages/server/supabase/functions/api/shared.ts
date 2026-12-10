@@ -19,7 +19,8 @@ import { fanoutMemo } from '../_shared/request-memo.ts';
 import { NEW_BUCKET_STATUSES } from '../_shared/report-list-filters.ts';
 import { boundKeyTargetsOtherProject } from '../_shared/bound-key.ts';
 import { keyAllowsProject } from '../_shared/key-project-scope.ts';
-import { inWriteRequest } from '../_shared/request-write-scope.ts';
+import { inWriteRequest, isWriteMethod } from '../_shared/request-write-scope.ts';
+import { denyViewerWrite } from './viewer-gate.ts';
 import { mayUseKeptAccess, sharedAccess } from '../_shared/request-access-scope.ts';
 import { createTtlCache } from '../_shared/ttl-cache.ts';
 import {
@@ -767,6 +768,20 @@ export async function resolveOwnedProject(
     if (data) project = { ...data, organization_role: 'owner' };
   }
 
+  // A team the caller is on had its answer above; only a named app, or a team they are not on, can
+  // still be reached through an app's own row.
+  if (!project && (requested || (requestedOrg && !rolesByOrg.has(requestedOrg)))) {
+    // Not on the app's team: someone given this one app (a project_members row), such as the
+    // viewer account of a signed-in Screens check (review r5).
+    const guest = await resolveProjectMemberProject(db, userId, requested, requestedOrg);
+    if (guest && guest.organization_role === 'viewer' && (inWriteRequest() || isWriteMethod(c.req.method))) {
+      // Read only by construction: whatever a route checks after this, a viewer who reaches the
+      // app only by its own row never changes it through this resolver.
+      return { response: denyViewerWrite(c, 'viewer', 'change this app') ?? jsonForbidden(c) };
+    }
+    project = guest;
+  }
+
   if (!project) {
     if (!requested && options.noProjectResponse) {
       return { response: options.noProjectResponse() };
@@ -788,6 +803,47 @@ export async function resolveOwnedProject(
   if (project.organization_id) c.set('organizationId', project.organization_id);
   c.set('projectId', project.id);
   return { project, explicit: Boolean(requested) };
+}
+
+/**
+ * The app {@link resolveOwnedProject} answers for a caller who is not on its team but holds a
+ * project_members row for it (or owns it). The role is that row's, the same answer as
+ * userCanAccessProject, so requireProjectAdmin and the viewer checks see 'viewer'. A named
+ * project must be one the caller reaches and, when a team is named too, be in it; a team with no
+ * project named answers its first app the caller reaches there (accessibleProjectIdsInOrganization,
+ * which for someone not on the team lists only those apps). null when there is none.
+ */
+async function resolveProjectMemberProject(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  requested: string | null,
+  requestedOrg: string | null,
+): Promise<OwnedProjectRef | null> {
+  let projectId = requested;
+  if (!projectId) {
+    if (!requestedOrg) return null;
+    const ids = await _accessibleProjectIdsInOrganization(db, userId, requestedOrg);
+    if (ids.length === 0) return null;
+    const { data: first } = await db
+      .from('projects')
+      .select('id')
+      .in('id', ids)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    projectId = (first?.id as string | undefined) ?? null;
+    if (!projectId) return null;
+  }
+  const access = await userCanAccessProject(db, userId, projectId);
+  if (!access.allowed || !access.role) return null;
+  const { data: row } = await db
+    .from('projects')
+    .select('id, name, organization_id')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (!row) return null;
+  if (requestedOrg && row.organization_id !== requestedOrg) return null;
+  return { ...row, organization_role: access.role };
 }
 
 /**

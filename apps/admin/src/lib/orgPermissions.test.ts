@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import {
   canCreateProject,
   canManageOrg,
+  isReadOnlyRole,
   mayManageActiveOrg,
   resolveActiveOrgRole,
   offerProjectCreate,
@@ -64,5 +65,20 @@ describe('offerProjectCreate (header project switcher, QA #71)', () => {
     expect(offerProjectCreate('owner')).toBe(true)
     expect(offerProjectCreate('admin')).toBe(true)
     expect(offerProjectCreate(null)).toBe(true)
+  })
+})
+
+// Review r5: a guest team (an app shared from a team the user is not on) is read only, like a viewer.
+describe('guest teams', () => {
+  it('a guest manages nothing, creates nothing and reads as read only', () => {
+    expect(canManageOrg('guest')).toBe(false)
+    expect(canCreateProject('guest')).toBe(false)
+    expect(offerProjectCreate('guest')).toBe(false)
+    expect(mayManageActiveOrg('guest')).toBe(false)
+    expect(isReadOnlyRole('guest')).toBe(true)
+    expect(isReadOnlyRole('viewer')).toBe(true)
+    expect(isReadOnlyRole('member')).toBe(false)
+    expect(isReadOnlyRole(null)).toBe(false)
+    expect(viewerRoleHint('guest')).toContain('guest')
   })
 })

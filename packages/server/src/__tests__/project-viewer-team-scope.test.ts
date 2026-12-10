@@ -1,0 +1,353 @@
+/**
+ * FILE: packages/server/src/__tests__/project-viewer-team-scope.test.ts
+ * PURPOSE: Review r5 (lead, on the owner's delegation, 2026-12-10). Someone given one app by a
+ *          project_members row, without being on the app's team (the viewer account of a
+ *          signed-in Screens check, a returning test persona), sees that app and only that app:
+ *
+ *   - the team's project list holds exactly that app (it held nothing, so the 2026-12-10
+ *     Screens run reached 1 page);
+ *   - the app's pages resolve, read only (resolveOwnedProject answers it with the row's role);
+ *   - GET /v1/org and the project directory list the team as a guest team, name only;
+ *   - every other app in the team, and every other team, stays out of reach;
+ *   - team-level reads and changes (members, invites, settings, portfolio) still refuse;
+ *   - writes are refused on three routes with three different gates;
+ *   - a team member's list is unchanged.
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+
+const T = 'a0000000-0000-4000-8000-0000000000a1' // the team that owns the checked app
+const U = 'a0000000-0000-4000-8000-0000000000a2' // another team
+const VP = 'a0000000-0000-4000-8000-0000000000a3' // the viewer's own (empty) Personal team
+const T_OWNER = 'c0000000-0000-4000-8000-000000000001'
+const T_MEMBER = 'c0000000-0000-4000-8000-000000000002'
+const U_OWNER = 'c0000000-0000-4000-8000-000000000003'
+const VIEWER = 'c0000000-0000-4000-8000-000000000004'
+const appId = (n: number) => `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const P1 = appId(1)
+const P2 = appId(2)
+const T_APPS = Array.from({ length: 10 }, (_, i) => appId(i + 1))
+const Q1 = 'b0000000-0000-4000-8000-0000000000f1'
+
+let db: FakeDb
+let currentUser = VIEWER
+
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+    c.set('userId', currentUser)
+    c.set('authMethod', 'jwt')
+    await next()
+  }
+  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, timingSafeEqual: (a: string, b: string) => a === b }
+})
+vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, requireFeature: () => async (_c: unknown, next: () => Promise<void>) => next() }
+})
+vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+
+type Shared = typeof import('../../supabase/functions/api/shared.ts')
+type Access = typeof import('../../supabase/functions/_shared/project-access.ts')
+let shared: Shared
+let access: Access
+let portfolioAccess: typeof import('../../supabase/functions/api/routes/portfolio-access.ts').portfolioAccess
+let app: Hono
+
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+  shared = await import('../../supabase/functions/api/shared.ts')
+  access = await import('../../supabase/functions/_shared/project-access.ts')
+  portfolioAccess = (await import('../../supabase/functions/api/routes/portfolio-access.ts')).portfolioAccess
+  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+    c.set('userId', currentUser)
+    c.set('authMethod', 'jwt')
+    await next()
+  }
+  const routes = await Promise.all([
+    import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
+    import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
+    import('../../supabase/functions/api/routes/content-quality.ts').then((m) => m.registerContentQualityRoutes),
+    import('../../supabase/functions/api/routes/personas.ts').then((m) => m.registerPersonaRoutes),
+  ])
+  const navMeta = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
+  app = new Hono()
+  for (const register of routes) register(app as never)
+  navMeta.registerWorkspaceNavMetaRoutes(app as never, pass as never)
+})
+
+const org = (id: string, name: string, isPersonal = false) => ({
+  id,
+  slug: name.toLowerCase(),
+  name,
+  plan_id: 'pro',
+  billing_mode: 'stripe',
+  is_personal: isPersonal,
+  created_at: '2026-01-01',
+})
+// The routes read members with an `organizations!inner(...)` embed; the fake returns rows as
+// stored, so each membership row carries its team.
+const member = (orgRow: ReturnType<typeof org>, userId: string, role: string, at: string) => ({
+  organization_id: orgRow.id,
+  user_id: userId,
+  role,
+  created_at: at,
+  organizations: orgRow,
+})
+
+function seed() {
+  const team = org(T, 'Acme')
+  const other = org(U, 'Other')
+  const personal = org(VP, 'Viewer personal', true)
+  db = makeFakeDb(
+    {
+      organizations: [team, other, personal],
+      organization_members: [
+        member(team, T_OWNER, 'owner', '2026-01-01'),
+        member(team, T_MEMBER, 'member', '2026-01-02'),
+        member(other, U_OWNER, 'owner', '2026-01-01'),
+        member(personal, VIEWER, 'owner', '2026-12-10'),
+      ],
+      projects: [
+        ...T_APPS.map((id, i) => ({ id, name: `app ${i + 1}`, owner_id: T_OWNER, organization_id: T, created_at: `2026-02-${String(i + 1).padStart(2, '0')}` })),
+        { id: Q1, name: 'other app', owner_id: U_OWNER, organization_id: U, created_at: '2026-02-01' },
+      ],
+      // The Screens check's grant (work-fresh-eyes.ts grantViewer): one app, viewer.
+      project_members: [{ project_id: P1, user_id: VIEWER, role: 'viewer', invited_by: T_OWNER }],
+      project_integrations: [{ project_id: P1, integration_type: 'jira', config: { token: 'fake' }, is_active: true }],
+      project_personas: [],
+      content_quality_issues: [],
+      invitations: [],
+    },
+    { autoId: true },
+  )
+}
+
+beforeEach(() => {
+  currentUser = VIEWER
+  seed()
+})
+
+interface Ctx {
+  vars: Record<string, unknown>
+  get: (k: string) => unknown
+  set: (k: string, v: unknown) => void
+  req: { method: string; query: (k: string) => string | undefined; header: (k: string) => string | undefined }
+  json: (body: unknown, status?: number) => { body: { ok: boolean; error?: { code: string; message: string } }; status: number }
+}
+
+function ctx(opts: { user?: string; method?: string; headers?: Record<string, string> } = {}): Ctx {
+  const vars: Record<string, unknown> = { userId: opts.user ?? VIEWER, authMethod: 'jwt' }
+  const headers = Object.fromEntries(Object.entries(opts.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
+  return {
+    vars,
+    get: (k) => vars[k],
+    set: (k, v) => {
+      vars[k] = v
+    },
+    req: { method: opts.method ?? 'GET', query: () => undefined, header: (k) => headers[k.toLowerCase()] },
+    json: (body, status = 200) => ({ body: body as never, status }),
+  }
+}
+
+type Resolution = {
+  project?: { id: string; organization_id?: string | null; organization_role?: string | null }
+  response?: { status: number; body: { error?: { code: string; message: string } } }
+}
+const resolve = async (c: Ctx, user = VIEWER) =>
+  (await shared.resolveOwnedProject(c as never, db as never, user)) as unknown as Resolution
+
+async function call(as: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+  currentUser = as
+  const res = await app.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const text = await res.text()
+  let json: Record<string, any> = {}
+  try {
+    json = text ? JSON.parse(text) : {}
+  } catch {
+    json = { raw: text }
+  }
+  return { status: res.status, json }
+}
+const onApp = { 'X-Mushi-Project-Id': P1, 'X-Mushi-Org-Id': T }
+
+describe('the team project list for a project-only viewer', () => {
+  it('holds exactly the app they were given, out of the team\'s 10', async () => {
+    expect(await access.accessibleProjectIdsInOrganization(db as never, VIEWER, T)).toEqual([P1])
+    expect(await shared.enumerateAccessibleProjectIds(ctx({ headers: { 'X-Mushi-Org-Id': T } }) as never, db as never, VIEWER)).toEqual([P1])
+  })
+
+  it('holds nothing for another team, and nothing more in their own empty team', async () => {
+    expect(await access.accessibleProjectIdsInOrganization(db as never, VIEWER, U)).toEqual([])
+    expect(await access.accessibleProjectIdsInOrganization(db as never, VIEWER, VP)).toEqual([])
+  })
+
+  it('is never wider than their whole list (the team filter only narrows)', async () => {
+    const all = await access.accessibleProjectIds(db as never, VIEWER)
+    expect(all).toEqual([P1])
+    for (const team of [T, U, VP]) {
+      const inTeam = await access.accessibleProjectIdsInOrganization(db as never, VIEWER, team)
+      expect(inTeam.every((id) => all.includes(id))).toBe(true)
+    }
+  })
+
+  it('a project header for another app of the team answers nothing', async () => {
+    const c = ctx({ headers: { 'X-Mushi-Org-Id': T, 'X-Mushi-Project-Id': P2 } })
+    expect(await shared.intersectOrgAndProjectScope(c as never, db as never, VIEWER)).toEqual([])
+    const own = ctx({ headers: onApp })
+    expect(await shared.intersectOrgAndProjectScope(own as never, db as never, VIEWER)).toEqual([P1])
+  })
+
+  it('a team member\'s list is unchanged: all 10 apps', async () => {
+    const ids = await access.accessibleProjectIdsInOrganization(db as never, T_MEMBER, T)
+    expect([...ids].sort()).toEqual([...T_APPS].sort())
+    expect(await access.accessibleProjectIdsInOrganization(db as never, T_MEMBER, U)).toEqual([])
+  })
+})
+
+describe('one app at a time', () => {
+  it('callerCanAccessProject: the given app as viewer; another app of the team and another team\'s app denied', async () => {
+    const c = ctx()
+    expect(await shared.callerCanAccessProject(c as never, db as never, VIEWER, P1)).toEqual({ allowed: true, role: 'viewer' })
+    expect(await shared.callerCanAccessProject(c as never, db as never, VIEWER, P2)).toEqual({ allowed: false, role: null })
+    expect(await shared.callerCanAccessProject(c as never, db as never, VIEWER, Q1)).toEqual({ allowed: false, role: null })
+  })
+
+  it('resolveOwnedProject answers the given app, as viewer, so its pages load', async () => {
+    const c = ctx({ headers: onApp })
+    const out = await resolve(c)
+    expect(out.project).toMatchObject({ id: P1, organization_id: T, organization_role: 'viewer' })
+    expect(c.vars.projectId).toBe(P1)
+    // requireProjectAdmin (credential and owner-level writes) refuses it.
+    const refused = shared.requireProjectAdmin(c as never, out.project!) as unknown as { status: number } | null
+    expect(refused?.status).toBe(403)
+    expect(shared.isProjectAdmin(out.project!)).toBe(false)
+  })
+
+  it('a team with no app named opens on the app they were given', async () => {
+    const out = await resolve(ctx({ headers: { 'X-Mushi-Org-Id': T } }))
+    expect(out.project).toMatchObject({ id: P1, organization_role: 'viewer' })
+  })
+
+  it('resolveOwnedProject refuses another app of the same team, and the given app under another team', async () => {
+    const other = await resolve(ctx({ headers: { 'X-Mushi-Project-Id': P2, 'X-Mushi-Org-Id': T } }))
+    expect(other.project).toBeUndefined()
+    expect(other.response?.status).toBe(404)
+    const wrongTeam = await resolve(ctx({ headers: { 'X-Mushi-Project-Id': P1, 'X-Mushi-Org-Id': U } }))
+    expect(wrongTeam.project).toBeUndefined()
+    expect(wrongTeam.response?.status).toBe(404)
+    const otherTeam = await resolve(ctx({ headers: { 'X-Mushi-Org-Id': U } }))
+    expect(otherTeam.project).toBeUndefined()
+  })
+
+  it('resolveOwnedProject refuses any changing request on the given app (read only by construction)', async () => {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const out = await resolve(ctx({ method, headers: onApp }))
+      expect(out.project).toBeUndefined()
+      expect(out.response?.status).toBe(403)
+      expect(out.response?.body.error?.message).toContain('read-only')
+    }
+  })
+
+  it('a team member resolves the team\'s first app with their team role, as before', async () => {
+    const out = await resolve(ctx({ user: T_MEMBER, method: 'POST', headers: { 'X-Mushi-Org-Id': T } }), T_MEMBER)
+    expect(out.project).toMatchObject({ id: P1, organization_role: 'member' })
+  })
+})
+
+describe('team-level reads and changes still refuse a guest', () => {
+  it('resolveAccessibleOrg refuses the team', async () => {
+    const c = ctx({ headers: { 'X-Mushi-Org-Id': T } })
+    const out = (await shared.resolveAccessibleOrg(c as never, db as never, VIEWER)) as unknown as { ok: boolean; response?: { status: number } }
+    expect(out.ok).toBe(false)
+    expect(out.response?.status).toBe(403)
+  })
+
+  it('the team portfolio refuses', async () => {
+    const out = (await portfolioAccess(ctx() as never, db as never, T)) as unknown as { ok: boolean; response?: Response }
+    expect(out.ok).toBe(false)
+    expect(out.response?.status).toBe(403)
+  })
+
+  it('the team\'s members, rename and invites refuse, and nothing is written', async () => {
+    const members = await call(VIEWER, 'GET', `/v1/org/${T}/members`)
+    expect(members.status).toBe(404)
+    expect(members.json.error.code).toBe('NOT_A_MEMBER')
+    const rename = await call(VIEWER, 'PATCH', `/v1/org/${T}`, { name: 'Mine now' })
+    expect(rename.status).toBeGreaterThanOrEqual(400)
+    expect(db.tables.organizations!.find((o) => o.id === T)!.name).toBe('Acme')
+    const invite = await call(VIEWER, 'POST', `/v1/org/${T}/invitations`, { email: 'friend@example.com', role: 'admin' })
+    expect(invite.status).toBeGreaterThanOrEqual(400)
+    expect(db.tables.invitations).toEqual([])
+    expect(db.tables.organization_members!.filter((m) => m.user_id === VIEWER).map((m) => m.organization_id)).toEqual([VP])
+  })
+})
+
+describe('the team switcher and the project directory', () => {
+  it('GET /v1/org lists the guest team after their own, with its name only', async () => {
+    const res = await call(VIEWER, 'GET', '/v1/org')
+    expect(res.status).toBe(200)
+    const orgs = res.json.data.organizations as Array<Record<string, unknown>>
+    expect(orgs.map((o) => [o.id, o.role])).toEqual([[VP, 'owner'], [T, 'guest']])
+    expect(orgs[1]).toEqual({ id: T, slug: null, name: 'Acme', plan_id: null, billing_mode: null, is_personal: false, created_at: null, role: 'guest' })
+  })
+
+  it('GET /v1/org for a team member lists no guest team', async () => {
+    const res = await call(T_MEMBER, 'GET', '/v1/org')
+    expect((res.json.data.organizations as Array<{ id: string; role: string }>).map((o) => [o.id, o.role])).toEqual([[T, 'member']])
+  })
+
+  it('the project directory lists the given app and its team as a guest team', async () => {
+    const res = await call(VIEWER, 'GET', '/v1/admin/workspace/projects')
+    expect(res.status).toBe(200)
+    expect(res.json.data.teams).toEqual([
+      { id: VP, name: 'Viewer personal', role: 'owner', isPersonal: true },
+      { id: T, name: 'Acme', role: 'guest', isPersonal: false },
+    ])
+    expect(res.json.data.projects).toEqual([{ id: P1, name: 'app 1', organizationId: T }])
+  })
+})
+
+describe('a project-only viewer cannot write (three gates)', () => {
+  it('can read the app\'s integrations (a resolveOwnedProject read)', async () => {
+    const res = await call(VIEWER, 'GET', '/v1/admin/integrations', undefined, onApp)
+    expect(res.status).toBe(200)
+    expect(res.json.data.integrations).toHaveLength(1)
+  })
+
+  it('resolveOwnedProject + requireProjectAdmin: cannot delete an integration', async () => {
+    const res = await call(VIEWER, 'DELETE', '/v1/admin/integrations/jira', undefined, onApp)
+    expect(res.status).toBe(403)
+    expect(db.tables.project_integrations).toHaveLength(1)
+  })
+
+  it('callerCanAccessProject + denyViewerWrite: cannot dismiss content issues', async () => {
+    const res = await call(VIEWER, 'POST', `/v1/admin/projects/${P1}/content-quality/dismiss`, { ids: ['x'] }, onApp)
+    expect(res.status).toBe(403)
+    expect(res.json.error.message).toContain('read-only')
+  })
+
+  it('an inline viewer check: cannot add a persona', async () => {
+    const res = await call(VIEWER, 'POST', `/v1/admin/projects/${P1}/personas`, { name: 'Power user' }, onApp)
+    expect(res.status).toBe(403)
+    expect(res.json.error.message).toBe('Viewers cannot change personas.')
+    expect(db.tables.project_personas).toEqual([])
+  })
+
+  it('and none of the three reaches another app of the team', async () => {
+    const other = { 'X-Mushi-Project-Id': P2, 'X-Mushi-Org-Id': T }
+    expect((await call(VIEWER, 'GET', '/v1/admin/integrations', undefined, other)).status).toBe(404)
+    expect((await call(VIEWER, 'POST', `/v1/admin/projects/${P2}/content-quality/dismiss`, { ids: ['x'] }, other)).status).toBe(404)
+    expect((await call(VIEWER, 'POST', `/v1/admin/projects/${P2}/personas`, { name: 'x' }, other)).status).toBe(403)
+  })
+})
