@@ -50,7 +50,7 @@ import { ReleasesProvenanceReadout } from '../components/releases/ReleasesProven
 import { AutoReleaseCard } from '../components/releases/AutoReleaseCard'
 import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
 import { ReleaseTimeline, type TimelineRelease } from '../components/releases/ReleaseTimeline'
-import { DeployTimeline } from '../components/releases/DeployTimeline'
+import { DeployTimeline, useDeployTimeline } from '../components/releases/DeployTimeline'
 import { SecurityProofPanel } from '../components/releases/SecurityProofPanel'
 import { ReleaseKitBuilder } from '../components/releases/ReleaseKitBuilder'
 import {
@@ -639,6 +639,8 @@ export function ReleasesPage() {
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
   } = usePageData<ReleasesStats>('/v1/admin/releases/stats')
+  // What is live leads the page: read with the stats, so the page draws once (no layout shift).
+  const deploys = useDeployTimeline(Boolean(activeProjectId))
   const stats = statsWithProjectPresence(statsData, EMPTY_RELEASES_STATS)
   // All zeros: the status block is the one empty state with the one Draft button.
   const emptyFirstStep = Boolean(statsData) && releasesFirstStep(stats)
@@ -650,13 +652,15 @@ export function ReleasesPage() {
     ? `/v1/admin/releases?limit=100`
     : null
 
+  // Drafts and Published filter one list: a tab change between them is not a new read. Keyed on the
+  // tab, the list was read twice on every visit (the landing tab moves once the stats arrive).
   const {
     data,
     loading: listLoading,
     error: listError,
     reload: reloadList,
     isValidating: listValidating,
-  } = usePageData<Release[]>(listPath, { deps: [activeProjectId, activeTab] })
+  } = usePageData<Release[]>(listPath, { deps: [activeProjectId] })
 
   // release_credits has no project_id column: it stays unfiltered (housekeeping P1.10).
   useRealtimeReload(['releases', { table: 'release_credits' }], () => {
@@ -692,12 +696,12 @@ export function ReleasesPage() {
     [setSearchParams],
   )
 
-  const [deploysKey, setDeploysKey] = useState(0)
+  const reloadDeploys = deploys.reload
   const reloadAll = useCallback(() => {
     reloadStats()
     reloadList()
-    setDeploysKey((k) => k + 1)
-  }, [reloadStats, reloadList])
+    reloadDeploys()
+  }, [reloadStats, reloadList, reloadDeploys])
 
   const tabOptions = useMemo(
     () =>
@@ -732,7 +736,7 @@ export function ReleasesPage() {
     criticalCount: stats.draftCount,
   })
 
-  if (statsLoading && !statsData) {
+  if ((statsLoading && !statsData) || (deploys.loading && !deploys.data && !deploys.error)) {
     return (
       <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading releases">
         <div className="h-8 w-48 rounded bg-surface-raised" />
@@ -776,7 +780,7 @@ export function ReleasesPage() {
         )}
       </PageHeaderBar>
 
-      {activeProjectId ? <DeployTimeline refreshKey={deploysKey} /> : null}
+      {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} /> : null}
 
       <h2 className="pt-2 text-sm font-semibold text-fg" id="release-notes">
         Release notes

@@ -199,9 +199,15 @@ function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenIn
   )
 }
 
-/** `refreshKey`: the page's Refresh bumps it, so one button reloads the deploys with the notes. */
-export function DeployTimeline({ refreshKey = 0 }: { refreshKey?: number }) {
-  const { data, loading, error } = usePageData<DeployTimelineData | null>(DEPLOYS_PATH, { deps: [refreshKey] })
+/**
+ * The page reads DEPLOYS_PATH with its own first load (useDeployTimeline), so the section draws with
+ * the page and nothing below it moves when it arrives (check:page-layout C6).
+ */
+export function useDeployTimeline(enabled: boolean) {
+  return usePageData<DeployTimelineData | null>(enabled ? DEPLOYS_PATH : null)
+}
+
+export function DeployTimeline({ data, loading, error }: { data: DeployTimelineData | null | undefined; loading: boolean; error: string | null }) {
   const [showAll, setShowAll] = useState(false)
 
   if (error) return <ErrorAlert message={error} />

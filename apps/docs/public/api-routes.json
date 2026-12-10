@@ -3366,6 +3366,17 @@
       "source": "packages/server/supabase/functions/api/routes/releases.ts"
     },
     {
+      "method": "GET",
+      "path": "/v1/admin/releases/deploys",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "listReleaseDeploys",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/release-deploys.ts"
+    },
+    {
       "method": "POST",
       "path": "/v1/admin/releases/draft",
       "auth": "adminOrApiKey",

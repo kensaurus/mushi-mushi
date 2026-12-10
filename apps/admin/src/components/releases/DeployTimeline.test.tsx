@@ -20,7 +20,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { DeployTimeline, DEPLOYS_PATH, commitHref, type DeployRow, type DeployTimelineData } from './DeployTimeline'
+import { DeployTimeline, DEPLOYS_PATH, commitHref, useDeployTimeline, type DeployRow, type DeployTimelineData } from './DeployTimeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -72,16 +72,28 @@ afterEach(() => {
 })
 
 function render() {
-  act(() => root.render(createElement(MemoryRouter, null, createElement(DeployTimeline))))
+  act(() => root.render(createElement(MemoryRouter, null, createElement(DeployTimeline, { data: state.data as DeployTimelineData | null, loading: state.loading, error: state.error }))))
+}
+
+function Reader({ enabled }: { enabled: boolean }) {
+  useDeployTimeline(enabled)
+  return null
 }
 const byTestId = (id: string) => host.querySelector(`[data-testid="${id}"]`)
 const all = (id: string) => Array.from(host.querySelectorAll(`[data-testid="${id}"]`))
 
 describe('DeployTimeline', () => {
-  it('reads the stored deploy timeline', () => {
-    state.data = timeline()
+  it('the page reads the stored deploy timeline once a project is picked', () => {
+    act(() => root.render(createElement(Reader, { enabled: false })))
+    act(() => root.render(createElement(Reader, { enabled: true })))
+    expect(state.paths).toEqual([null, DEPLOYS_PATH])
+  })
+
+  it('says why when the read failed, never an empty timeline', () => {
+    state.error = 'Could not load deploys'
     render()
-    expect(state.paths[0]).toBe(DEPLOYS_PATH)
+    expect(host.textContent).toContain('Could not load deploys')
+    expect(byTestId('release-deploys')).toBeNull()
   })
 
   it('says what is live from the deploy, with its PR; a report version apart, labelled', () => {
