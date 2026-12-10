@@ -12,7 +12,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, EmptyState, Loading, Sparkline, StatCard, ScoreBadge } from '../ui'
+import { Badge, ListRow, ListRows, Loading, PageColumns, PageEmpty, Sparkline, StatLine, ScoreBadge } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -89,10 +89,10 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
   const d = q.data
   if (!d?.run) {
     return (
-      <EmptyState
+      <PageEmpty
         title="No scorecard yet"
-        description={`Score every page of this app on your machine, with your signed-in browser profile: mushi-ux scorecard --url <your app> --profile-dir <cached profile> --sync. Pages are scored at ${d?.viewport ?? '1440x900'}; add --file to file the top root causes as bugs.`}
-        hints={['A phone app: take its screenshots (Maestro, adb or the iOS simulator), then upload them with mushi-ux upload <dir> --platform android (or ios).']}
+        sentence={`Score every page of this app on your machine, with your signed-in browser profile: mushi-ux scorecard --url <your app> --profile-dir <cached profile> --sync. Pages are scored at ${d?.viewport ?? '1440x900'}; add --file to file the top root causes as bugs.`}
+        secondary={<span className="text-xs text-fg-secondary">A phone app: take its screenshots (Maestro, adb or the iOS simulator), then upload them with mushi-ux upload &lt;dir&gt; --platform android (or ios).</span>}
       />
     )
   }
@@ -108,72 +108,145 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
   }
   const worst = bands.needsWork
 
+  const scoredCount = d.summary?.screens ?? d.rows.length
+  const filed = d.reports.filter((r) => cross.some((c) => c.patternKey === r.pattern_key)).length
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
-        <label className="flex items-center gap-1.5">
-          <span>Run</span>
-          <select
-            className="rounded-sm border border-edge-subtle bg-surface px-1.5 py-0.5 text-xs text-fg"
-            value={d.run.local_run_id}
-            onChange={(e) => onPickRun(e.target.value)}
-          >
-            {d.runs.map((r) => (
-              <option key={r.local_run_id} value={r.local_run_id}>
-                {formatRelative(r.started_at)} · {r.counts?.scored ?? 0} pages{r.counts?.bands ? ` · ${screensBandsLine(r.counts.bands)}` : ''}
-                {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        {platformLabel && <PlatformBadge label={platformLabel} />}
-        <span>{detail ?? `viewport ${d.viewport}`}</span>
-        <ViewportSetting projectId={projectId} value={d.viewport} onSaved={q.reload} />
-        {d.run.model && <span>scored by {d.run.model}</span>}
-        {d.rubricVersion && <span title="Trends compare runs of the same rubric version only">rubric {d.rubricVersion}</span>}
-        {d.run.status !== 'done' && <Badge tone={d.run.status === 'failed' ? 'danger' : 'info'}>{d.run.status === 'failed' ? 'Failed' : 'Running'}</Badge>}
-      </div>
       {d.run.error && <p className="text-xs text-danger">{d.run.error}</p>}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Pages by score" value={screensBandsLine(bands)} detail={`${d.summary?.screens ?? d.rows.length} page${(d.summary?.screens ?? d.rows.length) === 1 ? '' : 's'} scored${d.summary?.duplicates ? `, ${d.summary.duplicates} duplicates set aside` : ''}${d.summary?.looksLikeHome ? `, ${d.summary.looksLikeHome} like the launch screen` : ''}${d.summary?.notReached ? `, ${d.summary.notReached} didn't reach` : ''}`} />
-        <StatCard label="Pages at 4 or below" value={worst} detail="misleading or blocked" />
-        <StatCard label="Root causes" value={cross.length} detail="each spans pages; fix once" />
-        <StatCard label="Filed as bugs" value={d.reports.filter((r) => cross.some((c) => c.patternKey === r.pattern_key)).length} detail="one report per cause" />
-      </div>
+      {/* The run's numbers on one line above the columns (ADR 0081), not four 100 px tiles. The spread
+          over the three bands is three entries, never one typical number (review P2-12, ADR 0133). */}
+      <StatLine
+        label="This scorecard in numbers"
+        data-testid="ux-scorecard-numbers"
+        spread
+        items={[
+          {
+            key: 'scored',
+            label: 'Pages scored',
+            value: scoredCount,
+            detail: `${scoredCount} page${scoredCount === 1 ? '' : 's'} scored${d.summary?.duplicates ? `, ${d.summary.duplicates} duplicates set aside` : ''}${d.summary?.looksLikeHome ? `, ${d.summary.looksLikeHome} like the launch screen` : ''}${d.summary?.notReached ? `, ${d.summary.notReached} didn't reach` : ''}`,
+          },
+          { key: 'needs-work', label: '1–4 need work', value: worst, dot: worst > 0 ? 'danger' : undefined, detail: 'Misleading or blocked: pages at 4 or below' },
+          { key: 'ok', label: '5–6 OK with problems', value: bands.ok, dot: bands.ok > 0 ? 'warn' : undefined },
+          { key: 'good', label: '7–10 good', value: bands.good, dot: bands.good > 0 ? 'ok' : undefined },
+          { key: 'causes', label: 'Root causes', value: cross.length, detail: 'Each spans pages; fix once' },
+          { key: 'filed', label: 'Filed as bugs', value: filed, detail: 'One report per cause' },
+        ]}
+      />
 
+      {/* Desktop (2026-12-10): causes and pages in the main column; which run this is beside them. */}
+      <PageColumns
+        // First in reading order, so a phone keeps the order this page had before its columns.
+        asideFirst
+        asideLabel="This scorecard run"
+        aside={
+          <section aria-labelledby="ux-run" className="layout-section flex flex-col gap-2 text-xs text-fg-secondary">
+            <h2 id="ux-run" className="text-sm font-semibold text-fg">
+              This run
+            </h2>
+            <label className="flex flex-col gap-1">
+              <span>Run</span>
+              <select
+                className="w-full rounded-sm border border-edge-subtle bg-surface px-1.5 py-1 text-xs text-fg"
+                value={d.run.local_run_id}
+                onChange={(e) => onPickRun(e.target.value)}
+              >
+                {d.runs.map((r) => (
+                  <option key={r.local_run_id} value={r.local_run_id}>
+                    {formatRelative(r.started_at)} · {r.counts?.scored ?? 0} pages{r.counts?.bands ? ` · ${screensBandsLine(r.counts.bands)}` : ''}
+                    {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {/* Facts as label · value rows (a dt and its dd share a row). */}
+            <dl className="flex flex-col gap-1">
+              {platformLabel && (
+                <div className="flex items-center gap-3">
+                  <dt className="w-20 shrink-0">Platform</dt>
+                  <dd className="m-0"><PlatformBadge label={platformLabel} /></dd>
+                </div>
+              )}
+              <div className="flex items-center gap-3">
+                <dt className="w-20 shrink-0">Scored at</dt>
+                <dd className="m-0 text-fg">{detail ?? `viewport ${d.viewport}`}</dd>
+              </div>
+              {d.run.model && (
+                <div className="flex min-w-0 items-center gap-3">
+                  <dt className="w-20 shrink-0">Scored by</dt>
+                  <dd className="m-0 min-w-0 truncate text-fg" title={d.run.model}>{d.run.model}</dd>
+                </div>
+              )}
+              {d.rubricVersion && (
+                <div className="flex items-center gap-3">
+                  <dt className="w-20 shrink-0">Rubric</dt>
+                  <dd className="m-0 text-fg" title="Trends compare runs of the same rubric version only">{d.rubricVersion}</dd>
+                </div>
+              )}
+              {d.run.status !== 'done' && (
+                <div className="flex items-center gap-3">
+                  <dt className="w-20 shrink-0">State</dt>
+                  <dd className="m-0"><Badge tone={d.run.status === 'failed' ? 'danger' : 'info'}>{d.run.status === 'failed' ? 'Failed' : 'Running'}</Badge></dd>
+                </div>
+              )}
+            </dl>
+            <ViewportSetting projectId={projectId} value={d.viewport} onSaved={q.reload} />
+            {(d.unscored?.length ?? 0) > 0 && (
+              <p className="text-2xs text-fg-muted">
+                Not scored: {d.unscored!.map((u) => `${u.label}${u.note ? ` (${u.note})` : ''}`).join('; ')}
+              </p>
+            )}
+          </section>
+        }
+      >
       {cross.length > 0 && (
-        <section aria-labelledby="ux-causes" className="flex flex-col gap-2">
+        <section aria-labelledby="ux-causes" className="flex flex-col gap-1">
           <h2 id="ux-causes" className="text-sm font-semibold text-fg">
             Root causes across pages
           </h2>
-          <ol className="flex flex-col gap-2">
+          {/* One line per cause: severity, the cause and its problem, what it touches, its bug. The fix and
+              the pages open on click (ADR 0081: a row, not a card per cause). */}
+          <ListRows aria-label="Root causes across pages" data-testid="ux-causes">
             {cross.map((c) => {
               const report = reportForCause(c, d.reports)
               return (
-                <li key={c.patternKey} className="rounded-md border border-edge-subtle px-3 py-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge tone={SEVERITY_TONE[c.severity]}>{c.severity}</Badge>
-                    <Badge tone="info">{UX_DIMENSION_LABEL[c.dimension]}</Badge>
-                    {c.kind === 'contradiction' && <Badge tone="warn">Two views disagree</Badge>}
-                    <span className="font-medium text-fg">{c.title}</span>
-                    {report ? (
-                      <Link className="ml-auto text-brand underline underline-offset-2" to={`/reports/${report.id}`}>
+                <ListRow
+                  key={c.patternKey}
+                  toggleLabel={`More on ${c.title}`}
+                  mark={<Badge tone={SEVERITY_TONE[c.severity]}>{c.severity}</Badge>}
+                  title={<span title={c.title}>{c.title}</span>}
+                  sub={<span title={c.problem}>{c.problem}</span>}
+                  meta={
+                    <>
+                      <Badge tone="info">{UX_DIMENSION_LABEL[c.dimension]}</Badge>
+                      {c.kind === 'contradiction' && <Badge tone="warn">Two views disagree</Badge>}
+                      <span className="tabular-nums">{c.pages.length} page{c.pages.length === 1 ? '' : 's'}</span>
+                    </>
+                  }
+                  actions={
+                    report ? (
+                      <Link className="text-xs text-brand underline underline-offset-2" to={`/reports/${report.id}`}>
                         Bug · {report.status}
                       </Link>
-                    ) : null}
-                  </div>
-                  <p className="mt-1 text-fg-secondary">{c.problem}</p>
-                  <p className="mt-1 text-fg">
-                    <span className="font-medium">Fix:</span> {c.fix}
-                  </p>
-                  <p className="mt-1 text-2xs text-fg-muted">
-                    {c.pages.length} page{c.pages.length === 1 ? '' : 's'}: {c.pages.map((p) => p.label).join(', ')}
-                  </p>
-                </li>
+                    ) : null
+                  }
+                  detail={
+                    <div className="flex flex-col gap-1 text-xs">
+                      <p className="text-fg-secondary">{c.problem}</p>
+                      <p className="text-fg">
+                        <span className="font-medium">Fix:</span> {c.fix}
+                      </p>
+                      <p className="text-2xs text-fg-muted">
+                        {c.pages.length} page{c.pages.length === 1 ? '' : 's'}: {c.pages.map((pg) => pg.label).join(', ')}
+                      </p>
+                    </div>
+                  }
+                />
               )
             })}
-          </ol>
+          </ListRows>
         </section>
       )}
 
@@ -181,9 +254,9 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
         <h2 id="ux-pages" className="text-sm font-semibold text-fg">
           Pages, worst first
         </h2>
-        <div className="overflow-x-auto rounded-md border border-edge-subtle">
+        <div className="overflow-x-auto border-y border-rule-subtle">
           <table className="w-full text-left text-xs">
-            <thead className="bg-surface-raised text-2xs text-fg-muted">
+            <thead className="text-2xs text-fg-muted">
               <tr>
                 <th scope="col" className="px-3 py-1.5 font-medium">Score</th>
                 <th scope="col" className="px-3 py-1.5 font-medium">Page</th>
@@ -199,12 +272,8 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
             </tbody>
           </table>
         </div>
-        {(d.unscored?.length ?? 0) > 0 && (
-          <p className="text-2xs text-fg-muted">
-            Not scored: {d.unscored!.map((u) => `${u.label}${u.note ? ` (${u.note})` : ''}`).join('; ')}
-          </p>
-        )}
       </section>
+      </PageColumns>
     </div>
   )
 }

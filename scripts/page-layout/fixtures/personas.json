@@ -1,0 +1,273 @@
+{
+ "route": "/personas",
+ "scenario": "owner shot 2026-12-10",
+ "responses": {
+  "GET /v1/admin/projects/:project/personas": {
+   "ok": true,
+   "data": {
+    "personas": [
+     {
+      "id": "00000000-0000-4000-8000-000000005801",
+      "name": "Example 1",
+      "preset": "first_time",
+      "goal": "Ipsum dolor sit amet consectetur adipiscing elit sed",
+      "locale": "en-US",
+      "device": "desktop",
+      "expertise": "new",
+      "accessibility": [],
+      "patienceSteps": 30,
+      "costCapUsd": 1,
+      "notes": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt.",
+      "brief": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem. Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+      "plays": {
+       "id": "first_time",
+       "name": "First time user",
+       "brief": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore.",
+       "locale": "en-US",
+       "device": "desktop",
+       "needs": [],
+       "steps": 30
+      },
+      "createdAt": "2026-11-28T10:00:00.000Z",
+      "updatedAt": "2026-12-02T12:00:00.000Z",
+      "runs": [
+       {
+        "local_run_id": "00000000-0000-4000-8000-000000005911",
+        "persona_id": "00000000-0000-4000-8000-000000005801",
+        "status": "done",
+        "started_at": "2026-12-06T10:00:00.000Z",
+        "finished_at": "2026-12-06T10:20:00.000Z",
+        "ttfv_seconds": 74,
+        "reached": 2,
+        "steps": 19,
+        "dry_run": false,
+        "counts": {
+         "sessions": 3
+        }
+       },
+       {
+        "local_run_id": "00000000-0000-4000-8000-000000005912",
+        "persona_id": "00000000-0000-4000-8000-000000005801",
+        "status": "done",
+        "started_at": "2026-12-04T10:00:00.000Z",
+        "finished_at": "2026-12-04T10:20:00.000Z",
+        "ttfv_seconds": 96,
+        "reached": 2,
+        "steps": 20,
+        "dry_run": false,
+        "counts": {
+         "sessions": 3
+        }
+       },
+       {
+        "local_run_id": "00000000-0000-4000-8000-000000005913",
+        "persona_id": "00000000-0000-4000-8000-000000005801",
+        "status": "done",
+        "started_at": "2026-12-02T10:00:00.000Z",
+        "finished_at": "2026-12-02T10:20:00.000Z",
+        "ttfv_seconds": 131,
+        "reached": 1,
+        "steps": 21,
+        "dry_run": false,
+        "counts": {
+         "sessions": 3
+        }
+       }
+      ]
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000005802",
+      "name": "Example 2",
+      "preset": "screen_reader_user",
+      "goal": "Dolor sit amet consectetur adipiscing elit sed eiusmod",
+      "locale": "en-US",
+      "device": "desktop",
+      "expertise": "casual",
+      "accessibility": [
+       "screen_reader"
+      ],
+      "patienceSteps": 50,
+      "costCapUsd": 2,
+      "notes": null,
+      "brief": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum. Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+      "plays": {
+       "id": "screen_reader_user",
+       "name": "Screen reader user",
+       "brief": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna.",
+       "locale": "en-US",
+       "device": "desktop",
+       "needs": [
+        "screen_reader"
+       ],
+       "steps": 50
+      },
+      "createdAt": "2026-11-28T10:00:00.000Z",
+      "updatedAt": "2026-12-03T12:00:00.000Z",
+      "runs": [
+       {
+        "local_run_id": "00000000-0000-4000-8000-000000005921",
+        "persona_id": "00000000-0000-4000-8000-000000005802",
+        "status": "done",
+        "started_at": "2026-12-05T10:00:00.000Z",
+        "finished_at": "2026-12-05T10:20:00.000Z",
+        "ttfv_seconds": 188,
+        "reached": 1,
+        "steps": 29,
+        "dry_run": false,
+        "counts": {
+         "sessions": 3
+        }
+       },
+       {
+        "local_run_id": "00000000-0000-4000-8000-000000005922",
+        "persona_id": "00000000-0000-4000-8000-000000005802",
+        "status": "done",
+        "started_at": "2026-12-03T10:00:00.000Z",
+        "finished_at": "2026-12-03T10:20:00.000Z",
+        "ttfv_seconds": 240,
+        "reached": 1,
+        "steps": 30,
+        "dry_run": false,
+        "counts": {
+         "sessions": 3
+        }
+       },
+       {
+        "local_run_id": "00000000-0000-4000-8000-000000005923",
+        "persona_id": "00000000-0000-4000-8000-000000005802",
+        "status": "done",
+        "started_at": "2026-12-01T10:00:00.000Z",
+        "finished_at": "2026-12-01T10:20:00.000Z",
+        "ttfv_seconds": 205,
+        "reached": 2,
+        "steps": 31,
+        "dry_run": false,
+        "counts": {
+         "sessions": 3
+        }
+       }
+      ]
+     }
+    ],
+    "presets": [
+     {
+      "id": "first_time",
+      "name": "First time user",
+      "preset": "first_time",
+      "goal": null,
+      "locale": "en-US",
+      "device": "desktop",
+      "expertise": "new",
+      "accessibility": [],
+      "patienceSteps": 30,
+      "costCapUsd": 1,
+      "notes": null,
+      "blurb": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod.",
+      "brief": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua. Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem."
+     },
+     {
+      "id": "power_user",
+      "name": "Power user",
+      "preset": "power_user",
+      "goal": null,
+      "locale": "en-US",
+      "device": "desktop",
+      "expertise": "power",
+      "accessibility": [
+       "keyboard_only"
+      ],
+      "patienceSteps": 20,
+      "costCapUsd": 1,
+      "notes": null,
+      "blurb": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor.",
+      "brief": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem. Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum."
+     },
+     {
+      "id": "older_user",
+      "name": "Older user",
+      "preset": "older_user",
+      "goal": null,
+      "locale": "en-US",
+      "device": "tablet",
+      "expertise": "casual",
+      "accessibility": [
+       "low_vision",
+       "plain_language"
+      ],
+      "patienceSteps": 40,
+      "costCapUsd": 1.5,
+      "notes": null,
+      "blurb": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt.",
+      "brief": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum. Elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor."
+     },
+     {
+      "id": "japanese_user",
+      "name": "Japanese user",
+      "preset": "japanese_user",
+      "goal": null,
+      "locale": "ja-JP",
+      "device": "mobile",
+      "expertise": "casual",
+      "accessibility": [],
+      "patienceSteps": 30,
+      "costCapUsd": 1,
+      "notes": null,
+      "blurb": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore.",
+      "brief": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor. Sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit."
+     },
+     {
+      "id": "screen_reader_user",
+      "name": "Screen reader user",
+      "preset": "screen_reader_user",
+      "goal": null,
+      "locale": "en-US",
+      "device": "desktop",
+      "expertise": "casual",
+      "accessibility": [
+       "screen_reader"
+      ],
+      "patienceSteps": 50,
+      "costCapUsd": 2,
+      "notes": null,
+      "blurb": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore.",
+      "brief": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit. Eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet."
+     },
+     {
+      "id": "impatient_mobile",
+      "name": "Impatient mobile user",
+      "preset": "impatient_mobile",
+      "goal": null,
+      "locale": "en-US",
+      "device": "mobile",
+      "expertise": "casual",
+      "accessibility": [
+       "reduced_motion"
+      ],
+      "patienceSteps": 10,
+      "costCapUsd": 0.5,
+      "notes": null,
+      "blurb": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna.",
+      "brief": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet. Tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur."
+     }
+    ],
+    "limit": 8,
+    "canEdit": true,
+    "testAccounts": {
+     "mode": "off",
+     "hookUrl": null,
+     "hasSecret": false,
+     "canChange": true,
+     "canUseMushi": true
+    },
+    "budget": {
+     "monthlyUsd": 20,
+     "spentUsd": 3.4,
+     "estimatedUsd": 0,
+     "estimatedCalls": 0,
+     "heldUsd": 0,
+     "resetsAt": "2027-01-01T00:00:00.000Z"
+    }
+   }
+  }
+ }
+}

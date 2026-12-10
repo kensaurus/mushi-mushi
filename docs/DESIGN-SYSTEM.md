@@ -122,6 +122,39 @@ seconds, what each thing is, whether it works, and what to do next. Settings
 How a page is laid out: views, summary, drawer, where setup goes, and the checks.
 Read [`docs/design/one-job-per-view.md`](./design/one-job-per-view.md) before you add or change a page.
 
+### One page layout: desktop is not a wide phone (2026-12-10)
+
+The owner, 2026-12-10, on eight pages at 1280 px: "why is everything simply stacked on top of
+each other aligned to the left?" A page body uses the width by alignment, never by bigger boxes.
+The primitives are in `apps/admin/src/components/ui/page-layout.tsx` and `stat-line.tsx`, the
+class strings in `lib/pageLayout.ts`:
+
+| Part | Use | Desktop | Phone (390) |
+| --- | --- | --- | --- |
+| Header row | `PageHeaderBar`: title, posture, primary action at the right | one row | actions wrap under |
+| Key numbers | `StatLine spread` (ADR 0081: label and value at body size), on its own line above the columns | its entries spaced across the page | wraps |
+| Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main; `asideFirst` puts it first when it says what the main column is about (which check, which run, the page map) |
+| Lists | `ListRows` + `ListRow`: mark · title (its reason on one muted line) · meta · actions, columns shared by every row (subgrid) | one line a row; detail opens on a click on the row or its ▸ | wraps: mark and title, then meta and actions |
+| Card collections | `CardGrid`: `CARD_GRID` read from its own `@container` wrapper | 2 columns from a 36rem container, 3 from 56rem | one column |
+| Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body, one sentence, one next step | the same |
+
+- A row's warning (checks failing, a stopped fix) is a chip in its meta column and its full
+  sentence in the row's detail, open from the start (`defaultOpen`, read on every render, so a
+  warning that arrives with a reload opens its row): never hidden. An open row shows its whole
+  title and line; a click inside its detail never closes it.
+- The aside holds nothing the page's next step needs. Its track is reserved from the first render,
+  so content loading into it never shifts the main column. Two cards that each load on their own
+  in one aside are mounted together and shown once both have answered (Full-stack audit): shown
+  one at a time, the second pushed the first down the page (C6).
+- `@container` is always on a wrapper, never on the grid it sizes, and the grid's base is
+  `grid-cols-1` (a container query never matches its own element).
+- Measured by `check:page-layout` **C7** at 1440×900: the ink (text lines, images, svg, form
+  fields; cut text clipped to its box) in the page body, without the header, tabs, dialogs and the
+  developer-details foot, cut into 8 px lines. A line reaches when some of its ink ends right of
+  the column's 60 % mark. A view with two or more parts fails when fewer than half
+  (`LIMITS.reach`) of its inked lines reach: most of the page is one left column over less than
+  60 % of the width. On 2026-12-10 the ten measured views read 0.20–0.48 on master and 0.52–0.93 after.
+
 ### Flat, ruled and dense (ADR 0099)
 
 The owner, 2026-12-02: "stop using rounded container and nested container everywhere …
@@ -173,7 +206,9 @@ kind of ai slop". This overrides the card rules below where they disagree.
   `design-system/page-width.test.ts`); prose stays readable with `max-w-reading`. Side panels
   use `w-panel` (30 rem).
 - Card lists use `CARD_GRID` (`lib/pageLayout.ts`), the same columns as `AlertCards`, so a
-  lone last card sits under the first card above at its width, never half width.
+  lone last card sits under the first card above at its width, never half width. `CardGrid`
+  renders it inside its own `@container`, so the columns follow the space the list is given (a
+  full page or a main column beside an aside).
 - Buttons and tabs are at least 40 px tall on a phone and 32 px on a desktop (`Btn`,
   `SegmentedControl` and `MoreActionsMenu` do this).
 - A page's few numbers are one `StatLine` (ADR 0081): label and value at body size, a dot

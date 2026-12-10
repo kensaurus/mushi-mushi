@@ -44,7 +44,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { Badge, Btn, EmptyState, Loading, Section } from '../components/ui'
+import { Badge, Btn, EmptyState, ListRow, ListRows, Loading, PageColumns, PageEmpty, Section } from '../components/ui'
 import { IconShieldCheck } from '../components/icons'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -414,6 +414,16 @@ export function SecurityPage() {
         />
       )}
 
+      <PageColumns
+        asideLabel="Security: set for later and live tests"
+        aside={
+          pageView === 'findings' && later.length > 0 ? (
+            <LaterSection later={later} busy={busy !== null} onReopen={(id) => void decide('reopen', [id], null, null)} />
+          ) : pageView === 'history' && data?.available && data.supabaseConnected && data.settings ? (
+            <LiveTestsSection settings={data.settings} summary={data.lastRun?.summary ?? null} />
+          ) : null
+        }
+      >
       {pageView === 'findings' && active.length > 0 && (
         <Section
           title="Open findings"
@@ -426,7 +436,7 @@ export function SecurityPage() {
           {picked.length > 0 && (
             <BulkDecideBar count={picked.length} busy={busy !== null} onClear={() => setSelected(new Set())} onDecide={(action, reason, until) => decide(action, picked.map((f) => f.reportId), reason, until)} onFixTogether={picked.length > 1 ? () => void fixTogether(picked, 'Fix selected together') : null} />
           )}
-          <ul className="divide-y divide-rule-subtle" data-testid="security-findings">
+          <ListRows aria-label="Open findings" data-testid="security-findings">
             {active.map((f) => (
               <FindingListRow
                 key={f.reportId}
@@ -441,29 +451,17 @@ export function SecurityPage() {
                 sharedDb={sharedDb}
               />
             ))}
-          </ul>
+          </ListRows>
         </Section>
       )}
 
       {pageView === 'findings' && data && active.length === 0 && later.length === 0 && (
-        <p className="text-sm text-fg-secondary" data-testid="security-no-open">No open Supabase findings in the checks that ran. History says what ran.</p>
-      )}
-
-      {pageView === 'findings' && later.length > 0 && (
-        <Section title="Set for later">
-          <ul className="flex flex-col gap-2" data-testid="security-later">
-            {later.map((f) => (
-              <li key={f.reportId} className="text-sm">
-                <Badge tone={STATE_LABEL.later.tone}>Back on {f.later?.until ?? 'a set day'}</Badge>{' '}
-                <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
-                {f.later?.reason ? <span className="text-fg-secondary"> — {f.later.reason}</span> : null}{' '}
-                <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
-                  Bring back now
-                </Btn>
-              </li>
-            ))}
-          </ul>
-        </Section>
+        <PageEmpty
+          title="No open findings"
+          sentence="No open Supabase findings in the checks that ran. History says what ran."
+          action={<Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link>}
+          data-testid="security-no-open"
+        />
       )}
 
       {/* ADR 0101: agent skills, MCP servers and model calls. */}
@@ -531,6 +529,8 @@ export function SecurityPage() {
         </Section>
       )}
 
+      </PageColumns>
+
       {confirmFixAll && (
         <ConfirmDialog confirmKind="fix"
           title={`Fix ${plan.fix.length} findings together?`}
@@ -539,18 +539,6 @@ export function SecurityPage() {
           onConfirm={fixAll}
           onCancel={() => setConfirmFixAll(false)}
         />
-      )}
-
-      {pageView === 'history' && data?.available && data.supabaseConnected && data.settings && (
-        <Section title="Live tests">
-          <p className="text-sm text-fg-secondary" data-testid="security-live-tests">
-            {liveTestsLine(data.settings, data.lastRun?.summary ?? null)}{' '}
-            <Link to={`${SECURITY_SETTINGS_HREF}#live-tests`} className={LINK_ACCENT}>Change in Settings › Security</Link>
-          </p>
-          {!data.settings.publicKeySet && data.lastRun?.summary?.liveTests?.problem && (
-            <p className="mt-1 text-sm text-fg-secondary" data-testid="security-key-problem">{data.lastRun.summary.liveTests.problem}</p>
-          )}
-        </Section>
       )}
 
       <FindingDrawer
@@ -599,8 +587,10 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
 
 
 /**
- * One finding in the Findings view (r13: list, then drawer): what it is, where it stands, and one
- * action. A finding with objects to keep or remove, or a decision to make, opens in its drawer.
+ * One finding in the Findings view (r13: list, then drawer; 2026-12-10: one line). Its columns are
+ * shared by every row (ListRows): severity, then the title with its evidence on one muted line, then
+ * any warning as a chip, then the action at the right edge. A warning's full sentence and link sit in
+ * the row's detail, open from the start, so it is never hidden; a row with no warning opens on click.
  */
 function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onOpen, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onRetest: () => void; onOpen: () => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
   const attributed = f.ruleId === 'live_only' && f.drift != null
@@ -609,61 +599,123 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
   const decideFirst = f.ruleId === 'live_only' && f.state === 'open'
   const action = driftReadOnly || decideFirst || (attributed && !f.migration) ? null : findingAction(f)
   const sev = f.severity ? SEVERITY_LABEL[f.severity] : null
+  const backOpen = f.newSinceAccepted != null && f.newSinceAccepted.length > 0
+  const lastFix = f.state === 'open' ? f.lastFix : null
+  const notLive = f.state === 'merged_not_live'
+  const warned = backOpen || f.prChecks != null || notLive || lastFix != null
   return (
-    <li className="py-3 first:pt-0 last:pb-0" data-testid="security-finding">
-      <div className="flex flex-wrap items-center gap-2">
-        {onPick && (
-          // A 44px tap area around the box.
-          <label className="-m-3 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
-            <input
-              type="checkbox"
-              aria-label={`Select: ${f.title}`}
-              checked={picked}
-              onChange={(e) => onPick(e.target.checked)}
-              data-testid="security-pick"
-              className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            />
-          </label>
-        )}
-        {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
-        {f.state !== 'open' && <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>}
-        <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
-      </div>
-      <p className="mt-1 text-sm text-fg-secondary">{evidenceLine(f)}</p>
-      {f.newSinceAccepted && f.newSinceAccepted.length > 0 && (
-        <p className="mt-1 text-sm text-fg" data-testid="security-new-since-accepted">
-          Back open: you accepted it for the objects it named then, and the scan now also finds {f.newSinceAccepted.join(', ')}. Accept it again if {f.newSinceAccepted.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
-        </p>
-      )}
-      {f.prChecks && (
-        <p className="mt-1 text-sm text-warn wrap-anywhere" data-testid="security-pr-checks">
-          Checks failing on PR #{f.prChecks.prNumber}{f.prChecks.failing.length ? `: ${f.prChecks.failing.join(', ')}` : ''}. Mushi merges nothing until they pass.{' '}
-          {f.fixPrUrl && (
-            <a href={f.fixPrUrl} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
-              See the checks
-            </a>
+    <ListRow
+      data-testid="security-finding"
+      toggleLabel={`More on ${f.title}`}
+      defaultOpen={warned}
+      mark={
+        <>
+          {onPick && (
+            // A 44px tap area around the box.
+            <label className="-m-3 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+              <input
+                type="checkbox"
+                aria-label={`Select: ${f.title}`}
+                checked={picked}
+                onChange={(e) => onPick(e.target.checked)}
+                data-testid="security-pick"
+                className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              />
+            </label>
           )}
-        </p>
-      )}
-      {f.state === 'merged_not_live' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
-      {f.state === 'open' && f.lastFix && (
-        <p className="mt-1 text-sm text-warn wrap-anywhere" data-testid="security-fix-stopped">
-          The last fix stopped.{lastFixReason(f.lastFix.why)}{' '}
-          <Link to={`/fixes?view=attempts&fix=${encodeURIComponent(f.lastFix.attemptId)}`} className={LINK_ACCENT}>
-            See the attempt
-          </Link>
-        </p>
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {action && (
-          <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? onFix : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
-            {action === 'fix' ? 'Fix it' : 'Re-test'}
+          {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
+        </>
+      }
+      title={<Link to={`/reports/${f.reportId}`} title={f.title} className={LINK_ACCENT}>{f.title}</Link>}
+      sub={<span title={evidenceLine(f)}>{evidenceLine(f)}</span>}
+      meta={
+        <>
+          {f.state !== 'open' && <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>}
+          {backOpen && <Badge tone="warn">Back open</Badge>}
+          {f.prChecks && <Badge tone="warn">Checks failing</Badge>}
+          {lastFix && <Badge tone="warn">Fix stopped</Badge>}
+        </>
+      }
+      actions={
+        <>
+          {action && (
+            <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? onFix : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
+              {action === 'fix' ? 'Fix it' : 'Re-test'}
+            </Btn>
+          )}
+          <Btn kind="open" size="sm" variant={!action && primary ? 'primary' : 'ghost'} onClick={onOpen} data-testid="security-finding-review">
+            {decideFirst ? 'Review and fix' : 'Details'}
           </Btn>
-        )}
-        <Btn kind="open" size="sm" variant={!action && primary ? 'primary' : 'ghost'} onClick={onOpen} data-testid="security-finding-review">
-          {decideFirst ? 'Review and fix' : 'Details'}
-        </Btn>
-      </div>
-    </li>
+        </>
+      }
+      detail={
+        <div className="flex flex-col gap-1 text-sm">
+          <p className="text-fg-secondary wrap-break-word">{evidenceLine(f)}</p>
+          {backOpen && (
+            <p className="text-fg" data-testid="security-new-since-accepted">
+              Back open: you accepted it for the objects it named then, and the scan now also finds {f.newSinceAccepted!.join(', ')}. Accept it again if {f.newSinceAccepted!.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
+            </p>
+          )}
+          {f.prChecks && (
+            <p className="text-warn wrap-anywhere" data-testid="security-pr-checks">
+              Checks failing on PR #{f.prChecks.prNumber}{f.prChecks.failing.length ? `: ${f.prChecks.failing.join(', ')}` : ''}. Mushi merges nothing until they pass.{' '}
+              {f.fixPrUrl && (
+                <a href={f.fixPrUrl} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
+                  See the checks
+                </a>
+              )}
+            </p>
+          )}
+          {notLive && <p className="text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
+          {lastFix && (
+            <p className="text-warn wrap-anywhere" data-testid="security-fix-stopped">
+              The last fix stopped.{lastFixReason(lastFix.why)}{' '}
+              <Link to={`/fixes?view=attempts&fix=${encodeURIComponent(lastFix.attemptId)}`} className={LINK_ACCENT}>
+                See the attempt
+              </Link>
+            </p>
+          )}
+        </div>
+      }
+    />
+  )
+}
+
+/** Findings set for later: beside the open ones (the aside), each with the day it comes back. */
+function LaterSection({ later, busy, onReopen }: { later: readonly SecFindingView[]; busy: boolean; onReopen: (reportId: string) => void }) {
+  return (
+    <Section title="Set for later">
+      <ul className="flex flex-col divide-y divide-rule-subtle" data-testid="security-later">
+        {later.map((f) => (
+          <li key={f.reportId} className="flex flex-col gap-1 py-1.5 text-sm">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Badge tone={STATE_LABEL.later.tone}>Back on {f.later?.until ?? 'a set day'}</Badge>
+              <Link to={`/reports/${f.reportId}`} className={`min-w-0 wrap-break-word ${LINK_ACCENT}`}>{f.title}</Link>
+            </span>
+            {f.later?.reason ? <span className="text-xs text-fg-secondary">{f.later.reason}</span> : null}
+            <span>
+              <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy} onClick={() => onReopen(f.reportId)}>
+                Bring back now
+              </Btn>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
+/** The live tests' setting, beside the run history (the aside). Changed in Settings › Security. */
+function LiveTestsSection({ settings, summary }: { settings: NonNullable<SecurityCheckResponse['settings']>; summary: Parameters<typeof liveTestsLine>[1] }) {
+  return (
+    <Section title="Live tests">
+      <p className="text-sm text-fg-secondary" data-testid="security-live-tests">
+        {liveTestsLine(settings, summary)}{' '}
+        <Link to={`${SECURITY_SETTINGS_HREF}#live-tests`} className={LINK_ACCENT}>Change in Settings › Security</Link>
+      </p>
+      {!settings.publicKeySet && summary?.liveTests?.problem && (
+        <p className="mt-1 text-sm text-fg-secondary" data-testid="security-key-problem">{summary.liveTests.problem}</p>
+      )}
+    </Section>
   )
 }

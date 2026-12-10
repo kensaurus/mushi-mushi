@@ -1,0 +1,781 @@
+{
+ "route": "/ux-runs",
+ "search": "?view=scorecard",
+ "scenario": "owner shot 2026-12-10",
+ "responses": {
+  "GET /v1/admin/projects/:project/ux-scorecard": {
+   "ok": true,
+   "data": {
+    "run": {
+     "local_run_id": "00000000-0000-4000-8000-000000005301",
+     "status": "done",
+     "model": "lorem-ipsum-5",
+     "start_url": "https://example.test/page-1",
+     "detail": "viewport 1440x900",
+     "counts": {
+      "pages": 8,
+      "scored": 8,
+      "failed": 0,
+      "typical": 6,
+      "duplicates": 0,
+      "causes": 3,
+      "bands": {
+       "needsWork": 2,
+       "ok": 3,
+       "good": 3
+      }
+     },
+     "started_at": "2026-12-06T08:00:00.000Z",
+     "finished_at": "2026-12-06T08:40:00.000Z",
+     "error": null,
+     "platform": "web",
+     "device": null,
+     "capture_source": "playwright",
+     "saved": 8,
+     "partial": false,
+     "app_version": null,
+     "build_number": null,
+     "ota_id": null,
+     "commit_sha": "7ad0369cf258be147ad0369cf258be147ad0369c",
+     "env_url": "https://example.test/page-1",
+     "captured_at": "2026-12-06T08:30:00.000Z",
+     "os_version": null,
+     "device_model": null,
+     "siteCheck": null,
+     "appCapture": null,
+     "upload": null
+    },
+    "runs": [
+     {
+      "local_run_id": "00000000-0000-4000-8000-000000005301",
+      "status": "done",
+      "model": "lorem-ipsum-5",
+      "start_url": "https://example.test/page-1",
+      "detail": "viewport 1440x900",
+      "counts": {
+       "pages": 8,
+       "scored": 8,
+       "failed": 0,
+       "typical": 6,
+       "duplicates": 0,
+       "causes": 3,
+       "bands": {
+        "needsWork": 2,
+        "ok": 3,
+        "good": 3
+       }
+      },
+      "started_at": "2026-12-06T08:00:00.000Z",
+      "finished_at": "2026-12-06T08:40:00.000Z",
+      "error": null,
+      "platform": "web",
+      "device": null,
+      "capture_source": "playwright",
+      "saved": 8,
+      "partial": false,
+      "app_version": null,
+      "build_number": null,
+      "ota_id": null,
+      "commit_sha": "7ad0369cf258be147ad0369cf258be147ad0369c",
+      "env_url": "https://example.test/page-1",
+      "captured_at": "2026-12-06T08:30:00.000Z",
+      "os_version": null,
+      "device_model": null,
+      "siteCheck": null,
+      "appCapture": null,
+      "upload": null
+     },
+     {
+      "local_run_id": "00000000-0000-4000-8000-000000005302",
+      "status": "done",
+      "model": "lorem-ipsum-5",
+      "start_url": "https://example.test/page-1",
+      "detail": "viewport 1440x900",
+      "counts": {
+       "pages": 8,
+       "scored": 8,
+       "failed": 0,
+       "typical": 6,
+       "duplicates": 0,
+       "causes": 3,
+       "bands": {
+        "needsWork": 3,
+        "ok": 3,
+        "good": 2
+       }
+      },
+      "started_at": "2026-12-04T08:00:00.000Z",
+      "finished_at": "2026-12-04T08:40:00.000Z",
+      "error": null,
+      "platform": "web",
+      "device": null,
+      "capture_source": "playwright",
+      "saved": 8,
+      "partial": false,
+      "app_version": null,
+      "build_number": null,
+      "ota_id": null,
+      "commit_sha": "e147ad0369cf258be147ad0369cf258be147ad03",
+      "env_url": "https://example.test/page-1",
+      "captured_at": "2026-12-04T08:30:00.000Z",
+      "os_version": null,
+      "device_model": null,
+      "siteCheck": null,
+      "appCapture": null,
+      "upload": null
+     },
+     {
+      "local_run_id": "00000000-0000-4000-8000-000000005303",
+      "status": "done",
+      "model": "lorem-ipsum-5",
+      "start_url": "https://example.test/page-1",
+      "detail": "viewport 1440x900",
+      "counts": {
+       "pages": 8,
+       "scored": 8,
+       "failed": 0,
+       "typical": 6,
+       "duplicates": 0,
+       "causes": 3,
+       "bands": {
+        "needsWork": 3,
+        "ok": 4,
+        "good": 1
+       }
+      },
+      "started_at": "2026-12-01T08:00:00.000Z",
+      "finished_at": "2026-12-01T08:40:00.000Z",
+      "error": null,
+      "platform": "web",
+      "device": null,
+      "capture_source": "playwright",
+      "saved": 8,
+      "partial": false,
+      "app_version": null,
+      "build_number": null,
+      "ota_id": null,
+      "commit_sha": "58be147ad0369cf258be147ad0369cf258be147a",
+      "env_url": "https://example.test/page-1",
+      "captured_at": "2026-12-01T08:30:00.000Z",
+      "os_version": null,
+      "device_model": null,
+      "siteCheck": null,
+      "appCapture": null,
+      "upload": null
+     }
+    ],
+    "rows": [
+     {
+      "key": "/page-1",
+      "label": "Example 1",
+      "overall": 3,
+      "scores": {
+       "clarity": 3,
+       "hierarchy": 4,
+       "consistency": 5,
+       "states": 6,
+       "truthfulness": 3,
+       "copy": 4,
+       "accessibility": 5,
+       "performance": 6
+      },
+      "issues": [
+       {
+        "dimension": "clarity",
+        "severity": "high",
+        "title": "Lorem ipsum dolor sit amet",
+        "problem": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna.",
+        "evidence": "Dolor sit amet consectetur adipiscing elit",
+        "fix": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "d0369cf258be",
+        "serious": true
+       },
+       {
+        "dimension": "hierarchy",
+        "severity": "low",
+        "title": "Ipsum dolor sit amet consectetur",
+        "problem": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+        "evidence": "Sit amet consectetur adipiscing elit sed",
+        "fix": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna.",
+        "cause": "Ipsum dolor sit amet",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "47ad0369cf25",
+        "serious": false
+       },
+       {
+        "dimension": "consistency",
+        "severity": "low",
+        "title": "Dolor sit amet consectetur adipiscing",
+        "problem": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem.",
+        "evidence": "Amet consectetur adipiscing elit sed eiusmod",
+        "fix": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+        "cause": "Dolor sit amet consectetur",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "be147ad0369c",
+        "serious": false
+       }
+      ],
+      "history": [
+       2,
+       4
+      ],
+      "delta": -1,
+      "serious": 1,
+      "other": 2,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     },
+     {
+      "key": "/page-2",
+      "label": "Example 2",
+      "overall": 4,
+      "scores": {
+       "clarity": 5,
+       "hierarchy": 6,
+       "consistency": 7,
+       "states": 4,
+       "truthfulness": 5,
+       "copy": 6,
+       "accessibility": 7,
+       "performance": 4
+      },
+      "issues": [
+       {
+        "dimension": "states",
+        "severity": "high",
+        "title": "Ipsum dolor sit amet consectetur",
+        "problem": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+        "evidence": "Sit amet consectetur adipiscing elit sed",
+        "fix": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "47ad0369cf25",
+        "serious": true
+       },
+       {
+        "dimension": "truthfulness",
+        "severity": "low",
+        "title": "Dolor sit amet consectetur adipiscing",
+        "problem": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem.",
+        "evidence": "Amet consectetur adipiscing elit sed eiusmod",
+        "fix": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+        "cause": "Ipsum dolor sit amet",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "be147ad0369c",
+        "serious": false
+       },
+       {
+        "dimension": "copy",
+        "severity": "low",
+        "title": "Sit amet consectetur adipiscing elit",
+        "problem": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+        "evidence": "Consectetur adipiscing elit sed eiusmod tempor",
+        "fix": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem.",
+        "cause": "Dolor sit amet consectetur",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "d0369cf258be",
+        "serious": false
+       }
+      ],
+      "history": [
+       3,
+       4
+      ],
+      "delta": 0,
+      "serious": 1,
+      "other": 2,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     },
+     {
+      "key": "/page-3",
+      "label": "Example 3",
+      "overall": 5,
+      "scores": {
+       "clarity": 7,
+       "hierarchy": 8,
+       "consistency": 5,
+       "states": 6,
+       "truthfulness": 7,
+       "copy": 8,
+       "accessibility": 5,
+       "performance": 6
+      },
+      "issues": [
+       {
+        "dimension": "accessibility",
+        "severity": "medium",
+        "title": "Dolor sit amet consectetur adipiscing",
+        "problem": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem.",
+        "evidence": "Amet consectetur adipiscing elit sed eiusmod",
+        "fix": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "be147ad0369c",
+        "serious": false
+       },
+       {
+        "dimension": "performance",
+        "severity": "low",
+        "title": "Sit amet consectetur adipiscing elit",
+        "problem": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+        "evidence": "Consectetur adipiscing elit sed eiusmod tempor",
+        "fix": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem.",
+        "cause": "Ipsum dolor sit amet",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "d0369cf258be",
+        "serious": false
+       }
+      ],
+      "history": [
+       4,
+       4
+      ],
+      "delta": 1,
+      "serious": 0,
+      "other": 2,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     },
+     {
+      "key": "/page-4",
+      "label": "Example 4",
+      "overall": 6,
+      "scores": {
+       "clarity": 9,
+       "hierarchy": 6,
+       "consistency": 7,
+       "states": 8,
+       "truthfulness": 9,
+       "copy": 6,
+       "accessibility": 7,
+       "performance": 8
+      },
+      "issues": [
+       {
+        "dimension": "hierarchy",
+        "severity": "medium",
+        "title": "Sit amet consectetur adipiscing elit",
+        "problem": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+        "evidence": "Consectetur adipiscing elit sed eiusmod tempor",
+        "fix": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "d0369cf258be",
+        "serious": false
+       },
+       {
+        "dimension": "consistency",
+        "severity": "low",
+        "title": "Amet consectetur adipiscing elit sed",
+        "problem": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+        "evidence": "Adipiscing elit sed eiusmod tempor incididunt",
+        "fix": "Elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+        "cause": "Ipsum dolor sit amet",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "47ad0369cf25",
+        "serious": false
+       }
+      ],
+      "history": [
+       5,
+       7
+      ],
+      "delta": -1,
+      "serious": 0,
+      "other": 2,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     },
+     {
+      "key": "/page-5",
+      "label": "Example 5",
+      "overall": 6,
+      "scores": {
+       "clarity": 6,
+       "hierarchy": 7,
+       "consistency": 8,
+       "states": 9,
+       "truthfulness": 6,
+       "copy": 7,
+       "accessibility": 8,
+       "performance": 9
+      },
+      "issues": [
+       {
+        "dimension": "truthfulness",
+        "severity": "medium",
+        "title": "Amet consectetur adipiscing elit sed",
+        "problem": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+        "evidence": "Adipiscing elit sed eiusmod tempor incididunt",
+        "fix": "Elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "47ad0369cf25",
+        "serious": false
+       },
+       {
+        "dimension": "copy",
+        "severity": "low",
+        "title": "Consectetur adipiscing elit sed eiusmod",
+        "problem": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+        "evidence": "Elit sed eiusmod tempor incididunt labore",
+        "fix": "Sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+        "cause": "Ipsum dolor sit amet",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "be147ad0369c",
+        "serious": false
+       }
+      ],
+      "history": [
+       5,
+       5
+      ],
+      "delta": 1,
+      "serious": 0,
+      "other": 2,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     },
+     {
+      "key": "/page-6",
+      "label": "Example 6",
+      "overall": 7,
+      "scores": {
+       "clarity": 8,
+       "hierarchy": 9,
+       "consistency": 10,
+       "states": 7,
+       "truthfulness": 8,
+       "copy": 9,
+       "accessibility": 10,
+       "performance": 7
+      },
+      "issues": [
+       {
+        "dimension": "performance",
+        "severity": "low",
+        "title": "Consectetur adipiscing elit sed eiusmod",
+        "problem": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+        "evidence": "Elit sed eiusmod tempor incididunt labore",
+        "fix": "Sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "be147ad0369c",
+        "serious": false
+       },
+       {
+        "dimension": "clarity",
+        "severity": "low",
+        "title": "Adipiscing elit sed eiusmod tempor",
+        "problem": "Elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet.",
+        "evidence": "Sed eiusmod tempor incididunt labore dolore",
+        "fix": "Eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+        "cause": "Ipsum dolor sit amet",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "d0369cf258be",
+        "serious": false
+       }
+      ],
+      "history": [
+       6,
+       7
+      ],
+      "delta": 0,
+      "serious": 0,
+      "other": 2,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     },
+     {
+      "key": "/page-7",
+      "label": "Example 7",
+      "overall": 8,
+      "scores": {
+       "clarity": 10,
+       "hierarchy": 10,
+       "consistency": 8,
+       "states": 9,
+       "truthfulness": 10,
+       "copy": 10,
+       "accessibility": 8,
+       "performance": 9
+      },
+      "issues": [
+       {
+        "dimension": "consistency",
+        "severity": "low",
+        "title": "Adipiscing elit sed eiusmod tempor",
+        "problem": "Elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet.",
+        "evidence": "Sed eiusmod tempor incididunt labore dolore",
+        "fix": "Eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "d0369cf258be",
+        "serious": false
+       }
+      ],
+      "history": [
+       7,
+       9
+      ],
+      "delta": -1,
+      "serious": 0,
+      "other": 1,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     },
+     {
+      "key": "/page-8",
+      "label": "Example 8",
+      "overall": 9,
+      "scores": {
+       "clarity": 10,
+       "hierarchy": 9,
+       "consistency": 10,
+       "states": 10,
+       "truthfulness": 10,
+       "copy": 9,
+       "accessibility": 10,
+       "performance": 10
+      },
+      "issues": [
+       {
+        "dimension": "copy",
+        "severity": "low",
+        "title": "Elit sed eiusmod tempor incididunt",
+        "problem": "Sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur.",
+        "evidence": "Eiusmod tempor incididunt labore dolore magna",
+        "fix": "Tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet.",
+        "cause": "Lorem ipsum dolor sit",
+        "confidence": 0.8,
+        "evidenceSeen": true,
+        "causeKey": "47ad0369cf25",
+        "serious": false
+       }
+      ],
+      "history": [
+       8,
+       9
+      ],
+      "delta": 0,
+      "serious": 0,
+      "other": 1,
+      "sameAs": null,
+      "notCounted": [],
+      "why": null,
+      "margin": 1,
+      "noText": false
+     }
+    ],
+    "unscored": [],
+    "causes": [
+     {
+      "patternKey": "d0369cf258be",
+      "dimension": "clarity",
+      "severity": "high",
+      "kind": "shared",
+      "title": "Lorem ipsum dolor sit amet consectetur",
+      "problem": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+      "fix": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum.",
+      "pages": [
+       {
+        "key": "/page-1",
+        "label": "Example 1",
+        "issueTitle": "Ipsum dolor sit amet",
+        "evidence": "Sit amet consectetur adipiscing elit sed"
+       },
+       {
+        "key": "/page-4",
+        "label": "Example 4",
+        "issueTitle": "Ipsum dolor sit amet",
+        "evidence": "Sit amet consectetur adipiscing elit sed"
+       },
+       {
+        "key": "/page-7",
+        "label": "Example 7",
+        "issueTitle": "Ipsum dolor sit amet",
+        "evidence": "Sit amet consectetur adipiscing elit sed"
+       }
+      ],
+      "confidence": 0.85,
+      "evidenceSeen": true,
+      "screens": 3,
+      "screenList": [
+       {
+        "key": "/page-1",
+        "label": "Example 1"
+       },
+       {
+        "key": "/page-4",
+        "label": "Example 4"
+       },
+       {
+        "key": "/page-7",
+        "label": "Example 7"
+       }
+      ],
+      "serious": true,
+      "mark": null
+     },
+     {
+      "patternKey": "47ad0369cf25",
+      "dimension": "consistency",
+      "severity": "medium",
+      "kind": "shared",
+      "title": "Dolor sit amet consectetur adipiscing elit",
+      "problem": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+      "fix": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+      "pages": [
+       {
+        "key": "/page-2",
+        "label": "Example 2",
+        "issueTitle": "Dolor sit amet consectetur",
+        "evidence": "Amet consectetur adipiscing elit sed eiusmod"
+       },
+       {
+        "key": "/page-5",
+        "label": "Example 5",
+        "issueTitle": "Dolor sit amet consectetur",
+        "evidence": "Amet consectetur adipiscing elit sed eiusmod"
+       },
+       {
+        "key": "/page-8",
+        "label": "Example 8",
+        "issueTitle": "Dolor sit amet consectetur",
+        "evidence": "Amet consectetur adipiscing elit sed eiusmod"
+       }
+      ],
+      "confidence": 0.85,
+      "evidenceSeen": true,
+      "screens": 3,
+      "screenList": [
+       {
+        "key": "/page-2",
+        "label": "Example 2"
+       },
+       {
+        "key": "/page-5",
+        "label": "Example 5"
+       },
+       {
+        "key": "/page-8",
+        "label": "Example 8"
+       }
+      ],
+      "serious": false,
+      "mark": null
+     },
+     {
+      "patternKey": "be147ad0369c",
+      "dimension": "truthfulness",
+      "severity": "low",
+      "kind": "contradiction",
+      "title": "Amet consectetur adipiscing elit sed eiusmod",
+      "problem": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+      "fix": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+      "pages": [
+       {
+        "key": "/page-3",
+        "label": "Example 3",
+        "issueTitle": "Sit amet consectetur adipiscing",
+        "evidence": "Consectetur adipiscing elit sed eiusmod tempor"
+       },
+       {
+        "key": "/page-6",
+        "label": "Example 6",
+        "issueTitle": "Sit amet consectetur adipiscing",
+        "evidence": "Consectetur adipiscing elit sed eiusmod tempor"
+       }
+      ],
+      "confidence": 0.85,
+      "evidenceSeen": true,
+      "screens": 2,
+      "screenList": [
+       {
+        "key": "/page-3",
+        "label": "Example 3"
+       },
+       {
+        "key": "/page-6",
+        "label": "Example 6"
+       }
+      ],
+      "serious": false,
+      "mark": null
+     }
+    ],
+    "reports": [
+     {
+      "id": "00000000-0000-4000-8000-000000005401",
+      "title": "Lorem ipsum dolor sit amet consectetur",
+      "status": "new",
+      "severity": "high",
+      "pattern_key": "d0369cf258be",
+      "created_at": "2026-12-06T08:45:00.000Z"
+     }
+    ],
+    "viewport": "1440x900",
+    "rubricVersion": "2",
+    "summary": {
+     "screens": 8,
+     "duplicates": 0,
+     "typical": 6,
+     "bands": {
+      "needsWork": 2,
+      "ok": 3,
+      "good": 3
+     },
+     "serious": 1,
+     "other": 2,
+     "manyScreens": 2,
+     "contradictions": 1
+    },
+    "compare": null,
+    "oldRule": false,
+    "checking": null,
+    "accuracy": null,
+    "fixesSince": null,
+    "moved": null
+   }
+  }
+ }
+}
